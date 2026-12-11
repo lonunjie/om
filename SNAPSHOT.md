@@ -47,6 +47,7 @@ The plain-language version is [`SUPPORT_MATRIX_AND_FAQ.md`](docs/process/SUPPORT
 | Expressive media and V-012 | [`2026-11-20-expressive-media-build-plan.md`](docs/reports/2026-11-20-expressive-media-build-plan.md), [`2026-11-20-expressive-slice7.md`](docs/reports/2026-11-20-expressive-slice7.md), [`2026-11-21-recovery-parser-fuzz.md`](docs/reports/2026-11-21-recovery-parser-fuzz.md) |
 | Beta state and what the operator still owns | [`2026-10-29-open-beta-checklist.md`](docs/reports/2026-10-29-open-beta-checklist.md) |
 | Last audit of drift from the design | [`2026-11-03-return-to-the-audited-design.md`](docs/reports/2026-11-03-return-to-the-audited-design.md) |
+| Plugins: account actions and `local_component` services | [`2026-12-11-plugins-slice5.md`](docs/reports/2026-12-11-plugins-slice5.md) (ADR-0287) |
 | Last re-review of the scoped engineering | [`2026-12-11-scoped-engineering-rereview.md`](docs/reports/2026-12-11-scoped-engineering-rereview.md) (ADR-0283) |
 
 ## Next work

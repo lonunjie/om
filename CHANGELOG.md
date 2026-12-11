@@ -1,3 +1,9 @@
+# 2026-12-11 PHT — Plugins slice 5: confirmations bound to the exact action, `local_component` services (ADR-0287)
+
+- **Core:** a plugin's account action (send or reaction) needs a confirmation that the host's own prompt recorded for exactly that destination and content; the host recomputes the ADR-0266 rule 8 binding before it acts and uses it once. A bare boolean is no longer accepted.
+- **Core (`scope-engines`):** `plugin_component` lets a plugin act as its own ServicePrincipal: created only from a control device with a notice that cannot be hidden, revoked from any device, signs only events the receivers' own authorship rule accepts, through a vault signer the plugin cannot reach.
+- **Web:** `confirm` and `perform` replace `sendMessage` in the engine and the plugin-frame broker. Report: `docs/reports/2026-12-11-plugins-slice5.md`.
+
 # 2026-12-11 PHT — ADR-0286: the group migration record, and its checks in Core
 
 - **ADR-0286 (delegated):** a group moves to a new crypto profile by an RFC 9420 ReInit, never by the prototype's `reboot`. The coordinator signs a `GroupMigration` record (object type 69, W1, labels `OM-GROUP-MIGRATION-SIG-v1` and `OM-GROUP-MIGRATION-HASH-v1`) that names the parent, the old and new MLS group, the source and target profile and the pinned suite. Each Commit carries a binding of the new `binding_kind` 4, which leaves the group's control state unchanged and sorts as coordinator-sequenced. The profile and floor live in the new critical GroupContext extension `om.group_profile` (`0xF04E`). Devices without a KeyPackage for the new suite can be set aside in the signed record after a readiness wait and re-added later; setting aside never helps a group fit the size limit. Three frame kinds (migration, per-recipient Welcome with the tree carried separately, in-band readiness) are reserved. CryptoProfile 2, `OM-Group-Classical-v1`, names the profile every v1 group already runs.

@@ -25,7 +25,13 @@ export interface FrameOptions {
   readonly wallClockMs: number;
   readonly sessionMs: number;
   readonly egressFacts?: (intent: EgressIntent, signal: AbortSignal) => PluginEgressFacts | Promise<PluginEgressFacts>;
-  readonly confirmSend?: (intent: SendIntent, signal: AbortSignal) => boolean | Promise<boolean>;
+  /**
+   * Shows the host's own send prompt, outside the frame. Returns the destination and content the prompt showed when the
+   * user confirmed, or null. Core records the confirmation only if they are exactly the plugin's call (ADR-0287).
+   */
+  readonly confirmSend?: (intent: SendIntent, signal: AbortSignal) => SendIntent | null | Promise<SendIntent | null>;
+  /** The plugin, installation and conversation the frame acts for. Random per frame when absent (engineering harness). */
+  readonly identity?: { readonly pluginId: string; readonly installationId: string; readonly conversation: string };
   readonly observe?: (event: Observation) => void;
 }
 
@@ -37,6 +43,14 @@ const deniedEgress: PluginEgressFacts = {
   continuous: false,
   exportAuthorized: false,
 };
+
+function randomHex(bytes: number): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function utf8Hex(text: string): string {
+  return Array.from(new TextEncoder().encode(text), (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 /**
  * The plugin frame lives on a separate registrable domain, so `allow-same-origin` gives it only its own origin, never the
@@ -67,6 +81,8 @@ export function bindFrame(container: HTMLElement, frame: HTMLIFrameElement, orig
   const host = engines.host;
   const { errorCodes } = engines.registry();
   const binding = crypto.randomUUID();
+  const identity = options.identity ?? { pluginId: randomHex(32), installationId: randomHex(16), conversation: randomHex(32) };
+  let invocationId = randomHex(16);
   const controller = new AbortController();
   let port: MessagePort | undefined;
   let workerDone = false;
@@ -134,8 +150,20 @@ export function bindFrame(container: HTMLElement, frame: HTMLIFrameElement, orig
       }
       case "send": {
         const intent = Object.freeze({ destination: request.destination, content: request.content });
-        const confirmed = await options.confirmSend?.(intent, signal);
-        return safe(() => signal.aborted ? null : host.sendMessage(binding, confirmed === true));
+        const action = {
+          capability: "conversation.send_message", ...identity, invocationId,
+          arguments: utf8Hex(intent.content), destination: intent.destination,
+        };
+        const shown = await options.confirmSend?.(intent, signal) ?? null;
+        return safe(() => {
+          if (signal.aborted) return null;
+          if (shown !== null) {
+            const recorded = host.confirm(binding, action, shown.destination, utf8Hex(shown.content));
+            if ("refused" in recorded) return recorded;
+          }
+          const performed = host.perform(binding, action);
+          return "refused" in performed ? performed : { done: true };
+        });
       }
       case "ui":
         return safe(() => host.update(binding, request.surface, request.nodes));
@@ -178,6 +206,7 @@ export function bindFrame(container: HTMLElement, frame: HTMLIFrameElement, orig
     if (!running && body.type === "bound" && keys(body, "type")) {
       nextIn++;
       const initialized = safe(() => host.instantiate(binding, options.imports, options.grants));
+      invocationId = randomHex(16);
       const began = "done" in initialized ? safe(() => host.beginInvocation(binding)) : initialized;
       if ("refused" in began) {
         close();

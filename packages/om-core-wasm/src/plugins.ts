@@ -45,6 +45,20 @@ export interface PluginUiNode {
   readonly action?: string;
 }
 
+/**
+ * One exact account-authored action (`conversation.send_message` or `conversation.set_reaction`) as the trusted host
+ * validated it from the plugin's call. Byte fields are hex; `arguments` are the call's canonical argument bytes.
+ */
+export interface PluginAccountAction {
+  readonly capability: PluginCapability;
+  readonly pluginId: string;
+  readonly installationId: string;
+  readonly invocationId: string;
+  readonly conversation: string;
+  readonly arguments: string;
+  readonly destination: string;
+}
+
 type Answer<T = Done> = T | PluginRefusal;
 type Closed = { readonly done: boolean };
 type Approval = { readonly outcome: "accepted" | "duplicate" | "forked" };
@@ -59,8 +73,13 @@ export interface PluginEngines {
     readContent(handle: string, cap: PluginCapability): Answer;
     writePrivate(handle: string): Answer;
     egress(handle: string, cap: PluginCapability, facts: PluginEgressFacts): Answer;
-    /** The host showed the exact content and destination and obtained confirmation for this send. */
-    sendMessage(handle: string, userConfirmedExactContent: boolean): Answer;
+    /**
+     * The host's own prompt, outside the plugin frame, showed exactly `shownDestination` and the content whose bytes are
+     * `shownContentHex`, and the user confirmed this one action. Anything else records nothing.
+     */
+    confirm(handle: string, action: PluginAccountAction, shownDestination: string, shownContentHex: string): Answer;
+    /** Performs a confirmed account action once. The answer carries the confirmation binding. */
+    perform(handle: string, action: PluginAccountAction): Answer<{ readonly done: true; readonly binding: string }>;
     update(handle: string, surface: string, nodes: readonly PluginUiNode[]): Answer;
     updateCapability(handle: string, cap: PluginCapability, freshReleaseGrant: boolean): Answer;
     account(handle: string, memoryBytes: PluginUint, fuel: PluginUint): Answer;
@@ -124,7 +143,8 @@ export function createPluginEngines(core: Pick<WasmCore, "call">, inputCtx?: Pro
       readContent: (h, cap) => host(h, { kind: "read_content", cap }),
       writePrivate: (h) => host(h, { kind: "write_private" }),
       egress: (h, cap, facts) => host(h, { kind: "egress", cap, facts }),
-      sendMessage: (h, userConfirmedExactContent) => host(h, { kind: "send_message", userConfirmedExactContent }),
+      confirm: (h, action, shownDestination, shownContent) => host(h, { kind: "confirm", action, shownDestination, shownContent }),
+      perform: (h, action) => host(h, { kind: "perform", action }),
       update: (h, surface, nodes) => host(h, { kind: "update", surface, nodes }),
       updateCapability: (h, cap, freshReleaseGrant) => host(h, { kind: "update_capability", cap, freshReleaseGrant }),
       account: (h, memoryBytes, fuel) => host(h, { kind: "account", memoryBytes: uint(memoryBytes), fuel: uint(fuel) }),

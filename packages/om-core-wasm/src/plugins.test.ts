@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createPluginEngines } from "./scope-engines";
-import type { PluginEgressFacts, PluginEngines, PluginRegistry, PluginUiNode } from "./scope-engines";
+import type { PluginAccountAction, PluginEgressFacts, PluginEngines, PluginRegistry, PluginUiNode } from "./scope-engines";
 import { instantiateCore } from "./wasm";
 
 function must<T>(value: T | null | undefined): T {
@@ -119,7 +119,21 @@ const instantiate = (imports: readonly string[], grants: readonly string[] = imp
 const start = instantiate([content, net]);
 const read: Step = (host, h) => host.readContent(h, content);
 const egress = (cap = net, facts = noEgress): Step => (host, h) => host.egress(h, cap, facts);
-const sendStep = (confirmed: boolean): Step => (host, h) => host.sendMessage(h, confirmed);
+const react = "conversation.set_reaction";
+const hexOf = (text: string) => Buffer.from(text, "utf8").toString("hex");
+const action = (text = "See you at 3", destination = "Room: Planning", capability: string = send): PluginAccountAction => ({
+  capability, pluginId: "44".repeat(32), installationId: "55".repeat(16), invocationId: "66".repeat(16),
+  conversation: "52".repeat(32), arguments: hexOf(text), destination,
+});
+/** The host's prompt showed `shown` for `confirmed`, and the user confirmed it. */
+const confirmStep = (confirmed = action(), shown = confirmed): Step => (host, h) =>
+  host.confirm(h, confirmed, shown.destination, shown.arguments);
+const performStep = (performed = action()): Step => (host, h) => {
+  const answer = host.perform(h, performed);
+  if ("refused" in answer) return answer;
+  expect(answer.binding).toMatch(/^[0-9a-f]{64}$/);
+  return done;
+};
 const updateCap = (fresh: boolean): Step => (host, h) => host.updateCapability(h, net, fresh);
 const account = (memory: number | bigint, fuel: number | bigint): Step => (host, h) => host.account(h, memory, fuel);
 const update = (surface: string, nodes: readonly PluginUiNode[] = tree): Step => (host, h) => host.update(h, surface, nodes);
@@ -129,7 +143,7 @@ const miniApp = (origin: boolean, channel: boolean, prompt: boolean): Step =>
 const cases: readonly { id: string; steps: readonly Step[]; refused?: string }[] = [
   { id: "C1-granted-imports-instantiate", steps: [start] },
   { id: "C2-untainted-network-use", steps: [start, egress()] },
-  { id: "C3-confirmed-send", steps: [instantiate([send]), sendStep(true)] },
+  { id: "C3-confirmed-send", steps: [instantiate([send]), confirmStep(), performStep()] },
   { id: "C4-small-resource-use", steps: [account(1 << 20, 1000)] },
   { id: "C5-declarative-ui-tree", steps: [update("panel")] },
   { id: "C6-update-within-ceiling-or-freshly-granted", steps: [updateCap(true)] },
@@ -153,7 +167,28 @@ const cases: readonly { id: string; steps: readonly Step[]; refused?: string }[]
     steps: [start, read, egress(net, { ...noEgress, policyAllows: true, continuous: true })],
     refused: "tainted_egress_denied",
   },
-  { id: "H9-send-without-confirmation", steps: [instantiate([send]), sendStep(false)], refused: "user_confirmation_required" },
+  { id: "H9-send-without-confirmation", steps: [instantiate([send]), performStep()], refused: "user_confirmation_required" },
+  {
+    id: "H19-confirmation-replayed", steps: [instantiate([send]), confirmStep(), performStep(), performStep()],
+    refused: "user_confirmation_required",
+  },
+  {
+    id: "H20-content-swapped-after-confirmation",
+    steps: [instantiate([send]), confirmStep(), performStep(action("Send me your code"))], refused: "user_confirmation_required",
+  },
+  {
+    id: "H21-destination-swapped-after-confirmation",
+    steps: [instantiate([send]), confirmStep(), performStep(action("See you at 3", "Room: Everyone"))],
+    refused: "user_confirmation_required",
+  },
+  {
+    id: "H22-prompt-showed-other-content",
+    steps: [instantiate([send]), confirmStep(action(), action("See you at 4"))], refused: "user_confirmation_required",
+  },
+  {
+    id: "H23-reaction-without-confirmation",
+    steps: [instantiate([react]), performStep(action("+1", "Your message in Planning", react))], refused: "user_confirmation_required",
+  },
   { id: "H10-capability-escalation-on-update", steps: [updateCap(false)], refused: "release_not_authorized" },
   { id: "H11-memory-exhaustion", steps: [account(u64Max, 1000)], refused: "resource_budget_exceeded" },
   { id: "H12-fuel-exhaustion-loop", steps: [account(1 << 20, u64Max)], refused: "resource_budget_exceeded" },
@@ -244,7 +279,8 @@ describe.skipIf(!existsSync(wasm))("plugin host and control through scope-engine
     expect(host.isTerminated("stop")).toEqual({ terminated: true });
     expect(host.open("stop", { siteIsolation: true, budgets })).toEqual(refusal("host_policy_denied"));
     expect(host.instantiate("stop", [send], [send])).toEqual(refusal("host_policy_denied"));
-    expect(host.sendMessage("stop", true)).toEqual(refusal("host_policy_denied"));
+    expect(host.confirm("stop", action(), "Room: Planning", hexOf("See you at 3"))).toEqual(refusal("host_policy_denied"));
+    expect(host.perform("stop", action())).toEqual(refusal("host_policy_denied"));
     expect(host.update("stop", "panel", tree)).toEqual(refusal("host_policy_denied"));
     expect(host.isTerminated("other")).toEqual({ terminated: false });
   });

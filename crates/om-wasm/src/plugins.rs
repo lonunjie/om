@@ -8,8 +8,8 @@ use om_core::plugin_control::{
     capability_enabled, update_decision,
 };
 use om_core::plugin_host::{
-    Budgets, Capability, EgressFacts, HostConfig, PluginError, PluginHost, UI_MAX_NODES, UiNode,
-    validate_ui_tree,
+    AccountAction, Budgets, Capability, EgressFacts, HostConfig, MAX_ACTION_ARGUMENT_BYTES,
+    PluginError, PluginHost, UI_MAX_NODES, UiNode, validate_ui_tree,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -169,6 +169,33 @@ impl From<EgressIn> for EgressFacts {
     }
 }
 
+/// One exact account-authored action, as the trusted host validated it from the plugin's call. Byte fields are hex.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ActionIn {
+    capability: CapabilityIn,
+    plugin_id: String,
+    installation_id: String,
+    invocation_id: String,
+    conversation: String,
+    arguments: String,
+    destination: String,
+}
+
+impl ActionIn {
+    fn get(&self) -> Result<AccountAction, PluginError> {
+        Ok(AccountAction {
+            capability: self.capability.get()?,
+            plugin_id: fixed(&self.plugin_id)?,
+            installation_id: fixed(&self.installation_id)?,
+            invocation_id: fixed(&self.invocation_id)?,
+            conversation: fixed(&self.conversation)?,
+            arguments: bytes(&self.arguments, MAX_ACTION_ARGUMENT_BYTES)?,
+            destination: self.destination.clone(),
+        })
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NodeIn {
@@ -220,8 +247,15 @@ enum HostOp {
         cap: CapabilityIn,
         facts: EgressIn,
     },
-    SendMessage {
-        user_confirmed_exact_content: bool,
+    /// The host's own prompt showed exactly this destination and content and the user confirmed this one action.
+    Confirm {
+        action: ActionIn,
+        shown_destination: String,
+        shown_content: String,
+    },
+    /// Performs a confirmed account action once.
+    Perform {
+        action: ActionIn,
     },
     UpdateCapability {
         cap: CapabilityIn,
@@ -398,10 +432,17 @@ fn host_do(hosts: &mut BTreeMap<String, PluginHost>, handle: String, op: HostOp)
         HostOp::ReadContent { cap } => host.read_content(cap.get()?)?,
         HostOp::WritePrivate => host.write_private()?,
         HostOp::Egress { cap, facts } => host.egress(cap.get()?, &facts.into())?,
-        HostOp::SendMessage {
-            user_confirmed_exact_content,
+        HostOp::Confirm {
+            action,
+            shown_destination,
+            shown_content,
         } => {
-            host.send_message(user_confirmed_exact_content)?;
+            let shown = bytes(&shown_content, MAX_ACTION_ARGUMENT_BYTES)?;
+            host.confirm(&action.get()?, &shown_destination, &shown)?;
+        }
+        HostOp::Perform { action } => {
+            let binding = host.perform(&action.get()?)?;
+            return Ok(json!({ "done": true, "binding": hex(&binding) }));
         }
         HostOp::UpdateCapability {
             cap,

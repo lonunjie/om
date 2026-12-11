@@ -3101,7 +3101,9 @@
       "path": "decisions/ADR-0266-plugins-wire-freeze.md",
       "amends": [],
       "index_title": "W4 plugins wire freeze and the first om:plugin WIT world (designer-built, adopted; delegated)",
-      "amended_by": []
+      "amended_by": [
+        "ADR-0287"
+      ]
     },
     {
       "id": "ADR-0267",
@@ -3306,6 +3308,17 @@
         "ADR-0173",
         "ADR-0175",
         "ADR-0189"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0287",
+      "title": "Plugins act as the account only through a confirmation bound to the exact action, and otherwise only as their own `local_component` service (delegated; additive)",
+      "status": "Delegated design decision (additive). Independent review remains required.",
+      "date": "2026-12-11",
+      "path": "decisions/ADR-0287-plugin-account-actions-and-local-components.md",
+      "amends": [
+        "ADR-0266"
       ],
       "amended_by": []
     }

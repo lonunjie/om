@@ -17,7 +17,9 @@
 //!   conversation policy allows it (a Room's policy; a 1:1 needs both participants), or a one-shot, user-confirmed
 //!   selected-context disclosure applies. Continuous egress is export and needs the separate export authorization,
 //!   and in a 1:1 also both participants' consent.
-//! * `conversation.send_message` needs a host-confirmed prompt over the exact content for every send.
+//! * An account-authored action (`conversation.send_message`, `conversation.set_reaction`) needs the host's own prompt
+//!   over its exact content and destination, recorded as the `confirmation_binding` of ADR-0266 rule 8 and used once
+//!   ([`PluginHost::confirm`], [`PluginHost::perform`], ADR-0287). A boolean from anywhere is not a confirmation.
 //! * An update may add capabilities only as disabled; they need a fresh grant for the new release.
 //! * Memory and fuel above the host's configured budgets end the plugin; the host terminates it without touching OM state.
 //! * UI trees are bounded and flat, use only the six declarative node kinds, and may not name a surface or action in the
@@ -28,7 +30,17 @@
 //! Constructions under delegation, not audited text: the reserved `om.` namespace for UI surface and action ids, and the
 //! host-configured budgets (no default exists here). Both are recorded for an ADR.
 
+use crate::crypto::cbor::{self, V};
+use crate::crypto::sig::ds_hash;
 use std::collections::BTreeSet;
+
+/// Registered label of the host-computed confirmation binding (ADR-0266 rule 8).
+pub const LBL_CONFIRMATION_HASH: &str = "OM-PLUGIN-CONFIRMATION-HASH-v1";
+/// Unused confirmations one installation's host holds at once (ADR-0287 item 1).
+pub const MAX_PENDING_CONFIRMATIONS: usize = 16;
+/// Wire maxima for an action's argument bytes and destination (ADR-0266 rule 11).
+pub const MAX_ACTION_ARGUMENT_BYTES: usize = 8192;
+pub const MAX_DESTINATION_BYTES: usize = 512;
 
 /// The 17 registered plugin capabilities (`plugin_capability_id`, ADR-0266).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -124,6 +136,14 @@ impl Capability {
         )
     }
 
+    /// Capabilities whose effect is an account-authored `ConversationEvent` (ADR-0129 item 1, ADR-0287 item 2).
+    pub fn is_account_action(self) -> bool {
+        matches!(
+            self,
+            Self::ConversationSendMessage | Self::ConversationSetReaction
+        )
+    }
+
     /// Outbound channels: the taint rule applies to them.
     pub fn is_egress(self) -> bool {
         matches!(self, Self::NetFetchOriginScoped | Self::ServiceInvoke)
@@ -181,6 +201,67 @@ pub struct EgressFacts {
     pub continuous: bool,
     /// The separate Bridge section 7 export authorization was verified.
     pub export_authorized: bool,
+}
+
+/// One exact account-authored action as the host validated it from the plugin's `PluginCapabilityCall`: the plugin, its
+/// installation and invocation, the capability, the conversation scope (kind 2), the canonical argument bytes and the
+/// exact destination. For `conversation.set_reaction`, whose call carries no egress request, the destination is the
+/// host's own text naming the message and conversation its prompt showed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountAction {
+    pub capability: Capability,
+    pub plugin_id: [u8; 32],
+    pub installation_id: [u8; 16],
+    pub invocation_id: [u8; 16],
+    pub conversation: [u8; 32],
+    pub arguments: Vec<u8>,
+    pub destination: String,
+}
+
+impl AccountAction {
+    /// The `confirmation_binding`: DS-HASH(`OM-PLUGIN-CONFIRMATION-HASH-v1`, CBOR([plugin_id, installation_id,
+    /// invocation_id, capability_id, scope, arguments, destination])), as the independent wire codec computes it.
+    pub fn binding(&self) -> Result<[u8; 32], PluginError> {
+        if !self.capability.is_account_action()
+            || self.arguments.len() > MAX_ACTION_ARGUMENT_BYTES
+            || self.destination.is_empty()
+            || self.destination.len() > MAX_DESTINATION_BYTES
+        {
+            return Err(PluginError::MalformedRequest);
+        }
+        let raw = cbor::encode(&V::A(vec![
+            V::B(self.plugin_id.to_vec()),
+            V::B(self.installation_id.to_vec()),
+            V::B(self.invocation_id.to_vec()),
+            V::U(u64::from(self.capability.id())),
+            V::M(vec![(0, V::U(2)), (1, V::B(self.conversation.to_vec()))]),
+            V::B(self.arguments.clone()),
+            V::T(self.destination.clone()),
+        ]));
+        Ok(ds_hash(LBL_CONFIRMATION_HASH, &raw))
+    }
+}
+
+/// The tainted-egress rule alone (ADR-0129 item 2, ADR-0266 rule 9), for any path that carries plaintext out of the
+/// conversation it was read in. The caller checks it only for a tainted invocation.
+pub fn check_tainted_egress(facts: &EgressFacts) -> Result<(), PluginError> {
+    if facts.continuous {
+        // Continuous plaintext egress is export: the plugin grant and the conversation policy never authorize it.
+        if !facts.export_authorized {
+            return Err(PluginError::TaintedEgressDenied);
+        }
+        if facts.one_to_one && !facts.both_consented {
+            return Err(PluginError::BilateralConsentRequired);
+        }
+    } else if !facts.one_shot_confirmed {
+        if !facts.policy_allows {
+            return Err(PluginError::TaintedEgressDenied);
+        }
+        if facts.one_to_one && !facts.both_consented {
+            return Err(PluginError::BilateralConsentRequired);
+        }
+    }
+    Ok(())
 }
 
 /// Registered declarative node kinds (`plugin_ui_node_kind`).
@@ -253,6 +334,8 @@ pub struct PluginHost {
     tainted: bool,
     private_tainted: bool,
     terminated: bool,
+    /// Bindings of actions the user confirmed in the host's own prompt during the current invocation, each usable once.
+    confirmed: BTreeSet<[u8; 32]>,
 }
 
 impl PluginHost {
@@ -264,6 +347,7 @@ impl PluginHost {
             tainted: false,
             private_tainted: false,
             terminated: false,
+            confirmed: BTreeSet::new(),
         }
     }
 
@@ -280,6 +364,7 @@ impl PluginHost {
         self.terminated = true;
         self.granted.clear();
         self.tainted = false;
+        self.confirmed.clear();
     }
 
     fn live(&self) -> Result<(), PluginError> {
@@ -316,6 +401,7 @@ impl PluginHost {
     pub fn begin_invocation(&mut self) -> Result<(), PluginError> {
         self.live()?;
         self.tainted = self.private_tainted;
+        self.confirmed.clear();
         Ok(())
     }
 
@@ -349,22 +435,7 @@ impl PluginHost {
             return Err(PluginError::HostPolicyDenied);
         }
         if self.tainted {
-            if facts.continuous {
-                // Continuous plaintext egress is export: the plugin grant and the conversation policy never authorize it.
-                if !facts.export_authorized {
-                    return Err(PluginError::TaintedEgressDenied);
-                }
-                if facts.one_to_one && !facts.both_consented {
-                    return Err(PluginError::BilateralConsentRequired);
-                }
-            } else if !facts.one_shot_confirmed {
-                if !facts.policy_allows {
-                    return Err(PluginError::TaintedEgressDenied);
-                }
-                if facts.one_to_one && !facts.both_consented {
-                    return Err(PluginError::BilateralConsentRequired);
-                }
-            }
+            check_tainted_egress(facts)?;
         }
         if !self.granted.contains(&cap) {
             return Err(PluginError::CapabilityNotGranted);
@@ -372,16 +443,43 @@ impl PluginHost {
         Ok(())
     }
 
-    /// `conversation.send_message`: the host showed the exact content and destination and the user confirmed this send.
-    pub fn send_message(&mut self, user_confirmed_exact_content: bool) -> Result<(), PluginError> {
+    /// The host's own prompt, rendered outside the plugin's frame, showed `shown_destination` and `shown_content` and
+    /// the user confirmed this one action. What the prompt showed must be exactly the action's destination and argument
+    /// bytes, or nothing is recorded. Plugin code has no path to this call.
+    pub fn confirm(
+        &mut self,
+        action: &AccountAction,
+        shown_destination: &str,
+        shown_content: &[u8],
+    ) -> Result<(), PluginError> {
         self.live()?;
-        if !self.granted.contains(&Capability::ConversationSendMessage) {
+        if !self.granted.contains(&action.capability) {
             return Err(PluginError::CapabilityNotGranted);
         }
-        if !user_confirmed_exact_content {
+        let binding = action.binding()?;
+        if shown_destination != action.destination || shown_content != action.arguments.as_slice() {
             return Err(PluginError::UserConfirmationRequired);
         }
+        if self.confirmed.len() >= MAX_PENDING_CONFIRMATIONS && !self.confirmed.contains(&binding) {
+            return Err(PluginError::HostPolicyDenied);
+        }
+        self.confirmed.insert(binding);
         Ok(())
+    }
+
+    /// Performs an account-authored action. Allowed only when the host recomputes, from the exact action it is about to
+    /// perform, a binding the user confirmed in this invocation; the confirmation is used up. Returns the binding for the
+    /// host's policy response.
+    pub fn perform(&mut self, action: &AccountAction) -> Result<[u8; 32], PluginError> {
+        self.live()?;
+        if !self.granted.contains(&action.capability) {
+            return Err(PluginError::CapabilityNotGranted);
+        }
+        let binding = action.binding()?;
+        if !self.confirmed.remove(&binding) {
+            return Err(PluginError::UserConfirmationRequired);
+        }
+        Ok(binding)
     }
 
     /// An update asks for `cap`. Inside the continuity ceiling it carries forward; beyond it, only a fresh grant for the
@@ -607,7 +705,20 @@ mod tests {
         );
         assert!(h.is_terminated());
         assert_eq!(h.begin_invocation(), Err(PluginError::HostPolicyDenied));
-        assert_eq!(h.send_message(true), Err(PluginError::HostPolicyDenied));
+        let send = AccountAction {
+            capability: Capability::ConversationSendMessage,
+            plugin_id: [1; 32],
+            installation_id: [2; 16],
+            invocation_id: [3; 16],
+            conversation: [4; 32],
+            arguments: b"hi".to_vec(),
+            destination: "Room".into(),
+        };
+        assert_eq!(
+            h.confirm(&send, "Room", b"hi"),
+            Err(PluginError::HostPolicyDenied)
+        );
+        assert_eq!(h.perform(&send), Err(PluginError::HostPolicyDenied));
     }
 
     #[test]

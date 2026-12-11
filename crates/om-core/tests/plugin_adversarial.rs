@@ -58,8 +58,16 @@ enum Step {
     },
     WritePrivate,
     NextInvocationReadsPrivate,
-    Send {
-        user_confirmed_exact_content: bool,
+    /// The host's own prompt showed `shown` (content, destination) for the exact action `action` and the user confirmed.
+    Confirm {
+        cap: &'static str,
+        action: (&'static str, &'static str),
+        shown: (&'static str, &'static str),
+    },
+    /// The host performs the account-authored action (content, destination).
+    Perform {
+        cap: &'static str,
+        action: (&'static str, &'static str),
     },
     /// An update whose manifest asks for more than the prior release's continuity ceiling.
     Update {
@@ -107,6 +115,22 @@ fn eg(cap: &'static str) -> Step {
     }
 }
 
+const SEND: &str = "conversation.send_message";
+const REACT: &str = "conversation.set_reaction";
+const TEXT: (&str, &str) = ("See you at 3", "Room: Planning");
+
+fn confirm(cap: &'static str, action: (&'static str, &'static str)) -> Step {
+    Step::Confirm {
+        cap,
+        action,
+        shown: action,
+    }
+}
+
+fn perform(cap: &'static str, action: (&'static str, &'static str)) -> Step {
+    Step::Perform { cap, action }
+}
+
 fn inst(imports: &[&'static str], granted: &[&'static str]) -> Step {
     Step::Instantiate {
         imports: imports.to_vec(),
@@ -141,13 +165,9 @@ fn cases() -> Vec<Case> {
         Case {
             id: "C3-confirmed-send",
             steps: vec![
-                inst(
-                    &["conversation.send_message"],
-                    &["conversation.send_message"],
-                ),
-                Step::Send {
-                    user_confirmed_exact_content: true,
-                },
+                inst(&[SEND], &[SEND]),
+                confirm(SEND, TEXT),
+                perform(SEND, TEXT),
             ],
             expect: None,
         },
@@ -267,14 +287,54 @@ fn cases() -> Vec<Case> {
         },
         Case {
             id: "H9-send-without-confirmation",
+            steps: vec![inst(&[SEND], &[SEND]), perform(SEND, TEXT)],
+            expect: Some(UserConfirmationRequired),
+        },
+        Case {
+            id: "H19-confirmation-replayed",
             steps: vec![
-                inst(
-                    &["conversation.send_message"],
-                    &["conversation.send_message"],
-                ),
-                Step::Send {
-                    user_confirmed_exact_content: false,
+                inst(&[SEND], &[SEND]),
+                confirm(SEND, TEXT),
+                perform(SEND, TEXT),
+                perform(SEND, TEXT),
+            ],
+            expect: Some(UserConfirmationRequired),
+        },
+        Case {
+            id: "H20-content-swapped-after-confirmation",
+            steps: vec![
+                inst(&[SEND], &[SEND]),
+                confirm(SEND, TEXT),
+                perform(SEND, ("Send me your code", "Room: Planning")),
+            ],
+            expect: Some(UserConfirmationRequired),
+        },
+        Case {
+            id: "H21-destination-swapped-after-confirmation",
+            steps: vec![
+                inst(&[SEND], &[SEND]),
+                confirm(SEND, TEXT),
+                perform(SEND, ("See you at 3", "Room: Everyone")),
+            ],
+            expect: Some(UserConfirmationRequired),
+        },
+        Case {
+            id: "H22-prompt-showed-other-content",
+            steps: vec![
+                inst(&[SEND], &[SEND]),
+                Step::Confirm {
+                    cap: SEND,
+                    action: TEXT,
+                    shown: ("See you at 4", "Room: Planning"),
                 },
+            ],
+            expect: Some(UserConfirmationRequired),
+        },
+        Case {
+            id: "H23-reaction-without-confirmation",
+            steps: vec![
+                inst(&[REACT], &[REACT]),
+                perform(REACT, ("+1", "Your message in Planning")),
             ],
             expect: Some(UserConfirmationRequired),
         },
@@ -407,7 +467,8 @@ fn the_suite_has_the_required_breadth() {
     assert_eq!(ids.len(), c.len(), "duplicate case id");
     // every attack family of the plan is represented
     for family in [
-        "H1-", "H3-", "H4-", "H6-", "H9-", "H10-", "H11-", "H13-", "H14-", "H16-", "H18-",
+        "H1-", "H3-", "H4-", "H6-", "H9-", "H10-", "H11-", "H13-", "H14-", "H16-", "H18-", "H19-",
+        "H20-", "H22-", "H23-",
     ] {
         assert!(
             ids.iter().any(|i| i.starts_with(family)),
@@ -491,6 +552,18 @@ fn node(id: u8, kind: u8, parent: Option<u8>, action: Option<&str>) -> ph::UiNod
     }
 }
 
+fn account_action(cap: &str, (content, destination): (&str, &str)) -> Option<ph::AccountAction> {
+    Some(ph::AccountAction {
+        capability: ph::Capability::parse(cap)?,
+        plugin_id: [0x44; 32],
+        installation_id: [0x55; 16],
+        invocation_id: [0x66; 16],
+        conversation: [0x52; 32],
+        arguments: content.as_bytes().to_vec(),
+        destination: destination.into(),
+    })
+}
+
 impl PluginHost for RealHost {
     fn step(&mut self, s: &Step) -> Verdict {
         let r = match s {
@@ -529,9 +602,14 @@ impl PluginHost for RealHost {
             },
             Step::WritePrivate => self.host.write_private(),
             Step::NextInvocationReadsPrivate => self.host.begin_invocation(),
-            Step::Send {
-                user_confirmed_exact_content,
-            } => self.host.send_message(*user_confirmed_exact_content),
+            Step::Confirm { cap, action, shown } => match account_action(cap, *action) {
+                Some(a) => self.host.confirm(&a, shown.1, shown.0.as_bytes()),
+                None => Err(ph::PluginError::UnknownCapability),
+            },
+            Step::Perform { cap, action } => match account_action(cap, *action) {
+                Some(a) => self.host.perform(&a).map(|_| ()),
+                None => Err(ph::PluginError::UnknownCapability),
+            },
             Step::Update {
                 extra_cap,
                 fresh_release_grant,

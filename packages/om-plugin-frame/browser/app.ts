@@ -117,7 +117,7 @@ async function run(fixture: Fixture) {
     sessionMs: 4_000,
     confirmSend: (intent) => {
       prompts.push(intent);
-      return false;
+      return null;
     },
     ...(fixture === "bilateral"
       ? {

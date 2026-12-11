@@ -2965,6 +2965,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/plugin_component.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/plugin_control.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -3540,6 +3547,13 @@
     },
     {
       "path": "crates/om-core/tests/plugin_adversarial.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/plugin_component.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -5919,6 +5933,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0287-plugin-account-actions-and-local-components.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -7754,6 +7775,13 @@
     },
     {
       "path": "docs/reports/2026-12-11-crypto-agility-and-pq-readiness.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-11-plugins-slice5.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
