@@ -22,15 +22,50 @@ def additive(old, new, path=""):
                 bad.append(f"{path}/{k} removed")
             else:
                 bad += additive(v, new[k], f"{path}/{k}")
+    elif isinstance(old, list) and old and all(isinstance(e, dict) and "label" in e for e in old + new):
+        # a label list is a set keyed by label: later ADRs insert labels next to their object, not at the end
+        by = {e["label"]: e for e in new}
+        for e in old:
+            if e["label"] not in by:
+                bad.append(f"{path}[{e['label']}] removed")
+            else:
+                n = by[e["label"]]
+                if e.get("status") in ("reserved", "documented") and n.get("status") == "frozen":
+                    # promotion of a reserved or documented label to frozen is the registry lifecycle, not a change;
+                    # a reserved label's construction was a placeholder until then
+                    skip = {"status"} | ({"construction"} if e.get("status") == "reserved" else set())
+                    e = {k: v for k, v in e.items() if k not in skip}
+                    n = {k: v for k, v in n.items() if k not in skip}
+                bad += additive(e, n, f"{path}[{e['label']}]")
     elif isinstance(old, list):
         if len(new) < len(old):
             bad.append(f"{path} shortened")
         else:
             for i, v in enumerate(old):
                 bad += additive(v, new[i], f"{path}[{i}]")
+    elif isinstance(old, str) and path.endswith("/note") and isinstance(new, str) and new.startswith(old):
+        pass  # a note that only gains text is additive
     elif old != new:
         bad.append(f"{path} changed {old!r} -> {new!r}")
     return bad
+
+
+def restore_assigned_reserved(old, new):
+    """A reserved key that a later wave assigned (a field with a "wave" marker, e.g. ADR-0262) is additive: put the old
+    reserved entry back into the new struct before diffing, so only a reserved key that vanished is reported."""
+    for name, st in old.get("structs", {}).items():
+        ns = new.get("structs", {}).get(name)
+        if not isinstance(st, dict) or not isinstance(ns, dict):
+            continue
+        waved = {f["key"] for f in ns.get("fields", []) if "wave" in f}
+        res = ns.get("reserved")
+        if res is None:
+            continue
+        keys = {r.get("key") for r in res}
+        for r in st.get("reserved", []):
+            if r.get("key") in waved and r.get("key") not in keys:
+                res.append(r)
+        res.sort(key=lambda r: r.get("key", 0))
 
 
 def count(old, new):
@@ -60,6 +95,7 @@ def main():
         for f in FILES:
             old = json.loads(subprocess.run(["git", "show", f"{BASE}:spec/registries/{f}.json"], cwd=REPO, capture_output=True, text=True, check=True).stdout)
             new = json.loads((REPO / f"spec/registries/{f}.json").read_text())
+            restore_assigned_reserved(old, new)
             bad = additive(old, new)
             out["files"][f] = {"additions": count(old, new), "problems": bad}
             ok &= not bad

@@ -118,10 +118,13 @@ fn parse_ty(j: &J) -> Ty {
     panic!("unknown registry type {j}")
 }
 
+// A field marked with a later "wave" (ADR-0262: ConversationEvent keys 13 and 14 are W4) is held back: this codec decodes
+// at most W1, so such a key stays unknown, as in om-codec (crates/om-codec/src/schema.rs parse_fields_where).
 fn parse_fields(a: &J) -> Vec<Field> {
     a.as_array()
         .unwrap()
         .iter()
+        .filter(|f| f.get("wave").is_none())
         .map(|f| Field { key: f["key"].as_u64().unwrap(), name: f["name"].as_str().unwrap().into(), ty: parse_ty(&f["type"]), req: f["req"].as_bool().unwrap() })
         .collect()
 }

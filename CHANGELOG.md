@@ -1,3 +1,7 @@
+# 2026-12-11 PHT — Group wire evidence passes again, with both CDDL tools
+
+- **V-004 group wire check:** it had been failing on main since ADR-0262 and ADR-0194. The two test codecs now hold back a field marked with a later wave (ConversationEvent keys 13 and 14 are W4), as om-codec already does, so the frozen W0 corpus replays unchanged. The additivity check reads domain-separation labels by name, not by position, accepts a reserved key that a later wave assigned, a note that only gains text, and the promotion of a reserved or documented label to frozen. The Ruby CDDL tool now validates in batches of 8 files, because one process validating 72 files ran out of 16 GB. V-004 and the group transport check both pass in full, CDDL tools included.
+
 # 2026-12-11 PHT — typing hints on the open direct channel (engineering only); ADR-0288
 
 - **Core:** `om_core::typing` holds the two per-profile switches (send, show; both off, device-local, never synced) and the ADR-0235 timing (start at most every 4 s, shown 8 s on the receiver's own clock). `typing_allowed` lets a hint through only for an active, unblocked 1:1 relationship with a pair-seeded direct channel at a level that allows that channel. Under Maximum Privacy, turning a direction on is first refused with a Core-minted single-use ticket bound to that change (five minutes), as UI-11 does for destructive intents. Nothing opens a connection, reaches a Home, is stored or becomes an event.

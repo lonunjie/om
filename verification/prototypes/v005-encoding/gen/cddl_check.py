@@ -77,10 +77,16 @@ def rust_validate(spec, files):
     return out
 
 
-def ruby_validate(spec, files):
-    r = subprocess.run(["ruby", str(PROTO / "tools/cddl_ruby.rb"), "validate", str(spec), *map(str, files)],
-                       capture_output=True, text=True, env=ENV, check=True)
-    return json.loads(r.stdout)
+def ruby_validate(spec, files, batch=8):
+    # The Ruby gem's memory grows with every file one process validates (a batch of 72 GroupControlState vectors passed
+    # 16 GB), so validate in small batches; the verdicts are per file and do not depend on the batching.
+    out = {}
+    files = list(files)
+    for i in range(0, len(files), batch):
+        r = subprocess.run(["ruby", str(PROTO / "tools/cddl_ruby.rb"), "validate", str(spec), *map(str, files[i:i + batch])],
+                           capture_output=True, text=True, env=ENV, check=True)
+        out.update(json.loads(r.stdout))
+    return out
 
 
 def main(vec_path, build, v005):

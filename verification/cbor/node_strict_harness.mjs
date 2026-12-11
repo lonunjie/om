@@ -161,7 +161,10 @@ const COMMON = FIELDS.common_top_level_fields;
 function structDef(name) {
   const s = FIELDS.structs[name];
   if (s.union) return s;
-  return { top: !!s.top_level, fields: (s.top_level ? [...s.fields, ...COMMON] : s.fields).slice().sort((a, b) => a.key - b.key) };
+  // A field marked with a later "wave" (ADR-0262: ConversationEvent keys 13 and 14 are W4) is held back, as in om-codec:
+  // this harness decodes at most W1, so such a key stays unknown.
+  const own = s.fields.filter((f) => f.wave === undefined);
+  return { top: !!s.top_level, fields: (s.top_level ? [...own, ...COMMON] : own).slice().sort((a, b) => a.key - b.key) };
 }
 const inRange = (n, [a, b]) => n >= BigInt(a) && (b === null || n <= BigInt(b));
 
