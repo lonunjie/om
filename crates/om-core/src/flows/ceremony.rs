@@ -1312,6 +1312,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             stripped.hlc_ms = 0;
             stripped.hlc_logical = 0;
             stripped.equivocated.clear();
+            // ADR-0285: failures, kept copies and answers are this device's; only the floors carry over (never lower).
+            stripped.reset = ResetState {
+                floor: rel.reset.floor.clone(),
+                ..ResetState::default()
+            };
             stripped.multi.waiting = false;
             stripped.multi.in_view = false;
             for d in stripped
@@ -1839,6 +1844,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         rel.my_delivery = vec![key];
         rel.created_at = self.now_ms;
         rel.messages = vec![];
+        rel.reset = ResetState {
+            floor: std::mem::take(&mut rel.reset.floor),
+            ..ResetState::default()
+        };
         // The approving device is a sibling in this conversation; its introduction is verified against our head.
         rel.multi.siblings.remove(&join.approver);
         self.st.app.relationships.insert(conv.clone(), rel);

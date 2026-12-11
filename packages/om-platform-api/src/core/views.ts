@@ -12,7 +12,7 @@ export type DeliveryState =
   | { readonly state: "rejected"; readonly reason: RejectReason };
 
 /** Machine reason codes only; the UI owns all copy. */
-export type SecurityNoticeCode = "safety_number_changed" | "device_added" | "unverified_contact" | "session_reset" | "integrity_failure";
+export type SecurityNoticeCode = "safety_number_changed" | "device_added" | "unverified_contact" | "session_reset" | "integrity_failure" | "message_not_recovered";
 export interface SecurityNotice { readonly code: SecurityNoticeCode; readonly subject?: PersonId }
 
 export interface PersonSummary { readonly id: PersonId; readonly displayName: string; readonly blocked: boolean }

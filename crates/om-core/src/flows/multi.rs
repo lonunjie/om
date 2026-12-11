@@ -1006,7 +1006,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     /// Seal `payload` for device `dev` now if there is a session, a route and a key; otherwise ask for a session
     /// (when we hold a fetch capability) and report that the copy waits.
-    fn fan_copy(
+    pub(super) fn fan_copy(
         &mut self,
         conv: &str,
         dev: &str,
@@ -1061,6 +1061,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let wrapper = self
             .seal_to(&pd, &route, &env)
             .map_err(|_| CoreError::Invalid("seal"))?;
+        self.note_sent(conv, msg_id, dev, &env, &ik);
         self.enqueue_sealed_for(
             conv,
             Some(dev),
@@ -1133,6 +1134,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     }
 
     pub(super) fn set_fetching(&mut self, conv: &str, dev: &str, v: bool) {
+        if let Some(r) = self.st.app.relationships.get_mut(conv)
+            && r.peer_device_id == dev
+        {
+            r.reset.primary_fetching = v;
+            return;
+        }
         if let Some(d) = self
             .st
             .app
@@ -1146,7 +1153,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     /// We hold the capability for this device's key bundle and have no session with it: fetch the bundle (we
     /// initiate). A device whose capability we do not hold initiates toward us.
-    fn want_session(&mut self, conv: &str, dev: &str) {
+    pub(super) fn want_session(&mut self, conv: &str, dev: &str) {
         let Some((service, capability)) = self.fetch_info(conv, dev) else {
             return;
         };
@@ -1164,12 +1171,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         ) else {
             return;
         };
-        let fetching = rel
-            .multi
-            .extra
-            .get(dev)
-            .or_else(|| rel.multi.siblings.get(dev))
-            .is_some_and(|d| d.fetching);
+        let fetching = if rel.peer_device_id == dev {
+            rel.reset.primary_fetching
+        } else {
+            rel.multi
+                .extra
+                .get(dev)
+                .or_else(|| rel.multi.siblings.get(dev))
+                .is_some_and(|d| d.fetching)
+        };
         if fetching || self.st.device.as_ref().is_none_or(|d| d.has_session(&ik)) {
             return;
         }
@@ -1248,6 +1258,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         self.introduce_to(conv, dev);
         self.flush_waiting(conv);
+        self.pay_reset_answers(conv, dev);
     }
 
     /// Open a new session with our RelaySet for this relationship (a new signed version naming the same routes), to
@@ -1298,7 +1309,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 ));
             }
         }
-        let live: Vec<(String, bool)> = self.conv_devices(&rel);
+        let mut live: Vec<(String, bool)> = self.conv_devices(&rel);
+        if self.primary_eligible(&rel) {
+            live.push((rel.peer_device_id.clone(), false));
+        }
         let mut still = false;
         for (mid, op, f) in work {
             let (Some(event), true) = (
@@ -1309,6 +1323,27 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 self.drop_fan(conv, &mid, &f.device_id);
                 continue;
             };
+            // The first-contact device's copy (it waited for a fresh session after a session reset, ADR-0285).
+            if !f.sibling && f.device_id == rel.peer_device_id {
+                let ready = h32(&rel.peer_ik)
+                    .ok()
+                    .zip(self.st.device.as_ref())
+                    .is_some_and(|(ik, d)| d.has_session(&ik));
+                if ready {
+                    let _ = self.resend_primary(conv, &mid, &op, &event);
+                } else {
+                    self.want_session(conv, &f.device_id);
+                }
+                still |= self
+                    .st
+                    .app
+                    .relationships
+                    .get(conv)
+                    .and_then(|r| r.messages.iter().find(|m| m.id == mid))
+                    .and_then(|m| m.fan.iter().find(|x| x.device_id == f.device_id))
+                    .is_some_and(|x| x.state == FanState::Waiting);
+                continue;
+            }
             if !self.ensure_dev(conv, &f.device_id, f.sibling) {
                 still = true;
                 continue;
@@ -1337,7 +1372,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
     }
 
-    fn set_fan(&mut self, conv: &str, msg: &str, dev: &str, state: FanState, keep_event: bool) {
+    pub(super) fn set_fan(
+        &mut self,
+        conv: &str,
+        msg: &str,
+        dev: &str,
+        state: FanState,
+        keep_event: bool,
+    ) {
         if let Some(f) = self
             .st
             .app
@@ -1458,7 +1500,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
     }
 
-    fn resend_primary(
+    pub(super) fn resend_primary(
         &mut self,
         conv: &str,
         mid: &str,
@@ -1479,6 +1521,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let wrapper = self
             .seal_to(&pd, &route, &env)
             .map_err(|_| CoreError::Invalid("seal"))?;
+        self.note_sent(conv, mid, &rel.peer_device_id, &env, &ik);
         if let Some(m) = self
             .st
             .app

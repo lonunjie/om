@@ -344,6 +344,20 @@ impl Device {
             .is_some_and(|s| s.initiator && s.pending_init.is_some())
     }
 
+    /// The EK_A of the handshake that created the session with `ik`: it names that session, so a copy can record which
+    /// session it went out on (ADR-0285 section 4).
+    pub fn session_id(&self, ik: &[u8; 32]) -> Option<[u8; 32]> {
+        self.sessions
+            .get(encode_ec(ik).as_slice())
+            .map(|s| s.init_ek)
+    }
+
+    /// Forget the session with `ik` (ADR-0285 section 4: the peer reported that it cannot decrypt on it). The next
+    /// copy waits for a fresh session this device starts.
+    pub fn drop_session(&mut self, ik: &[u8; 32]) -> bool {
+        self.sessions.remove(encode_ec(ik).as_slice()).is_some()
+    }
+
     /// Convenience for tests: trust `other`'s one-device account as it publishes itself.
     pub fn trust_device(&mut self, other: &Device) -> Result<(), Error> {
         self.trust_peer(other.acs().body(), vec![other.credential().body()])
@@ -696,18 +710,22 @@ impl Device {
         env: &[u8],
         rng: &mut R,
     ) -> Result<([u8; 32], Vec<u8>, MsgKeys), Error> {
-        self.decrypt_context(relationship, env, false, rng)
+        self.decrypt_context(relationship, env, false, false, rng)
             .map(|(ik, pt, keys, _)| (ik, pt, keys))
     }
 
     /// No cleartext discriminator. Only an existing, selected session can try the call context,
     /// and only after ordinary AEAD authentication fails without mutating the ratchet. The normal
     /// checks above it still require any K10 prefix to name this same session.
+    ///
+    /// `replace` is true only when this device has an unanswered session reset to the sender (ADR-0285 section 7): a
+    /// valid new initiation from it then replaces the session held, after the same checks as a first initiation.
     pub(crate) fn decrypt_context<R: RngCore + CryptoRng>(
         &mut self,
         relationship: &RelationshipContext,
         env: &[u8],
         allow_call_context: bool,
+        replace: bool,
         rng: &mut R,
     ) -> Result<([u8; 32], Vec<u8>, MsgKeys, bool), Error> {
         let v = cbor::decode(env)?;
@@ -751,6 +769,11 @@ impl Device {
                         return Err(Error::CrossedInitiation);
                     }
                     if s.initiator || h.ek_a != s.init_ek {
+                        if replace {
+                            return self
+                                .accept_initial(h, initiator_device, header, ct, &ctx, rng)
+                                .map(|(ik, pt, keys)| (ik, pt, keys, false));
+                        }
                         return Err(Error::SessionConflict);
                     }
                 }

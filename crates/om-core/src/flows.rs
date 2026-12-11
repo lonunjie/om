@@ -42,6 +42,7 @@ mod recovery_peer;
 mod recovery_rotate;
 mod recovery_watch;
 mod recovery_writer;
+mod reset;
 pub(crate) mod social;
 
 pub(crate) use blobs::{attachment_view, attachment_views, presentation, rec_ref};
@@ -1584,6 +1585,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         })
                     }),
                 recovery_bind: None,
+                reset: Default::default(),
             },
         );
         self.st.app.intros.remove(request_id);
@@ -1884,6 +1886,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let peer_ik = h32(&rel.peer_ik)?;
         for m in rel.messages.iter().filter(|m| m.queued_event.is_some()) {
             let payload = hb(m.queued_event.as_deref().unwrap_or_default())?;
+            self.keep_for_resend(conv, &m.id, &payload);
             let mut fan = vec![];
             if let Some((pd, route)) = &primary {
                 let unconfirmed = self
@@ -1907,6 +1910,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 {
                     slot.envelope = Some(hex(&env));
                 }
+                self.note_sent(conv, &m.id, &rel.peer_device_id, &env, &peer_ik);
                 self.enqueue_sealed(
                     conv,
                     route,
@@ -2807,6 +2811,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 | Purpose::DepositPreference { .. }
                 | Purpose::DepositRecoveryNotice { .. }
                 | Purpose::DepositRelaySet { .. }
+                | Purpose::DepositReset { .. }
                 | Purpose::GrantKeyFetch { .. }
                 | Purpose::RecoveryFanout
                 | Purpose::DepositBind { .. } => None,
@@ -3042,6 +3047,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             | Purpose::DepositPreference { .. }
             | Purpose::DepositRecoveryNotice { .. }
             | Purpose::DepositRelaySet { .. }
+            | Purpose::DepositReset { .. }
             | Purpose::GrantKeyFetch { .. }
             | Purpose::DepositBind { .. } => {}
             Purpose::DepositMessage {
@@ -3305,6 +3311,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 relinked_from: None,
                 reconnect_account: None,
                 recovery_bind: None,
+                reset: Default::default(),
             },
         );
         self.enqueue(
@@ -3878,6 +3885,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if recovery_peer::is_notice_inner(env) {
             return self.on_recovery_notice(conv, env);
         }
+        // ADR-0285: a signed SessionReset is the inner plaintext in place of a session envelope. It authenticates by
+        // its own signature and needs no session, so a broken session cannot stop it.
+        if reset::is_reset_inner(env) {
+            return self.on_session_reset(conv, &rel, env);
+        }
         let Ok(peer_account) = h32(&rel.peer_account_id) else {
             return Inner::Rejected;
         };
@@ -3908,6 +3920,28 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         let account = known.map_or(peer_account, |k| k.1);
         let sibling = account == my_account && account != peer_account;
+        // ADR-0285: who may be asked to re-send. Only an active device the held head lists, in a live, current,
+        // unblocked relationship; never anyone the envelope merely names.
+        let reportable = known.filter(|k| {
+            k.3 && rel.state == RelState::Active && !rel.blocked && self.relink_is_current(&rel)
+        });
+        // Section 6 (K3): a new session from a device is admitted only at or above its floor.
+        if let Some(k) = reportable
+            && reset::envelope_initiates(env)
+            && let Err(floor) = self.check_floor(&rel, &account, &hex(&k.2))
+        {
+            return self.on_undecryptable(
+                conv,
+                &env_id,
+                k.2,
+                sibling,
+                reset::BELOW_FLOOR,
+                Some(floor),
+                wrapper_exp,
+            );
+        }
+        // Section 7: our session with the device is replaced by its new initiation only when we asked for that.
+        let replace = known.is_some_and(|k| Self::reset_pending_for(&rel, &hex(&k.2)));
         let unconfirmed_before = sender_ik
             .zip(self.st.device.as_ref())
             .is_some_and(|(ik, d)| d.session_unconfirmed(&ik));
@@ -3922,6 +3956,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             &RelationshipContext::new(account),
             env,
             !sibling && rel.state == RelState::Active,
+            replace,
             self.rng,
         );
         let (pt, sender, call) = match res {
@@ -3943,7 +3978,23 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             // K4: both devices initiated and ours has the lower ephemeral key. The peer's initiation is ignored, not
             // an integrity failure; the peer drops its own and answers on ours.
             Err(crypto::Error::CrossedInitiation) => return Inner::Accepted,
-            Err(_) => return Inner::Rejected,
+            // ADR-0285 section 2: a session-layer failure from a device we know is recorded and answered with a
+            // signed reset, so the message is asked for again instead of being lost without a word.
+            Err(e) => {
+                self.restore(snapshot);
+                return match (reset::reason_of(&e), reportable) {
+                    (Some(reason), Some(k)) => self.on_undecryptable(
+                        conv,
+                        &env_id,
+                        k.2,
+                        sibling,
+                        reason,
+                        None,
+                        wrapper_exp,
+                    ),
+                    _ => Inner::Rejected,
+                };
+            }
         };
         // Our initiation was unconfirmed and the session is no longer ours: the peer's initiation won (K4). (A plain
         // reply also confirms the session, but then it is still the one we initiated.)
@@ -3989,6 +4040,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             KIND_ACS_UPDATE => self.on_acs_update(conv, &p),
             KIND_ACS_REQUEST => self.on_acs_request(conv, &p),
             KIND_RECOVERY_VETO => !sibling && self.on_peer_veto(conv, &p),
+            reset::KIND_RESET_ANSWER => self.on_reset_answer(conv, sender, &p),
             KIND_ENROLLED => {
                 sibling
                     && match self.on_enrolled(&p) {
@@ -4021,6 +4073,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if let Some(r) = self.st.app.relationships.get_mut(conv) {
             remember_envelope(r, env_id);
         }
+        self.raise_floor(conv, &hex(&sender));
         if rel.state == RelState::Establishing
             && !sibling
             && hex(&sender) == rel.peer_device_id

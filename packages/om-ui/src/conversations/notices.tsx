@@ -3,7 +3,7 @@ import { SecurityNoticeBanner, type SecurityNoticeTone } from "../shell/theme/Se
 import type { ConversationCopy } from "./copy";
 
 const TONE: Readonly<Record<SecurityNoticeCode, SecurityNoticeTone>> = {
-  safety_number_changed: "danger", integrity_failure: "danger", session_reset: "notice", device_added: "notice", unverified_contact: "notice",
+  safety_number_changed: "danger", integrity_failure: "danger", session_reset: "notice", message_not_recovered: "notice", device_added: "notice", unverified_contact: "notice",
 };
 
 /** Renders Core security notices on the reserved banner surface, keyed by machine reason code. Copy comes from props. */

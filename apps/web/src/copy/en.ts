@@ -35,7 +35,8 @@ export const NOTICE_LABELS: Readonly<Record<SecurityNoticeCode, string>> = {
   safety_number_changed: "This contact's safety number changed. Check it with them in person or another trusted way before you rely on this chat.",
   device_added: "A new device was added to this contact's account.",
   unverified_contact: "You have not verified this contact yet.",
-  session_reset: "The secure session with this contact was reset. Recent messages may need to be sent again.",
+  session_reset: "A message from this contact couldn't be decrypted, so OM asked for it again.",
+  message_not_recovered: "A message from this contact couldn't be decrypted or sent again. You can ask them to send it once more.",
   integrity_failure: "A safety check failed for this chat. Treat recent messages with caution.",
 };
 

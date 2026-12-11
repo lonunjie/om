@@ -830,8 +830,11 @@ pub enum SecurityNoticeCode {
     SafetyNumberChanged,
     DeviceAdded,
     UnverifiedContact,
+    /// A message from this contact could not be decrypted and OM asked for it again (ADR-0285); clears on the answer.
     SessionReset,
     IntegrityFailure,
+    /// A message from this contact could not be decrypted and could not be sent again (ADR-0285 section 10).
+    MessageNotRecovered,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

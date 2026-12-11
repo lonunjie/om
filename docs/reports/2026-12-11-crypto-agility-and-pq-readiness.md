@@ -271,19 +271,16 @@ Questions 1 and 2 are answered in [`2026-12-11-release-delegation-renewal-2027-0
 
 - **Item 1 (release PQ epoch):** prepared; the signing is the operator's, due by 2027-01-19 (the key ends 2027-01-26).
 - **Item 2 (profile machinery):** built in [`profile.rs`](../../crates/om-core/src/crypto/profile.rs).
-- **Item 2, second half (per-peer 1:1 floor in backups and the authenticated reject of ADR-0120 K3):** not built, for two
-  reasons found while starting it.
-  1. Nothing needs it yet. Only one `one_to_one` generation exists, and the shipped backup (`OMB-1`, ADR-0184) restores
-     history read-only with no relationship, key or session, so no restore carries a 1:1 relationship whose floor could
-     be lost. The floor record belongs in the first backup or sync format that restores relationships, or in the
-     OM-Crypto-v2 change, whichever comes first.
-  2. The reject rides on the authenticated reset of ADR-0120 K4, and that has no wire object. The frozen W0 set has no
-     reset or reject message, `om-core` sends none (it only has a `SessionReset` notice code), and so K4 (re-send on reset),
-     K11's answer to a message for an old prekey and P1's lazy repair are not built either. Today a message that a
-     peer cannot decrypt after a reinstall is lost without a signal. This is a design gap, not only a build gap: the reset
-     needs an object whose authentication does not depend on the session it replaces. **Question for the design track:**
-     define the authenticated reset/reject object (an additive W0 object type with CDDL and vectors), then build K4, K3's
-     reject, K11's answer and P1 together.
+- **Item 2, second half (per-peer 1:1 floor and the authenticated reject of ADR-0120 K3):** built with the session
+  reset. [ADR-0285](../../decisions/ADR-0285-authenticated-session-reset-and-resend.md) defines the signed
+  `SessionReset` (object type 68), which authenticates by the reporter's device signature and not by the session it
+  replaces. `om-core` now records each message it cannot decrypt, asks the sender to re-send it, and lets the sender's
+  fresh session replace a lost or rolled-back one only in answer to that request (K4, K11, P1). The per-device floor
+  (the highest 1:1 generation accepted from each contact device, and the account head's minimum) refuses a new session
+  below it with a reset of reason 4 (K3). The person sees one line while a message is being asked for again, and one
+  line if it could not be sent again; nothing is lost without a signal. The floor travels with a conversation to a
+  newly linked device. It is not yet in a backup, because the shipped backup (`OMB-1`, ADR-0184) restores no
+  relationship; the first format that restores relationships must carry it.
 - **Item 3 (group PQ):** the trigger-3 review is done ([`2026-12-11-pq-group-bandwidth-review.md`](2026-12-11-pq-group-bandwidth-review.md)) and the size
   limit is decided ([ADR-0284](../../decisions/ADR-0284-size-limit-for-the-first-pq-group-profile.md), 256 leaves). The classical group entry and the migration wire of ADR-0281
   rule 5 are not started: ADR-0175 names object type 32 for the migration transition, but type 32 has since been

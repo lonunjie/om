@@ -598,6 +598,100 @@ pub struct Relationship {
     /// One sealed invitation response held while the existing contact verifies recovery.
     #[serde(default)]
     pub recovery_bind: Option<RecoveryBinding>,
+    /// Session reset and re-send (ADR-0285): what this device could not decrypt, and what it sent and can re-send.
+    #[serde(default)]
+    pub reset: ResetState,
+}
+
+/// ADR-0285 state of one relationship, on both sides of a session reset. Local, never sent; bounded throughout.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetState {
+    /// Reporter: inner envelopes that opened at the delivery layer and failed at the session layer, still waiting for
+    /// the sender's answer (at most 32; the oldest beyond that is counted as lost).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting: Vec<Undecryptable>,
+    /// Reporter: messages the sender answered as lost, or whose wait ran out. Shown as one line in the conversation.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub lost: u32,
+    /// Reporter: the capability, granted once at our own Home, with which the contact fetches our key bundle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetch: Option<ResetFetch>,
+    /// The highest 1:1 security_generation accepted per contact device (hex DeviceID). Only rises (section 6).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub floor: BTreeMap<Hex, u64>,
+    /// Sender: each copy sent, by the SHA-256 of its inner envelope (bounded by the retention window and a count).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sent: Vec<SentCopy>,
+    /// Sender: canonical event bytes kept for re-send, by message id, for 14 days after the send (section 5).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub kept: BTreeMap<String, KeptEvent>,
+    /// Sender: the last reset ids handled (at most 64), so a repeated reset adds nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seen: Vec<Hex>,
+    /// Sender: answers owed to a device once the fresh session its re-sent copies wait for exists.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub owed: Vec<OwedAnswer>,
+    /// Sender: a reset named hashes that match no message (a control payload). Counted, not shown.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unmatched: u32,
+    /// A bundle fetch for the first-contact device is in the outbox (other devices keep this on their `PeerDev`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub primary_fetching: bool,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Undecryptable {
+    pub hash: Hex,
+    pub device_id: Hex,
+    pub reason: u8,
+    /// The wrapper's expiry plus 7 days (POSIX seconds): no answer by then counts the message as lost.
+    pub until_s: u64,
+    /// The reset that last named this failure.
+    #[serde(default)]
+    pub reset_id: Option<Hex>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetFetch {
+    pub capability: Hex,
+    #[serde(default)]
+    pub service: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SentCopy {
+    pub hash: Hex,
+    pub message_id: String,
+    pub device_id: Hex,
+    /// The session the copy went out on (the EK_A that created it).
+    pub session: Hex,
+    #[serde(default)]
+    pub resends: u8,
+    pub until_s: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptEvent {
+    pub event: Hex,
+    pub until_s: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwedAnswer {
+    pub device_id: Hex,
+    pub reset_id: Hex,
+    pub resent: u32,
+    pub lost: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -758,6 +852,10 @@ pub enum Purpose {
     DepositRelaySet {
         conversation_id: String,
     },
+    /// A signed `SessionReset` (ADR-0285) or its answer, sealed to one device of the contact.
+    DepositReset {
+        conversation_id: String,
+    },
     DepositMessage {
         operation_id: OperationId,
         conversation_id: String,
@@ -829,6 +927,7 @@ impl Purpose {
             }
             | Self::DepositRecoveryNotice { conversation_id }
             | Self::DepositRelaySet { conversation_id }
+            | Self::DepositReset { conversation_id }
             | Self::DepositMessage {
                 conversation_id, ..
             }

@@ -3676,6 +3676,38 @@ impl<R: RngCore + CryptoRng> Core<R> {
         ))
     }
 
+    /// TEST ONLY: a copy of the profile's 1:1 session states, so a test can put an older copy back (a restore from a
+    /// backup, ADR-0120 K11) with [`Self::debug_set_sessions`].
+    #[cfg(feature = "test-loopback")]
+    pub fn debug_sessions(
+        &self,
+        ctx: &ProfileExecutionContext,
+    ) -> Result<std::collections::BTreeMap<Vec<u8>, crate::crypto::store::Session>, CoreError> {
+        Ok(self
+            .slot(ctx)?
+            .state
+            .device
+            .as_ref()
+            .ok_or(CoreError::Invalid("no device"))?
+            .sessions
+            .clone())
+    }
+
+    /// TEST ONLY: replace the profile's 1:1 session states (an empty map plays a reinstall that kept the identity).
+    #[cfg(feature = "test-loopback")]
+    pub fn debug_set_sessions(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        sessions: std::collections::BTreeMap<Vec<u8>, crate::crypto::store::Session>,
+    ) -> Result<Step, CoreError> {
+        self.slot(ctx)?;
+        let (_, commit) = self.txn(&ctx.profile_id, |tx| tx.debug_set_sessions(sessions))?;
+        Ok(Step {
+            commit,
+            handle: None,
+        })
+    }
+
     /// TEST ONLY: deposit an arbitrary authenticated inner payload (see `Tx::debug_inject`).
     #[cfg(feature = "test-loopback")]
     pub fn debug_inject_payload(
@@ -4064,6 +4096,20 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
     if r.integrity_failures > 0 {
         notices.push(SecurityNotice {
             code: SecurityNoticeCode::IntegrityFailure,
+            subject: Some(r.person_id.clone()),
+        });
+    }
+    // ADR-0285 section 10: never a silent loss. A failure still waiting for the sender's re-send, and one that could
+    // not be recovered, each show one line.
+    if !r.reset.waiting.is_empty() {
+        notices.push(SecurityNotice {
+            code: SecurityNoticeCode::SessionReset,
+            subject: Some(r.person_id.clone()),
+        });
+    }
+    if r.reset.lost > 0 {
+        notices.push(SecurityNotice {
+            code: SecurityNoticeCode::MessageNotRecovered,
             subject: Some(r.person_id.clone()),
         });
     }
