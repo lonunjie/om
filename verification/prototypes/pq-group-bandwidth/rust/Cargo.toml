@@ -1,0 +1,20 @@
+# Measurement prototype for the ADR-0107 trigger-3 bandwidth review (ADR-0281). Not product code. Not for production.
+[package]
+name = "om-pq-group-bandwidth"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+openmls = { version = "=0.10.0-rc.2", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_rust_crypto = { version = "=0.7.0-rc.2", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_libcrux_crypto = { version = "=0.5.0-rc.2", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_basic_credential = { version = "=0.7.0-rc.2", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_traits = { version = "=0.7.0-rc.2", features = ["draft-ietf-mls-pq-ciphersuites"] }
+# OM's real leaf attestation (composite Ed25519 + ML-DSA-65 device signature), from Core itself.
+om-core = { path = "../../../../crates/om-core" }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3

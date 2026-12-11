@@ -199,6 +199,10 @@ What it shows: small and medium groups (up to a few hundred) are fine on mobile 
 tree to be fetched once rather than sent in every Welcome, and commits from a blank-heavy tree get large. The trigger-3
 review should measure this with the real library and OM's credential, and decide a size limit for PQ groups.
 
+**Measured the same day:** [2026-12-11-pq-group-bandwidth-review.md](2026-12-11-pq-group-bandwidth-review.md) has the
+real sizes with OM's credential (larger than the estimate above, which leaves the credential out) and a proposed limit of
+256 members for the first post-quantum group profile.
+
 ## 7. Ranked plan
 
 Each item names who acts. "Agent" means work an agent can do without a new decision; "operator" means a decision only

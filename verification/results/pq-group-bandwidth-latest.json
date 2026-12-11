@@ -1,0 +1,552 @@
+{
+  "application_plaintext_bytes": 200,
+  "checks": [
+    {
+      "check": "0x0001 N=2: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=2: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=8: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=8: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=8: half-removed tree, worst-case update applied",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=8: populated-tree update applied by all 8 members",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=64: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=64: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=64: half-removed tree, worst-case update applied",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=64: populated-tree update applied by all 64 members",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=256: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=256: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=256: half-removed tree, worst-case update applied",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=1000: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=1000: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0001 N=1000: half-removed tree, worst-case update applied",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=2: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=2: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=8: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=8: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=8: half-removed tree, worst-case update applied",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=8: populated-tree update applied by all 8 members",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=64: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=64: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=64: half-removed tree, worst-case update applied",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=64: populated-tree update applied by all 64 members",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=256: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=256: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=256: half-removed tree, worst-case update applied",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=1000: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=1000: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0010 N=1000: half-removed tree, worst-case update applied",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=2: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=2: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=8: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=8: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=8: half-removed tree, worst-case update applied",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=8: populated-tree update applied by all 8 members",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=64: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=64: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=64: half-removed tree, worst-case update applied",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=64: populated-tree update applied by all 64 members",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=256: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=256: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=256: half-removed tree, worst-case update applied",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=1000: joiner sees every leaf's OM attestation valid",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=1000: first update after the batch add applied and message decrypted",
+      "pass": true
+    },
+    {
+      "check": "0x0020 N=1000: half-removed tree, worst-case update applied",
+      "pass": true
+    },
+    {
+      "check": "reinit: all three merge the ReInit commit and the old group is inactive",
+      "pass": true
+    },
+    {
+      "check": "reinit: the old group refuses new application messages",
+      "pass": true
+    },
+    {
+      "check": "reinit: successor is on 0x0010 with the new group id and the same three attested devices",
+      "pass": true
+    },
+    {
+      "check": "reinit: OM's binding from the ReInit proposal is in every member's successor GroupContext",
+      "pass": true
+    },
+    {
+      "check": "reinit: successor confirmation tags agree",
+      "pass": true
+    },
+    {
+      "check": "reinit: a message in the successor decrypts",
+      "pass": true
+    },
+    {
+      "check": "reinit (negative): a successor without the third member is refused",
+      "pass": true
+    },
+    {
+      "check": "reinit into 0x0020: OpenMLS' credential-equality check refuses the same devices with new leaf keys",
+      "pass": true
+    },
+    {
+      "check": "reinit into 0x0020: with OM's own member check (DeviceID + attestation) the same three devices join",
+      "pass": true
+    },
+    {
+      "check": "0x0010: RustCrypto creator and libcrux joiner agree (welcome, update, message)",
+      "pass": true
+    },
+    {
+      "check": "0x0020: RustCrypto creator and libcrux joiner agree (welcome, update, message)",
+      "pass": true
+    }
+  ],
+  "code_points": "draft-ietf-mls-pq-ciphersuites; measured only (ADR-0281 rule 3)",
+  "credential": "OM BasicCredential: length byte + DeviceID(16) + attest_leaf (Ed25519 + ML-DSA-65 composite)",
+  "environment": {
+    "cargo_lock_sha256": "c5f30c67e8310bf83a6acc8a7721d139ec69b719633c2549c5755e965857a84f",
+    "dependencies": {
+      "ed25519-dalek": "3.0.0",
+      "hpke-rs": "0.8.2",
+      "libcrux-ml-dsa": "0.0.10",
+      "libcrux-ml-kem": "0.0.10",
+      "ml-dsa": "0.1.3",
+      "openmls": "0.10.0-rc.2",
+      "openmls_basic_credential": "0.7.0-rc.2",
+      "openmls_libcrux_crypto": "0.5.0-rc.2",
+      "openmls_rust_crypto": "0.7.0-rc.2",
+      "openmls_traits": "0.7.0-rc.2"
+    },
+    "host": "Linux x86_64, 4 logical CPUs (timings are single-threaded and host-dependent; sizes are not)",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)"
+  },
+  "openmls": "0.10.0-rc.2",
+  "pass": true,
+  "probe": "pq-group-bandwidth",
+  "providers": [
+    "openmls_rust_crypto 0.7.0-rc.2",
+    "openmls_libcrux_crypto 0.5.0-rc.2"
+  ],
+  "quick": false,
+  "reinit": {
+    "from": "0x0001",
+    "members": 3,
+    "reinit_commit_bytes": 213,
+    "reinit_proposal_bytes": 264,
+    "successor_build_ms": 1.2,
+    "successor_welcome_bytes": 17107,
+    "to": "0x0010"
+  },
+  "rows": [
+    {
+      "add_commit_bytes": 7449,
+      "add_commit_ms": 1.4,
+      "application_message_bytes": 346,
+      "join_ms": 0.8,
+      "key_package_bytes": 3663,
+      "key_package_gen_ms": 0.5,
+      "n": 2,
+      "ratchet_tree_bytes": 7170,
+      "suite": "0x0001",
+      "update_after_batch_add_bytes": 3870,
+      "update_after_batch_add_ms": 0.6,
+      "welcome_bytes": 378,
+      "welcome_with_tree_bytes": 7553
+    },
+    {
+      "add_commit_bytes": 29494,
+      "add_commit_ms": 3.2,
+      "application_message_bytes": 346,
+      "join_ms": 1.8,
+      "key_package_bytes": 3663,
+      "key_package_gen_ms": 0.27,
+      "n": 8,
+      "ratchet_tree_bytes": 28656,
+      "remove_half_commit_bytes": 4207,
+      "suite": "0x0001",
+      "update_after_batch_add_bytes": 4432,
+      "update_after_batch_add_ms": 1.2,
+      "update_blank_heavy_bytes": 4186,
+      "update_blank_heavy_ms": 0.9,
+      "update_populated_bytes": 4104,
+      "update_populated_ms": 1.1,
+      "welcome_bytes": 1290,
+      "welcome_with_tree_bytes": 29957
+    },
+    {
+      "add_commit_bytes": 234668,
+      "add_commit_ms": 21.7,
+      "application_message_bytes": 346,
+      "join_ms": 9.7,
+      "key_package_bytes": 3663,
+      "key_package_gen_ms": 0.29,
+      "n": 64,
+      "ratchet_tree_bytes": 228108,
+      "remove_half_commit_bytes": 6805,
+      "suite": "0x0001",
+      "update_after_batch_add_bytes": 9129,
+      "update_after_batch_add_ms": 4.0,
+      "update_blank_heavy_bytes": 6587,
+      "update_blank_heavy_ms": 2.7,
+      "update_populated_bytes": 4455,
+      "update_populated_ms": 1.8,
+      "welcome_bytes": 9802,
+      "welcome_with_tree_bytes": 237921
+    },
+    {
+      "add_commit_bytes": 937840,
+      "add_commit_ms": 71.8,
+      "application_message_bytes": 346,
+      "join_ms": 28.1,
+      "key_package_bytes": 3663,
+      "key_package_gen_ms": 0.2,
+      "n": 256,
+      "ratchet_tree_bytes": 911380,
+      "remove_half_commit_bytes": 15419,
+      "suite": "0x0001",
+      "update_after_batch_add_bytes": 24947,
+      "update_after_batch_add_ms": 9.9,
+      "update_blank_heavy_bytes": 14529,
+      "update_blank_heavy_ms": 5.0,
+      "welcome_bytes": 38988,
+      "welcome_with_tree_bytes": 950379
+    },
+    {
+      "add_commit_bytes": 3662436,
+      "add_commit_ms": 384.4,
+      "application_message_bytes": 346,
+      "join_ms": 130.6,
+      "key_package_bytes": 3663,
+      "key_package_gen_ms": 0.18,
+      "n": 1000,
+      "ratchet_tree_bytes": 3558668,
+      "remove_half_commit_bytes": 48603,
+      "suite": "0x0001",
+      "update_after_batch_add_bytes": 86029,
+      "update_after_batch_add_ms": 30.6,
+      "update_blank_heavy_bytes": 45109,
+      "update_blank_heavy_ms": 20.7,
+      "welcome_bytes": 152076,
+      "welcome_with_tree_bytes": 3710755
+    },
+    {
+      "add_commit_bytes": 12190,
+      "add_commit_ms": 0.9,
+      "application_message_bytes": 346,
+      "join_ms": 0.8,
+      "key_package_bytes": 6033,
+      "key_package_gen_ms": 0.5,
+      "n": 2,
+      "ratchet_tree_bytes": 10725,
+      "suite": "0x0010",
+      "update_after_batch_add_bytes": 7329,
+      "update_after_batch_add_ms": 0.6,
+      "welcome_bytes": 1467,
+      "welcome_with_tree_bytes": 12197
+    },
+    {
+      "add_commit_bytes": 50824,
+      "add_commit_ms": 3.2,
+      "application_message_bytes": 346,
+      "join_ms": 1.6,
+      "key_package_bytes": 6033,
+      "key_package_gen_ms": 0.31,
+      "n": 8,
+      "ratchet_tree_bytes": 41691,
+      "remove_half_commit_bytes": 13303,
+      "suite": "0x0010",
+      "update_after_batch_add_bytes": 16797,
+      "update_after_batch_add_ms": 1.4,
+      "update_blank_heavy_bytes": 13282,
+      "update_blank_heavy_ms": 1.2,
+      "update_populated_bytes": 12111,
+      "update_populated_ms": 1.5,
+      "welcome_bytes": 8913,
+      "welcome_with_tree_bytes": 50615
+    },
+    {
+      "add_commit_bytes": 392273,
+      "add_commit_ms": 20.9,
+      "application_message_bytes": 346,
+      "join_ms": 9.5,
+      "key_package_bytes": 6033,
+      "key_package_gen_ms": 0.44,
+      "n": 64,
+      "ratchet_tree_bytes": 311058,
+      "remove_half_commit_bytes": 49954,
+      "suite": "0x0010",
+      "update_after_batch_add_bytes": 86039,
+      "update_after_batch_add_ms": 6.5,
+      "update_blank_heavy_bytes": 49736,
+      "update_blank_heavy_ms": 2.9,
+      "update_populated_bytes": 19286,
+      "update_populated_ms": 2.6,
+      "welcome_bytes": 78411,
+      "welcome_with_tree_bytes": 389480
+    },
+    {
+      "add_commit_bytes": 1552855,
+      "add_commit_ms": 92.5,
+      "application_message_bytes": 346,
+      "join_ms": 31.9,
+      "key_package_bytes": 6033,
+      "key_package_gen_ms": 0.27,
+      "n": 256,
+      "ratchet_tree_bytes": 1224220,
+      "remove_half_commit_bytes": 165486,
+      "suite": "0x0010",
+      "update_after_batch_add_bytes": 313315,
+      "update_after_batch_add_ms": 15.6,
+      "update_blank_heavy_bytes": 164596,
+      "update_blank_heavy_ms": 7.6,
+      "welcome_bytes": 316683,
+      "welcome_with_tree_bytes": 1540914
+    },
+    {
+      "add_commit_bytes": 6043101,
+      "add_commit_ms": 486.9,
+      "application_message_bytes": 346,
+      "join_ms": 134.1,
+      "key_package_bytes": 6033,
+      "key_package_gen_ms": 0.29,
+      "n": 1000,
+      "ratchet_tree_bytes": 4755518,
+      "remove_half_commit_bytes": 606146,
+      "suite": "0x0010",
+      "update_after_batch_add_bytes": 1186983,
+      "update_after_batch_add_ms": 53.5,
+      "update_blank_heavy_bytes": 602652,
+      "update_blank_heavy_ms": 45.2,
+      "welcome_bytes": 1239987,
+      "welcome_with_tree_bytes": 5995516
+    },
+    {
+      "add_commit_bytes": 24210,
+      "add_commit_ms": 3.1,
+      "application_message_bytes": 2702,
+      "join_ms": 1.3,
+      "key_package_bytes": 12026,
+      "key_package_gen_ms": 1.7,
+      "n": 2,
+      "ratchet_tree_bytes": 18017,
+      "suite": "0x0020",
+      "update_after_batch_add_bytes": 13371,
+      "update_after_batch_add_ms": 1.5,
+      "welcome_bytes": 3919,
+      "welcome_with_tree_bytes": 21947
+    },
+    {
+      "add_commit_bytes": 98800,
+      "add_commit_ms": 6.7,
+      "application_message_bytes": 2702,
+      "join_ms": 2.6,
+      "key_package_bytes": 12026,
+      "key_package_gen_ms": 1.09,
+      "n": 8,
+      "ratchet_tree_bytes": 70835,
+      "remove_half_commit_bytes": 19398,
+      "suite": "0x0020",
+      "update_after_batch_add_bytes": 22941,
+      "update_after_batch_add_ms": 3.6,
+      "update_blank_heavy_bytes": 19377,
+      "update_blank_heavy_ms": 2.3,
+      "update_populated_bytes": 18189,
+      "update_populated_ms": 4.0,
+      "welcome_bytes": 11653,
+      "welcome_with_tree_bytes": 82499
+    },
+    {
+      "add_commit_bytes": 775857,
+      "add_commit_ms": 35.7,
+      "application_message_bytes": 2702,
+      "join_ms": 17.4,
+      "key_package_bytes": 12026,
+      "key_package_gen_ms": 1.38,
+      "n": 64,
+      "ratchet_tree_bytes": 543922,
+      "remove_half_commit_bytes": 56523,
+      "suite": "0x0020",
+      "update_after_batch_add_bytes": 93135,
+      "update_after_batch_add_ms": 8.5,
+      "update_blank_heavy_bytes": 56305,
+      "update_blank_heavy_ms": 5.6,
+      "update_populated_bytes": 25413,
+      "update_populated_ms": 6.5,
+      "welcome_bytes": 83839,
+      "welcome_with_tree_bytes": 627772
+    },
+    {
+      "add_commit_bytes": 3087095,
+      "add_commit_ms": 167.3,
+      "application_message_bytes": 2702,
+      "join_ms": 101.2,
+      "key_package_bytes": 12026,
+      "key_package_gen_ms": 1.64,
+      "n": 256,
+      "ratchet_tree_bytes": 2155420,
+      "remove_half_commit_bytes": 173687,
+      "suite": "0x0020",
+      "update_after_batch_add_bytes": 323675,
+      "update_after_batch_add_ms": 28.8,
+      "update_blank_heavy_bytes": 172797,
+      "update_blank_heavy_ms": 21.0,
+      "welcome_bytes": 331327,
+      "welcome_with_tree_bytes": 2486758
+    },
+    {
+      "add_commit_bytes": 12036133,
+      "add_commit_ms": 904.3,
+      "application_message_bytes": 2702,
+      "join_ms": 339.5,
+      "key_package_bytes": 12026,
+      "key_package_gen_ms": 1.58,
+      "n": 1000,
+      "ratchet_tree_bytes": 8392678,
+      "remove_half_commit_bytes": 620671,
+      "suite": "0x0020",
+      "update_after_batch_add_bytes": 1209991,
+      "update_after_batch_add_ms": 100.9,
+      "update_blank_heavy_bytes": 617177,
+      "update_blank_heavy_ms": 61.4,
+      "welcome_bytes": 1290343,
+      "welcome_with_tree_bytes": 9683032
+    }
+  ]
+}

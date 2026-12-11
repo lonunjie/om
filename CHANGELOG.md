@@ -1,3 +1,9 @@
+# 2026-12-11 PHT — post-quantum group bandwidth review (ADR-0107 trigger 3) and a ReInit probe
+
+- **Measurement:** `verification/prototypes/pq-group-bandwidth/` runs OpenMLS 0.10.0-rc.2 with OM's real group credential on suites 0x0001, 0x0010 and 0x0020 for 2 to 1000 members (59 checks pass; results in `verification/results/pq-group-bandwidth-latest.json`). For 0x0010 a joiner downloads about 60% more than today and a typical commit grows from about 5 KB to 20 to 30 KB; the worst commit reaches 1.2 MB at 1000 members. 0x0020 adds about 2.4 KB of signature to every message.
+- **Review:** `docs/reports/2026-12-11-pq-group-bandwidth-review.md` proposes a 256-member limit for the first post-quantum group profile and drafts its registry entry (not registered: ADR-0281 rule 3 still waits for the final code point and interop).
+- **ReInit:** OpenMLS 0.10 implements RFC 9420 ReInit. The probe moves a classical group into 0x0010 with OM's credential, carrying a stand-in for OM's migration binding in the ReInit proposal; into a suite that changes the leaf signature, OM must check members by DeviceID and attestation itself. No ADR, registry or product code changed; the product stays on OpenMLS 0.9.0 (ADR-0187).
+
 # 2026-12-11 PHT — personal paths, host names and the Home's account address leave the public tree
 
 - **Docs and comments:** older reports, the rollout kit, test comments and two verification results use `$OM`, "the build host" and `om-home-lonunjie.<account>.workers.dev` instead of a personal home path, the build machine's name and the account subdomain. Git history keeps the old text.
