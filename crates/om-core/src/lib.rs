@@ -35,6 +35,7 @@ pub mod community_directory;
 pub mod control;
 pub mod crypto;
 pub mod direct;
+pub mod discovery;
 pub mod engine;
 pub mod events;
 pub mod expressive;

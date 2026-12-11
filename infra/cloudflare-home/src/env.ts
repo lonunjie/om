@@ -35,6 +35,11 @@ export interface Env {
   readonly OM_PROVIDER_ID?: string;
   /** Free-plan guard: `1` declares that exhausting a limit is a hard stop (reported in quota details). */
   readonly OM_HARD_FREE_TIER?: string;
+  /**
+   * `0` turns the discovery document off (`GET /.well-known/om`, ADR-0290): addresses at this Home's own domain are then not
+   * found, though a document on another domain may still name this Home as a directory. Anything else leaves it on.
+   */
+  readonly OM_DISCOVERY?: string;
   /** `0` turns the optional wake channel (om.relay.wake.v1) off: not advertised, not served. Anything else leaves it on. */
   readonly OM_WAKE?: string;
   /** `0` turns the blob spool off even where it is bound and admission is configured. */

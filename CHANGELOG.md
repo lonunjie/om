@@ -1,3 +1,10 @@
+# 2026-12-11 PHT — discovery by name@domain address (engineering only); ADR-0290
+
+- **Core:** `om_core::discovery` checks an address as typed (NFKC, lowercase, UTS #39 highly restrictive, 1 to 32 characters, ASCII domain) and derives its `alias_id` under the new label `OM-ALIAS-ID-HASH-v1`. Publishing an address makes a reusable invite with its own intro key, at most 4 per profile; its ticket allows 16 uses over 14 days and rotates near expiry or when used up, while the previous one is still accepted. A lookup reads the domain's `/.well-known/om` document (8 KiB, 256 names at most) and the descriptor it names, and shows a look-alike warning (UTS #39 skeleton) and a key-changed warning against the first key seen. A lookup runs only when the person presses Look up, and its result is kept one hour, at most 8. Nothing reaches the person found until a request is sent.
+- **Home:** the Cloudflare Home serves `/.well-known/om` naming itself as the directory for addresses at its own host; `OM_DISCOVERY=0` turns it off.
+- **Clients:** wasm intents and views, the provider's well-known fetch, the action registry's four address actions, and the new-chat sheet's "Find by address" and "My address", only in builds made with `VITE_OM_DISCOVERY=1`. Off in every release.
+- **ADR-0290 (delegated):** records the address form, the document format, the limits and the warnings. Its release gate (an independent privacy review of lookups and the well-known document) stays open. Discovery by phone number or a central username is still refused.
+
 # 2026-12-11 PHT — The 1:1 downgrade floor travels in the history backup (ADR-0289)
 
 - **Backup:** each chat may carry key 7, its contact devices' 1:1 floor, in a new body version 3. Only floors above generation 1 are written, so every backup today is byte for byte what it was. Readers accept versions 1 to 3; a malformed floor fails the whole body. A restore only raises floors: in the restored chat, and in a chat already live on the device (nothing else of it changes).

@@ -368,6 +368,14 @@
       "status": "superseded: unused; raw concatenation is ambiguous (ADR-0128 rule 19)"
     },
     {
+      "label": "OM-ALIAS-ID-HASH-v1",
+      "use": "hash",
+      "construction": "DS-HASH over OM-CBOR [domain: tstr, name: tstr] (canonical forms, ADR-0290); the first 16 bytes of the SHA-256 digest",
+      "object": "descriptor id of a published address (name@domain)",
+      "wave": "W0",
+      "status": "frozen"
+    },
+    {
       "label": "OM-REQUEST-KEY-HASH-v1",
       "use": "hash",
       "construction": "DS-HASH",

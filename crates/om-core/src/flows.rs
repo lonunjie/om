@@ -23,6 +23,8 @@ use std::sync::OnceLock;
 
 mod calls;
 pub(crate) use calls::eligible_call_device;
+mod address;
+pub(crate) use address::{address_views, lookup_view};
 mod blobs;
 mod ceremony;
 pub(crate) mod controller_change;
@@ -108,6 +110,18 @@ const DAY_MS: u64 = 24 * HOUR_MS;
 /// Requests admitted to expensive work per rolling hour and day (Core-local, persisted; ADR-0181 section 5).
 pub const FIRST_CONTACT_PER_HOUR: usize = 20;
 pub const FIRST_CONTACT_PER_DAY: usize = 100;
+/// A first-contact request about to be sealed: the verified parts of an invite's or an address's descriptor and ticket.
+struct OutgoingRequest {
+    ticket16: [u8; 16],
+    request_key: Vec<u8>,
+    peer_intro_pk: Vec<u8>,
+    service: String,
+    label: String,
+    payload_limit: u64,
+    /// The invite id to remember as used (an invite is accepted once); none for an address.
+    accepted_invite: Option<String>,
+}
+
 /// An ACS chain from a peer that is not yet bound is refused above this many entries. Local resource policy, not a
 /// protocol rule (the protocol cap is 64 links); a client may raise it (ADR-0181 section 6).
 pub const FIRST_CONTACT_MAX_CHAIN: usize = 16;
@@ -875,6 +889,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             IntentBody::CreateInvite => self.create_invite(op),
             IntentBody::RevokeInvite { invite_id } => self.revoke_invite(op, invite_id),
             IntentBody::AcceptInvitation { link } => self.accept_invitation(op, link),
+            IntentBody::PublishAddress { name, domain } => {
+                self.publish_address(op, name, domain.as_deref())
+            }
+            IntentBody::FindAddress { address } => self.find_address(op, address),
+            IntentBody::RequestContactByAddress {
+                lookup_operation_id,
+            } => self.request_contact_by_address(op, lookup_operation_id),
             IntentBody::AcceptIntroduction { request_id } => {
                 self.accept_introduction(op, request_id)
             }
@@ -1359,6 +1380,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 intro_service: Some(home),
                 revoked: false,
                 used: false,
+                address: None,
+                ticket_id: None,
+                previous_ticket: None,
+                ticket_uses: 0,
+                ticket_opened_ms: 0,
             },
         );
         self.enqueue(
@@ -1367,6 +1393,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 descriptor: record,
                 expires_at,
                 payload_limit: intro::PAYLOAD_LIMIT_BYTES,
+                ticket_id: None,
+                max_uses: None,
             },
             Purpose::PutInvite {
                 operation_id: op.clone(),
@@ -1383,10 +1411,19 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         };
         inv.revoked = true;
         let id = inv.invite_id.clone();
+        // A published address also closes its current and previous tickets at the Home.
+        let ticket_ids: Vec<Vec<u8>> = [inv.ticket_id.as_deref(), inv.previous_ticket.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter_map(|t| hb(t).ok())
+            .collect();
         match hb(&id) {
             Ok(id) => {
                 self.enqueue(
-                    NetCall::RevokeInvite { invite_id: id },
+                    NetCall::RevokeInvite {
+                        invite_id: id,
+                        ticket_ids,
+                    },
                     Purpose::RevokeInvite {
                         operation_id: op.clone(),
                     },
@@ -2504,6 +2541,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.prune_preference_outbox();
         self.retry_dirty_heads();
         self.drop_closed_routes();
+        self.maintain_addresses();
         if self.offers.is_empty() {
             return;
         }
@@ -2719,7 +2757,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             NetResult::Err {
                 error: NetError::NotFound,
             } => match entry.call {
-                NetCall::GetInvite { .. } => K::Terminal(RejectReason::NotFound),
+                NetCall::GetInvite { .. } | NetCall::FetchWellKnown { .. } => {
+                    K::Terminal(RejectReason::NotFound)
+                }
                 NetCall::DeleteBlob { .. }
                 | NetCall::RevokeKeyGeneration { .. }
                 | NetCall::RecoveryDelete { .. } => {
@@ -2742,7 +2782,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             match p {
                 Purpose::PutInvite { operation_id }
                 | Purpose::RevokeInvite { operation_id }
-                | Purpose::ResolveInvite { operation_id, .. } => {
+                | Purpose::ResolveInvite { operation_id, .. }
+                | Purpose::ResolveAddressDomain { operation_id, .. }
+                | Purpose::ResolveAddress { operation_id, .. } => {
                     Some((operation_id.clone(), None, None))
                 }
                 Purpose::DepositRequest {
@@ -3083,6 +3125,21 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             } => {
                 self.on_device_keys(&conversation_id, &device_id, items);
             }
+            Purpose::ResolveAddressDomain {
+                operation_id,
+                address,
+            } => {
+                let out = self.on_well_known(&operation_id, &address, &bytes.unwrap_or_default());
+                self.set_outcome(&operation_id, out);
+            }
+            Purpose::ResolveAddress {
+                operation_id,
+                address,
+            } => {
+                let out =
+                    self.on_address_resolved(&operation_id, &address, &bytes.unwrap_or_default());
+                self.set_outcome(&operation_id, out);
+            }
             Purpose::ResolveInvite {
                 operation_id,
                 invite_id,
@@ -3165,9 +3222,35 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         // The inviter's introduction service is part of the signed descriptor, so whoever served the descriptor cannot
         // redirect the request; the adapter refuses a locator it will not contact.
-        let service = desc.intro_service.clone();
+        self.send_message_request(
+            op,
+            OutgoingRequest {
+                ticket16: invite16,
+                request_key: pk,
+                peer_intro_pk: intro_pk,
+                service: desc.intro_service.clone(),
+                label: sanitize_label(&desc.label),
+                payload_limit: ticket.payload_limit,
+                accepted_invite: Some(invite_id.to_string()),
+            },
+        )
+    }
+
+    /// Seal and send the MessageRequest for a verified descriptor and ticket (an invite's or a looked-up address's), and
+    /// start the relationship in `AwaitingAcceptance`. Everything passed in was checked by the caller.
+    fn send_message_request(&mut self, op: &OperationId, req: OutgoingRequest) -> OutcomeClass {
+        use RejectReason::*;
+        let rej = |reason| OutcomeClass::Rejected { reason };
+        let OutgoingRequest {
+            ticket16: invite16,
+            request_key: pk,
+            peer_intro_pk: intro_pk,
+            service,
+            label,
+            payload_limit,
+            accepted_invite,
+        } = req;
         let rk = request_key_digest(&pk);
-        let label = sanitize_label(&desc.label);
         let Ok(my_signer) = self.intro_signer(&invite16) else {
             return rej(IntegrityFailure);
         };
@@ -3213,7 +3296,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             ),
             self.rng,
         );
-        if payload.len() as u64 > ticket.payload_limit {
+        if payload.len() as u64 > payload_limit {
             return rej(Quota);
         }
         let mut rnd = [0u8; 64];
@@ -3240,7 +3323,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let Some((_, genesis_node)) = self.genesis_set(&my_route) else {
             return rej(IntegrityFailure);
         };
-        self.st.app.accepted_invites.insert(invite_id.to_string());
+        if let Some(id) = accepted_invite {
+            self.st.app.accepted_invites.insert(id);
+        }
         self.st.app.relationships.insert(
             conv.clone(),
             Relationship {
@@ -3524,7 +3609,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .app
             .invites
             .iter()
-            .find(|(_, i)| i.mailbox == mailbox)
+            .filter(|(_, i)| i.mailbox == mailbox)
+            // An address published again after it was taken down shares its mailbox with the old record.
+            .min_by_key(|(_, i)| i.revoked)
             .map(|(k, _)| k.clone())
         {
             self.on_message_request(&op, bytes);
@@ -3548,7 +3635,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         };
         // 1. Single-use, unexpired, unrevoked invites only; 2. a bounded message.
         if inv.revoked
-            || inv.used
+            || (inv.used && inv.address.is_none())
             || inv.expires_at <= self.now_ms
             || bytes.len() > intro::MAX_REQUEST_BYTES
         {
@@ -3572,7 +3659,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return;
         }
         // 4. The ticket id and the request-key digest are exactly this invite's.
-        if hex(&ticket) != inv.invite_id || hex(&rk) != inv.request_digest {
+        if !inv.accepts_ticket(&hex(&ticket)) || hex(&rk) != inv.request_digest {
             return;
         }
         // 5. The limiter. A refused request is dropped silently (and counted for the one aggregated notice).
@@ -3630,8 +3717,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         {
             return;
         }
+        // A reusable address takes one request per requester; the same intro key again is a retry, not a second person.
+        if inv.address.is_some()
+            && self.st.app.intros.values().any(|r| {
+                r.invite_operation_id == invite_op && r.peer_intro_pk == hex(&peer_intro_pk)
+            })
+        {
+            return;
+        }
         if let Some(i) = self.st.app.invites.get_mut(invite_op) {
-            i.used = true;
+            if i.address.is_none() {
+                i.used = true;
+            } else if i.ticket_id.as_deref() == Some(hex(&ticket).as_str()) {
+                i.ticket_uses = i.ticket_uses.saturating_add(1);
+            }
         }
         let label = sanitize_label(&desc.label);
         let request_id = self.rand_id("req");

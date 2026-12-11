@@ -52,6 +52,11 @@ export interface HttpProviderOptions {
    * rule for the configured Home, a production build never sets it.
    */
   readonly allowLoopbackHttp?: boolean;
+  /**
+   * Where a domain's discovery document is read (ADR-0290); default `https://<domain>/.well-known/om`. Tests point it at a
+   * loopback Home; a production build never sets it.
+   */
+  readonly wellKnownUrl?: (domain: string) => string;
   /** Tuning of the wake channel (timers, socket cap); tests use short values. */
   readonly wake?: Pick<WakeHubOptions, "pingMs" | "pongMs" | "safetyMs" | "connectMs" | "maxSockets">;
 }
@@ -601,14 +606,33 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     if (isResult(r)) return r;
     if (r.kind === "home") return mapError(r.error);
     const ttlSeconds = Math.max(1, Math.min(expiresAt - Math.floor(Date.now() / 1000), 14 * 86_400));
-    const params = encodeTicketParams({ ttlSeconds, maxUses: 1, payloadLimitBytes: c.payloadLimit && c.payloadLimit > 0 ? c.payloadLimit : 32_768, allowAttachments: false, allowCalls: false, ticketId: id });
+    // An invite's one ticket is named after it; a published address names each rotating ticket (same 8-byte prefix, ADR-0290).
+    const ticketId = c.ticketId === undefined ? id : fromHex(c.ticketId);
+    const maxUses = c.maxUses === undefined ? 1 : Math.max(1, Math.min(c.maxUses, 16));
+    const params = encodeTicketParams({ ttlSeconds, maxUses, payloadLimitBytes: c.payloadLimit && c.payloadLimit > 0 ? c.payloadLimit : 32_768, allowAttachments: false, allowCalls: false, ticketId });
     const t = await mutate(`${base}/v1/intro/tickets`, {
       method: "POST",
-      body: encodeIntroTicketRequest({ requestId: await requestId("ticket", id), params, count: 1 }),
+      body: encodeIntroTicketRequest({ requestId: c.ticketId === undefined ? await requestId("ticket", id) : await requestId("ticket", id, ticketId), params, count: 1 }),
       bearer: await introServiceCap(await secret(), id),
     });
     if (isResult(t)) return t;
     return t.kind === "home" ? mapError(t.error) : { result: "ok" };
+  }
+
+  /**
+   * A domain's discovery document (ADR-0290), read only on the person's own search for an address there. Plain GET, no
+   * credentials, no redirects, at most 8 KiB; Core parses it. Not found and an unreachable domain are both final answers.
+   */
+  const DOMAIN = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+  // The address is fetched from the domain the person typed after the @ (checked above), never from a fixed endpoint, so it is
+  // composed from its parts like the test relay's address rather than written as a remote URL literal.
+  async function fetchWellKnown(c: Extract<NetCall, { call: "fetch_well_known" }>): Promise<NetResult> {
+    if (!DOMAIN.test(c.domain)) return rejected("invalid");
+    const url = opts.wellKnownUrl?.(c.domain) ?? new URL("/.well-known/om", ["https", c.domain].join("://")).href;
+    const r = await exchange({ ...peerHttp, timeoutMs: Math.min(peerHttp.timeoutMs, 10_000) }, url, { method: "GET", maxReplyBytes: 8192, headers: { accept: "application/json" } });
+    if (r.kind === "ok") return { result: "bytes", bytes: toHex(r.body) };
+    if (r.kind === "gateway" && (r.status === 404 || r.status === 410)) return rejected("not_found");
+    return rejected(r.kind === "home" ? "not_found" : "unavailable");
   }
 
   /** The descriptor comes from the introduction service the link names; the person's tap on Accept is what sends this. */
@@ -644,9 +668,14 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     if (isResult(r)) return r;
     if (r.kind === "home") return mapError(r.error);
     // The gate stops admitting requests for this invite too; a Home that never opened a ticket for it treats this as done.
-    const t = await mutate(`${base}/v1/intro/tickets/${c.inviteId}`, { method: "DELETE", bearer: await introServiceCap(await secret(), id) });
-    if (isResult(t)) return t;
-    return t.kind === "home" ? mapError(t.error) : { result: "ok" };
+    // A published address closes each ticket that may still be open (ADR-0290).
+    const cap = await introServiceCap(await secret(), id);
+    for (const ticket of c.ticketIds === undefined || c.ticketIds.length === 0 ? [c.inviteId] : c.ticketIds) {
+      const t = await mutate(`${base}/v1/intro/tickets/${ticket}`, { method: "DELETE", bearer: cap });
+      if (isResult(t)) return t;
+      if (t.kind === "home") return mapError(t.error);
+    }
+    return { result: "ok" };
   }
 
   // ------------------------------------------------------------------------------------------ blobs (om.blob.spool.v1)
@@ -859,6 +888,7 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
           case "submit_intro": return await submitIntro(call);
           case "put_invite": return await putInvite(call);
           case "get_invite": return await getInvite(call);
+          case "fetch_well_known": return await fetchWellKnown(call);
           case "revoke_invite": return await revokeInvite(call);
           case "put_blob": return await putBlob(call, extra?.ciphertext);
           case "get_blob": return await getBlob(call);

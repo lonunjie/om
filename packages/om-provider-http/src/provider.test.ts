@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import { describe, expect, it, vi } from "vitest";
-import { HomeError, decodeTurnRequest, encodeTurnLease, blobCiphertextDigest, decode, decodeAckRequest, decodeDepositRequest, decodeDrainRequest, decodeMintRequest, decodeQueueCreate, decodeQueueRetireRequest, encodeDepositCapabilityRecord, encodeBlobDigestHeader, encodeBlobPutResponse, encodeDrainResponse, encodeHomeError, fromHex, toBase64Url, toHex, type CborValue } from "@om/home-wire";
+import { HomeError, decodeTurnRequest, encodeTurnLease, blobCiphertextDigest, decode, decodeAckRequest, decodeDepositRequest, decodeDrainRequest, decodeMintRequest, decodeQueueCreate, decodeQueueRetireRequest, encodeDepositCapabilityRecord, encodeBlobDigestHeader, encodeBlobPutResponse, encodeDrainResponse, encodeHomeError, decodeIntroTicketRequest, decodeTicketParams, fromHex, toBase64Url, toHex, type CborValue } from "@om/home-wire";
 import type { NetCall } from "@om/core-wasm";
 import { createHomesProvider, createHttpProvider, createIndexedDbSecretStore, createMemorySecretStore, parseProviderUrl, type HttpProvider, type TurnResult } from "./index";
 import { createMediaClient } from "./media";
@@ -665,5 +665,55 @@ describe("TURN lease attempts", () => {
     order.length = 0;
     await createHomesProvider([home("a", grant), home("b", grant)]).issueTurn();
     expect(order).toEqual(["a"]);
+  });
+});
+
+describe("discovery by address (ADR-0290)", () => {
+  const mk = (handler: (url: string, init: RequestInit) => Response | Promise<Response>): HttpProvider =>
+    createHttpProvider({ config: cfg(), secrets: createMemorySecretStore(), timeoutMs: 1000, fetch: async (i, init) => handler(urlOf(i), init ?? {}) });
+
+  it("reads the domain's well-known document with no credentials and no redirects, and nothing else", async () => {
+    const seen: { url: string; init: RequestInit }[] = [];
+    const body = JSON.stringify({ om_discovery: 1, directory: "https://home.example" });
+    const p = mk((url, init) => { seen.push({ url, init }); return new Response(body, { status: 200 }); });
+    const r = await p.perform({ call: "fetch_well_known", domain: "example.org" });
+    expect(r).toEqual({ result: "bytes", bytes: toHex(new TextEncoder().encode(body)) });
+    expect(seen.length).toBe(1);
+    expect(seen[0]?.url).toBe("https://example.org/.well-known/om");
+    expect(seen[0]?.init).toMatchObject({ method: "GET", credentials: "omit", redirect: "error" });
+    const headers = (seen[0]?.init.headers ?? {}) as Record<string, string>;
+    expect(Object.keys(headers).map((h) => h.toLowerCase())).not.toContain("om-admission");
+    expect(Object.keys(headers).map((h) => h.toLowerCase())).not.toContain("authorization");
+  });
+
+  it("a missing document is not found, an unreachable or oversized one unavailable, and a bad domain never leaves the device", async () => {
+    expect(await mk(() => new Response("no", { status: 404 })).perform({ call: "fetch_well_known", domain: "example.org" })).toEqual({ result: "err", error: { kind: "rejected", reason: "not_found" } });
+    expect(await mk(() => { throw new TypeError("offline"); }).perform({ call: "fetch_well_known", domain: "example.org" })).toEqual({ result: "err", error: { kind: "rejected", reason: "unavailable" } });
+    expect(await mk(() => new Response("x".repeat(9000), { status: 200 })).perform({ call: "fetch_well_known", domain: "example.org" })).toEqual({ result: "err", error: { kind: "rejected", reason: "unavailable" } });
+    let called = false;
+    const p = mk(() => { called = true; return new Response("{}", { status: 200 }); });
+    for (const domain of ["example.org/evil", "user@example.org", "localhost", "EXAMPLE.org", "example.org:8443", "-a.example"]) {
+      expect(await p.perform({ call: "fetch_well_known", domain }), domain).toEqual({ result: "err", error: { kind: "rejected", reason: "invalid" } });
+    }
+    expect(called).toBe(false);
+  });
+
+  it("a published address opens its named, multi-use ticket and closes every open ticket when taken down", async () => {
+    const seen: { url: string; init: RequestInit }[] = [];
+    const p = mk((url, init) => { seen.push({ url, init }); return new Response(null, { status: 204 }); });
+    const id = rand(16);
+    const ticket = new Uint8Array([...id.slice(0, 8), ...rand(8)]);
+    const previous = new Uint8Array([...id.slice(0, 8), ...rand(8)]);
+    expect(await p.perform({ call: "put_invite", inviteId: toHex(id), descriptor: toHex(rand(50)), expiresAt: Date.now() + 86_400_000, payloadLimit: 32_768, ticketId: toHex(ticket), maxUses: 16 })).toEqual({ result: "ok" });
+    const issue = seen.find((s) => s.url.endsWith("/v1/intro/tickets"));
+    expect(issue).toBeDefined();
+    const req = decodeIntroTicketRequest(issue?.init.body as Uint8Array);
+    const params = decodeTicketParams(req.params);
+    expect(params.maxUses).toBe(16);
+    expect(toHex(params.ticketId ?? new Uint8Array())).toBe(toHex(ticket));
+    seen.length = 0;
+    expect(await p.perform({ call: "revoke_invite", inviteId: toHex(id), ticketIds: [toHex(ticket), toHex(previous)] })).toEqual({ result: "ok" });
+    const closed = seen.filter((s) => s.init.method === "DELETE" && s.url.includes("/v1/intro/tickets/")).map((s) => s.url.split("/").pop());
+    expect(closed).toEqual([toHex(ticket), toHex(previous)]);
   });
 });

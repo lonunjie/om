@@ -131,6 +131,12 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
 
   if (m === "OPTIONS") return preflight();
   if (path === "/.well-known/om-provider-capabilities") return m === "GET" ? json(capabilitiesDocument(env, await scopeOf(env))) : fail("invalid_request");
+  // Discovery by address (ADR-0290): this Home is the directory for `name@<its own host>`. Public and the same for everyone;
+  // which name someone looks up is never sent here (the descriptor read that follows names only the address's hashed id).
+  if (path === "/.well-known/om") {
+    if (env.OM_DISCOVERY === "0") return fail("not_found");
+    return m === "GET" ? json({ om_discovery: 1, directory: url.origin }) : fail("invalid_request");
+  }
   if (counted?.state === "hard" && addsWork(request, path)) return fail("quota", { detail: quotaDetail(3, true) });
   if (path === MEDIA_TURN_PATH) {
     const backend = env.MEDIA_TURN;

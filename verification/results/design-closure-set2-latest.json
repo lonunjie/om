@@ -1,9 +1,9 @@
 {
   "kind": "design_closure_set2",
   "design_only": true,
-  "requirements": 397,
-  "threats": 151,
-  "decisions": 197,
+  "requirements": 433,
+  "threats": 176,
+  "decisions": 240,
   "design_queue_items": 44,
   "security_invariants": 40,
   "checks": [
@@ -15,20 +15,20 @@
     },
     {
       "name": "requirement_traceability",
-      "requirements": 397,
-      "rows": 397,
+      "requirements": 433,
+      "rows": 433,
       "missing": 0,
       "duplicates": 0
     },
     {
       "name": "threat_traceability",
-      "threats": 151,
+      "threats": 176,
       "problems": 0
     },
     {
       "name": "decision_adr_index",
-      "decisions": 197,
-      "indexed_adrs": 176,
+      "decisions": 240,
+      "indexed_adrs": 288,
       "problems": 0
     },
     {
@@ -40,7 +40,7 @@
     {
       "name": "canonical_ambiguity_markers",
       "selected_stale_problems": 0,
-      "canonical_files_scanned": 181,
+      "canonical_files_scanned": 203,
       "whole_tree_hits": []
     },
     {
@@ -55,7 +55,16 @@
       "authorized_scopes": [
         "core_kernel",
         "reference_client_ui",
-        "provider_reference"
+        "provider_reference",
+        "groups",
+        "portability",
+        "expressive_media",
+        "calls",
+        "communities_publications",
+        "services_bots",
+        "plugins",
+        "bridges",
+        "local_delivery"
       ]
     },
     {

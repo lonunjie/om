@@ -6,6 +6,7 @@ export * from "./profile/index";
 export * from "./conversations/index";
 export * from "./groups/index";
 export * from "./onboarding/index";
+export * from "./discovery/index";
 export * from "./devices/index";
 export * from "./recovery/index";
 export * from "./protection/index";

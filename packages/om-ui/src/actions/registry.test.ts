@@ -69,6 +69,7 @@ describe("Action Registry", () => {
       "accept-introduction": { requestId: "r1" }, "share-contact": { personId: "u1", scope: "full" }, "clear-adaptive-navigation": {},
       "open-omnibar-result": { resultId: "x1" }, "create-profile": { label: "Me" }, "confirm-recovery-key-stored": { keyOperationId: "op-9" },
       "create-invite": {}, "accept-invitation": { link: "om:invite/AAAAAAAAAAAAAAAAAAAAAA" },
+      "publish-address": { name: "alice" }, "find-address": { address: "alice@example.org" }, "request-contact-by-address": { lookupOperationId: "op-1" }, "unpublish-address": { operationId: "op-1" },
       "offer-device-link": {}, "request-device-link": { link: "om:link/AAAAAAAAAAAAAAAAAAAAAA" }, "reject-device-link": { requestId: "lr-1" },
       "begin-recovery": { recoveryKey: "ABCD EFGH" }, "request-recovery": {}, "cancel-recovery": {}, "check-recovery-again": {}, "offer-recovery-approval": {}, "replace-recovery-key": {},
       "join-recovery-approval": { link: "om:recover-approve/AAAAAAAAAAAAAAAAAAAAAA" },
@@ -76,6 +77,20 @@ describe("Action Registry", () => {
     for (const [actionId, params] of Object.entries(samples)) {
       expect(INTENT_KINDS).toContain(intentOf(registry.resolve({ actionId, params, ctx, origin: "direct" })).kind);
     }
+  });
+
+  it("address actions (ADR-0290) bound their params and refuse extra flags", () => {
+    const r = (actionId: string, params: Record<string, unknown>) => registry.resolve({ actionId, params, ctx, origin: "direct" });
+    expect(intentOf(r("publish-address", { name: " alice " }))).toMatchObject({ kind: "PublishAddress", name: "alice" });
+    expect("domain" in intentOf(r("publish-address", { name: "alice" }))).toBe(false);
+    expect(intentOf(r("publish-address", { name: "alice", domain: "example.org" }))).toMatchObject({ domain: "example.org" });
+    expect(intentOf(r("unpublish-address", { operationId: "op-7" }))).toMatchObject({ kind: "RevokeInvite", inviteId: "op-7" });
+    expect(intentOf(r("request-contact-by-address", { lookupOperationId: "op-2" }))).toMatchObject({ kind: "RequestContactByAddress", lookupOperationId: "op-2" });
+    const bad = { status: "rejected", code: "invalid_params" };
+    for (const p of [{}, { name: "" }, { name: "a".repeat(97) }, { name: "a\u0007" }, { name: "a", extra: true }, { name: 5 }]) expect(r("publish-address", p)).toEqual(bad);
+    for (const p of [{}, { address: "  " }, { address: "a@b", silent: true }]) expect(r("find-address", p)).toEqual(bad);
+    expect(r("request-contact-by-address", { lookupOperationId: "bad id" })).toEqual(bad);
+    expect(r("unpublish-address", {})).toEqual(bad);
   });
 
   it("set-contact-nickname (ADR-0196) is not destructive, sends a trimmed-empty value as no nickname, and rejects extra params", () => {

@@ -391,6 +391,24 @@ pub enum IntentBody {
     AcceptInvitation {
         link: String,
     },
+    /// Publish an address people can find this profile by (ADR-0290): `name@domain`, where `domain` defaults to the
+    /// host of the profile's own Home. The address is a reusable invite: a descriptor at the Home under the address's id,
+    /// with rotating tickets. Unpublish with `RevokeInvite` on this operation id.
+    PublishAddress {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        domain: Option<String>,
+    },
+    /// Look an address up (ADR-0290): the domain's well-known document, then the descriptor at the directory it names.
+    /// Nothing is sent to the person found; the result waits in `GetAddressLookup` for the person to look at.
+    FindAddress {
+        address: String,
+    },
+    /// Send a contact request to a looked-up address (the lookup's operation id). The request is the same sealed
+    /// MessageRequest an invite gets; the address is pinned to the key that answered.
+    RequestContactByAddress {
+        lookup_operation_id: OperationId,
+    },
     OfferDeviceLink,
     RequestDeviceLink {
         link: String,
@@ -569,6 +587,9 @@ impl IntentBody {
             IntentBody::CreateInvite => "CreateInvite",
             IntentBody::ReconnectContact { .. } => "ReconnectContact",
             IntentBody::AcceptInvitation { .. } => "AcceptInvitation",
+            IntentBody::PublishAddress { .. } => "PublishAddress",
+            IntentBody::FindAddress { .. } => "FindAddress",
+            IntentBody::RequestContactByAddress { .. } => "RequestContactByAddress",
             IntentBody::OfferDeviceLink => "OfferDeviceLink",
             IntentBody::RequestDeviceLink { .. } => "RequestDeviceLink",
             IntentBody::BeginRecovery { .. } => "BeginRecovery",
@@ -708,6 +729,20 @@ pub enum Query {
         ctx: ProfileExecutionContext,
         operation_id: OperationId,
     },
+    /// The addresses this profile publishes (ADR-0290).
+    GetAddresses {
+        ctx: ProfileExecutionContext,
+    },
+    /// A finished address lookup, or nothing (still running, failed, or older than an hour).
+    GetAddressLookup {
+        ctx: ProfileExecutionContext,
+        operation_id: OperationId,
+    },
+    /// Check an address as typed, before any lookup: its canonical form, or why it is refused.
+    CheckAddress {
+        ctx: ProfileExecutionContext,
+        text: String,
+    },
     GetHomeSummary {
         ctx: ProfileExecutionContext,
     },
@@ -776,6 +811,9 @@ impl Query {
             | Query::GetIntroductions { ctx }
             | Query::GetRecoveryKey { ctx, .. }
             | Query::GetInvite { ctx, .. }
+            | Query::GetAddresses { ctx }
+            | Query::GetAddressLookup { ctx, .. }
+            | Query::CheckAddress { ctx, .. }
             | Query::GetHomeSummary { ctx }
             | Query::GetDevices { ctx }
             | Query::GetLinkRequest { ctx, .. }
@@ -1186,6 +1224,49 @@ pub struct InviteView {
     pub operation_id: OperationId,
     pub link: String,
     pub expires_at: u64,
+}
+
+/// A published address (ADR-0290).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddressView {
+    pub operation_id: OperationId,
+    pub address: String,
+    /// The Home that holds the address's descriptor and receives its requests.
+    pub directory: String,
+    /// The domain is not the Home's own: the line its well-known document needs (`names` member), which the person
+    /// publishes at `https://<domain>/.well-known/om`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub well_known: Option<String>,
+    /// When the current ticket ends; the address is renewed before then while the app runs.
+    pub renews_by: u64,
+}
+
+/// A finished address lookup: what the person sees before sending a request (ADR-0290).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddressLookupView {
+    pub operation_id: OperationId,
+    pub address: String,
+    /// The self-chosen name in the descriptor: a claim, never an identity.
+    pub label: String,
+    /// The Home that answers requests for the address.
+    pub intro_service: String,
+    /// The address answered with another key than the last time this profile wrote to it.
+    pub key_changed: bool,
+    /// An address this profile wrote to that looks the same (UTS #39 skeleton).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looks_like: Option<String>,
+}
+
+/// An address as typed, checked (ADR-0290).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddressCheckView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<crate::discovery::AddressError>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

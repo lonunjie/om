@@ -188,6 +188,34 @@ export interface RecoveryKeyView {
 }
 export interface InviteView { readonly operationId: OperationId; readonly link: string; readonly expiresAt: number }
 
+/**
+ * A published address (ADR-0290). `wellKnown` is set when the domain is not the Home's own: the JSON line the domain must
+ * serve at `https://<domain>/.well-known/om` before anyone can find the address. `renewsBy` is when the app renews the
+ * address's ticket (it must run at least once before then).
+ */
+export interface AddressView {
+  readonly operationId: OperationId;
+  readonly address: string;
+  readonly directory: string;
+  readonly wellKnown?: string;
+  readonly renewsBy: number;
+}
+/** A finished lookup, shown before any request is sent. `label` is a self-chosen name, never verified. */
+export interface AddressLookupView {
+  readonly operationId: OperationId;
+  readonly address: string;
+  readonly label: string;
+  readonly introService: string;
+  /** The address answered with another key than the last time this profile wrote to it. */
+  readonly keyChanged: boolean;
+  /** An address this profile wrote to that looks the same. */
+  readonly looksLike?: string;
+}
+export type AddressErrorCode =
+  | "empty" | "no_domain" | "name_too_long" | "name_character" | "name_shape" | "mixed_script" | "domain_shape" | "domain_not_ascii";
+/** An address as typed: its canonical form, or why it cannot be one. Checked locally; nothing is sent. */
+export interface AddressCheckView { readonly address?: string; readonly error?: AddressErrorCode }
+
 /** Machine codes only (who can see what at this Home tier); the UI owns the wording. */
 export type HomeObserverCode = "sponsor_sees_metadata" | "host_sees_metadata" | "host_sees_ciphertext" | "no_third_party";
 export type ClientOriginChoiceCode = "default_origin" | "independent_origin_available" | "independent_origin_active";

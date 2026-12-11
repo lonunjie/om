@@ -2,6 +2,8 @@ interface ImportMetaEnv {
   /** Experimental calls, only in a non-release build while V-007 remains open. */
   readonly VITE_OM_CALLS?: string;
   readonly VITE_OM_EXPRESSIVE_MEDIA?: string;
+  /** "1" shows finding people by name@domain and publishing your own address (ADR-0290). Off in release builds until its privacy review. */
+  readonly VITE_OM_DISCOVERY?: string;
   /** "1" only for `pnpm build:harness` and dev; selects the dev-only Core harness entry. */
   readonly VITE_OM_DEV_HARNESS?: string;
   /** "1" only for `pnpm build:core-e2e`; selects the real Core with the in-page TEST loopback provider. */

@@ -6,7 +6,7 @@ import type { ExpressiveApi } from "./expressive";
 import type { GroupApi } from "./groups";
 import type { PrivacyPolicyLevel } from "./intents";
 import type { DevicesView, HistoryTransferView, LinkOfferView, LinkRequestView, RecoveryApprovalOfferView, RecoveryStatusView } from "./devices";
-import type { CallNotice, CallView, AttachmentPlanView, ConfirmationView, DirectOfferView, ConversationSummary, ConversationView, HomeSummary, IntroductionLoad, IntroductionRequest, InviteView, PendingOperationView, ProfileSummary, ReconnectContactView, RecoveryKeyView } from "./views";
+import type { CallNotice, CallView, AttachmentPlanView, ConfirmationView, DirectOfferView, ConversationSummary, ConversationView, HomeSummary, IntroductionLoad, IntroductionRequest, InviteView, AddressView, AddressLookupView, AddressCheckView, PendingOperationView, ProfileSummary, ReconnectContactView, RecoveryKeyView } from "./views";
 
 export interface GetConversationView { readonly kind: "GetConversationView"; readonly ctx: ProfileExecutionContext; readonly conversationId: ConversationId }
 export interface GetConversationList { readonly kind: "GetConversationList"; readonly ctx: ProfileExecutionContext }
@@ -14,6 +14,12 @@ export interface GetProfileList { readonly kind: "GetProfileList" }
 export interface GetIntroductions { readonly kind: "GetIntroductions"; readonly ctx: ProfileExecutionContext }
 export interface GetRecoveryKey { readonly kind: "GetRecoveryKey"; readonly ctx: ProfileExecutionContext; readonly keyOperationId: OperationId }
 export interface GetInvite { readonly kind: "GetInvite"; readonly ctx: ProfileExecutionContext; readonly operationId: OperationId }
+/** This profile's published addresses (ADR-0290). */
+export interface GetAddresses { readonly kind: "GetAddresses"; readonly ctx: ProfileExecutionContext }
+/** The result of a FindAddress operation (`null` until it finished, or once used or expired). */
+export interface GetAddressLookup { readonly kind: "GetAddressLookup"; readonly ctx: ProfileExecutionContext; readonly operationId: OperationId }
+/** Check an address as typed, locally. */
+export interface CheckAddress { readonly kind: "CheckAddress"; readonly ctx: ProfileExecutionContext; readonly text: string }
 export interface GetHomeSummary { readonly kind: "GetHomeSummary"; readonly ctx: ProfileExecutionContext }
 export interface GetDevices { readonly kind: "GetDevices"; readonly ctx: ProfileExecutionContext }
 /** The request produced by a RequestDeviceLink operation (`null` until Core has one). */
@@ -41,7 +47,7 @@ export interface GetPrivacyLevel { readonly kind: "GetPrivacyLevel"; readonly ct
 export type CoreQuery =
   | GetConversationView | GetConversationList | GetProfileList | GetIntroductions | GetRecoveryKey | GetInvite | GetHomeSummary
   | GetDevices | GetLinkRequest | GetLinkOffer | GetHistoryTransfer | GetRecoveryStatus | GetRelationshipRestore | GetRecoveryApprovalOffer | GetConfirmation | GetIntroductionLoad
-  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetCallView | GetCallNotices;
+  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetCallView | GetCallNotices | GetAddresses | GetAddressLookup | CheckAddress;
 
 export interface QueryResultMap {
   GetConversationView: ConversationView;
@@ -51,6 +57,9 @@ export interface QueryResultMap {
   /** `null` once the key was confirmed stored (or never existed): Core never shows it again. */
   GetRecoveryKey: RecoveryKeyView | null;
   GetInvite: InviteView | null;
+  GetAddresses: readonly AddressView[];
+  GetAddressLookup: AddressLookupView | null;
+  CheckAddress: AddressCheckView;
   GetHomeSummary: HomeSummary;
   GetDevices: DevicesView;
   GetLinkRequest: LinkRequestView | null;

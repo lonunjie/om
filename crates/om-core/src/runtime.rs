@@ -216,6 +216,10 @@ struct NetState {
     /// Fetch capabilities each device owner granted (relationship fetch capabilities).
     fetch_grants: BTreeMap<Vec<u8>, Vec<Vec<u8>>>,
     invites: BTreeMap<Vec<u8>, Vec<u8>>,
+    /// Named tickets a published address opened, and the introduction service (address id) each routes to (ADR-0290).
+    tickets: BTreeMap<Vec<u8>, Vec<u8>>,
+    /// `/.well-known/om` documents by domain; the loopback Home's own domain answers by default.
+    well_known: BTreeMap<String, Vec<u8>>,
     /// The loopback RecoveryStore (ADR-0201 semantics a Core test needs): locator -> stored record.
     recovery: BTreeMap<Vec<u8>, RecoverySlot>,
     /// Every accepted or replayed put, for assertions: (locator, request id, bytes).
@@ -338,6 +342,23 @@ impl LoopbackNetwork {
             .iter()
             .map(|(d, p)| (d.clone(), p.generation))
             .collect()
+    }
+    /// Serve `doc` as `https://<domain>/.well-known/om` (ADR-0290); `None` makes the domain answer not found.
+    pub fn set_well_known(&self, domain: &str, doc: Option<&str>) {
+        let mut s = self.0.borrow_mut();
+        match doc {
+            Some(d) => s
+                .well_known
+                .insert(domain.to_string(), d.as_bytes().to_vec()),
+            None => s.well_known.insert(domain.to_string(), vec![]),
+        };
+    }
+    /// The descriptor record stored under an invite or address id (a test reads or replaces what a directory serves).
+    pub fn invite_record(&self, id: &[u8]) -> Option<Vec<u8>> {
+        self.0.borrow().invites.get(id).cloned()
+    }
+    pub fn set_invite_record(&self, id: &[u8], record: Vec<u8>) {
+        self.0.borrow_mut().invites.insert(id.to_vec(), record);
     }
     /// Hostile introduction service: exchange the descriptors stored under two invite ids.
     pub fn swap_invites(&self, a: &[u8], b: &[u8]) {
@@ -520,10 +541,29 @@ impl LoopbackNetwork {
             NetCall::PutInvite {
                 invite_id,
                 descriptor,
+                ticket_id,
                 ..
             } => {
                 s.invites.insert(invite_id.clone(), descriptor.clone());
+                if let Some(t) = ticket_id {
+                    s.tickets.insert(t.clone(), invite_id.clone());
+                }
                 NetResult::Ok
+            }
+            NetCall::FetchWellKnown { domain } => {
+                let doc = s.well_known.get(domain).cloned().or_else(|| {
+                    (domain == "loopback.test").then(|| {
+                        br#"{"om_discovery":1,"directory":"https://loopback.test"}"#.to_vec()
+                    })
+                });
+                match doc {
+                    Some(d) if !d.is_empty() => NetResult::Bytes { bytes: d },
+                    _ => NetResult::Err {
+                        error: NetError::Rejected {
+                            reason: RejectReason::NotFound,
+                        },
+                    },
+                }
             }
             NetCall::GetInvite { invite_id, .. } => match s.invites.get(invite_id) {
                 Some(d) => NetResult::Bytes { bytes: d.clone() },
@@ -531,8 +571,14 @@ impl LoopbackNetwork {
                     error: NetError::NotFound,
                 },
             },
-            NetCall::RevokeInvite { invite_id } => {
+            NetCall::RevokeInvite {
+                invite_id,
+                ticket_ids,
+            } => {
                 s.invites.remove(invite_id);
+                for t in ticket_ids {
+                    s.tickets.remove(t);
+                }
                 NetResult::Ok
             }
             NetCall::Deposit {
@@ -570,9 +616,11 @@ impl LoopbackNetwork {
                     .ok()
                     .and_then(|v| v.get(2).and_then(|t| t.b().map(<[u8]>::to_vec)).ok())
                     .unwrap_or_default();
+                // A published address's ticket routes to the address's own queue (the IntroGate routes by prefix).
+                let queue = s.tickets.get(&ticket).cloned().unwrap_or(ticket);
                 s.deposits += 1;
-                s.log.push((ticket.clone(), bytes.clone()));
-                let m = s.mailboxes.entry(ticket).or_default();
+                s.log.push((queue.clone(), bytes.clone()));
+                let m = s.mailboxes.entry(queue).or_default();
                 m.next_seq += 1;
                 let seq = m.next_seq;
                 m.items.push((seq, bytes.clone()));

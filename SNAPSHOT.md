@@ -31,8 +31,8 @@ ADRs in [`decisions/INDEX.md`](decisions/INDEX.md) and git. Update this file whe
 |---|---|
 | Live (0.0.12, 2026-11-04) | One-to-one chats with a per-person delivery service, device linking, password-sealed backup file, attachments, voice notes, location cards, local search, app lock |
 | Built on `main`, not in a release | Rooms (groups, signed lazy module), one-to-one calls (off by build flag), stickers and custom reactions (off by build flag), closed-app alerts, owner recovery flows, reply, reactions, edit and delete, polls, scheduled send |
-| Built for engineering only | Typing indicators on the direct local channel (ADR-0288, behind the `local_delivery` flag); the second reference Home, `infra/sqlite-home` (ADR-0211; passes the provider conformance suite, never run on a real host) |
-| Not built | Group calls, discovery by phone number or username |
+| Built for engineering only | Discovery by `name@domain` address (ADR-0290, behind `VITE_OM_DISCOVERY=1`; the Home serves `/.well-known/om`); typing indicators on the direct local channel (ADR-0288, behind the `local_delivery` flag); the second reference Home, `infra/sqlite-home` (ADR-0211; passes the provider conformance suite, never run on a real host) |
+| Not built | Group calls, discovery by phone number or central username (refused by design) |
 | Never run on real devices | Push delivery, calls, stickers; the V-006 device matrix on the shipped client |
 
 The plain-language version is [`SUPPORT_MATRIX_AND_FAQ.md`](docs/process/SUPPORT_MATRIX_AND_FAQ.md) (draft).
@@ -55,5 +55,5 @@ The plain-language version is [`SUPPORT_MATRIX_AND_FAQ.md`](docs/process/SUPPORT
 
 Real-device checks (push, calls, stickers, the V-006 matrix), the first person-run setup with the Cloudflare and GitHub accounts, an
 independent review of the open gates, and a release declaration for groups, calls and expressive media (operator decision) are the
-steps between the current `main` and a release that offers them. Group calls, discovery and the unauthorized
-scopes wait on design or scope decisions; typing indicators wait on ADR-0235's independent metadata ruling and real-device evidence.
+steps between the current `main` and a release that offers them. Group calls and the unauthorized
+scopes wait on design or scope decisions; address discovery waits on an independent privacy review; typing indicators wait on ADR-0235's independent metadata ruling and real-device evidence.

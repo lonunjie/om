@@ -4129,12 +4129,29 @@ impl<R: RngCore + CryptoRng> Core<R> {
                             });
                         Ok(to(&v))
                     }
+                    Query::GetAddresses { .. } => Ok(to(&crate::flows::address_views(st))),
+                    Query::GetAddressLookup { operation_id, .. } => {
+                        Ok(to(&crate::flows::lookup_view(st, operation_id)))
+                    }
+                    Query::CheckAddress { text, .. } => {
+                        let v = match crate::discovery::parse_address(text) {
+                            Ok(a) => AddressCheckView {
+                                address: Some(a.canonical()),
+                                error: None,
+                            },
+                            Err(e) => AddressCheckView {
+                                address: None,
+                                error: Some(e),
+                            },
+                        };
+                        Ok(to(&v))
+                    }
                     Query::GetInvite { operation_id, .. } => {
                         let v = st
                             .app
                             .invites
                             .get(operation_id)
-                            .filter(|i| !i.revoked)
+                            .filter(|i| !i.revoked && i.address.is_none())
                             .map(|i| InviteView {
                                 operation_id: i.operation_id.clone(),
                                 link: i.link.clone(),

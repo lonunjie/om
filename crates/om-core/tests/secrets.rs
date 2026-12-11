@@ -34,6 +34,11 @@ fn private_seeds_are_redacted_in_debug_output_of_every_record_that_holds_one() {
         intro_service: None,
         revoked: false,
         used: false,
+        address: None,
+        ticket_id: None,
+        previous_ticket: None,
+        ticket_uses: 0,
+        ticket_opened_ms: 0,
     };
     for dbg in [
         format!("{key:?}"),

@@ -296,3 +296,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0287 — Plugins act as the account only through a confirmation bound to the exact action, and otherwise only as their own `local_component` service (delegated; additive)](ADR-0287-plugin-account-actions-and-local-components.md)
 - [ADR-0288 — Typing hints on the open direct channel: engineering build of ADR-0204 / ADR-0235 (delegated; additive)](ADR-0288-typing-hints-direct-channel-engineering.md)
 - [ADR-0289 — The 1:1 downgrade floor travels in the history backup (OMB-1 body version 3)](ADR-0289-one-to-one-floor-in-the-history-backup.md)
+- [ADR-0290 — Finding people by `name@domain`: engineering build of domain-scoped aliases (delegated; additive)](ADR-0290-domain-address-discovery-engineering.md)

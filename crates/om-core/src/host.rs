@@ -25,6 +25,22 @@ pub mod hexs {
     }
 }
 
+/// Serde helper: `Option<Vec<u8>>` as lower-case hex or absent.
+pub mod hexs_opt {
+    use serde::{Deserialize, Deserializer, Serializer};
+    pub fn serialize<S: Serializer>(b: &Option<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
+        match b {
+            Some(b) => s.serialize_str(&crate::crypto::hex(b)),
+            None => s.serialize_none(),
+        }
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<u8>>, D::Error> {
+        Option::<String>::deserialize(d)?
+            .map(|s| crate::crypto::unhex(&s).map_err(|_| serde::de::Error::custom("bad hex")))
+            .transpose()
+    }
+}
+
 /// Serde helper: `Vec<Vec<u8>>` as an array of hex strings.
 pub mod hexs_vec {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -149,6 +165,10 @@ pub enum NetCall {
     },
     /// Introduction service (the inviter's own Home): store the invite descriptor under its id and open the single-use
     /// ticket the descriptor's `IntroductionTicket` names (`expires_at` and `payload_limit` are that ticket's).
+    ///
+    /// For a published address (ADR-0290) `invite_id` is the address's descriptor id, which also names the introduction
+    /// service; `ticket_id` is the current ticket (same first 8 bytes, so the Home routes it to that service) and
+    /// `max_uses` its use count. An invite leaves both out: one ticket named after the invite, used once.
     PutInvite {
         #[serde(with = "hexs")]
         invite_id: Vec<u8>,
@@ -157,7 +177,14 @@ pub enum NetCall {
         expires_at: u64,
         #[serde(default)]
         payload_limit: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none", with = "hexs_opt")]
+        ticket_id: Option<Vec<u8>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_uses: Option<u32>,
     },
+    /// Read `https://<domain>/.well-known/om` (ADR-0290): a GET with no credentials that follows no redirect, answered
+    /// with the body's bytes (at most 8 KiB). Sent only on the person's own search for an address at that domain.
+    FetchWellKnown { domain: String },
     /// Read an invite descriptor from the introduction service the link names (`service`), or from the host's own
     /// Home when the link names none.
     GetInvite {
@@ -175,6 +202,10 @@ pub enum NetCall {
     RevokeInvite {
         #[serde(with = "hexs")]
         invite_id: Vec<u8>,
+        /// A published address's tickets that may still be open (the current and the previous one); empty for an invite,
+        /// whose one ticket is named after it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty", with = "hexs_vec")]
+        ticket_ids: Vec<Vec<u8>>,
     },
     /// Relay deposit. `mailbox` is the destination's deposit capability exactly as its `RelayEntry` carried it, and
     /// `relay_uri` is that entry's `relay_uri`, so the adapter can refuse a destination that is not at the Home it is

@@ -2,10 +2,10 @@
   "gate": "V-017",
   "gate_status_effect": "partial_evidence_only_gate_remains_open",
   "offline_copy_verified": true,
-  "artifact_count": 67,
+  "artifact_count": 68,
   "protocol_json_parsed": 55,
-  "machine_jsonl_records_parsed": 654,
-  "integrity_root_sha256": "9d5fcaffbe31e5322445249f56a2569e530db6fa6d376c90e423ca116518c11c",
+  "machine_jsonl_records_parsed": 733,
+  "integrity_root_sha256": "324aa3785cf1c88633da4cd2726ae885e58270b2e06e3eb3a3704d7e8c1ad379",
   "included": [
     "docs/architecture/crypto/CANONICAL_ENCODING.md",
     "docs/architecture/crypto/CRYPTOGRAPHY_AND_AGILITY.md",
@@ -73,7 +73,8 @@
     "LICENSES/AGPL-3.0-or-later.txt",
     "LICENSES/Apache-2.0.txt",
     "LICENSES/CC-BY-SA-4.0.txt",
-    "LICENSES/MPL-2.0.txt"
+    "LICENSES/MPL-2.0.txt",
+    "LICENSES/Unicode-3.0.txt"
   ],
   "remaining": [
     "independent implementation/conformance reconstruction",

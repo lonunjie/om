@@ -88,6 +88,12 @@ export interface IssueConfirmation extends IntentBase { readonly kind: "IssueCon
 export interface CreateInvite extends IntentBase { readonly kind: "CreateInvite" }
 export interface ReconnectContact extends IntentBase { readonly kind: "ReconnectContact"; readonly accountId: string }
 export interface AcceptInvitation extends IntentBase { readonly kind: "AcceptInvitation"; readonly link: string }
+/** Publish `name@domain` (ADR-0290); `domain` defaults to the Home's own host. Take it down with RevokeInvite on this operation. */
+export interface PublishAddress extends IntentBase { readonly kind: "PublishAddress"; readonly name: string; readonly domain?: string }
+/** Look an address up: the domain's well-known document, then the directory it names. Sends nothing to the person found. */
+export interface FindAddress extends IntentBase { readonly kind: "FindAddress"; readonly address: string }
+/** Send a contact request to a finished lookup, after the person saw it. */
+export interface RequestContactByAddress extends IntentBase { readonly kind: "RequestContactByAddress"; readonly lookupOperationId: OperationId }
 
 // Device linking (NoSilentLink): the new device offers, the existing device opens the offer, sees who is asking and the
 // shared code, then explicitly approves or rejects. There is no field or intent for a link without enrollment notice.
@@ -162,6 +168,7 @@ export type CoreIntent =
   | SuspendDevice | ChangePrivacyPolicy | ClearAdaptiveNavigation | OpenOmnibarResult | ShareStaticLocation
   | RevokeInvite | StartCall | AcceptCall | DeclineCall | EndCall | UpdateCallIce | SetCallMedia | SetContactAllowCalls | PinNavigationTarget | RestoreHistory
   | CreateIdentityProfile | ConfirmRecoveryKeyStored | IssueConfirmation | CreateInvite | ReconnectContact | AcceptInvitation
+  | PublishAddress | FindAddress | RequestContactByAddress
   | OfferDeviceLink | RequestDeviceLink | ApproveDeviceLink | RejectDeviceLink | RetryDeviceNotice | SetStrictDeviceNotice | SetContactNickname | RevokeDevice | StartRecovery | VetoRecovery | ConfirmRecovery | DeclinePeerRecovery | ConfirmPeerRecovery | BeginRecovery | RequestRecovery | CancelRecovery | ForgetRecoveryAttempt | CheckRecoveryAgain | ResendRecoveryRequest | OfferRecoveryApproval | JoinRecoveryApproval | ReplaceRecoveryKey;
 
 export type CoreIntentKind = CoreIntent["kind"];
@@ -172,6 +179,7 @@ export const INTENT_KINDS: readonly CoreIntentKind[] = [
   "SuspendDevice", "ChangePrivacyPolicy", "ClearAdaptiveNavigation", "OpenOmnibarResult", "ShareStaticLocation",
   "RevokeInvite", "StartCall", "AcceptCall", "DeclineCall", "EndCall", "UpdateCallIce", "SetCallMedia", "SetContactAllowCalls", "PinNavigationTarget", "RestoreHistory",
   "CreateIdentityProfile", "ConfirmRecoveryKeyStored", "IssueConfirmation", "CreateInvite", "ReconnectContact", "AcceptInvitation",
+  "PublishAddress", "FindAddress", "RequestContactByAddress",
   "OfferDeviceLink", "RequestDeviceLink", "ApproveDeviceLink", "RejectDeviceLink", "RetryDeviceNotice", "SetStrictDeviceNotice", "SetContactNickname", "RevokeDevice", "StartRecovery", "VetoRecovery", "ConfirmRecovery", "DeclinePeerRecovery", "ConfirmPeerRecovery", "BeginRecovery", "RequestRecovery", "CancelRecovery", "ForgetRecoveryAttempt", "CheckRecoveryAgain", "ResendRecoveryRequest", "OfferRecoveryApproval", "JoinRecoveryApproval", "ReplaceRecoveryKey",
 ];
 

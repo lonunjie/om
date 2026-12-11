@@ -71,6 +71,8 @@ export interface MemoryProvider extends Provider {
   deposited(): readonly string[];
   /** Pending mailbox contents, by mailbox. */
   revokeAllInvites(): void;
+  /** Serve `doc` as the domain's `/.well-known/om` (ADR-0290); `undefined` makes it not found. The test Home's own domain answers by default. */
+  setWellKnown(domain: string, doc: string | undefined): void;
 }
 
 /** The queue a poll or ack addresses: the mailbox itself, or the one a ceremony receive capability names. */
@@ -81,6 +83,8 @@ function queueOf(mailbox: string, capability?: string): string {
 export function createMemoryProvider(): MemoryProvider {
   const keys = new Map<string, { bundle: string; opks: string[]; pqopks: string[] }>();
   const invites = new Map<string, string>();
+  const tickets = new Map<string, string>(); // a published address's ticket id -> the address id it routes to
+  const wellKnown = new Map<string, string>([[TEST_RELAY_HOST, JSON.stringify({ om_discovery: 1, directory: `${TEST_RELAY_SCHEME}://${TEST_RELAY_HOST}` })]]);
   const grants = new Map<string, Set<string>>(); // device id -> fetch capabilities its owner granted
   const boxes = new Map<string, { next: number; items: { seq: number; bytes: string }[] }>();
   const faults: Fault[] = [];
@@ -131,6 +135,7 @@ export function createMemoryProvider(): MemoryProvider {
       return Promise.resolve();
     },
     revokeAllInvites: () => { invites.clear(); },
+    setWellKnown: (domain, doc) => { if (doc === undefined) wellKnown.delete(domain); else wellKnown.set(domain, doc); },
     async perform(call: NetCall, extra?: PerformExtra): Promise<NetResult> {
       const fault = faults.shift();
       if (fault === "unavailable") return { result: "err", error: { kind: "unavailable" } };
@@ -191,13 +196,27 @@ export function createMemoryProvider(): MemoryProvider {
           r = { result: "many", items };
           break;
         }
-        case "put_invite": invites.set(call.inviteId, call.descriptor); break;
+        case "put_invite": {
+          invites.set(call.inviteId, call.descriptor);
+          // A published address's ticket routes to the address's own queue, as the IntroGate routes by prefix (ADR-0290).
+          if (call.ticketId !== undefined) tickets.set(call.ticketId, call.inviteId);
+          break;
+        }
+        case "fetch_well_known": {
+          const doc = wellKnown.get(call.domain);
+          r = doc === undefined ? { result: "err", error: { kind: "rejected", reason: "not_found" } } : { result: "bytes", bytes: toHexStr(new TextEncoder().encode(doc)) };
+          break;
+        }
         case "get_invite": {
           const d = invites.get(call.inviteId);
           r = d === undefined ? { result: "err", error: { kind: "not_found" } } : { result: "bytes", bytes: d };
           break;
         }
-        case "revoke_invite": invites.delete(call.inviteId); break;
+        case "revoke_invite": {
+          invites.delete(call.inviteId);
+          for (const t of call.ticketIds ?? []) tickets.delete(t);
+          break;
+        }
         case "deposit": {
           if (revoked.has(call.mailbox.slice(-32))) return { result: "err", error: { kind: "rejected", reason: "revoked" } };
           // A routed destination is this relay's capability (prefix + mailbox id); a legacy one is the bare mailbox id.
@@ -217,7 +236,8 @@ export function createMemoryProvider(): MemoryProvider {
           // The introduction service queues each request under its ticket id (the invite id), at fixed place of the canonical MessageRequest.
           const head = call.bytes.slice(2, 14);
           if (head !== "001301010250") { r = { result: "err", error: { kind: "rejected", reason: "invalid" } }; break; }
-          const id = call.bytes.slice(14, 46);
+          const ticket = call.bytes.slice(14, 46);
+          const id = tickets.get(ticket) ?? ticket;
           const b = boxes.get(id) ?? { next: 0, items: [] };
           b.next += 1;
           log.push(call.bytes);

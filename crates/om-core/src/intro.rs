@@ -137,6 +137,27 @@ pub fn descriptor_body(
     expires_at_s: u64,
     request_key: Option<&[u8]>,
 ) -> Vec<u8> {
+    address_descriptor_body(
+        descriptor_id,
+        label,
+        intro_service,
+        expires_at_s,
+        request_key,
+        None,
+    )
+}
+
+/// A ContactDescriptor that also names its address (ADR-0290): `alias` (key 4) is the canonical name and `alias_scope`
+/// (key 5) the domain, both signed by the address's intro identity, so a directory cannot move a descriptor to another
+/// address.
+pub fn address_descriptor_body(
+    descriptor_id: &[u8; 16],
+    label: &str,
+    intro_service: &str,
+    expires_at_s: u64,
+    request_key: Option<&[u8]>,
+    address: Option<(&str, &str)>,
+) -> Vec<u8> {
     let mut m = vec![
         (0, V::U(TYPE_DESCRIPTOR)),
         (1, V::U(1)),
@@ -144,6 +165,10 @@ pub fn descriptor_body(
     ];
     if let Some(h) = hint(label) {
         m.push((3, V::T(h)));
+    }
+    if let Some((name, domain)) = address {
+        m.push((4, V::T(name.into())));
+        m.push((5, V::T(domain.into())));
     }
     m.push((6, V::A(vec![V::U(1)])));
     m.push((7, V::A(vec![V::M(vec![(0, V::T(intro_service.into()))])])));
@@ -164,13 +189,33 @@ pub fn ticket_body(
     nonce: &[u8; 16],
     request_public_key: &[u8],
 ) -> Vec<u8> {
+    uses_ticket_body(
+        invite_id,
+        service_binding,
+        expires_at_s,
+        nonce,
+        request_public_key,
+        1,
+    )
+}
+
+/// The same ticket with `max_uses` other than 1: a published address's rotating ticket (ADR-0290; 1..=16, the IntroGate's
+/// own limit).
+pub fn uses_ticket_body(
+    ticket_id: &[u8; 16],
+    service_binding: &[u8; 32],
+    expires_at_s: u64,
+    nonce: &[u8; 16],
+    request_public_key: &[u8],
+    max_uses: u64,
+) -> Vec<u8> {
     cbor::encode(&V::M(vec![
         (0, V::U(TYPE_TICKET)),
         (1, V::U(1)),
-        (2, V::B(invite_id.to_vec())),
+        (2, V::B(ticket_id.to_vec())),
         (3, V::B(service_binding.to_vec())),
         (4, V::U(expires_at_s)),
-        (5, V::U(1)),
+        (5, V::U(max_uses.clamp(1, 16))),
         (6, V::U(PAYLOAD_LIMIT_BYTES)),
         (7, V::Bool(false)),
         (8, V::Bool(false)),
@@ -269,6 +314,9 @@ pub fn open_intro(bytes: &[u8], label: &str, intro_public_key: &[u8]) -> Result<
 pub struct DescriptorInfo {
     pub descriptor_id: [u8; 16],
     pub label: String,
+    /// `alias` and `alias_scope` (ADR-0290), when the descriptor names an address.
+    pub alias: Option<String>,
+    pub alias_scope: Option<String>,
     pub intro_service: String,
     pub expires_at_s: u64,
     pub request_key: Option<Vec<u8>>,
@@ -294,6 +342,8 @@ pub fn read_descriptor(body: &V) -> Result<DescriptorInfo, Error> {
             .try_into()
             .map_err(|_| Error::Binding("descriptor id"))?,
         label: body.opt(3).map(|t| t.t()).transpose()?.unwrap_or("").into(),
+        alias: body.opt(4).map(|t| t.t().map(str::to_owned)).transpose()?,
+        alias_scope: body.opt(5).map(|t| t.t().map(str::to_owned)).transpose()?,
         intro_service: body
             .get(7)?
             .a()?

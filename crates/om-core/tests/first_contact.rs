@@ -329,6 +329,8 @@ fn put(net: &LoopbackNetwork, link: &[u8], record: Vec<u8>) {
         descriptor: record,
         expires_at: 0,
         payload_limit: 0,
+        ticket_id: None,
+        max_uses: None,
     });
 }
 

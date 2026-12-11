@@ -265,6 +265,24 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         }
         case "GetInvite":
           return stateFor(q.ctx).invites.get(q.operationId) ?? null;
+        // Discovery by address (ADR-0290): the harness publishes nothing and finds nothing; it only checks what is typed.
+        case "GetAddresses":
+          stateFor(q.ctx);
+          return [];
+        case "GetAddressLookup":
+          stateFor(q.ctx);
+          return null;
+        case "CheckAddress": {
+          stateFor(q.ctx);
+          const t = q.text.trim().replace(/^@/, "").toLowerCase();
+          if (t === "") return { error: "empty" };
+          const at = t.lastIndexOf("@");
+          if (at < 0 || at === t.length - 1) return { error: "no_domain" };
+          const [name, domain] = [t.slice(0, at), t.slice(at + 1)];
+          if (!/^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/.test(name) || /[._-]{2}/.test(name)) return { error: "name_character" };
+          if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) return { error: "domain_shape" };
+          return { address: `${name}@${domain}` };
+        }
         case "GetHomeSummary":
           return stateFor(q.ctx).home;
         case "GetDevices":

@@ -14,10 +14,20 @@ export type NetCall =
   /** The device owner lets the holder of `capability` (hex) fetch this device's bundle: sent to the owner's own Home. */
   | { readonly call: "grant_key_fetch"; readonly deviceId: string; readonly capability: string }
   /** Introduction service (the inviter's own Home): store the descriptor and open the single-use ticket (`payloadLimit`, `expiresAt`). */
-  | { readonly call: "put_invite"; readonly inviteId: string; readonly descriptor: string; readonly expiresAt: number; readonly payloadLimit?: number }
+  /**
+   * An invite's descriptor and its one ticket, named after it. A published address (ADR-0290) names its current ticket
+   * (`ticketId`, same first 8 bytes as `inviteId`) and how many requests it takes (`maxUses`, at most 16).
+   */
+  | { readonly call: "put_invite"; readonly inviteId: string; readonly descriptor: string; readonly expiresAt: number; readonly payloadLimit?: number; readonly ticketId?: string; readonly maxUses?: number }
+  /**
+   * `GET https://<domain>/.well-known/om` (ADR-0290): no credentials, no redirects, at most 8 KiB; the body's bytes as hex.
+   * Not found answers `rejected not_found`, and a domain that cannot be reached `rejected unavailable` (both final).
+   */
+  | { readonly call: "fetch_well_known"; readonly domain: string }
   /** `service` is the introduction service the link names (the inviter's Home); absent: the host's own Home. */
   | { readonly call: "get_invite"; readonly inviteId: string; readonly service?: string }
-  | { readonly call: "revoke_invite"; readonly inviteId: string }
+  /** `ticketIds`: a published address's tickets that may still be open; absent for an invite. */
+  | { readonly call: "revoke_invite"; readonly inviteId: string; readonly ticketIds?: readonly string[] }
   /** A sealed MessageRequest for the introduction service named in the inviter's signed descriptor (`service`). */
   | { readonly call: "submit_intro"; readonly service: string; readonly bytes: string }
   /**

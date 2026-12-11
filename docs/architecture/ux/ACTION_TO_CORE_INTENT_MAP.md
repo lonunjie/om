@@ -47,6 +47,9 @@ The names below are conceptual typed intents. Implementation APIs may use differ
 |---|---|---|
 | `scan-invite-qr` | PlatformAdapter Camera → `ParseInvite` / intro flow | QR possession is not relationship authority |
 | `accept-invite` | typed Invite/IntroGate/MessageRequest flow | Core enforces uses/expiry/revocation |
+| `find-address` | `FindAddress` (ADR-0290) | only on the person's press; sends nothing to the person found; Core verifies the descriptor is for exactly that address |
+| `request-contact-by-address` | `RequestContactByAddress` (ADR-0290) | only after the found name, a changed key or a look-alike was shown |
+| `publish-address` / `unpublish-address` | `PublishAddress` / `RevokeInvite` (ADR-0290) | a reusable invite with an alias-specific key; taking it down closes its tickets |
 | `share-contact` | `CreateContactCapsule(person_id, scope)` | provenance is preserved |
 | `send-message-request` | typed MessageRequest intent | request constraints stay canonical |
 | `accept-message-request` | `AcceptIntroduction(request_id)` | relationship transition is Core-owned; the requester is `unverified` and the relationship `ACCEPTED_UNBOUND` until both bindings verify (ADR-0181) |

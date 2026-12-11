@@ -3345,6 +3345,15 @@
         "ADR-0285"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0290",
+      "title": "Finding people by `name@domain`: engineering build of domain-scoped aliases (delegated; additive)",
+      "status": "Delegated design decision (engineering only; additive). The reference client shows it only in a build made with `VITE_OM_DISCOVERY=1`, off i",
+      "date": "2026-12-11",
+      "path": "decisions/ADR-0290-domain-address-discovery-engineering.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

@@ -1,8 +1,8 @@
 // The only place user-visible English lives. Components take these as props; keys are machine reason codes, so a
 // missing code is a compile error. Wording rules: plain language, no provider names, honest about limits.
-import type { ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
+import type { AddressErrorCode, ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { createElement, Fragment } from "react";
-import type { BridgeCopy, CommunitiesCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
+import type { BridgeCopy, CommunitiesCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
 
 const REJECT: Readonly<Record<RejectReason, string>> = {
   invalid: "That was not valid.",
@@ -2703,5 +2703,57 @@ export const pluginsCopy: PluginsCopy = {
     10: "OM’s current settings blocked this plugin action.",
     11: "OM couldn’t authorize this plugin version.",
     12: "OM couldn’t show the controls this plugin provided.",
+  },
+};
+
+/** Addresses like name@example.org (ADR-0290). Only in builds made with VITE_OM_DISCOVERY=1 until the privacy review. */
+const ADDRESS_INVALID: Readonly<Record<AddressErrorCode, string>> = {
+  empty: "Type an address first.",
+  no_domain: "An address has two parts, like name@example.org.",
+  name_too_long: "That name is too long. Names can be up to 32 characters.",
+  name_character: "Names can use letters, numbers, dots, dashes and underscores.",
+  name_shape: "A name cannot start or end with a dot, dash or underscore, or have two in a row.",
+  mixed_script: "That name mixes letters from different alphabets, which is how look-alike names are made.",
+  domain_shape: "The part after @ is not a web address.",
+  domain_not_ascii: "The part after @ has to be written in plain letters (for example xn--... for other alphabets).",
+};
+export const discoveryCopy: DiscoveryCopy = {
+  find: {
+    heading: "Find someone by their address",
+    label: "Their address",
+    placeholder: "name@example.org",
+    privacy: "Looking up an address asks the web address after the @ who that name is. That site sees your internet address and that someone asked, but not who you are in OM. Nothing reaches the person until you choose Send request.",
+    search: "Look up",
+    searching: "Looking up…",
+    invalid: ADDRESS_INVALID,
+    notFound: "No one has that address.",
+    unreachable: "That address could not be reached. Check it, or try again later.",
+    ownAddress: "That is your own address.",
+    failed: "That did not work. Try again.",
+    resultLabel: "Who answered",
+    labelNote: "This is the name they gave themselves. OM has not checked it.",
+    keyChanged: "This address answered with a different key than last time. If you did not expect that, check with them another way before you write.",
+    looksLike: (a) => `This looks like ${a}, which you wrote to before, but it is a different address.`,
+    send: "Send request",
+    sent: "Request sent. They will see it when they next open OM.",
+    queued: "Request saved. It will be sent when you are back online.",
+    rejected: { conflict: "You already asked this person.", expired: "That lookup is too old. Look the address up again.", not_found: "That lookup is gone. Look the address up again." },
+  },
+  mine: {
+    heading: "Your address",
+    body: "Anyone who knows your address can ask to talk to you. You decide whether to accept each request. You can take it down at any time.",
+    nameLabel: "Pick a name",
+    publish: "Publish address",
+    addressLabel: "Your address",
+    copy: "Copy",
+    copied: "Copied.",
+    copyFailed: "Could not copy. Select the address and copy it yourself.",
+    wellKnownHelp: (d) => `For this address to work, ${d} has to serve this text at /.well-known/om:`,
+    unpublish: "Take down",
+    unpublishConfirm: "Take down for good",
+    queued: "Saved on this device. It will reach your delivery service when you are back online.",
+    failed: "That did not work. Try again.",
+    rejected: { conflict: "You already have that address.", quota: "You can have up to 4 addresses.", unavailable: "Set up a delivery service first.", stale_state: "Finish setting up this identity first." },
+    invalid: ADDRESS_INVALID,
   },
 };

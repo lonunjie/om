@@ -34,8 +34,8 @@ listed honestly below.
 |---|---|
 | **In the open beta** (version 0.0.12) | One-to-one chats, device linking, history backup file, attachments, voice notes, location cards, local search, app lock |
 | **Built, switched off** until a release turns it on | Rooms (group chats), one-to-one calls, stickers and custom reactions, alerts while the app is closed, replies, reactions, edit and delete, polls, scheduled send, account recovery without your old device |
-| **Built for testing only**, not in any release | Typing indicators (off unless you turn them on, only over a direct local connection), a second delivery service you run on your own machine with SQLite (passes the same provider tests; not yet run on a real server) |
-| **Not built** | Group calls, finding people by phone number or username, native phone or desktop apps |
+| **Built for testing only**, not in any release | Finding people by an address like name@example.org, which they choose to publish on a domain (only in test builds until a privacy review), typing indicators (off unless you turn them on, only over a direct local connection), a second delivery service you run on your own machine with SQLite (passes the same provider tests; not yet run on a real server) |
+| **Not built** | Group calls, finding people by phone number or by a central username, native phone or desktop apps |
 | **Never tried on real phones** | Push alerts, calls, stickers |
 
 The plain-language list, with notes for each row, is [`SUPPORT_MATRIX_AND_FAQ.md`](docs/process/SUPPORT_MATRIX_AND_FAQ.md)

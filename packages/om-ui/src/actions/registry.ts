@@ -76,6 +76,13 @@ export const MAX_NEW_GROUP_INVITEES = 31;
 /** The recovery approval link (ADR-0203): its own prefix, never an enrollment link. */
 export const RECOVERY_APPROVAL_LINK = /^om:recover-approve\/[A-Za-z0-9_-]{16,200}$/;
 const id = (v: unknown): string | null => (typeof v === "string" && ID.test(v) ? v : null);
+/** A trimmed, non-empty address or address part of at most `max` UTF-16 units with no control characters. */
+const addressPart = (v: unknown, max: number): string | null => {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  // eslint-disable-next-line no-control-regex
+  return t.length > 0 && t.length <= max && !/[\u0000-\u001f\u007f]/.test(t) ? t : null;
+};
 const oneOf = <T extends string>(v: unknown, set: readonly T[]): T | null => set.find((s) => s === v) ?? null;
 const policies: readonly PrivacyPolicyLevel[] = ["recommended", "hardened", "maximum", "custom"];
 const scopes: readonly RecoveryScope[] = ["identity", "history", "provider"];
@@ -613,6 +620,33 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (parsed === null || !parsed.ok) return null;
     // Core is given its own canonical form whichever form the person pasted, scanned or opened.
     return { intent: (ctx, op) => ({ kind: "AcceptInvitation", ctx, operationId: op, link: canonicalInviteLink(parsed.token) }) };
+  } },
+  // Discovery by address (ADR-0290). Core checks the address rules; these only bound the shape so a stray value never reaches it.
+  "publish-address": { destructive: false, parse: (p) => {
+    if (!exactly(p, ["name", "domain"])) return null;
+    const name = addressPart(p["name"], 96);
+    const domain = p["domain"] === undefined ? undefined : addressPart(p["domain"], 253);
+    if (name === null || domain === null) return null;
+    return { intent: (ctx, op) => ({ kind: "PublishAddress", ctx, operationId: op, name, ...(domain !== undefined ? { domain } : {}) }) };
+  } },
+  "find-address": { destructive: false, parse: (p) => {
+    if (!exactly(p, ["address"])) return null;
+    const address = addressPart(p["address"], 350);
+    if (address === null) return null;
+    return { intent: (ctx, op) => ({ kind: "FindAddress", ctx, operationId: op, address }) };
+  } },
+  "request-contact-by-address": { destructive: false, parse: (p) => {
+    if (!exactly(p, ["lookupOperationId"])) return null;
+    const lookup = id(p["lookupOperationId"]);
+    if (lookup === null) return null;
+    return { intent: (ctx, op) => ({ kind: "RequestContactByAddress", ctx, operationId: op, lookupOperationId: asOperationId(lookup) }) };
+  } },
+  // Taking an address down revokes the reusable invite behind it; publishing the same name later gives it a new key.
+  "unpublish-address": { destructive: false, parse: (p) => {
+    if (!exactly(p, ["operationId"])) return null;
+    const op0 = id(p["operationId"]);
+    if (op0 === null) return null;
+    return { intent: (ctx, op) => ({ kind: "RevokeInvite", ctx, operationId: op, inviteId: op0 }) };
   } },
   "attach-media": { destructive: false, parse: () => ({ platform: { capability: "Files", purpose: "attach-media" } }) },
   "copy-text": { destructive: false, parse: (p) => {

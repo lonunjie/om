@@ -7,11 +7,11 @@ import {
   AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ExpressivePackImport, ExpressivePickerControl, ConnectedProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, MessageRequest, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, StrangerPressure, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions, introductionCollisions,
   GroupChat, GroupComposer, GroupInvites, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, digestOfGroup, groupApiOf, useGroupEvents, useGroups, useHeldGroupInvites,
-  AcceptInvite, InviteFirst, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type OnboardingPlatform,
+  AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type OnboardingPlatform,
 } from "@om/ui";
 import { useScheduledSender } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
-import { appStrings as t, callCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, protectionCopy, alertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy } from "../copy/en";
+import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, protectionCopy, alertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { CopyNotice } from "../CopyNotice";
@@ -29,6 +29,9 @@ import type { CallDriver } from "@om/core-wasm";
 import { useCalls } from "./useCalls";
 import { addBusyProbe } from "../sw/busy";
 import { CallHost } from "./CallHost";
+
+/** Finding people by name@domain (ADR-0290): only in a build made with VITE_OM_DISCOVERY=1 until its privacy review is done. */
+const DISCOVERY = import.meta.env.VITE_OM_DISCOVERY === "1";
 
 const useCallSurface = import.meta.env.VITE_OM_CALLS === "1" ? useCalls : () => undefined;
 
@@ -412,6 +415,12 @@ export function Shell({ services, callDriver, callMedia, groupsSetup, capture, d
         focusChoice={newChat.focus} {...(newChat.link === undefined ? {} : { initialLink: newChat.link })}
         onAccepted={() => { setAcceptedAfter(chatIdsAtOpen.current); setNewChat(null); }}
       />
+      {DISCOVERY ? (
+        <>
+          <FindByAddress services={services} copy={discoveryCopy.find} />
+          <MyAddress services={services} platform={invite.platform} copy={discoveryCopy.mine} />
+        </>
+      ) : null}
     </Sheet>
   ) : null;
 

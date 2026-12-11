@@ -115,6 +115,52 @@ pub struct InviteRec {
     pub intro_service: Option<String>,
     pub revoked: bool,
     pub used: bool,
+    /// A published address (ADR-0290): `name@domain`. The record is then reusable: `invite_id` and `mailbox` are the
+    /// address's descriptor id (which names the introduction service) and requests arrive on rotating tickets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// The current ticket of a published address (same first 8 bytes as `invite_id`); absent for an invite.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket_id: Option<Hex>,
+    /// The ticket before it, still accepted until it expires at the Home.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_ticket: Option<Hex>,
+    /// Requests admitted on the current ticket, and when it was opened (both drive rotation).
+    #[serde(default)]
+    pub ticket_uses: u32,
+    #[serde(default)]
+    pub ticket_opened_ms: u64,
+}
+
+impl InviteRec {
+    /// The ticket ids a request may carry: the invite's own id, or a published address's current and previous ticket.
+    pub fn accepts_ticket(&self, ticket: &str) -> bool {
+        match &self.ticket_id {
+            None => self.invite_id == ticket,
+            Some(t) => t == ticket || self.previous_ticket.as_deref() == Some(ticket),
+        }
+    }
+}
+
+/// An address the person looked up and has not yet written to (ADR-0290). Everything needed to send the request was
+/// verified when the lookup finished; the person sees the result, with its warnings, before anything is sent.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddressLookupRec {
+    pub address: String,
+    pub label: String,
+    pub intro_pk: Hex,
+    pub request_key: Hex,
+    pub ticket_id: Hex,
+    pub payload_limit: u64,
+    pub intro_service: String,
+    pub expires_at_s: u64,
+    pub found_at_ms: u64,
+    /// The address was pinned to another intro key (an earlier contact through it): it may have a new holder.
+    pub key_changed: bool,
+    /// A pinned address with the same confusable skeleton, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looks_like: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -805,6 +851,16 @@ pub enum Purpose {
     RevokeInvite {
         operation_id: OperationId,
     },
+    /// The well-known document of an address's domain (ADR-0290).
+    ResolveAddressDomain {
+        operation_id: OperationId,
+        address: String,
+    },
+    /// The descriptor of an address, from the directory the domain named.
+    ResolveAddress {
+        operation_id: OperationId,
+        address: String,
+    },
     ResolveInvite {
         operation_id: OperationId,
         invite_id: Hex,
@@ -1086,6 +1142,13 @@ pub struct AppState {
     pub recovery_policy: Option<Hex>,
     pub invites: BTreeMap<OperationId, InviteRec>,
     pub accepted_invites: BTreeSet<Hex>,
+    /// Addresses this profile wrote to, pinned to the SHA-256 of the intro key that answered (ADR-0290, trust on first
+    /// use): a later lookup that finds another key says so before anything is sent.
+    #[serde(default)]
+    pub address_pins: BTreeMap<String, Hex>,
+    /// Finished lookups by operation id, kept for an hour (at most 8).
+    #[serde(default)]
+    pub lookups: BTreeMap<OperationId, AddressLookupRec>,
     pub intros: BTreeMap<String, IntroRec>,
     pub relationships: BTreeMap<String, Relationship>,
     #[serde(default)]
