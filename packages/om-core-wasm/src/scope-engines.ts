@@ -4,7 +4,7 @@
 // This file adds no behaviour: it names the commands and their answers.
 import { captureProfileContext, type ProfileExecutionContext } from "@om/platform-api";
 import type { WasmCore } from "./wasm";
-import { toHex } from "./types";
+import { toHex, type Commit } from "./types";
 import { createCommunitiesEngines, type CommunitiesEngines } from "./communities";
 
 export type Refusal = { readonly refused: string };
@@ -79,6 +79,16 @@ export interface RoomControlEntry {
   readonly reportedApprovers: readonly Approver[];
 }
 export interface NearbyState { readonly enabled: boolean; readonly available: boolean }
+/** The two typing-hint switches of one identity profile (ADR-0288). Both off until the person turns one on. */
+export interface TypingPrefs { readonly send: boolean; readonly show: boolean }
+/** One typing step: `frame` is the hex to put on the already open channel, or null; `hideInMs` says when to look again. */
+export interface TypingStep { readonly frame: string | null; readonly visible: boolean; readonly hideInMs: number }
+export type TypingOp =
+  | { readonly kind: "input" }
+  | { readonly kind: "done" }
+  | { readonly kind: "received"; readonly start: boolean }
+  | { readonly kind: "view" }
+  | { readonly kind: "closed" };
 
 export interface HeadFacts {
   readonly serviceId: string;
@@ -176,6 +186,16 @@ export interface ScopeEngines extends CommunitiesEngines {
     advertise(ctx: ProfileExecutionContext): { readonly tags: readonly string[] };
     observe(ctx: ProfileExecutionContext, tag: string): { readonly conversationId: string | null } | Refusal;
   };
+  /** Typing hints on a channel that is already open (ADR-0288). Core holds the switches and every timing rule. */
+  readonly typing: {
+    prefs(ctx: ProfileExecutionContext): TypingPrefs;
+    /** Under Maximum Privacy, turning a direction on is first refused `acknowledgement_needed` with a Core-minted single-use
+     * `ticket`; the confirm surface sends the same change again with it. The host makes `commit` durable like any other. */
+    setPrefs(ctx: ProfileExecutionContext, prefs: TypingPrefs, ticket?: number):
+      | { readonly prefs: TypingPrefs; readonly commit: Commit | null }
+      | (Refusal & { readonly ticket?: number; readonly commit: null });
+    step(ctx: ProfileExecutionContext, conversationId: string, op: TypingOp): TypingStep | Refusal;
+  };
   readonly roomSnapshot: {
     export(room: string, kind: RoomSnapshotKind, ctx: ProfileExecutionContext): { readonly snapshot: string } | Refusal;
     import(room: string, kind: RoomSnapshotKind, snapshot: string, ctx: ProfileExecutionContext): Done | Refusal;
@@ -237,6 +257,11 @@ export function createScopeEngines(core: Pick<WasmCore, "call">, inputCtx?: Prof
       admitOffer: (room, caps, a, ctx) => br(room, caps, { kind: "admit_offer", ...a }, ctx),
       removeMember: (room, caps, a, ctx) => br(room, caps, { kind: "remove_member", ...a }, ctx),
       importAuthorOk: (room, authorKind) => (br(room, [], { kind: "import_author_ok", authorKind }) as { allowed: boolean }).allowed,
+    },
+    typing: {
+      prefs: (ctx) => q({ cmd: "typing_prefs", ctx }),
+      setPrefs: (ctx, p, ticket) => q({ cmd: "typing_prefs_set", ctx, send: p.send, show: p.show, ...(ticket === undefined ? {} : { ticket }) }),
+      step: (ctx, conversationId, op) => q({ cmd: "typing_do", ctx, conversationId, op }),
     },
     roomSnapshot: {
       export: (room, kind, ctx) => q({ cmd: "room_snapshot", room, kind, ctx }),

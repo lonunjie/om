@@ -76,6 +76,13 @@ struct Slot {
     room_offers: Vec<RoomRouteOffer>,
     pack_upload: zeroize::Zeroizing<Vec<u8>>,
     pack_review: Option<(u64, crate::expressive::ReviewedPack)>,
+    /// The one outstanding typing acknowledgement ticket: (ticket, from, wanted, expires_at_ms). Never persisted.
+    typing_ack: Option<(
+        u64,
+        crate::typing::TypingPrefs,
+        crate::typing::TypingPrefs,
+        u64,
+    )>,
     state: ProfileState,
     /// Exactly what the host has durably stored for this profile.
     committed: BTreeMap<String, Vec<u8>>,
@@ -121,6 +128,13 @@ enum CallHostEvent<'a> {
     Route(&'a str, crate::calls::CallRoute),
 }
 
+/// Whether typing frames may go out and be shown for one conversation now (ADR-0288).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TypingAllowed {
+    pub send: bool,
+    pub show: bool,
+}
+
 /// What the "find each other on the same Wi-Fi" row shows for one conversation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NearbyState {
@@ -139,6 +153,7 @@ pub struct Core<R: RngCore + CryptoRng> {
     next_generation: u64,
     next_commit: u64,
     next_pack_review: u64,
+    next_typing_ack: u64,
     staged: Option<Staged>,
     /// Routes the host's provider adapter allocated for mailboxes Core has not created yet. Memory only: an offer is
     /// worthless without the install secret the adapter holds, so nothing is lost by dropping them at restart.
@@ -246,6 +261,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
             next_generation: 1,
             next_commit: 1,
             next_pack_review: 1,
+            next_typing_ack: 1,
             staged: None,
             offers: vec![],
             blob_limits: None,
@@ -1916,6 +1932,101 @@ impl<R: RngCore + CryptoRng> Core<R> {
         })
     }
 
+    /// The profile's two typing-hint switches (ADR-0288). Both off until the person turns one on.
+    pub fn typing_prefs(
+        &self,
+        ctx: &ProfileExecutionContext,
+    ) -> Result<crate::typing::TypingPrefs, CoreError> {
+        Ok(self.slot(ctx)?.state.app.typing)
+    }
+
+    /// Changes the typing-hint switches. Turning a direction off always works. Under Maximum Privacy turning one on is
+    /// refused with a Core-minted single-use ticket the first time; the confirm surface, after showing that activity
+    /// timing is shared, sends the same change again with that `ticket`. Any change attempt spends an outstanding ticket.
+    /// Device-local: the commit never enters sync or export.
+    #[allow(clippy::type_complexity)] // public signature; the nested result is the established API shape
+    pub fn typing_prefs_set(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        wanted: crate::typing::TypingPrefs,
+        ticket: Option<u64>,
+    ) -> Result<
+        (
+            Result<crate::typing::TypingPrefs, crate::typing::AcknowledgementNeeded>,
+            Option<Commit>,
+        ),
+        CoreError,
+    > {
+        self.slot(ctx)?;
+        let now = self.clock.now_ms();
+        let slot = self
+            .profiles
+            .get_mut(&ctx.profile_id)
+            .expect("checked context");
+        let current = slot.state.app.typing;
+        let level = slot.state.app.privacy_level;
+        let outstanding = slot.typing_ack.take();
+        let acknowledged = matches!(
+            (ticket, outstanding),
+            (Some(t), Some((issued, from, to, until)))
+                if t == issued && from == current && to == wanted && now < until
+        );
+        let next = match crate::typing::apply_prefs(level, current, wanted, acknowledged) {
+            Ok(p) => p,
+            Err(crate::typing::PrefsRefusal::AcknowledgementNeeded) => {
+                let issued = self.next_typing_ack;
+                self.next_typing_ack += 1;
+                self.profiles
+                    .get_mut(&ctx.profile_id)
+                    .expect("checked context")
+                    .typing_ack = Some((
+                    issued,
+                    current,
+                    wanted,
+                    now.saturating_add(crate::typing::ACK_TTL_MS),
+                ));
+                return Ok((
+                    Err(crate::typing::AcknowledgementNeeded { ticket: issued }),
+                    None,
+                ));
+            }
+        };
+        let ((), commit) = self.txn(&ctx.profile_id, |tx| {
+            tx.st.app.typing = next;
+            Ok(())
+        })?;
+        Ok((Ok(next), commit))
+    }
+
+    /// Whether typing frames may go out to, and be shown from, the other person of `conversation_id` right now. Both need
+    /// an active, unblocked 1:1 relationship whose pair seed binds the direct channel (ADR-0158 section 3), at a level that
+    /// allows that channel at all, and the matching switch. A Room or an invite-seeded channel has no conversation here, so
+    /// it never qualifies. This only answers for a channel the caller already has open: nothing here opens one.
+    pub fn typing_allowed(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        conversation_id: &str,
+    ) -> Result<TypingAllowed, CoreError> {
+        let prefs = self.slot(ctx)?.state.app.typing;
+        let (peer, live) = match self.lan_peer(ctx, conversation_id) {
+            Ok(v) => v,
+            Err(CoreError::NotFound(_)) => return Ok(TypingAllowed::default()),
+            Err(e) => return Err(e),
+        };
+        let level = self.slot(ctx)?.state.app.privacy_level;
+        let channel_ok = crate::api::PrivacyPolicyLevel::rank(level) == 0
+            && live
+            && self
+                .profiles
+                .get(&ctx.profile_id)
+                .and_then(|s| s.state.device.as_ref())
+                .is_some_and(|d| d.has_lan_seed(&peer));
+        Ok(TypingAllowed {
+            send: channel_ok && prefs.send,
+            show: channel_ok && prefs.show,
+        })
+    }
+
     /// The K tags to advertise now (empty when the facility is off or nobody is turned on, so that nothing is advertised
     /// that could show the feature is on).
     pub fn lan_advertise(
@@ -2519,6 +2630,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 room_offers: vec![],
                 pack_upload: Default::default(),
                 pack_review: None,
+                typing_ack: None,
                 #[cfg(feature = "scope-engines")]
                 lan_async_key: None,
             },

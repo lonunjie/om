@@ -99,6 +99,22 @@ export interface ConversationCopy {
       readonly partial: string;
       readonly failed: string;
     };
+    /** Typing hints (ADR-0288). Two switches for the whole profile, both off unless turned on. Never promises that hints always work. */
+    readonly typing: {
+      readonly heading: string;
+      /** For all chats on this device; works only while a direct connection to the person is already open. */
+      readonly scope: string;
+      readonly sendLabel: string;
+      /** The cost: they can see when you are writing, even if you never send it. */
+      readonly sendHint: string;
+      readonly showLabel: string;
+      readonly showHint: string;
+      /** Maximum Privacy: a separate step that says activity timing is shared. */
+      readonly maximumWarning: string;
+      readonly maximumConfirm: string;
+      readonly keepOff: string;
+      readonly failed: string;
+    };
     readonly nicknamePlaceholder: string;
     /** One plain sentence: only you see it, it is kept on this device and backup, never sent. */
     readonly nicknameHint: string;
@@ -131,6 +147,8 @@ export interface ConversationCopy {
     readonly delivered: string;
     readonly rejected: Readonly<Record<RejectReason, string>>;
   };
+  /** The quiet line under the timeline while the other person's typing hint is up: "Ana is typing". */
+  readonly typingNow: (name: string) => string;
   readonly composer: {
     readonly label: string;
     readonly placeholder: string;

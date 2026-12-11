@@ -57,6 +57,9 @@
     "lan_frame_kind": {
       "8": "W1"
     },
+    "lan_typing_frame_kind": {
+      "9": "W1"
+    },
     "inline_type": {
       "4": "W1"
     },
@@ -305,6 +308,9 @@
       "6": "fetch_blob",
       "7": "error",
       "8": "object_receipt"
+    },
+    "lan_typing_frame_kind": {
+      "9": "typing"
     },
     "lan_object_kind": {
       "1": "sealed_delivery_envelope",
@@ -4431,6 +4437,41 @@
         }
       ],
       "note": "Kind-specific required/forbidden field combinations are normatively frozen in spec/cddl/lan.cddl; frames are transport records only (ADR-0158). Kind 8 object_receipt and key 15 receipt_tag are the additive ADR-0194 frame (the peer's authenticated receipt of a completed direct transfer)."
+    },
+    "LanTypingFrameV1": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "version",
+          "type": {
+            "uint": [
+              1,
+              1
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 1,
+          "name": "kind",
+          "type": {
+            "enum": "lan_typing_frame_kind"
+          },
+          "req": true
+        },
+        {
+          "key": 16,
+          "name": "typing_state",
+          "type": {
+            "uint": [
+              1,
+              2
+            ]
+          },
+          "req": true
+        }
+      ],
+      "note": "ADR-0288 (adopting ADR-0235): the lan-typing alternative of lan-frame-v1 (kind 9 of the lan.cddl frame kinds, W1). It carries no id, target, time, account or text; key 16 is 1 start, 2 stop. It is its own struct with its own one-value kind enum so the frozen LanFrameV1 entry, its lan_frame_kind enum and their vectors stay exactly as they were; a codec tries this struct first and otherwise checks LanFrameV1 (crates/om-codec/src/lan.rs)."
     },
     "SpaceProfile": {
       "fields": [

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Typed `LanFrameV1` for the transfer kinds (`spec/cddl/lan.cddl`, ADR-0158, ADR-0194): object_begin, object_chunk,
-//! object_end, ack, error, object_receipt and the two fetch requests. Pure. `decode` goes through the product registry check first
+//! object_end, ack, error, object_receipt, the two fetch requests and typing (kind 9, ADR-0288). Pure. `decode` goes through the product registry check first
 //! ([`om_codec::schema::Registry::check_lan_frame`]), so a frame that the codec refuses never reaches the caller; the
 //! fetch requests decode to typed frames that carry their capability bytes as opaque values: whether a capability is
 //! valid, and what answers a request, belongs to the first-contact and file slices (the frame grants nothing).
@@ -54,6 +54,10 @@ pub enum Frame {
         capability: Vec<u8>,
         blob_id: [u8; 32],
         ciphertext_digest: [u8; 32],
+    },
+    /// typing (9, ADR-0235 adopted by ADR-0288): state only, no id. Start is 1, stop is 2.
+    Typing {
+        start: bool,
     },
 }
 
@@ -134,6 +138,7 @@ pub fn encode_frame(f: &Frame) -> Option<Vec<u8>> {
         } => m(4, vec![(2, b(transfer_id)), (14, Value::Uint(*offset))]),
         Frame::Error { id, code } => m(7, vec![(2, b(id)), (13, Value::Uint(*code))]),
         Frame::Receipt { transfer_id, tag } => m(8, vec![(2, b(transfer_id)), (15, b(tag))]),
+        Frame::Typing { start } => m(9, vec![(16, Value::Uint(if *start { 1 } else { 2 }))]),
     })
 }
 
@@ -203,6 +208,13 @@ pub fn decode_frame(reg: &Registry, bytes: &[u8]) -> Result<Frame, &'static str>
         8 => Frame::Receipt {
             transfer_id: arr(g(2)).ok_or(bad)?,
             tag: arr(g(15)).ok_or(bad)?,
+        },
+        9 => Frame::Typing {
+            start: match uint(g(16)).ok_or(bad)? {
+                1 => true,
+                2 => false,
+                _ => return Err("value_range"),
+            },
         },
         _ => return Err("value_range"),
     })

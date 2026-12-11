@@ -294,3 +294,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0285 — Authenticated session reset and re-send for 1:1 sessions (delegated; additive)](ADR-0285-authenticated-session-reset-and-resend.md)
 - [ADR-0286 — Group migration record: the wire for moving a group to a new crypto profile (delegated; additive)](ADR-0286-group-migration-record.md)
 - [ADR-0287 — Plugins act as the account only through a confirmation bound to the exact action, and otherwise only as their own `local_component` service (delegated; additive)](ADR-0287-plugin-account-actions-and-local-components.md)
+- [ADR-0288 — Typing hints on the open direct channel: engineering build of ADR-0204 / ADR-0235 (delegated; additive)](ADR-0288-typing-hints-direct-channel-engineering.md)

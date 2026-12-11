@@ -7,6 +7,7 @@ import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import type { ConversationCopy } from "./copy";
 import { NearbyRow } from "./NearbyRow";
+import { TypingSettings } from "./TypingSettings";
 import type { ConversationServices } from "./services";
 import { shownName } from "./shownName";
 
@@ -62,6 +63,7 @@ export function ContactDetail({ services, summary, ownAccount, copy, onClose }: 
         </form>
         {summary.allowCalls === undefined ? null : <AllowCalls services={services} summary={summary} allowed={summary.allowCalls} copy={copy} />}
         {services.nearby === undefined ? null : <NearbyRow service={services.nearby} conversationId={summary.id} copy={copy.nearby} />}
+        {services.typing === undefined ? null : <TypingSettings service={services.typing} copy={copy.typing} />}
         {canVerify ? <AccountCheck key={`${ownAccount}:${peer}`} own={ownAccount} peer={peer} copy={copy.verification} /> : null}
       </div>
     </Sheet>

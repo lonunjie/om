@@ -31,7 +31,7 @@ function toWire(f: DirectFrame): Record<string, unknown> {
   }
 }
 
-interface Wire { kind: string; requestId?: string; capability?: string; blobId?: string; ciphertextDigest?: string; transferId?: string; objectKind?: number; totalBytes?: number; sha256?: string; offset?: number; bytes?: string; id?: string; code?: number; tag?: string; refused?: string }
+interface Wire { kind: string; state?: "start" | "stop"; requestId?: string; capability?: string; blobId?: string; ciphertextDigest?: string; transferId?: string; objectKind?: number; totalBytes?: number; sha256?: string; offset?: number; bytes?: string; id?: string; code?: number; tag?: string; refused?: string }
 
 function fromWire(w: Wire): DirectFrame | null {
   switch (w.kind) {
@@ -46,11 +46,17 @@ function fromWire(w: Wire): DirectFrame | null {
   }
 }
 
-export function lanDirectChannel(core: Core, lan: LanBytes): DirectChannel {
+export interface LanDirectChannelOptions {
+  /** A typing frame (ADR-0288) arrived: hand it to the typing controller, which asks Core whether to show it. */
+  readonly onTyping?: (start: boolean) => void;
+}
+
+export function lanDirectChannel(core: Core, lan: LanBytes, opts: LanDirectChannelOptions = {}): DirectChannel {
   let frameHandler: ((f: DirectFrame) => void) | undefined;
   lan.onMessage((bytes) => {
     const w = core.call({ cmd: "lan_frame_decode", bytes: toHex(bytes) }) as Wire;
     if (w.refused !== undefined) return; // the codec refused it: it never reaches the driver
+    if (w.kind === "typing") { opts.onTyping?.(w.state === "start"); return; } // never part of a blob transfer
     const f = fromWire(w);
     if (f) frameHandler?.(f);
   });

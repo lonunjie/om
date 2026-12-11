@@ -1,5 +1,6 @@
 import type { CoreClient, MessageId, CoreIntent, ConfirmationToken, OperationId, OutcomeClass, ProfileExecutionContext } from "@om/platform-api";
 import type { NearbyService } from "./nearby";
+import type { TypingService } from "./typing";
 import type { ActionRegistry, ActionResult } from "../actions/registry";
 
 /** What the conversation slice needs from the host: Core, the Action Registry, and the captured profile context. */
@@ -21,6 +22,11 @@ export interface ConversationServices {
    * host supplies it behind its own flag, so nothing is offered that the host cannot carry.
    */
   readonly nearby?: NearbyService;
+  /**
+   * Typing hints on an already open direct channel (ADR-0288). Unset today and off in every release: nothing about typing shows
+   * unless a host that can carry hints supplies it behind its own flag.
+   */
+  readonly typing?: TypingService;
   readonly sendAgain?: (messageId: MessageId, index: number) => void;
 }
 

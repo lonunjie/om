@@ -118,6 +118,18 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
     el.style.blockSize = "auto";
     el.style.blockSize = `${String(Math.min(el.scrollHeight, MAX_INPUT_PX))}px`;
   }, [draft]);
+  // Typing hints (ADR-0288): report the composer only; Core decides whether anything is sent, and nothing is unless the person
+  // turned it on and a direct channel is already open.
+  // A saved draft shown on opening the chat is not typing: only a change counts.
+  const typing = services.typing;
+  const typedFrom = useRef<{ readonly conversationId: string; readonly draft: string } | null>(null);
+  useEffect(() => {
+    const before = typedFrom.current;
+    typedFrom.current = { conversationId, draft };
+    if (typing === undefined || before?.conversationId !== conversationId || before.draft === draft) return;
+    if (draft.trim() === "") typing.done(conversationId); else typing.input(conversationId);
+  }, [typing, conversationId, draft]);
+  useEffect(() => (typing === undefined ? undefined : () => { typing.done(conversationId); }), [typing, conversationId]);
   // After a dispatch error or NeedsUserAction, resubmitting the same text re-dispatches the same intent (same OperationId).
   const inflight = useRef<{ readonly key: string; readonly intent: CoreIntent } | null>(null);
 

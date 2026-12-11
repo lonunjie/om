@@ -1,3 +1,9 @@
+# 2026-12-11 PHT — typing hints on the open direct channel (engineering only); ADR-0288
+
+- **Core:** `om_core::typing` holds the two per-profile switches (send, show; both off, device-local, never synced) and the ADR-0235 timing (start at most every 4 s, shown 8 s on the receiver's own clock). `typing_allowed` lets a hint through only for an active, unblocked 1:1 relationship with a pair-seeded direct channel at a level that allows that channel. Under Maximum Privacy, turning a direction on is first refused with a Core-minted single-use ticket bound to that change (five minutes), as UI-11 does for destructive intents. Nothing opens a connection, reaches a Home, is stored or becomes an event.
+- **Wire:** `lan-typing` (`{0:1,1:9,16:1|2}`, `a3000101091001` / `a3000101091002`) in `lan.cddl`; registered as its own `LanTypingFrameV1` so `LanFrameV1` and its frozen vectors are unchanged. TYPE-01 vectors in the Rust codec and the Python prototype (30 accepted, 210 refused).
+- **Clients:** wasm commands `typing_prefs`, `typing_prefs_set`, `typing_do`; `lanTyping` and the direct channel's `onTyping`; the engineering host's typing service; the contact sheet's two switches with the Maximum confirm step, and the "is typing" line in the open conversation only. Behind the `local_delivery` engineering flag, off in every release.
+- **ADR-0288 (delegated):** records the choices ADR-0235 left open. Its release gate (independent metadata ruling, TYPE-04 packet evidence) stays open.
 # 2026-12-11 PHT — Plugins slice 5: confirmations bound to the exact action, `local_component` services (ADR-0287)
 
 - **Core:** a plugin's account action (send or reaction) needs a confirmation that the host's own prompt recorded for exactly that destination and content; the host recomputes the ADR-0266 rule 8 binding before it acts and uses it once. A bare boolean is no longer accepted.

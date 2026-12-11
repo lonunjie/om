@@ -56,6 +56,17 @@ describe.skipIf(!existsSync(wasm))("om-lan-v1 byte channel as a direct-transfer 
     p.send(enc({ kind: "begin", transferId: id, objectKind: 1, totalBytes: 1, sha256: "00".repeat(32) }));
     p.send(Uint8Array.of(0xff, 0x00));
     expect(seen).toEqual([]);
+    // A typing frame (ADR-0288) goes to the typing handler only, never to the driver; without a handler it is dropped.
+    const [t1, t2] = pair();
+    const typing: boolean[] = [];
+    const r3 = lanDirectChannel(core, t2, { onTyping: (start) => typing.push(start) });
+    const seen3: DirectFrame[] = [];
+    r3.onFrame((f) => { seen3.push(f); });
+    t1.send(fromHex("a3000101091001"));
+    t1.send(fromHex("a3000101091002"));
+    t1.send(fromHex("a3000101091003")); // out of range: refused by the codec
+    p.send(fromHex("a3000101091001"));
+    expect([typing, seen3, seen]).toEqual([[true, false], [], []]);
     // Backpressure is reported from the channel.
     let open = true;
     const blocked = lanDirectChannel(core, { ...x, canSend: () => open });

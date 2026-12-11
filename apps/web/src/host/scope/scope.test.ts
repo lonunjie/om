@@ -18,6 +18,7 @@ import { bridgeRoomHandle, createBridgeService, type PendingBridgeOperation, typ
 import { createScopeServices, DurablePendingStore, RoomSnapshotStore } from "./index";
 import { roomPersistence } from "./room-storage";
 import { createNearbyService } from "./nearby";
+import { createTypingService } from "./typing";
 import { createPortabilityService, type FileHost } from "./portability";
 
 const ctx = captureProfileContext(asProfileId("one"), asProfileGeneration("generation-1"));
@@ -684,6 +685,55 @@ describe.skipIf(!existsSync(wasm))("engineering Wasm scope host", () => {
       expect(await portability.exportHistory(archive)).toEqual({ status: "rejected", reason: "device_unavailable" });
     } finally {
       rt.dispose();
+    }
+  });
+
+  it("carries a typing hint end to end on an already open channel only after both switches are on (ADR-0288)", async () => {
+    const { alice, bob, carol, aConv, bConv } = await connectPair();
+    const persistOn = (core: typeof alice.core) => (c: { id: number }) => {
+      core.call({ cmd: "finish_commit", commitId: c.id, ok: true });
+      return Promise.resolve();
+    };
+    try {
+      const a = createTypingService({ ctx: alice.ctx, engines: alice.engines, persist: persistOn(alice.core) });
+      const b = createTypingService({ ctx: bob.ctx, engines: bob.engines, persist: persistOn(bob.core) });
+      const wire: string[] = [];
+      const route: { toBob?: (start: boolean) => void } = {};
+      const decode = (bytes: Uint8Array) => bob.core.call({ cmd: "lan_frame_decode", bytes: Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("") }) as { kind: string; state?: string };
+      const aSide = a.attach(aConv, { canSend: () => true, send: (bytes) => {
+        const w = decode(bytes);
+        wire.push(Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join(""));
+        if (w.kind === "typing") route.toBob?.(w.state === "start");
+      } });
+      const bSide = b.attach(bConv, { canSend: () => true, send: () => undefined });
+      route.toBob = (start) => { bSide.received(start); };
+      const seen: boolean[] = [];
+      b.watch(bConv, (v) => seen.push(v));
+      // Off by default in both directions: typing sends nothing and nothing shows.
+      expect(await a.prefs()).toEqual({ send: false, show: false });
+      a.input(aConv);
+      expect(wire).toEqual([]);
+      // Alice lets Bob see; Bob still shows nothing until he turns showing on.
+      expect(await a.set({ send: true, show: false })).toEqual({ prefs: { send: true, show: false } });
+      a.input(aConv);
+      expect(wire).toEqual(["a3000101091001"]);
+      expect(seen).toEqual([false]);
+      expect(await b.set({ send: false, show: true })).toEqual({ prefs: { send: false, show: true } });
+      a.input(aConv); // inside the four-second refresh gap: nothing more goes out
+      expect(wire).toEqual(["a3000101091001"]);
+      // A conversation with no open channel gets nothing at all.
+      a.input("no-channel");
+      // The stop clears Bob's hint at once.
+      bSide.received(true);
+      expect(seen.at(-1)).toBe(true);
+      a.done(aConv);
+      expect(wire).toEqual(["a3000101091001", "a3000101091002"]);
+      expect(seen.at(-1)).toBe(false);
+      aSide.closed();
+      a.input(aConv);
+      expect(wire).toHaveLength(2);
+    } finally {
+      for (const { rt } of [alice, bob, carol]) rt.dispose();
     }
   });
 

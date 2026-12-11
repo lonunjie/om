@@ -12,6 +12,7 @@ import { createConnectedServicesService, type ConnectedServicesOptions } from ".
 import { createBridgeService, denyAll, type BridgeServiceOptions } from "./bridge";
 import { createCommunitiesService, type CommunitiesServiceOptions } from "./communities";
 import { createNearbyService, type NearbyServiceOptions } from "./nearby";
+import { createTypingService, type HostTypingService, type TypingServiceOptions } from "./typing";
 import { createCoreHistorySource, createPortabilityService, emptyHistory, type PortabilityServiceOptions } from "./portability";
 import { DurablePendingStore, RoomSnapshotStore, roomPersistence, type RoomStorageOptions } from "./room-storage";
 
@@ -23,6 +24,7 @@ export {
   type CommunitiesServiceOptions, type FollowOperation, type FollowRecord, type FollowStore,
 } from "./communities";
 export { createCoreHistorySource, type FileHost, type HistorySource } from "./portability";
+export { createTypingService, type HostTypingService, type TypingServiceOptions } from "./typing";
 export {
   createConnectedServicesService, serviceRoomHandle, type ConnectedServicesOptions,
   type InvocationSelection, type PendingServiceOperation, type PendingServiceStore, type SelectionSource,
@@ -33,6 +35,7 @@ export interface ScopeServices {
   readonly bridge?: BridgeService;
   readonly portability?: PortabilityService;
   readonly nearby?: NearbyService;
+  readonly typing?: HostTypingService;
   readonly connectedServices?: ConnectedServicesService;
   readonly communities?: CommunitiesService;
 }
@@ -46,6 +49,7 @@ export interface LoadedScopeServices {
   };
   readonly portability?: Omit<PortabilityServiceOptions, "ctx" | "engine">;
   readonly nearby?: Omit<NearbyServiceOptions, "ctx" | "engines">;
+  readonly typing?: Omit<TypingServiceOptions, "ctx" | "engines">;
   readonly connectedServices?: {
     readonly pending?: ConnectedServicesOptions["pending"];
     readonly policy?: Parameters<ScopeEngines["roomServices"]["open"]>[1];
@@ -91,6 +95,7 @@ export function createScopeServices({ ctx: inputCtx, enabled, loaded, client }: 
       }),
     }),
     ...(loaded.nearby === undefined ? {} : { nearby: createNearbyService({ ...loaded.nearby, ctx, engines }) }),
+    ...(loaded.typing === undefined ? {} : { typing: createTypingService({ ...loaded.typing, ctx, engines }) }),
     ...(loaded.connectedServices === undefined || servicePending === undefined ? {} : {
       connectedServices: createConnectedServicesService({
         ...(loaded.connectedServices.selectionSource === undefined ? {} : { selectionSource: loaded.connectedServices.selectionSource }),

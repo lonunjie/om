@@ -25,6 +25,7 @@ export const testCopy: ConversationCopy = {
   contact: {
     open: (n) => `About ${n}`, title: (n) => `About ${n}`, close: "Close", theirName: "Their name", nicknameLabel: "Your name for them", allowCalls: "Allow calls", allowCallsFailed: "Couldn’t change this setting.",
     nearby: { label: "Find each other on the same Wi-Fi", hint: "When you are both on the same Wi-Fi, your devices can find each other and send straight across. They can tell when you are nearby. Off unless you turn it on, and only for this person.", on: "On for this person.", off: "Off.", notNow: "Not available right now.", platformUnavailable: "This device can’t do this.", partial: "This device may not find them every time.", failed: "Couldn’t change this setting." },
+    typing: { heading: "Typing", scope: "For all chats. Only on a direct connection.", sendLabel: "Let them see when I'm typing", sendHint: "They can see when you write.", showLabel: "Show when they're typing", showHint: "Shows a short hint.", maximumWarning: "This shares when you are active.", maximumConfirm: "Turn on anyway", keepOff: "Keep off", failed: "Couldn't change this." },
     nicknamePlaceholder: "A nickname only you see",
     nicknameHint: "Only you see this.", save: "Save", clear: "Remove nickname", saved: "Saved.", cleared: "Removed.", invalid: "That nickname could not be used.", failed: "Could not save.",
     verification: {
@@ -36,6 +37,7 @@ export const testCopy: ConversationCopy = {
     pending: "Sending", pendingNetwork: "Waiting for network", pendingReconciliation: "Confirming delivery", waitingForPeerRecovery: "Waiting for their new device", sent: "Sent", delivered: "Delivered",
     rejected: rec(REASONS, (r) => `Not sent: ${r}`),
   },
+  typingNow: (n) => `${n} is typing`,
   composer: { label: "Message", placeholder: "Write a message", send: "Send", sendFailed: "Send failed", rejected: rec(REASONS, (r) => `Rejected: ${r}`), peerRecovering: (n) => `${n} is recovering`, needsAction: rec(ACTIONS, (a) => `Action: ${a}`) },
   relationship: { awaiting_acceptance: "Waiting for acceptance", accepted_unbound: "Not verified yet", establishing: "Establishing", restored: "Restored from a backup file" },
   pressure: { notice: "Many requests from strangers" },

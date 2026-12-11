@@ -204,6 +204,28 @@
     }
   },
   {
+    "name": "typing_start",
+    "hex": "a3000101091001",
+    "accept": true,
+    "reason": null,
+    "frame": {
+      "0": 1,
+      "1": 9,
+      "16": 1
+    }
+  },
+  {
+    "name": "typing_stop",
+    "hex": "a3000101091002",
+    "accept": true,
+    "reason": null,
+    "frame": {
+      "0": 1,
+      "1": 9,
+      "16": 2
+    }
+  },
+  {
     "name": "ack_uint_boundary_23",
     "hex": "a4000101040250000102030405060708090a0b0c0d0e0f0e17",
     "accept": true,
@@ -1290,6 +1312,90 @@
     "frame": null
   },
   {
+    "name": "typing_missing_state",
+    "hex": "a200010109",
+    "accept": false,
+    "reason": "key_set",
+    "frame": null
+  },
+  {
+    "name": "typing_with_id",
+    "hex": "a4000101090250000102030405060708090a0b0c0d0e0f1001",
+    "accept": false,
+    "reason": "key_set",
+    "frame": null
+  },
+  {
+    "name": "typing_duplicate_state",
+    "hex": "a40001010910011001",
+    "accept": false,
+    "reason": "duplicate_key",
+    "frame": null
+  },
+  {
+    "name": "typing_unknown_key_17",
+    "hex": "a40001010910011100",
+    "accept": false,
+    "reason": "key_set",
+    "frame": null
+  },
+  {
+    "name": "typing_foreign_key_15",
+    "hex": "a4000101090f5820000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f1001",
+    "accept": false,
+    "reason": "key_set",
+    "frame": null
+  },
+  {
+    "name": "typing_state_range_0",
+    "hex": "a3000101091000",
+    "accept": false,
+    "reason": "integer_range",
+    "frame": null
+  },
+  {
+    "name": "typing_state_range_3",
+    "hex": "a3000101091003",
+    "accept": false,
+    "reason": "integer_range",
+    "frame": null
+  },
+  {
+    "name": "typing_state_range_255",
+    "hex": "a3000101091018ff",
+    "accept": false,
+    "reason": "integer_range",
+    "frame": null
+  },
+  {
+    "name": "typing_state_range_18446744073709551615",
+    "hex": "a300010109101bffffffffffffffff",
+    "accept": false,
+    "reason": "integer_range",
+    "frame": null
+  },
+  {
+    "name": "typing_state_bytes",
+    "hex": "a300010109104178",
+    "accept": false,
+    "reason": "value_type",
+    "frame": null
+  },
+  {
+    "name": "typing_state_negative",
+    "hex": "a3000101091020",
+    "accept": false,
+    "reason": "integer_range",
+    "frame": null
+  },
+  {
+    "name": "typing_version_two",
+    "hex": "a3000201091001",
+    "accept": false,
+    "reason": "invalid_version",
+    "frame": null
+  },
+  {
     "name": "unknown_kind_0",
     "hex": "a3000101000250000102030405060708090a0b0c0d0e0f",
     "accept": false,
@@ -1297,8 +1403,8 @@
     "frame": null
   },
   {
-    "name": "unknown_kind_9",
-    "hex": "a3000101090250000102030405060708090a0b0c0d0e0f",
+    "name": "unknown_kind_10",
+    "hex": "a30001010a0250000102030405060708090a0b0c0d0e0f",
     "accept": false,
     "reason": "unknown_kind",
     "frame": null

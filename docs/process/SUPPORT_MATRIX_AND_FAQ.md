@@ -33,7 +33,7 @@ Where this page and a normative design document disagree, the design document wi
 | Stickers, custom reactions, sticker packs | Built, not released | Off by a build setting. Pack files only; there is no catalog or store. Never tried on real phones. |
 | Recovery of your account without your old device | Built, not released | Several steps exist (key sheet, waiting period, approval by a controller). It has not been run end to end by a person outside the project. |
 | Group calls | Not built | Waiting on a specialist review of how call keys reach people who are not in a one-to-one relationship. |
-| Typing indicators | Not built | |
+| Typing indicators | Built for testing only | Off unless you turn them on; sent only over a direct local connection that is already open, never through a delivery service. Not in any release: an independent privacy review and real-device checks come first. |
 | Finding people by phone number or username | Not built, by design | A central directory is something OM refuses to depend on. |
 | Link previews | Not built | OM does not fetch pages for you; links the app judges unsafe are not made clickable. |
 | Local network mode, bridges, plugins, communities and publications, the portable archive | Not built | These parts of the design are not yet authorized for engineering. |
@@ -67,7 +67,8 @@ notifications with no message content ([`PLATFORM_CAPABILITY_MATRIX.md`](../arch
 - **Independent review:** every review so far was done by AI models. No human cryptographer has audited OM, and an independent
   implementation of several parts is still required by the project's own gates.
 - **Resilience to a provider being blocked:** not claimed. A second delivery-service implementation with no cloud-vendor
-  dependency is not built, so OM does not claim censorship resistance.
+  dependency is built (`infra/sqlite-home`) and passes the same provider tests, but it has not been run on a real server or
+  released, so OM does not claim censorship resistance.
 - **Calls across engines:** the automated call test runs in Chromium only.
 
 ## 5. FAQ
@@ -79,8 +80,8 @@ including its authors, controls your identity or conversations. It is stewarded 
 security claims, and data may be lost. Use it for things you can afford to lose and watch the [`SECURITY.md`](../../SECURITY.md) page.
 
 **Do I need an account with a company?** To set up your own delivery service you need a Cloudflare account, and the deploy button
-copies a template into a GitHub account. That is the current reference setup; the design allows other providers, but only this one is
-built. The design gives the project no access to your messages, and the project does not run your delivery service for you.
+copies a template into a GitHub account. That is the current reference setup. A second one that runs on your own machine is built but not yet
+released or tried on a real server. The design gives the project no access to your messages, and the project does not run your delivery service for you.
 
 **What is a delivery service ("Home")?** A small online mailbox that holds encrypted messages until the other person's device collects
 them. Each person owns theirs. It can observe things like when messages arrive and their sizes; the privacy notice lists them

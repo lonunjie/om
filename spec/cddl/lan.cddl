@@ -1,6 +1,7 @@
 ; Status: frozen for W1 local_delivery by ADR-0158 (2026-09-29).
 ; Transport-local canonical records. They convey no account/conversation authority by themselves.
-; Amended additively by ADR-0194: kind 8 object_receipt (the last rule below); every earlier frame is unchanged.
+; Amended additively by ADR-0194: kind 8 object_receipt; every earlier frame is unchanged.
+; Amended additively by ADR-0288 (adopting ADR-0235): kind 9 typing (the last rule below); every earlier frame is unchanged.
 
 lan-invite-rendezvous-v1 = {
   0: 1,                                      ; profile_version
@@ -19,7 +20,7 @@ lan-signal-envelope-v1 = {
 ; payload chunks are deliberately <=16 KiB regardless of runtime/SCTP max-message-size.
 lan-frame-v1 = lan-object-begin / lan-object-chunk / lan-object-end /
                lan-ack / lan-fetch-async-key / lan-fetch-blob / lan-error /
-               lan-object-receipt
+               lan-object-receipt / lan-typing
 
 lan-object-begin = {
   0: 1,                                      ; version
@@ -76,4 +77,12 @@ lan-object-receipt = {
   1: 8,                                      ; kind = object_receipt
   2: bstr .size 16,                          ; transfer_id of the transfer being confirmed
   15: bstr .size 32,                         ; receipt_tag: HMAC-SHA-256 per OM-DIRECT-RECEIPT-MAC-v1 (ADR-0194 section 2)
+}
+; ADR-0288 (adopting ADR-0235, W1): a typing hint on an already open, relationship-bound direct channel. No id, target,
+; timestamp, account or text. Never deposited, never relayed, never stored; a receiver drops it unless the person chose to
+; see typing, and it expires 8 seconds after the last accepted start (receiver's monotonic clock).
+lan-typing = {
+  0: 1,                                      ; version
+  1: 9,                                      ; kind = typing
+  16: 1..2,                                  ; typing_state: start=1, stop=2
 }

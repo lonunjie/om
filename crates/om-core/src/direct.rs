@@ -916,7 +916,7 @@ impl DirectFrame {
                 transfer_id: *transfer_id,
                 tag: *tag,
             },
-            L::Begin { .. } | L::FetchAsyncKey { .. } => return None,
+            L::Begin { .. } | L::FetchAsyncKey { .. } | L::Typing { .. } => return None,
         })
     }
 }

@@ -34,7 +34,8 @@ listed honestly below.
 |---|---|
 | **In the open beta** (version 0.0.12) | One-to-one chats, device linking, history backup file, attachments, voice notes, location cards, local search, app lock |
 | **Built, switched off** until a release turns it on | Rooms (group chats), one-to-one calls, stickers and custom reactions, alerts while the app is closed, replies, reactions, edit and delete, polls, scheduled send, account recovery without your old device |
-| **Not built** | Group calls, typing indicators, finding people by phone number or username, a second delivery-service implementation, native phone or desktop apps |
+| **Built for testing only**, not in any release | Typing indicators (off unless you turn them on, only over a direct local connection), a second delivery service you run on your own machine with SQLite (passes the same provider tests; not yet run on a real server) |
+| **Not built** | Group calls, finding people by phone number or username, native phone or desktop apps |
 | **Never tried on real phones** | Push alerts, calls, stickers |
 
 The plain-language list, with notes for each row, is [`SUPPORT_MATRIX_AND_FAQ.md`](docs/process/SUPPORT_MATRIX_AND_FAQ.md)
@@ -96,7 +97,7 @@ This repository holds both the design and the code, and the design is the source
 apps/web/      the web app (PWA) served at om.lonunjie.org
 crates/        the Rust core: om-core (protocol, crypto, sessions, groups), om-codec, om-wasm and helpers
 packages/      shared TypeScript packages (UI, platform layer, core bindings, provider adapters)
-infra/         the reference delivery service (Cloudflare Workers and Durable Objects)
+infra/         the reference delivery services: Cloudflare Workers and Durable Objects, and a SQLite one for your own machine
 deploy/        signed release tooling, key ceremony runbooks, deploy kits
 docs/          the design in plain prose: constitution, overview, architecture by area, process, reviews, reports
 decisions/     architecture decision records (ADRs), one per decision, indexed in decisions/INDEX.md

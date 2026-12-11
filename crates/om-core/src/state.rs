@@ -1057,6 +1057,12 @@ pub struct AppState {
     /// Bounded device-local call timeline, excluded from account sync and history export.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub call_notices: Vec<crate::calls::CallNotice>,
+    /// Device-local typing-hint switches (ADR-0288). Never synced, never in a backup's history or an export.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::typing::TypingPrefs::is_default"
+    )]
+    pub typing: crate::typing::TypingPrefs,
     pub version: u32,
     pub label: String,
     pub created_at: u64,

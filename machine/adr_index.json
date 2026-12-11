@@ -3321,6 +3321,15 @@
         "ADR-0266"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0288",
+      "title": "Typing hints on the open direct channel: engineering build of ADR-0204 / ADR-0235 (delegated; additive)",
+      "status": "Delegated design decision (engineering only; additive). Typing hints stay behind the engineering `local_delivery` capability flag, off in ev",
+      "date": "2026-12-11",
+      "path": "decisions/ADR-0288-typing-hints-direct-channel-engineering.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

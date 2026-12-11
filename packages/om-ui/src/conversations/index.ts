@@ -22,3 +22,6 @@ export * from "./mentions";
 export * from "./MentionPicker";
 export * from "./nearby";
 export * from "./NearbyRow";
+export * from "./typing";
+export * from "./TypingIndicator";
+export * from "./TypingSettings";

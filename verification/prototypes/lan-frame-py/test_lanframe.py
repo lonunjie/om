@@ -18,7 +18,7 @@ class CodecTests(unittest.TestCase):
         self.assertIsNotNone(re.fullmatch(r'[a-z]+(?:_[a-z]+)*', reason))
 
     def test_positive_wire_fixtures_and_round_trips(self):
-        counts = {kind: 0 for kind in range(1, 9)}
+        counts = {kind: 0 for kind in range(1, 10)}
         for name, wire, frame in valid_cases():
             with self.subTest(name=name):
                 counts[frame[1]] += 1
@@ -91,7 +91,7 @@ class CodecTests(unittest.TestCase):
                                        {**examples[kind], key: b'x' * size})
         for version in (0, 2, MAX + 1):
             self.assert_reason('invalid_version', encode, {**examples[3], 0: version})
-        for kind in (0, 9, MAX + 1):
+        for kind in (0, 10, MAX + 1):
             self.assert_reason('unknown_kind', encode, {**examples[3], 1: kind})
 
     def test_python_type_policy(self):

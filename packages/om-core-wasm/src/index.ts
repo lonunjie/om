@@ -15,4 +15,6 @@ export type { LanChannel, LanReceiver, LanReceiverOptions, LanSender, LanSenderO
 export { LanSessionError, lanInitiate, lanRespond } from "./lan-session";
 export type { LanSessionFailure, LanSessionOptions, SessionPeer, Signaller } from "./lan-session";
 export { lanDirectChannel } from "./lan-direct-channel";
-export type { LanBytes } from "./lan-direct-channel";
+export type { LanBytes, LanDirectChannelOptions } from "./lan-direct-channel";
+export { lanTyping } from "./lan-typing";
+export type { LanTyping, LanTypingOptions, TypingChannel } from "./lan-typing";

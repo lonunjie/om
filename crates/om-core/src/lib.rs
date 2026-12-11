@@ -74,6 +74,7 @@ pub mod service_room_member;
 pub mod space_binding;
 pub mod space_control;
 pub mod state;
+pub mod typing;
 
 #[cfg(any(test, feature = "test-loopback"))]
 pub mod runtime;

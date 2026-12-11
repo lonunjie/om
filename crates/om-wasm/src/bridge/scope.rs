@@ -681,6 +681,7 @@ pub struct Handles {
     receivers: BTreeMap<String, Receiver>,
     links: BTreeMap<String, om_core::space_binding::ChildLink>,
     bindings: BTreeMap<String, om_core::space_binding::Binding>,
+    typing: BTreeMap<String, (TypingSender, TypingReceiver)>,
 }
 
 #[derive(Deserialize)]
@@ -2403,7 +2404,69 @@ pub fn lan_frame_decode(bytes_hex: &str) -> Value {
         }) => {
             json!({ "kind": "fetch_blob", "requestId": hex_out(&request_id), "capability": hex_out(&capability), "blobId": hex_out(&blob_id), "ciphertextDigest": hex_out(&ciphertext_digest) })
         }
+        // Typing (ADR-0288) is decoded so the host can route it to `typing_do`; it is never encoded here, only by
+        // `typing_do`, which applies the switches and the rate rule.
+        Ok(Frame::Typing { start }) => {
+            json!({ "kind": "typing", "state": if start { "start" } else { "stop" } })
+        }
     }
+}
+
+// ---- Typing hints (ADR-0288) -----------------------------------------------------------------------------------------
+
+use om_core::typing::{TypingReceiver, TypingSender};
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TypingOp {
+    /// The person typed in this conversation's composer.
+    Input,
+    /// The person sent, cleared or left the text.
+    Done,
+    /// A typing frame arrived on this conversation's open channel (`start` true for start, false for stop).
+    Received { start: bool },
+    /// What to show now.
+    View,
+    /// The channel closed or the conversation was left: forget everything for it.
+    Closed,
+}
+
+/// One typing step for one conversation whose channel is already open. `allowed` is Core's answer for this conversation
+/// now; `now` is the instance's monotonic clock. Answers `{frame, visible, hideInMs}`: `frame` is the hex to send on the
+/// open channel, or null. Nothing here opens a channel, and nothing is kept beyond the open channel's life.
+pub fn typing_do(
+    h: &mut Handles,
+    conversation: &str,
+    op: TypingOp,
+    allowed: om_core::engine::TypingAllowed,
+    now: u64,
+) -> Value {
+    if let TypingOp::Closed = op {
+        h.typing.remove(conversation);
+        return json!({ "frame": null, "visible": false, "hideInMs": 0 });
+    }
+    if !h.typing.contains_key(conversation) && h.typing.len() >= MAX_HANDLES {
+        return refused("too_many");
+    }
+    let (sender, receiver) = h.typing.entry(conversation.to_string()).or_default();
+    let out = match op {
+        TypingOp::Input => sender.input(now, allowed.send),
+        TypingOp::Done => sender.done(now).filter(|_| allowed.send),
+        TypingOp::Received { start } => {
+            receiver.frame(start, now, allowed.show);
+            None
+        }
+        TypingOp::View | TypingOp::Closed => None,
+    };
+    if !allowed.show {
+        receiver.clear();
+    }
+    let frame = out.and_then(|start| encode_frame(&Frame::Typing { start }));
+    json!({
+        "frame": frame.map(|b| hex_out(&b)),
+        "visible": receiver.visible(now),
+        "hideInMs": receiver.remaining(now),
+    })
 }
 
 /// `service` or `bridge`.
@@ -3265,5 +3328,87 @@ mod reducer_fixture_tests {
             json!({"cmd":"space_binding_do","handle":"s","op":{"kind":"child_accepts"}}),
         ));
         assert_eq!(v["bound"], false);
+    }
+}
+
+#[cfg(test)]
+mod typing_tests {
+    use super::*;
+    use om_core::engine::TypingAllowed;
+
+    const BOTH: TypingAllowed = TypingAllowed {
+        send: true,
+        show: true,
+    };
+    const NONE: TypingAllowed = TypingAllowed {
+        send: false,
+        show: false,
+    };
+
+    #[test]
+    fn a_start_goes_out_once_per_refresh_and_only_when_allowed() {
+        let mut h = Handles::default();
+        let v = typing_do(&mut h, "c", TypingOp::Input, NONE, 0);
+        assert_eq!(v["frame"], Value::Null, "off: nothing is sent");
+        let v = typing_do(&mut h, "c", TypingOp::Input, BOTH, 1);
+        assert_eq!(v["frame"], "a3000101091001", "TYPE-01 start");
+        let v = typing_do(&mut h, "c", TypingOp::Input, BOTH, 3_000);
+        assert_eq!(v["frame"], Value::Null);
+        let v = typing_do(&mut h, "c", TypingOp::Done, BOTH, 3_500);
+        assert_eq!(v["frame"], "a3000101091002", "TYPE-01 stop");
+        let v = typing_do(&mut h, "c", TypingOp::Done, BOTH, 3_600);
+        assert_eq!(v["frame"], Value::Null);
+    }
+
+    #[test]
+    fn a_received_start_shows_for_eight_seconds_on_the_receivers_clock() {
+        let mut h = Handles::default();
+        let v = typing_do(&mut h, "c", TypingOp::Received { start: true }, BOTH, 100);
+        assert_eq!(
+            (v["visible"].clone(), v["hideInMs"].clone()),
+            (json!(true), json!(8_000))
+        );
+        let v = typing_do(&mut h, "c", TypingOp::View, BOTH, 8_100);
+        assert_eq!(v["visible"], false);
+        // showing turned off clears a hint that is up
+        typing_do(
+            &mut h,
+            "c",
+            TypingOp::Received { start: true },
+            BOTH,
+            20_000,
+        );
+        let v = typing_do(&mut h, "c", TypingOp::View, NONE, 20_001);
+        assert_eq!(v["visible"], false);
+        // closed forgets the conversation
+        typing_do(&mut h, "c", TypingOp::Closed, BOTH, 20_002);
+        assert!(h.typing.is_empty());
+    }
+
+    #[test]
+    fn typing_decodes_for_routing_but_is_never_encoded_by_the_generic_command() {
+        assert_eq!(
+            lan_frame_decode("a3000101091001"),
+            json!({ "kind": "typing", "state": "start" })
+        );
+        assert_eq!(
+            lan_frame_decode("a3000101091002"),
+            json!({ "kind": "typing", "state": "stop" })
+        );
+        assert!(
+            serde_json::from_value::<FrameIn>(json!({ "kind": "typing", "state": 1 })).is_err()
+        );
+    }
+
+    #[test]
+    fn the_number_of_conversations_held_is_bounded() {
+        let mut h = Handles::default();
+        for i in 0..MAX_HANDLES {
+            typing_do(&mut h, &i.to_string(), TypingOp::View, BOTH, 0);
+        }
+        assert_eq!(
+            typing_do(&mut h, "one-more", TypingOp::View, BOTH, 0),
+            json!({ "refused": "too_many" })
+        );
     }
 }

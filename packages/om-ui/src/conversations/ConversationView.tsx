@@ -11,6 +11,7 @@ import type { ConversationCopy } from "./copy";
 import { Avatar } from "./Avatar";
 import { ContactDetail } from "./ContactDetail";
 import { shownName } from "./shownName";
+import { TypingIndicator } from "./TypingIndicator";
 import { PatternAvatar } from "../groups/PatternAvatar";
 import type { SameName } from "../groups/sameName";
 import { contactsLine, type SameNameCopy } from "./nameCues";
@@ -283,6 +284,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
         {callNotices}
         <div ref={end} className="om-conv-view__end" aria-hidden="true" />
       </div>
+      {services.typing === undefined ? null : <TypingIndicator service={services.typing} conversationId={conversationId} name={shownName(view.summary)} words={copy.typingNow} />}
       {footer}
       {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} onClose={() => { setContactOpen(false); }} /> : null}
       {expressive !== undefined && receivedPack !== null && view.timeline.some((item) => item.messageId === receivedPack.messageId && item.direction === "incoming")

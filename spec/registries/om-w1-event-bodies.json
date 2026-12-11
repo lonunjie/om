@@ -37,6 +37,9 @@
     ],
     "lan_frame_kind": [
       "8"
+    ],
+    "lan_typing_frame_kind": [
+      "9"
     ]
   }
 }

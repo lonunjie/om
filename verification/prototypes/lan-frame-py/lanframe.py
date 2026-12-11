@@ -13,7 +13,7 @@ _ID16 = (bytes, 16, 16)
 _B32 = (bytes, 32, 32)
 _CAP = (bytes, 16, 64)
 _U16_POS = (int, 1, 65535)
-_COMMON = {0: (int, 1, 1), 1: (int, 1, 8), 2: _ID16}
+_COMMON = {0: (int, 1, 1), 1: (int, 1, 9), 2: _ID16}
 _FIELDS = {
     1: {**_COMMON, 3: (int, 1, 8), 4: _U64, 5: _B32},
     2: {**_COMMON, 6: _U64, 7: (bytes, 1, _MAX_CHUNK)},
@@ -23,6 +23,8 @@ _FIELDS = {
     6: {**_COMMON, 10: _CAP, 11: _B32, 12: _B32},
     7: {**_COMMON, 13: _U16_POS},
     8: {**_COMMON, 15: _B32},
+    # ADR-0235 / ADR-0288: typing carries no id, only its state (start=1, stop=2).
+    9: {0: (int, 1, 1), 1: (int, 1, 9), 16: (int, 1, 2)},
 }
 _MAX_FIELDS = max(map(len, _FIELDS.values()))
 
@@ -73,7 +75,7 @@ def _head(major: int, n: int) -> bytes:
 def encode(frame: dict) -> bytes:
     """Return the canonical encoding of one valid frame, or raise ValueError."""
     _validate(frame)
-    # All legal keys are one-byte unsigned integers (0..15). Numeric
+    # All legal keys are one-byte unsigned integers (0..16). Numeric
     # order therefore equals both encoded-length and bytewise order.
     parts = [_head(5, len(frame))]
     for key in sorted(frame):

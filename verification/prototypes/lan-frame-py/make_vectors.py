@@ -81,6 +81,9 @@ def valid_cases():
     add('error_max', 7, ID, {13: 65535})
     add('receipt_first', 8, ID, {15: DIGEST})
     add('receipt_second', 8, b'\x00' * 16, {15: b'\x00' * 32})
+    # ADR-0235 TYPE-01 (adopted by ADR-0288): the exact bytes are fixed by the ADR, not by this file.
+    cases.append(('typing_start', h('a3000101091001'), {0: 1, 1: 9, 16: 1}))
+    cases.append(('typing_stop', h('a3000101091002'), {0: 1, 1: 9, 16: 2}))
     for offset in (23, 24, 255, 256, 65535, 65536, 4294967295, 4294967296):
         add(f'ack_uint_boundary_{offset}', 4, ID, {14: offset})
     for size in (23, 24, 255, 256):
@@ -170,7 +173,18 @@ def hostile_cases():
     add('wrong_version_zero', packet(changed(end, 0, h('00'))), 'invalid_version')
     add('wrong_version_two', packet(changed(end, 0, h('02'))), 'invalid_version')
     add('wrong_version_max', packet(changed(end, 0, u(MAX))), 'invalid_version')
-    for kind in (0, 9, 255, MAX):
+    typing = [(h('00'), h('01')), (h('01'), h('09')), pair(16, h('01'))]
+    add('typing_missing_state', packet(typing[:2]), 'key_set')
+    add('typing_with_id', packet([*typing[:2], (h('02'), bs(ID)), typing[2]]), 'key_set')
+    add('typing_duplicate_state', packet([*typing, typing[2]]), 'duplicate_key')
+    add('typing_unknown_key_17', packet([*typing, pair(17, h('00'))]), 'key_set')
+    add('typing_foreign_key_15', packet([*typing[:2], pair(15, bs(DIGEST)), typing[2]]), 'key_set')
+    for n in (0, 3, 255, MAX):
+        add(f'typing_state_range_{n}', packet([*typing[:2], pair(16, u(n))]), 'integer_range')
+    add('typing_state_bytes', packet([*typing[:2], pair(16, bs(b'x'))]), 'value_type')
+    add('typing_state_negative', packet([*typing[:2], pair(16, h('20'))]), 'integer_range')
+    add('typing_version_two', packet([(h('00'), h('02')), *typing[1:]]), 'invalid_version')
+    for kind in (0, 10, 255, MAX):
         add(f'unknown_kind_{kind}', packet(changed(end, 1, u(kind))), 'unknown_kind')
     for name, pairs, key in [('version', end, 0), ('kind', end, 1), ('object_kind', begin, 3),
                              ('total', begin, 4), ('offset', chunk, 6), ('ack_offset', ack, 14),

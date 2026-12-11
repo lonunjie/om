@@ -357,6 +357,29 @@ enum Command {
         ctx: ProfileExecutionContext,
         tag: String,
     },
+    /// Typing hints (ADR-0288): the profile's two switches. Answers `{send, show}`.
+    #[cfg(feature = "scope-engines")]
+    TypingPrefs {
+        ctx: ProfileExecutionContext,
+    },
+    /// Change the switches. Under Maximum Privacy turning a direction on is first refused
+    /// `{refused: "acknowledgement_needed", ticket, commit: null}`; the confirm surface sends the same change again with that
+    /// `ticket`. Answers `{prefs: {send, show}, commit}`; the host makes `commit` durable as for any other.
+    #[cfg(feature = "scope-engines")]
+    TypingPrefsSet {
+        ctx: ProfileExecutionContext,
+        send: bool,
+        show: bool,
+        #[serde(default)]
+        ticket: Option<u64>,
+    },
+    /// One typing step for a conversation whose channel is already open. Answers `{frame, visible, hideInMs}`.
+    #[cfg(feature = "scope-engines")]
+    TypingDo {
+        ctx: ProfileExecutionContext,
+        conversation_id: String,
+        op: scope::TypingOp,
+    },
     #[cfg(feature = "scope-engines")]
     LanFrameEncode {
         frame: scope::FrameIn,
@@ -1877,6 +1900,48 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 };
                 let c = self.core()?.lan_observe(&ctx, &t)?;
                 Ok(json!({ "conversationId": c }))
+            }
+            #[cfg(feature = "scope-engines")]
+            Command::TypingPrefs { ctx } => {
+                let p = self.core()?.typing_prefs(&ctx)?;
+                Ok(json!({ "send": p.send, "show": p.show }))
+            }
+            #[cfg(feature = "scope-engines")]
+            Command::TypingPrefsSet {
+                ctx,
+                send,
+                show,
+                ticket,
+            } => {
+                let wanted = om_core::typing::TypingPrefs { send, show };
+                let (r, commit) = self.core()?.typing_prefs_set(&ctx, wanted, ticket)?;
+                let commit = serde_json::to_value(&commit).unwrap_or(Value::Null);
+                Ok(match r {
+                    Ok(p) => {
+                        json!({ "prefs": { "send": p.send, "show": p.show }, "commit": commit })
+                    }
+                    Err(e) => json!({
+                        "refused": "acknowledgement_needed",
+                        "ticket": e.ticket,
+                        "commit": commit
+                    }),
+                })
+            }
+            #[cfg(feature = "scope-engines")]
+            Command::TypingDo {
+                ctx,
+                conversation_id,
+                op,
+            } => {
+                let allowed = self.core()?.typing_allowed(&ctx, &conversation_id)?;
+                let now = self.runtime_now()?;
+                Ok(scope::typing_do(
+                    self.handles.entry(ctx.profile_id).or_default(),
+                    &conversation_id,
+                    op,
+                    allowed,
+                    now,
+                ))
             }
             #[cfg(feature = "scope-engines")]
             Command::LanFrameEncode { frame } => Ok(scope::lan_frame_encode(frame)),
