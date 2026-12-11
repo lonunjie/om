@@ -64,7 +64,7 @@ Run on a build host with Rust and Node: `cd native && cargo run --release` (writ
 rules, the architecture contract, the constitution digest and the V-010 criteria were also consulted. The original
 constitution documents and other architecture domains were outside this reading.
 
-### Earlier local native run (Mac), 2026-11-26 (superseded by the emeth4 results below for the browser path)
+### Earlier local native run (Mac), 2026-11-26 (superseded by the build-host results below for the browser path)
 
 Wasmtime 51.0.0 on arm64 macOS ran the component assembled from the WIT export declarations and the spike's core WAT.
 `init` succeeded, `on-event` round-tripped empty and nonempty byte lists, and `render` preserved the UTF-8 input and its
@@ -73,7 +73,7 @@ from one to four pages (256 KiB). The loop trapped after consuming the 5,000,000
 process wall times are in [preflight.json](browser/results/preflight.json). These timings include CLI startup, parsing,
 compilation, instantiation and the call.
 
-### Measured results, emeth4, 2026-11-26
+### Measured results, build host, 2026-11-26
 
 Linux x64, Node 24.15.0, pnpm 12.11.2, jco 1.40.0, Playwright 1.63.0, Wasmtime 51.0.0. The transpiled fixture (core 0.52 KiB, glue
 about 130 KiB uncompressed) matched the native results on every call (init, empty and nonempty event, render, render error, memory
@@ -185,6 +185,6 @@ and gates them through `om_core::plugin_host` (the product policy): ambient WASI
 are refused as unknown capabilities; an ungranted `conversation-send-message` import is refused next to a granted one; a
 `content.*` plugin is refused where isolation is unavailable and accepted where it is; and a component whose core module
 loops forever consumes its whole fuel allowance, traps, and the host terminates the plugin when the measured use exceeds its
-configured budget (5 tests, emeth4, `cargo test --test gate` in `native/`). Coverage: the import gate and the fuel path on
+configured budget (5 tests, build host, `cargo test --test gate` in `native/`). Coverage: the import gate and the fuel path on
 the native runtime with components that declare imports but have no behaviour behind them; capability calls through a real
 linker, taint across real calls, and a native process boundary are not exercised here. No independent review.

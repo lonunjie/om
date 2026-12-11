@@ -3,7 +3,7 @@
 // (`@om/web-platform/lan`), with the channel set up through the sealed signalling envelope, the transfer driven by the
 // `lan-driver` state machines and confirmed only by the authenticated receipt. Two pages of one context on one machine; it says
 // nothing about real phones, Wi-Fi, client isolation or iOS permissions. Runs only where the engines are installed and
-// `OM_LAN_BROWSERS=1` (emeth4, Playwright 1.63.0). WebKit on Linux does not establish and is recorded as such.
+// `OM_LAN_BROWSERS=1` (build host, Playwright 1.63.0). WebKit on Linux does not establish and is recorded as such.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

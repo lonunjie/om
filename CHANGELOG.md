@@ -1,3 +1,7 @@
+# 2026-12-11 PHT — the last five comments that named the build machine
+
+- **Docs and comments:** the plugin-frame README, the plugins runtime spike README, two LAN browser test comments and the core Wasm size-budget note say "the build host" instead of the build machine's name. The spike's results heading and its anchor change together with the one link to it. No code or measurement changed; Git history keeps the old text.
+
 # 2026-12-11 PHT — post-quantum group bandwidth review (ADR-0107 trigger 3) and a ReInit probe
 
 - **Measurement:** `verification/prototypes/pq-group-bandwidth/` runs OpenMLS 0.10.0-rc.2 with OM's real group credential on suites 0x0001, 0x0010 and 0x0020 for 2 to 1000 members (59 checks pass; results in `verification/results/pq-group-bandwidth-latest.json`). For 0x0010 a joiner downloads about 60% more than today and a typical commit grows from about 5 KB to 20 to 30 KB; the worst commit reaches 1.2 MB at 1000 members. 0x0020 adds about 2.4 KB of signature to every message.

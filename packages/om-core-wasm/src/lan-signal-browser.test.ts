@@ -2,7 +2,7 @@
 // local_delivery slice 4 end to end: the real `@om/web-platform/lan` adapter in each browser engine, with the offer and answer
 // sealed and opened by two real Cores (a pair seed from a real accepted relationship) instead of being passed in clear. Two
 // pages of one context on one machine; it says nothing about real phones, Wi-Fi, client isolation or iOS permissions.
-// Runs only where the engines are installed and `OM_LAN_BROWSERS=1` (emeth4, Playwright 1.63.0). An engine that cannot
+// Runs only where the engines are installed and `OM_LAN_BROWSERS=1` (build host, Playwright 1.63.0). An engine that cannot
 // establish is recorded as such (WebKit on Linux did not in the earlier spike), not failed: the capability row says so.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

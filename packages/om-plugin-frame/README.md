@@ -14,7 +14,7 @@
   [plugin architecture](../../docs/architecture/ecosystem/PLUGIN_AND_APP_EXTENSION_ARCHITECTURE.md) and
   [client and extension architecture](../../docs/architecture/client/CLIENT_AND_EXTENSION_ARCHITECTURE.md).
 - The
-  [spike's measured results](../../verification/prototypes/plugins-runtime-spike/README.md#measured-results-emeth4-2026-11-26),
+  [spike's measured results](../../verification/prototypes/plugins-runtime-spike/README.md#measured-results-build-host-2026-11-26),
   its browser frame, Worker, probes, embedder and server, and observations from the Chromium, Firefox, WebKit and
   preflight JSON.
 - [Core PluginHost](../../crates/om-core/src/plugin_host.rs), the
@@ -56,7 +56,7 @@ engineering transport for the typed WASM adapter. W4 canonical CBOR remains a se
 smoke fixture. The hostile fixture bundle and engineering scope-engine WASM are separate from the Pages output.
 [Cloudflare Pages static response headers](https://developers.cloudflare.com/pages/configuration/headers/).
 
-On emeth4, use Node 24, pnpm 12.11.2, the repository's pinned Rust/Wasm toolchain and the browsers already installed for
+On the build host, use Node 24, pnpm 12.11.2, the repository's pinned Rust/Wasm toolchain and the browsers already installed for
 Playwright 1.63.0. After the workspace lockfile integration in [SHARED_EDITS.md](SHARED_EDITS.md), run this from the
 package directory:
 
@@ -73,7 +73,7 @@ node overflow, raw host state, runaway Wasm and linear-memory growth. The networ
 WebSocket, XHR, remote `importScripts` and `sendBeacon` probes. Each requires a working local control when the API
 exists and zero confined sink receipts. The frame also tests the beacon when the Worker API is unavailable.
 
-## Measured on emeth4 (2026-11-26, Playwright 1.63.0)
+## Measured on the build host (2026-11-26, Playwright 1.63.0)
 
 All 16 hostile and boundary fixtures (including the production app mount) (opaque frame refusal, wrong and foreign origin, forged bootstrap and port, oversized
 and unknown messages, taint, bilateral consent, unconfirmed send, UI overflow, host state, runaway Wasm, memory growth,
