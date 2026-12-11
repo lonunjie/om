@@ -1,3 +1,8 @@
+# 2026-12-11 PHT — README rewritten; crypto agility and post-quantum readiness report
+
+- **README:** rewritten for people new to OM: what it is, how to try the beta, what is built and what is not, how it protects messages (one-to-one hybrid post-quantum; groups classical, ADR-0107; no independent audit), how to build and contribute.
+- **Report** `docs/reports/2026-12-11-crypto-agility-and-pq-readiness.md`: algorithm inventory, the December 2026 NSA/NIST statements and lattice papers (confirmed vs not), where OM rests on one family of mathematics alone, the gap between the agility design (ADR-0011/0120/0165) and the code, how close the ADR-0107 group triggers are with a first bandwidth estimate, a ranked plan and six operator questions. No code, profile or ADR changed.
+
 # 2026-11-03 PHT — per-user relay deploy template (ADR-0186 decision 5)
 
 - **Template, verifier, signed relay release** in `infra/cloudflare-home/release/`: the audited Worker + SQLite Durable Objects as one `no_bundle` file, `OM_ADMISSION` as the template's only prompt, a verifier that runs before every build and deploy (same pinned root, delegation and ML-DSA-65 co-signature as the web release; manifest `om.relay-release/1`, `release.lock` pin and floor, provenance, strict configuration check), a builder (`build.mjs`, `--compare` rebuild). Tested in workerd with throwaway keys; the whole Home suite also passes on the released bytes. Nothing deployed.
