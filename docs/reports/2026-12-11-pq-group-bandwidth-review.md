@@ -82,6 +82,10 @@ on the classical profile and is labeled as classically confidential, as every gr
 bind the reference client now, whose provisional group cap is 32 (groups plan, gap G7), and it is written into the profile
 entry when the entry is allocated. It should be checked again on a real phone under the V-022 performance budgets.
 
+**Decided the same day:** [ADR-0284](../../decisions/ADR-0284-size-limit-for-the-first-pq-group-profile.md) adopts the
+256 limit. It counts MLS leaves, refuses new members above it, never refuses a current member's new device, and lets
+only groups at or under it move to the profile.
+
 ## 5. ReInit: OpenMLS 0.10 implements it, and it fits OM
 
 ADR-0175 built the group migration on OpenMLS 0.9.0's `reboot`, because 0.9.0 had no ReInit, and its consequences say

@@ -3254,6 +3254,15 @@
       "path": "decisions/ADR-0282-om-crypto-v2-timing-and-scope.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0284",
+      "title": "Size limit for the first post-quantum group profile: 256 members (delegated; additive)",
+      "status": "Delegated design decision (additive). Independent review remains required, including a human cryptographer before the profile ships.",
+      "date": "2026-12-11",
+      "path": "decisions/ADR-0284-size-limit-for-the-first-pq-group-profile.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

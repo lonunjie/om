@@ -1,3 +1,7 @@
+# 2026-12-11 PHT — ADR-0284: the first post-quantum group profile is limited to 256 members
+
+- **ADR-0284 (delegated):** the size limit that ADR-0281 rule 3 left to the bandwidth review is 256 MLS leaves. New members are refused above it while a group is on the profile; a current member's new device is never refused; a classical group moves to the profile only at or under 256 leaves, and a larger one stays classical and labeled so. The check is written with the profile entry, which still waits for the final code point and interop. No registry, wire or product code changed.
+
 # 2026-12-11 PHT — the last five comments that named the build machine
 
 - **Docs and comments:** the plugin-frame README, the plugins runtime spike README, two LAN browser test comments and the core Wasm size-budget note say "the build host" instead of the build machine's name. The spike's results heading and its anchor change together with the one link to it. No code or measurement changed; Git history keeps the old text.
