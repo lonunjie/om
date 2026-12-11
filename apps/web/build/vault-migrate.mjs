@@ -10,7 +10,7 @@
 // Secret material is only ever in this process's memory and on the stdin of `bw edit item` (never in argv, a file or a log);
 // bw's own output (which echoes the whole item) is captured and discarded.
 import { spawnSync } from "node:child_process";
-import { FIELD_HIDDEN, isSecretFieldName, secretFieldName, describeItem } from "./secret-reader.mjs";
+import { FIELD_HIDDEN, isSecretFieldName, secretFieldName, describeItem, secureNoteItem } from "./secret-reader.mjs";
 
 const SHORT = {
   "online-ed25519": "OM release signing key (ed25519) - lonunjie",
@@ -23,7 +23,7 @@ export const KINDS = {
     family: "ed25519",
     describe: (info) => describeItem({
       purpose: "OM release signing key (ed25519): the delegated ONLINE key that signs OM web bundle manifests under the root-signed delegation (apps/web/build/sign.mjs --sign-from-vault).",
-      keyId: "om-release-2026-10-28", keyIdLabel: "release-key-id", publicKey: info.pub, fingerprint: info.fingerprint, fieldName: info.fieldName,
+      keyId: info.releaseKeyId ?? "om-release-2026-10-28", keyIdLabel: "release-key-id", publicKey: info.pub, fingerprint: info.fingerprint, fieldName: info.fieldName,
     }),
   },
   "root-ed25519": {
@@ -126,4 +126,35 @@ export const migrateViaBw = ({ itemName, kind, derive, bw = "bw", dryRun = false
   const fin = read(item.id);
   try { derive({ ...fin, fields: others(fin, family) }); throw new Error("read-back: the note body still holds a secret"); } catch (e) { if (e.message.startsWith("read-back")) throw e; }
   return { info, written: n, planned: steps.length, fieldName: target };
+};
+
+/**
+ * Stores a NEW online release key (deploy/KEY-CEREMONY.md step 9) as its own secure-note item through `bw`: the key in the hidden
+ * field `fieldName`, the notes a public description naming `releaseKeyId`. Refuses if an item of that name exists. Reads the item
+ * back and checks it derives the same public key. `key` = { pem, pub, fingerprint } (kept in memory; sent only on bw's stdin).
+ * `derive(item, {fieldName})` is the ceremony tool's loader. Returns the public data only.
+ */
+export const createOnlineKeyViaBw = ({ itemName, fieldName, releaseKeyId, key, value, derive, bw = "bw", spawn = spawnSync }) => {
+  const call = (args, input) => spawn(bw, args, { input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: process.env });
+  const run = (args, input) => {
+    const r = call(args, input);
+    if (r.error || r.status !== 0) throw bwFail(args, r);
+    return r.stdout;
+  };
+  run(["sync"]);
+  const existing = call(["get", "item", itemName]);
+  if (!existing.error && existing.status === 0) throw new Error(`an item named "${itemName}" already exists; key ids are never reused, pick a new date`);
+  const notes = KINDS["online-ed25519"].describe({ pub: key.pub, fingerprint: key.fingerprint, fieldName, releaseKeyId });
+  const item = secureNoteItem({ name: itemName, notes, secret: value, fieldName });
+  run(["create", "item"], Buffer.from(JSON.stringify(item), "utf8").toString("base64")); // output discarded (it echoes the item)
+  run(["sync"]);
+  let back;
+  try { back = JSON.parse(run(["get", "item", itemName])); } catch (e) {
+    if (e instanceof SyntaxError) throw new Error("read-back: bw get item returned no JSON");
+    throw e;
+  }
+  const f = Array.isArray(back.fields) ? back.fields.find((x) => x.name === fieldName) : undefined;
+  if (!f || f.type !== FIELD_HIDDEN) throw new Error(`read-back: the field ${fieldName} is missing or not hidden`);
+  if (derive(back, { fieldName }).pub !== key.pub) throw new Error("read-back: the stored item derives a DIFFERENT public key; do not use it");
+  return { pub: key.pub, fingerprint: key.fingerprint, itemName, fieldName, releaseKeyId };
 };

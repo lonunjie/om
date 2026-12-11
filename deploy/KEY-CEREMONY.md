@@ -332,8 +332,11 @@ window. After the build it verifies the whole chain. Operators check a release w
 
 ## 8. Renew (before every expiry, at least every 60 days if you use `+90d`)
 
-An expired delegation stops all updates, so renew early. Renewal bumps `version` and keeps the keys and revocations. Every
-change below is "draft, then two signers" exactly as in steps 4 and 5; `draft` takes `--prev`:
+An expired delegation stops all updates, so renew early. Renewal bumps `version` and keeps the keys and revocations. **It also
+keeps each key's own window:** an online key stops signing at its `notAfter` even inside a renewed delegation (the client
+refuses `key_expired`). So when the online key's `notAfter` falls before the next renewal, renew by **rotating** it (step 9,
+one delegation that adds the new key and revokes the old one). [`docs/reports/2026-12-11-release-delegation-renewal-2027-01.md`](../docs/reports/2026-12-11-release-delegation-renewal-2027-01.md)
+is the worked example for the first key. Every change below is "draft, then two signers" exactly as in steps 4 and 5; `draft` takes `--prev`:
 
 ```sh
 cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs draft \
@@ -346,8 +349,14 @@ with the next release. Put a calendar reminder 30 days before expiry. (Software-
 
 ## 9. Rotate the online key (planned)
 
-1. Generate a new Ed25519 key on the signing host, store the key in the agent vault as a secure note with the key in the hidden custom field `ed25519-pkcs8-<date>` (`migrate-vault-item --kind online-ed25519` does this for a note-body key), and take
-   its raw public key (64 hex). Pick a **new** key id (ids are never reused), for example `om-release-2027-04-01`.
+1. Generate the new key straight into the agents' vault. Pick a **new** key id `om-release-YYYY-MM-DD` (ids are never reused).
+   `gen-online` makes the key in memory, stores it as its own item `OM release signing key (ed25519) <key id> - lonunjie`
+   with the key in the hidden field `ed25519-pkcs8-YYYY-MM-DD`, reads it back, and prints only the public key:
+
+```sh
+cd ~/dig/lonunjie/om && ~/dig/bin/bw-agent --profile lonunjie-agents --exec -- \
+  node apps/web/build/root-ceremony.mjs gen-online --key-id om-release-2027-04-01
+```
 2. Draft it onto the current delegation (the old key stays valid until you revoke it), then sign with two roots (step 5):
 
 ```sh
@@ -356,7 +365,9 @@ cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs draft \
   --expires +90d --out ~/om-root-work/release-delegation.json
 ```
 
-3. Commit the new delegation, release once with the new key (`release.mjs --sign-from-vault --key-id om-release-2027-04-01`), then revoke the old key (step 10).
+3. Commit the new delegation and release. `release.mjs --sign-from-vault` picks the newest key that is valid now (pass
+   `--key-id` to choose), and reads it from that key's own vault item. Then revoke the old key (step 10), or revoke it in the
+   same delegation with `--revoke-key-id` when the release that carries it is signed by the new key (as in step 11).
 
 ## 10. Revoke a key
 
@@ -406,6 +417,7 @@ out of band and have users reinstall (state is lost only if they did not back up
 ## Quick reference
 
 ```
+gen-online       --key-id om-release-YYYY-MM-DD           # new ONLINE key into the agents' vault (run under bw-agent --exec), step 9
 gen-root         --out <abs path>                         # software key on removable media (legacy, offline)
 gen-root         --to-stdin-for-vault [--name <n>]        # software key straight into the PERSONAL vault (hidden field `ed25519-pkcs8-<date>`), no file
 migrate-vault-item --kind online-ed25519|root-ed25519|pq-root [--item <name>] [--dry-run]   # legacy note-body key -> hidden field, verified

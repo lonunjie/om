@@ -7,6 +7,9 @@
 //                                                                             (JSON): notes = public description, the key = HIDDEN custom field `ed25519-pkcs8-YYYY-MM-DD`
 //                                                                             (one line); pipe into `bw encode | bw create item` of the operator's PERSONAL
 //                                                                             vault; stderr gets only id, public key, fingerprint
+//   gen-online       --key-id om-release-YYYY-MM-DD [--bw-command <bw>]     new ONLINE release key (step 9 rotation), straight into the AGENTS' vault through
+//                                                                             `bw` (run it under `bw-agent --profile lonunjie-agents --exec --`): its own item, key in the
+//                                                                             hidden field `ed25519-pkcs8-YYYY-MM-DD`; read back and checked; prints key id and public key only
 //   show-root        --root-key <file> | --root-key-stdin                     prints id, public key, fingerprint of a key (to check a backup); stdin takes
 //                                                                             `bw get item NAME` JSON (or a legacy note body, or a bare key)
 //   migrate-vault-item --kind online-ed25519|root-ed25519|pq-root [--item <name>] [--field <name>] [--dry-run] [--bw-command <bw>]
@@ -49,7 +52,8 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { addPqSignature, checkDescriptor, externalPqAttach, generatePqRoot, loadPqRootNote, pqFingerprint, pqPayload, pqVaultItem } from "./pq-ceremony.mjs";
 import { checkDescription, ed25519FieldValue, readEd25519, secretFieldName, secureNoteItem } from "./secret-reader.mjs";
-import { KIND_NAMES, KINDS, defaultItemName, migrateViaBw } from "./vault-migrate.mjs";
+import { KIND_NAMES, KINDS, createOnlineKeyViaBw, defaultItemName, migrateViaBw } from "./vault-migrate.mjs";
+import { onlineKeyField, onlineKeyItemName } from "./sign.mjs";
 import { DELEGATION_FORMAT, FRAME_RAW, FRAME_SOLANA_OFFCHAIN_V0, KNOWN_FRAMES, describeRoot, frameDelegationPayload, ledgerText, delegationPayload, parseDelegation, verifyDelegation } from "./verify-release.mjs";
 
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
@@ -407,6 +411,17 @@ const cmds = {
     process.stdout.write(JSON.stringify(pqVaultItem(r, name)));
     writePub(o, r);
     console.error(`pq root key id: ${r.keyId}\nalgorithm:      ${r.alg} (FIPS 204), frame ${r.frame}\nfingerprint:    sha256 ${r.fingerprint}\nThe seed went to stdout only (no file, no log). Confirm the vault item exists before closing this terminal.`);
+  },
+  "gen-online"(o) {
+    const keyId = one(o, "key-id", true);
+    const itemName = onlineKeyItemName(keyId);
+    const fieldName = onlineKeyField(keyId);
+    const k = generateRoot();
+    const r = createOnlineKeyViaBw({
+      itemName, fieldName, releaseKeyId: keyId, key: { pub: k.pub, fingerprint: fingerprint(k.pub) }, value: ed25519FieldValue(k.pem),
+      derive: (input, opts) => { const x = loadRootPem(input, opts); return { pub: x.pub }; }, bw: one(o, "bw-command") ?? "bw",
+    });
+    console.log(`online key id: ${r.releaseKeyId}\npublic key:    ${r.pub}\nfingerprint:   sha256 ${r.fingerprint}\nvault item:    ${r.itemName} (hidden field ${r.fieldName})\nNext: draft it onto the delegation with --online-pub ${r.pub} --key-id ${r.releaseKeyId} (deploy/KEY-CEREMONY.md step 9).`);
   },
   "migrate-vault-item"(o) {
     const kind = one(o, "kind", true);

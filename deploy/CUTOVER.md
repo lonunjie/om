@@ -16,8 +16,10 @@ The repo has no `release/` folder and no "Deploy to Cloudflare" source: ADR-0186
 
 ## Steps
 
-1. Build and sign: `cd ~/dig/lonunjie/om/apps/web && node build/release.mjs --sign-from-vault` (online key
-   `ed25519-pkcs8-2026-10-28`; delegation v1 expires 2027-01-26; the PQ co-signature is required). Then
+1. Build and sign: `cd ~/dig/lonunjie/om/apps/web && node build/release.mjs --sign-from-vault` (it picks the
+   newest online key that is valid now; delegation v1 and its key expire 2027-01-26, see
+   [`docs/reports/2026-12-11-release-delegation-renewal-2027-01.md`](../docs/reports/2026-12-11-release-delegation-renewal-2027-01.md);
+   the PQ co-signature is required). Then
    `node verify.mjs --require-signed` inside the produced folder.
 2. Stage on a branch of `om.lonunjie.org` (never `main`): `node deploy/site-stage.mjs <release folder> <website repo>`
    refuses an unverified folder, replaces `public/` with `site/` and writes nothing else.

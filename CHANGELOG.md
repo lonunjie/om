@@ -1,3 +1,10 @@
+# 2026-12-11 PHT — release delegation renewal prepared (online-key rotation + PQ epoch in one ceremony)
+
+- **Finding:** the online key `om-release-2026-10-28` expires with delegation v1 (2027-01-26T14:54:37Z) and `draft --prev` keeps key windows, so a plain renewal would still stop updates. The renewal must rotate the online key.
+- **Tooling:** `root-ceremony.mjs gen-online --key-id om-release-YYYY-MM-DD` creates a new online key straight into the agents' vault (own item, hidden dated field, read back and checked, prints only the public key); `release.mjs --sign-from-vault` picks the newest non-revoked key valid now and reads it from that key's item. 11 tests in `apps/web/build/online-rotation.test.ts`.
+- **Decisions (delegated):** PQ epoch now (after the A3 paper backup); no online-key PQ co-signature yet; one delegation v2 adds the new key, revokes the old one, sets `pqRequired`, +90 days; sign by 2027-01-19.
+- **Docs:** report `docs/reports/2026-12-11-release-delegation-renewal-2027-01.md` with the operator's exact steps; `deploy/KEY-CEREMONY.md` steps 8 and 9 and quick reference, `KEY-CEREMONY-PQ.md`, `deploy/README.md` and `deploy/CUTOVER.md` updated. No delegation was signed or changed.
+
 # 2026-12-11 PHT — crypto profile selection in Core; ADR-0281 (first PQ group suite), ADR-0282 (OM-Crypto-v2 timing)
 
 - **Core:** `om_core::crypto::profile` mirrors the frozen profile registry and implements the agility rules that were designed but not coded: ADR-0165 selection (mutual intersection, floor, highest generation, deprecated avoided, smallest id), per-conversation-type generations, the test range and forbidden profiles never usable, the ADR-0120 K3 floor after restore, the floor after a SecurityAdvisory, and the migration check of ADR-0281 rule 4. A test reads `spec/registries/om-crypto-profiles.json` so the table cannot drift. `control.rs` asks the table for the ACS minimum profile's generation instead of hard-coding v1. Nothing on the wire changes; only OM-Crypto-v1 is usable.

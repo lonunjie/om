@@ -135,6 +135,9 @@ Then [`KEY-CEREMONY.md`](KEY-CEREMONY.md) step 5 (payload, device, attach for tw
 [`apps/web/release-delegation.json`](../apps/web/release-delegation.json), commit, release. A browser that accepts this delegation stores the PQ floor and from then on refuses any
 chain without a valid PQ signature. The marker is carried by every later `draft --prev`.
 
+The first epoch (January 2027) is combined with the online-key rotation, because the first online key's window ends with
+the current delegation: see [`docs/reports/2026-12-11-release-delegation-renewal-2027-01.md`](../docs/reports/2026-12-11-release-delegation-renewal-2027-01.md).
+
 Optional hardening in the next client release: set `PQ_REQUIRED_BY_BUILD = true` in `pq-root.ts` and `PINNED_PQ_REQUIRED = true` in
 [`verify-release.mjs`](../apps/web/build/verify-release.mjs), so browsers that never saw the epoch also require PQ.
 
