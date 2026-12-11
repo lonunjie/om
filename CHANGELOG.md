@@ -1,3 +1,9 @@
+# 2026-12-11 PHT — crypto profile selection in Core; ADR-0281 (first PQ group suite), ADR-0282 (OM-Crypto-v2 timing)
+
+- **Core:** `om_core::crypto::profile` mirrors the frozen profile registry and implements the agility rules that were designed but not coded: ADR-0165 selection (mutual intersection, floor, highest generation, deprecated avoided, smallest id), per-conversation-type generations, the test range and forbidden profiles never usable, the ADR-0120 K3 floor after restore, the floor after a SecurityAdvisory, and the migration check of ADR-0281 rule 4. A test reads `spec/registries/om-crypto-profiles.json` so the table cannot drift. `control.rs` asks the table for the ACS minimum profile's generation instead of hard-coding v1. Nothing on the wire changes; only OM-Crypto-v1 is usable.
+- **ADR-0281 (delegated by the operator):** the first hybrid PQ group profile is the MLS suite MLKEM768X25519_AES128GCM_SHA256_Ed25519 under its final IANA code point, with OM's composite commit binding kept; draft code points only under the test range; a group may move to a replacement profile of the same generation only away from a deprecated or forbidden one (closes G-V19-8); the classical group entry is allocated with the migration wire.
+- **ADR-0282 (delegated):** order is release-root PQ epoch, then the PQ group profile, then OM-Crypto-v2; v2 (one-to-one generation 2: SPQR/ML-KEM Braid, PQ party authentication from a published construction) ships only after v1's independent human review and PR-002..PR-004 close. No claim changes.
+
 # 2026-12-11 PHT — README rewritten; crypto agility and post-quantum readiness report
 
 - **README:** rewritten for people new to OM: what it is, how to try the beta, what is built and what is not, how it protects messages (one-to-one hybrid post-quantum; groups classical, ADR-0107; no independent audit), how to build and contribute.

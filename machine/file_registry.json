@@ -2503,6 +2503,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/crypto/profile.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/crypto/ratchet.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -5836,6 +5843,20 @@
     },
     {
       "path": "decisions/ADR-0280-lan-async-key-requester-sealer.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0281-first-pq-group-profile-and-equal-generation-replacement.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0282-om-crypto-v2-timing-and-scope.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

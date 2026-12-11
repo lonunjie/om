@@ -503,8 +503,12 @@ fn hex16(d: &[u8; 16]) -> String {
 /// Project a real state onto the abstract model. `None` when it carries something this verifier cannot judge
 /// (an unknown profile): such a state is never authorized.
 pub fn model_of(a: &Acs) -> Option<Model> {
-    // Only OM-Crypto-v1 exists in production; its security_generation.one_to_one is 1 (om-crypto-profiles.json).
-    let sec_gen = (a.min_profile == PROFILE_V1).then_some(1u64)?;
+    // ACS minimum_crypto_profile is the account-wide 1:1 floor (ADR-0161): only its security_generation.one_to_one
+    // counts, and a profile this build cannot use for 1:1 (unknown, test-only, reserved) is never authorized.
+    let sec_gen = crate::crypto::profile::usable_generation(
+        a.min_profile,
+        crate::crypto::profile::ConversationType::OneToOne,
+    )?;
     let ids = |s: &BTreeSet<[u8; 16]>| s.iter().map(hex16).collect::<BTreeSet<_>>();
     Some(Model {
         control: ids(&a.control),

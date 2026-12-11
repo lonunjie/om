@@ -3236,6 +3236,24 @@
       "path": "decisions/ADR-0280-lan-async-key-requester-sealer.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0281",
+      "title": "First post-quantum group profile: hybrid KEM suite, group generations and equal-generation replacement (delegated; additive)",
+      "status": "Delegated design decision (additive). Independent review remains required, including a human cryptographer before the profile ships.",
+      "date": "2026-12-11",
+      "path": "decisions/ADR-0281-first-pq-group-profile-and-equal-generation-replacement.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0282",
+      "title": "OM-Crypto-v2: when it ships and what it must contain (delegated; additive)",
+      "status": "Delegated design decision (additive). Independent review remains required, including a human cryptographer before OM-Crypto-v2 ships.",
+      "date": "2026-12-11",
+      "path": "decisions/ADR-0282-om-crypto-v2-timing-and-scope.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

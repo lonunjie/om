@@ -241,6 +241,12 @@ design-gate reading for `crates/` first.
 
 ## 9. Questions for the operator
 
+**Update, same day.** The operator delegated these decisions ("Handle them yourself. Decide well."). Questions 3 and 5
+are decided by [ADR-0281](../../decisions/ADR-0281-first-pq-group-profile-and-equal-generation-replacement.md) (0x0010-class hybrid KEM suite; equal-generation replacement only away from a deprecated or
+forbidden profile). Question 4 is decided by [ADR-0282](../../decisions/ADR-0282-om-crypto-v2-timing-and-scope.md) (groups first; v2 ships only after v1's human review).
+Questions 1 and 2 are answered in the renewal preparation report (next commit); the signing itself is the operator's. Question 6 stays open and blocks nothing. Plan item 2 (profile machinery) is built:
+[`crates/om-core/src/crypto/profile.rs`](../../crates/om-core/src/crypto/profile.rs).
+
 1. **Release epoch.** Should the 2027-01 delegation renewal carry `pqRequired: true`, and should the next client
    release set the build floor? (ADR-0182 recommends both "quickly"; the PQ seed's paper backup should exist first.)
 2. **Online release key.** Should manifests also carry an ML-DSA-65 signature from the online key, or is a short-lived

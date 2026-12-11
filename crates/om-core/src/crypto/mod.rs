@@ -28,6 +28,7 @@ pub mod lan_signal;
 pub mod ledger;
 pub mod link_ceremony;
 pub mod pqxdh;
+pub mod profile;
 pub mod ratchet;
 pub mod recovery_approval;
 pub mod rng;

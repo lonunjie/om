@@ -287,3 +287,5 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0278 — Community join in v1 is by invitation through the existing group flow (delegated; additive)](ADR-0278-community-join-by-invitation.md)
 - [ADR-0279 — LAN async-key fetch responder (delegated; additive)](ADR-0279-lan-async-key-fetch-responder.md)
 - [ADR-0280 — The LAN async-key reply stays unserved until a LAN sealing profile exists (delegated; additive)](ADR-0280-lan-async-key-requester-sealer.md)
+- [ADR-0281 — First post-quantum group profile: hybrid KEM suite, group generations and equal-generation replacement (delegated; additive)](ADR-0281-first-pq-group-profile-and-equal-generation-replacement.md)
+- [ADR-0282 — OM-Crypto-v2: when it ships and what it must contain (delegated; additive)](ADR-0282-om-crypto-v2-timing-and-scope.md)
