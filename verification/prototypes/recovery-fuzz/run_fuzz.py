@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Budgeted, resumable libFuzzer runner for two suites (V-012).
+"""Budgeted, resumable libFuzzer runner for three suites (V-012).
 
     recovery    the owner-recovery codecs and the link-ceremony frames of this directory (8 targets). Default budget 24 CPU-hours.
     expressive  the existing expressive-media targets of ../expressive-fuzz, built sanitized (AddressSanitizer plus debug
                 assertions and overflow checks, the Rust counterpart of UBSan, which rustc does not offer). Default budget 12 CPU-hours.
+    scope       the six scopes' decoders, the plugin confirmation and local-component state machines, the archive reader and
+                the Matrix bridge parsers (9 targets, verification/prototypes/scope-fuzz). Default budget 9 CPU-hours, an
+                engineering run: no release budget is agreed for these targets yet.
 
 Hours are CPU-hours: wall-clock seconds times `--jobs` (libFuzzer fork workers), an upper bound on the CPU used. The budget
 is split evenly over a suite's targets. State lives in a ledger (work/ledger-<suite>.json, never committed) written after
@@ -33,6 +36,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 WORK = HERE / "work"
 EXPRESSIVE = HERE.parent / "expressive-fuzz"
+SCOPE = ROOT / "verification/prototypes/scope-fuzz"
 
 SUITES = {
     "recovery": {
@@ -54,6 +58,18 @@ SUITES = {
         "seed_cmd": [sys.executable, str(EXPRESSIVE / "gen_seed_corpus.py"), "--unpack"],
         "summary": ROOT / "verification/results/expressive-fuzz-sanitized-latest.json",
         "schema": "om-expressive-fuzz-sanitized-summary-v1",
+        "extra": [],
+    },
+    # The six scopes' decoders and two host state machines. No release budget is agreed for these yet; 1 CPU-hour per
+    # target is an engineering run, not release evidence.
+    "scope": {
+        "fuzz_dir": SCOPE,
+        "targets": ["services", "bridges", "plugins", "spaces", "lan", "plugin_confirm", "components", "archive", "matrix"],
+        "budget": 9.0,
+        "max_len": {},
+        "seed_cmd": [sys.executable, str(SCOPE / "gen_seed_corpus.py"), "--unpack"],
+        "summary": ROOT / "verification/results/scope-fuzz-latest.json",
+        "schema": "om-scope-fuzz-summary-v1",
         "extra": [],
     },
 }

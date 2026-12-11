@@ -270,7 +270,7 @@ pub fn author(
     if host.is_terminated() {
         return Err(ComponentError::Plugin(PluginError::HostPolicyDenied));
     }
-    let v = Registry::load_w4()
+    let v = Registry::w4()
         .check("ConversationEvent", event, false)
         .map_err(|_| ComponentError::Malformed)?;
     let author = v.get(5).ok_or(ComponentError::Malformed)?;

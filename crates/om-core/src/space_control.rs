@@ -99,7 +99,7 @@ fn texts(v: Option<&Value>) -> Option<BTreeSet<String>> {
 impl SpaceState {
     /// Decodes a `SpaceControlState` body (the bytes inside the signed envelope) through the W3 registry.
     pub fn from_body(body: &[u8]) -> Result<Self, WireError> {
-        let v = Registry::load_w3()
+        let v = Registry::w3()
             .check_body("SpaceControlState", body)
             .map_err(|_| WireError::Malformed)?;
         let bad = || WireError::Malformed;

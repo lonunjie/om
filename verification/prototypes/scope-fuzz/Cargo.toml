@@ -1,0 +1,88 @@
+[package]
+name = "om-scope-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+description = "Evidence harness for the six scopes authorized on 2026-11-23: libFuzzer targets over their decoders and two host state machines. Not product code."
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+om-core = { path = "../../../crates/om-core", features = ["fuzz-entry", "scope-engines"] }
+om-archive-reader = { path = "../../../crates/om-archive-reader" }
+om-bridge-matrix = { path = "../../../crates/om-bridge-matrix" }
+
+# Standalone evidence crate with its own lockfile, outside the engineering workspace.
+[workspace]
+
+# Arithmetic overflow and debug assertions stay on so an unchecked operation in a parser is a crash, as in a debug build.
+[profile.release]
+debug = true
+debug-assertions = true
+overflow-checks = true
+
+[[bin]]
+name = "services"
+path = "fuzz_targets/services.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bridges"
+path = "fuzz_targets/bridges.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "plugins"
+path = "fuzz_targets/plugins.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "spaces"
+path = "fuzz_targets/spaces.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lan"
+path = "fuzz_targets/lan.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "plugin_confirm"
+path = "fuzz_targets/plugin_confirm.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "components"
+path = "fuzz_targets/components.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archive"
+path = "fuzz_targets/archive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "matrix"
+path = "fuzz_targets/matrix.rs"
+test = false
+doc = false
+bench = false

@@ -222,5 +222,5 @@ pub fn decode_frame(reg: &Registry, bytes: &[u8]) -> Result<Frame, &'static str>
 
 /// [`decode_frame`] against the W1 registry the LAN profile is frozen in.
 pub fn decode(bytes: &[u8]) -> Result<Frame, &'static str> {
-    decode_frame(&Registry::load_w1(), bytes)
+    decode_frame(Registry::w1(), bytes)
 }

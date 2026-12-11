@@ -124,7 +124,7 @@ impl RoomProvenance {
         event: &[u8],
         mapping: &ImportMapping,
     ) -> Result<Verdict, ImportRefusal> {
-        let v = Registry::load_w4()
+        let v = Registry::w4()
             .check("ConversationEvent", event, false)
             .map_err(|_| ImportRefusal::Malformed)?;
         let author = v.get(5).ok_or(ImportRefusal::Malformed)?;

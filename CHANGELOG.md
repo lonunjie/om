@@ -1,3 +1,8 @@
+# 2026-12-11 PHT — Fuzz harness for the six scopes, and decoders that keep their schema loaded
+
+- **Evidence:** `verification/prototypes/scope-fuzz` fuzzes the services, bridges, plugins, spaces and LAN decoders, the plugin confirmation and `local_component` state machines, the archive reader and the Matrix parsers (9 targets, 1334 seeds). A 90 s run per target under AddressSanitizer found no crash. `crates/om-core/tests/scope_fuzz.rs` replays the seeds in `make core-check`; `run_fuzz.py --suite scope` runs it on a budget.
+- **Core:** the scope decoders rebuilt their schema registry from JSON on every body. They now use `Registry::w1/w3/w4()`, built once per process. Report: `docs/reports/2026-12-11-scope-fuzz-harness.md`.
+
 # 2026-12-11 PHT — discovery by name@domain address (engineering only); ADR-0290
 
 - **Core:** `om_core::discovery` checks an address as typed (NFKC, lowercase, UTS #39 highly restrictive, 1 to 32 characters, ASCII domain) and derives its `alias_id` under the new label `OM-ALIAS-ID-HASH-v1`. Publishing an address makes a reusable invite with its own intro key, at most 4 per profile; its ticket allows 16 uses over 14 days and rotates near expiry or when used up, while the previous one is still accepted. A lookup reads the domain's `/.well-known/om` document (8 KiB, 256 names at most) and the descriptor it names, and shows a look-alike warning (UTS #39 skeleton) and a key-changed warning against the first key seen. A lookup runs only when the person presses Look up, and its result is kept one hour, at most 8. Nothing reaches the person found until a request is sent.

@@ -78,7 +78,7 @@ pub struct Grant {
 impl Grant {
     /// Decodes a `RepresentationGrant` body through the W4 registry.
     pub fn from_body(body: &[u8]) -> Result<Self, WireError> {
-        let v = Registry::load_w4()
+        let v = Registry::w4()
             .check_body("RepresentationGrant", body)
             .map_err(|_| WireError::Malformed)?;
         let bad = || WireError::Malformed;
@@ -327,7 +327,7 @@ pub fn validate_service_event(
     installs: &InstallationTable,
     grants: &GrantTable,
 ) -> Result<Authorship, AuthorError> {
-    let v = Registry::load_w4()
+    let v = Registry::w4()
         .check("ConversationEvent", event, false)
         .map_err(|_| AuthorError::Malformed)?;
     let author = v.get(5).ok_or(AuthorError::Malformed)?;

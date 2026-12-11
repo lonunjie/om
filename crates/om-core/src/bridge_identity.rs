@@ -72,7 +72,7 @@ fn digest(v: Option<&Value>) -> Option<[u8; 32]> {
 
 impl Link {
     pub fn from_body(body: &[u8]) -> Result<Self, LinkError> {
-        let v = Registry::load_w4()
+        let v = Registry::w4()
             .check_body("ForeignIdentityLink", body)
             .map_err(|_| LinkError::Malformed)?;
         let bad = || LinkError::Malformed;

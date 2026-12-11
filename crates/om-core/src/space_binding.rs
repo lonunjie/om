@@ -149,7 +149,7 @@ pub fn validate_delegated_intent(
     held_head_age: u64,
     evidence_via_subdelegation: bool,
 ) -> Result<Delegated, IntentError> {
-    let v = Registry::load_w3()
+    let v = Registry::w3()
         .check_body("SpaceDelegatedIntent", body)
         .map_err(|_| IntentError::Malformed)?;
     let bad = || IntentError::Malformed;

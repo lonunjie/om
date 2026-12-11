@@ -113,7 +113,7 @@ fn principals(v: Option<&Value>) -> Option<Vec<Principal>> {
 impl ControlState {
     /// Decodes a `PublicationControlState` body (the bytes inside the signed envelope) through the W3 registry.
     pub fn from_body(body: &[u8]) -> Result<Self, WireError> {
-        let v = Registry::load_w3()
+        let v = Registry::w3()
             .check_body("PublicationControlState", body)
             .map_err(|_| WireError::Malformed)?;
         let bad = || WireError::Malformed;
@@ -177,7 +177,7 @@ impl ControlState {
 impl Event {
     /// Decodes a `PublicationEvent` body through the W3 registry.
     pub fn from_body(body: &[u8]) -> Result<Self, WireError> {
-        let v = Registry::load_w3()
+        let v = Registry::w3()
             .check_body("PublicationEvent", body)
             .map_err(|_| WireError::Malformed)?;
         let bad = || WireError::Malformed;

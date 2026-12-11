@@ -85,6 +85,13 @@ pub mod runtime;
 #[cfg(feature = "fuzz-entry")]
 pub use flows::recovery_fuzz as recovery_fuzz_entry;
 
+/// Byte-slice entry points over the six scopes' decoders and two engine model tests, for external fuzzers.
+/// Compiled only with both `fuzz-entry` (refused by `production`, R-072) and `scope-engines` (off in releases, ADR-0268).
+#[cfg(all(feature = "fuzz-entry", feature = "scope-engines"))]
+pub mod scope_fuzz;
+#[cfg(all(feature = "fuzz-entry", feature = "scope-engines"))]
+pub use scope_fuzz as scope_fuzz_entry;
+
 pub use engine::Core;
 pub use flows::{
     CONFIRMATION_TTL_MS, FIRST_CONTACT_MAX_CHAIN, FIRST_CONTACT_PER_DAY, FIRST_CONTACT_PER_HOUR,

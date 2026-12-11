@@ -106,7 +106,7 @@ pub struct PluginState {
 impl PluginState {
     /// Decodes a `PluginControlState` body (the bytes inside the signed envelope) through the W4 registry.
     pub fn from_body(body: &[u8]) -> Result<Self, WireError> {
-        let v = Registry::load_w4()
+        let v = Registry::w4()
             .check_body("PluginControlState", body)
             .map_err(|_| WireError::Malformed)?;
         let bad = || WireError::Malformed;
@@ -466,7 +466,7 @@ pub struct Manifest {
 
 impl Manifest {
     pub fn from_body(body: &[u8]) -> Result<Self, WireError> {
-        let v = Registry::load_w4()
+        let v = Registry::w4()
             .check_body("PluginPackageManifest", body)
             .map_err(|_| WireError::Malformed)?;
         let bad = || WireError::Malformed;
@@ -518,7 +518,7 @@ pub struct Grant {
 
 impl Grant {
     pub fn from_body(body: &[u8]) -> Result<Self, WireError> {
-        let v = Registry::load_w4()
+        let v = Registry::w4()
             .check_body("PluginCapabilityGrant", body)
             .map_err(|_| WireError::Malformed)?;
         let bad = || WireError::Malformed;

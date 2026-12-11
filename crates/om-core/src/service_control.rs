@@ -84,7 +84,7 @@ fn bytes(v: Option<&Value>) -> Option<Vec<u8>> {
 impl ServiceState {
     /// Decodes a `ServiceControlState` body (the bytes inside the signed envelope) through the W4 registry.
     pub fn from_body(body: &[u8]) -> Result<Self, WireError> {
-        let v = Registry::load_w4()
+        let v = Registry::w4()
             .check_body("ServiceControlState", body)
             .map_err(|_| WireError::Malformed)?;
         let bad = || WireError::Malformed;
@@ -373,7 +373,7 @@ pub struct Installation {
 
 impl Installation {
     pub fn from_body(body: &[u8]) -> Result<Self, WireError> {
-        let v = Registry::load_w4()
+        let v = Registry::w4()
             .check_body("ServiceInstallation", body)
             .map_err(|_| WireError::Malformed)?;
         let bad = || WireError::Malformed;

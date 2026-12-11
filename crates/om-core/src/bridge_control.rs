@@ -45,7 +45,7 @@ fn bytes(v: Option<&Value>) -> Option<Vec<u8>> {
 
 /// Decodes a `BridgeControlState` body (the bytes inside the signed envelope).
 pub fn state_from_body(body: &[u8]) -> Result<BridgeState, WireError> {
-    let v = Registry::load_w4()
+    let v = Registry::w4()
         .check_body("BridgeControlState", body)
         .map_err(|_| WireError::Malformed)?;
     let bad = || WireError::Malformed;
@@ -129,7 +129,7 @@ pub fn validate_bridge_event(
     endpoint: &[u8],
     chain: &BridgeChain,
 ) -> Result<BridgeAuthorship, BridgeAuthorError> {
-    let v = Registry::load_w4()
+    let v = Registry::w4()
         .check("ConversationEvent", event, false)
         .map_err(|_| BridgeAuthorError::Malformed)?;
     let author = v.get(5).ok_or(BridgeAuthorError::Malformed)?;

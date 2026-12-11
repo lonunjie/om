@@ -209,6 +209,26 @@ impl Registry {
         r
     }
 
+    /// The W1 registry, built once per process. Decoders on a receive path use this instead of [`Registry::load_w1`],
+    /// which parses the registry JSON on every call (about a tenth of a second), so a stream of hostile bodies costs
+    /// a schema check each and not a rebuild each.
+    pub fn w1() -> &'static Registry {
+        static R: std::sync::OnceLock<Registry> = std::sync::OnceLock::new();
+        R.get_or_init(Self::load_w1)
+    }
+
+    /// The W3 registry, built once per process (see [`Registry::w1`]).
+    pub fn w3() -> &'static Registry {
+        static R: std::sync::OnceLock<Registry> = std::sync::OnceLock::new();
+        R.get_or_init(Self::load_w3)
+    }
+
+    /// The W4 registry, built once per process (see [`Registry::w1`]).
+    pub fn w4() -> &'static Registry {
+        static R: std::sync::OnceLock<Registry> = std::sync::OnceLock::new();
+        R.get_or_init(Self::load_w4)
+    }
+
     pub fn load_w1() -> Registry {
         let mut f: J = serde_json::from_str(FIELDS_JSON).unwrap();
         Self::apply_event_bodies(&mut f);
