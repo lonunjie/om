@@ -17,6 +17,16 @@
       "content": "CBOR {0: 1 (version), 1: conversation_id (bstr 32)}",
       "adr": "ADR-0189 section 1.5",
       "status": "frozen"
+    },
+    {
+      "id": "0xF04E",
+      "name": "om.group_profile",
+      "carrier": "MLS GroupContext extension",
+      "critical": true,
+      "wave": "W1",
+      "content": "CBOR {0: 1 (version), 1: profile_id (uint 1..65535), ? 2: migration_id (bstr 16)}; absent means CryptoProfile 2 (classical)",
+      "adr": "ADR-0286 section 4",
+      "status": "frozen"
     }
   ]
 }

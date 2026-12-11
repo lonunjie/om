@@ -1,0 +1,63 @@
+; OM later-wave W1 group migration wire (ADR-0286, 2026-12-11).
+; Object type 69 GroupMigration, the three frame bodies of group_frame_kind 7 to 9, and the content of the MLS
+; GroupContext extension om.group_profile (0xF04E). Fields: spec/registries/om-numeric-fields.json; type row:
+; om-object-types.json; labels OM-GROUP-MIGRATION-SIG-v1 (role device) and OM-GROUP-MIGRATION-HASH-v1
+; (om-domain-separation.json); extension row: om-mls-extensions.json.
+; Reuses common.cddl (conversation-id, opaque-id16, digest, device-id, extensions), events.cddl (attachment-ref),
+; group.cddl (group-state-version, group-epoch, group-device-id, signed-GroupCommitBinding) and group-transport.cddl
+; (group-release).
+; A migration is an RFC 9420 ReInit committed in the old MLS group, preceded by one Commit of Remove proposals when
+; devices are set aside. Each Commit travels in a frame of kind 7 with the signed record and its GroupCommitBinding
+; (binding_kind 4: reducing false, intent_hash = DS-HASH(OM-GROUP-MIGRATION-HASH-v1, record body),
+; resulting_state_hash = previous_state_hash, committer_device = the record's signer).
+; CDDL cannot express: deterministic encoding, sorted/unique sets, and the receiver rules of ADR-0286 section 5
+; (parent match, Registry::migration_allowed, the suite the registry pins for to_profile, the ReInit proposal's
+; contents, set-aside devices being old leaves other than the committer, the size limit counting every old leaf,
+; and the successor's members).
+
+signed-GroupMigration = { 1: bstr .cbor GroupMigration, 2: [1*16 signature] }
+
+GroupMigration = {
+  0: 69, 1: 1,
+  2: conversation-id,
+  3: opaque-id16,                          ; migration_id, random; named by the successor's om.group_profile
+  4: digest,                               ; previous_state_hash (GroupControlState at the parent; unchanged)
+  5: group-state-version,                  ; previous_state_version
+  6: group-epoch,                          ; previous_mls_epoch: the old group's epoch for the first Commit
+  7: bstr .size (16..64),                  ; old_mls_group_id
+  8: 1..65535,                             ; from_profile (CryptoProfile with security_generation.group)
+  9: 1..65535,                             ; to_profile
+  10: 1..65535,                            ; to_ciphersuite: the MLS code point the registry pins for to_profile
+  11: bstr .size (16..64),                 ; new_mls_group_id (differs from old_mls_group_id)
+  12: 3600..604800,                        ; old_group_retention, seconds
+  ? 13: [1*255 group-device-id],           ; set_aside_devices (set): old leaves without a KeyPackage for to_profile
+  ? 23: extensions,
+}
+
+; group_frame_kind 7 migration
+frame-body-migration = {
+  0: bstr .cbor signed-GroupMigration,     ; type 69 envelope
+  1: bstr .cbor signed-GroupCommitBinding, ; type 30 envelope, binding_kind 4
+  2: bstr,                                 ; MLS Commit: the set-aside Removes, or the ReInit
+}
+
+; group_frame_kind 8 migration_welcome: one per admitted device
+frame-body-migration-welcome = {
+  0: opaque-id16,                          ; migration_id
+  1: bstr,                                 ; MLS Welcome with only this device's EncryptedGroupSecrets
+  ? 2: bstr,                               ; the successor's ratchet tree (RatchetTree TLS bytes), when it fits
+  ? 3: attachment-ref,                     ; otherwise the tree as an encrypted blob; exactly one of 2 and 3
+}
+
+; group_frame_kind 9 profile_ready: a device's KeyPackage for a higher-generation group profile, to the coordinator
+frame-body-profile-ready = {
+  0: 1..65535,                             ; profile_id
+  1: group-release,                        ; KeyPackage in that profile's suite, released for this Room only
+}
+
+; Content of the MLS GroupContext extension om.group_profile (0xF04E, critical). Absent: CryptoProfile 2.
+om-group-profile-ext = {
+  0: 1,                                    ; version
+  1: 1..65535,                             ; profile_id
+  ? 2: opaque-id16,                        ; migration_id of the migration that created this group
+}

@@ -972,6 +972,22 @@
       "max_bytes": 4092,
       "source": "ADR-0285 section 3 (CDDL: spec/cddl/session-reset.cddl); additive W1 object answering ADR-0120 K3, K4, K11 and P1",
       "logical_schema": null
+    },
+    {
+      "type_id": 69,
+      "name": "GroupMigration",
+      "wave": "W1",
+      "scope": "groups",
+      "signed": {
+        "label": "OM-GROUP-MIGRATION-SIG-v1",
+        "roles": [
+          "device"
+        ]
+      },
+      "hash": "OM-GROUP-MIGRATION-HASH-v1",
+      "max_bytes": 16384,
+      "source": "ADR-0286 section 2 (CDDL: spec/cddl/group-migration.cddl); additive W1 object that ADR-0175 rule 5 left open; committed by GroupCommitBinding binding_kind 4",
+      "logical_schema": null
     }
   ]
 }

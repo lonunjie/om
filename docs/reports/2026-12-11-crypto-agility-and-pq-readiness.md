@@ -282,10 +282,15 @@ Questions 1 and 2 are answered in [`2026-12-11-release-delegation-renewal-2027-0
   newly linked device. It is not yet in a backup, because the shipped backup (`OMB-1`, ADR-0184) restores no
   relationship; the first format that restores relationships must carry it.
 - **Item 3 (group PQ):** the trigger-3 review is done ([`2026-12-11-pq-group-bandwidth-review.md`](2026-12-11-pq-group-bandwidth-review.md)) and the size
-  limit is decided ([ADR-0284](../../decisions/ADR-0284-size-limit-for-the-first-pq-group-profile.md), 256 leaves). The classical group entry and the migration wire of ADR-0281
-  rule 5 are not started: ADR-0175 names object type 32 for the migration transition, but type 32 has since been
-  assigned to `GroupRouteRecord` (ADR-0189), so the transition needs another type number, and G-V19-4 and G-V19-7 are still
-  open. Freezing it is best done with the move to OpenMLS 0.10.0 final, whose ReInit can carry it (review section 5).
+  limit is decided ([ADR-0284](../../decisions/ADR-0284-size-limit-for-the-first-pq-group-profile.md), 256 leaves). The migration wire is decided in
+  [ADR-0286](../../decisions/ADR-0286-group-migration-record.md): a group moves by an RFC 9420 ReInit carrying a signed
+  `GroupMigration` record (object type 69, since type 32 went to `GroupRouteRecord`), the group's profile and floor live
+  in a new critical GroupContext extension `om.group_profile`, and today's groups are named as CryptoProfile 2
+  `OM-Group-Classical-v1`. Devices that are not ready are set aside in the signed record and re-added later, never used
+  to fit a size limit. `om-core` checks the record, the bindings, the profile rule and the set-aside bounds
+  ([`migration.rs`](../../crates/om-core/src/groups/migration.rs)); G-V19-4, G-V19-6 and G-V19-7 are closed. Sending a
+  migration and the join check wait for the move to OpenMLS 0.10.0 final, and no group moves before the ADR-0107
+  triggers hold.
 - **Item 7 (deploy ledger and relay release):** section 4 item 5 overstated the gap. The relay release uses the web
   release's chain: the same 2-of-3 root, the same delegation with its ML-DSA-65 co-signature, and
   [`verify-relay.mjs`](../../infra/cloudflare-home/release/verify-relay.mjs) requires that co-signature whenever a PQ root is pinned. The relay digest log

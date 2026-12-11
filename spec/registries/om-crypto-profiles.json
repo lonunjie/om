@@ -66,6 +66,31 @@
       }
     },
     {
+      "id": 2,
+      "name": "OM-Group-Classical-v1",
+      "status": "experimental",
+      "note": "The group profile every v1 group already runs (ADR-0281 rule 5, ADR-0286 section 9): RFC 9420 MLS suite 0x0001, classically confidential; OM group control through the composite Ed25519 + ML-DSA-65 commit binding and leaf attestation. A group whose GroupContext has no om.group_profile extension is on this profile. No one_to_one entry.",
+      "hash_alg": 1,
+      "security_generation": {
+        "group": 1
+      },
+      "group_mls_ciphersuite": {
+        "name": "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519",
+        "code_point": 1,
+        "kem": "DHKEM(X25519, HKDF-SHA256)",
+        "signature": "Ed25519",
+        "spec": "RFC 9420"
+      },
+      "group_commit_binding_signatures": [
+        "Ed25519",
+        "ML-DSA-65"
+      ],
+      "leaf_attestation_signatures": [
+        "Ed25519",
+        "ML-DSA-65"
+      ]
+    },
+    {
       "id": 65535,
       "name": "insecure-test-profile",
       "status": "test_only",

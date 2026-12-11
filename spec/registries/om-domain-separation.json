@@ -1054,6 +1054,22 @@
       "object": "SessionReset (ADR-0285)",
       "wave": "W1",
       "status": "frozen"
+    },
+    {
+      "label": "OM-GROUP-MIGRATION-SIG-v1",
+      "use": "signature",
+      "construction": "DS-SIG",
+      "object": "GroupMigration (ADR-0286)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-GROUP-MIGRATION-HASH-v1",
+      "use": "hash",
+      "construction": "DS-HASH",
+      "object": "GroupMigration hash (GroupCommitBinding.intent_hash of binding_kind 4, ADR-0286)",
+      "wave": "W1",
+      "status": "frozen"
     }
   ]
 }

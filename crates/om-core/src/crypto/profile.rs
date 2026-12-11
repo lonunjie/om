@@ -88,6 +88,13 @@ pub const REGISTRY: &[Profile] = &[
         group: None,
     },
     Profile {
+        id: 2,
+        name: Some("OM-Group-Classical-v1"),
+        status: Status::Experimental,
+        one_to_one: None,
+        group: Some(1),
+    },
+    Profile {
         id: 65535,
         name: Some("insecure-test-profile"),
         status: Status::TestOnly,
@@ -358,7 +365,7 @@ mod tests {
     }
 
     #[test]
-    fn only_v1_is_usable_in_this_build() {
+    fn v1_for_one_to_one_and_classical_for_groups() {
         assert_eq!(usable_generation(1, OneToOne), Some(1));
         assert_eq!(
             usable_generation(1, Group),
@@ -372,7 +379,17 @@ mod tests {
             "test-only profile"
         );
         assert_eq!(usable_generation(65283, OneToOne), None, "test range");
-        assert_eq!(usable_generation(2, OneToOne), None, "unregistered");
+        assert_eq!(
+            usable_generation(2, OneToOne),
+            None,
+            "profile 2 is group-only"
+        );
+        assert_eq!(
+            usable_generation(2, Group),
+            Some(1),
+            "profile 2 is the classical group profile (ADR-0286 section 9)"
+        );
+        assert_eq!(usable_generation(3, Group), None, "unregistered");
     }
 
     #[test]

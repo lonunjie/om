@@ -157,13 +157,13 @@ GroupCommitBinding = {
   0: 30,
   1: 1,
   2: conversation-id,
-  3: 1..3,                                    ; binding_kind: coordinator_sequenced, direct_reduction, recovery
+  3: 1..4,                                    ; binding_kind: coordinator_sequenced, direct_reduction, recovery, migration (4: ADR-0286)
   4: bool,                                    ; reducing
   5: digest,                                  ; previous_state_hash
   6: group-state-version,                     ; previous_state_version
   7: group-epoch,                             ; previous_mls_epoch
   8: 1..18446744073709551615,                 ; resulting_mls_epoch
-  ? 9: digest,                                ; intent_hash (absent only for recovery)
+  ? 9: digest,                                ; intent_hash (absent only for recovery; the GroupMigration hash for migration)
   10: digest,                                 ; mls_commit_hash
   11: digest,                                 ; resulting_state_hash
   12: group-device-id,                        ; committer_device

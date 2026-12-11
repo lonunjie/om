@@ -284,7 +284,7 @@ def gen():
     F = "GroupTransportFrame"
     base = FRAMES["leave_request"]
     neg(F, "frame-kind-0", "value_range", mset(base, 2, 0))
-    neg(F, "frame-kind-7", "value_range", mset(base, 2, 7))
+    neg(F, "frame-kind-10", "value_range", mset(base, 2, 10))
     neg(F, "frame-kind-missing", "missing_field", mdel(base, 2))
     neg(F, "frame-kind-wrong-type", "wrong_type", mset(base, 2, "commit"))
     neg(F, "body-empty", "value_range", mset(base, 3, B(b"")))

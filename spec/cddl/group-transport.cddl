@@ -23,7 +23,8 @@ GroupRouteRecord = {
 
 GroupTransportFrame = {
   0: 33, 1: 1,
-  2: 1..6,                                  ; frame_kind: commit, leave_request, app, welcome, admit_request, route_update
+  2: 1..9,                                  ; frame_kind: commit, leave_request, app, welcome, admit_request, route_update,
+                                            ; migration, migration_welcome, profile_ready (7 to 9: ADR-0286, group-migration.cddl)
   3: bstr .size (1..131000),                ; body, per kind below
   ? 23: extensions,
 }

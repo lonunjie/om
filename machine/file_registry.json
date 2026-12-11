@@ -2860,6 +2860,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/groups/migration.rs",
+      "class": "product_code",
+      "domain": "groups",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/groups/mls.rs",
       "class": "product_code",
       "domain": "groups",
@@ -5899,6 +5906,13 @@
     },
     {
       "path": "decisions/ADR-0285-authenticated-session-reset-and-resend.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0286-group-migration-record.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -14814,6 +14828,13 @@
       "domain": "expressive_media_content_packs",
       "license": "Apache-2.0",
       "authority": "normative_logical_schema"
+    },
+    {
+      "path": "spec/cddl/group-migration.cddl",
+      "class": "spec_artifact",
+      "domain": "groups",
+      "license": "Apache-2.0",
+      "authority": "normative_wire_schema"
     },
     {
       "path": "spec/cddl/group-transport.cddl",

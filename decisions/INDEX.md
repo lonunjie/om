@@ -292,3 +292,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0283 — Service Room retirement matches bridges, one operation ID per attempt, invocations settle at review expiry (delegated; additive)](ADR-0283-room-attempts-retirement-and-invocation-expiry.md)
 - [ADR-0284 — Size limit for the first post-quantum group profile: 256 members (delegated; additive)](ADR-0284-size-limit-for-the-first-pq-group-profile.md)
 - [ADR-0285 — Authenticated session reset and re-send for 1:1 sessions (delegated; additive)](ADR-0285-authenticated-session-reset-and-resend.md)
+- [ADR-0286 — Group migration record: the wire for moving a group to a new crypto profile (delegated; additive)](ADR-0286-group-migration-record.md)

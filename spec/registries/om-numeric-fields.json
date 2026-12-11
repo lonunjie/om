@@ -365,7 +365,8 @@
     "group_binding_kind": {
       "1": "coordinator_sequenced",
       "2": "direct_reduction",
-      "3": "recovery"
+      "3": "recovery",
+      "4": "migration"
     },
     "group_authorization_kind": {
       "1": "capability_at_parent",
@@ -411,7 +412,10 @@
       "3": "app",
       "4": "welcome",
       "5": "admit_request",
-      "6": "route_update"
+      "6": "route_update",
+      "7": "migration",
+      "8": "migration_welcome",
+      "9": "profile_ready"
     },
     "call_signal_kind": {
       "1": "offer",
@@ -6874,7 +6878,7 @@
             ]
           },
           "req": true,
-          "note": "per frame_kind: commit/leave_request/welcome/admit_request/route_update carry the canonical encoding of the FrameBody* struct below; app carries one MLS PrivateMessage; the typed body is checked by a semantic pass (the codec schema has no cbor-in-bstr type)"
+          "note": "per frame_kind: commit/leave_request/welcome/admit_request/route_update/migration/migration_welcome/profile_ready carry the canonical encoding of the FrameBody* struct below; app carries one MLS PrivateMessage; the typed body is checked by a semantic pass (the codec schema has no cbor-in-bstr type)"
         }
       ]
     },
@@ -12694,6 +12698,260 @@
           },
           "req": false,
           "note": "192 bytes at most so the object fits the 4096-byte delivery bucket"
+        }
+      ]
+    },
+    "GroupMigration": {
+      "top_level": true,
+      "fields": [
+        {
+          "key": 2,
+          "name": "conversation_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 3,
+          "name": "migration_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true,
+          "note": "random; the successor GroupContext extension om.group_profile names it"
+        },
+        {
+          "key": 4,
+          "name": "previous_state_hash",
+          "type": {
+            "ref": "Digest"
+          },
+          "req": true,
+          "note": "GroupControlState at the parent; a migration leaves it unchanged"
+        },
+        {
+          "key": 5,
+          "name": "previous_state_version",
+          "type": {
+            "uint": [
+              1,
+              null
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 6,
+          "name": "previous_mls_epoch",
+          "type": {
+            "uint": [
+              0,
+              null
+            ]
+          },
+          "req": true,
+          "note": "the old group's epoch at which the first migration Commit applies"
+        },
+        {
+          "key": 7,
+          "name": "old_mls_group_id",
+          "type": {
+            "bstr": [
+              16,
+              64
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 8,
+          "name": "from_profile",
+          "type": {
+            "uint": [
+              1,
+              65535
+            ]
+          },
+          "req": true,
+          "note": "CryptoProfile id with security_generation.group; the group profile before the migration"
+        },
+        {
+          "key": 9,
+          "name": "to_profile",
+          "type": {
+            "uint": [
+              1,
+              65535
+            ]
+          },
+          "req": true,
+          "note": "admitted by Registry::migration_allowed (ADR-0281 rule 4)"
+        },
+        {
+          "key": 10,
+          "name": "to_ciphersuite",
+          "type": {
+            "uint": [
+              1,
+              65535
+            ]
+          },
+          "req": true,
+          "note": "the MLS code point the registry pins for to_profile"
+        },
+        {
+          "key": 11,
+          "name": "new_mls_group_id",
+          "type": {
+            "bstr": [
+              16,
+              64
+            ]
+          },
+          "req": true,
+          "note": "differs from old_mls_group_id"
+        },
+        {
+          "key": 12,
+          "name": "old_group_retention",
+          "type": {
+            "uint": [
+              3600,
+              604800
+            ]
+          },
+          "req": true,
+          "note": "seconds after applying the migration at which the old group state is deleted (ADR-0286 section 7)"
+        },
+        {
+          "key": 13,
+          "name": "set_aside_devices",
+          "type": {
+            "set": {
+              "bstr": [
+                16,
+                32
+              ]
+            },
+            "n": [
+              1,
+              255
+            ]
+          },
+          "req": false,
+          "note": "old leaves removed before the ReInit because they have no KeyPackage for to_profile; never the committer (ADR-0286 section 6)"
+        }
+      ]
+    },
+    "FrameBodyMigration": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "record",
+          "type": {
+            "signed": "GroupMigration"
+          },
+          "req": true
+        },
+        {
+          "key": 1,
+          "name": "binding",
+          "type": {
+            "signed": "GroupCommitBinding"
+          },
+          "req": true,
+          "note": "binding_kind 4"
+        },
+        {
+          "key": 2,
+          "name": "mls_commit",
+          "type": {
+            "bstr": [
+              0,
+              131000
+            ]
+          },
+          "req": true,
+          "note": "the set-aside Removes, or the ReInit"
+        }
+      ]
+    },
+    "FrameBodyMigrationWelcome": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "migration_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 1,
+          "name": "mls_welcome",
+          "type": {
+            "bstr": [
+              0,
+              131000
+            ]
+          },
+          "req": true,
+          "note": "only this device's EncryptedGroupSecrets; no ratchet tree inside"
+        },
+        {
+          "key": 2,
+          "name": "ratchet_tree",
+          "type": {
+            "bstr": [
+              1,
+              131000
+            ]
+          },
+          "req": false,
+          "note": "the successor tree (TLS bytes) when it fits; exactly one of 2 and 3"
+        },
+        {
+          "key": 3,
+          "name": "ratchet_tree_blob",
+          "type": {
+            "ref": "AttachmentRef"
+          },
+          "req": false,
+          "note": "the successor tree as an encrypted blob; the joiner checks it against the GroupContext tree hash"
+        }
+      ]
+    },
+    "FrameBodyProfileReady": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "profile_id",
+          "type": {
+            "uint": [
+              1,
+              65535
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 1,
+          "name": "release",
+          "type": {
+            "ref": "GroupRelease"
+          },
+          "req": true,
+          "note": "a KeyPackage in that profile's suite, released for this Room only"
         }
       ]
     }

@@ -88,6 +88,7 @@ pub mod carry;
 pub mod endpoint;
 pub mod flow;
 pub mod journal;
+pub mod migration;
 pub mod mls;
 pub mod rejoin;
 pub mod room;
@@ -896,7 +897,7 @@ pub fn validate_intent(i: &Intent) -> R<()> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binding {
     pub conversation_id: Vec<u8>,
-    /// 1 coordinator_sequenced, 2 direct_reduction, 3 recovery.
+    /// 1 coordinator_sequenced, 2 direct_reduction, 3 recovery, 4 migration (ADR-0286).
     pub binding_kind: u64,
     pub reducing: bool,
     pub previous_state_hash: Vec<u8>,
@@ -943,20 +944,35 @@ impl Binding {
 
     /// The ADR-0173 rule 1 same-parent ordering key, computable from the binding alone: a reduction sorts before a
     /// non-reduction, a coordinator-sequenced Commit before a direct one, then committer DeviceID, then the binding
-    /// hash. The minimum is canonical. (Used by the ordering slice; here so the key is defined once.)
+    /// hash. The minimum is canonical. A migration counts as coordinator-sequenced (ADR-0286 section 3), so only a
+    /// direct reduction or a recovery sorts as direct. (Used by the ordering slice; here so the key is defined once.)
     pub fn ordering_key(&self, binding_body: &[u8]) -> (bool, bool, Vec<u8>, [u8; 32]) {
         (
             !self.reducing,
-            self.binding_kind != 1,
+            matches!(self.binding_kind, 2 | 3),
             self.committer_device.clone(),
             ds_hash(LBL_BINDING_HASH, binding_body),
         )
     }
 }
 
-/// The three `GroupCommitBinding` rules.
+/// The three `GroupCommitBinding` rules, and the migration rules of ADR-0286 section 3.
 pub fn validate_binding(x: &Binding) -> R<()> {
-    if x.binding_kind == 3 {
+    if x.binding_kind == 4 {
+        // A migration binds the GroupMigration hash, leaves the GroupControlState as it is and never reduces.
+        if x.intent_hash.is_none() {
+            return err("intent_hash_missing");
+        }
+        if x.previous_state_hash != x.resulting_state_hash {
+            return err("migration_state_changed");
+        }
+        if x.reducing {
+            return err("migration_reducing");
+        }
+        if x.has_readded {
+            return err("readded_outside_recovery");
+        }
+    } else if x.binding_kind == 3 {
         if x.intent_hash.is_some() {
             return err("recovery_has_intent");
         }

@@ -30,8 +30,8 @@
 //! [`accept`]: crate::state::AppState::group_journal_accept
 
 use super::binding::{
-    BindingParams, KIND_COORDINATOR_SEQUENCED, KIND_RECOVERY, binding_body, mls_commit_hash,
-    sign_binding, verify_binding,
+    BindingParams, KIND_COORDINATOR_SEQUENCED, KIND_MIGRATION, KIND_RECOVERY, binding_body,
+    mls_commit_hash, sign_binding, verify_binding,
 };
 use super::mls::{CryptoEnv, GroupCrypto};
 use super::{Binding, GroupError, GroupState, Intent, Principal, R, b, err, op, req};
@@ -303,6 +303,10 @@ impl crate::state::AppState {
         }
         if binding_kind == KIND_RECOVERY {
             return err("recovery_unsupported");
+        }
+        if binding_kind == KIND_MIGRATION {
+            // A migration carries no intent; it goes through groups::migration (ADR-0286).
+            return err("migration_not_intent");
         }
         if !self.parent_is_canonical(&e)? {
             return err("stale_parent");
@@ -595,6 +599,9 @@ impl crate::state::AppState {
         let bd = &vb.binding;
         if bd.binding_kind == KIND_RECOVERY {
             return err("recovery_unsupported");
+        }
+        if bd.binding_kind == KIND_MIGRATION {
+            return err("migration_not_intent");
         }
         let chash = mls_commit_hash(commit);
         if bd.mls_commit_hash != chash {

@@ -306,7 +306,7 @@ def gen():
     C = "GroupCommitBinding"
     base = BINDINGS["coordinator-sequenced"]
     neg(C, "binding-kind-0", "value_range", mset(base, 3, 0))
-    neg(C, "binding-kind-4", "value_range", mset(base, 3, 4))
+    neg(C, "binding-kind-5", "value_range", mset(base, 3, 5))
     neg(C, "resulting-epoch-zero", "value_range", mset(base, 8, 0))
     neg(C, "previous-version-zero", "value_range", mset(base, 6, 0))
     neg(C, "reducing-missing", "missing_field", mdel(base, 4))

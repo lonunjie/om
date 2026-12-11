@@ -25,6 +25,8 @@ pub const LBL_MLS_COMMIT_HASH: &str = "OM-GROUP-MLS-COMMIT-HASH-v1";
 pub const KIND_COORDINATOR_SEQUENCED: u64 = 1;
 pub const KIND_DIRECT_REDUCTION: u64 = 2;
 pub const KIND_RECOVERY: u64 = 3;
+/// A group migration Commit (ADR-0286 section 3): the set-aside Removes or the ReInit.
+pub const KIND_MIGRATION: u64 = 4;
 
 /// `mls_commit_hash` of a Commit.
 pub fn mls_commit_hash(commit: &[u8]) -> [u8; 32] {
@@ -41,7 +43,7 @@ pub struct BindingParams {
     pub previous_state_version: u64,
     pub previous_mls_epoch: u64,
     pub resulting_mls_epoch: u64,
-    /// Absent only for a recovery binding.
+    /// Absent only for a recovery binding; the `GroupMigration` hash for a migration binding.
     pub intent_hash: Option<[u8; 32]>,
     pub mls_commit_hash: [u8; 32],
     pub resulting_state_hash: [u8; 32],
@@ -128,7 +130,7 @@ pub fn verify_binding(signed: &[u8], committer_pk: &[u8]) -> R<VerifiedBinding> 
 }
 
 /// The device that claims to have signed `bytes`, read without verifying (to find its credential). Never trusted alone.
-fn claimed_signer(bytes: &[u8]) -> Option<Vec<u8>> {
+pub(super) fn claimed_signer(bytes: &[u8]) -> Option<Vec<u8>> {
     let v = crate::crypto::cbor::decode(bytes).ok()?;
     let sigs = v.get(2).ok()?.a().ok()?;
     let [s] = sigs else { return None };
