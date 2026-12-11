@@ -266,3 +266,33 @@ Questions 1 and 2 are answered in [`2026-12-11-release-delegation-renewal-2027-0
    it decides how the first real group PQ profile is registered.)
 6. **Second family.** Should "no profile depends on lattices alone" become an explicit rule, and should SLH-DSA be added
    as a third signer on the release root?
+
+## 10. Plan status at the end of the day
+
+- **Item 1 (release PQ epoch):** prepared; the signing is the operator's, due by 2027-01-19 (the key ends 2027-01-26).
+- **Item 2 (profile machinery):** built in [`profile.rs`](../../crates/om-core/src/crypto/profile.rs).
+- **Item 2, second half (per-peer 1:1 floor in backups and the authenticated reject of ADR-0120 K3):** not built, for two
+  reasons found while starting it.
+  1. Nothing needs it yet. Only one `one_to_one` generation exists, and the shipped backup (`OMB-1`, ADR-0184) restores
+     history read-only with no relationship, key or session, so no restore carries a 1:1 relationship whose floor could
+     be lost. The floor record belongs in the first backup or sync format that restores relationships, or in the
+     OM-Crypto-v2 change, whichever comes first.
+  2. The reject rides on the authenticated reset of ADR-0120 K4, and that has no wire object. The frozen W0 set has no
+     reset or reject message, `om-core` sends none (it only has a `SessionReset` notice code), and so K4 (re-send on reset),
+     K11's answer to a message for an old prekey and P1's lazy repair are not built either. Today a message that a
+     peer cannot decrypt after a reinstall is lost without a signal. This is a design gap, not only a build gap: the reset
+     needs an object whose authentication does not depend on the session it replaces. **Question for the design track:**
+     define the authenticated reset/reject object (an additive W0 object type with CDDL and vectors), then build K4, K3's
+     reject, K11's answer and P1 together.
+- **Item 3 (group PQ):** the trigger-3 review is done ([`2026-12-11-pq-group-bandwidth-review.md`](2026-12-11-pq-group-bandwidth-review.md)) and the size
+  limit is decided ([ADR-0284](../../decisions/ADR-0284-size-limit-for-the-first-pq-group-profile.md), 256 leaves). The classical group entry and the migration wire of ADR-0281
+  rule 5 are not started: ADR-0175 names object type 32 for the migration transition, but type 32 has since been
+  assigned to `GroupRouteRecord` (ADR-0189), so the transition needs another type number, and G-V19-4 and G-V19-7 are still
+  open. Freezing it is best done with the move to OpenMLS 0.10.0 final, whose ReInit can carry it (review section 5).
+- **Item 7 (deploy ledger and relay release):** section 4 item 5 overstated the gap. The relay release uses the web
+  release's chain: the same 2-of-3 root, the same delegation with its ML-DSA-65 co-signature, and
+  [`verify-relay.mjs`](../../infra/cloudflare-home/release/verify-relay.mjs) requires that co-signature whenever a PQ root is pinned. The relay digest log
+  is verified by the same [`digest-log.mjs`](../../apps/web/build/digest-log.mjs). The Ledger helper signs only the classical root share, because a
+  Ledger cannot sign ML-DSA; the PQ root share is signed by [`pq-ceremony.mjs`](../../apps/web/build/pq-ceremony.mjs). Nothing is left to add here beyond
+  question 2 (an online-key PQ co-signature), which is decided as not yet.
+- **Items 4 to 6:** wait on outside events (published constructions, final RFCs) and need no work now.

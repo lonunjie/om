@@ -1,3 +1,7 @@
+# 2026-12-11 PHT — crypto agility plan: where each item stands
+
+- **Report:** section 10 of `docs/reports/2026-12-11-crypto-agility-and-pq-readiness.md` records the plan's status. The per-peer 1:1 floor waits for the first restore that keeps relationships or for OM-Crypto-v2; the authenticated reset of ADR-0120 K4, which K3's reject needs, has no wire object and is not built, so it is raised as a design question. The relay release already requires the ML-DSA-65 co-signature through the shared delegation, so plan item 7 needs no work. ADR-0175's object type 32 for the migration transition is taken by `GroupRouteRecord`. No code changed.
+
 # 2026-12-11 PHT — ADR-0284: the first post-quantum group profile is limited to 256 members
 
 - **ADR-0284 (delegated):** the size limit that ADR-0281 rule 3 left to the bandwidth review is 256 MLS leaves. New members are refused above it while a group is on the profile; a current member's new device is never refused; a classical group moves to the profile only at or under 256 leaves, and a larger one stays classical and labeled so. The check is written with the profile entry, which still waits for the final code point and interop. No registry, wire or product code changed.
