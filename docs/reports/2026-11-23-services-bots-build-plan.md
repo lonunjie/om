@@ -64,7 +64,7 @@ Each slice reads its design-gate output first, ends with `make check`, the touch
 | 8 | **Hosts and UI.** Typed intents through wasm and platform packages; install flow showing the real requested capabilities and data-access mode and stating "this service can read all Room content" for full members; per-invocation disclosure summary; revoke, remove and "who can this read" views; accessibility per the UX brief | UX brief definition of done; Playwright on three engines |
 | 9 | **Evidence.** Replay of the model vectors and injection corpus against product code; parser fuzzing of every service object decoder under the agreed budget; an independent implementation of the vectors; independent review of the authority and information-flow model | Recorded; nothing claimed as passed that needs independent review |
 
-Slices 0 to 2 are pure Core and wire work and testable on emeth4. Slices 3 to 5 reuse the existing group and session machinery and should land behind the capability flag only.
+Slices 0 to 2 are pure Core and wire work and testable on the build host. Slices 3 to 5 reuse the existing group and session machinery and should land behind the capability flag only.
 
 ## 5. Constitution rules that bind it
 

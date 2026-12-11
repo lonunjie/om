@@ -63,7 +63,7 @@ Each slice reads its design-gate output first, ends with `make check`, the touch
 | 7 | **Mini-app host.** Separate site, host chrome that always shows origin and service identity, exact-origin message binding, no imitation of host prompts, explicit launch payload | The remote-origin cases of the suite pass; host prompts render outside the frame |
 | 8 | **Evidence and release gate.** All seven V-010 pre-engineering criteria recorded with evidence, external review of the sandbox host, fuzzing of manifest and message decoders under the agreed budget | Recorded; nothing claimed as passed that needs independent review |
 
-Slices 0 and 2 are pure wire and test work and can start immediately on emeth4. Slice 1 decides which runtime slices 3 to 7 build on, so nothing past slice 2 starts until it reports.
+Slices 0 and 2 are pure wire and test work and can start immediately on the build host. Slice 1 decides which runtime slices 3 to 7 build on, so nothing past slice 2 starts until it reports.
 
 ## 5. Constitution rules that bind it
 

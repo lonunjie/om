@@ -211,7 +211,7 @@ Also recorded: `wrangler` is pinned to 4.100.0 and `miniflare` to 4.20260611.0 (
 3. **Name.** Test: `om-home-<suffix>.<account-subdomain>.workers.dev` (zero domain, nothing in DNS). If SeedLife later hosts one: `home.om.lonunjie.org` as a Workers Custom Domain, with the record added to `infra/dns.tf` in `hq` (the zone has three record owners; never edit DNS in the dashboard) and a `routes` entry `{ "pattern": "home.om.lonunjie.org", "custom_domain": true }` in `wrangler.jsonc`. Do not reuse a Pages hostname.
 4. **cf-mint token.** The Mac Keychain minter issues a short-lived token; mirror `bin/lonunjie-tofu`:
    ```sh
-   cd /Users/maj/dig/lonunjie/om/infra/cloudflare-home
+   cd $OM/infra/cloudflare-home
    export CLOUDFLARE_API_TOKEN="$(~/dig/bin/cf-mint token-mint --permission "Workers Scripts Write" --ttl 900 --name om-home-deploy 2>/dev/null | python3 -c 'import sys,json;print(json.load(sys.stdin)["result"]["value"])')"
    export CLOUDFLARE_ACCOUNT_ID=<from result.policies[0].resources of the same mint, per registry/tools.toml>
    pnpm exec wrangler deploy
@@ -221,7 +221,7 @@ Also recorded: `wrangler` is pinned to 4.100.0 and `miniflare` to 4.20260611.0 (
 5. **Verify after deploy** (the same cases against the live URL, no credential needed):
    ```sh
    curl -s https://<name>.<subdomain>.workers.dev/.well-known/om-provider-capabilities | python3 -m json.tool
-   cd /Users/maj/dig/lonunjie/om/apps/web && VITE_OM_RELAY_URL=https://<name>.<subdomain>.workers.dev pnpm build   # then open the preview and complete the two-identity flow
+   cd $OM/apps/web && VITE_OM_RELAY_URL=https://<name>.<subdomain>.workers.dev pnpm build   # then open the preview and complete the two-identity flow
    ```
    Confirm in the Cloudflare dashboard that Workers Logs and Logpush are off, and set WAF rate-limit rules for forged-capability floods (the Worker deliberately cannot, section 5 of the threat model).
 6. **Wire the client default** only after the operator accepts the privacy trade-offs: `VITE_OM_RELAY_URL` in the Pages build for `om.lonunjie.org`, or leave unset and let users enter their own Home.
@@ -240,7 +240,7 @@ Also recorded: `wrangler` is pinned to 4.100.0 and `miniflare` to 4.20260611.0 (
 4. Independent review of this component (it handles capability and replay logic but no new cryptography).
 
 ## Deployed (2026-10-28, operator approved SeedLife's Cloudflare account)
-- First test Home: `https://om-home-lonunjie.majal.workers.dev` (Worker `om-home-lonunjie`, free plan `OM_HARD_FREE_TIER=1`, Workers Logs off). Deployed with a cf-mint token (900 s, Workers Scripts Write), token not stored. Capabilities endpoint answers healthy.
+- First test Home: `https://om-home-lonunjie.<account>.workers.dev` (Worker `om-home-lonunjie`, free plan `OM_HARD_FREE_TIER=1`, Workers Logs off). Deployed with a cf-mint token (900 s, Workers Scripts Write), token not stored. Capabilities endpoint answers healthy.
 - A first deploy briefly went out under the placeholder name `om-home-replace-me` (sed flag error); it was redeployed under the real name and the placeholder Worker deleted.
 - Not yet done: WAF rate-limit rules for forged-capability floods; client default `VITE_OM_RELAY_URL` (left unset until the privacy trade-offs are accepted); custom domain `home.om.lonunjie.org`.
 
@@ -261,7 +261,7 @@ Also recorded: `wrangler` is pinned to 4.100.0 and `miniflare` to 4.20260611.0 (
 
 - Spec: `apps/web/e2e/live-relay.spec.ts`; run with `pnpm --filter @om/web e2e:live` (builds `dist-live-relay` with `VITE_OM_RELAY_URL` = the live Home through `build/build-live-relay.mjs`, dev-signed bundle, no test flags, then Chromium via the `live-chromium` project; the project and its web server exist only when `OM_LIVE_RELAY=1`, and the Chromium/Firefox/WebKit projects ignore the file, so `make web-e2e` and CI stay hermetic). Override the target with `OM_LIVE_RELAY_URL`.
 - Flow: two fresh identities in one browser (Alice invites, Bob accepts, Alice accepts), three messages (Alice -> Bob, Bob -> Alice, Alice -> Bob after a reload and unlock of both), no plaintext and no capability/query in any URL on the wire, no console errors, request count asserted under 1,500 (free-tier sanity).
-- **Result, run 2 (2026-10-29, Chromium, production build against `https://om-home-lonunjie.majal.workers.dev`): passed in 32.6 s.** 66 requests to the Home, 0 failed. First contact (Bob clicks Accept -> Alice's relationship exists) 3.2 s. Click Send in one identity -> text visible in the other (includes switching identity and a poll of up to 3 s): 0.9 s, 3.0 s, 3.4 s. Request time (browser, response end): deposit median 167 ms / p95 361 ms; drain median 148 ms / p95 260 ms. Whole run 22.6 s.
+- **Result, run 2 (2026-10-29, Chromium, production build against `https://om-home-lonunjie.<account>.workers.dev`): passed in 32.6 s.** 66 requests to the Home, 0 failed. First contact (Bob clicks Accept -> Alice's relationship exists) 3.2 s. Click Send in one identity -> text visible in the other (includes switching identity and a poll of up to 3 s): 0.9 s, 3.0 s, 3.4 s. Request time (browser, response end): deposit median 167 ms / p95 361 ms; drain median 148 ms / p95 260 ms. Whole run 22.6 s.
 - **Run 1 failed, and left data.** The first request of the day to the cold Worker (a key-bundle PUT) took 13 s, the invite step then hit the 15 s bound described above, and the test timed out. Its cleanup could not run (the browser context, which holds the install secret, was gone), so that run left at the Home: one invite descriptor (7-day TTL), one device key bundle, and a few empty-or-acked queues, a few KB in all. The Home's own expiry removes them; nothing was deleted by hand. Cleanup now runs in `afterEach`, which also runs after a timeout.
 - **Cleanup of run 2**: using only capabilities this install owns (derived from its secret, read back from the page): 1 invite descriptor deleted and confirmed gone (404), 2 key-bundle generations revoked, 3 queues drained with nothing left (every item had already been acknowledged), so the run left only empty queue rows and the Home's idempotency/replay bookkeeping, all bounded by the Home's TTLs.
 

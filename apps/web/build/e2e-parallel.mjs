@@ -7,12 +7,12 @@
 // Playwright empties its output folder when it starts. Every spec makes its own identities in its own browser context, so the engines share
 // nothing but the Homes, where each person is a new random identity.
 //
-// Cost, measured on emeth4 (16 CPUs) on 2026-11-23: the sequential `pnpm e2e` took 48 minutes (232 passed, 21 skipped); this runner took 28
+// Cost, measured on the build host (16 CPUs) on 2026-11-23: the sequential `pnpm e2e` took 48 minutes (232 passed, 21 skipped); this runner took 28
 // minutes (chromium 83 passed, firefox 76, webkit 70) but three browsers plus the Homes at once is heavy, and the 90 s per-test limit then bites in
 // the long real-Core specs (device-link, landing, peer-recovery-live timed out or needed their retry, none of which happens alone). So it is a quick
 // first pass, not the gate: judge any failure by rerunning that spec alone with `pnpm exec playwright test -c e2e <spec> --project=<engine>`.
 // Real sharding inside one engine (`--shard=i/n`) is not possible on one host: the ports and the three Homes are fixed, and an unprivileged network
-// namespace (the way to give each shard its own copies) is refused on emeth4.
+// namespace (the way to give each shard its own copies) is refused on the build host.
 //
 // Usage (from apps/web):  node build/e2e-parallel.mjs [playwright args, for example a spec name or -g pattern]
 //   OM_E2E_PROJECTS=chromium,firefox  limits the projects (default: chromium,firefox,webkit)

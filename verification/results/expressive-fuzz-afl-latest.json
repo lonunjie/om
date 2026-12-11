@@ -12,7 +12,7 @@
   "counted_engine": "afl",
   "findings": 0,
   "generated": "2026-11-21T08:33:58Z",
-  "host": "emeth4 (16 cores), 12 instances per target, 15 minute slices, 2026-11-21 14:05 to 16:39 PST",
+  "host": "build host (16 cores), 12 instances per target, 15 minute slices, 2026-11-21 14:05 to 16:39 PST",
   "note": "Independent second fuzzer (AFL++ via cargo-afl). Its CPU-hours are a separate account from the libFuzzer budget and are not added to it.",
   "schema": "om-expressive-fuzz-afl-summary-v1",
   "targets": {

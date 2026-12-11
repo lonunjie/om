@@ -62,7 +62,7 @@ Each slice reads its design-gate output first, ends with `make check`, the touch
 | 7 | **UI.** Community view with Rooms and Publications, admission and join flows that state "joining the Community does not join its Rooms", role and restriction views that answer "why can they do this", forum and announcement modes, Publication follow and "publisher retracted this" copy, orphan and fork guidance; accessibility and reduced motion per the UX brief | UX brief definition of done; Playwright on three engines |
 | 8 | **Evidence.** Fuzzing of control-state and publication decoders under the agreed budget, independent implementation of the model vectors, abuse and load tests against the reference Home, independent review of the authority model | Recorded; nothing claimed as passed that needs independent review |
 
-Slices 0 and 1 are pure Rust and testable on emeth4. Publication (slices 0 and 1) does not depend on Space code and can ship first behind its flag.
+Slices 0 and 1 are pure Rust and testable on the build host. Publication (slices 0 and 1) does not depend on Space code and can ship first behind its flag.
 
 ## 5. Constitution rules that bind it
 

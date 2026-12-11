@@ -59,7 +59,7 @@ Each slice reads its design-gate output first, ends with `make check`, the touch
 | 7 | **UI.** Export wizard with scope choices and the warnings, import with read-only default, fidelity report display, accessibility and reduced motion per the UX brief | UX brief definition of done; Playwright on three engines |
 | 8 | **Evidence.** Continuous fuzzing of the reader and every adapter under the agreed CPU-hour budget; a second independent reader in a different language by a different author; real foreign export fixtures | Recorded; nothing claimed as passed that needs independent review |
 
-Slices 0 to 3 are pure Rust and testable on emeth4 with no UI. The encryption profile (Q1) gates the secure export in slice 3 and 4; until it is reviewed the encrypted path is not offered.
+Slices 0 to 3 are pure Rust and testable on the build host with no UI. The encryption profile (Q1) gates the secure export in slice 3 and 4; until it is reviewed the encrypted path is not offered.
 
 ## 5. Constitution rules that bind it
 

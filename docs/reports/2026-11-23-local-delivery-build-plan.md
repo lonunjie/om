@@ -46,7 +46,7 @@ Pre-release (never an engineering blocker, required before any release offers LA
 
 ## 4. Slices
 
-Each slice reads its design-gate output first, ends with `make check`, the touched crate or package tests and a commit carrying `Design-Read` and `Design-Departures`. Heavy runs go through `bin/lonunjie-heavy` on emeth4.
+Each slice reads its design-gate output first, ends with `make check`, the touched crate or package tests and a commit carrying `Design-Read` and `Design-Departures`. Heavy runs go through `bin/lonunjie-heavy` on the build host.
 
 | Slice | Content | Done when |
 |---|---|---|
@@ -54,13 +54,13 @@ Each slice reads its design-gate output first, ends with `make check`, the touch
 | 1 | **Rendezvous core (sans-IO, `om-core`).** Seed derivation from the session secret and from an invite, epoch and tag functions, accepted-epoch window, fixed K = 8 tag set with decoys and deterministic subset rotation, per-contact opt-in state, retirement on block and relationship end, rate limit before any expensive work | Vectors for tags in epochs e-1, e, e+1; observer mutation tests from the V-024 model run against the product code; retirement test across all devices |
 | 2 | **Signalling.** `SignalKey`, signal envelope seal and open with the existing AES-256-GCM-SIV primitive, fresh session id and nonce rule, replay rejection across epochs | Envelope round trip; tamper, wrong epoch and nonce reuse rejected; no new primitive |
 | 3 | **Local route and delivery.** Ephemeral `om+lan://v1` `RelayEntry`, the route table with epoch and address-change rotation, `SealedDeliveryKeyRecord` using the frozen binding, a `lan` transport in the delivery adapter, same-EventID dedupe against a later WAN retry (NT-06) | A two-peer loopback test delivers a 1:1 message as an ordinary sealed envelope; a WAN retry of the same EventID materializes once; no clear-sender path exists |
-| 4 | **Channel driver and feasibility.** `om-lan-v1` DataChannel with host-local candidates in `om-web-platform`, manual and QR signalling, `LanFrameV1` streaming with backpressure, the capability row. Run on Chromium, Firefox and WebKit on emeth4 and on real devices; record where the channel cannot be established | Per runtime: established and frame and backpressure tests pass, **or** an explicit `local_delivery = unavailable` result is recorded. This closes the open V-024 feasibility criterion |
+| 4 | **Channel driver and feasibility.** `om-lan-v1` DataChannel with host-local candidates in `om-web-platform`, manual and QR signalling, `LanFrameV1` streaming with backpressure, the capability row. Run on Chromium, Firefox and WebKit on the build host and on real devices; record where the channel cannot be established | Per runtime: established and frame and backpressure tests pass, **or** an explicit `local_delivery = unavailable` result is recorded. This closes the open V-024 feasibility criterion |
 | 5 | **Offline first contact.** The local IntroGate adapter over the channel; the ordinary request, acceptance and reciprocal binding; async key fetch denied until relationship authority exists | LAN reachability never reaches `ACTIVE`; the V-024 first-contact mutation cases pass against product code |
 | 6 | **Files over the channel.** Wire `DirectSender` and `DirectFetch` to the `LanFrameV1` codec and the channel; `fetch_async_key`; local receipt versus StoragePool durability preserved; later WAN backfill keeps EventID and BlobID | A multi-MiB file transfers, resumes from an acknowledged offset and is confirmed only by the authenticated receipt |
 | 7 | **UI.** Per-contact "Find each other on the same Wi-Fi" toggle with the presence consequence stated, off by default and unavailable under Hardened and Maximum; offline invite and QR flow with short expiry guidance; local-receipt versus durable status; capability row; reduced-motion and accessibility per the UX brief | UX brief definition of done met; Playwright specs on the three engines |
 | 8 | **Evidence.** The V-015 LAN trace and packet-capture plan run against product code, parser fuzzing of every frame and envelope decoder under the agreed CPU-hour budget, the two-implementation interop harness for release | Evidence recorded; nothing claimed as passed that needed a second implementation or a real LAN |
 
-Slices 0 to 3 are pure Core and wire and can be built and tested on emeth4 with no UI. Slice 4 is the feasibility gate for everything the browser can claim; if a runtime fails it, slices 5 to 7 still ship for the runtimes that pass and the capability row reports unavailable for the rest.
+Slices 0 to 3 are pure Core and wire and can be built and tested on the build host with no UI. Slice 4 is the feasibility gate for everything the browser can claim; if a runtime fails it, slices 5 to 7 still ship for the runtimes that pass and the capability row reports unavailable for the rest.
 
 ## 5. Constitution rules that bind it
 
@@ -78,7 +78,7 @@ C-01 (no project-run signalling, STUN, TURN or discovery service), C-12 (authori
 
 ## 7. Routing and budget
 
-Slices 0 to 2 are well specified with checkable vectors and suit a mid tier worker; slices 3, 5 and 6 touch session, delivery and first-contact state and stay on the session model, each paying the design-gate reading cost (about 70 to 140k tokens). Slice 4 needs emeth4 and real devices. Before dispatching any package, run the usage gate described in the lonunjie [`AGENTS.md`](../../AGENTS.md).
+Slices 0 to 2 are well specified with checkable vectors and suit a mid tier worker; slices 3, 5 and 6 touch session, delivery and first-contact state and stay on the session model, each paying the design-gate reading cost (about 70 to 140k tokens). Slice 4 needs the build host and real devices. Before dispatching any package, run the usage gate described in the lonunjie [`AGENTS.md`](../../AGENTS.md).
 
 ## 8. What this plan did not do
 

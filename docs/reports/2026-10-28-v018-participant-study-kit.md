@@ -47,7 +47,7 @@ Totals: 1 runnable on the real client, 4 on the harness only, 2 partly, 9 not bu
 
 ## 3. Prerequisites (checklist)
 
-- [ ] Builds: harness (`cd /Users/maj/dig/lonunjie/om/apps/web && pnpm build:harness && pnpm preview:harness`, serves on port 4173) and, for F01 on the real client, the signed/dev release preview with a Home configured. Tag every session with the git commit.
+- [ ] Builds: harness (`cd $OM/apps/web && pnpm build:harness && pnpm preview:harness`, serves on port 4173) and, for F01 on the real client, the signed/dev release preview with a Home configured. Tag every session with the git commit.
 - [ ] Missing flows built behind the harness flag, or static mocks, for each item you intend to score.
 - [ ] Second-language copy module and translated cards, reviewed by a native speaker not on the translation.
 - [ ] Study-owned phones and a laptop, each with a dedicated study account in the platform passkey manager (the lock-device step creates a real passkey in whichever manager the device uses). After each session, delete the passkey and reset the browser profile.

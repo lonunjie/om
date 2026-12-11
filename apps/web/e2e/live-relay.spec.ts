@@ -12,9 +12,10 @@ import { decodeDepositRequest, decodeDrainResponse, decodeKeyPublish, encodeAckR
 import { noPasskeys, onboard, walkSetup, addIdentity, reopen } from "./helpers.ts";
 
 test.skip(process.env["OM_LIVE_RELAY"] !== "1", "opt-in: set OM_LIVE_RELAY=1 (this talks to the live Home)");
+test.skip(!process.env["OM_LIVE_RELAY_URL"], "set OM_LIVE_RELAY_URL to the live Home's https address (not kept in this public repo)");
 test.use({ baseURL: "http://localhost:4178" });
 
-const HOME = (process.env["OM_LIVE_RELAY_URL"] ?? "https://om-home-lonunjie.majal.workers.dev").replace(/\/+$/, "");
+const HOME = (process.env["OM_LIVE_RELAY_URL"] ?? "").replace(/\/+$/, "");
 const MAX_HOME_REQUESTS = 1500; // free-tier sanity: a run is a few hundred polls at most
 
 type Who = "alice" | "bob";

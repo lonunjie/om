@@ -89,7 +89,7 @@ The probe is the V-006 prototype page. It measures what the client cannot show: 
 **On the Mac (two terminals).**
 
 ```sh
-cd /Users/maj/dig/lonunjie/om/verification/prototypes/v006-web-vault && PORT=8806 python3 collector.py
+cd $OM/verification/prototypes/v006-web-vault && PORT=8806 python3 collector.py
 ```
 
 It prints `token: <TOKEN>` and `open: /?t=<TOKEN>`. In a second terminal, an HTTPS tunnel for the phones and the Windows PC:
@@ -168,7 +168,7 @@ Argon2id timings (R10, R11, plus any run where Part D was done):
 
 **Reporting back.**
 1. Fill the grid and the timing table.
-2. Probe reports are already on the Mac under `/Users/maj/dig/lonunjie/om/verification/prototypes/v006-web-vault/results/` if you used **Send to collector**; for reports you downloaded, put them in that folder named `<platform>-<browser>.json`.
+2. Probe reports are already on the Mac under `$OM/verification/prototypes/v006-web-vault/results/` if you used **Send to collector**; for reports you downloaded, put them in that folder named `<platform>-<browser>.json`.
 3. Tell the session: "V-006 results are in" and paste the grid. Screenshots are welcome only if they show no personal data. The agent then writes the support matrix, the ADR-0180 parameter record and the V-006 `progress` update, adds per-engine regression tests, and states any criterion still open.
 4. Afterwards delete the test passkeys named "OM" and "OM V-006 probe" on every device and clear the site data.
 

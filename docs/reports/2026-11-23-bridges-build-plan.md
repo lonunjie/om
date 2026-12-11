@@ -60,7 +60,7 @@ Each slice reads its design-gate output first, ends with `make check`, the touch
 | 7 | **UI.** The honest security-state surface (active bridge, network, principal, direction, exported classes, "OM encryption protects this message to Bridge X"), admission and removal flows, fidelity markers, link display; accessibility and reduced motion per the UX brief | UX brief definition of done; Playwright on three engines |
 | 8 | **Evidence.** Replay the model scenarios against product code, fuzz every bridge object decoder and adapter boundary, an independent implementation of the vectors, real adapters with multi-bridge traces, independent contract review | Recorded; nothing claimed as passed that needs independent review |
 
-Slice 1 reuses the service-principal engine, so the `services_bots` slices 0 to 2 should land first or together. Slices 0 to 2 are pure Core and wire work and testable on emeth4.
+Slice 1 reuses the service-principal engine, so the `services_bots` slices 0 to 2 should land first or together. Slices 0 to 2 are pure Core and wire work and testable on the build host.
 
 ## 5. Constitution rules that bind it
 

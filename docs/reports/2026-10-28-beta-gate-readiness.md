@@ -18,7 +18,7 @@
 |---|---|---|
 | Signed web bundle served at `om.lonunjie.org` | `project_pwa_origin` | R-260 makes a project-controlled PWA origin a declared project service under PR-001/005/012 |
 | Deploy kit and the "Deploy to Cloudflare" copy (`deploy/`) | `project_deployment_template` | R-261 applies to every template |
-| Reference Home at `om-home-lonunjie.majal.workers.dev` | `project_service` | SeedLife runs it |
+| Reference Home at `om-home-lonunjie.<account>.workers.dev` | `project_service` | SeedLife runs it |
 
 Scopes shipped: `core_kernel`, `provider_reference`, `reference_client_ui`. PR-006 lists `reference_client_ui` in its `applies_to.scopes`, and the validator counts a shared scope as a hit, so **PR-006 binds this beta even if it claims no background delivery** (the way out is a waiver, see PR-006).
 

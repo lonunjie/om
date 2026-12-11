@@ -42,7 +42,7 @@ calls and expressive media are off because their build switches are refused in a
 
 ## Step 1: confirm the checks on `main` (no account, no network)
 
-On a clean checkout (the build host is `emeth4`; use `bin/lonunjie-heavy` from the control-plane root, never a heavy run on the Mac):
+On a clean checkout (on the build host; use `bin/lonunjie-heavy` from the control-plane root, never a heavy run on the Mac):
 
 ```sh
 cd ~/dig/lonunjie/om
@@ -93,7 +93,7 @@ pnpm exec wrangler deploy            # applies migration v5 (adds the PushHub cl
 unset CLOUDFLARE_API_TOKEN
 ```
 
-Check afterwards (no credential needed): `curl -s https://om-home-lonunjie.majal.workers.dev/.well-known/om-provider-capabilities`. The feature
+Check afterwards (no credential needed): `curl -s https://om-home-lonunjie.<account>.workers.dev/.well-known/om-provider-capabilities`. The feature
 `om.relay.push.v1` is listed only if the Home has owner admission configured (`OM_ADMISSION`); I could not verify whether that Home has it
 set. A Home without admission never offers alerts by design.
 

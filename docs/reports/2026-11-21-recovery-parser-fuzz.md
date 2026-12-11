@@ -40,7 +40,7 @@ A strict decoder re-encodes to exactly its input; a parsed sheet, kit, record, s
 
 ## Runs
 
-Host: emeth4, nightly toolchain with `cargo-fuzz 0.13.2` (rustc 1.102.0-nightly, 2026-11-19), libFuzzer, 12 workers, 15 minute slices, 1 second per input, 768 MiB per worker. CPU-hours are wall seconds times workers, an upper bound on CPU used; build time is not counted.
+Host: the build host, nightly toolchain with `cargo-fuzz 0.13.2` (rustc 1.102.0-nightly, 2026-11-19), libFuzzer, 12 workers, 15 minute slices, 1 second per input, 768 MiB per worker. CPU-hours are wall seconds times workers, an upper bound on CPU used; build time is not counted.
 
 ### Recovery suite (24 CPU-hour budget, 3 per target)
 

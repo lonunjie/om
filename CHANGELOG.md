@@ -1,3 +1,8 @@
+# 2026-12-11 PHT — personal paths, host names and the Home's account address leave the public tree
+
+- **Docs and comments:** older reports, the rollout kit, test comments and two verification results use `$OM`, "the build host" and `om-home-lonunjie.<account>.workers.dev` instead of a personal home path, the build machine's name and the account subdomain. Git history keeps the old text.
+- **Live e2e:** `build-live-relay.mjs` and `live-relay.spec.ts` no longer default to the operator's Home address; `pnpm --filter @om/web e2e:live` now needs `OM_LIVE_RELAY_URL` (the build stops with a message, the spec skips). Hermetic tests are unchanged.
+
 # 2026-12-11 PHT — public ceremony docs keep to the design; the operator's runbook moves to the private control plane
 
 - **Docs:** `docs/reports/2026-12-11-release-delegation-renewal-2027-01.md` now gives the finding, decisions, tooling and an outline of the ceremony; the operator's exact commands and the guided helper live in the private control-plane repo. `deploy/KEY-CEREMONY.md`, `deploy/KEY-CEREMONY-PQ.md` and `deploy/CUTOVER.md` use `$OM` for the checkout instead of a personal path, and no longer name the vault server or the agents' account address; ADR-0182 drops the account address from one parenthesis (no change to the decision). No code or delegation changed.
