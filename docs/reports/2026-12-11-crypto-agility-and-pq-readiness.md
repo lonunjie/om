@@ -279,8 +279,9 @@ Questions 1 and 2 are answered in [`2026-12-11-release-delegation-renewal-2027-0
   (the highest 1:1 generation accepted from each contact device, and the account head's minimum) refuses a new session
   below it with a reset of reason 4 (K3). The person sees one line while a message is being asked for again, and one
   line if it could not be sent again; nothing is lost without a signal. The floor travels with a conversation to a
-  newly linked device. It is not yet in a backup, because the shipped backup (`OMB-1`, ADR-0184) restores no
-  relationship; the first format that restores relationships must carry it.
+  newly linked device, and in the history backup ([ADR-0289](../../decisions/ADR-0289-one-to-one-floor-in-the-history-backup.md):
+  body version 3, written only when a floor is above generation 1), so a restore and a new invitation with the same
+  contact keep it. A reset of reason 4 gets no answer, which ends what would otherwise be a refuse-and-report loop.
 - **Item 3 (group PQ):** the trigger-3 review is done ([`2026-12-11-pq-group-bandwidth-review.md`](2026-12-11-pq-group-bandwidth-review.md)) and the size
   limit is decided ([ADR-0284](../../decisions/ADR-0284-size-limit-for-the-first-pq-group-profile.md), 256 leaves). The migration wire is decided in
   [ADR-0286](../../decisions/ADR-0286-group-migration-record.md): a group moves by an RFC 9420 ReInit carrying a signed

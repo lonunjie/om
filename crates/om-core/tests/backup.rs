@@ -33,6 +33,7 @@ fn sample_body() -> Vec<u8> {
             peer_account_id: "11".repeat(32),
             created_at: 1_789_999_000_000,
             canon_id: "22".repeat(32),
+            one_to_one_floor: Default::default(),
             messages: vec![
                 backup::ArchivedMsg {
                     id: "m-1".into(),
@@ -154,7 +155,7 @@ fn an_older_body_still_restores_and_means_no_nickname() {
         bytes
     };
     assert_eq!(
-        backup::decode_body(&patched(3, true)),
+        backup::decode_body(&patched(4, true)),
         Err(BackupError::InvalidContent)
     );
     assert_eq!(
@@ -944,4 +945,85 @@ fn a_nickname_round_trips_through_a_backup_and_an_old_backup_restores() {
     let o = common::create_profile(&mut old, "po", "Alice old");
     import(&mut old, &o, &plain, &KEY).unwrap();
     assert_eq!(list(&old, &o)[0].nickname, None);
+}
+
+// --------------------------------------------------------------------------- the 1:1 downgrade floor (ADR-0289)
+
+fn sample_body_v3() -> Vec<u8> {
+    let mut a = backup::decode_body(&sample_body()).unwrap();
+    a.chats[0].one_to_one_floor = [("aa".repeat(16), 2), ("0b".repeat(16), 7)].into();
+    backup::encode_body(&a)
+}
+
+#[test]
+fn a_floor_above_the_baseline_is_kept_and_the_body_is_version_3() {
+    use om_core::crypto::cbor;
+    let bytes = sample_body_v3();
+    let v = cbor::decode(&bytes).unwrap();
+    assert_eq!(v.get(1).unwrap().u().unwrap(), 3);
+    let a = backup::decode_body(&bytes).unwrap();
+    assert_eq!(
+        a.chats[0].one_to_one_floor,
+        [("0b".repeat(16), 7), ("aa".repeat(16), 2)].into()
+    );
+    // Written again, it is the same bytes.
+    assert_eq!(backup::encode_body(&a), bytes);
+}
+
+#[test]
+fn a_floor_at_the_baseline_leaves_the_old_body_byte_for_byte() {
+    let mut a = backup::decode_body(&sample_body()).unwrap();
+    a.chats[0].one_to_one_floor = [("aa".repeat(16), 1), ("bb".repeat(16), 0)].into();
+    assert_eq!(backup::encode_body(&a), sample_body());
+    let mut b = backup::decode_body(&sample_body_v2()).unwrap();
+    b.chats[0].one_to_one_floor = [("aa".repeat(16), 1)].into();
+    assert_eq!(backup::encode_body(&b), sample_body_v2());
+    // A floor and a nickname together: version 3 carries both.
+    b.chats[0].one_to_one_floor = [("aa".repeat(16), 2)].into();
+    let back = backup::decode_body(&backup::encode_body(&b)).unwrap();
+    assert_eq!(back.chats[0].nickname.as_deref(), Some("Bobby from work"));
+    assert_eq!(
+        back.chats[0].one_to_one_floor,
+        [("aa".repeat(16), 2)].into()
+    );
+}
+
+#[test]
+fn a_bad_floor_fails_the_whole_body() {
+    use om_core::crypto::cbor::{self, V};
+    let set = |version: u64, floor: Option<V>| {
+        let mut v = cbor::decode(&sample_body()).unwrap();
+        let V::M(top) = &mut v else { panic!() };
+        top[1].1 = V::U(version);
+        let V::A(chats) = &mut top[4].1 else { panic!() };
+        let V::M(chat) = &mut chats[0] else { panic!() };
+        if let Some(f) = floor {
+            chat.push((7, f));
+        }
+        cbor::encode(&v)
+    };
+    let pair = |d: u8, g: u64| V::A(vec![V::B(vec![d; 16]), V::U(g)]);
+    // The good one decodes, so each refusal below is about the one thing changed.
+    assert!(backup::decode_body(&set(3, Some(V::A(vec![pair(1, 2), pair(2, 3)])))).is_ok());
+    assert!(backup::decode_body(&set(3, None)).is_ok());
+    let bad = [
+        set(1, Some(V::A(vec![pair(1, 2)]))), // key 7 in a version 1 body
+        set(2, Some(V::A(vec![pair(1, 2)]))), // key 7 in a version 2 body
+        set(4, None),                         // an unknown version
+        set(3, Some(V::A(vec![]))),           // an empty list is never written
+        set(3, Some(V::A(vec![pair(1, 1)]))), // at the baseline
+        set(3, Some(V::A(vec![pair(1, 65_536)]))), // beyond the registry
+        set(3, Some(V::A(vec![pair(2, 2), pair(1, 2)]))), // out of order
+        set(3, Some(V::A(vec![pair(1, 2), pair(1, 3)]))), // a device twice
+        set(3, Some(V::A(vec![V::A(vec![V::B(vec![1; 15]), V::U(2)])]))), // a short device id
+        set(3, Some(V::A((0..65).map(|i| pair(i, 2)).collect()))), // more than 64 devices
+        set(3, Some(V::U(2))),                // not a list
+    ];
+    for (i, b) in bad.iter().enumerate() {
+        assert_eq!(
+            backup::decode_body(b),
+            Err(backup::BackupError::InvalidContent),
+            "case {i}"
+        );
+    }
 }

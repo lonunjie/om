@@ -39,7 +39,7 @@ use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use hkdf::Hkdf;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroize;
 
 pub const MAGIC: &[u8; 8] = b"OMBACKUP";
@@ -68,6 +68,15 @@ const BODY_TYPE: &str = "om.history-backup";
 const BODY_VERSION: u64 = 1;
 /// Body version written when at least one chat has a nickname (chat key 6). Readers accept 1 and 2.
 const BODY_VERSION_NICKNAME: u64 = 2;
+/// Body version written when at least one chat carries a 1:1 downgrade floor above the baseline (chat key 7,
+/// ADR-0289). Readers accept 1, 2 and 3; key 6 may appear in versions 2 and 3, key 7 only in version 3.
+const BODY_VERSION_FLOOR: u64 = 3;
+/// The lowest 1:1 security_generation. A floor at or below it refuses nothing, so it is never written (ADR-0289).
+const BASELINE_GENERATION: u64 = 1;
+/// The highest security_generation the registry can name (ADR-0126: a 16-bit value).
+const MAX_GENERATION: u64 = 65_535;
+/// Floor entries per chat: one per contact device, the same bound as an account's devices.
+const MAX_FLOOR_DEVICES: usize = 64;
 
 // ------------------------------------------------------------------------------------------------ errors
 
@@ -359,6 +368,36 @@ pub struct ArchivedChat {
     pub created_at: u64,
     pub canon_id: Hex,
     pub messages: Vec<ArchivedMsg>,
+    /// The 1:1 downgrade floor per contact device (hex DeviceID to security_generation), only entries above the
+    /// baseline (ADR-0289). Not secret and not authority: a restore only ever raises a floor with it.
+    pub one_to_one_floor: BTreeMap<Hex, u64>,
+}
+
+/// The floor entries a backup carries: valid 16-byte device ids above the baseline, at most [`MAX_FLOOR_DEVICES`]
+/// (the highest generations first, ties by device id), clamped to the registry's range.
+fn carried_floor(floor: &BTreeMap<Hex, u64>) -> BTreeMap<Hex, u64> {
+    let mut v: Vec<(&Hex, u64)> = floor
+        .iter()
+        .filter(|(d, g)| {
+            **g > BASELINE_GENERATION
+                && crate::crypto::unhex(d).is_ok_and(|b| b.len() == 16)
+                && d.chars().all(|c| !c.is_ascii_uppercase())
+        })
+        .map(|(d, g)| (d, (*g).min(MAX_GENERATION)))
+        .collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    v.into_iter()
+        .take(MAX_FLOOR_DEVICES)
+        .map(|(d, g)| (d.clone(), g))
+        .collect()
+}
+
+/// Merge `from` into `into` by maximum: a floor only rises (ADR-0285 section 6, ADR-0120 rule 2).
+fn raise_floors(into: &mut BTreeMap<Hex, u64>, from: &BTreeMap<Hex, u64>) {
+    for (d, g) in from {
+        let f = into.entry(d.clone()).or_insert(0);
+        *f = (*f).max(*g);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -419,6 +458,7 @@ pub fn collect(app: &AppState, exported_at_ms: u64) -> Result<HistoryArchive, Ba
             created_at: r.created_at,
             canon_id: r.canon_id.clone().unwrap_or_default(),
             messages,
+            one_to_one_floor: carried_floor(&r.reset.floor),
         });
     }
     for r in app.restored.values() {
@@ -446,6 +486,7 @@ pub fn collect(app: &AppState, exported_at_ms: u64) -> Result<HistoryArchive, Ba
                     digest: m.digest.clone(),
                 })
                 .collect(),
+            one_to_one_floor: carried_floor(&r.floor),
         });
     }
     chats.sort_by(|a, b| a.id.cmp(&b.id));
@@ -501,10 +542,29 @@ pub fn encode_body(a: &HistoryArchive) -> Vec<u8> {
             if let Some(n) = &c.nickname {
                 fields.push((6, V::T(n.clone())));
             }
+            // Key 7 (ADR-0289): [device id, generation] pairs in ascending device id order (lowercase hex sorts
+            // as the bytes do). Only entries above the baseline, so an empty list is never written.
+            let floor = carried_floor(&c.one_to_one_floor);
+            if !floor.is_empty() {
+                let pairs = floor
+                    .iter()
+                    .filter_map(|(d, g)| {
+                        let b = crate::crypto::unhex(d).ok()?;
+                        Some(V::A(vec![V::B(b), V::U(*g)]))
+                    })
+                    .collect();
+                fields.push((7, V::A(pairs)));
+            }
             V::M(fields)
         })
         .collect();
-    let version = if a.chats.iter().any(|c| c.nickname.is_some()) {
+    let version = if a
+        .chats
+        .iter()
+        .any(|c| !carried_floor(&c.one_to_one_floor).is_empty())
+    {
+        BODY_VERSION_FLOOR
+    } else if a.chats.iter().any(|c| c.nickname.is_some()) {
         BODY_VERSION_NICKNAME
     } else {
         BODY_VERSION
@@ -530,6 +590,31 @@ fn hex_field(v: &V, len: usize) -> Result<Hex, BackupError> {
     }
 }
 
+/// Chat key 7 (ADR-0289): one to [`MAX_FLOOR_DEVICES`] `[bstr .size 16, uint]` pairs, device ids strictly
+/// ascending, each generation above the baseline and within the registry's range. Anything else fails the body.
+fn decode_floor(pairs: &[V]) -> Result<BTreeMap<Hex, u64>, BackupError> {
+    if pairs.is_empty() || pairs.len() > MAX_FLOOR_DEVICES {
+        return Err(BackupError::InvalidContent);
+    }
+    let mut out = BTreeMap::new();
+    let mut last: Option<&[u8]> = None;
+    for p in pairs {
+        let (dev, g) = match p {
+            V::A(e) => match e.as_slice() {
+                [V::B(d), V::U(g)] if d.len() == 16 => (d.as_slice(), *g),
+                _ => return Err(BackupError::InvalidContent),
+            },
+            _ => return Err(BackupError::InvalidContent),
+        };
+        if g <= BASELINE_GENERATION || g > MAX_GENERATION || last.is_some_and(|l| l >= dev) {
+            return Err(BackupError::InvalidContent);
+        }
+        last = Some(dev);
+        out.insert(crate::crypto::hex(dev), g);
+    }
+    Ok(out)
+}
+
 /// Strict decode with every limit checked: unknown body versions, wrong types, duplicate ids, oversize text and
 /// control characters in names or ids all fail the whole body.
 pub fn decode_body(bytes: &[u8]) -> Result<HistoryArchive, BackupError> {
@@ -537,7 +622,7 @@ pub fn decode_body(bytes: &[u8]) -> Result<HistoryArchive, BackupError> {
     let v = cbor::decode(bytes).map_err(bad)?;
     let version = v.get(1).and_then(|x| x.u()).map_err(bad)?;
     if v.get(0).and_then(|x| x.t()).map_err(bad)? != BODY_TYPE
-        || (version != BODY_VERSION && version != BODY_VERSION_NICKNAME)
+        || !(BODY_VERSION..=BODY_VERSION_FLOOR).contains(&version)
     {
         return Err(BackupError::InvalidContent);
     }
@@ -561,12 +646,17 @@ pub fn decode_body(bytes: &[u8]) -> Result<HistoryArchive, BackupError> {
         {
             return Err(BackupError::InvalidContent);
         }
-        // Chat key 6 exists only in a version 2 body; a version 1 body means "no nickname" and may not carry it.
+        // Chat key 6 exists from version 2; a version 1 body means "no nickname" and may not carry it.
         let nickname = match (version, c.opt(6)) {
             (_, None) => None,
-            (BODY_VERSION_NICKNAME, Some(V::T(n))) if crate::state::valid_nickname(n) => {
+            (v, Some(V::T(n))) if v >= BODY_VERSION_NICKNAME && crate::state::valid_nickname(n) => {
                 Some(n.clone())
             }
+            _ => return Err(BackupError::InvalidContent),
+        };
+        let one_to_one_floor = match (version, c.opt(7)) {
+            (_, None) => BTreeMap::new(),
+            (BODY_VERSION_FLOOR, Some(V::A(pairs))) => decode_floor(pairs)?,
             _ => return Err(BackupError::InvalidContent),
         };
         let raw_msgs = c.get(5).and_then(|x| x.a()).map_err(bad)?;
@@ -610,6 +700,7 @@ pub fn decode_body(bytes: &[u8]) -> Result<HistoryArchive, BackupError> {
             created_at: c.get(3).and_then(|x| x.u()).map_err(bad)?,
             canon_id: hex_field(c.get(4).map_err(bad)?, 32)?,
             messages,
+            one_to_one_floor,
         });
     }
     Ok(HistoryArchive {
@@ -645,7 +736,10 @@ pub fn apply_import(
 ) -> Result<ImportSummary, BackupError> {
     let mut s = ImportSummary::default();
     for c in archive.chats {
-        if app.relationships.contains_key(&c.id) {
+        if let Some(r) = app.relationships.get_mut(&c.id) {
+            // The live chat keeps everything it has; only its downgrade floor may rise (ADR-0289). A floor refuses
+            // lower sessions and grants nothing, so this moves no authority.
+            raise_floors(&mut r.reset.floor, &c.one_to_one_floor);
             s.chats_skipped += 1;
             continue;
         }
@@ -665,7 +759,9 @@ pub fn apply_import(
                 },
                 restored_at: now_ms,
                 messages: vec![],
+                floor: BTreeMap::new(),
             });
+        raise_floors(&mut rest.floor, &c.one_to_one_floor);
         let fresh = rest.messages.is_empty();
         let known: BTreeSet<String> = rest.messages.iter().map(|m| m.id.clone()).collect();
         let before = rest.messages.len();

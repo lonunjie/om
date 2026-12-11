@@ -733,6 +733,10 @@ pub struct RestoredChat {
     pub canon_id: Option<Hex>,
     pub restored_at: u64,
     pub messages: Vec<RestoredMsg>,
+    /// The 1:1 downgrade floor this chat's contact devices had when the backup was written (hex DeviceID to
+    /// security_generation, ADR-0289). Not authority: it only refuses lower sessions, and only ever rises.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub floor: BTreeMap<Hex, u64>,
 }
 
 /// `delivery`: 0 never left the device it was written on, 1 sent, 2 delivered, 3 refused (see `backup::ArchivedMsg`).

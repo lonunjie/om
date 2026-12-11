@@ -243,3 +243,111 @@ fn a_rolled_back_session_is_replaced_on_request() {
     p.bob_says("b3", "five");
     assert!(texts(&p.alice, &p.a, &p.a_conv).contains(&"five".to_string()));
 }
+
+/// Put `app` back as Bob's saved state and start his device again from it (a restore that already happened).
+fn rewrite_bob(p: &mut Pair, app: &om_core::state::AppState) {
+    use om_core::crypto::cbor::{self, V};
+    let rec = p
+        .bob
+        .store
+        .records("p-b")
+        .into_iter()
+        .find(|r| r.key == "state")
+        .unwrap();
+    let v = cbor::decode(&rec.value).unwrap();
+    let new = cbor::encode(&V::M(vec![
+        (0, v.get(0).unwrap().clone()),
+        (1, V::B(serde_json::to_vec(app).unwrap())),
+    ]));
+    p.bob.store.replace_record("p-b", "state", new);
+    p.bob.restart();
+    p.b = p.bob.open("p-b");
+}
+
+/// ADR-0289 (ADR-0120 rule 2): a backup carries the 1:1 downgrade floor. Restoring it raises a live chat's floor and
+/// nothing else, and a restored chat's floor holds for a new relationship with the same account: a session below it
+/// is refused with a reset, and the sender, which has nothing at that floor, says the message was not delivered.
+#[test]
+fn a_restored_floor_holds_and_a_live_chat_only_gains_its_floor() {
+    use om_core::backup;
+    let mut p = active_pair();
+    p.alice_says("m1", "before");
+    let r = rel(&p.bob, &p.b);
+    let dev = r["reset"]["floor"]
+        .as_object()
+        .and_then(|f| f.keys().next().cloned())
+        .expect("a used session records its floor");
+    let acct = r["peerAccountId"].as_str().unwrap().to_string();
+
+    let before: om_core::state::AppState =
+        serde_json::from_value(p.bob.core.debug_app_state(&p.b).unwrap()).unwrap();
+    let chat = |id: &str| backup::ArchivedChat {
+        id: id.into(),
+        display_name: "Alice".into(),
+        nickname: None,
+        peer_account_id: acct.clone(),
+        created_at: 1,
+        canon_id: String::new(),
+        messages: vec![],
+        one_to_one_floor: [(dev.clone(), 2)].into(),
+    };
+    let archive = backup::HistoryArchive {
+        exported_at_ms: 1,
+        owner_label: "Bob".into(),
+        chats: vec![chat(&p.b_conv), chat("an-older-chat")],
+    };
+    let mut app = before.clone();
+    let s = backup::apply_import(&mut app, archive, 5).unwrap();
+    assert_eq!((s.chats_skipped, s.chats_added), (1, 1));
+    let mut live = app.relationships[&p.b_conv].clone();
+    assert_eq!(live.reset.floor[&dev], 2, "the live floor rose");
+    live.reset.floor = before.relationships[&p.b_conv].reset.floor.clone();
+    assert_eq!(
+        live, before.relationships[&p.b_conv],
+        "and nothing else changed"
+    );
+    assert_eq!(app.restored["an-older-chat"].floor[&dev], 2);
+    // A floor never falls: a second, lower restore leaves it.
+    let mut again = app.clone();
+    let mut low = chat("an-older-chat");
+    low.one_to_one_floor = [(dev.clone(), 1)].into();
+    backup::apply_import(
+        &mut again,
+        backup::HistoryArchive {
+            exported_at_ms: 2,
+            owner_label: "Bob".into(),
+            chats: vec![low],
+        },
+        6,
+    )
+    .unwrap();
+    assert_eq!(again.restored["an-older-chat"].floor[&dev], 2);
+
+    // Only the restored chat carries the floor; the live relationship keeps its own. Bob then loses his session, so
+    // Alice's next message needs a new one, which this build can only offer at generation 1.
+    let mut only_restored = before.clone();
+    only_restored.restored = app.restored.clone();
+    rewrite_bob(&mut p, &only_restored);
+    let step = p
+        .bob
+        .core
+        .debug_set_sessions(&p.b, Default::default())
+        .unwrap();
+    p.bob.settle(&step);
+    p.alice_says("m2", "below the floor");
+    assert_eq!(texts(&p.bob, &p.b, &p.b_conv), vec!["before"]);
+    assert!(
+        matches!(
+            delivery_of(&p.alice, &p.a, &p.a_conv, "below the floor"),
+            DeliveryState::Rejected { .. }
+        ),
+        "the sender says it was not delivered"
+    );
+    // The refusal ends there (no answer goes on a refused session), and the next message ends the same way.
+    p.alice_says("m3", "still below");
+    assert_eq!(texts(&p.bob, &p.b, &p.b_conv), vec!["before"]);
+    assert!(matches!(
+        delivery_of(&p.alice, &p.a, &p.a_conv, "still below"),
+        DeliveryState::Rejected { .. }
+    ));
+}

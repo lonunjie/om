@@ -229,7 +229,19 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .and_then(|(_, p)| Acs::from_body(&p.acs_body).ok())
             .and_then(|a| usable_generation(a.min_profile, ConversationType::OneToOne))
             .unwrap_or(0);
-        recorded.max(head)
+        // A chat restored from a backup with this account keeps the floor its devices had (ADR-0289), so a
+        // relationship started again by invitation cannot be offered a lower session than before.
+        let acct = hex(account);
+        let restored = self
+            .st
+            .app
+            .restored
+            .values()
+            .filter(|c| c.peer_account_id == acct)
+            .filter_map(|c| c.floor.get(dev).copied())
+            .max()
+            .unwrap_or(0);
+        recorded.max(head).max(restored)
     }
 
     /// The generation of the only 1:1 profile this build speaks.
@@ -648,6 +660,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             {
                 c.resends = c.resends.saturating_add(1);
             }
+        }
+        if reason == u64::from(BELOW_FLOOR) {
+            // Section 6: the reporter refuses any session below its floor, and an answer would go on exactly such a
+            // session, be refused and be reported again, without end. So none is sent: the named copies are already
+            // marked not delivered, which is the whole answer, and nothing is retried lower (ADR-0289 section 4).
+            return;
         }
         let answer = answer_payload(reset_id, resent, lost);
         if !fresh {

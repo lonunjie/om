@@ -1,3 +1,9 @@
+# 2026-12-11 PHT — The 1:1 downgrade floor travels in the history backup (ADR-0289)
+
+- **Backup:** each chat may carry key 7, its contact devices' 1:1 floor, in a new body version 3. Only floors above generation 1 are written, so every backup today is byte for byte what it was. Readers accept versions 1 to 3; a malformed floor fails the whole body. A restore only raises floors: in the restored chat, and in a chat already live on the device (nothing else of it changes).
+- **Floor check:** the floor for a contact device now also counts a restored chat with the same account, so a relationship started again by invitation keeps it (ADR-0120 rule 2).
+- **Fix:** a reset of reason 4 (below the floor) no longer gets an answer. The answer went on a session the reporter refuses, was reported again, and looped; the new test found it. The named messages still end as not delivered.
+
 # 2026-12-11 PHT — Group wire evidence passes again, with both CDDL tools
 
 - **V-004 group wire check:** it had been failing on main since ADR-0262 and ADR-0194. The two test codecs now hold back a field marked with a later wave (ConversationEvent keys 13 and 14 are W4), as om-codec already does, so the frozen W0 corpus replays unchanged. The additivity check reads domain-separation labels by name, not by position, accepts a reserved key that a later wave assigned, a note that only gains text, and the promotion of a reserved or documented label to frozen. The Ruby CDDL tool now validates in batches of 8 files, because one process validating 72 files ran out of 16 GB. V-004 and the group transport check both pass in full, CDDL tools included.

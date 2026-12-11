@@ -5975,6 +5975,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0289-one-to-one-floor-in-the-history-backup.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
