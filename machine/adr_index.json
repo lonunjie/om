@@ -3157,7 +3157,9 @@
       "path": "decisions/ADR-0272-service-offers-and-invocation-scope.md",
       "amends": [],
       "index_title": "v1 rulings: service offers mirror bridge offers; the engineering host offers no invocation review (delegated; additive)",
-      "amended_by": []
+      "amended_by": [
+        "ADR-0283"
+      ]
     },
     {
       "id": "ADR-0273",
@@ -3177,7 +3179,9 @@
       "path": "decisions/ADR-0274-engineering-host-invocation-review.md",
       "amends": [],
       "index_title": "v1 rulings: invocation review in the engineering host from an injected selection, no send (delegated; additive)",
-      "amended_by": []
+      "amended_by": [
+        "ADR-0283"
+      ]
     },
     {
       "id": "ADR-0275",
@@ -3207,7 +3211,9 @@
       "path": "decisions/ADR-0277-durable-room-operation-recovery.md",
       "amends": [],
       "index_title": "Durable Room operation recovery (delegated; additive)",
-      "amended_by": []
+      "amended_by": [
+        "ADR-0283"
+      ]
     },
     {
       "id": "ADR-0278",
@@ -3253,6 +3259,19 @@
       "date": "2026-12-11",
       "path": "decisions/ADR-0282-om-crypto-v2-timing-and-scope.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0283",
+      "title": "Service Room retirement matches bridges, one operation ID per attempt, invocations settle at review expiry (delegated; additive)",
+      "status": "Delegated design decision (additive). Independent review remains required.",
+      "date": "2026-12-11",
+      "path": "decisions/ADR-0283-room-attempts-retirement-and-invocation-expiry.md",
+      "amends": [
+        "ADR-0272",
+        "ADR-0274",
+        "ADR-0277"
+      ],
       "amended_by": []
     },
     {

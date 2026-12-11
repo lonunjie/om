@@ -59,7 +59,7 @@ describe.skipIf(!enabled)("sealed signalling in real browser engines", () => {
           a.evaluate(() => (window as unknown as LanWindow).__lan.peer.opened().then(() => true, () => false)),
           c.evaluate(() => (window as unknown as LanWindow).__lan.peer.opened().then((ch) => {
             const L = (window as unknown as LanWindow).__lan;
-            ch.onMessage((v) => { const n = (v[0]! << 8) | v[1]!; if (n !== L.last + 1) L.order = false; L.last = n; L.got++; });
+            ch.onMessage((v) => { const n = ((v[0] ?? 0) << 8) | (v[1] ?? 0); if (n !== L.last + 1) L.order = false; L.last = n; L.got++; });
             return true;
           }, () => false)),
         ]);

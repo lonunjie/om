@@ -2,6 +2,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { HIGH_WATER, LAN_CHANNEL_LABEL, LOW_WATER, LanChannelError, createLanPeer, lanChannelCapability, probeLanChannel } from "./channel";
 
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected a value");
+  return value;
+}
+
 class FakeChannel extends EventTarget {
   binaryType = "blob";
   bufferedAmountLowThreshold = 0;
@@ -30,7 +35,7 @@ class FakeConnection extends EventTarget {
   createOffer = vi.fn(() => Promise.resolve({ type: "offer", sdp: "offer-sdp" } satisfies RTCSessionDescriptionInit));
   createAnswer = vi.fn(() => Promise.resolve({ type: "answer", sdp: "answer-sdp" } satisfies RTCSessionDescriptionInit));
   setLocalDescription = vi.fn((d: RTCSessionDescriptionInit) => { this.localDescription = d; return Promise.resolve(); });
-  setRemoteDescription = vi.fn((_d: RTCSessionDescriptionInit) => Promise.resolve());
+  setRemoteDescription = vi.fn<(d: RTCSessionDescriptionInit) => Promise<void>>(() => Promise.resolve());
 }
 
 const env = (made: FakeConnection[]) => ({ peer: (config: RTCConfiguration) => {
@@ -104,10 +109,10 @@ describe("om-lan-v1 channel", () => {
     raw.dispatchEvent(new Event("connectionstatechange"));
     // The fake channel reports open immediately, so the open promise settled first; a fresh peer proves the failure path.
     const made2: FakeConnection[] = [];
-    const peer2 = createLanPeer({ peer: (c) => { const f = new FakeConnection(); made2.push(f); void c; return f as unknown as RTCPeerConnection; } });
+    const peer2 = createLanPeer({ peer: (c) => { expect(c).toBeDefined(); const f = new FakeConnection(); made2.push(f); return f as unknown as RTCPeerConnection; } });
     await peer2.accept("offer-sdp");
-    made2[0]!.connectionState = "failed";
-    made2[0]!.dispatchEvent(new Event("connectionstatechange"));
+    must(made2[0]).connectionState = "failed";
+    must(made2[0]).dispatchEvent(new Event("connectionstatechange"));
     await expect(peer2.opened()).rejects.toMatchObject({ reason: "connection" });
   });
 
@@ -155,9 +160,9 @@ describe("om-lan-v1 channel", () => {
       const peer = createLanPeer(env(made));
       await peer.accept("offer-sdp");
       const bad = Object.assign(new FakeChannel(LAN_CHANNEL_LABEL), shape);
-      made[0]!.dispatchEvent(Object.assign(new Event("datachannel"), { channel: bad }));
+      must(made[0]).dispatchEvent(Object.assign(new Event("datachannel"), { channel: bad }));
       await expect(peer.opened()).rejects.toMatchObject({ reason: "connection" });
-      expect(made[0]!.close).toHaveBeenCalled();
+      expect(must(made[0]).close).toHaveBeenCalled();
     }
   });
 

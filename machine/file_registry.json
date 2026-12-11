@@ -5870,6 +5870,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0283-room-attempts-retirement-and-invocation-expiry.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/ADR-0284-size-limit-for-the-first-pq-group-profile.md",
       "class": "adr",
       "domain": "architecture_decisions",
@@ -7726,6 +7733,13 @@
     },
     {
       "path": "docs/reports/2026-12-11-release-delegation-renewal-2027-01.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-11-scoped-engineering-rereview.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

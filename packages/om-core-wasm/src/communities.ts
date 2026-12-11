@@ -89,13 +89,14 @@ export interface CommunitiesEngines {
 }
 
 export function createCommunitiesEngines(core: Pick<WasmCore, "call">): CommunitiesEngines {
-  const q = <T>(command: Record<string, unknown>): T => core.call(command) as T;
+  // Core answers are typed by the engine interface each call fills.
+  const q = (command: Record<string, unknown>): never => core.call(command) as never;
   const publication = (ctx: ProfileExecutionContext, handle: string, op: Record<string, unknown>) =>
-    q<never>({ cmd: "publication_do", ctx, handle, op });
+    q({ cmd: "publication_do", ctx, handle, op });
   const space = (ctx: ProfileExecutionContext, handle: string, op: Record<string, unknown>) =>
-    q<never>({ cmd: "space_do", ctx, handle, op });
+    q({ cmd: "space_do", ctx, handle, op });
   const directory = (ctx: ProfileExecutionContext, op: Record<string, unknown>) =>
-    q<never>({ cmd: "directory_do", ctx, op });
+    q({ cmd: "directory_do", ctx, op });
   return {
     publication: {
       open: (ctx, id) => publication(ctx, id, { kind: "open" }),

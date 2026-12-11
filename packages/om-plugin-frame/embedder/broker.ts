@@ -150,14 +150,14 @@ export function bindFrame(container: HTMLElement, frame: HTMLIFrameElement, orig
     const channel = new MessageChannel();
     const endpoint = channel.port1;
     port = endpoint;
-    endpoint.onmessageerror = () => stop("worker_error");
+    endpoint.onmessageerror = () => { stop("worker_error"); };
     endpoint.onmessage = (delivery) => {
       if (delivery.target !== endpoint || delivery.ports.length || controller.signal.aborted) return;
       if (!frame.isConnected || frame.contentWindow !== target) {
         stop("navigation");
         return;
       }
-      void delivered(endpoint, delivery.data).catch(() => stop("worker_error"));
+      void delivered(endpoint, delivery.data).catch(() => { stop("worker_error"); });
     };
 
     // The only Window-level transfer. The first port message confirms the same binding.
@@ -263,7 +263,7 @@ export function bindFrame(container: HTMLElement, frame: HTMLIFrameElement, orig
     transfer();
   }
 
-  const timer = setTimeout(() => stop("deadline"), options.sessionMs);
+  const timer = setTimeout(() => { stop("deadline"); }, options.sessionMs);
   frame.addEventListener("load", load);
   window.addEventListener("message", bootstrap);
   window.addEventListener("pagehide", close, { once: true });

@@ -9,6 +9,11 @@ import { createScopeEngines } from "./scope-engines";
 import { createMemoryKv, createMemoryProvider } from "./test-support";
 import { instantiateCore } from "./wasm";
 
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected a value");
+  return value;
+}
+
 const wasm = new URL("../dist/om_wasm_scope.wasm", import.meta.url);
 const corpus = fileURLToPath(new URL("../../../verification/prototypes/v008-space-wire/", import.meta.url));
 const object = "aa".repeat(32);
@@ -48,13 +53,13 @@ describe.skipIf(!existsSync(wasm))("engineering wasm community engines", () => {
       const vectors = frozenVectors();
       expect(engines.space.open(ctx, object)).toEqual({ done: true });
       expect(engines.publication.open(ctx, object)).toEqual({ done: true });
-      expect(engines.space.acceptState(ctx, object, vectors["space-minimal"]!)).toEqual({ refused: "unknown_signer" });
-      expect(engines.space.acceptState(ctx, object, vectors["space-populated"]!)).toEqual({ refused: "unknown_signer" });
-      expect(engines.publication.acceptControl(ctx, object, vectors["publication-control"]!)).toEqual({ refused: "unknown_signer" });
-      expect(engines.publication.acceptEvent(ctx, object, vectors["publication-post"]!, "00".repeat(1984))).toEqual({ refused: "unverifiable_key" });
-      expect(engines.space.acceptState(ctx, object, vectors["space-missing-profile"]!)).toEqual({ refused: "malformed" });
-      expect(engines.publication.acceptControl(ctx, object, vectors["publication-empty-authority"]!)).toEqual({ refused: "malformed" });
-      expect(engines.publication.acceptEvent(ctx, object, vectors["publication-bad-kind"]!, "")).toEqual({ refused: "malformed" });
+      expect(engines.space.acceptState(ctx, object, must(vectors["space-minimal"]))).toEqual({ refused: "unknown_signer" });
+      expect(engines.space.acceptState(ctx, object, must(vectors["space-populated"]))).toEqual({ refused: "unknown_signer" });
+      expect(engines.publication.acceptControl(ctx, object, must(vectors["publication-control"]))).toEqual({ refused: "unknown_signer" });
+      expect(engines.publication.acceptEvent(ctx, object, must(vectors["publication-post"]), "00".repeat(1984))).toEqual({ refused: "unverifiable_key" });
+      expect(engines.space.acceptState(ctx, object, must(vectors["space-missing-profile"]))).toEqual({ refused: "malformed" });
+      expect(engines.publication.acceptControl(ctx, object, must(vectors["publication-empty-authority"]))).toEqual({ refused: "malformed" });
+      expect(engines.publication.acceptEvent(ctx, object, must(vectors["publication-bad-kind"]), "")).toEqual({ refused: "malformed" });
       expect(engines.space.view(ctx, object)).toEqual({ head: null, governance: null });
       expect(engines.publication.view(ctx, object)).toEqual({
         head: null, frozen: false, provenance: "checking", conflicts: [], posts: [],

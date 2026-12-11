@@ -11,7 +11,7 @@ interface Adapter {
 export function servePlugin(run: (entrypoint: string, adapter: Adapter) => Promise<void>) {
   let started = false;
   let answer: ((value: Verdict) => void) | undefined;
-  const post = (body: WorkerRequest) => self.postMessage(wire(body));
+  const post = (body: WorkerRequest) => { self.postMessage(wire(body)); };
 
   function exchange(body: WorkerRequest) {
     if (answer) throw new Error("Overlapping plugin calls");
@@ -36,6 +36,6 @@ export function servePlugin(run: (entrypoint: string, adapter: Adapter) => Promi
     void run(data.entrypoint, {
       call: (request) => exchange({ type: "call", request }),
       sampleMemory: (memory) => exchange({ type: "account", memoryBytes: memory.buffer.byteLength }),
-    }).then(() => post({ type: "done" }), () => post({ type: "fault" }));
+    }).then(() => { post({ type: "done" }); }, () => { post({ type: "fault" }); });
   });
 }

@@ -1,3 +1,11 @@
+# 2026-12-11 PHT — Scoped engineering re-review: Room retirement, attempt identity, invocation expiry (ADR-0283)
+
+- **Re-review** `docs/reports/2026-12-11-scoped-engineering-rereview.md`: all 22 findings of the 2026-11-27 review are addressed; five new findings fixed here.
+- **Core:** service Rooms now keep every removed installation instance and every voided review target, like bridge Rooms, and save both in the snapshot. Bridge and service Rooms refuse a new offer or admission at the 256-entry bound instead of becoming unsaveable (`room_full` is new).
+- **Host:** each attempt gets its own operation ID (random nonce, reused by every retry of that attempt), so an earlier refusal is not replayed to a later attempt. A pending invocation settles as `Rejected(expired)` when its review expires and no longer blocks the Room.
+- **Verification:** `make core-check` now runs clippy and tests with `scope-engines`; before, the scoped Rust tests never ran in `make verify`. The cross-wave feasibility check placed its hypothetical group kinds on numbers 15 to 18, which ADR-0207 has since registered; it now takes the next unregistered numbers and passes again.
+- **Checks that were failing on main now pass:** the web lint (62 errors, mostly unchecked `!` assertions and untyped engine answers in tests), the plugin-frame budget test (it used `node:test`, so vitest found no suite), the continuity manifest (two normative docs were missing from it), and the registry immutability check (it read a reserved struct key that its own field later filled, as ADR-0119 allows, as a removal; a key filled under another name still fails). `pnpm` checks need Node 24 as `package.json` says; on Node 22 the release ML-DSA co-signing tests fail.
+
 # 2026-12-11 PHT — crypto agility plan: where each item stands
 
 - **Report:** section 10 of `docs/reports/2026-12-11-crypto-agility-and-pq-readiness.md` records the plan's status. The per-peer 1:1 floor waits for the first restore that keeps relationships or for OM-Crypto-v2; the authenticated reset of ADR-0120 K4, which K3's reject needs, has no wire object and is not built, so it is raised as a design question. The relay release already requires the ML-DSA-65 co-signature through the shared delegation, so plan item 7 needs no work. ADR-0175's object type 32 for the migration transition is taken by `GroupRouteRecord`. No code changed.
@@ -366,14 +374,12 @@ Historical entries as delivered in `checkpoint/20260929-0900`, with IDs renumber
 - added ADR-0145 / D-167 / R-317 / T-118 and focused V-003 evidence: 5/5 scenarios pass and 3/3 deliberate mutations are caught;
 - V-003 is now 8/9 with only independent review remaining; engineering remains unauthorized.
 
-
 ## 2026-09-28 08:57 PHT — Run 2 ADR-0144 executable closure
 
 - added `sealed_delivery_adr0144_composition.py`, a focused V-003 bounded harness for request-scoped `reply_delivery_key` semantics and stale-ACS × `RESERVED` composition;
 - 12/12 scenarios pass and 7/7 deliberate security mutations are caught, including premature stale-state `REJECTED`, wrong route/profile/expiry, key/id reuse, cross-request transplant and authority promotion;
 - marked the ADR-0144 local V-003 criterion met, making V-003 7/8 with only independent review remaining;
 - activated the consolidated different-vendor review brief and compatibility handoff; engineering remains unauthorized.
-
 
 ## 2026-09-28 08:12 PHT — Run 1 pre-review semantic hardening (ADR-0144)
 
@@ -636,7 +642,6 @@ Historical entries as delivered in `checkpoint/20260929-0900`, with IDs renumber
 - Added modular censorship/network-resilience architecture with pluggable transports; explicitly no uncensorability guarantee.
 - Added ADR-0019 through ADR-0025 and five new logical protocol schemas.
 - Preserved prior 08:01 PHT checkpoint under `history/20260921-0801/`.
-
 
 This is a design changelog, not a software release changelog.
 

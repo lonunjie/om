@@ -19,6 +19,8 @@ export interface PendingBridgeOperation {
   readonly conversationId: ConversationId;
   readonly bridge: string;
   readonly intent: BridgeIntent;
+  /** Fresh for each attempt, so a later attempt is not answered by an earlier terminal receipt. */
+  readonly nonce?: string;
 }
 
 /** The host owns durable, profile-private storage. Reserve and clear must be atomic for a Room. */
@@ -60,6 +62,7 @@ const refusalReasons: Readonly<Partial<Record<string, RejectReason>>> = {
   not_installed: "not_found",
   not_revoked: "conflict",
   quorum_not_met: "unauthorized",
+  room_full: "quota",
   rollback: "stale_state",
   stale_target: "stale_state",
   too_early: "stale_state",
@@ -89,8 +92,21 @@ function inRoom<T>(store: PendingStore, room: string, work: () => Promise<T>): P
   return own;
 }
 
-async function operationId(profileId: ProfileId, conversationId: ConversationId, intent: BridgeIntent): Promise<string> {
-  const input = new TextEncoder().encode(JSON.stringify([profileId, conversationId, intent.kind, intent.target]));
+/** 128 random bits naming one attempt. A Rejected outcome is terminal for that attempt only. */
+export function attemptNonce(): string {
+  return Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function validNonce(nonce: unknown): boolean {
+  return nonce === undefined || (typeof nonce === "string" && /^[0-9a-f]{32}$/.test(nonce));
+}
+
+async function operationId(
+  profileId: ProfileId, conversationId: ConversationId, intent: BridgeIntent, nonce: string | undefined,
+): Promise<string> {
+  // Records written before attempt nonces keep their original identity.
+  const fields = [profileId, conversationId, intent.kind, intent.target, ...(nonce === undefined ? [] : [nonce])];
+  const input = new TextEncoder().encode(JSON.stringify(fields));
   const digest = await globalThis.crypto.subtle.digest("SHA-256", input);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -132,8 +148,8 @@ export function createBridgeService({
   async function loadPending(conversationId: ConversationId): Promise<PendingBridgeOperation | null> {
     const operation = await pending.load(ctx.profileId, conversationId);
     if (operation !== null && (operation.conversationId !== conversationId ||
-        !validIntentKind(operation.intent.kind) ||
-        operation.id !== await operationId(ctx.profileId, conversationId, operation.intent))) {
+        !validIntentKind(operation.intent.kind) || !validNonce(operation.nonce) ||
+        operation.id !== await operationId(ctx.profileId, conversationId, operation.intent, operation.nonce))) {
       throw new Error("Bridge pending operation does not belong to this Room");
     }
     return operation;
@@ -225,12 +241,13 @@ export function createBridgeService({
         let fallback = rejected("unavailable");
         try {
           if (!validIntentKind(kind)) return { bridges: [], outcome: rejected("invalid") };
-          const id = await operationId(ctx.profileId, conversationId, intent);
+          const sameIntent = (operation: PendingBridgeOperation | null) =>
+            operation !== null && operation.intent.kind === kind && operation.intent.target === target;
           const existing = await loadPending(conversationId);
-          if (existing?.id === id) fallback = reconciling;
+          if (sameIntent(existing)) fallback = reconciling;
           else if (existing !== null) fallback = rejected("conflict");
           await persistence?.restore(conversationId, existing !== null);
-          if (existing?.id === id) return await reconcile(conversationId, existing);
+          if (existing !== null && sameIntent(existing)) return await reconcile(conversationId, existing);
           const room = read(conversationId);
           if (existing !== null) return view(conversationId, room, fallback, true);
 
@@ -244,7 +261,9 @@ export function createBridgeService({
             return view(conversationId, room, rejected("unsupported"));
           }
 
-          const operation = { id, conversationId, bridge: bridge.bridge, intent };
+          const nonce = attemptNonce();
+          const id = await operationId(ctx.profileId, conversationId, intent, nonce);
+          const operation = { id, conversationId, bridge: bridge.bridge, intent, nonce };
           await persistence?.save(conversationId);
           fallback = reconciling;
           if (await pending.reserve(ctx.profileId, operation)) {
@@ -252,7 +271,7 @@ export function createBridgeService({
           }
           fallback = rejected("unavailable");
           const winner = await loadPending(conversationId);
-          if (winner?.id === id) {
+          if (winner !== null && sameIntent(winner)) {
             fallback = reconciling;
             return await reconcile(conversationId, winner);
           }

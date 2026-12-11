@@ -295,3 +295,22 @@ fn reported_approvers_are_display_only_and_the_namespace_is_exact() {
     );
     assert_eq!(room.offer(&B).unwrap().approvers.len(), 2);
 }
+
+#[test]
+fn voided_bridge_targets_stay_within_the_snapshot_limit() {
+    let mut room = BridgeRoom::new(None, 300, 600);
+    let mut refused = None;
+    for i in 0..=om_core::room_snapshot::MAX_ROOM_ROWS {
+        let mut m = mapping(BOTH, &[1]);
+        m.foreign_scope = format!("group {i}");
+        if let Err(e) = room.propose(offer(m)) {
+            refused = Some((i, e));
+            break;
+        }
+    }
+    assert_eq!(
+        refused,
+        Some((om_core::room_snapshot::MAX_ROOM_ROWS, OfferError::TooMany))
+    );
+    assert!(room.export_snapshot().is_ok());
+}

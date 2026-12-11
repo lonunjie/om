@@ -154,22 +154,23 @@ function memoryFollowStore() {
   const key = (profile: string, publication: string) => JSON.stringify([profile, publication]);
   const initial: FollowRecord = { revision: 0, following: false, pending: null, lastOperationId: null };
   return {
-    read: vi.fn<FollowStore["read"]>(async (profile, publication) =>
-      records.get(key(profile, publication)) ?? null),
-    reserve: vi.fn<FollowStore["reserve"]>(async (profile, publication, operation) => {
+    read: vi.fn<FollowStore["read"]>((profile, publication) =>
+      Promise.resolve(records.get(key(profile, publication)) ?? null)),
+    reserve: vi.fn<FollowStore["reserve"]>((profile, publication, operation) => {
       const id = key(profile, publication);
       const record = records.get(id) ?? initial;
-      if (record.revision !== operation.revision || record.pending !== null) return false;
+      if (record.revision !== operation.revision || record.pending !== null) return Promise.resolve(false);
       records.set(id, { ...record, pending: operation });
-      return true;
+      return Promise.resolve(true);
     }),
-    commit: vi.fn<FollowStore["commit"]>(async (profile, publication, operationId) => {
+    commit: vi.fn<FollowStore["commit"]>((profile, publication, operationId) => {
       const id = key(profile, publication);
       const record = records.get(id);
-      if (record?.pending?.id !== operationId) return;
+      if (record?.pending?.id !== operationId) return Promise.resolve();
       records.set(id, {
         revision: record.revision + 1, following: record.pending.following, pending: null, lastOperationId: operationId,
       });
+      return Promise.resolve();
     }),
   };
 }
@@ -274,7 +275,8 @@ describe("community and publication places", () => {
     const first = (await service.state(publication)).details;
     if (first?.kind !== "publication" || first.followAction?.availability !== "ready") throw new Error("Expected follow action");
     const follow = first.followAction.intent;
-    const commit = store.commit.getMockImplementation()!;
+    const commit = store.commit.getMockImplementation();
+    if (commit === undefined) throw new Error("Expected a commit implementation");
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     let started!: () => void;

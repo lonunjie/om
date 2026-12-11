@@ -3,8 +3,8 @@
 // party's envelope or a wrong session ends the attempt, and a failed attempt closes its peer. Needs `build:wasm:scope`.
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { LanSessionError, lanInitiate, lanRespond } from "./lan-session";
-import type { SessionPeer, Signaller } from "./lan-session";
+import { lanInitiate, lanRespond } from "./lan-session";
+import type { SessionPeer, Signaller , LanSessionError} from "./lan-session";
 import { SCOPE_WASM, connectPair } from "./test-support-lan-signal";
 
 function signallers(): { a: Signaller; b: Signaller; wire: string[] } {
@@ -58,7 +58,7 @@ describe.skipIf(!existsSync(SCOPE_WASM))("sealed LAN signalling session", () => 
   it("refuses an answer to a different session", async () => {
     const { alice, bob, aConv, bConv } = await connectPair();
     const s = signallers();
-    const [pa, pb] = [new FakePeer("alice"), new FakePeer("bob")];
+    const pa = new FakePeer("alice");
     const initiator = lanInitiate({ lanSignal: alice.engines.lanSignal, ctx: alice.ctx, conversationId: aConv, peer: pa, signaller: s.a, sessionId: "33".repeat(16) });
     // Bob answers under another session id than the offer he received.
     const offer = bob.engines.lanSignal.open(bob.ctx, bConv, await s.b.receive());
@@ -68,6 +68,5 @@ describe.skipIf(!existsSync(SCOPE_WASM))("sealed LAN signalling session", () => 
     await s.b.send(wrong.envelope);
     await expect(initiator).rejects.toMatchObject({ reason: "wrong_session" } satisfies Partial<LanSessionError>);
     expect(pa.closed).toBe(true);
-    void pb;
   });
 });

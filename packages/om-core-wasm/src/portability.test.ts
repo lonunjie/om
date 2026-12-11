@@ -9,6 +9,11 @@ import type {
 } from "./scope-engines";
 import { instantiateCore } from "./wasm";
 
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected a value");
+  return value;
+}
+
 const wasm = new URL("../dist/om_wasm_scope.wasm", import.meta.url);
 const fixtures = new URL(
   "../../../verification/prototypes/v014-archive/vectors/om-archive-v1-vectors.json",
@@ -169,13 +174,13 @@ describe.skipIf(!existsSync(wasm))("portability scope engine", () => {
     });
     const [file] = excluded.files;
     expect(file?.path).toBe("Room-1.txt");
-    const text = Buffer.from(file!.bytesHex, "hex").toString("utf8");
+    const text = Buffer.from(must(file).bytesHex, "hex").toString("utf8");
     expect(text.startsWith(excluded.warning)).toBe(true);
     expect(text).toContain("a\uFFFDb\uFFFD");
     expect(text).not.toContain("\n[1] A: disappearing");
     const explicit = accepted(engine.readableExport(conversations, true));
     expect(explicit.disappearingChoice).toBe("included_explicitly");
-    const explicitText = Buffer.from(explicit.files[0]!.bytesHex, "hex").toString("utf8");
+    const explicitText = Buffer.from(must(explicit.files[0]).bytesHex, "hex").toString("utf8");
     expect(explicitText).toContain("\n[1] A: disappearing");
     expect(explicitText).not.toContain("one-time");
   });

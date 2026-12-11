@@ -37,6 +37,11 @@ function reviewId(value: InvocationSelection) {
 
 const invoke = { kind: "invoke", target: reviewId(selection) } as const;
 
+/** Each attempt names itself with a fresh nonce; retries of that attempt reuse the reserved identity. */
+function attemptId(kind: string, intentTarget: string, nonce: string): string {
+  return createHash("sha256").update(JSON.stringify([ctx.profileId, room, kind, intentTarget, nonce])).digest("hex");
+}
+
 class MemoryPendingStore implements PendingServiceStore {
   readonly records = new Map<string, PendingServiceOperation>();
   readonly reservations: PendingServiceOperation[] = [];
@@ -129,7 +134,7 @@ describe("connected services host", () => {
       } }],
       outcome: { kind: "Committed" },
     });
-    expect(f.installOffer).toHaveBeenCalledWith(serviceRoomHandle(ctx.profileId, room), caps, { service, target, operationId: expect.any(String) }, ctx);
+    expect(f.installOffer).toHaveBeenCalledWith(serviceRoomHandle(ctx.profileId, room), caps, { service, target, operationId: expect.any(String) as string }, ctx);
 
     f.updateHead({ headVersion: 2, endpoints: [{ id: endpoint, state: 3, usable: false }] });
     expect(await connected.state(room)).toMatchObject({
@@ -140,7 +145,7 @@ describe("connected services host", () => {
       entries: [{ status: "removed", readAccess: { kind: "none" }, actions: [] }],
       outcome: { kind: "Committed" },
     });
-    expect(f.removeMember).toHaveBeenCalledWith(serviceRoomHandle(ctx.profileId, room), caps, { service, target, operationId: expect.any(String) }, ctx);
+    expect(f.removeMember).toHaveBeenCalledWith(serviceRoomHandle(ctx.profileId, room), caps, { service, target, operationId: expect.any(String) as string }, ctx);
     expect(f.pending.records.size).toBe(0);
   });
 
@@ -167,11 +172,11 @@ describe("connected services host", () => {
 
   it("keeps the pending identity and does not replay an install after losing its acknowledgement", async () => {
     const f = fixture();
-    const id = createHash("sha256").update(JSON.stringify([ctx.profileId, room, "install", target])).digest("hex");
     const original = f.installOffer.getMockImplementation();
     if (original === undefined) throw new Error("Missing install fixture");
     f.installOffer.mockImplementationOnce((...args) => {
-      expect(f.pending.records.get(serviceRoomHandle(ctx.profileId, room))?.id).toBe(id);
+      const reserved = f.pending.records.get(serviceRoomHandle(ctx.profileId, room));
+      expect(reserved?.id).toBe(attemptId("install", target, reserved?.nonce ?? ""));
       original(...args);
       f.viewAvailable(false);
       throw new Error("lost acknowledgement");
@@ -182,7 +187,11 @@ describe("connected services host", () => {
     expect(f.pending.records.size).toBe(1);
     expect(await createConnectedServicesService(f.opts).state(room)).toMatchObject({ outcome: { kind: "Committed" } });
     expect(f.installOffer).toHaveBeenCalledTimes(1);
-    expect(f.pending.reservations).toEqual([{ id, conversationId: room, service, intent: install }]);
+    const [reserved] = f.pending.reservations;
+    expect(reserved?.nonce).toMatch(/^[0-9a-f]{32}$/);
+    expect(f.pending.reservations).toEqual([
+      { id: attemptId("install", target, reserved?.nonce ?? ""), conversationId: room, service, intent: install, nonce: reserved?.nonce },
+    ]);
     expect(f.pending.records.size).toBe(0);
   });
 
@@ -278,6 +287,24 @@ function invocationFixture() {
     advance: (value: number) => { time = value; },
   };
 }
+
+describe("connected services attempts", () => {
+  it("answers a later attempt from Core, not from an earlier attempt's refusal", async () => {
+    const f = fixture();
+    const original = f.installOffer.getMockImplementation();
+    if (original === undefined) throw new Error("Missing install fixture");
+    f.installOffer.mockImplementationOnce((handle, held, input) =>
+      original(handle, held, { ...input, target: "00".repeat(32) }));
+    const connected = createConnectedServicesService(f.opts);
+    expect(await connected.change(room, install)).toMatchObject({ outcome: { kind: "Rejected", reason: "stale_state" } });
+    expect(f.pending.records.size).toBe(0);
+    // The refusal is terminal for that attempt only: a fresh attempt reaches Core again.
+    expect(await connected.change(room, install)).toMatchObject({ outcome: { kind: "Committed" } });
+    expect(f.installOffer).toHaveBeenCalledTimes(2);
+    const [first, second] = f.pending.reservations;
+    expect(first?.id).not.toBe(second?.id);
+  });
+});
 
 describe("connected services invocation review", () => {
   it("uses the captured profile and shows the selected disclosure exactly in order", async () => {
@@ -386,11 +413,49 @@ describe("connected services invocation review", () => {
     expect(await restarted.change(room, invoke)).toMatchObject({ outcome: { kind: "PendingNetwork" } });
     f.select(null);
     expect(await restarted.state(room)).toMatchObject({ invocation: null, outcome: { kind: "PendingNetwork" } });
-    const id = createHash("sha256").update(JSON.stringify([ctx.profileId, room, "invoke", invoke.target])).digest("hex");
-    expect(f.pending.reservations).toEqual([{ id, conversationId: room, service, intent: invoke }]);
+    const [reserved] = f.pending.reservations;
+    expect(f.pending.reservations).toEqual([{
+      id: attemptId("invoke", invoke.target, reserved?.nonce ?? ""), conversationId: room, service, intent: invoke,
+      nonce: reserved?.nonce, expiresAtMs: selection.expiresAtMs,
+    }]);
     expect([...f.pending.records.values()]).toEqual(f.pending.reservations);
     expect(f.installOffer).not.toHaveBeenCalled();
     expect(f.removeMember).not.toHaveBeenCalled();
+  });
+});
+
+describe("connected services invocation expiry", () => {
+  it("settles an invocation when its review expires and releases the Room", async () => {
+    const f = invocationFixture();
+    const connected = createConnectedServicesService(f.opts);
+    expect(await connected.change(room, invoke)).toMatchObject({ outcome: { kind: "PendingNetwork" } });
+    expect(await connected.change(room, remove)).toMatchObject({ outcome: { kind: "Rejected", reason: "conflict" } });
+    f.advance(selection.expiresAtMs);
+    expect(await createConnectedServicesService(f.opts).state(room)).toMatchObject({
+      outcome: { kind: "Rejected", reason: "expired" },
+    });
+    expect(f.pending.records.size).toBe(0);
+    expect(await connected.change(room, remove)).toMatchObject({ outcome: { kind: "Committed" } });
+    expect(f.removeMember).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a Room change proceed past an expired invocation", async () => {
+    const f = invocationFixture();
+    const connected = createConnectedServicesService(f.opts);
+    expect(await connected.change(room, invoke)).toMatchObject({ outcome: { kind: "PendingNetwork" } });
+    f.advance(selection.expiresAtMs + 1);
+    expect(await connected.change(room, remove)).toMatchObject({ outcome: { kind: "Committed" } });
+    expect(f.pending.records.size).toBe(0);
+  });
+
+  it("settles an invocation recorded without an expiry as expired", async () => {
+    const f = invocationFixture();
+    const id = createHash("sha256").update(JSON.stringify([ctx.profileId, room, "invoke", invoke.target])).digest("hex");
+    await f.pending.reserve(ctx.profileId, { id, conversationId: room, service, intent: invoke });
+    expect(await createConnectedServicesService(f.opts).state(room)).toMatchObject({
+      outcome: { kind: "Rejected", reason: "expired" },
+    });
+    expect(f.pending.records.size).toBe(0);
   });
 });
 

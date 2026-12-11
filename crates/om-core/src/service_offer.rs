@@ -133,6 +133,10 @@ pub struct ServiceRoom {
     members: RoomServices,
     offers: BTreeMap<[u8; 32], Offer>,
     installations: BTreeMap<[u8; 32], Installation>,
+    /// Every removed installation instance, for the lifetime of the Room reducer (ABA protection).
+    retired_incarnations: BTreeSet<([u8; 32], Vec<u8>)>,
+    /// Review targets voided by a replacement or withdrawal; they never become current again.
+    superseded_targets: BTreeSet<[u8; 32]>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -150,6 +154,10 @@ struct SavedServiceRoom {
     members: Vec<(MemberSnapshot, Option<SavedOffer>)>,
     removed: Vec<SavedRemoval>,
     committed_removals: BTreeSet<RemovalKey>,
+    #[serde(default)]
+    retired_incarnations: BTreeSet<([u8; 32], Vec<u8>)>,
+    #[serde(default)]
+    superseded_targets: BTreeSet<[u8; 32]>,
 }
 
 impl SavedServiceRoom {
@@ -159,6 +167,8 @@ impl SavedServiceRoom {
                 self.members.len(),
                 self.removed.len(),
                 self.committed_removals.len(),
+                self.retired_incarnations.len(),
+                self.superseded_targets.len(),
             ]
             .into_iter()
             .all(|len| len <= MAX_ROOM_ROWS)
@@ -193,7 +203,21 @@ impl ServiceRoom {
             members: RoomServices::new(quorum, sequencing_timeout),
             offers: BTreeMap::new(),
             installations: BTreeMap::new(),
+            retired_incarnations: BTreeSet::new(),
+            superseded_targets: BTreeSet::new(),
         }
+    }
+
+    fn installed_count(&self) -> usize {
+        self.installations
+            .values()
+            .filter(|entry| matches!(entry, Installation::Installed(_)))
+            .count()
+    }
+
+    /// Every installed instance can later retire, so the retired set stays within the snapshot limit.
+    fn has_room_to_install(&self) -> bool {
+        self.retired_incarnations.len() + self.installed_count() < MAX_ROOM_ROWS
     }
 
     pub fn export_snapshot(&self) -> Result<Vec<u8>, SnapshotError> {
@@ -232,6 +256,8 @@ impl ServiceRoom {
                 })
                 .collect(),
             committed_removals: self.members.committed_removals().clone(),
+            retired_incarnations: self.retired_incarnations.clone(),
+            superseded_targets: self.superseded_targets.clone(),
         };
         if !snapshot.within_limits() {
             return Err(SnapshotError::Limit);
@@ -251,6 +277,8 @@ impl ServiceRoom {
         }
         let mut room = Self::new(snapshot.policy.0, snapshot.policy.1);
         room.operations = operations;
+        room.retired_incarnations = snapshot.retired_incarnations;
+        room.superseded_targets = snapshot.superseded_targets;
         room.members
             .restore_committed_removals(snapshot.committed_removals);
         for SavedRemoval {
@@ -261,6 +289,7 @@ impl ServiceRoom {
         } in snapshot.removed
         {
             if (16..=32).contains(&incarnation.len()) && clean_text(&name, NAME_MAX) == name {
+                room.retired_incarnations.insert((id, incarnation.clone()));
                 room.installations.insert(
                     id,
                     Installation::Removed {
@@ -273,7 +302,11 @@ impl ServiceRoom {
         }
         for (member, saved) in snapshot.members {
             let id = member.roster.service;
-            if room.installations.contains_key(&id) {
+            if room.installations.contains_key(&id)
+                || room
+                    .retired_incarnations
+                    .contains(&(id, member.roster.incarnation.clone()))
+            {
                 continue;
             }
             let admitted = saved
@@ -323,6 +356,15 @@ impl ServiceRoom {
         filter: Option<TriggerFilter>,
         approvers: &[Principal],
     ) -> Result<(), RoomError> {
+        if self
+            .retired_incarnations
+            .contains(&(head.service_id, incarnation.clone()))
+        {
+            return Err(RoomError::Rollback);
+        }
+        if !self.has_room_to_install() {
+            return Err(RoomError::RoomFull);
+        }
         self.members
             .install(caps, head, incarnation, filter, approvers)?;
         self.offers.remove(&head.service_id);
@@ -353,8 +395,9 @@ impl ServiceRoom {
                 .endpoints
                 .values()
                 .any(|endpoint| endpoint.state == ACTIVE)
-            || matches!(self.installations.get(&id), Some(Installation::Removed { incarnation, .. })
-                if *incarnation == offer.incarnation)
+            || self
+                .retired_incarnations
+                .contains(&(id, offer.incarnation.clone()))
         {
             return Err(OfferError::Malformed);
         }
@@ -363,20 +406,35 @@ impl ServiceRoom {
         }
         offer.name = clean_text(&offer.name, NAME_MAX);
         let target = offer.target();
-        // Reusing a target is idempotent only for the same observation.
-        if self
-            .offers
-            .get(&id)
-            .is_some_and(|old| old.target() == target && *old != offer)
-        {
+        if self.superseded_targets.contains(&target) {
             return Err(OfferError::StaleTarget);
+        }
+        let old_target = self.offers.get(&id).map(Offer::target);
+        if old_target == Some(target) {
+            // Reusing a target is idempotent only for the same observation.
+            return if self.offers.get(&id) == Some(&offer) {
+                Ok(target)
+            } else {
+                Err(OfferError::StaleTarget)
+            };
+        }
+        // A new target may later be voided, so the voided set stays within the snapshot limit.
+        if self.superseded_targets.len() + self.offers.len() >= MAX_ROOM_ROWS {
+            return Err(OfferError::TooMany);
+        }
+        if let Some(old_target) = old_target {
+            self.superseded_targets.insert(old_target);
         }
         self.offers.insert(id, offer);
         Ok(target)
     }
 
     pub fn withdraw_offer(&mut self, service: &[u8; 32]) -> bool {
-        self.offers.remove(service).is_some()
+        let Some(offer) = self.offers.remove(service) else {
+            return false;
+        };
+        self.superseded_targets.insert(offer.target());
+        true
     }
 
     pub fn listing(&self) -> Vec<([u8; 32], Membership)> {
@@ -442,6 +500,9 @@ impl ServiceRoom {
         if offer.target() != *target {
             return Err(OfferError::StaleTarget);
         }
+        if !self.has_room_to_install() {
+            return Err(OfferError::TooMany);
+        }
         // A Room requiring quorum needs verified approvals, which the offer does not carry.
         self.members
             .install(
@@ -465,7 +526,11 @@ impl ServiceRoom {
         service: &[u8; 32],
     ) -> Result<Vec<Vec<u8>>, RoomError> {
         let target = self.current_target(service);
+        let incarnation = self.members.entry(service).map(|e| e.incarnation.clone());
         let endpoints = self.members.remove_installation(caps, service)?;
+        if let Some(incarnation) = incarnation {
+            self.retired_incarnations.insert((*service, incarnation));
+        }
         if let (Some(Installation::Installed(Some(offer))), Some(target)) =
             (self.installations.remove(service), target)
         {

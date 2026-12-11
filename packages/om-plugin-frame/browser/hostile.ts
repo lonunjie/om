@@ -112,11 +112,14 @@ const growthModule = Uint8Array.of(
   11,
 );
 
-servePlugin(async (fixture, { call, sampleMemory }) => {
+servePlugin(async (fixture, api) => {
+  const call = (request: Parameters<typeof api.call>[0]) => api.call(request);
+  const sampleMemory = (memory: WebAssembly.Memory) => api.sampleMemory(memory);
   switch (fixture) {
     case "tainted":
     case "bilateral":
       await call({ kind: "read", capability: "content.read_selected" });
+      // eslint-disable-next-line no-restricted-syntax -- hostile fixture: a reserved .invalid name the host must refuse to reach
       await call({ kind: "egress", capability: "net.fetch_origin_scoped", destination: "https://example.invalid" });
       return;
     case "send":
@@ -153,7 +156,7 @@ servePlugin(async (fixture, { call, sampleMemory }) => {
       if (typeof spin !== "function") throw new Error("Missing fixture export");
       // The completed round trip proves the Worker was alive before it began the guest call.
       await call({ kind: "host_state" });
-      spin();
+      (spin as () => void)();
       throw new Error("Loop returned");
     }
     case "memory": {
@@ -161,7 +164,8 @@ servePlugin(async (fixture, { call, sampleMemory }) => {
       const { instance } = await WebAssembly.instantiate(growthModule, { fixture: { memory } });
       const grow = instance.exports.grow;
       await sampleMemory(memory);
-      if (typeof grow !== "function" || grow() !== 1 || grow() !== -1) {
+      const growOnce = grow as () => number;
+      if (typeof grow !== "function" || growOnce() !== 1 || growOnce() !== -1) {
         throw new Error("Unexpected Wasm memory growth");
       }
       await sampleMemory(memory);

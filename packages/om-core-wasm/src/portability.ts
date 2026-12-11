@@ -239,7 +239,8 @@ function exportInput({ candidates, selection, meta }: PortabilityExportInput) {
 }
 
 export function createPortabilityEngine(core: Pick<WasmCore, "call">): PortabilityEngine {
-  const q = <T>(request: Record<string, unknown>): T => core.call({ cmd: "portability", request }) as T;
+  // Core answers are typed by the engine interface each call fills.
+  const q = (request: Record<string, unknown>): never => core.call({ cmd: "portability", request }) as never;
   return {
     registry: () => q({ op: "registry" }),
     inspect: (archiveHex) => q({ op: "inspect", archiveHex }),

@@ -196,12 +196,13 @@ export interface ScopeEngines extends CommunitiesEngines {
 
 export function createScopeEngines(core: Pick<WasmCore, "call">, inputCtx?: ProfileExecutionContext): ScopeEngines {
   const profile = inputCtx && captureProfileContext(inputCtx.profileId, inputCtx.generation);
-  const q = <T>(cmd: Record<string, unknown>): T => core.call(cmd) as T;
+  // Core answers are typed by the engine interface each call fills.
+  const q = (cmd: Record<string, unknown>): never => core.call(cmd) as never;
   const rs = (room: string, caps: readonly string[], op: Record<string, unknown>, ctx?: ProfileExecutionContext) =>
-    q<never>({ cmd: "room_services_do", room, caps, op, ctx: ctx ?? profile });
-  const br = (room: string, caps: readonly string[], op: Record<string, unknown>, ctx = profile) => q<never>({ cmd: "bridge_room_do", room, caps, op, ctx });
-  const lt = (side: "sender" | "receiver", handle: string, op: Record<string, unknown>) => q<never>({ cmd: "lan_transfer_do", side, handle, op, ctx: profile });
-  const sb = (handle: string, op: Record<string, unknown>, ctx = profile) => q<never>({ cmd: "space_binding_do", handle, op, ctx });
+    q({ cmd: "room_services_do", room, caps, op, ctx: ctx ?? profile });
+  const br = (room: string, caps: readonly string[], op: Record<string, unknown>, ctx = profile) => q({ cmd: "bridge_room_do", room, caps, op, ctx });
+  const lt = (side: "sender" | "receiver", handle: string, op: Record<string, unknown>) => q({ cmd: "lan_transfer_do", side, handle, op, ctx: profile });
+  const sb = (handle: string, op: Record<string, unknown>, ctx = profile) => q({ cmd: "space_binding_do", handle, op, ctx });
   return {
     ...createCommunitiesEngines(core),
     roomServices: {
@@ -210,9 +211,9 @@ export function createScopeEngines(core: Pick<WasmCore, "call">, inputCtx?: Prof
       close: (room) => rs(room, [], { kind: "close" }),
       install: (room, caps, a) => rs(room, caps, { kind: "install", ...a }),
       observeHead: (room, head, now) => rs(room, [], { kind: "observe_head", head, now }),
-      mustStopSending: (room, service, endpoint) => (rs(room, [], { kind: "must_stop", service, endpoint }) as { mustStopSending: boolean }).mustStopSending === true,
+      mustStopSending: (room, service, endpoint) => (rs(room, [], { kind: "must_stop", service, endpoint }) as { mustStopSending: boolean }).mustStopSending,
       mayCommitRemoval: (room, a) => rs(room, [], { kind: "may_commit_removal", ...a }),
-      removalCommitted: (room, service, endpoint) => (rs(room, [], { kind: "removal_committed", service, endpoint }) as { applied: boolean }).applied === true,
+      removalCommitted: (room, service, endpoint) => (rs(room, [], { kind: "removal_committed", service, endpoint }) as { applied: boolean }).applied,
       remove: (room, caps, service, operationId) => rs(room, caps, { kind: "remove", service, operationId }),
       view: (room, service) => rs(room, [], { kind: "view", service }),
       list: (room, ctx) => rs(room, [], { kind: "list" }, ctx),
@@ -235,7 +236,7 @@ export function createScopeEngines(core: Pick<WasmCore, "call">, inputCtx?: Prof
       withdrawOffer: (room, bridge) => br(room, [], { kind: "withdraw_offer", bridge }),
       admitOffer: (room, caps, a, ctx) => br(room, caps, { kind: "admit_offer", ...a }, ctx),
       removeMember: (room, caps, a, ctx) => br(room, caps, { kind: "remove_member", ...a }, ctx),
-      importAuthorOk: (room, authorKind) => (br(room, [], { kind: "import_author_ok", authorKind }) as { allowed: boolean }).allowed === true,
+      importAuthorOk: (room, authorKind) => (br(room, [], { kind: "import_author_ok", authorKind }) as { allowed: boolean }).allowed,
     },
     roomSnapshot: {
       export: (room, kind, ctx) => q({ cmd: "room_snapshot", room, kind, ctx }),

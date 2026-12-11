@@ -41,11 +41,14 @@ hooks: ## install the design-gate commit-msg hook for this clone (shared by its 
 core-guard: ## Rust Core guard: no test-only provider reachable from production, no stray unsafe (no toolchain needed)
 	$(PY) tools/core_guard.py
 
-core-check: ## core_kernel: cargo fmt + clippy (native and wasm32) + tests (replays the W0 corpus and V-001 vectors)
+core-check: ## core_kernel: cargo fmt + clippy (native and wasm32) + tests (replays the W0 corpus and V-001 vectors), plus the scoped engineering reducers
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo clippy -p om-wasm --target wasm32-unknown-unknown -- -D warnings
 	cargo test --workspace
+	# The scoped engineering reducers are off by default (ADR-0268), so check and test them explicitly.
+	cargo clippy -p om-core -p om-wasm --all-targets --features om-wasm/scope-engines -- -D warnings
+	cargo test -p om-core -p om-wasm --features om-wasm/scope-engines
 
 core-wasm: ## core_kernel: build packages/om-core-wasm/dist/om_wasm.wasm (release, wasm32-unknown-unknown) and re-run the marker guard
 	pnpm --filter @om/core-wasm build:wasm

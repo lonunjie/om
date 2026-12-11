@@ -107,10 +107,11 @@ function uint(n: PluginUint): number | string {
 
 export function createPluginEngines(core: Pick<WasmCore, "call">, inputCtx?: ProfileExecutionContext): PluginEngines {
   const ctx = inputCtx && captureProfileContext(inputCtx.profileId, inputCtx.generation);
-  const q = <T>(request: Record<string, unknown>): T => core.call({ cmd: "plugins_do", request, ctx }) as T;
-  const host = (handle: string, op: Record<string, unknown>) => q<never>({ engine: "host", handle, op });
-  const chain = (handle: string, op: Record<string, unknown>) => q<never>({ engine: "chain", handle, op });
-  const grants = (handle: string, op: Record<string, unknown>) => q<never>({ engine: "grants", handle, op });
+  // Core answers are typed by the engine interface each call fills.
+  const q = (request: Record<string, unknown>): never => core.call({ cmd: "plugins_do", request, ctx }) as never;
+  const host = (handle: string, op: Record<string, unknown>) => q({ engine: "host", handle, op });
+  const chain = (handle: string, op: Record<string, unknown>) => q({ engine: "chain", handle, op });
+  const grants = (handle: string, op: Record<string, unknown>) => q({ engine: "grants", handle, op });
   return {
     registry: () => q({ engine: "registry" }),
     host: {

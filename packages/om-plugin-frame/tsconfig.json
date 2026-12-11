@@ -10,8 +10,5 @@
     "embedder/*.ts",
     "frame/*.ts",
     "browser/*.ts"
-  ],
-  "exclude": [
-    "embedder/*.test.ts"
   ]
 }

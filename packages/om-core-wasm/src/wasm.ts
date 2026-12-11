@@ -38,7 +38,7 @@ function isExports(x: WebAssembly.Exports): x is WebAssembly.Exports & Exports {
 export async function instantiateCore(source: BufferSource, host: WasmHost = {}): Promise<WasmCore> {
   const random = host.randomFill ?? ((b: Uint8Array) => { globalThis.crypto.getRandomValues(b as Uint8Array<ArrayBuffer>); });
   const now = host.nowMs ?? (() => Date.now());
-  const monotonic = host.monotonicMs ?? (() => globalThis.performance?.now() ?? Number.NaN);
+  const monotonic = host.monotonicMs ?? (() => ("performance" in globalThis ? globalThis.performance.now() : Number.NaN));
   const loaded: { exports?: Exports } = {};
   const importObject: WebAssembly.Imports = {
     om_host: {

@@ -319,6 +319,10 @@ def cmd_check_registries(a) -> int:
             continue
         old, new = flatten(json.loads(git_bytes(base, f))), flatten(json.loads((ROOT / f).read_text()))
         for k, v in old.items():
+            filled = k.replace("/reserved[", "/fields[", 1)
+            if k not in new and filled != k and new.get(filled) == v:
+                # a struct's reserved key (ADR-0119) is filled once by the field it reserved: same key, same name
+                continue
             if k not in new:
                 errors.append(f"{f}: assigned entry {k} removed")
             elif new[k] != v and not (isinstance(v, str) and v.startswith("reserved")):

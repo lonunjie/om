@@ -101,7 +101,7 @@ function bounded(sdp: string): string {
 
 function gathered(pc: RTCPeerConnection): Promise<void> {
   return new Promise((resolve) => {
-    if (pc.iceGatheringState === "complete") return resolve();
+    if (pc.iceGatheringState === "complete") { resolve(); return; }
     const done = (): void => { clearTimeout(timer); pc.removeEventListener("icegatheringstatechange", check); resolve(); };
     const check = (): void => { if (pc.iceGatheringState === "complete") done(); };
     const timer = setTimeout(done, GATHER_MS);
@@ -151,7 +151,7 @@ function opening(pc: RTCPeerConnection, attach: (onChannel: (dc: RTCDataChannel)
     });
     attach((dc) => {
       // The channel must be ordered and fully reliable (ADR-0158 section 4); any other shape is refused.
-      if (!dc.ordered || dc.maxRetransmits != null || dc.maxPacketLifeTime != null) return fail();
+      if (!dc.ordered || dc.maxRetransmits != null || dc.maxPacketLifeTime != null) { fail(); return; }
       const ready = (): void => { clearTimeout(timer); resolve(wrap(dc, pc)); };
       if (dc.readyState === "open") ready(); else dc.addEventListener("open", ready, { once: true });
     });

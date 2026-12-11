@@ -38,6 +38,8 @@ pub enum RoomError {
     NotRevoked,
     /// Not yet the coordinator's, or before `sequencing_timeout` for another member.
     TooEarly,
+    /// The Room reducer keeps every retired instance, and that record is full.
+    RoomFull,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

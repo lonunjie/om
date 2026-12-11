@@ -118,7 +118,7 @@ describe("bridge host", () => {
       bridges: [{ membership: "member", action: { intent: remove }, mappings: [{ ...mapping, state: "active" }] }],
       outcome: { kind: "Committed" },
     });
-    expect(f.admitOffer).toHaveBeenCalledWith(bridgeRoomHandle(ctx.profileId, room), cap, { bridge, target, operationId: expect.any(String) }, ctx);
+    expect(f.admitOffer).toHaveBeenCalledWith(bridgeRoomHandle(ctx.profileId, room), cap, { bridge, target, operationId: expect.any(String) as string }, ctx);
     for (const [change, state] of [
       [{ observedAgeMs: 101 }, "stale"],
       [{ frozen: true }, "endpoint_stopped"],
@@ -134,7 +134,7 @@ describe("bridge host", () => {
     expect(await service.change(room, remove)).toMatchObject({
       bridges: [{ membership: "removed", action: null }], outcome: { kind: "Committed" },
     });
-    expect(f.removeMember).toHaveBeenCalledWith(bridgeRoomHandle(ctx.profileId, room), cap, { bridge, target, operationId: expect.any(String) }, ctx);
+    expect(f.removeMember).toHaveBeenCalledWith(bridgeRoomHandle(ctx.profileId, room), cap, { bridge, target, operationId: expect.any(String) as string }, ctx);
     expect(f.pending.records.size).toBe(0);
   });
 
@@ -174,14 +174,23 @@ describe("bridge host", () => {
 
   it("writes a stable pending identity before Core and retries that record if the effect is absent", async () => {
     const f = bridgeFixture();
-    const id = createHash("sha256").update(JSON.stringify([ctx.profileId, room, "admit", target])).digest("hex");
+    const attemptId = (nonce: string) =>
+      createHash("sha256").update(JSON.stringify([ctx.profileId, room, "admit", target, nonce])).digest("hex");
+    const reservedId = () => {
+      const reserved = f.pending.records.get(bridgeRoomHandle(ctx.profileId, room));
+      expect(reserved?.nonce).toMatch(/^[0-9a-f]{32}$/);
+      return { id: reserved?.id, expected: attemptId(reserved?.nonce ?? "") };
+    };
+    let first: string | undefined;
     const original = f.admitOffer.getMockImplementation();
     if (original === undefined) throw new Error("Missing bridge fixture");
     f.admitOffer.mockImplementationOnce(() => {
-      expect(f.pending.records.get(bridgeRoomHandle(ctx.profileId, room))?.id).toBe(id);
+      const { id, expected } = reservedId();
+      expect(id).toBe(expected);
+      first = id;
       throw new Error("operation result unknown");
     }).mockImplementationOnce((...args) => {
-      expect(f.pending.records.get(bridgeRoomHandle(ctx.profileId, room))?.id).toBe(id);
+      expect(reservedId().id).toBe(first);
       return original(...args);
     });
     expect(await createBridgeService(f.opts).change(room, admit)).toMatchObject({
@@ -189,8 +198,23 @@ describe("bridge host", () => {
     });
     expect(await createBridgeService(f.opts).state(room)).toMatchObject({ outcome: { kind: "Committed" } });
     expect(f.admitOffer).toHaveBeenCalledTimes(2);
-    expect(f.pending.reservations).toEqual([{ id, conversationId: room, bridge, intent: admit }]);
+    const [reserved] = f.pending.reservations;
+    expect(f.pending.reservations).toEqual([{ id: first, conversationId: room, bridge, intent: admit, nonce: reserved?.nonce }]);
     expect(f.pending.records.size).toBe(0);
+  });
+
+  it("answers a later attempt from Core, not from an earlier attempt's refusal", async () => {
+    const f = bridgeFixture();
+    const original = f.admitOffer.getMockImplementation();
+    if (original === undefined) throw new Error("Missing bridge fixture");
+    f.admitOffer.mockImplementationOnce((handle, caps, input) =>
+      original(handle, caps, { ...input, target: "00".repeat(32) }));
+    const service = createBridgeService(f.opts);
+    expect(await service.change(room, admit)).toMatchObject({ outcome: { kind: "Rejected", reason: "stale_state" } });
+    expect(f.pending.records.size).toBe(0);
+    // The refusal is terminal for that attempt only: a fresh attempt reaches Core again.
+    expect(await service.change(room, admit)).toMatchObject({ outcome: { kind: "Committed" } });
+    expect(f.admitOffer).toHaveBeenCalledTimes(2);
   });
 
   it("does not retry an applied operation after the acknowledgement and immediate reread are lost", async () => {

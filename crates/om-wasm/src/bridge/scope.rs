@@ -746,6 +746,7 @@ fn room_err(e: &RoomError) -> &'static str {
         RoomError::WrongService => "wrong_service",
         RoomError::NotRevoked => "not_revoked",
         RoomError::TooEarly => "too_early",
+        RoomError::RoomFull => "room_full",
     }
 }
 

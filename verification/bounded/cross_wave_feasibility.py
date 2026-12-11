@@ -72,15 +72,19 @@ W0_SAMPLES = [
 ]
 
 # ------------------------------------------------------------------ W1 overlay (group-only; additive)
-W1_KINDS = {"15": "group.control_intent", "16": "group.commit_binding", "17": "group.coordinator_replace", "18": "group.reinit"}
+# Hypothetical W1 kinds take the next unregistered numbers, so a real later registration (event_kind 15..18 were
+# registered for Room invitations by ADR-0207) cannot collide with the overlay and make it look non-additive.
+_W1_BASE = 1 + max(int(k) for k in json.loads((REG / "om-numeric-fields.json").read_text())["enums"]["event_kind"])
+W1_KINDS = {str(_W1_BASE + i): name for i, name in enumerate(
+    ["group.control_intent", "group.commit_binding", "group.coordinator_replace", "group.reinit"])}
 CONV = det("room-conversation-id", 32)
 W1_SAMPLES = [
-    ("V-004", "GroupControlIntent", event("g-intent", 15, M([0, B(CONV)], [1, g.fake_digest("gcs-3")], [2, "room.remove"], [3, True],
+    ("V-004", "GroupControlIntent", event("g-intent", _W1_BASE, M([0, B(CONV)], [1, g.fake_digest("gcs-3")], [2, "room.remove"], [3, True],
                                                         [4, B(det("membership-instance", 16))], [5, g.fake_digest("grant-evidence")]))),
-    ("V-004", "GroupCommitBinding", event("g-bind", 16, M([0, g.fake_digest("intent")], [1, 7], [2, g.fake_digest("mls-commit")], [3, 8],
+    ("V-004", "GroupCommitBinding", event("g-bind", _W1_BASE + 1, M([0, g.fake_digest("intent")], [1, 7], [2, g.fake_digest("mls-commit")], [3, 8],
                                                        [4, g.fake_digest("gcs-4")], [5, B(g.D1)]))),
-    ("V-004", "coordinator replacement", event("g-coord", 17, M([0, B(CONV)], [1, g.fake_digest("gcs-4")], [2, B(g.D2)], [3, 1]))),
-    ("V-019", "ReInit to a future hybrid-PQ MLS profile", event("g-reinit", 18, M([0, B(CONV)], [1, 7], [2, 65283], [3, g.fake_digest("gcs-4")]))),
+    ("V-004", "coordinator replacement", event("g-coord", _W1_BASE + 2, M([0, B(CONV)], [1, g.fake_digest("gcs-4")], [2, B(g.D2)], [3, 1]))),
+    ("V-019", "ReInit to a future hybrid-PQ MLS profile", event("g-reinit", _W1_BASE + 3, M([0, B(CONV)], [1, 7], [2, 65283], [3, g.fake_digest("gcs-4")]))),
 ]
 
 

@@ -11,7 +11,7 @@
     "build:frame": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test:browsers": "node browser/run.mjs",
-    "test:budget": "node --test embedder/budget.test.ts"
+    "test:budget": "vitest run --root ../.. packages/om-plugin-frame/embedder/budget.test.ts"
   },
   "dependencies": {
     "@om/core-wasm": "workspace:*"

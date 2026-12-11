@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+use om_core::room_snapshot::MAX_ROOM_ROWS;
 use om_core::service_control::{ACTIVE, Endpoint, ServiceState};
 use om_core::service_offer::{MAX_OFFERS, Membership, Offer, OfferError, ServiceRoom};
 use om_core::service_room_member::{INSTALL, RoomError, TriggerFilter};
@@ -141,7 +142,10 @@ fn removal_leaves_a_tombstone_and_a_fresh_offer_can_follow() {
     assert_eq!(room.listing(), vec![(S, Membership::Removed)]);
     assert_eq!(room.current_target(&S), Some(target));
 
-    room.propose(next).unwrap();
+    // A withdrawn offer's review is void; a fresh incarnation needs a fresh review.
+    assert_eq!(room.propose(next.clone()), Err(OfferError::StaleTarget));
+    next.incarnation = vec![7; 16];
+    let next_target = room.propose(next).unwrap();
     room.install_offer(&caps(), &S, &next_target).unwrap();
     assert_eq!(room.listing(), vec![(S, Membership::Installed)]);
 }
@@ -173,4 +177,85 @@ fn offers_are_bounded_and_validated() {
     replace.capabilities.clear();
     assert!(room.propose(replace).is_ok());
     assert_eq!(room.listing().len(), MAX_OFFERS);
+}
+
+// ---- ADR-0272 item 1 and the immutable reduction incarnation rule ----
+
+#[test]
+fn replaced_and_withdrawn_targets_never_become_current_again() {
+    let mut room = ServiceRoom::new(None, 300);
+    let first = offer();
+    let first_target = room.propose(first.clone()).unwrap();
+    let mut second = first.clone();
+    second.filter = None;
+    let second_target = room.propose(second.clone()).unwrap();
+    // Re-proposing the first offer would revive a review that the replacement voided.
+    assert_eq!(room.propose(first), Err(OfferError::StaleTarget));
+    assert_eq!(
+        room.install_offer(&caps(), &S, &first_target),
+        Err(OfferError::StaleTarget)
+    );
+    assert_eq!(room.propose(second.clone()), Ok(second_target));
+    assert!(room.withdraw_offer(&S));
+    assert_eq!(room.propose(second), Err(OfferError::StaleTarget));
+    assert_eq!(
+        room.install_offer(&caps(), &S, &second_target),
+        Err(OfferError::StaleTarget)
+    );
+}
+
+#[test]
+fn removing_a_listed_install_retires_its_instance() {
+    let mut room = ServiceRoom::new(None, 300);
+    let head = offer().head;
+    let incarnation = vec![5; 16];
+    room.install(&caps(), &head, incarnation.clone(), None, &[])
+        .unwrap();
+    room.remove(&caps(), &S).unwrap();
+    // A stale removal must never reach a re-created instance with the same id.
+    assert_eq!(
+        room.install(&caps(), &head, incarnation, None, &[]),
+        Err(RoomError::Rollback)
+    );
+    assert_eq!(room.propose(offer()), Err(OfferError::Malformed));
+}
+
+#[test]
+fn retired_instances_and_voided_targets_survive_a_restart() {
+    let mut room = ServiceRoom::new(None, 300);
+    let head = offer().head;
+    room.install(&caps(), &head, vec![5; 16], None, &[])
+        .unwrap();
+    room.remove(&caps(), &S).unwrap();
+    let mut voided = offer();
+    voided.incarnation = vec![6; 16];
+    room.propose(voided.clone()).unwrap();
+    assert!(room.withdraw_offer(&S));
+
+    let bytes = room.export_snapshot().unwrap();
+    let mut restored = ServiceRoom::import_snapshot(&bytes, |_| true, 0).unwrap();
+    assert_eq!(
+        restored.install(&caps(), &head, vec![5; 16], None, &[]),
+        Err(RoomError::Rollback)
+    );
+    assert_eq!(restored.propose(voided), Err(OfferError::StaleTarget));
+}
+
+#[test]
+fn voided_targets_stay_within_the_snapshot_limit() {
+    let mut room = ServiceRoom::new(None, 300);
+    let mut refused = None;
+    for i in 0..=MAX_ROOM_ROWS {
+        let mut next = offer();
+        next.capabilities = [format!("cap.{i}")].into();
+        match room.propose(next) {
+            Ok(_) => {}
+            Err(e) => {
+                refused = Some((i, e));
+                break;
+            }
+        }
+    }
+    assert_eq!(refused, Some((MAX_ROOM_ROWS, OfferError::TooMany)));
+    assert!(room.export_snapshot().is_ok());
 }

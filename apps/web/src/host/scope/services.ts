@@ -6,7 +6,7 @@ import type {
   ConnectedServicesService, ConnectedServicesView, ServiceAction, ServiceEntryView, ServiceFlowView,
   ServiceDisclosureItem, ServiceIntent, ServiceInvocationView, ServiceReadAccess,
 } from "../../../../../packages/om-ui/src/services/services";
-import { denyAll, roomEventClasses, type RoomAuthority } from "./bridge";
+import { attemptNonce, denyAll, roomEventClasses, validNonce, type RoomAuthority } from "./bridge";
 import type { RoomPersistence } from "./room-storage";
 
 const installCapability = "room.install_service";
@@ -36,6 +36,10 @@ export interface PendingServiceOperation {
   readonly conversationId: ConversationId;
   readonly service: string;
   readonly intent: ServiceIntent<ServiceChange>;
+  /** Fresh for each attempt, so a later attempt is not answered by an earlier terminal receipt. */
+  readonly nonce?: string;
+  /** For an invocation: when the reviewed selection expires. Nothing can be sent for it after that. */
+  readonly expiresAtMs?: number;
 }
 
 /** The host owns durable, profile-private storage. Reserve and clear must be atomic for a Room. */
@@ -66,6 +70,7 @@ const refusalReasons: Readonly<Partial<Record<string, RejectReason>>> = {
   not_authorized: "unauthorized",
   not_installed: "not_found",
   quorum_not_met: "unauthorized",
+  room_full: "quota",
   rollback: "stale_state",
   stale_target: "stale_state",
   too_many_offers: "quota",
@@ -109,8 +114,11 @@ async function digestHex(input: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function operationId(profileId: ProfileId, conversationId: ConversationId, intent: ServiceIntent): Promise<string> {
-  return digestHex(JSON.stringify([profileId, conversationId, intent.kind, intent.target]));
+function operationId(
+  profileId: ProfileId, conversationId: ConversationId, intent: ServiceIntent, nonce: string | undefined,
+): Promise<string> {
+  // Records written before attempt nonces keep their original identity.
+  return digestHex(JSON.stringify([profileId, conversationId, intent.kind, intent.target, ...(nonce === undefined ? [] : [nonce])]));
 }
 
 function reviewInput({ service, command, destination, expiresAtMs, items }: InvocationSelection): string {
@@ -127,7 +135,7 @@ function brokerVerdict(
     const answer = options?.core.call({ cmd: "service_invocation_review", ctx, conversationId, disclosure }) as {
       target?: string; allowed?: boolean; refusal?: string; refused?: string; flow?: ServiceFlowView;
     } | undefined;
-    if (answer?.target === target && answer.flow !== undefined && answer.flow.tainted === true &&
+    if (answer?.target === target && answer.flow !== undefined && answer.flow.tainted &&
         ["not_requested", "blocked_by_conversation", "blocked_by_capability", "allowed"].includes(answer.flow.egress)) {
       if (answer.allowed === true && eligible) return { flow: answer.flow, reason: null };
       const refusal = answer.refusal;
@@ -199,8 +207,9 @@ export function createConnectedServicesService({
   async function loadPending(conversationId: ConversationId): Promise<PendingServiceOperation | null> {
     const operation = await pending.load(ctx.profileId, conversationId);
     if (operation !== null && (operation.conversationId !== conversationId ||
-        !["install", "remove", "invoke"].includes(operation.intent.kind) ||
-        operation.id !== await operationId(ctx.profileId, conversationId, operation.intent))) {
+        !["install", "remove", "invoke"].includes(operation.intent.kind) || !validNonce(operation.nonce) ||
+        (operation.expiresAtMs !== undefined && !Number.isSafeInteger(operation.expiresAtMs)) ||
+        operation.id !== await operationId(ctx.profileId, conversationId, operation.intent, operation.nonce))) {
       throw new Error("Service pending operation does not belong to this Room");
     }
     return operation;
@@ -214,7 +223,7 @@ export function createConnectedServicesService({
     const head = room.heads.get(service);
     const installed = entry?.membership === "installed" && entry.installed &&
       head?.frozen !== true && installedStatus(entry, head) === "installed";
-    const eligible = installed && entry?.target != null;
+    const eligible = installed && entry.target != null;
     const { flow, reason: brokerReason } = brokerVerdict(invocation, ctx, conversationId, selection, id, eligible);
     const expired = !Number.isSafeInteger(expiresAtMs) || expiresAtMs <= (invocation?.wallNow ?? Date.now)();
     const reason = expired ? "expired" : brokerReason ?? (busy ? "conflict" : null);
@@ -294,7 +303,15 @@ export function createConnectedServicesService({
   }
 
   async function reconcile(conversationId: ConversationId, operation: PendingServiceOperation) {
-    if (operation.intent.kind === "invoke") return view(conversationId, read(conversationId), pendingNetwork);
+    if (operation.intent.kind === "invoke") {
+      const { expiresAtMs } = operation;
+      if (expiresAtMs !== undefined && expiresAtMs > (invocation?.wallNow ?? Date.now)()) {
+        return view(conversationId, read(conversationId), pendingNetwork);
+      }
+      // The reviewed selection has expired (or predates recorded expiry), so nothing can be sent for it now.
+      await pending.clear(ctx.profileId, conversationId, operation.id);
+      return view(conversationId, read(conversationId), rejected("expired"));
+    }
     const handle = serviceRoomHandle(ctx.profileId, conversationId);
     const { id: operationId, service, intent: { kind, target } } = operation;
     const input = { service, target, operationId };
@@ -330,7 +347,7 @@ export function createConnectedServicesService({
     }
   }
 
-  async function invoke(conversationId: ConversationId, intent: ServiceIntent<"invoke">, id: string,
+  async function invoke(conversationId: ConversationId, intent: ServiceIntent<"invoke">,
     settleFailureAs: (outcome: OutcomeClass) => void): Promise<ConnectedServicesView> {
     const { target } = intent;
     const selection = readSelection(conversationId);
@@ -353,13 +370,16 @@ export function createConnectedServicesService({
     // Only the operation identity is durable. There is no session through which to send the reviewed plaintext.
     await persistence?.save(conversationId);
     settleFailureAs(reconciling);
-    if (await pending.reserve(ctx.profileId, { id, conversationId, service: current.service, intent })) {
+    const nonce = attemptNonce();
+    const id = await operationId(ctx.profileId, conversationId, intent, nonce);
+    const record = { id, conversationId, service: current.service, intent, nonce, expiresAtMs: current.expiresAtMs };
+    if (await pending.reserve(ctx.profileId, record)) {
       settleFailureAs(pendingNetwork);
       return view(conversationId, room, pendingNetwork);
     }
     settleFailureAs(rejected("unavailable"));
     const winner = await loadPending(conversationId);
-    const outcome = winner?.id === id ? pendingNetwork
+    const outcome = winner !== null && winner.intent.kind === "invoke" && winner.intent.target === target ? pendingNetwork
       : rejected(winner === null ? "unavailable" : "conflict");
     settleFailureAs(outcome);
     return view(conversationId, room, outcome, winner !== null);
@@ -386,24 +406,32 @@ export function createConnectedServicesService({
       return inRoom(pending, serviceRoomHandle(ctx.profileId, conversationId), async () => {
         let fallback = rejected("unavailable");
         try {
-          const intent = { kind, target };
-          const id = await operationId(ctx.profileId, conversationId, intent);
+          const sameIntent = (operation: PendingServiceOperation | null) =>
+            operation !== null && operation.intent.kind === kind && operation.intent.target === target;
           const existing = await loadPending(conversationId);
           if (existing !== null) {
-            fallback = existing.id !== id ? rejected("conflict")
+            fallback = !sameIntent(existing) ? rejected("conflict")
               : existing.intent.kind === "invoke" ? pendingNetwork : reconciling;
             await persistence?.restore(conversationId, true);
-            return existing.id === id ? await reconcile(conversationId, existing)
-              : await view(conversationId, read(conversationId), fallback, true);
+            if (sameIntent(existing)) return await reconcile(conversationId, existing);
+            // An expired invocation no longer holds the Room.
+            if (existing.intent.kind === "invoke") {
+              const settled = await reconcile(conversationId, existing);
+              if (settled.outcome?.kind !== "Rejected") return { ...settled, outcome: fallback };
+              fallback = rejected("unavailable");
+            } else {
+              return await view(conversationId, read(conversationId), fallback, true);
+            }
+          } else {
+            await persistence?.restore(conversationId, false);
           }
-          await persistence?.restore(conversationId, false);
           if (kind === "invoke") {
-            return await invoke(conversationId, { kind, target }, id, (outcome) => { fallback = outcome; });
+            return await invoke(conversationId, { kind, target }, (outcome) => { fallback = outcome; });
           }
           const room = read(conversationId);
           const allowed = authority.capabilities(ctx, conversationId).includes(installCapability);
           if (kind === "revoke") return await view(conversationId, room, rejected(allowed ? "unsupported" : "unauthorized"));
-          if (kind !== "install" && kind !== "remove") return await view(conversationId, room, rejected("invalid"));
+          if (!(["install", "remove"] as readonly string[]).includes(kind)) return await view(conversationId, room, rejected("invalid"));
 
           const membership = kind === "install" ? "proposed" : "installed";
           const service = room.services.find((entry) => entry.target === target && entry.membership === membership);
@@ -416,7 +444,9 @@ export function createConnectedServicesService({
           if (kind === "install" && !knownTriggerClasses(service)) {
             return await view(conversationId, room, rejected("unsupported"));
           }
-          const operation = { id, conversationId, service: service.service, intent: { kind, target } };
+          const nonce = attemptNonce();
+          const id = await operationId(ctx.profileId, conversationId, { kind, target }, nonce);
+          const operation = { id, conversationId, service: service.service, intent: { kind, target }, nonce };
           await persistence?.save(conversationId);
           fallback = reconciling;
           if (await pending.reserve(ctx.profileId, operation)) {
@@ -424,7 +454,7 @@ export function createConnectedServicesService({
           }
           fallback = rejected("unavailable");
           const winner = await loadPending(conversationId);
-          if (winner?.id === id) {
+          if (winner !== null && sameIntent(winner)) {
             fallback = reconciling;
             return await reconcile(conversationId, winner);
           }

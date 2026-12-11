@@ -9,14 +9,20 @@ import { createPluginEngines } from "./scope-engines";
 import type { PluginEgressFacts, PluginEngines, PluginRegistry, PluginUiNode } from "./scope-engines";
 import { instantiateCore } from "./wasm";
 
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected a value");
+  return value;
+}
+
 const wasm = new URL("../dist/om_wasm_scope.wasm", import.meta.url);
 const repo = new URL("../../../", import.meta.url);
-const registry = readJson<{ enums: Record<"plugin_capability_id" | "plugin_error_code", Record<string, string>> }>(
+const numericFields: { enums: Record<"plugin_capability_id" | "plugin_error_code", Record<string, string>> } = readJson(
   "spec/registries/om-numeric-fields.json",
-).enums;
+);
+const registry = numericFields.enums;
 
-function readJson<T>(path: string): T {
-  return JSON.parse(readFileSync(new URL(path, repo), "utf8")) as T;
+function readJson(path: string): never {
+  return JSON.parse(readFileSync(new URL(path, repo), "utf8")) as never;
 }
 
 type FixtureValue = number | boolean | string | FixtureMap | FixtureValue[];
@@ -31,7 +37,7 @@ interface Vector {
   control_value?: FixtureMap;
   now?: number;
 }
-const corpus = readJson<{ positive: Vector[]; negative: Vector[] }>("verification/prototypes/plugins-wire/vectors.json");
+const corpus: { positive: Vector[]; negative: Vector[] } = readJson("verification/prototypes/plugins-wire/vectors.json");
 
 function vector(id: string): Vector {
   const found = [...corpus.positive, ...corpus.negative].find((v) => v.id.startsWith(id + "-"));
@@ -309,13 +315,13 @@ describe.skipIf(!existsSync(wasm))("plugin host and control through scope-engine
     } else {
       result = chain.genesis(v.id, bytesField(v.value["2"]), controlHash(candidate), candidate, approvers(v.value));
     }
-    const reason = controlRefusals[v.id.split("-")[0]!];
+    const reason = controlRefusals[must(v.id.split("-")[0])];
     expect(result).toEqual(reason ? refusal("release_not_authorized", reason) : refusal("malformed_request"));
   });
 
   it.each(corpus.negative.filter((v) => v.object === "PluginPackageManifest" && v.control_value))(
     "refuses $id", (v) => {
-      const prior = fixtureCbor(v.control_value!).toString("hex");
+      const prior = fixtureCbor(must(v.control_value)).toString("hex");
       expect(plugins.chain.resume(v.id, controlHash(prior), prior)).toEqual(done);
       expect(plugins.chain.matchesRelease(v.id, body(v))).toEqual(refusal("release_not_authorized"));
       expect(plugins.chain.close(v.id)).toEqual(done);
@@ -352,11 +358,11 @@ describe.skipIf(!existsSync(wasm))("plugin host and control through scope-engine
     const { grants } = plugins;
     if (v.prior_value) {
       expect(grants.resume(v.id, [fixtureCbor(v.prior_value).toString("hex")])).toEqual(done);
-      expect(grants.grant(v.id, body(v), true)).toEqual(refusal("capability_not_granted", grantRefusals[v.id.split("-")[0]!]));
+      expect(grants.grant(v.id, body(v), true)).toEqual(refusal("capability_not_granted", grantRefusals[must(v.id.split("-")[0])]));
     } else {
       expect(grants.open(v.id)).toEqual(done);
       expect(grants.grant(v.id, body(v), true)).toEqual(done);
-      expect(grants.live(v.id, bytesField(v.value["11"]), v.now!)).toEqual({ live: false });
+      expect(grants.live(v.id, bytesField(v.value["11"]), must(v.now))).toEqual({ live: false });
     }
     expect(grants.close(v.id)).toEqual(done);
   });

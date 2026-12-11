@@ -91,7 +91,7 @@ function serve(port: MessagePort, binding: string) {
   };
 
   function start(entrypoint: string, wallClockMs: number) {
-    const fail = () => finish({ type: "stop", reason: "worker_error" });
+    const fail = () => { finish({ type: "stop", reason: "worker_error" }); };
     try {
       // A classic dedicated Worker loaded over HTTP, so its own response enforces the spike's CSP.
       worker = new Worker("/worker.js");
@@ -99,7 +99,7 @@ function serve(port: MessagePort, binding: string) {
       fail();
       return;
     }
-    watchdog = setTimeout(() => finish({ type: "stop", reason: "watchdog" }), wallClockMs);
+    watchdog = setTimeout(() => { finish({ type: "stop", reason: "watchdog" }); }, wallClockMs);
     worker.onerror = fail;
     worker.onmessageerror = fail;
     worker.onmessage = (event: MessageEvent<unknown>) => {

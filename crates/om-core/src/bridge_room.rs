@@ -376,6 +376,10 @@ impl BridgeRoom {
         {
             return Err(BridgeRoomError::Room(RoomError::Rollback));
         }
+        // Every admitted instance can later retire, so the retired set stays within the snapshot limit.
+        if self.retired_incarnations.len() + self.mappings.len() >= MAX_ROOM_ROWS {
+            return Err(BridgeRoomError::Room(RoomError::RoomFull));
+        }
         if mapping.allowed_classes.is_empty() {
             return Err(BridgeRoomError::EmptyClasses);
         }
@@ -437,15 +441,22 @@ impl BridgeRoom {
         if self.superseded_targets.contains(&t) {
             return Err(OfferError::StaleTarget);
         }
-        if let Some(old) = self.offers.get(&id) {
-            let old_target = review_target(&id, &old.mapping);
-            if old_target == t {
-                return if *old == offer {
-                    Ok(t)
-                } else {
-                    Err(OfferError::StaleTarget)
-                };
-            }
+        let old_target = self
+            .offers
+            .get(&id)
+            .map(|old| review_target(&id, &old.mapping));
+        if old_target == Some(t) {
+            return if self.offers.get(&id) == Some(&offer) {
+                Ok(t)
+            } else {
+                Err(OfferError::StaleTarget)
+            };
+        }
+        // A new target may later be voided, so the voided set stays within the snapshot limit.
+        if self.superseded_targets.len() + self.offers.len() >= MAX_ROOM_ROWS {
+            return Err(OfferError::TooMany);
+        }
+        if let Some(old_target) = old_target {
             self.superseded_targets.insert(old_target);
         }
         self.offers.insert(id, offer);

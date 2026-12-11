@@ -88,7 +88,7 @@ function wrongBinding() {
     }
     window.addEventListener("message", bind);
     document.body.append(frame);
-    window.addEventListener("pagehide", () => clearTimeout(timer), { once: true });
+    window.addEventListener("pagehide", () => { clearTimeout(timer); }, { once: true });
   });
 }
 
