@@ -11,9 +11,15 @@ import { buildDelegation, generateRoot } from "./root-ceremony.mjs";
 import { RELEASE_KEY_ID, VAULT_NOTE, currentReleaseKeyId, onlineKeyField, onlineKeyItemName, pemFromSecretText } from "./sign.mjs";
 
 const tmp = mkdtempSync(join(tmpdir(), "om-online-rotation-"));
-afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+afterAll(() => {
+  rmSync(tmp, { recursive: true, force: true });
+});
 const CEREMONY = join(import.meta.dirname, "root-ceremony.mjs");
 const DAY = 86_400_000;
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected a value");
+  return value;
+}
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 describe("per-key vault names", () => {
@@ -50,7 +56,7 @@ describe("currentReleaseKeyId", () => {
     expect(currentReleaseKeyId({ keys: "x" }, now)).toBeNull();
   });
   it("the committed delegation resolves to the first key today", () => {
-    const committed = JSON.parse(readFileSync(join(import.meta.dirname, "../release-delegation.json"), "utf8"));
+    const committed: unknown = JSON.parse(readFileSync(join(import.meta.dirname, "../release-delegation.json"), "utf8"));
     expect(currentReleaseKeyId(committed, Date.parse("2026-12-11T00:00:00Z"))).toBe(RELEASE_KEY_ID);
   });
 });
@@ -94,19 +100,19 @@ describe("gen-online", () => {
     const { r, items, calls } = genOnline("om-release-2027-01-05", state);
     expect(r.status, r.stderr).toBe(0);
     expect(items).toHaveLength(1);
-    const it0 = items[0]!;
+    const it0 = must(items[0]);
     expect(it0.name).toBe("OM release signing key (ed25519) om-release-2027-01-05 - lonunjie");
     expect(it0.fields).toHaveLength(1);
-    expect(it0.fields[0]!.name).toBe("ed25519-pkcs8-2027-01-05");
-    expect(it0.fields[0]!.type).toBe(1);
+    expect(must(it0.fields[0]).name).toBe("ed25519-pkcs8-2027-01-05");
+    expect(must(it0.fields[0]).type).toBe(1);
     expect(it0.notes).toContain("release-key-id: om-release-2027-01-05");
     const pub = /public key: +([0-9a-f]{64})/.exec(r.stdout)?.[1];
     expect(pub).toBeDefined();
-    expect(it0.notes).toContain(`public-key: ${pub}`);
+    expect(it0.notes).toContain(`public-key: ${must(pub)}`);
     // the signing tool reads the same key back from that item and field
     const pem = pemFromSecretText(JSON.stringify(it0), "ed25519-pkcs8-2027-01-05");
     expect(pem).toMatch(/BEGIN PRIVATE KEY/);
-    const secret = it0.fields[0]!.value;
+    const secret = must(it0.fields[0]).value;
     expect(r.stdout + r.stderr).not.toContain(secret);
     expect(calls).not.toContain(secret); // never in argv
     expect(r.stdout).toContain("--online-pub");
@@ -135,7 +141,7 @@ describe("gen-online", () => {
 
 describe("the 2027-01 renewal as one delegation", () => {
   it("adds the new key with its own window, retires the old one, starts the PQ epoch and bumps the version", () => {
-    const committed = JSON.parse(readFileSync(join(import.meta.dirname, "../release-delegation.json"), "utf8"));
+    const committed = JSON.parse(readFileSync(join(import.meta.dirname, "../release-delegation.json"), "utf8")) as { version: number };
     const now = Date.parse("2027-01-05T00:00:00Z");
     const fresh = generateRoot();
     const d = buildDelegation({
@@ -146,7 +152,7 @@ describe("the 2027-01 renewal as one delegation", () => {
     expect(d.pqRequired).toBe(true);
     expect(d.revoked).toEqual(["om-release-2026-10-28"]);
     expect(d.keys.map((k: { keyId: string }) => k.keyId)).toEqual(["om-release-2027-01-05"]);
-    expect(d.keys[0].notAfter).toBe(d.expires); // the new key's window runs to the delegation's expiry
+    expect(must(d.keys[0]).notAfter).toBe(d.expires); // the new key's window runs to the delegation's expiry
     expect(Date.parse(d.expires) - now).toBe(90 * DAY);
     expect(d.signatures).toEqual([]); // unsigned: the roots sign it in the ceremony
     expect(currentReleaseKeyId(d, now)).toBe("om-release-2027-01-05");
