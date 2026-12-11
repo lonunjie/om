@@ -1,3 +1,7 @@
+# 2026-12-11 PHT — public ceremony docs keep to the design; the operator's runbook moves to the private control plane
+
+- **Docs:** `docs/reports/2026-12-11-release-delegation-renewal-2027-01.md` now gives the finding, decisions, tooling and an outline of the ceremony; the operator's exact commands and the guided helper live in the private control-plane repo. `deploy/KEY-CEREMONY.md`, `deploy/KEY-CEREMONY-PQ.md` and `deploy/CUTOVER.md` use `$OM` for the checkout instead of a personal path, and no longer name the vault server or the agents' account address; ADR-0182 drops the account address from one parenthesis (no change to the decision). No code or delegation changed.
+
 # 2026-12-11 PHT — release delegation renewal prepared (online-key rotation + PQ epoch in one ceremony)
 
 - **Finding:** the online key `om-release-2026-10-28` expires with delegation v1 (2027-01-26T14:54:37Z) and `draft --prev` keeps key windows, so a plain renewal would still stop updates. The renewal must rotate the online key.

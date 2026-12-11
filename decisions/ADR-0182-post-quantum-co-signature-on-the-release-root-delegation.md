@@ -67,7 +67,7 @@ The client (`src/update/pq.ts`) uses `@noble/post-quantum` (section 11). `build/
 
 ### 7. Custody
 
-The PQ root is the 32-byte FIPS 204 seed, stored **only** as a secure note in the operator's **personal** Vaultwarden (separate `BITWARDENCLI_APPDATA_DIR`, as in [`KEY-CEREMONY.md`](../deploy/KEY-CEREMONY.md)), never in the agents' vault (`vw.agents@lonunjie.org`), never on disk, never given to an agent. `gen-pq-root --to-stdin-for-vault` refuses a terminal, writes the note only to stdout (a Bitwarden item) and prints only the public key id and fingerprint; `pq-sign-delegation --pq-root-stdin` reads it from a pipe. Whenever it signs, the seed is in the memory of the machine that runs the command: use a trusted machine only. The seed is short enough for an offline paper copy; keeping one is recommended because loss has a hard consequence (section 9).
+The PQ root is the 32-byte FIPS 204 seed, stored **only** as a secure note in the operator's **personal** Vaultwarden (separate `BITWARDENCLI_APPDATA_DIR`, as in [`KEY-CEREMONY.md`](../deploy/KEY-CEREMONY.md)), never in the agents' vault, never on disk, never given to an agent. `gen-pq-root --to-stdin-for-vault` refuses a terminal, writes the note only to stdout (a Bitwarden item) and prints only the public key id and fingerprint; `pq-sign-delegation --pq-root-stdin` reads it from a pipe. Whenever it signs, the seed is in the memory of the machine that runs the command: use a trusted machine only. The seed is short enough for an offline paper copy; keeping one is recommended because loss has a hard consequence (section 9).
 
 ### 8. Compromise and rotation of Ed25519 roots
 

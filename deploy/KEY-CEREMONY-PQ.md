@@ -9,7 +9,7 @@ Do the original ceremony first (Ed25519 roots, first delegation, pins committed)
 | Key | Where it lives | What it signs | Lifetime |
 |---|---|---|---|
 | Ed25519 roots (Ledger A, Ledger B, vault PEM), 2 of 3 | unchanged, see [`KEY-CEREMONY.md`](KEY-CEREMONY.md) | the delegation | years |
-| **PQ root** (ML-DSA-65, FIPS 204, one software key) | ONLY your **personal** Vaultwarden, as a secure note whose **hidden custom field `mldsa65-seed-YYYY-MM-DD`** (legacy name `secret`, accepted until renamed) holds the 32-byte seed (64 hex; the note body is only a public description). Never on disk, never in the agents' vault `vw.agents@lonunjie.org`, never given to an agent. | the same delegation, framed with its own label (ADR-0182 section 2) | years |
+| **PQ root** (ML-DSA-65, FIPS 204, one software key) | ONLY your **personal** Vaultwarden, as a secure note whose **hidden custom field `mldsa65-seed-YYYY-MM-DD`** (legacy name `secret`, accepted until renamed) holds the 32-byte seed (64 hex; the note body is only a public description). Never on disk, never in the agents' vault, never given to an agent. | the same delegation, framed with its own label (ADR-0182 section 2) | years |
 | Online release key (Ed25519) | unchanged | each bundle manifest | months |
 
 A delegation is valid only if **2 of 3 Ed25519 roots AND the PQ root** signed it. Until a delegation carries `pqRequired`
@@ -22,7 +22,7 @@ Tool: [`apps/web/build/root-ceremony.mjs`](../apps/web/build/root-ceremony.mjs) 
 ## 0. Prerequisites
 
 ```sh
-cd ~/dig/lonunjie/om && git pull --ff-only && pnpm install --frozen-lockfile && node --version   # Node 24
+cd "$OM" && git pull --ff-only && pnpm install --frozen-lockfile && node --version   # Node 24; $OM is your checkout (KEY-CEREMONY.md)
 mkdir -p -m 700 ~/om-root-work
 ```
 
@@ -37,7 +37,7 @@ The seed goes to stdout as a Bitwarden secure-note item (seed in the hidden fiel
 and fingerprint. The command refuses to print to a terminal.
 
 ```sh
-cd ~/dig/lonunjie/om && set -o pipefail && \
+cd "$OM" && set -o pipefail && \
 node apps/web/build/root-ceremony.mjs gen-pq-root --to-stdin-for-vault --name "OM release PQ root (ML-DSA-65) 2026-10-28" \
   --pub-out ~/om-root-work/pq-root.json \
   | bw encode | bw create item > /dev/null && echo "stored in the personal vault"
@@ -48,7 +48,7 @@ Write down the printed **pq root key id and fingerprint** (public). `~/om-root-w
 ### A2. Prove the vault copy is the key, and print the pin literals
 
 ```sh
-cd ~/dig/lonunjie/om && bw sync && bw get item "OM release PQ root (ML-DSA-65) 2026-10-28" \
+cd "$OM" && bw sync && bw get item "OM release PQ root (ML-DSA-65) 2026-10-28" \
   | node apps/web/build/root-ceremony.mjs show-pq-root --pq-root-stdin --pub-out ~/om-root-work/pq-root-check.json
 cmp ~/om-root-work/pq-root.json ~/om-root-work/pq-root-check.json && echo "vault copy matches"
 ```
@@ -61,7 +61,7 @@ The reader accepts the hidden field as bare 64 hex or `seed: <64 hex>`, and fall
 Needed once for an item made by an earlier version of this tool, whose seed is in the note body (a note body is shown in plaintext). In the personal-vault shell (`BITWARDENCLI_APPDATA_DIR="$HOME/.config/bw-om-root"`, `BW_SESSION` set):
 
 ```sh
-cd ~/dig/lonunjie/om
+cd "$OM"
 node apps/web/build/root-ceremony.mjs migrate-vault-item --kind pq-root --item "OM release PQ root (ML-DSA-65) 2026-10-28" --dry-run
 node apps/web/build/root-ceremony.mjs migrate-vault-item --kind pq-root --item "OM release PQ root (ML-DSA-65) 2026-10-28"
 ```
@@ -89,7 +89,7 @@ Works on `~/om-root-work/release-delegation.json` (or [`apps/web/release-delegat
 [`KEY-CEREMONY.md`](KEY-CEREMONY.md) step 3; add the PQ descriptor to it so `verify` checks everything:
 
 ```sh
-cd ~/dig/lonunjie/om && node -e '
+cd "$OM" && node -e '
 const fs=require("fs"),h=process.env.HOME+"/om-root-work/";
 const r=JSON.parse(fs.readFileSync(h+"roots.json","utf8"));
 r.pq=JSON.parse(fs.readFileSync(h+"pq-root.json","utf8"));
@@ -107,12 +107,12 @@ On the Mac, on top of the commit from [`KEY-CEREMONY.md`](KEY-CEREMONY.md) step 
 
 1. `apps/web/src/update/pq-root.ts`: replace `PQ_ROOT = null` with the `PQ_ROOT` literal printed in A2 (leave `PQ_REQUIRED_BY_BUILD = false`).
 2. [`apps/web/build/verify-release.mjs`](../apps/web/build/verify-release.mjs): replace `PINNED_PQ_ROOT = null` with the `PINNED_PQ_ROOT` literal.
-3. `~/dig/lonunjie/registry/signing.toml`: add the `om-release-root-pq` entry (key id, fingerprint, algorithm `ml-dsa-65`, frame `om-pq-v1`, status `active`).
+3. `The signing registry (`registry/signing.toml` in the operator's private control-plane repo)`: add the `om-release-root-pq` entry (key id, fingerprint, algorithm `ml-dsa-65`, frame `om-pq-v1`, status `active`).
 4. Copy the delegation and run the checks (`pq-cosign.test.ts` fails if 1 and 2 differ):
 
 ```sh
-cp ~/om-root-work/release-delegation.json ~/dig/lonunjie/om/apps/web/release-delegation.json
-cd ~/dig/lonunjie/om && pnpm exec vitest run apps/web/build && make web-release-check
+cp ~/om-root-work/release-delegation.json "$OM/apps/web/release-delegation.json"
+cd "$OM" && pnpm exec vitest run apps/web/build && make web-release-check
 ```
 
 5. Commit `pq-root.ts`, [`verify-release.mjs`](../apps/web/build/verify-release.mjs), the delegation and the registry change; push.
@@ -127,7 +127,7 @@ renewal with `--pq-required`, so it needs **fresh Ed25519 signatures** (the mark
 ` | pq required | `) and then the PQ signature.
 
 ```sh
-cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs draft \
+cd "$OM" && node apps/web/build/root-ceremony.mjs draft \
   --prev apps/web/release-delegation.json --pq-required --expires +90d --out ~/om-root-work/release-delegation.json
 ```
 
@@ -146,7 +146,7 @@ Optional hardening in the next client release: set `PQ_REQUIRED_BY_BUILD = true`
 Each of those produces a new delegation, so after the two Ed25519 signers (step 5) **always run B1** before copying the file. Check the result:
 
 ```sh
-cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs verify \
+cd "$OM" && node apps/web/build/root-ceremony.mjs verify \
   --in ~/om-root-work/release-delegation.json --roots-file ~/om-root-work/roots-pq.json --require-pq   # expect: OK ... PQ co-signature ... verifies
 ```
 

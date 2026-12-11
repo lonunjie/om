@@ -3,8 +3,10 @@
 Release delegation renewal before 2027-01-26 · 2026-12-11
 
 This report prepares the renewal of the release delegation that expires on **2027-01-26T14:54:37Z**. Everything up to the
-signing is done and tested. The signing is the operator's: the root keys and the PQ seed are only in the operator's
-personal vault and on the two Ledgers, and no agent touches them. The exact commands are in section 4.
+signing is done and tested. The signing is the operator's: the root keys and the PQ seed are held only by the operator,
+and no agent touches them. The operator's own step-by-step sheet and guided helper are kept privately, outside this public
+repository; the public procedure is [`KEY-CEREMONY.md`](../../deploy/KEY-CEREMONY.md) steps 5, 8 and 9 and
+[`KEY-CEREMONY-PQ.md`](../../deploy/KEY-CEREMONY-PQ.md) B1.
 
 ### Read in full
 
@@ -66,112 +68,31 @@ delegation with fresh Ed25519 signatures, both go into **one ceremony and one de
 ## 3. What was built for it (no secrets involved)
 
 - `root-ceremony.mjs gen-online --key-id om-release-YYYY-MM-DD`: makes a new Ed25519 online key in memory and stores it as
-  its own item in the **agents'** vault, `OM release signing key (ed25519) <key id> - lonunjie`, with the key in the hidden
-  field `ed25519-pkcs8-YYYY-MM-DD`. It refuses an id that already exists, reads the item back, checks the field is hidden and
-  derives to the same public key, and prints only the public key.
+  its own item in the online signing vault, with the key in a hidden field named for its date. It refuses an id that
+  already exists, reads the item back, checks the field is hidden and derives to the same public key, and prints only the
+  public key.
 - `release.mjs --sign-from-vault` now picks the newest key in the delegation that is not revoked and is valid now, and reads
   it from that key's own vault item (`--key-id` still chooses). Before the new delegation lands it keeps using the old key, so
   nothing changes until the operator commits.
 - 11 new tests in `apps/web/build/online-rotation.test.ts`, including the full version-2 delegation built from the committed
   version 1. [`KEY-CEREMONY.md`](../../deploy/KEY-CEREMONY.md) steps 8 and 9 and the quick reference now say all this.
 
-## 4. The operator's steps, in order (on the Mac)
+## 4. The ceremony, in outline
 
-Run everything in **one terminal**, so `KEY` and `PUB` stay set. Allow about 30 minutes, with both Ledgers and the personal
-vault login at hand.
-
-**a. Update the repo and set the key id** (today's date):
-
-```sh
-cd ~/dig/lonunjie/om && git pull --ff-only
-KEY=om-release-$(date +%F); echo "$KEY"
-```
-
-**b. Make the new online key in the agents' vault** (before opening the personal vault, so the two profiles never mix):
-
-```sh
-cd ~/dig/lonunjie/om && ~/dig/bin/bw-agent --profile lonunjie-agents --exec -- \
-  node apps/web/build/root-ceremony.mjs gen-online --key-id "$KEY"
-```
-
-It prints `public key: <64 hex>`. Copy it into the shell:
-
-```sh
-PUB=<the 64-hex public key it printed>
-```
-
-**c. Open the personal vault** (KEY-CEREMONY.md step 1):
-
-```sh
-export BITWARDENCLI_APPDATA_DIR="$HOME/.config/bw-om-root"
-export BW_SESSION="$(bw unlock --raw)"
-bw status   # must show YOUR personal email
-```
-
-**d. Paper backup of the PQ seed** (KEY-CEREMONY-PQ.md A3; skip only if it is already in its sealed envelope):
-
-```sh
-bw get item "OM release PQ root (ML-DSA-65) 2026-10-28" | node -e 'const i=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(i.fields.find(f=>f.name.startsWith("mldsa65-seed-")||f.name==="secret").value)'
-clear
-```
-
-**e. Draft version 2** (adds the new key, revokes the old one, sets the PQ epoch):
-
-```sh
-cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs draft \
-  --prev apps/web/release-delegation.json --online-pub "$PUB" --key-id "$KEY" \
-  --revoke-key-id om-release-2026-10-28 --pq-required --expires +90d \
-  --out ~/om-root-work/release-delegation.json
-```
-
-Check the printed summary: `delegation v2`, one key `$KEY` with `$PUB`, `revoked: om-release-2026-10-28`,
-`pq required: yes`.
-
-**f. Sign with Ledger A, then Ledger B** (KEY-CEREMONY.md step 5, unchanged): `external-payload`, `ledger-sign.mjs sign`,
-`external-attach`, once per Ledger. On each device approve **only if** it shows `version 2`, `pq required`, the new expiry
-and the same 64-hex digest as the printed line.
-
-**g. Add the PQ signature** (KEY-CEREMONY-PQ.md B1; `roots-pq.json` exists from phase B, otherwise B1 shows how to make it):
-
-```sh
-bw get item "OM release PQ root (ML-DSA-65) 2026-10-28" \
-  | node apps/web/build/root-ceremony.mjs pq-sign-delegation --pq-root-stdin \
-      --in ~/om-root-work/release-delegation.json --roots-file ~/om-root-work/roots-pq.json
-```
-
-**h. Verify, then close the personal vault:**
-
-```sh
-node apps/web/build/root-ceremony.mjs verify \
-  --in ~/om-root-work/release-delegation.json --roots-file ~/om-root-work/roots-pq.json --require-pq
-bw lock; unset BW_SESSION BITWARDENCLI_APPDATA_DIR
-```
-
-Expect `OK: 2-of-3 root signatures verify (delegation v2, expires ..., pqRequired); PQ co-signature pq-root-b44d71873569f5f4 verifies`.
-
-**i. Install, test, commit, push:**
-
-```sh
-cp ~/om-root-work/release-delegation.json apps/web/release-delegation.json
-pnpm exec vitest run apps/web/build && make web-release-check
-git add apps/web/release-delegation.json
-git commit -m "release: delegation v2 (online key $KEY, revoke om-release-2026-10-28, PQ epoch)"
-git push
-```
-
-**j. Release** as usual. The tool picks `$KEY` by itself:
-
-```sh
-cd ~/dig/lonunjie/om/apps/web && node build/release.mjs --sign-from-vault
-```
-
-then [`deploy/CUTOVER.md`](../../deploy/CUTOVER.md) from step 1's `verify.mjs --require-signed`. Updates keep working
-after 2027-01-26 only once this release is deployed, so deploy it before then too.
+1. Make the new online key (`gen-online`) before the root signers are opened, so the online and root vaults never mix.
+2. Paper backup of the PQ seed, if not made yet (KEY-CEREMONY-PQ.md A3).
+3. `draft --prev` with the new key, `--revoke-key-id om-release-2026-10-28`, `--pq-required`, `--expires +90d`.
+4. Each Ledger signs (step 5: `external-payload`, approve on the device only if it shows `version 2`, `pq required`, the
+   new expiry and the printed digest, then `external-attach`).
+5. The PQ root co-signs (`pq-sign-delegation`, B1), then `verify --require-pq` must print `OK` with the PQ co-signature.
+6. Install the delegation, run `vitest run apps/web/build` and `make web-release-check`, commit, push, and release as usual
+   (the release tool picks the new key by itself), then [`deploy/CUTOVER.md`](../../deploy/CUTOVER.md). Updates keep
+   working after 2027-01-26 only once that release is deployed.
 
 ## 5. What could not be checked here
 
-- No Ledger and no personal vault were available, so steps f to h ran only against test keys. The draft in step e was
+- No Ledger and no personal vault were available, so steps 4 and 5 ran only against test keys. The draft in step 3 was
   run here against the committed delegation and printed the expected version 2.
-- `bw-agent` was faked in the tests; the real agents' vault write in step b is the first live use of `gen-online`.
+- The vault was faked in the tests; the real vault write in step 1 is the first live use of `gen-online`.
 - This machine's Node (22.23.5, OpenSSL 3.5.9) cannot sign ML-DSA in `node:crypto`, so the one pq-cosign test that
   compares OpenSSL with the TypeScript signer fails here. It does not use the changed code; it should pass on the Mac.

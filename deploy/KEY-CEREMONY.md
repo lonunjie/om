@@ -10,7 +10,7 @@ Operator decision 2026-10-28: the root is **2-of-3 Ed25519 signers**.
 |---|---|---|---|
 | **Root signer 1: Ledger A** (Nano S+, own recovery phrase) | The device. The private key never leaves it. | One small `delegation` document | Years |
 | **Root signer 2: Ledger B** (Nano S+, a different recovery phrase, kept elsewhere) | The device. | same | Years |
-| **Root signer 3: software key** (Ed25519 PKCS8 PEM) | ONLY the operator's **personal** Vaultwarden: a secure note whose key is in a **hidden custom field `ed25519-pkcs8-YYYY-MM-DD`** (not the note body; legacy name `secret` is still read). Never on disk, never in the agents' vault `vw.agents@lonunjie.org`, never given to an agent. | same | Years |
+| **Root signer 3: software key** (Ed25519 PKCS8 PEM) | ONLY the operator's **personal** Vaultwarden: a secure note whose key is in a **hidden custom field `ed25519-pkcs8-YYYY-MM-DD`** (not the note body; legacy name `secret` is still read). Never on disk, never in the agents' vault, never given to an agent. | same | Years |
 | **Online release key** (Ed25519) | Agent vault (secure note `OM release signing key (ed25519) - lonunjie`, key in the hidden custom field `ed25519-pkcs8-2026-10-28`; read by `release.mjs --sign-from-vault`) | Each bundle manifest | Months. Replaced by a root-signed delegation. |
 
 - The client (service worker) and `verify.mjs` pin **only the three root public keys, each with its signing frame**
@@ -33,7 +33,7 @@ documented next to it (audit B2, point 2).
 
 Tool: [`apps/web/build/root-ceremony.mjs`](../apps/web/build/root-ceremony.mjs) (pure node, no dependencies, never
 prints private material). Ledger USB helper: [`deploy/ledger/`](ledger/) (isolated package, needs your approval, see
-"Ledger helper"). All paths below assume the repo at `~/dig/lonunjie/om`.
+"Ledger helper"). Commands below use `$OM` for your checkout of this repo (`export OM=<path to it>`).
 
 ## Status
 
@@ -103,7 +103,7 @@ frames (pinned or declared) fail closed; a differing declaration is ignored, not
 ## 0. Prerequisites (once, on the Mac that will hold the Ledgers)
 
 ```sh
-cd ~/dig/lonunjie/om && git pull --ff-only && node --version   # Node 24
+cd "$OM" && git pull --ff-only && node --version   # Node 24
 mkdir -p -m 700 ~/om-root-work   # public working files only: delegations, payloads, signatures
 ```
 
@@ -119,7 +119,7 @@ mkdir -p -m 700 ~/om-root-work   # public working files only: delegations, paylo
 4. After the helper is installed (next section), with the device unlocked and the Solana app open:
 
 ```sh
-cd ~/dig/lonunjie/om/deploy/ledger && node ledger-sign.mjs check
+cd "$OM/deploy/ledger" && node ledger-sign.mjs check
 ```
 
    It prints `{"solanaAppVersion":"1.15.x","blindSigningEnabled":false,"ok":true}`; `ok:false` means the app is older than 1.3.0.
@@ -142,7 +142,7 @@ script (`prebuild-install` / `node-gyp`) downloads or compiles code. The lockfil
 your Mac has **not** been tested (no device, no build was run). After approving:
 
 ```sh
-cd ~/dig/lonunjie/om/deploy/ledger && pnpm install --frozen-lockfile && pnpm approve-builds && pnpm rebuild node-hid
+cd "$OM/deploy/ledger" && pnpm install --frozen-lockfile && pnpm approve-builds && pnpm rebuild node-hid
 node --test lib.test.mjs   # the device-free tests of the helper
 ```
 
@@ -152,15 +152,14 @@ If `node-hid` will not build, stop and report the error; do not substitute anoth
 
 The root PEM goes only into **your personal** Vaultwarden account. Use a dedicated `bw` data directory so this cannot touch
 the agents' profile (`lonunjie-agents`) or any other login. Replace the two placeholders with your personal server URL and
-account email (the agents' account lives on `https://passwords.majlovesreg.one`; use your own personal account there or
-wherever it is):
+account email (your own account, never the agents' account):
 
 ```sh
 export BITWARDENCLI_APPDATA_DIR="$HOME/.config/bw-om-root" && mkdir -p -m 700 "$BITWARDENCLI_APPDATA_DIR"
 bw config server <PERSONAL_VAULT_URL>
 bw login <PERSONAL_EMAIL>
 export BW_SESSION="$(bw unlock --raw)"
-bw status   # must say "unlocked" and show YOUR personal email, not vw.agents@lonunjie.org
+bw status   # must say "unlocked" and show YOUR personal email, not the agents' account
 ```
 
 Keep that shell for steps 2 and 5, then `bw lock; unset BW_SESSION BITWARDENCLI_APPDATA_DIR`. Never run `bw-agent` with any
@@ -174,7 +173,7 @@ plaintext whenever the item is opened (shoulder-surfing, cameras), a hidden fiel
 key), so its stdout goes to `/dev/null`. Stderr shows only the public data.
 
 ```sh
-cd ~/dig/lonunjie/om && set -o pipefail && \
+cd "$OM" && set -o pipefail && \
 node apps/web/build/root-ceremony.mjs gen-root --to-stdin-for-vault --name "OM release root (software signer) 2026-10-28" \
   | bw encode | bw create item > /dev/null && echo "stored in the personal vault"
 ```
@@ -183,7 +182,7 @@ Write down the printed **root key id, public key and fingerprint** (public). The
 the same public key printed back:
 
 ```sh
-cd ~/dig/lonunjie/om && bw sync && bw get item "OM release root (software signer) 2026-10-28" \
+cd "$OM" && bw sync && bw get item "OM release root (software signer) 2026-10-28" \
   | node apps/web/build/root-ceremony.mjs show-root --root-key-stdin
 ```
 
@@ -198,7 +197,7 @@ Needed once for an item made by an earlier version of this tool, whose key is in
 (`BITWARDENCLI_APPDATA_DIR`, `BW_SESSION` set, `bw status` shows your personal email); preview first, then migrate:
 
 ```sh
-cd ~/dig/lonunjie/om
+cd "$OM"
 node apps/web/build/root-ceremony.mjs migrate-vault-item --kind root-ed25519 --item "OM release root (software signer) 2026-10-28" --dry-run
 node apps/web/build/root-ceremony.mjs migrate-vault-item --kind root-ed25519 --item "OM release root (software signer) 2026-10-28"
 ```
@@ -215,16 +214,16 @@ One device at a time, Solana app open, Expert mode. `--display` shows the addres
 `solanaAddress` printed and with Ledger Live's Solana account 1 address (path `44'/501'/0'`).
 
 ```sh
-cd ~/dig/lonunjie/om/deploy/ledger && node ledger-sign.mjs pubkey --display | tee ~/om-root-work/ledger-a.json
+cd "$OM/deploy/ledger" && node ledger-sign.mjs pubkey --display | tee ~/om-root-work/ledger-a.json
 # unplug A, plug in B
-cd ~/dig/lonunjie/om/deploy/ledger && node ledger-sign.mjs pubkey --display | tee ~/om-root-work/ledger-b.json
+cd "$OM/deploy/ledger" && node ledger-sign.mjs pubkey --display | tee ~/om-root-work/ledger-b.json
 ```
 
 The two `pub` values must differ. Then print the three public descriptors and the paste-ready pin text (`<SW_PUB>` is the
 public key from step 2):
 
 ```sh
-cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs pin-snippet \
+cd "$OM" && node apps/web/build/root-ceremony.mjs pin-snippet \
   --root "$(node -p "require('$HOME/om-root-work/ledger-a.json').pub")=solana-offchain-v0" \
   --root "$(node -p "require('$HOME/om-root-work/ledger-b.json').pub")=solana-offchain-v0" \
   --root <SW_PUB>=raw | tee ~/om-root-work/pin.txt
@@ -242,7 +241,7 @@ For the existing online key `om-release-2026-10-28` (public key `fad8cae9155ea0b
 also in `registry/signing.toml`):
 
 ```sh
-cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs draft \
+cd "$OM" && node apps/web/build/root-ceremony.mjs draft \
   --online-pub fad8cae9155ea0b7943c0b3f141a20f85b35c88ca5eacfe576a9bf578f28ebeb \
   --key-id om-release-2026-10-28 --expires +90d --out ~/om-root-work/release-delegation.json
 ```
@@ -255,7 +254,7 @@ For each Ledger, in turn. Make the payload (this prints what you must see on the
 Ledger A:
 
 ```sh
-cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs external-payload \
+cd "$OM" && node apps/web/build/root-ceremony.mjs external-payload \
   --in ~/om-root-work/release-delegation.json \
   --signer-pub "$(node -p "require('$HOME/om-root-work/ledger-a.json').pub")" --out ~/om-root-work/payload-a.bin
 ```
@@ -264,14 +263,14 @@ Read the printed lines: the delegation summary and the line `text the Ledger wil
 expires ... | sha256 ...`. Then (Ledger A plugged in, unlocked, Solana app open):
 
 ```sh
-cd ~/dig/lonunjie/om/deploy/ledger && node ledger-sign.mjs sign --payload ~/om-root-work/payload-a.bin --out ~/om-root-work/sig-a.json
+cd "$OM/deploy/ledger" && node ledger-sign.mjs sign --payload ~/om-root-work/payload-a.bin --out ~/om-root-work/sig-a.json
 ```
 
 On the device approve **only if** the version, the expiry and the digest (all 64 hex characters, page by page) equal the
 printed line. Then attach (the signature is verified against the delegation and the key before anything is written):
 
 ```sh
-cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs external-attach \
+cd "$OM" && node apps/web/build/root-ceremony.mjs external-attach \
   --in ~/om-root-work/release-delegation.json --from-helper ~/om-root-work/sig-a.json
 ```
 
@@ -279,7 +278,7 @@ Ledger B: repeat all three commands with `ledger-b.json`, `payload-b.bin`, `sig-
 check against the three descriptors:
 
 ```sh
-cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs verify \
+cd "$OM" && node apps/web/build/root-ceremony.mjs verify \
   --in ~/om-root-work/release-delegation.json --roots-file ~/om-root-work/roots.json   # expect: OK: 2-of-3 ...
 ```
 
@@ -287,7 +286,7 @@ cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs verify \
 written to a file):
 
 ```sh
-cd ~/dig/lonunjie/om && bw get item "OM release root (software signer) 2026-10-28" \
+cd "$OM" && bw get item "OM release root (software signer) 2026-10-28" \
   | node apps/web/build/root-ceremony.mjs cosign --root-key-stdin --in ~/om-root-work/release-delegation.json
 ```
 
@@ -298,14 +297,14 @@ Open `~/om-root-work/pin.txt`: it has the exact `ROOT_KEYS` and `PINNED_ROOTS` l
 1. `apps/web/src/update/release-key.ts`: replace `ROOT_KEYS = {}` with the printed object (`ROOT_THRESHOLD = 2` and
    `ROOT_KEY_COUNT = 3` are already set).
 2. [`apps/web/build/verify-release.mjs`](../apps/web/build/verify-release.mjs): replace `PINNED_ROOTS = {}` with the same object.
-3. `~/dig/lonunjie/registry/signing.toml`: fill the three `om-release-root-*` entries (`root_key_id`, `public_raw_hex`,
+3. `The signing registry (`registry/signing.toml` in the operator's private control-plane repo)`: fill the three `om-release-root-*` entries (`root_key_id`, `public_raw_hex`,
    `fingerprint_sha256`, `frame`), set `status = "active"` and the `created` date.
 4. Copy the delegation and run the checks (the test `pins the same offline root...` fails if 1 and 2 differ, and checks
    exactly three distinct public keys):
 
 ```sh
-cp ~/om-root-work/release-delegation.json ~/dig/lonunjie/om/apps/web/release-delegation.json
-cd ~/dig/lonunjie/om && pnpm exec vitest run apps/web/build && make web-release-check
+cp ~/om-root-work/release-delegation.json "$OM/apps/web/release-delegation.json"
+cd "$OM" && pnpm exec vitest run apps/web/build && make web-release-check
 ```
 
 5. Commit `release-key.ts`, [`verify-release.mjs`](../apps/web/build/verify-release.mjs), the delegation and the registry change; push.
@@ -313,7 +312,7 @@ cd ~/dig/lonunjie/om && pnpm exec vitest run apps/web/build && make web-release-
 ## 7. Sign a release (online machine, agents' vault)
 
 ```sh
-cd ~/dig/lonunjie/om/apps/web && node build/release.mjs --sign-from-vault   # embeds apps/web/release-delegation.json
+cd "$OM/apps/web" && node build/release.mjs --sign-from-vault   # embeds apps/web/release-delegation.json
 ```
 
 `--sign-from-vault` runs `bw-agent --profile lonunjie-agents get item "OM release signing key (ed25519) - lonunjie"` and reads the key from the hidden
@@ -321,7 +320,7 @@ custom field `ed25519-pkcs8-2026-10-28` (legacy: `secret`, then the note body). 
 `BW_SESSION` and the profile's `BITWARDENCLI_APPDATA_DIR` to the tool, which calls plain `bw`):
 
 ```sh
-cd ~/dig/lonunjie/om && ~/dig/bin/bw-agent --profile lonunjie-agents --exec -- \
+cd "$OM" && bw-agent --profile lonunjie-agents --exec -- \
   node apps/web/build/root-ceremony.mjs migrate-vault-item --kind online-ed25519 --dry-run     # then again without --dry-run
 ```
 
@@ -339,7 +338,7 @@ one delegation that adds the new key and revokes the old one). [`docs/reports/20
 is the worked example for the first key. Every change below is "draft, then two signers" exactly as in steps 4 and 5; `draft` takes `--prev`:
 
 ```sh
-cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs draft \
+cd "$OM" && node apps/web/build/root-ceremony.mjs draft \
   --prev apps/web/release-delegation.json --expires +90d --out ~/om-root-work/release-delegation.json
 ```
 
@@ -354,13 +353,13 @@ with the next release. Put a calendar reminder 30 days before expiry. (Software-
    with the key in the hidden field `ed25519-pkcs8-YYYY-MM-DD`, reads it back, and prints only the public key:
 
 ```sh
-cd ~/dig/lonunjie/om && ~/dig/bin/bw-agent --profile lonunjie-agents --exec -- \
+cd "$OM" && bw-agent --profile lonunjie-agents --exec -- \
   node apps/web/build/root-ceremony.mjs gen-online --key-id om-release-2027-04-01
 ```
 2. Draft it onto the current delegation (the old key stays valid until you revoke it), then sign with two roots (step 5):
 
 ```sh
-cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs draft \
+cd "$OM" && node apps/web/build/root-ceremony.mjs draft \
   --prev apps/web/release-delegation.json --online-pub <NEW 64-HEX PUBLIC KEY> --key-id om-release-2027-04-01 \
   --expires +90d --out ~/om-root-work/release-delegation.json
 ```
@@ -374,7 +373,7 @@ cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs draft \
 Draft the revocation (`--revoke-key-id` moves the id to `revoked`, never reused, and bumps `version`), then two signers:
 
 ```sh
-cd ~/dig/lonunjie/om && node apps/web/build/root-ceremony.mjs draft \
+cd "$OM" && node apps/web/build/root-ceremony.mjs draft \
   --prev apps/web/release-delegation.json --revoke-key-id om-release-2026-10-28 --expires +90d \
   --out ~/om-root-work/release-delegation.json
 ```
