@@ -5884,6 +5884,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0285-authenticated-session-reset-and-resend.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -14859,6 +14866,13 @@
     },
     {
       "path": "spec/cddl/service.cddl",
+      "class": "spec_artifact",
+      "domain": "crypto_1to1",
+      "license": "Apache-2.0",
+      "authority": "normative_wire_schema"
+    },
+    {
+      "path": "spec/cddl/session-reset.cddl",
       "class": "spec_artifact",
       "domain": "crypto_1to1",
       "license": "Apache-2.0",

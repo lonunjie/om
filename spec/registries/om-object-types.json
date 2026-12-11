@@ -956,6 +956,22 @@
       "max_bytes": 8192,
       "source": "PLUGIN_AND_APP_EXTENSION_ARCHITECTURE.md §§ OM host capabilities, Plugin package and publisher continuity; ADR-0129; ADR-0266 (spec/cddl/plugin.cddl)",
       "logical_schema": null
+    },
+    {
+      "type_id": 68,
+      "name": "SessionReset",
+      "wave": "W1",
+      "scope": "core_kernel",
+      "signed": {
+        "label": "OM-SESSION-RESET-SIG-v1",
+        "roles": [
+          "device"
+        ]
+      },
+      "hash": null,
+      "max_bytes": 4092,
+      "source": "ADR-0285 section 3 (CDDL: spec/cddl/session-reset.cddl); additive W1 object answering ADR-0120 K3, K4, K11 and P1",
+      "logical_schema": null
     }
   ]
 }

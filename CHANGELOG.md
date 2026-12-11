@@ -1,3 +1,6 @@
+# 2026-12-11 PHT — ADR-0285: authenticated session reset and re-send for 1:1 sessions
+
+- **ADR-0285 (delegated):** a device that cannot decrypt a contact's message no longer drops it silently. It sends one signed `SessionReset` (object type 68, W1, label `OM-SESSION-RESET-SIG-v1`) naming the undecryptable envelopes, and the sender re-sends those messages on a fresh session it starts, at most twice per copy, or marks them not delivered. The reset carries a key-fetch capability so the sender can start that session, a session is replaced only in answer to a reset, and a per-device floor refuses a lower 1:1 profile (ADR-0120 K3). The person sees one line while the message is asked for again. Wire: `spec/cddl/session-reset.cddl` and the three registries; the Core build follows.
 # 2026-12-11 PHT — Scoped engineering re-review: Room retirement, attempt identity, invocation expiry (ADR-0283)
 
 - **Re-review** `docs/reports/2026-12-11-scoped-engineering-rereview.md`: all 22 findings of the 2026-11-27 review are addressed; five new findings fixed here.

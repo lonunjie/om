@@ -1,0 +1,44 @@
+; OM later-wave W1 session reset wire (ADR-0285, 2026-12-11).
+; Object type 68 SessionReset and the SessionResetKeyFetch struct. Fields: spec/registries/om-numeric-fields.json; type
+; row: om-object-types.json; signature label OM-SESSION-RESET-SIG-v1 (om-domain-separation.json, role device).
+; Reuses common.cddl (device-id, conversation-id, extensions).
+; A SessionReset answers ADR-0120 K3, K4, K11 and P1: the device that could not decrypt one or more inner session
+; envelopes (the reporter) asks the device that sent them to re-send on a fresh session. It is carried, signed, as the
+; whole inner plaintext of a SealedDeliveryEnvelope (type 23) on the relationship's existing route, in place of a
+; session envelope. A receiver tells it from the ordinary inner envelope (a CBOR array), from the plain pre-bind inners
+; and from a RecoveryNotice (maps whose first entry is key 0) by its SignedEnvelope shape (keys 1 and 2) whose body has
+; 0: 68.
+; It has no time field. The wrapper's expiry and replay record bound its life, and reset_id deduplicates copies.
+; Bounds the registry enforces beyond CDDL: the whole signed object is at most 4092 bytes, so it fits the 4096-byte
+; delivery bucket (4 bytes of the bucket hold the length); at most 8 hashes; a service of at most 192 bytes.
+; CDDL cannot express: deterministic encoding, the size bound, or the rules that need the receiver's state (the signer
+; is field 2 and an active device in the receiver's pinned head; field 3 is the receiver's own device; field 4 is the
+; relationship; the hashes name copies the receiver sent to field 2; reason 4 comes with field 9). Those are ADR-0285
+; sections 4 to 8.
+
+SessionReset = {
+  0: 68, 1: 1,
+  2: device-id,                    ; reporter: the device that could not decrypt (the signer)
+  3: device-id,                    ; sender: the device asked to re-send
+  4: conversation-id,
+  5: bstr .size 16,                ; reset_id, random
+  6: [1*8 bstr .size 32],          ; SHA-256 of each inner envelope that could not be decrypted
+  7: session-reset-reason,
+  ? 8: SessionResetKeyFetch,       ; lets the sender fetch the reporter's key bundle
+  ? 9: 1..65535,                   ; the reporter's one_to_one floor (reason 4 only)
+  ? 23: extensions,
+}
+
+session-reset-reason = &(
+  no_session: 1,
+  unknown_prekey: 2,
+  undecryptable: 3,
+  below_floor: 4,
+)
+
+SessionResetKeyFetch = {
+  0: bstr .size 32,                ; capability to fetch the reporter's AsyncKeyBundle
+  ? 1: tstr .size (1..192),        ; the service that holds it
+}
+
+signed-SessionReset = { 1: bstr .cbor SessionReset, 2: [1*16 signature] }

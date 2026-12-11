@@ -12566,6 +12566,136 @@
         }
       ],
       "top_level": true
+    },
+    "SessionReset": {
+      "top_level": true,
+      "fields": [
+        {
+          "key": 2,
+          "name": "reporter_device_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true,
+          "note": "the device that could not decrypt; it is the signer"
+        },
+        {
+          "key": 3,
+          "name": "sender_device_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true,
+          "note": "the device asked to re-send; the receiver refuses a reset that names another device"
+        },
+        {
+          "key": 4,
+          "name": "conversation_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 5,
+          "name": "reset_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true,
+          "note": "random; the receiver deduplicates by it"
+        },
+        {
+          "key": 6,
+          "name": "undecryptable",
+          "type": {
+            "array": {
+              "bstr": [
+                32,
+                32
+              ]
+            },
+            "n": [
+              1,
+              8
+            ]
+          },
+          "req": true,
+          "note": "SHA-256 of each inner session envelope that could not be decrypted; at most 8 so the object fits the 4096-byte delivery bucket"
+        },
+        {
+          "key": 7,
+          "name": "reason",
+          "type": {
+            "uint": [
+              1,
+              4
+            ]
+          },
+          "req": true,
+          "note": "1 no_session, 2 unknown_prekey, 3 undecryptable, 4 below_floor (ADR-0285 section 2)"
+        },
+        {
+          "key": 8,
+          "name": "key_fetch",
+          "type": {
+            "ref": "SessionResetKeyFetch"
+          },
+          "req": false,
+          "note": "lets the receiver fetch the reporter's key bundle and start a fresh session"
+        },
+        {
+          "key": 9,
+          "name": "floor_generation",
+          "type": {
+            "uint": [
+              1,
+              65535
+            ]
+          },
+          "req": false,
+          "note": "the reporter's one_to_one security_generation floor; present only with reason 4"
+        }
+      ]
+    },
+    "SessionResetKeyFetch": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "capability",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 1,
+          "name": "service",
+          "type": {
+            "tstr": [
+              1,
+              192
+            ]
+          },
+          "req": false,
+          "note": "192 bytes at most so the object fits the 4096-byte delivery bucket"
+        }
+      ]
     }
   },
   "extensions": [

@@ -3282,6 +3282,15 @@
       "path": "decisions/ADR-0284-size-limit-for-the-first-pq-group-profile.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0285",
+      "title": "Authenticated session reset and re-send for 1:1 sessions (delegated; additive)",
+      "status": "Delegated design decision (additive). Independent review remains required, including a human cryptographer before any security claim.",
+      "date": "2026-12-11",
+      "path": "decisions/ADR-0285-authenticated-session-reset-and-resend.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

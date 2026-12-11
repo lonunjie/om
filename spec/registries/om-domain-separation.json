@@ -1046,6 +1046,14 @@
       "object": "PluginCapabilityCall (host-confirmed exact arguments and destination binding)",
       "wave": "W4",
       "status": "frozen"
+    },
+    {
+      "label": "OM-SESSION-RESET-SIG-v1",
+      "use": "signature",
+      "construction": "DS-SIG",
+      "object": "SessionReset (ADR-0285)",
+      "wave": "W1",
+      "status": "frozen"
     }
   ]
 }
