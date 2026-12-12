@@ -150,9 +150,10 @@ pub extern "C" fn om_call_keys(len: u32) -> *mut u8 {
 
 /// Consume the profile's pending group-call key changes (ADR-0293). Returns null when there are none; otherwise a
 /// pointer to a 4-byte big-endian length `n` followed by `n` bytes of records, each:
-/// tag (1 send, 2 receive, 3 forget), conversation-id length (1 byte), conversation id, call id (16), then for
-/// receive and forget the sender DeviceID (16), then for send and receive the SFrame key id (8, big-endian) and the
-/// base key (32). The host copies and wipes those bytes before calling another export.
+/// tag (1 send, 2 receive, 3 forget, 4 description), conversation-id length (1 byte), conversation id, call id (16),
+/// then for receive, forget and description the sender DeviceID (16), then for send and receive the SFrame key id (8,
+/// big-endian) and the base key (32), and for description (ADR-0300) the kind (1 offer, 2 answer, 3 ice_update), a
+/// 2-byte big-endian length and the opened session description. The host copies and wipes those bytes before calling another export.
 #[unsafe(no_mangle)]
 pub extern "C" fn om_group_call_keys(len: u32) -> *mut u8 {
     INPUT.with(|input| {

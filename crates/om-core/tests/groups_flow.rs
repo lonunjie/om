@@ -2465,6 +2465,8 @@ fn call_of(ev: &[(usize, GroupEvent)]) -> [u8; 16] {
 struct Keys {
     send: Option<(u64, [u8; 32])>,
     recv: std::collections::BTreeMap<(Vec<u8>, u64), [u8; 32]>,
+    /// Opened direct-connection descriptions: (sender, kind, bytes).
+    described: Vec<(Vec<u8>, u8, Vec<u8>)>,
 }
 
 fn keys(devs: &mut [Dev], held: &mut [Keys]) {
@@ -2478,6 +2480,13 @@ fn keys(devs: &mut [Dev], held: &mut [Keys]) {
                 KeyChange::Forget { sender } => {
                     held[i].recv.retain(|(s, _), _| s.as_slice() != sender)
                 }
+                KeyChange::Description {
+                    sender,
+                    kind,
+                    description,
+                } => held[i]
+                    .described
+                    .push((sender.to_vec(), kind, description.to_vec())),
             }
         }
     }
@@ -2575,6 +2584,98 @@ fn room_members_who_join_open_each_others_keys_and_one_who_does_not_opens_none()
     assert_eq!(view[0].others.len(), 2);
     // The counters survive in the profile: a rejoin after a restart takes a higher join number.
     assert_eq!(devs[0].app.group_call_counters.len(), 1);
+}
+
+#[test]
+fn a_direct_connection_offer_reaches_only_its_recipient_and_the_answer_comes_back() {
+    let (mut devs, conv) = call_room();
+    let mut held: Vec<Keys> = (0..devs.len()).map(|_| Keys::default()).collect();
+    let ev = go(
+        &mut devs,
+        0,
+        GroupIntent::JoinCall {
+            conversation_id: conv.clone(),
+            call_id: None,
+            media_flags: None,
+        },
+    );
+    let call = call_of(&ev);
+    for i in [1, 3] {
+        go(
+            &mut devs,
+            i,
+            GroupIntent::JoinCall {
+                conversation_id: conv.clone(),
+                call_id: Some(call),
+                media_flags: None,
+            },
+        );
+    }
+    keys(&mut devs, &mut held);
+    // In each pair the lower DeviceID offers (ADR-0300 rule 3).
+    let (lo, hi) = if devs[0].id() < devs[1].id() {
+        (0, 1)
+    } else {
+        (1, 0)
+    };
+    let to: [u8; 16] = devs[hi].id().try_into().unwrap();
+    let wrong = {
+        let to_lo: [u8; 16] = devs[lo].id().try_into().unwrap();
+        let d = &mut devs[hi];
+        d.app
+            .group_do(
+                ctx!(d),
+                GroupIntent::DescribeCall {
+                    conversation_id: conv.clone(),
+                    call_id: call,
+                    to: to_lo,
+                    kind: 1,
+                    description: b"offer".to_vec(),
+                },
+            )
+            .unwrap_err()
+    };
+    assert_eq!(wrong.0, "call_describe_refused");
+    go(
+        &mut devs,
+        lo,
+        GroupIntent::DescribeCall {
+            conversation_id: conv.clone(),
+            call_id: call,
+            to,
+            kind: 1,
+            description: b"v=0 offer".to_vec(),
+        },
+    );
+    keys(&mut devs, &mut held);
+    assert_eq!(
+        held[hi].described,
+        vec![(devs[lo].id().to_vec(), 1, b"v=0 offer".to_vec())]
+    );
+    for other in [lo, 2, 3] {
+        assert!(held[other].described.is_empty(), "{other} opens nothing");
+    }
+    let to_lo: [u8; 16] = devs[lo].id().try_into().unwrap();
+    go(
+        &mut devs,
+        hi,
+        GroupIntent::DescribeCall {
+            conversation_id: conv.clone(),
+            call_id: call,
+            to: to_lo,
+            kind: 2,
+            description: b"v=0 answer".to_vec(),
+        },
+    );
+    keys(&mut devs, &mut held);
+    assert_eq!(
+        held[lo].described,
+        vec![(devs[hi].id().to_vec(), 2, b"v=0 answer".to_vec())]
+    );
+    assert!(
+        msgs(&devs[3], &conv).is_empty(),
+        "a call signal is never a message"
+    );
 }
 
 #[test]

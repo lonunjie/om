@@ -23,9 +23,16 @@ describe("parseGroupCallKeys", () => {
     expect(receive?.kind === "receive" && receive.base.every((b) => b === 9)).toBe(true);
   });
 
+  it("reads an opened session description (ADR-0300)", () => {
+    const sdp = new TextEncoder().encode("v=0\r\n");
+    const [d] = parseGroupCallKeys(cat([4, 16], conv, call, dev, [2, 0, sdp.length], sdp));
+    expect(d).toMatchObject({ kind: "description", sender: "5c".repeat(16), descriptionKind: "answer", description: "v=0\r\n" });
+  });
+
   it("refuses a truncated or unknown record", () => {
     expect(() => parseGroupCallKeys(cat([1, 16], conv, call, kid))).toThrow();
-    expect(() => parseGroupCallKeys(cat([4, 16], conv, call))).toThrow();
+    expect(() => parseGroupCallKeys(cat([5, 16], conv, call))).toThrow();
+    expect(() => parseGroupCallKeys(cat([4, 16], conv, call, dev, [9, 0, 1], [0x61]))).toThrow();
     expect(parseGroupCallKeys(new Uint8Array(0))).toEqual([]);
   });
 });

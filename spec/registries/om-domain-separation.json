@@ -904,6 +904,14 @@
       "status": "frozen"
     },
     {
+      "label": "OM-CALL-GROUP-PAIR-DESC-HPKE-INFO-v1",
+      "use": "kdf",
+      "construction": "HPKE base-mode single-shot seal to the recipient participation's join_key; info = OM-CBOR [this label, crypto_profile, call_session_id, conversation_id, sender_device_id, sender_join_number, recipient_device_id, recipient_join_number, recipient_join_key_digest (OM-CALL-GROUP-JOIN-KEY-HASH-v1), description_kind]; aad = OM-CBOR [this label, seq, mls_epoch]; plaintext = the session description; suite is profile-defined and OM-Crypto-v1 pins draft-ietf-hpke-pq-05 MLKEM768-X25519/HKDF-SHA256/ChaCha20Poly1305 (ADR-0300 rule 3)",
+      "object": "group-call pairwise session description (CallSignal.sealed_description)",
+      "wave": "W2",
+      "status": "frozen"
+    },
+    {
       "label": "OM-CONTENT-PACK-RELEASE-HASH-v1",
       "use": "hash",
       "construction": "DS-HASH",

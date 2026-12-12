@@ -180,8 +180,8 @@ fn signal_size_boundary_on_the_product_codec() {
     );
 }
 
-/// No time field travels: every unassigned key is `unknown_field`, and key 23 is the only extension point. Keys 10 to 15
-/// belong to the group kinds 7 and 8 (ADR-0293, frozen 2026-12-12) and are checked by the corpus.
+/// No time field travels: every unassigned key is `unknown_field`, and key 23 is the only extension point. Keys 10 to 19
+/// belong to the group kinds 7 and 8 (ADR-0293) and 9 (ADR-0300), frozen 2026-12-12, and are checked by the corpus.
 #[test]
 fn signal_refuses_every_unassigned_key() {
     let reg = Registry::load_w1();
@@ -194,7 +194,7 @@ fn signal_refuses_every_unassigned_key() {
         .unwrap();
     let bytes = expand_hex(&min["hex"]);
     let val = reg.check("CallSignal", &bytes, false).unwrap();
-    for key in (16u64..=22).chain(24..=40) {
+    for key in (20u64..=22).chain(24..=40) {
         let Value::Map(mut m) = val.clone() else {
             panic!("map")
         };

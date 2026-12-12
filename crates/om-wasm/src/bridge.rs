@@ -892,6 +892,14 @@ enum GroupIntentJson {
         call_id: String,
     },
     CallTick,
+    /// Seal and send one direct-connection offer, answer or ICE update to the joined device `to` (ADR-0300 rule 3).
+    DescribeCall {
+        conversation_id: String,
+        call_id: String,
+        to: String,
+        description_kind: String,
+        description: String,
+    },
 }
 
 fn call_id(s: &str) -> Result<[u8; 16], CoreError> {
@@ -1084,6 +1092,26 @@ impl GroupIntentJson {
                 call_id: call_id(&id)?,
             },
             Self::CallTick => GroupIntent::CallTick,
+            Self::DescribeCall {
+                conversation_id,
+                call_id: id,
+                to,
+                description_kind,
+                description,
+            } => GroupIntent::DescribeCall {
+                conversation_id: unhex(&conversation_id)?,
+                call_id: call_id(&id)?,
+                to: unhex(&to)?
+                    .try_into()
+                    .map_err(|_| CoreError::Invalid("device id"))?,
+                kind: match description_kind.as_str() {
+                    "offer" => 1,
+                    "answer" => 2,
+                    "ice_update" => 3,
+                    _ => return Err(CoreError::Invalid("description kind")),
+                },
+                description: description.into_bytes(),
+            },
         })
     }
 }
@@ -1518,6 +1546,9 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                         KeyChange::Send { .. } => 8 + 32,
                         KeyChange::Receive { .. } => 16 + 8 + 32,
                         KeyChange::Forget { .. } => 16,
+                        KeyChange::Description {
+                            ref description, ..
+                        } => 16 + 1 + 2 + description.len(),
                     }
             })
             .sum();
@@ -1528,6 +1559,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 KeyChange::Send { .. } => 1,
                 KeyChange::Receive { .. } => 2,
                 KeyChange::Forget { .. } => 3,
+                KeyChange::Description { .. } => 4,
             };
             out.push(tag);
             out.push(conversation);
@@ -1544,6 +1576,17 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                     out.extend_from_slice(&base[..]);
                 }
                 KeyChange::Forget { sender } => out.extend_from_slice(sender),
+                KeyChange::Description {
+                    sender,
+                    kind,
+                    description,
+                } => {
+                    out.extend_from_slice(sender);
+                    out.push(*kind);
+                    // At most 16,384 bytes (DESCRIPTION_MAX), so the length fits two bytes.
+                    out.extend_from_slice(&u16::try_from(description.len()).ok()?.to_be_bytes());
+                    out.extend_from_slice(description);
+                }
             }
         }
         debug_assert_eq!(out.len(), size);

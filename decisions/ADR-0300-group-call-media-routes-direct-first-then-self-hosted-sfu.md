@@ -35,6 +35,15 @@ These are estimates from typical codec rates, not measurements; the engineering 
 
 So: direct connections touch no server at all (except TURN toward a stranger, which carries that pair's streams), and the cap of 4 devices comes from video, where each device sends three copies of its 720p stream, about 4.5 Mbit/s up, which ordinary home uplinks and good mobile connections carry and a fifth copy would strain. Audio-only calls could go to about 8 devices directly; that is a later tuning, not part of this decision. Through the media server, all media, video and screen sharing included, flows through it encrypted, and its traffic grows with the square of the call size because each receiver gets everyone else's stream. A server with a 100 Mbit/s link carries one 16-person video call or several 4-person ones at a time.
 
+## Wire freeze of `pair_description` (2026-12-12)
+
+Kind 9 is frozen in [`spec/cddl/call.cddl`](../spec/cddl/call.cddl) and [`spec/registries/om-numeric-fields.json`](../spec/registries/om-numeric-fields.json) (keys 16 `recipient`, 17 `description_kind`, 18 `description_enc`, 19 `sealed_description`), with one new label, `OM-CALL-GROUP-PAIR-DESC-HPKE-INFO-v1`. The freeze settles what rule 3 left open:
+
+- The HPKE `info` is OM-CBOR [label, crypto profile, call id, conversation id, sender DeviceID and join number, recipient DeviceID and join number, recipient join-key digest, description kind]. The AAD is OM-CBOR [label, seq, mls_epoch]. Rule 3 said the AAD is "the rest of the encoded signal"; every other field is either in the `info` already, or is `description_enc`, which the HPKE key schedule binds through the KEM, so binding seq and epoch is enough and keeps the AAD independent of encoding order.
+- A description is 1 to 16,384 bytes (the 16,400-byte sealed bound less the tag). The description kind is offer, answer or ICE update; a receiver drops an offer from the higher DeviceID and an answer from the lower one.
+- Kinds 1 to 6 forbid keys 10 to 19, and kinds 7 and 8 forbid keys 16 to 19.
+- Evidence: 203 call-signal vectors on which two strict codecs and two CDDL tools agree (`verification/prototypes/call-wire/run.sh`), 19 kind-9 semantic fixtures, and known answers for the sealed description from the independent Python implementation ([`group_keys_kat.py`](../verification/prototypes/call-wire/group_keys_kat.py)), replayed by om-core. Core seals and opens descriptions and hands opened ones to the host through the binary key export (record tag 4), never the JSON channel.
+
 ## Consequences
 
 - The first group calls need no server, no money and no account, but a call with a stranger needs the person's Home to offer TURN or forwarding, which one media server provides.

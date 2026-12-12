@@ -6,7 +6,7 @@
 
 use super::group_keys::{
     self as keys, Admit, Chain, GroupKeyError, JoinKey, PairContext, Participation, ReceivedKeys,
-    SenderKeys, WrapContext, WrapView,
+    SenderKeys, WrapContext, WrapView, DescriptionContext,
 };
 use super::group_wire::{GroupBody, GroupSignal, Wrap};
 use crate::crypto::rng::RngCore;
@@ -29,6 +29,13 @@ pub(crate) enum Effect {
     },
     /// Forget every key of this sender device (it left or was replaced by a rejoin).
     ForgetSender([u8; 16]),
+    /// A direct-connection offer (1), answer (2) or ICE update (3) from `from`, opened (ADR-0300 rule 3). The media
+    /// host applies it to its connection with that device; it holds network candidates, so it is wiped after use.
+    Description {
+        from: [u8; 16],
+        kind: u8,
+        description: Zeroizing<Vec<u8>>,
+    },
     /// A signal had no effect; the reason is for diagnostics, never shown as the sender's words.
     Dropped(&'static str),
 }
@@ -40,6 +47,9 @@ impl std::fmt::Debug for Effect {
             Effect::SendKey { kid, .. } => write!(f, "SendKey({kid:x})"),
             Effect::ReceiveKey { kid, .. } => write!(f, "ReceiveKey({kid:x})"),
             Effect::ForgetSender(_) => f.write_str("ForgetSender"),
+            Effect::Description {
+                kind, description, ..
+            } => write!(f, "Description({kind}, {} bytes)", description.len()),
             Effect::Dropped(why) => write!(f, "Dropped({why})"),
         }
     }
@@ -234,6 +244,53 @@ impl GroupCall {
         out
     }
 
+    /// Seal one offer (1), answer (2) or ICE update (3) of the direct connection to the joined device `to` (ADR-0300
+    /// rule 3). In each pair the device with the lower DeviceID offers and the other answers.
+    pub(crate) fn describe<R: RngCore + ?Sized>(
+        &mut self,
+        to: [u8; 16],
+        kind: u8,
+        description: &[u8],
+        rng: &mut R,
+    ) -> Result<Vec<Effect>, GroupKeyError> {
+        let me = self.me.as_ref().ok_or(GroupKeyError::Description)?.p;
+        let peer = self.peers.get(&to).ok_or(GroupKeyError::Description)?;
+        let offers = self.device < to;
+        if !match kind {
+            1 => offers,
+            2 => !offers,
+            3 => true,
+            _ => false,
+        } {
+            return Err(GroupKeyError::Description);
+        }
+        let recipient = peer.p;
+        let join_key = peer.join_key.clone();
+        let seq = self.seq;
+        let ctx = DescriptionContext {
+            pair: PairContext {
+                call: &self.call,
+                conversation: &self.conversation,
+                sender: me,
+                recipient,
+                recipient_key_digest: keys::join_key_digest(&join_key),
+            },
+            kind,
+            seq,
+            mls_epoch: self.mls_epoch,
+        };
+        let mut rnd = Zeroizing::new([0u8; 64]);
+        rng.fill_bytes(&mut rnd[..]);
+        let (enc, sealed) = ctx.seal(&join_key, &rnd, description)?;
+        let body = GroupBody::PairDescription {
+            recipient,
+            kind,
+            enc,
+            sealed,
+        };
+        Ok(vec![Effect::Send(self.signal(me.join, body))])
+    }
+
     /// The Commit that moved the Room to `mls_epoch` came from `device`. A committer merges its own Commit only once
     /// the ordering accepts it, so the rekey this device sends now may reach it a moment too early; when its first
     /// signal at that epoch arrives, this device resends its newest generation.
@@ -342,8 +399,56 @@ impl GroupCall {
             GroupBody::KeyEpoch { .. } => {
                 self.on_key_epoch(sender, mls_epoch, signal, now_ms, true)
             }
+            GroupBody::PairDescription { .. } => self.on_description(p, signal),
         });
         out
+    }
+
+    /// A sealed description for one participation: only its recipient opens it, only from a joined sender, and only
+    /// in the direction the DeviceID order allows (ADR-0300 rule 3).
+    fn on_description(&mut self, sender: Participation, signal: GroupSignal) -> Vec<Effect> {
+        let GroupBody::PairDescription {
+            recipient,
+            kind,
+            enc,
+            sealed,
+        } = signal.body
+        else {
+            return vec![Effect::Dropped("malformed")];
+        };
+        let Some(me) = self.me.as_ref() else {
+            return vec![Effect::Dropped("not_for_me")];
+        };
+        if recipient != me.p {
+            return vec![Effect::Dropped("not_for_me")];
+        }
+        if self.peers.get(&sender.device).is_none_or(|peer| peer.p != sender) {
+            return vec![Effect::Dropped("sender_not_joined")];
+        }
+        let sender_offers = sender.device < self.device;
+        if (kind == 1 && !sender_offers) || (kind == 2 && sender_offers) {
+            return vec![Effect::Dropped("wrong_direction")];
+        }
+        let ctx = DescriptionContext {
+            pair: PairContext {
+                call: &self.call,
+                conversation: &self.conversation,
+                sender,
+                recipient,
+                recipient_key_digest: keys::join_key_digest(me.join_key.public()),
+            },
+            kind,
+            seq: signal.seq,
+            mls_epoch: signal.mls_epoch,
+        };
+        match ctx.open(&me.join_key, &enc, &sealed) {
+            Ok(description) => vec![Effect::Description {
+                from: sender.device,
+                kind,
+                description,
+            }],
+            Err(_) => vec![Effect::Dropped("description_did_not_open")],
+        }
     }
 
     fn on_joined<R: RngCore + ?Sized>(
@@ -662,8 +767,13 @@ mod tests {
         /// (device index, kid) -> key, as each device's media host would hold them.
         send_keys: Vec<Option<(u64, [u8; 32])>>,
         recv_keys: Vec<HeldKeys>,
+        /// (device index) -> descriptions opened, as (from, kind, bytes).
+        described: Vec<Vec<Described>>,
         now: u64,
     }
+
+    /// (from, kind, bytes) of one opened description.
+    type Described = ([u8; 16], u8, Vec<u8>);
 
     fn dev(i: usize) -> [u8; 16] {
         [i as u8 + 1; 16]
@@ -678,6 +788,7 @@ mod tests {
                     .collect(),
                 send_keys: vec![None; n],
                 recv_keys: vec![BTreeMap::new(); n],
+                described: vec![Vec::new(); n],
                 now: 1_000,
             }
         }
@@ -707,6 +818,11 @@ mod tests {
                             self.recv_keys[i].insert((sender, kid), *base);
                         }
                         Effect::ForgetSender(d) => self.recv_keys[i].retain(|(s, _), _| *s != d),
+                        Effect::Description {
+                            from,
+                            kind,
+                            description,
+                        } => self.described[i].push((from, kind, description.to_vec())),
                         Effect::Dropped(_) => {}
                     }
                 }
@@ -732,6 +848,41 @@ mod tests {
             };
             self.recv_keys[j].get(&(dev(i), kid)) == Some(&key)
         }
+    }
+
+    #[test]
+    fn a_sealed_description_reaches_only_its_recipient_in_the_allowed_direction() {
+        let mut room = Room::new(3);
+        room.join(0);
+        room.join(1);
+        room.join(2);
+        // dev(0) < dev(1): device 0 offers, device 1 answers.
+        assert_eq!(
+            room.calls[1]
+                .describe(dev(0), 1, b"offer", &mut rng())
+                .unwrap_err(),
+            GroupKeyError::Description
+        );
+        let out = room.calls[0]
+            .describe(dev(1), 1, b"v=0 offer", &mut rng())
+            .unwrap();
+        room.apply(0, out);
+        assert_eq!(room.described[1], vec![(dev(0), 1, b"v=0 offer".to_vec())]);
+        assert!(room.described[2].is_empty(), "the third device cannot open it");
+        let out = room.calls[1]
+            .describe(dev(0), 2, b"v=0 answer", &mut rng())
+            .unwrap();
+        room.apply(1, out);
+        assert_eq!(room.described[0], vec![(dev(1), 2, b"v=0 answer".to_vec())]);
+        let out = room.calls[1]
+            .describe(dev(0), 3, b"a=candidate", &mut rng())
+            .unwrap();
+        room.apply(1, out);
+        assert_eq!(room.described[0].len(), 2);
+        // Not joined: nothing to describe to, and nobody to describe from.
+        room.leave(2);
+        assert!(room.calls[0].describe(dev(2), 1, b"x", &mut rng()).is_err());
+        assert!(room.calls[2].describe(dev(0), 2, b"x", &mut rng()).is_err());
     }
 
     #[test]
@@ -982,6 +1133,13 @@ pub enum KeyChange {
     },
     Forget {
         sender: [u8; 16],
+    },
+    /// A direct-connection offer (1), answer (2) or ICE update (3) from `sender`, opened (ADR-0300 rule 3). It is not a
+    /// key, but it names network candidates, so it travels the same binary handoff and never the JSON events.
+    Description {
+        sender: [u8; 16],
+        kind: u8,
+        description: Zeroizing<Vec<u8>>,
     },
 }
 

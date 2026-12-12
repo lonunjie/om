@@ -123,7 +123,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
       const g = "conversationId" in intent ? s.groups.get(intent.conversationId) : undefined;
       switch (intent.kind) {
         case "ask_to_rejoin": case "resolve_rejoin": return Promise.resolve(refuse("unsupported"));
-        case "join_call": case "leave_call": case "call_tick": return Promise.resolve(refuse("unsupported")); // group calls are engineering-only (ADR-0300)
+        case "join_call": case "leave_call": case "call_tick": case "describe_call": return Promise.resolve(refuse("unsupported")); // group calls are engineering-only (ADR-0300)
         case "create": case "create_with_protection": {
           for (const r of intent.relationshipIds) if (!opts.hasRelationship(ctx, r)) return Promise.resolve(refuse("unknown_relationship"));
           if (intent.name.trim() === "") return Promise.resolve(refuse("invalid_name"));

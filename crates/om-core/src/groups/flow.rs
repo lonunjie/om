@@ -452,6 +452,15 @@ pub enum GroupIntent {
     },
     /// The host's periodic call tick: catch up with Room changes and drop expired held key messages.
     CallTick,
+    /// Seal one offer (1), answer (2) or ICE update (3) of this device's direct connection to the joined device `to`
+    /// and send it into the Room (ADR-0300 rule 3).
+    DescribeCall {
+        conversation_id: Vec<u8>,
+        call_id: [u8; 16],
+        to: [u8; 16],
+        kind: u8,
+        description: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1159,6 +1168,21 @@ impl AppState {
                 }
                 self.group_calls_sync_all(ctx, &mut rep);
             }
+            GroupIntent::DescribeCall {
+                conversation_id,
+                call_id,
+                to,
+                kind,
+                description,
+            } => self.group_call_describe(
+                ctx,
+                &conversation_id,
+                &call_id,
+                to,
+                kind,
+                &description,
+                &mut rep,
+            )?,
         }
         Ok(rep)
     }
@@ -3497,6 +3521,19 @@ impl AppState {
                     changed = true;
                     calls.push_key(conv, *id, KeyChange::Forget { sender });
                 }
+                Effect::Description {
+                    from,
+                    kind,
+                    description,
+                } => calls.push_key(
+                    conv,
+                    *id,
+                    KeyChange::Description {
+                        sender: from,
+                        kind,
+                        description,
+                    },
+                ),
                 Effect::Dropped(why) => rep.events.push(GroupEvent::Dropped(why)),
             }
         }
@@ -3737,6 +3774,35 @@ impl AppState {
             });
             calls.prune();
             Ok(())
+        })();
+        ctx.calls = Some(calls);
+        res
+    }
+}
+
+impl AppState {
+    #[allow(clippy::too_many_arguments)]
+    fn group_call_describe(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        id: &[u8; 16],
+        to: [u8; 16],
+        kind: u8,
+        description: &[u8],
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let Some(calls) = ctx.calls.take() else {
+            return err("unsupported");
+        };
+        let res = (|| {
+            let Some(call) = calls.get_mut(conv, id) else {
+                return err("unknown_call");
+            };
+            let effects = call
+                .describe(to, kind, description, &mut *ctx.rng)
+                .map_err(|_| GroupError("call_describe_refused"))?;
+            self.group_call_effects(ctx, calls, conv, id, effects, rep)
         })();
         ctx.calls = Some(calls);
         res

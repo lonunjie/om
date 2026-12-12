@@ -10,6 +10,10 @@
 ; authenticates the sender; a one-to-one receiver refuses them. Labels: OM-CALL-GROUP-JOIN-KEY-HASH-v1,
 ; OM-CALL-GROUP-PAIR-HPKE-INFO-v1, OM-CALL-GROUP-PAIR-EXPORT-KDF-v1, OM-CALL-GROUP-CHAIN-KDF-v1, OM-CALL-GROUP-WRAP-KDF-v1,
 ; OM-CALL-GROUP-SET-HASH-v1, OM-CALL-GROUP-KID-MAC-v1.
+; Kind 9 (pair_description, ADR-0300, frozen 2026-12-12; keys 16 to 19) carries one offer, answer or ICE update of a direct
+; group-call connection from the sender to one recipient participation, sealed by single-shot HPKE to that participation's
+; join key under OM-CALL-GROUP-PAIR-DESC-HPKE-INFO-v1, so other Room members never see its candidates. It travels like
+; kinds 7 and 8.
 ; CDDL cannot express: deterministic encoding, the 32,768-byte object bound, or the per-kind cross-field rules below,
 ; which Core enforces and which are the semantic fixtures of verification/vectors/call-signal-vectors.json.gz:
 ;   offer          requires call_kind, sdp, key_package; forbids reason, media_flags
@@ -21,17 +25,20 @@
 ;   participant_update  requires join_number, participation, mls_epoch; requires join_key when joined and forbids it
 ;                  when left; may carry media_flags; forbids the rest
 ;   key_epoch      requires join_number, generation, key_epoch, mls_epoch; forbids the rest
-;   kinds 1 to 6 forbid keys 10 to 15
+;   pair_description  requires join_number, mls_epoch, recipient, description_kind, description_enc,
+;                  sealed_description; forbids the rest; recipient is not the sender's own participation
+;   kinds 1 to 6 forbid keys 10 to 19; kinds 7 and 8 forbid keys 16 to 19
 ;   key_epoch: members contain the sender's own participation, and no wrap is addressed to it; every wrap's
 ;   recipient is in members; no two wraps share a recipient; a generation split over several signals repeats the
 ;   same generation, epoch_salt and members
 ;   seq strictly increases per sender within a call; call_session_id is the same for every signal of the call.
 
-call-signal-kind = 1..8
+call-signal-kind = 1..9
 call-kind = 1..2
 call-reason = 1..7
 call-media-suite = 1                       ; RFC 9605 AES-128-GCM with SHA-256 (ADR-0218 rule 4)
 call-participation = 1..2                  ; 1 joined, 2 left
+call-description-kind = 1..3               ; 1 offer, 2 answer, 3 ice_update
 
 CallSignal = {
   0: 44, 1: 1,
@@ -43,12 +50,16 @@ CallSignal = {
   ? 7: call-key-package,
   ? 8: call-reason,
   ? 9: 0..3,                               ; media_flags
-  ? 10: 1..255,                            ; join_number (kinds 7 and 8)
+  ? 10: 1..255,                            ; join_number (kinds 7, 8 and 9)
   ? 11: bstr .size (32..2048),             ; join_key: the profile KEM public key (kind 7, joined)
   ? 12: call-participation,                ; kind 7
   ? 13: 1..4294967295,                     ; generation (kind 8)
   ? 14: call-key-epoch,                    ; kind 8
-  ? 15: uint,                              ; mls_epoch (kinds 7 and 8)
+  ? 15: uint,                              ; mls_epoch (kinds 7, 8 and 9)
+  ? 16: call-member,                       ; recipient (kind 9)
+  ? 17: call-description-kind,             ; kind 9
+  ? 18: bstr .size (32..2048),             ; description_enc: the HPKE encapsulation (kind 9)
+  ? 19: bstr .size (17..16400),            ; sealed_description: HPKE ciphertext of the description (kind 9)
   ? 23: extensions,
 }
 call-key-package = {

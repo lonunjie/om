@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! CallSignal kinds 7 (participant_update) and 8 (key_epoch): the group-call signals frozen by ADR-0293. They are the
+//! CallSignal kinds 7 (participant_update) and 8 (key_epoch), frozen by ADR-0293, and 9 (pair_description), frozen by
+//! ADR-0300: the group-call signals. They are the
 //! plaintext of Room MLS application messages, so MLS names the sending device and the epoch; nothing here repeats
 //! them. Decoding checks the registry shape, then call.cddl's per-kind presence rules; the membership rules of a
 //! `key_epoch` are `group_keys::check_key_epoch`.
@@ -32,6 +33,15 @@ pub(crate) enum GroupBody {
         salt: [u8; 32],
         members: Vec<Participation>,
         wraps: Vec<Wrap>,
+    },
+    /// One sealed offer, answer or ICE update for one recipient participation (ADR-0300 rule 3); the seal is
+    /// `group_keys::DescriptionContext`.
+    PairDescription {
+        recipient: Participation,
+        /// 1 offer, 2 answer, 3 ice_update.
+        kind: u8,
+        enc: Vec<u8>,
+        sealed: Vec<u8>,
     },
 }
 
@@ -113,6 +123,18 @@ impl GroupSignal {
                 ));
                 8
             }
+            GroupBody::PairDescription {
+                recipient,
+                kind,
+                enc,
+                sealed,
+            } => {
+                fields.push((16, member(recipient)));
+                fields.push((17, V::U((*kind).into())));
+                fields.push((18, V::B(enc.clone())));
+                fields.push((19, V::B(sealed.clone())));
+                9
+            }
         };
         fields.push((2, V::U(kind)));
         cbor::encode(&V::M(fields))
@@ -153,7 +175,7 @@ impl GroupSignal {
             Participation::new(device, join).ok()
         }
         let present = |key| v.get(key).is_some();
-        // Kinds 7 and 8 forbid the one-to-one keys 5 to 8 and the extension key 23 carries nothing here.
+        // Kinds 7, 8 and 9 forbid the one-to-one keys 5 to 8 and the extension key 23 carries nothing here.
         if (5..=8).any(present) {
             return None;
         }
@@ -166,7 +188,12 @@ impl GroupSignal {
             Some(Value::Uint(n)) => u8::try_from(*n).ok().map(Some),
             _ => None,
         };
-        let body = match uint(v.get(2))? {
+        let kind = uint(v.get(2))?;
+        // Keys 16 to 19 belong to kind 9 alone; kind 9 takes none of the keys of kinds 7 and 8.
+        if kind != 9 && (16..=19).any(present) {
+            return None;
+        }
+        let body = match kind {
             7 => {
                 if present(13) || present(14) {
                     return None;
@@ -208,6 +235,21 @@ impl GroupSignal {
                     wraps,
                 }
             }
+            9 => {
+                if (9..=9).chain(11..=14).any(present) {
+                    return None;
+                }
+                let kind = u8::try_from(uint(v.get(17))?).ok()?;
+                if !(1..=3).contains(&kind) {
+                    return None;
+                }
+                GroupBody::PairDescription {
+                    recipient: participation(v.get(16)?)?,
+                    kind,
+                    enc: bstr(v.get(18))?.to_vec(),
+                    sealed: bstr(v.get(19))?.to_vec(),
+                }
+            }
             _ => return None,
         };
         Some(Self {
@@ -241,6 +283,12 @@ mod tests {
                 media_flags: Some(3),
             },
             GroupBody::Left { media_flags: None },
+            GroupBody::PairDescription {
+                recipient: p(2, 3),
+                kind: 3,
+                enc: vec![9; 1120],
+                sealed: vec![1; 400],
+            },
             GroupBody::KeyEpoch {
                 generation: 9,
                 salt: [4; 32],
@@ -321,6 +369,15 @@ mod tests {
             "participant-update-with-sdp",
             "key-epoch-without-mls-epoch",
             "key-epoch-with-participation",
+            "participant-update-with-recipient",
+            "key-epoch-with-sealed-description",
+            "pair-description-without-fields",
+            "pair-description-without-recipient",
+            "pair-description-without-enc",
+            "pair-description-without-mls-epoch",
+            "pair-description-with-sdp",
+            "pair-description-with-media-flags",
+            "pair-description-with-join-key",
         ];
         let (mut accepted, mut refused, mut fixtures) = (0, 0, 0);
         for v in doc["vectors"].as_array().unwrap() {
@@ -334,7 +391,7 @@ mod tests {
             let kind = om_codec::cbor::decode(&bytes, lenient, 1 << 20)
                 .ok()
                 .and_then(|x| x.get(2).cloned());
-            if !matches!(kind, Some(Value::Uint(7 | 8))) {
+            if !matches!(kind, Some(Value::Uint(7..=9))) {
                 continue;
             }
             let ok = GroupSignal::decode(&bytes).is_some();
@@ -351,7 +408,7 @@ mod tests {
             }
         }
         assert!(
-            accepted >= 12 && refused >= 30 && fixtures >= 15,
+            accepted >= 19 && refused >= 44 && fixtures >= 32,
             "{accepted} {refused} {fixtures}"
         );
     }

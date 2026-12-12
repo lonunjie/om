@@ -1,3 +1,9 @@
+# 2026-12-12 PHT — Group calls: sealed connection details between two devices, frozen (ADR-0300)
+
+- **Wire:** a new group-call signal carries one device's offer, answer or network update for one other device in the call, sealed so only that device can open it; other Room members never see either device's addresses. Format, registered fields and one new label frozen, with test vectors two codecs and two schema tools agree on.
+- **Core:** seals and opens these, refuses offers in the wrong direction and ones not addressed to this device, and hands opened ones to the app only through the binary export. Still behind the test-only switch.
+- **Tests:** Room test (only the recipient opens, the answer comes back), call-state test, known answers from an independent Python implementation. No security claim.
+
 # 2026-12-12 PHT — Design: Room-scope data travels in the Room (ADR-0303)
 
 - **Decision:** topics, moderation, Room services and bridges get their state only from the Room's own encrypted messages and membership commits, checked against the sender's rights at that moment. Topics and redaction use bodies already frozen; service and bridge control heads and installation records get two new event kinds, frozen with vectors before any code sends them. Engineering only; no security claim.

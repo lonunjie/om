@@ -28,6 +28,10 @@ pub(crate) const WRAP_KDF: &str = "OM-CALL-GROUP-WRAP-KDF-v1";
 pub(crate) const SET_HASH: &str = "OM-CALL-GROUP-SET-HASH-v1";
 pub(crate) const KID_MAC: &str = "OM-CALL-GROUP-KID-MAC-v1";
 pub(crate) const MEDIA_BASE: &str = "OM-CALL-MEDIA-BASE-KDF-v1";
+/// ADR-0300 rule 3: the sealed session description of a direct connection (CallSignal kind 9).
+pub(crate) const PAIR_DESC_INFO: &str = "OM-CALL-GROUP-PAIR-DESC-HPKE-INFO-v1";
+/// The largest description plaintext: the 16,400-byte `sealed_description` bound less the 16-byte tag.
+pub(crate) const DESCRIPTION_MAX: usize = 16_384;
 
 /// CallKeyEpoch limits (call.cddl): 2 to 64 members, 1 to 24 wraps per message.
 pub(crate) const MEMBERS_MIN: usize = 2;
@@ -55,6 +59,8 @@ pub(crate) enum GroupKeyError {
     WrapOpen,
     /// A CallKeyEpoch that breaks a per-kind rule (call.cddl header); the text names the rule.
     Epoch(&'static str),
+    /// A session description that is empty, too long, or does not open (ADR-0300 rule 3).
+    Description,
 }
 
 /// One participation of one device in one call: the device and its join number `j` (rule 1).
@@ -208,6 +214,104 @@ impl Chain {
     #[allow(dead_code)] // for the media host and diagnostics
     pub(crate) fn generation(&self) -> u32 {
         self.g
+    }
+}
+
+/// What a sealed session description binds (ADR-0300 rule 3): the pair, as the pairwise HPKE info names it, and the
+/// description kind in the info; the sender's seq and the Room MLS epoch in the AAD.
+#[derive(Clone, Copy)]
+pub(crate) struct DescriptionContext<'a> {
+    pub pair: PairContext<'a>,
+    /// 1 offer, 2 answer, 3 ice_update.
+    pub kind: u8,
+    pub seq: u32,
+    pub mls_epoch: u64,
+}
+
+impl DescriptionContext<'_> {
+    pub(crate) fn info(&self) -> Vec<u8> {
+        let p = &self.pair;
+        cbor::encode(&V::A(vec![
+            V::T(PAIR_DESC_INFO.into()),
+            V::U(PROFILE_V1),
+            V::B(p.call.to_vec()),
+            V::B(p.conversation.to_vec()),
+            V::B(p.sender.device.to_vec()),
+            V::U(u64::from(p.sender.join)),
+            V::B(p.recipient.device.to_vec()),
+            V::U(u64::from(p.recipient.join)),
+            digest(&p.recipient_key_digest),
+            V::U(u64::from(self.kind)),
+        ]))
+    }
+
+    pub(crate) fn aad(&self) -> Vec<u8> {
+        cbor::encode(&V::A(vec![
+            V::T(PAIR_DESC_INFO.into()),
+            V::U(u64::from(self.seq)),
+            V::U(self.mls_epoch),
+        ]))
+    }
+
+    fn seal_with(&self, shared_secret: &[u8; 32], description: &[u8]) -> Vec<u8> {
+        let mut ctx = hpke::key_schedule(shared_secret, &self.info());
+        let sealed = ctx.seal(&self.aad(), description);
+        ctx.key.fill(0);
+        ctx.exporter_secret.fill(0);
+        sealed
+    }
+
+    fn open_with(
+        &self,
+        shared_secret: &[u8; 32],
+        sealed: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>, GroupKeyError> {
+        let mut ctx = hpke::key_schedule(shared_secret, &self.info());
+        let out = ctx.open(&self.aad(), sealed);
+        ctx.key.fill(0);
+        ctx.exporter_secret.fill(0);
+        match out {
+            Ok(pt) if !pt.is_empty() && pt.len() <= DESCRIPTION_MAX => Ok(Zeroizing::new(pt)),
+            Ok(pt) => {
+                drop(Zeroizing::new(pt));
+                Err(GroupKeyError::Description)
+            }
+            Err(_) => Err(GroupKeyError::Description),
+        }
+    }
+
+    /// Sender side: one fresh single-shot HPKE seal to the recipient's join key. Returns `(description_enc,
+    /// sealed_description)`. `rnd` is 64 fresh random bytes (HPKE EncapsDerand).
+    pub(crate) fn seal(
+        &self,
+        recipient_join_key: &[u8],
+        rnd: &[u8; 64],
+        description: &[u8],
+    ) -> Result<(Vec<u8>, Vec<u8>), GroupKeyError> {
+        if description.is_empty() || description.len() > DESCRIPTION_MAX {
+            return Err(GroupKeyError::Description);
+        }
+        if join_key_digest(recipient_join_key) != self.pair.recipient_key_digest {
+            return Err(GroupKeyError::Pair(CryptoError::InvalidPqKey));
+        }
+        let (ss, enc) =
+            hpke::encaps_derand(recipient_join_key, rnd).map_err(GroupKeyError::Pair)?;
+        let ss = Zeroizing::new(ss);
+        Ok((enc, self.seal_with(&ss, description)))
+    }
+
+    /// Recipient side: open with this participation's own join key.
+    pub(crate) fn open(
+        &self,
+        own: &JoinKey,
+        enc: &[u8],
+        sealed: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>, GroupKeyError> {
+        if join_key_digest(&own.public) != self.pair.recipient_key_digest {
+            return Err(GroupKeyError::Pair(CryptoError::InvalidPqKey));
+        }
+        let ss = Zeroizing::new(hpke::decaps(&own.seed, enc).map_err(GroupKeyError::Pair)?);
+        self.open_with(&ss, sealed)
     }
 }
 
@@ -758,6 +862,44 @@ mod tests {
         assert_eq!(hex(&k1[..]).len(), 64);
     }
 
+    #[test]
+    fn a_sealed_description_opens_only_for_its_recipient_kind_seq_and_epoch() {
+        let f = fixture();
+        let d = join_key_digest(f.bkey.public());
+        let carol = JoinKey::from_ikm(b"carol");
+        let dc = DescriptionContext {
+            pair: pair(&f, d),
+            kind: 1,
+            seq: 3,
+            mls_epoch: 7,
+        };
+        let sdp = b"v=0\r\no=- 1 2 IN IP4 0.0.0.0\r\n";
+        let (enc, sealed) = dc.seal(f.bkey.public(), &[3; 64], sdp).unwrap();
+        assert_eq!(enc.len(), hpke::NENC);
+        assert_eq!(sealed.len(), sdp.len() + 16);
+        assert_eq!(&dc.open(&f.bkey, &enc, &sealed).unwrap()[..], &sdp[..]);
+        for other in [
+            DescriptionContext { kind: 2, ..dc },
+            DescriptionContext { seq: 4, ..dc },
+            DescriptionContext { mls_epoch: 8, ..dc },
+        ] {
+            assert_eq!(
+                other.open(&f.bkey, &enc, &sealed),
+                Err(GroupKeyError::Description)
+            );
+        }
+        // Someone else's join key: the digest check refuses it before any decapsulation.
+        assert!(dc.open(&carol, &enc, &sealed).is_err());
+        assert_eq!(
+            dc.seal(f.bkey.public(), &[3; 64], b""),
+            Err(GroupKeyError::Description)
+        );
+        assert_eq!(
+            dc.seal(f.bkey.public(), &[3; 64], &vec![0; DESCRIPTION_MAX + 1]),
+            Err(GroupKeyError::Description)
+        );
+    }
+
     /// Agreement with the independent Python implementation (verification/prototypes/call-wire/group_keys_kat.py).
     #[test]
     fn known_answers_match_the_independent_implementation() {
@@ -819,6 +961,19 @@ mod tests {
                 hex(&media_base_key(&call, &s.device, g, &base)[..]),
                 o["media_base_key"].as_str().unwrap()
             );
+            let pd = &c["pair_description"];
+            let dc = DescriptionContext {
+                pair: pc,
+                kind: pd["kind"].as_u64().unwrap() as u8,
+                seq: pd["seq"].as_u64().unwrap() as u32,
+                mls_epoch: i["mls_epoch"].as_u64().unwrap(),
+            };
+            assert_eq!(hex(&dc.info()), pd["info"].as_str().unwrap());
+            assert_eq!(hex(&dc.aad()), pd["aad"].as_str().unwrap());
+            let ss = a32(&i["hpke_shared_secret"]);
+            let sealed = dc.seal_with(&ss, &b(&pd["description"]));
+            assert_eq!(hex(&sealed), pd["sealed"].as_str().unwrap());
+            assert_eq!(dc.open_with(&ss, &sealed).unwrap()[..], b(&pd["description"])[..]);
         }
     }
 }

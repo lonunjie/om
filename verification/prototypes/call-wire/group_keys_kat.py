@@ -4,7 +4,7 @@
 Written from the registry text (spec/registries/om-domain-separation.json, OM-CALL-GROUP-*) and RFC 9180, not from
 the Rust code. The ML-KEM/X25519 encapsulation itself is checked by the draft's own vectors in om-core; this file starts
 from the HPKE shared secret and covers everything OM adds: the infos, the exporter context, the chain, the set digest,
-the key id, the wrap and the media base key.
+the key id, the wrap and the media base key, and the ADR-0300 sealed session description (OM-CALL-GROUP-PAIR-DESC-*).
 
     python3 group_keys_kat.py out.json          write the known answers
     python3 group_keys_kat.py --check out.json  recompute and compare
@@ -95,6 +95,26 @@ def hpke_export(shared_secret, info, exporter_context, n):
     return labeled_expand(exporter_secret, b"sec", exporter_context, n)
 
 
+def hpke_seal(shared_secret, info, aad, pt):
+    """RFC 9180 base mode KeySchedule, then the first Seal (sequence 0, so the nonce is base_nonce)."""
+    psk_id_hash = labeled_extract(b"", b"psk_id_hash", b"")
+    info_hash = labeled_extract(b"", b"info_hash", info)
+    ctx = b"\x00" + psk_id_hash + info_hash
+    secret = labeled_extract(shared_secret, b"secret", b"")
+    key = labeled_expand(secret, b"key", ctx, 32)
+    base_nonce = labeled_expand(secret, b"base_nonce", ctx, 12)
+    return ChaCha20Poly1305(key).encrypt(base_nonce, pt, aad)
+
+
+def desc_info(call, conv, s_dev, s_j, r_dev, r_j, r_key, kind):
+    return cbor(["OM-CALL-GROUP-PAIR-DESC-HPKE-INFO-v1", PROFILE_V1, call, conv, s_dev, s_j, r_dev, r_j,
+                 digest(ds_hash("OM-CALL-GROUP-JOIN-KEY-HASH-v1", r_key)), kind])
+
+
+def desc_aad(seq, epoch):
+    return cbor(["OM-CALL-GROUP-PAIR-DESC-HPKE-INFO-v1", seq, epoch])
+
+
 def pair_info(call, conv, s_dev, s_j, r_dev, r_j, r_key):
     return cbor(["OM-CALL-GROUP-PAIR-HPKE-INFO-v1", PROFILE_V1, call, conv, s_dev, s_j, r_dev, r_j,
                  digest(ds_hash("OM-CALL-GROUP-JOIN-KEY-HASH-v1", r_key))])
@@ -146,6 +166,10 @@ def cases():
         key = hkdf(salt, link_g, winfo)
         wrapped = ChaCha20Poly1305(key).encrypt(bytes(12), base, winfo)
         h = lambda x: x.hex()
+        dkind, seq = (1, 3) if name == "two-devices" else (3, 4294967295)
+        sdp = b"v=0\r\no=- 46117317 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n" + name.encode()
+        dinfo = desc_info(call, conv, a, aj, b, bj, r_key, dkind)
+        daad = desc_aad(seq, epoch)
         out.append({
             "id": name,
             "in": {"call": h(call), "conversation": h(conv), "sender": [h(a), aj], "recipient": [h(b), bj],
@@ -156,8 +180,10 @@ def cases():
                     "chain_0": h(link0), "chain_g": h(link_g), "participant_set_digest": h(sdig),
                     "kid": kid(call, a, aj, g), "wrap_info": h(winfo), "wrapped_key": h(wrapped),
                     "media_base_key": h(media_base(call, a, g, base))},
+            "pair_description": {"kind": dkind, "seq": seq, "description": h(sdp), "info": h(dinfo), "aad": h(daad),
+                                 "sealed": h(hpke_seal(ss, dinfo, daad, sdp))},
         })
-    return {"about": "ADR-0293 group-call key schedule known answers (group_keys_kat.py)", "cases": out}
+    return {"about": "ADR-0293 group-call key schedule and ADR-0300 sealed description known answers (group_keys_kat.py)", "cases": out}
 
 
 def main(argv):

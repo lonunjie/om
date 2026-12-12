@@ -61,7 +61,16 @@ export type GroupIntent =
   | { readonly kind: "join_call"; readonly conversationId: GroupId; readonly callId?: string; readonly mediaFlags?: number }
   | { readonly kind: "leave_call"; readonly conversationId: GroupId; readonly callId: string }
   /** The host's periodic call tick: catch up with Room changes, rekey where the participants changed, drop expired held key messages. */
-  | { readonly kind: "call_tick" };
+  | { readonly kind: "call_tick" }
+  /** Seal one direct-connection offer, answer or ICE update for the joined device `to` and send it into the Room (ADR-0300 rule 3). */
+  | {
+      readonly kind: "describe_call";
+      readonly conversationId: GroupId;
+      readonly callId: string;
+      readonly to: string;
+      readonly descriptionKind: GroupCallDescriptionKind;
+      readonly description: string;
+    };
 
 /** 1 Recommended, 2 Hardened, 3 Maximum Privacy (`group-policy.security_profile`). */
 export type GroupProtectionLevel = 1 | 2 | 3;
@@ -118,7 +127,18 @@ export interface GroupCallView { readonly callId: string; readonly joined: boole
 export type GroupCallKeyChange =
   | { readonly kind: "send"; readonly conversationId: GroupId; readonly callId: string; readonly kid: bigint; readonly base: Uint8Array }
   | { readonly kind: "receive"; readonly conversationId: GroupId; readonly callId: string; readonly sender: string; readonly kid: bigint; readonly base: Uint8Array }
-  | { readonly kind: "forget"; readonly conversationId: GroupId; readonly callId: string; readonly sender: string };
+  | { readonly kind: "forget"; readonly conversationId: GroupId; readonly callId: string; readonly sender: string }
+  /** A direct-connection offer, answer or ICE update from `sender`, opened by Core (ADR-0300 rule 3). */
+  | {
+      readonly kind: "description";
+      readonly conversationId: GroupId;
+      readonly callId: string;
+      readonly sender: string;
+      readonly descriptionKind: GroupCallDescriptionKind;
+      readonly description: string;
+    };
+
+export type GroupCallDescriptionKind = "offer" | "answer" | "ice_update";
 
 /** One visible difference between two states of a Room (`field`: join_rule, new_device_policy, history_policy, members_may_invite, disappearing_timer, security_profile). */
 export interface GroupSettingChange { readonly field: string; readonly from: string; readonly to: string; readonly loosened: boolean }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ADR-0218 call-signal wire vectors, with the ADR-0293 group kinds 7 and 8 (frozen 2026-12-12). Feasibility evidence, not product code.
+"""ADR-0218 call-signal wire vectors, with the ADR-0293 group kinds 7 and 8 and the ADR-0300 kind 9 (frozen 2026-12-12). Feasibility evidence, not product code.
 
 Positive and negative vectors for CallSignal (object type 44, W2) and, in a separate "structs" list, for the nested
 CallKeyPackage. It reuses the V-005 generator as a module (positive bytes from the unmodified canonical encoder, negatives
@@ -119,6 +119,31 @@ POSITIVES.update({
     "key-epoch-two-members": base(8, 2, [10, 1], [13, 1], [14, M([0, SALT], [1, members("a", "b")], [2, [wrap("b", 1, True)]])], [15, EPOCH]),
 })
 
+# Kind 9 (ADR-0300): one sealed offer, answer or ICE update for one recipient participation. The sealed bytes here are
+# deterministic filler; the HPKE known answers live in verification/prototypes/group-call-keys.
+PAIR_ENC = B(det("pair-enc", 1120))  # OM-Crypto-v1 MLKEM768-X25519 encapsulation length
+PAIR_CT = B(det("pair-ct", 400))
+
+
+def pair(seq=3, dk=1, recipient=None, enc=PAIR_ENC, ct=PAIR_CT, *extra):
+    return base(9, seq, [10, 1], [15, EPOCH], [16, recipient if recipient is not None else member("b")], [17, dk],
+                [18, enc], [19, ct], *extra)
+
+
+PAIR = pair()
+POSITIVES.update({
+    "pair-description-offer": PAIR,
+    "pair-description-answer": pair(4, 2, member("c", 2)),
+    "pair-description-ice-update": pair(5, 3),
+    "pair-description-enc-32-bytes": pair(6, 3, None, B(det("pair-enc", 32))),
+    "pair-description-enc-2048-bytes": pair(6, 3, None, B(det("pair-enc", 2048))),
+    "pair-description-sealed-17-bytes": pair(6, 3, None, PAIR_ENC, B(det("pair-ct", 17))),
+    "pair-description-sealed-16400-bytes": pair(6, 1, None, PAIR_ENC, B(det("pair-ct", 16400))),
+})
+
+LOWER = next(d for d in "bcdefghijklmnopqrstuvwxyz" if DEV[d] < DEV["a"])
+HIGHER = next(d for d in "bcdefghijklmnopqrstuvwxyz" if DEV[d] > DEV["a"])
+
 # wire-valid, refused by a one-to-one receiver
 SEMANTIC = {
     "offer-without-sdp": (base(1, 0, [5, 1], [7, KEYPKG]), "an offer needs sdp, call_kind and key_package: drop"),
@@ -153,7 +178,24 @@ SEMANTIC = {
     "key-epoch-two-wraps-one-recipient": (base(8, 2, [10, 1], [13, 1], [14, M([0, SALT], [1, MEMBERS], [2, [wrap("b"), wrap("b", 1, False, det("other", 48))]])], [15, EPOCH]), "two wraps share a recipient: drop"),
     "key-epoch-generation-not-higher": (base(8, 6, [10, 1], [13, 1], [14, KEYEP], [15, EPOCH]), "a generation equal to or below the last accepted from this participation (1): drop, no effect"),
     "key-epoch-names-unknown-join": (base(8, 2, [10, 1], [13, 1], [14, M([0, SALT], [1, members("a", "b", "e")], [2, [wrap("b"), wrap("e")]])], [15, EPOCH]), "members name a participation (device e) whose participant_update has not arrived: hold for up to 5 seconds, then drop"),
-    "kind-1-to-6-with-group-field": (base(6, 2, [9, 1], [15, EPOCH]), "kinds 1 to 6 forbid keys 10 to 15: drop"),
+    "kind-1-to-6-with-group-field": (base(6, 2, [9, 1], [15, EPOCH]), "kinds 1 to 6 forbid keys 10 to 19: drop"),
+    "kind-1-to-6-with-pair-field": (base(5, 2, [6, SDP], [17, 3]), "kinds 1 to 6 forbid keys 10 to 19: drop"),
+    "participant-update-with-recipient": (base(7, 1, [10, 1], [11, JOIN_KEY], [12, 1], [15, EPOCH], [16, member("b")]), "kinds 7 and 8 forbid keys 16 to 19: drop"),
+    "key-epoch-with-sealed-description": (base(8, 2, [10, 1], [13, 1], [14, KEYEP], [15, EPOCH], [19, PAIR_CT]), "kinds 7 and 8 forbid keys 16 to 19: drop"),
+    "pair-description-in-one-to-one-session": (PAIR, "kinds 7, 8 and 9 travel only as Room MLS application messages: a one-to-one receiver refuses them"),
+    "pair-description-without-fields": (base(9, 2), "a pair_description needs join_number, mls_epoch, recipient, description_kind, description_enc and sealed_description: drop"),
+    "pair-description-without-recipient": (base(9, 3, [10, 1], [15, EPOCH], [17, 1], [18, PAIR_ENC], [19, PAIR_CT]), "a pair_description needs a recipient: drop"),
+    "pair-description-without-enc": (base(9, 3, [10, 1], [15, EPOCH], [16, member("b")], [17, 1], [19, PAIR_CT]), "a pair_description needs description_enc: drop"),
+    "pair-description-without-mls-epoch": (base(9, 3, [10, 1], [16, member("b")], [17, 1], [18, PAIR_ENC], [19, PAIR_CT]), "a pair_description needs mls_epoch: drop"),
+    "pair-description-with-sdp": (pair(3, 1, None, PAIR_ENC, PAIR_CT, [6, SDP]), "a pair_description carries its description sealed, never in sdp: drop"),
+    "pair-description-with-media-flags": (pair(3, 1, None, PAIR_ENC, PAIR_CT, [9, 1]), "a pair_description carries no media_flags: drop"),
+    "pair-description-with-join-key": (pair(3, 1, None, PAIR_ENC, PAIR_CT, [11, JOIN_KEY]), "a pair_description carries no join_key: drop"),
+    "pair-description-to-sender": (pair(3, 1, member("a")), "the recipient is the sender's own participation (device a, join 1): drop"),
+    "pair-description-to-unknown-participation": (pair(3, 1, member("e")), "the recipient (device e) has no joined participation in this call: drop"),
+    "pair-description-mls-epoch-mismatch": (base(9, 3, [10, 1], [15, EPOCH + 1], [16, member("b")], [17, 1], [18, PAIR_ENC], [19, PAIR_CT]), "mls_epoch differs from the epoch of the Room message that carried it (epoch 7): drop"),
+    "pair-description-offer-to-lower-device-id": (pair(3, 1, member(LOWER)), f"the recipient (device {LOWER}) has the lower DeviceID, so it offers and the sender (device a) only answers: drop"),
+    "pair-description-answer-to-higher-device-id": (pair(3, 2, member(HIGHER)), f"the sender (device a) has the lower DeviceID, so it offers to device {HIGHER} and never answers: drop"),
+    "pair-description-does-not-open": (pair(3, 1), "the sealed description does not open under the recipient's join key with this info and aad (filler bytes): drop, no effect"),
     "offer-seq-not-zero": (base(1, 5, [5, 1], [6, SDP], [7, KEYPKG]), "the first signal of a call has seq 0: drop"),
     "replayed-seq": (base(4, 0, [8, 6]), "a seq equal to or below the highest accepted seq of that sender in that call: drop, no effect"),
     "unknown-call-session": (sig([2, 2], [3, B(det("other-call", 16))], [4, 1], [6, SDP], [9, 1]), "no call with this id and the signal is not an offer: drop"),
@@ -201,15 +243,15 @@ def gen():
     def neg(suffix, err, mutated, cddl="invalid"):
         g.emit_negative(NAME, suffix, err, raw(mutated), cddl)
 
-    for k, label in ((16, "unassigned-16"), (22, "unassigned-22"), (24, "above-the-extension-key")):
+    for k, label in ((20, "unassigned-20"), (22, "unassigned-22"), (24, "above-the-extension-key")):
         neg(f"unknown-key-{k}-{label}", "unknown_field", mset(OFFER, k, 1))
-    neg("unknown-key-time-field", "unknown_field", mset(OFFER, 17, g.T0))
+    neg("unknown-key-time-field", "unknown_field", mset(OFFER, 21, g.T0))
     neg("object-type-is-request", "wrong_object_type", mset(MIN, 0, 4))
     for key, name in ((2, "kind"), (3, "call-session-id"), (4, "seq")):
         neg(f"{name}-missing", "missing_field", mdel(MIN, key))
         neg(f"{name}-null", "null_forbidden", mset(MIN, key, None))
     neg("kind-0", "value_range", mset(MIN, 2, 0))
-    neg("kind-9", "value_range", mset(MIN, 2, 9))
+    neg("kind-10", "value_range", mset(MIN, 2, 10))
     neg("kind-text", "wrong_type", mset(MIN, 2, "offer"))
     neg("call-session-id-15-bytes", "value_range", mset(MIN, 3, B(det("c", 15))))
     neg("call-session-id-17-bytes", "value_range", mset(MIN, 3, B(det("c", 17))))
@@ -278,6 +320,22 @@ def gen():
     neg("wrap-unknown-key-4", "unknown_field", mset(KEY, 14, mset(KEYEP, 2, [mset(wrap("b"), 4, 1)])))
     g.emit_negative(NAME, "key-epoch-24-wraps-largest-enc-over-size-limit", "size_limit", raw(OVERSIZE))
     neg("wrap-recipient-join-number-256", "value_range", mset(KEY, 14, mset(KEYEP, 2, [wrap("b", 256)])))
+
+    # Kind 9 (ADR-0300)
+    neg("recipient-not-a-map", "wrong_type", mset(PAIR, 16, B(DEV["b"])))
+    neg("recipient-null", "null_forbidden", mset(PAIR, 16, None))
+    neg("recipient-device-missing", "missing_field", mset(PAIR, 16, mdel(member("b"), 0)))
+    neg("recipient-join-number-0", "value_range", mset(PAIR, 16, member("b", 0)))
+    neg("recipient-unknown-key", "unknown_field", mset(PAIR, 16, mset(member("b"), 2, 1)))
+    neg("description-kind-0", "value_range", mset(PAIR, 17, 0))
+    neg("description-kind-4", "value_range", mset(PAIR, 17, 4))
+    neg("description-kind-text", "wrong_type", mset(PAIR, 17, "offer"))
+    neg("description-enc-31-bytes", "value_range", mset(PAIR, 18, B(det("pair-enc", 31))))
+    neg("description-enc-2049-bytes", "value_range", mset(PAIR, 18, B(det("pair-enc", 2049))))
+    neg("description-enc-null", "null_forbidden", mset(PAIR, 18, None))
+    neg("sealed-description-16-bytes", "value_range", mset(PAIR, 19, B(det("pair-ct", 16))))
+    neg("sealed-description-16401-bytes", "value_range", mset(PAIR, 19, B(det("pair-ct", 16401))))
+    neg("sealed-description-text", "wrong_type", mset(PAIR, 19, "sealed"))
 
     for key, (obj, rule) in SEMANTIC.items():
         before = len(g.VECTORS)

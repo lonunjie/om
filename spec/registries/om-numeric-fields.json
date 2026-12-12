@@ -431,7 +431,8 @@
       "5": "ice_update",
       "6": "media_update",
       "7": "participant_update",
-      "8": "key_epoch"
+      "8": "key_epoch",
+      "9": "pair_description"
     },
     "call_kind": {
       "1": "voice",
@@ -452,6 +453,11 @@
     "call_participation": {
       "1": "joined",
       "2": "left"
+    },
+    "call_description_kind": {
+      "1": "offer",
+      "2": "answer",
+      "3": "ice_update"
     },
     "expressive_kind": {
       "1": "sticker",
@@ -8570,7 +8576,7 @@
             "enum": "call_signal_kind"
           },
           "req": true,
-          "note": "kinds 7 (participant_update) and 8 (key_epoch) are group-call kinds: they travel only as Room MLS application messages (ADR-0293) and a one-to-one receiver refuses them"
+          "note": "kinds 7 (participant_update), 8 (key_epoch) and 9 (pair_description) are group-call kinds: they travel only as Room MLS application messages (ADR-0293, ADR-0300) and a one-to-one receiver refuses them"
         },
         {
           "key": 3,
@@ -8657,7 +8663,7 @@
             ]
           },
           "req": false,
-          "note": "participant_update and key_epoch: the sender's participation in this call, 1 for its first join and one more for each rejoin (ADR-0293 rule 2)"
+          "note": "participant_update, key_epoch and pair_description: the sender's participation in this call, 1 for its first join and one more for each rejoin (ADR-0293 rule 2)"
         },
         {
           "key": 11,
@@ -8711,7 +8717,49 @@
             ]
           },
           "req": false,
-          "note": "participant_update and key_epoch: the Room MLS epoch of the message that carries the signal; a receiver refuses a mismatch (ADR-0293 rule 5)"
+          "note": "participant_update, key_epoch and pair_description: the Room MLS epoch of the message that carries the signal; a receiver refuses a mismatch (ADR-0293 rule 5)"
+        },
+        {
+          "key": 16,
+          "name": "recipient",
+          "type": {
+            "ref": "CallMember"
+          },
+          "req": false,
+          "note": "pair_description only: the one joined participation the description is for; never the sender's own (ADR-0300 rule 3)"
+        },
+        {
+          "key": 17,
+          "name": "description_kind",
+          "type": {
+            "enum": "call_description_kind"
+          },
+          "req": false,
+          "note": "pair_description only: offer, answer or ice_update; in each pair only the device with the lower DeviceID offers (ADR-0300 rule 3)"
+        },
+        {
+          "key": 18,
+          "name": "description_enc",
+          "type": {
+            "bstr": [
+              32,
+              2048
+            ]
+          },
+          "req": false,
+          "note": "pair_description only: the single-shot HPKE encapsulation to the recipient's join key (OM-Crypto-v1: 1,120 bytes)"
+        },
+        {
+          "key": 19,
+          "name": "sealed_description",
+          "type": {
+            "bstr": [
+              17,
+              16400
+            ]
+          },
+          "req": false,
+          "note": "pair_description only: the HPKE seal of the session description (1 to 16,384 bytes) under OM-CALL-GROUP-PAIR-DESC-HPKE-INFO-v1, aad = OM-CBOR [that label, seq, mls_epoch]"
         }
       ]
     },
