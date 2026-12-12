@@ -416,6 +416,10 @@ impl GroupCall {
         else {
             return vec![Effect::Dropped("malformed")];
         };
+        if kind == 4 {
+            // forward_grant (ADR-0305): frozen, handled once forwarding is built.
+            return vec![Effect::Dropped("forwarding_not_built")];
+        }
         let Some(me) = self.me.as_ref() else {
             return vec![Effect::Dropped("not_for_me")];
         };

@@ -457,7 +457,8 @@
     "call_description_kind": {
       "1": "offer",
       "2": "answer",
-      "3": "ice_update"
+      "3": "ice_update",
+      "4": "forward_grant"
     },
     "expressive_kind": {
       "1": "sticker",
@@ -8566,6 +8567,96 @@
         }
       ]
     },
+    "CallForwardSeat": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "index",
+          "type": {
+            "uint": [
+              0,
+              63
+            ]
+          },
+          "req": true,
+          "note": "the seat number the forwarding Home knows this participation by"
+        },
+        {
+          "key": 1,
+          "name": "member",
+          "type": {
+            "ref": "CallMember"
+          },
+          "req": true
+        }
+      ]
+    },
+    "CallForwardGrant": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "home",
+          "type": {
+            "tstr": [
+              12,
+              256
+            ]
+          },
+          "req": true,
+          "note": "the host Home's https origin, with no user, path, query or fragment (ADR-0305 rule 4)"
+        },
+        {
+          "key": 1,
+          "name": "room_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 2,
+          "name": "capability",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "this recipient's own seat capability; it travels only sealed to the recipient's join key and goes to the Home only as a bearer header"
+        },
+        {
+          "key": 3,
+          "name": "index",
+          "type": {
+            "uint": [
+              0,
+              63
+            ]
+          },
+          "req": true,
+          "note": "the recipient's own seat"
+        },
+        {
+          "key": 4,
+          "name": "roster",
+          "type": {
+            "set": {
+              "ref": "CallForwardSeat"
+            },
+            "n": [
+              2,
+              64
+            ]
+          },
+          "req": true,
+          "note": "every seat with its participation, the host's seat 0 and the recipient's own included; no two seats share an index or a participation"
+        }
+      ]
+    },
     "CallSignal": {
       "top_level": true,
       "fields": [
@@ -8735,7 +8826,7 @@
             "enum": "call_description_kind"
           },
           "req": false,
-          "note": "pair_description only: offer, answer or ice_update; in each pair only the device with the lower DeviceID offers (ADR-0300 rule 3)"
+          "note": "pair_description only: offer, answer or ice_update, in each pair only the device with the lower DeviceID offering (ADR-0300 rule 3); or forward_grant, whose sealed plaintext is a CallForwardGrant from the forwarding host (ADR-0305 rule 4)"
         },
         {
           "key": 18,

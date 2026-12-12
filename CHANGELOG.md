@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Group calls: the forwarding grant format is frozen (ADR-0305)
+
+- **Wire:** the sealed message that hands one participant access to a forwarded call (the host's Home, the room, that device's own seat and the seat list) is frozen with test vectors that two codecs and two schema tools agree on. Devices read it and set it aside until the forwarding paths are built. Nothing reaches people yet. No security claim.
+
 # 2026-12-12 PHT — AI crypto review, area 5: sealed delivery and message requests
 
 - **Report:** [`2026-12-12-ai-crypto-review-area-5-sealed-delivery.md`](docs/reports/2026-12-12-ai-crypto-review-area-5-sealed-delivery.md), an AI review at the owner's direction, not an independent audit. No security flaw found and no code changed; two notes.

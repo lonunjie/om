@@ -19,7 +19,7 @@ sys.path.insert(0, str(REPO / "verification/prototypes/v005-encoding/gen"))
 import cddl_check as cc  # noqa: E402  (the V-005 helpers; importing runs nothing)
 
 FILES = ["common", "call"]
-STRUCT_ROOT = {"CallKeyPackage": "call-key-package"}
+STRUCT_ROOT = {"CallKeyPackage": "call-key-package", "CallForwardGrant": "call-forward-grant"}
 
 
 def bundle(root, path):

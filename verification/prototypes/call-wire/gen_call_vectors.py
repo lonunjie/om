@@ -139,6 +139,7 @@ POSITIVES.update({
     "pair-description-enc-2048-bytes": pair(6, 3, None, B(det("pair-enc", 2048))),
     "pair-description-sealed-17-bytes": pair(6, 3, None, PAIR_ENC, B(det("pair-ct", 17))),
     "pair-description-sealed-16400-bytes": pair(6, 1, None, PAIR_ENC, B(det("pair-ct", 16400))),
+    "pair-description-forward-grant": pair(7, 4, member("c", 2)),
 })
 
 LOWER = next(d for d in "bcdefghijklmnopqrstuvwxyz" if DEV[d] < DEV["a"])
@@ -202,13 +203,22 @@ SEMANTIC = {
 }
 
 
+def seat(i, d, j=1):
+    return M([0, i], [1, member(d, j)])
+
+
+ROSTER = g.setof([seat(0, "a"), seat(1, "b"), seat(2, "c", 2)])
+GRANT = M([0, "https://om-home.example.workers.dev"], [1, B(det("forward-room", 16))], [2, B(det("seat-cap-b", 32))],
+          [3, 1], [4, ROSTER])
+
+
 def struct_vectors():
     out = []
 
-    def add(suffix, expect, error, value, cddl):
+    def add(suffix, expect, error, value, cddl, struct="CallKeyPackage", note=""):
         b = raw(value) if not isinstance(value, bytes) else value
-        out.append({"id": f"CallKeyPackage/{suffix}", "struct": "CallKeyPackage", "expect": expect, "error": error,
-                    "cddl": cddl, "hex": b.hex(), "note": ""})
+        out.append({"id": f"{struct}/{suffix}", "struct": struct, "expect": expect, "error": error,
+                    "cddl": cddl, "hex": b.hex(), "note": note})
 
     add("typical", "accept", None, KEYPKG, "valid")
     add("neg/secret-missing", "reject", "missing_field", mdel(KEYPKG, 0), "invalid")
@@ -222,6 +232,47 @@ def struct_vectors():
     add("neg/null-secret", "reject", "null_forbidden", mset(KEYPKG, 0, None), "invalid")
     add("neg/unsorted-keys", "reject", "unsorted_keys", {"$rawmap": [KEYPKG["$map"][1], KEYPKG["$map"][0]]}, "n/a")
     add("neg/trailing-bytes", "reject", "trailing_bytes", raw(KEYPKG) + b"\x00", "n/a")
+
+    # CallForwardGrant (ADR-0305): the sealed plaintext of a pair_description with description_kind 4.
+    def fg(suffix, expect, error, value, cddl=None, note=""):
+        if cddl is None:
+            cddl = "valid" if expect == "accept" else "invalid"
+        add(suffix, expect, error, value, cddl, "CallForwardGrant", note)
+
+    fg("typical", "accept", None, GRANT)
+    fg("roster-64-seats", "accept", None, mset(GRANT, 4, g.setof([seat(0, "a")] + [seat(i + 1, f"x{i}") for i in range(63)])))
+    fg("home-256-chars", "accept", None, mset(GRANT, 0, "https://" + "h" * 236 + ".example.org"))
+    fg("index-63", "accept", None, mset(GRANT, 3, 63))
+    fg("semantic/home-not-https", "accept", None, mset(GRANT, 0, "http://om-home.example.workers.dev"), "valid",
+       "semantic: home must be an https origin with no user, path, query or fragment: drop the grant")
+    fg("semantic/home-with-path", "accept", None, mset(GRANT, 0, "https://om-home.example.workers.dev/x"), "valid",
+       "semantic: home must be an https origin with no user, path, query or fragment: drop the grant")
+    fg("semantic/index-not-in-roster", "accept", None, mset(GRANT, 3, 9), "valid",
+       "semantic: the recipient's own index must be a seat in the roster, holding the recipient's participation: drop the grant")
+    fg("semantic/two-seats-one-index", "accept", None, mset(GRANT, 4, g.setof([seat(0, "a"), seat(1, "b"), seat(1, "c", 2)])), "valid",
+       "semantic: no two seats share an index: drop the grant")
+    fg("semantic/one-participation-two-seats", "accept", None, mset(GRANT, 4, g.setof([seat(0, "a"), seat(1, "b"), seat(2, "b")])), "valid",
+       "semantic: no participation holds two seats: drop the grant")
+    fg("semantic/sender-not-seat-0", "accept", None, mset(GRANT, 4, g.setof([seat(0, "c", 2), seat(1, "b"), seat(2, "a")])), "valid",
+       "semantic: seat 0 is the host, the sender of the grant (device a): drop the grant")
+    for key, name in ((0, "home"), (1, "room-id"), (2, "capability"), (3, "index"), (4, "roster")):
+        fg(f"neg/{name}-missing", "reject", "missing_field", mdel(GRANT, key))
+    fg("neg/home-11-chars", "reject", "value_range", mset(GRANT, 0, "https://a.b"))
+    fg("neg/home-257-chars", "reject", "value_range", mset(GRANT, 0, "https://" + "h" * 237 + ".example.org"))
+    fg("neg/home-bytes", "reject", "wrong_type", mset(GRANT, 0, B(b"https://om-home.example")))
+    fg("neg/room-id-15-bytes", "reject", "value_range", mset(GRANT, 1, B(det("r", 15))))
+    fg("neg/capability-31-bytes", "reject", "value_range", mset(GRANT, 2, B(det("c", 31))))
+    fg("neg/capability-33-bytes", "reject", "value_range", mset(GRANT, 2, B(det("c", 33))))
+    fg("neg/index-64", "reject", "value_range", mset(GRANT, 3, 64))
+    fg("neg/roster-one-seat", "reject", "value_range", mset(GRANT, 4, [seat(0, "a")]))
+    fg("neg/roster-65-seats", "reject", "value_range", mset(GRANT, 4, g.setof([seat(i % 64, f"x{i}") for i in range(63)] + [seat(0, "a"), seat(1, "b")])))
+    fg("neg/roster-unsorted", "reject", "set_order", mset(GRANT, 4, list(reversed(ROSTER))), "valid")
+    fg("neg/seat-index-64", "reject", "value_range", mset(GRANT, 4, g.setof([seat(0, "a"), seat(64, "b")])))
+    fg("neg/seat-member-join-0", "reject", "value_range", mset(GRANT, 4, g.setof([seat(0, "a"), M([0, 1], [1, member("b", 0)])])))
+    fg("neg/seat-unknown-key", "reject", "unknown_field", mset(GRANT, 4, g.setof([seat(0, "a"), mset(seat(1, "b"), 2, 1)])))
+    fg("neg/unknown-key-5", "reject", "unknown_field", mset(GRANT, 5, 1))
+    fg("neg/null-capability", "reject", "null_forbidden", mset(GRANT, 2, None))
+    fg("neg/trailing-bytes", "reject", "trailing_bytes", raw(GRANT) + b"\x00", "n/a")
     return out
 
 
@@ -328,7 +379,7 @@ def gen():
     neg("recipient-join-number-0", "value_range", mset(PAIR, 16, member("b", 0)))
     neg("recipient-unknown-key", "unknown_field", mset(PAIR, 16, mset(member("b"), 2, 1)))
     neg("description-kind-0", "value_range", mset(PAIR, 17, 0))
-    neg("description-kind-4", "value_range", mset(PAIR, 17, 4))
+    neg("description-kind-5", "value_range", mset(PAIR, 17, 5))
     neg("description-kind-text", "wrong_type", mset(PAIR, 17, "offer"))
     neg("description-enc-31-bytes", "value_range", mset(PAIR, 18, B(det("pair-enc", 31))))
     neg("description-enc-2049-bytes", "value_range", mset(PAIR, 18, B(det("pair-enc", 2049))))

@@ -38,7 +38,7 @@ pub(crate) enum GroupBody {
     /// `group_keys::DescriptionContext`.
     PairDescription {
         recipient: Participation,
-        /// 1 offer, 2 answer, 3 ice_update.
+        /// 1 offer, 2 answer, 3 ice_update, 4 forward_grant (ADR-0305).
         kind: u8,
         enc: Vec<u8>,
         sealed: Vec<u8>,
@@ -240,7 +240,7 @@ impl GroupSignal {
                     return None;
                 }
                 let kind = u8::try_from(uint(v.get(17))?).ok()?;
-                if !(1..=3).contains(&kind) {
+                if !(1..=4).contains(&kind) {
                     return None;
                 }
                 GroupBody::PairDescription {

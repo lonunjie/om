@@ -118,7 +118,8 @@ fn call_signal_corpus_replays_exactly() {
     );
 }
 
-/// CallKeyPackage is not a top-level object; the product codec checks it as a registered struct.
+/// CallKeyPackage and CallForwardGrant (ADR-0305) are not top-level objects; the product codec checks them as
+/// registered structs.
 #[test]
 fn key_package_structs_replay_exactly() {
     let reg = Registry::load_w1();
