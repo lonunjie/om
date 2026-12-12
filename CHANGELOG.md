@@ -1,3 +1,7 @@
+# 2026-12-14 PHT — Recovery: a web contact's wait counts the time the app was closed, with a veto-board check (ADR-0313)
+
+- **Recovery:** when someone recovers after losing every device, a contact using OM on the web with Recommended privacy now counts the time its app was closed too, so the wait takes about 3 days instead of weeks. Before accepting the new device it reads the veto board at the person's Homes it already knew, and accepts only when every Home answered and none showed a veto. Hardened, Maximum and native apps keep the strict timer. Owner decision of 2026-12-12. Not independently audited; no security claims.
+
 # 2026-12-12 PHT — Local delivery: a contact's key bundle can be fetched over the local network (ADR-0312, engineering only)
 
 - **Engineering only:** a device now answers a contact's key-bundle request on the same Wi-Fi with the bundle sealed to that contact's own delivery key, and the contact opens and verifies it once against what it already trusts. ADR-0280 is superseded. Carrying the capability to the contact and starting a session from the bundle come next. Report: [`docs/reports/2026-12-12-lan-async-key-sealing.md`](docs/reports/2026-12-12-lan-async-key-sealing.md).

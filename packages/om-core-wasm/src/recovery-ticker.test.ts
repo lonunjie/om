@@ -43,6 +43,15 @@ describe("recovery ticker (strict timer, monotonic clock only)", () => {
     expect(new Set(r.calls.map((c) => c.s.bootSession)).size).toBe(1);
   });
 
+  it("marks every sample as a process-only clock, and adds no wall time of its own (ADR-0313)", async () => {
+    const r = rig();
+    r.ticker.wake("a");
+    await flush();
+    await r.advance(30_000);
+    expect(r.calls.map((c) => c.s.processOnly)).toEqual([true, true]);
+    expect(Object.keys(r.calls[0]?.s ?? {}).sort()).toEqual(["bootSession", "elapsedMs", "processOnly"]);
+  });
+
   it("does not poll, and keeps no timer, when nothing is pending; it stops by itself when the wait ends", async () => {
     const r = rig({ pending: () => false });
     r.ticker.wake("a");

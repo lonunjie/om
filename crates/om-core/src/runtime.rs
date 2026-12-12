@@ -962,6 +962,21 @@ impl LoopbackNetwork {
                 }
                 NetResult::Ok
             }
+            // A blocked Home refuses the board read too (ADR-0313 tests: a Home that does not answer).
+            NetCall::RecoveryVetoRead { host, port, .. }
+                if s.blocked.iter().any(|u| {
+                    *u == match port {
+                        Some(p) => format!("https://{host}:{p}/"),
+                        None => format!("https://{host}/"),
+                    }
+                }) =>
+            {
+                NetResult::Err {
+                    error: NetError::Rejected {
+                        reason: RejectReason::Unauthorized,
+                    },
+                }
+            }
             NetCall::RecoveryVetoRead { request_digest, .. } => NetResult::Many {
                 items: s
                     .recovery_vetoes

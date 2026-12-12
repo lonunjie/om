@@ -4594,11 +4594,18 @@ fn peer_recovery_view(r: &Relationship, app: &AppState) -> Option<PeerRecoveryVi
         .ok()
         .and_then(|b| crate::recovery::RecoveryPolicy::from_body(&b).ok())?;
     const DAY_MS: u64 = 86_400_000;
-    let left_ms = (policy.delay_seconds * 1000).saturating_sub(rec.obs.credited_ms);
     let confirm = !matches!(
         app.privacy_level,
         None | Some(PrivacyPolicyLevel::Recommended)
     );
+    // A wall-assisted wait (ADR-0313) counts its wall credit here too; acceptance still waits for the board check.
+    let wall = if !confirm && !rec.wall.homes.is_empty() {
+        rec.wall.credited_ms
+    } else {
+        0
+    };
+    let left_ms =
+        (policy.delay_seconds * 1000).saturating_sub(rec.obs.credited_ms.saturating_add(wall));
     Some(PeerRecoveryView {
         request_id: rec.obs.digest.clone(),
         state: rec.state,
@@ -4812,7 +4819,7 @@ fn conversation_list(st: &ProfileState) -> Vec<ConversationSummary> {
     v.into_iter().map(|(_, s)| s).collect()
 }
 
-/// ADR-0311: every mailbox this install still polls for the given one-to-one chats, sorted and without repeats.
+/// ADR-0313: every mailbox this install still polls for the given one-to-one chats, sorted and without repeats.
 fn conversation_mailboxes(st: &ProfileState, ids: &[ConversationId]) -> Vec<Hex> {
     let mut out = std::collections::BTreeSet::new();
     for id in ids.iter().take(1024) {

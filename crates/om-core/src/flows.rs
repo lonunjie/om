@@ -2933,6 +2933,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 | Purpose::RecoveryFind
                 | Purpose::OwnerRecoveryPost
                 | Purpose::OwnerRecoveryRead { .. }
+                | Purpose::PeerRecoveryBoard { .. }
                 | Purpose::RecoveryInbox { .. }
                 | Purpose::RevokeKeyGeneration
                 | Purpose::Ack
@@ -2997,6 +2998,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     }
                     Purpose::OwnerRecoveryRead { kind, round } => {
                         self.owner_read_done(*kind, *round, None);
+                        return Ok(());
+                    }
+                    Purpose::PeerRecoveryBoard {
+                        conv,
+                        digest,
+                        round,
+                    } => {
+                        self.peer_board_done(conv, digest, *round, None);
                         return Ok(());
                     }
                     Purpose::OwnerRecoveryPost => return Ok(()),
@@ -3111,6 +3120,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             Purpose::OwnerRecoveryRead { kind, round } => {
                 self.owner_read_done(kind, round, Some((bytes, items)));
             }
+            Purpose::PeerRecoveryBoard {
+                conv,
+                digest,
+                round,
+            } => self.peer_board_done(&conv, &digest, round, Some(items)),
             Purpose::OwnerRecoveryPost => {}
             Purpose::RecoveryInbox { kind } => self.inbox_done(kind, Ok(items), &entry.call),
             Purpose::Ack
