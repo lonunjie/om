@@ -25,6 +25,7 @@ import { BackupScreen } from "./BackupScreen";
 import type { BackupServices } from "./backupServices";
 import { LockScreen } from "./LockScreen";
 import { GroupsGate, type GroupsSetup } from "./GroupsGate";
+import { ROOMS_OFFERED } from "./roomsRelease";
 import { takeOpenNewGroup } from "./loadCore";
 import type { LockServices } from "./lockServices";
 import type { CallDriver } from "@om/core-wasm";
@@ -234,7 +235,8 @@ export function Shell({ services, callDriver, callMedia, groupsSetup, capture, d
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [groupsGateOpen, setGroupsGateOpen] = useState<"new_group" | "invitation" | "rejoin" | null>(null);
   // Groups are offered when this device has them, or can get them on first use. Without the module the first tap fetches it; with it, it opens the sheet.
-  const groupsOffered = groups.available || groupsSetup !== undefined;
+  // A signed release offers no way into Rooms until they are released (ADR-0301); the groups below are then never shown.
+  const groupsOffered = ROOMS_OFFERED && (groups.available || groupsSetup !== undefined);
   // Once the groups are ready the held invitations become ordinary pending ones: the loader has done its job.
   useEffect(() => { if (groups.available) setGroupsGateOpen(null); }, [groups.available]);
   const startNewGroup = (): void => { if (groups.available) setNewGroupOpen(true); else setGroupsGateOpen("new_group"); };
@@ -536,16 +538,16 @@ export function Shell({ services, callDriver, callMedia, groupsSetup, capture, d
               </span>
             </header>
             {expressive === undefined ? null : <div className="om-page"><ExpressivePackImport services={services} surface={expressive} /></div>}
-            <HeldGroupInvites
+            {ROOMS_OFFERED ? <HeldGroupInvites
               copy={groupsCopy} chats={list.status === "ready" ? list.value : []} groupsReady={groups.available || groupsSetup === undefined}
               held={heldGroups.held} onOpen={() => { setGroupsGateOpen("invitation"); }} onAcknowledge={heldGroups.acknowledge}
-            />
-            {groups.available || groupsSetup !== undefined ? (
+            /> : null}
+            {groupsOffered ? (
               <GroupRejoinRequests services={services} copy={groupsCopy} rejoin={groups.rejoin} invites={groups.invites} chats={list.status === "ready" ? list.value : []}
                 onChanged={groups.refresh} {...(groups.available ? {} : { onEnable: () => { setGroupsGateOpen("rejoin"); } })} />
             ) : null}
-            {groups.available ? <GroupInvites services={services} copy={groupsCopy} invites={groups.invites} chats={list.status === "ready" ? list.value : []} onAnswered={groups.refresh} /> : null}
-            {groups.available ? (
+            {ROOMS_OFFERED && groups.available ? <GroupInvites services={services} copy={groupsCopy} invites={groups.invites} chats={list.status === "ready" ? list.value : []} onAnswered={groups.refresh} /> : null}
+            {ROOMS_OFFERED && groups.available ? (
               <GroupStatus
                 copy={groupsCopy} states={groupEvents.states} scope="all"
                 inviteName={(id) => { const i = groups.invites.find((x) => x.id === id); return i === undefined ? null : (list.status === "ready" ? (() => { const c = list.value.find((x) => x.id === i.relationshipId); return c === undefined ? null : shownName(c); })() : null); }}

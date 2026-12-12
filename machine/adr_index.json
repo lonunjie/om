@@ -3444,6 +3444,15 @@
       "path": "decisions/ADR-0300-group-call-media-routes-direct-first-then-self-hosted-sfu.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0301",
+      "title": "Rooms stay out of signed releases until their release gates pass (delegated; additive)",
+      "status": "Delegated design decision (additive). Built 2026-12-12.",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0301-rooms-hidden-in-signed-releases.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

@@ -1,3 +1,11 @@
+# 2026-12-12 PHT — Release 0.2.0 prepared: Rooms kept out of signed releases (ADR-0301), one-command sign and stage
+
+- `apps/web` version 0.2.0. Release notes in plain words: [`docs/releases/om-web-0.2.0.md`](docs/releases/om-web-0.2.0.md).
+- A signed release build offers no way into Rooms until `ROOMS_IN_RELEASE` is set (`apps/web/src/core/roomsRelease.ts`); every other build keeps them (ADR-0301, enforcing ADR-0177 point 2).
+- [`deploy/release-sign-and-stage.sh`](deploy/release-sign-and-stage.sh): from the vault machine, builds the tag `om-web-<version>` in a fresh worktree, signs it with the online key, records the digest-log line, stages the website preview branch and asks before going live.
+
+# 2026-12-12 PHT — Group calls, Core part 2: signalling state (ADR-0293)
+
 # 2026-12-12 PHT — Engineering module carries the group engine (ADR-0299, amended)
 
 - **Engineering only:** `build:wasm:scope` now also builds in the group engine, so the engineering build can open Rooms without switching modules. Release modules unchanged. Scope and Core-wasm tests pass on the new module.

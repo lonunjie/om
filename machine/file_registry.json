@@ -1369,6 +1369,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/roomsRelease.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/roomsRelease.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/safetyCode.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -6220,6 +6234,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0301-rooms-hidden-in-signed-releases.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -6361,6 +6382,13 @@
     },
     {
       "path": "deploy/release-log/relay-digests.jsonl",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "deploy/release-sign-and-stage.sh",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
@@ -7569,6 +7597,13 @@
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
       "authority": "future_gate_non_authorizing"
+    },
+    {
+      "path": "docs/releases/om-web-0.2.0.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
     },
     {
       "path": "docs/reports/2026-09-24-architecture-hardening-review.md",

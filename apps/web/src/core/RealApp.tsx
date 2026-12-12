@@ -19,6 +19,7 @@ import { useQrScanner } from "../qr/Scanner";
 import type { CoreRuntimeOptions, WasmCore } from "@om/core-wasm";
 import { prepareGroups, rememberOpenNewGroup, startCore, type WebCoreClient } from "./loadCore";
 import type { GroupsSetup } from "./GroupsGate";
+import { ROOMS_OFFERED } from "./roomsRelease";
 import { relayJustConnected } from "./relaySetup";
 import type { HomeHost } from "./homeSettings";
 import type { CallMediaProvider } from "@om/provider-http";
@@ -297,7 +298,7 @@ function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: 
   }, [rt, platform]);
   // Without the groups module on this device, the first use fetches and verifies it and restarts the app onto it (ADR-0187).
   // The engineering module carries the group engine; never offer a switch to another module from that build.
-  const groupsSetup = useMemo<GroupsSetup | undefined>(() => (rt.groups.available() || scopeFor !== undefined ? undefined : {
+  const groupsSetup = useMemo<GroupsSetup | undefined>(() => (!ROOMS_OFFERED || rt.groups.available() || scopeFor !== undefined ? undefined : {
     enable: async ({ newGroup }) => {
       const r = await prepareGroups();
       if (r.ok) { if (newGroup) rememberOpenNewGroup(); globalThis.location.reload(); }

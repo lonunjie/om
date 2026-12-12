@@ -1,6 +1,6 @@
 # Release declaration proposal: groups, calls and expressive media (draft, not decided)
 
-**Status: a draft for the operator, 2026-11-22. Nothing here is decided and nothing here edits a ledger.** It lists, for each of the three
+**Status: a draft for the operator, 2026-11-22. Nothing here is decided and nothing here edits a ledger.** **2026-12-12:** for 0.2.0, option A with Rooms hidden in signed releases ([ADR-0301](../../decisions/ADR-0301-rooms-hidden-in-signed-releases.md)); calls and expressive media stay refused by the production build. It lists, for each of the three
 features, what a release declaration would need to say and what evidence each statement needs. The authority is
 [`machine/repository_contract.json`](../../machine/repository_contract.json); its `public_releases` entry `om-open-beta-1` is unchanged by this
 document and still lists the scopes `core_kernel`, `provider_reference` and `reference_client_ui` and no claims. Whether to add a scope or a
