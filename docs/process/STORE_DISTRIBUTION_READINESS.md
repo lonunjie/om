@@ -9,7 +9,7 @@
 
 | Area | What the Apple App Store and Google Play ask for, in short | What OM has today | Gap and who closes it |
 |---|---|---|---|
-| Deleting an account | An app that creates accounts must let the person start deletion inside the app (Play also wants a web link) | A profile and its vault can be deleted from the device (web `deleteProfileVault`). No step retires the identity or clears what the Home holds for it | Build "delete this identity": local wipe, retire the identity with a signed control-state change (ACCOUNT_LIFECYCLE_RETIREMENT_AND_LEGACY), ask the Home to drop the mailbox and address. Agent work |
+| Deleting an account | An app that creates accounts must let the person start deletion inside the app (Play also wants a web link) | Built in the web app (ADR-0294): Settings > Delete this identity signs an AccountRetirement, tells contacts, retires the identity's Home queues and wipes the device. An identity with more than one controller device can't be deleted in the app yet | Play's web link for deletion, and deleting an identity with several controllers. Native apps need the same screen |
 | Reporting abuse | Apps with user-to-user content need a way to report and block people, and published contact details | Block exists (`BlockPerson`). Abuse reports go to a private GitHub form described in the privacy notice; there is no report button next to a person or message | Add "Report" beside Block: it blocks and opens the report form with nothing from the chat filled in (end-to-end encryption means the reporter chooses what to share). Agent work; the procedure itself needs counsel (PR-001) |
 | Content filtering | Stores ask how objectionable content is limited | Nobody can message a person without an invitation or an accepted request (ADR-0126), and the Home cannot read content | Explain this in review notes. No server-side filtering is possible or allowed |
 | Privacy labels and Data safety form | A declaration of what data is collected and why | [`BETA_PRIVACY_NOTICE.md`](BETA_PRIVACY_NOTICE.md) lists what the hosted Home and web host can observe | Fill the forms from that notice for the shell's own behavior. Operator, after counsel (PR-001) |
@@ -24,4 +24,4 @@
 
 ## What a listing would still need from people
 
-The operator: the developer accounts, the forms and the decision to list. Counsel: privacy labels, export classification and the abuse procedure (PR-001). People with devices: PR-006. Agents can build the two missing features above (deleting an identity and a report button) without any listing.
+The operator: the developer accounts, the forms and the decision to list. Counsel: privacy labels, export classification and the abuse procedure (PR-001). People with devices: PR-006. Agents can build the remaining missing feature above (a report button) without any listing; deleting an identity is built (ADR-0294).
