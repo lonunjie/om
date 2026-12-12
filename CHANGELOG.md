@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — AI crypto review: summary of all nine areas
+
+- **Report:** [`2026-12-12-ai-crypto-review-summary.md`](docs/reports/2026-12-12-ai-crypto-review-summary.md): the flaws found and fixed (one high, three medium, five low), the open recommendations in order and the accepted limits. An AI review at the owner's direction, not an independent audit.
+
 # 2026-12-12 PHT — AI crypto review, area 9: the six newer scopes; a removed Publication key no longer posts
 
 - **Fix (medium, not in releases):** a Publication control state that left a signing key out, instead of revoking it with its last valid sequence number, let that key keep posting by naming the older state. A successor must now keep every earlier key (`DroppedKey`), may not list a key twice, and must step its version by one (`BadVersion`). Test `pub_10_a_key_leaves_only_by_a_recorded_revocation`.
