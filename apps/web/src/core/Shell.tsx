@@ -30,8 +30,8 @@ import { useCalls } from "./useCalls";
 import { addBusyProbe } from "../sw/busy";
 import { CallHost } from "./CallHost";
 
-/** Finding people by name@domain (ADR-0290): only in a build made with VITE_OM_DISCOVERY=1 until its privacy review is done. */
-const DISCOVERY = import.meta.env.VITE_OM_DISCOVERY === "1";
+/** Finding people by name@domain (ADR-0290): on by the operator's decision of 2026-12-12; a build made with VITE_OM_DISCOVERY=0 leaves it out. */
+const DISCOVERY = import.meta.env.VITE_OM_DISCOVERY !== "0";
 
 const useCallSurface = import.meta.env.VITE_OM_CALLS === "1" ? useCalls : () => undefined;
 
@@ -564,6 +564,7 @@ export function Shell({ services, callDriver, callMedia, groupsSetup, capture, d
                   services={services} platform={invite.platform} copy={onboardingCopy.invite} renderQr={invite.renderQr} scanQr={inviteScan.scanQr} {...(invite.shareLink ? { shareLink: invite.shareLink } : {})}
                   onAccepted={() => undefined}
                 />
+                {DISCOVERY ? <FindByAddress services={services} copy={discoveryCopy.find} /> : null}
               </div>
             ) : null}
             {calls && list.status === "ready" ? calls.notices.slice(-1).map((notice) => {

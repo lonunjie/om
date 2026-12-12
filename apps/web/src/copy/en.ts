@@ -2706,7 +2706,7 @@ export const pluginsCopy: PluginsCopy = {
   },
 };
 
-/** Addresses like name@example.org (ADR-0290). Only in builds made with VITE_OM_DISCOVERY=1 until the privacy review. */
+/** Addresses like name@example.org (ADR-0290). */
 const ADDRESS_INVALID: Readonly<Record<AddressErrorCode, string>> = {
   empty: "Type an address first.",
   no_domain: "An address has two parts, like name@example.org.",

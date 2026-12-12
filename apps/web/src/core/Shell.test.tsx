@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHarness } from "@om/core-harness";
-import { asConversationId, asOperationId, asPersonId, asProfileId } from "@om/platform-api";
+import { asConversationId, asOperationId, asPersonId, asProfileId, unavailable, FAMILY_NAMES } from "@om/platform-api";
+import type { CapabilityEntry, CapabilityReport, FamilyName } from "@om/platform-api";
 import { createActionRegistry, createMemoryKeyValue, createProfileScopedState, ProfileProvider } from "@om/ui";
 import { Shell } from "./Shell";
 
@@ -17,7 +18,15 @@ const contact = (id: string, displayName: string, message?: string, nickname?: s
 });
 const introduction = (id: string, displayName: string) => ({ id, from: asPersonId(id), personId: asPersonId(id), displayName });
 
-async function mount(conversations: ReturnType<typeof contact>[], introductions: ReturnType<typeof introduction>[] = []) {
+// A first-run platform with nothing available: the invite-first screen still renders, with no camera, share or clipboard.
+function bare(): NonNullable<Parameters<typeof Shell>[0]["invite"]> {
+  const families = Object.fromEntries(FAMILY_NAMES.map((f) => [f, { state: "unavailable" }])) as Record<FamilyName, CapabilityEntry>;
+  const report: CapabilityReport = { families, backgroundPush: "none", localDiscovery: "manual_known_endpoint", localContacts: "unavailable", callSystemIntegration: false };
+  const platform = { capabilities: () => report, share: () => unavailable<never>(), camera: () => unavailable<never>(), clipboard: () => unavailable<never>() };
+  return { platform, renderQr: () => null };
+}
+
+async function mount(conversations: ReturnType<typeof contact>[], introductions: ReturnType<typeof introduction>[] = [], invite?: ReturnType<typeof bare>) {
   window.history.replaceState(null, "", "/");
   const profileId = asProfileId("me");
   const client = createHarness({ env: {}, clock: () => 1000 });
@@ -27,7 +36,7 @@ async function mount(conversations: ReturnType<typeof contact>[], introductions:
     if (c.nickname !== undefined) await client.dispatch({ kind: "SetContactNickname", ctx: services.ctx, operationId: asOperationId(`nick-${c.id}`), conversationId: c.id, nickname: c.nickname });
   }
   const store = createProfileScopedState(createMemoryKeyValue());
-  return render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} /></ProfileProvider>);
+  return render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} {...(invite === undefined ? {} : { invite })} /></ProfileProvider>);
 }
 
 describe("name cues", () => {
@@ -57,5 +66,14 @@ describe("name cues", () => {
     expect(results.getByRole("option", { name: /third message/ }).textContent).not.toMatch(/another contact/i);
     const a11y = await axe.run(screen.getByRole("dialog", { name: "Omnibar" }), { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
     expect(a11y.violations).toEqual([]);
+  });
+});
+
+describe("first run", () => {
+  it("offers finding someone by address on the empty first screen (ADR-0290)", async () => {
+    await mount([], [], bare());
+    expect(await screen.findByRole("heading", { name: "Find someone by their address" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Their address" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Look up" })).toBeTruthy();
   });
 });

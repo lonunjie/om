@@ -1,3 +1,8 @@
+# 2026-12-12 PHT — discovery by name@domain is on by default; ADR-0290 operator decision
+
+- **Web:** Find by address and Your address show by default in the new-chat sheet; a build made with `VITE_OM_DISCOVERY=0` leaves them out. The empty first screen now offers Find by address under the invite choices, so a new person can reach someone without first swapping a link.
+- **ADR-0290:** records the operator's decision of 2026-12-12 to release discovery by address. It lifts the ADR's own engineering-only gate; the independent privacy review stays wanted, and a signed release is still the operator's step.
+
 # 2026-12-12 PHT — Legal and store release gates PR-002 to PR-004: drafts for counsel and a store checklist
 
 - **PR-002 (patent terms):** [`PROTOCOL_PATENT_COMMITMENT_DRAFT.md`](docs/process/PROTOCOL_PATENT_COMMITMENT_DRAFT.md) gives counsel the choice of existing instruments (OWF CLA 1.0, W3C-style commitment) and a fallback OM text (disclosure, royalty-free license or non-assert for necessary claims, defensive suspension), plus mixed-license packaging guidance. Not in force. CONTRIBUTING now says normative protocol contributions are not invited during the beta, so the gate does not bind.

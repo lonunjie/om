@@ -1,6 +1,6 @@
 # ADR-0290 — Finding people by `name@domain`: engineering build of domain-scoped aliases (delegated; additive)
 
-- **Status:** Delegated design decision (engineering only; additive). The reference client shows it only in a build made with `VITE_OM_DISCOVERY=1`, off in every release until the privacy review named below is done.
+- **Status:** Delegated design decision (additive). Built 2026-12-11 for engineering builds only; on by default from 2026-12-12 by the operator's decision (see "Operator decision, 2026-12-12"). A build made with `VITE_OM_DISCOVERY=0` leaves it out.
 - **Date:** 2026-12-11
 - **Decided by:** design agent under the operator's delegation of 2026-12-11 ("install all that's needed and minimize questions. Handle them yourself. Decide well.")
 - **Scope:** the address rules, the well-known document, the published descriptor and its rotating tickets, the two-step lookup in Core, the Home's `/.well-known/om` route, the HTTP provider call and the reference UI. Phone-number discovery stays out (ADR-0040).
@@ -26,9 +26,13 @@ The design says names are domain-scoped aliases that point at an alias-specific 
 
 ## What stays open
 
-- An independent privacy review of the lookup path and the wording, before `VITE_OM_DISCOVERY` can be turned on in a release.
+- An independent privacy review of the lookup path and the wording. It was the release gate until the operator's decision below; it is still wanted, and its findings would change this ADR.
 - Oblivious lookup (C-30) and key transparency for addresses.
 - Phone-number discovery, which ADR-0040 keeps out of v1.
+
+## Operator decision, 2026-12-12
+
+The operator tried the engineering build and decided on 2026-12-12 that discovery by `name@domain` may be released ("We can release name@domain."). From then on the reference client shows Find by address and Your address by default, and the zero-contact first screen offers Find by address below the invite choices. A published address is a reusable invite (rule 4), so the first screen stays invite-first as UI_UX_SYSTEM "First run and invitations" requires, with no address book. This lifts only the gate this ADR set for itself. It does not change audited text, makes no security claim, and the beta keeps saying that OM is not independently audited. A signed release that carries it is still the operator's own step. The Home's `/.well-known/om` route was already on by default.
 
 ## Consequences
 
