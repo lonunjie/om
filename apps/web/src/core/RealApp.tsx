@@ -296,7 +296,7 @@ function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: 
     return { describe: rt.describeExpressive, readCached: rt.expressive.readCached.bind(rt.expressive), ...(capability.state === "unavailable" ? {} : { decoder: capability.api }) };
   }, [rt, platform]);
   // Without the groups module on this device, the first use fetches and verifies it and restarts the app onto it (ADR-0187).
-  // The engineering module has no group engine, so the engineering entry offers no groups (switching modules would leave that build).
+  // The engineering module carries the group engine; never offer a switch to another module from that build.
   const groupsSetup = useMemo<GroupsSetup | undefined>(() => (rt.groups.available() || scopeFor !== undefined ? undefined : {
     enable: async ({ newGroup }) => {
       const r = await prepareGroups();

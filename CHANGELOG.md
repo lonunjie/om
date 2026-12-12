@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Engineering module carries the group engine (ADR-0299, amended)
+
+- **Engineering only:** `build:wasm:scope` now also builds in the group engine, so the engineering build can open Rooms without switching modules. Release modules unchanged. Scope and Core-wasm tests pass on the new module.
+
 # 2026-12-12 PHT — Group calls, app wiring behind a test-only switch; media routes decided (ADR-0300)
 
 - **Decision:** small group calls (up to 4 devices) will use direct connections, relay-only toward people who are not contacts, with connection details sealed to the one device they are for; larger calls will use a self-hosted LiveKit server reached through the person's Home, which forwards encrypted media and never gets a key. No paid service or account is set up; a real server is the owner's call. ADR-0300.

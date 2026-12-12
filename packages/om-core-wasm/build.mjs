@@ -18,13 +18,15 @@ const env = { ...process.env, PATH: `/opt/homebrew/opt/rustup/bin:${process.env.
 // dist/om_wasm_groups.wasm. It is never the default artifact and never what `make core-wasm` ships.
 const groups = process.argv.includes("--groups");
 const expressive = process.argv.includes("--expressive");
-// `--scope-engines` builds the engineering artifact that carries the services, bridges, topics, moderation and LAN engines
+// `--scope-engines` builds the engineering artifact that carries the services, bridges, topics, moderation and LAN engines, and the group engine,
 // (feature `scope-engines`, off in every release) to dist/om_wasm_scope.wasm. Never bundled into the web app.
 const scope = process.argv.includes("--scope-engines");
 if ([groups, expressive, scope].filter(Boolean).length > 1) throw new Error("Choose one engineering artifact");
 // Core rejects combining its engineering-only scope feature with the production marker.
 const features = scope ? ["scope-engines"] : ["om-core/production"];
-if (groups) features.push("groups-openmls");
+// The engineering scope artifact also carries the group engine, so the engineering build (ADR-0299) can open the Rooms that
+// connected services and bridges live in. Still engineering only: the release modules are unchanged.
+if (groups || scope) features.push("groups-openmls");
 // The opt-in expressive client also carries Room attachments through the existing group engine.
 if (expressive) features.push("expressive-media", "groups-openmls");
 execFileSync("cargo", ["build", "-p", "om-wasm", "--target", "wasm32-unknown-unknown", "--release", "--locked", "--features", features.join(",")], { cwd: root, env, stdio: "inherit" });

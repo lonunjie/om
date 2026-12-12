@@ -65,8 +65,8 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
   let groups = false;
   let expressiveMedia = false;
   const expressiveOptIn = import.meta.env.VITE_OM_EXPRESSIVE_MEDIA === "1";
-  // The engineering module carries no group engine; groups stay off in that build rather than restarting onto another module.
-  if (opts.engineeringModule !== undefined) bytes = await opts.engineeringModule();
+  // The engineering module carries the group engine too (ADR-0299), so that build never restarts onto another module.
+  if (opts.engineeringModule !== undefined) { bytes = await opts.engineeringModule(); groups = true; }
   else if (!expressiveOptIn && groupsInUse()) {
     // A device that has used groups starts on the groups module. If it cannot be verified now (offline and not kept, or a changed release), the base module
     // starts instead and groups are offered again on demand: chats keep working, nothing unverified is loaded.
