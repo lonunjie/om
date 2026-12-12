@@ -1,3 +1,8 @@
+# 2026-12-12 PHT — Group calls, Core part 2: signalling state (ADR-0293)
+
+- **Core:** `calls/group_wire.rs` encodes and decodes `participant_update` and `key_epoch` (CallSignal kinds 7 and 8) with the per-kind presence rules, and agrees with every frozen vector. `calls/group_call.rs` is one Room member's view of a call: join and rejoin with a higher join number and a fresh join key, leave with every key wiped, a new generation on every join, leave, Room removal and MLS epoch change, `key_epoch` split by 24 wraps and by the 32,768-byte limit, held for five seconds when it names a join not yet seen, dropped when it names a departed participation, a stale generation, a replay or the wrong epoch. The pairwise channel opens from the first `enc` even when that generation is held or dropped, so a later generation still opens. Not yet wired into Room message handling; that is the next slice.
+- **Tests:** three-device calls where each device opens the others' current keys and a non-joined member opens none, leave then rejoin, epoch change, hold then accept, hold expiry, a leave racing a key round, and a 30-device call split over several messages. No security claim.
+
 # 2026-12-12 PHT — AI crypto review, area 1 follow-ups (ADR-0296)
 
 - **Crypto:** a full skipped-message-key store now drops old keys instead of refusing later out-of-order messages; X25519 refuses low-order peer keys in PQXDH and the ratchet; a one-to-one call signal's AEAD context now binds the envelope sender and K10 prefix (ADR-0296, `OM-CALL-SIGNAL-CTX-v2`; calls were in no release). Findings F1-2 to F1-4 of the AI review done at the owner's direction. No security claim.

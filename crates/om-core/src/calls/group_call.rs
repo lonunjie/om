@@ -1,0 +1,901 @@
+// SPDX-License-Identifier: MPL-2.0
+//! One group call as one Room member sees it (ADR-0293). Every Room member observes the call's participant_updates,
+//! joined or not, so it knows each participation's join key before it joins; only joined devices send and open
+//! key_epochs. Transport-free: the caller feeds Room MLS application plaintexts with the MLS sender device and epoch,
+//! and carries out the returned effects (send a signal into the Room, install a media key).
+
+use super::group_keys::{
+    self as keys, Admit, Chain, GroupKeyError, JoinKey, PairContext, Participation, ReceivedKeys,
+    SenderKeys, WrapContext, WrapView,
+};
+use super::group_wire::{GroupBody, GroupSignal, Wrap};
+use crate::crypto::rng::RngCore;
+use std::collections::{BTreeMap, BTreeSet};
+use zeroize::Zeroizing;
+
+/// CallSignal's registered size bound; a key_epoch is split so no message passes it.
+pub(crate) const SIGNAL_MAX_BYTES: usize = 32_768;
+
+pub(crate) enum Effect {
+    /// Send this CallSignal as a Room MLS application message.
+    Send(Vec<u8>),
+    /// Encrypt own media from now on with this SFrame key id and base key (rule 6).
+    SendKey { kid: u64, base: Zeroizing<[u8; 32]> },
+    /// Frames from `sender` with this key id open with this base key.
+    ReceiveKey {
+        sender: [u8; 16],
+        kid: u64,
+        base: Zeroizing<[u8; 32]>,
+    },
+    /// Forget every key of this sender device (it left or was replaced by a rejoin).
+    ForgetSender([u8; 16]),
+    /// A signal had no effect; the reason is for diagnostics, never shown as the sender's words.
+    Dropped(&'static str),
+}
+
+impl std::fmt::Debug for Effect {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Effect::Send(b) => write!(f, "Send({} bytes)", b.len()),
+            Effect::SendKey { kid, .. } => write!(f, "SendKey({kid:x})"),
+            Effect::ReceiveKey { kid, .. } => write!(f, "ReceiveKey({kid:x})"),
+            Effect::ForgetSender(_) => f.write_str("ForgetSender"),
+            Effect::Dropped(why) => write!(f, "Dropped({why})"),
+        }
+    }
+}
+
+struct Peer {
+    p: Participation,
+    join_key: Vec<u8>,
+    /// My chain toward this participation, once I have wrapped for it.
+    out: Option<Chain>,
+    /// This participation's chain toward me, once its first wrap with `enc` arrived.
+    inbound: Option<Chain>,
+    keys: ReceivedKeys,
+}
+
+struct Me {
+    p: Participation,
+    join_key: JoinKey,
+    sender: SenderKeys,
+}
+
+struct Held {
+    until_ms: u64,
+    sender: [u8; 16],
+    mls_epoch: u64,
+    signal: GroupSignal,
+}
+
+pub(crate) struct GroupCall {
+    call: [u8; 16],
+    conversation: Vec<u8>,
+    device: [u8; 16],
+    me: Option<Me>,
+    /// My next seq; it keeps rising across my rejoins in this call.
+    seq: u32,
+    mls_epoch: u64,
+    peers: BTreeMap<[u8; 16], Peer>,
+    /// Participations seen leaving or replaced by a rejoin; a key_epoch that lists one is dropped (rule 4).
+    gone: BTreeSet<Participation>,
+    /// The highest join number seen per device: a rejoin must be higher (rule 1, F3).
+    last_join: BTreeMap<[u8; 16], u8>,
+    last_seq: BTreeMap<[u8; 16], u32>,
+    held: Vec<Held>,
+}
+
+fn kid_prefix(call: &[u8; 16], device: [u8; 16]) -> u64 {
+    keys::kid(call, Participation { device, join: 1 }, 0) >> 24
+}
+
+impl GroupCall {
+    /// Start observing a call in a Room at the current MLS epoch.
+    pub(crate) fn observe(
+        call: [u8; 16],
+        conversation: Vec<u8>,
+        device: [u8; 16],
+        mls_epoch: u64,
+    ) -> Self {
+        Self {
+            call,
+            conversation,
+            device,
+            me: None,
+            seq: 0,
+            mls_epoch,
+            peers: BTreeMap::new(),
+            gone: BTreeSet::new(),
+            last_join: BTreeMap::new(),
+            last_seq: BTreeMap::new(),
+            held: Vec::new(),
+        }
+    }
+
+    pub(crate) fn joined(&self) -> bool {
+        self.me.is_some()
+    }
+
+    pub(crate) fn participants(&self) -> Vec<Participation> {
+        self.me
+            .iter()
+            .map(|m| m.p)
+            .chain(self.peers.values().map(|p| p.p))
+            .collect()
+    }
+
+    fn next_seq(&mut self) -> u32 {
+        let s = self.seq;
+        self.seq = self.seq.saturating_add(1);
+        s
+    }
+
+    fn signal(&mut self, join: u8, body: GroupBody) -> Vec<u8> {
+        let seq = self.next_seq();
+        GroupSignal {
+            call: self.call,
+            seq,
+            join,
+            mls_epoch: self.mls_epoch,
+            body,
+        }
+        .encode()
+    }
+
+    /// Join (or rejoin) the call: a fresh join key and a join number above any this device used (rule 1). If a
+    /// device already in the call shares this device's key-id prefix, the later joiner is turned away (rule 6).
+    pub(crate) fn join<R: RngCore + ?Sized>(
+        &mut self,
+        media_flags: Option<u8>,
+        rng: &mut R,
+    ) -> Result<Vec<Effect>, GroupKeyError> {
+        let mine = kid_prefix(&self.call, self.device);
+        if self
+            .peers
+            .keys()
+            .any(|d| kid_prefix(&self.call, *d) == mine)
+        {
+            return Err(GroupKeyError::Epoch("key id prefix clash"));
+        }
+        let mut out = Vec::new();
+        if self.me.is_some() {
+            out.extend(self.leave());
+        }
+        let join = self.last_join.get(&self.device).copied().unwrap_or(0);
+        if join == u8::MAX {
+            return Err(GroupKeyError::JoinNumber);
+        }
+        let p = Participation::new(self.device, join + 1)?;
+        self.last_join.insert(self.device, p.join);
+        let join_key = JoinKey::generate(rng);
+        let body = GroupBody::Joined {
+            join_key: join_key.public().to_vec(),
+            media_flags,
+        };
+        self.me = Some(Me {
+            p,
+            join_key,
+            sender: SenderKeys::default(),
+        });
+        out.push(Effect::Send(self.signal(p.join, body)));
+        out.extend(self.rekey(rng));
+        Ok(out)
+    }
+
+    /// Leave: say so, and wipe every key and chain of this participation.
+    pub(crate) fn leave(&mut self) -> Vec<Effect> {
+        let Some(me) = self.me.take() else {
+            return Vec::new();
+        };
+        self.gone.insert(me.p);
+        for peer in self.peers.values_mut() {
+            peer.out = None;
+            peer.inbound = None;
+            peer.keys = ReceivedKeys::default();
+        }
+        let mut out = vec![Effect::Send(
+            self.signal(me.p.join, GroupBody::Left { media_flags: None }),
+        )];
+        out.extend(self.peers.keys().map(|d| Effect::ForgetSender(*d)));
+        out
+    }
+
+    /// The Room's MLS epoch moved: every joined sender starts a new generation (rule 5, F1).
+    pub(crate) fn epoch_changed<R: RngCore + ?Sized>(
+        &mut self,
+        mls_epoch: u64,
+        rng: &mut R,
+    ) -> Vec<Effect> {
+        if mls_epoch <= self.mls_epoch {
+            return Vec::new();
+        }
+        self.mls_epoch = mls_epoch;
+        self.rekey(rng)
+    }
+
+    /// A device lost Room membership (removed, revoked or quarantined): it is out of the call too (rule 5).
+    pub(crate) fn device_removed<R: RngCore + ?Sized>(
+        &mut self,
+        device: [u8; 16],
+        rng: &mut R,
+    ) -> Vec<Effect> {
+        let Some(peer) = self.peers.remove(&device) else {
+            return Vec::new();
+        };
+        self.gone.insert(peer.p);
+        let mut out = vec![Effect::ForgetSender(device)];
+        out.extend(self.rekey(rng));
+        out
+    }
+
+    /// Drop held key_epochs whose join never arrived, and the previous generation's keys past their grace.
+    pub(crate) fn tick(&mut self, now_ms: u64) -> Vec<Effect> {
+        let before = self.held.len();
+        let (expired, kept): (Vec<Held>, Vec<Held>) = std::mem::take(&mut self.held)
+            .into_iter()
+            .partition(|h| h.until_ms <= now_ms);
+        self.held = kept;
+        for h in expired {
+            if let (Ok(sp), GroupBody::KeyEpoch { wraps, .. }) =
+                (Participation::new(h.sender, h.signal.join), &h.signal.body)
+                && let Some(enc) = wraps.first().and_then(|w| w.enc.as_ref())
+            {
+                self.open_channel(sp, enc);
+            }
+        }
+        for peer in self.peers.values_mut() {
+            peer.keys.sweep(now_ms);
+        }
+        (self.held.len()..before)
+            .map(|_| Effect::Dropped("held_join_never_arrived"))
+            .collect()
+    }
+
+    /// A Room MLS application plaintext that is a CallSignal of this call, from `sender` at `mls_epoch`.
+    pub(crate) fn receive<R: RngCore + ?Sized>(
+        &mut self,
+        sender: [u8; 16],
+        mls_epoch: u64,
+        bytes: &[u8],
+        now_ms: u64,
+        rng: &mut R,
+    ) -> Vec<Effect> {
+        let Some(signal) = GroupSignal::decode(bytes) else {
+            return vec![Effect::Dropped("malformed")];
+        };
+        if signal.call != self.call {
+            return vec![Effect::Dropped("other_call")];
+        }
+        if sender == self.device {
+            return vec![Effect::Dropped("own_signal")];
+        }
+        if self
+            .last_seq
+            .get(&sender)
+            .is_some_and(|last| signal.seq <= *last)
+        {
+            return vec![Effect::Dropped("replay")];
+        }
+        if signal.mls_epoch != mls_epoch {
+            return vec![Effect::Dropped("epoch_mismatch")];
+        }
+        self.last_seq.insert(sender, signal.seq);
+        let Ok(p) = Participation::new(sender, signal.join) else {
+            return vec![Effect::Dropped("malformed")];
+        };
+        match signal.body {
+            GroupBody::Joined { ref join_key, .. } => {
+                let join_key = join_key.clone();
+                self.on_joined(p, join_key, now_ms, rng)
+            }
+            GroupBody::Left { .. } => self.on_left(p, rng),
+            GroupBody::KeyEpoch { .. } => {
+                self.on_key_epoch(sender, mls_epoch, signal, now_ms, true)
+            }
+        }
+    }
+
+    fn on_joined<R: RngCore + ?Sized>(
+        &mut self,
+        p: Participation,
+        join_key: Vec<u8>,
+        now_ms: u64,
+        rng: &mut R,
+    ) -> Vec<Effect> {
+        if self.gone.contains(&p) || self.last_join.get(&p.device).is_some_and(|j| p.join <= *j) {
+            return vec![Effect::Dropped("stale_join")];
+        }
+        let prefix = kid_prefix(&self.call, p.device);
+        let clash = self
+            .peers
+            .keys()
+            .filter(|d| **d != p.device)
+            .any(|d| kid_prefix(&self.call, *d) == prefix)
+            || self.me.is_some() && kid_prefix(&self.call, self.device) == prefix;
+        if clash {
+            return vec![Effect::Dropped("key_id_prefix_clash")];
+        }
+        self.last_join.insert(p.device, p.join);
+        let mut out = Vec::new();
+        if let Some(old) = self.peers.remove(&p.device) {
+            self.gone.insert(old.p);
+            out.push(Effect::ForgetSender(p.device));
+        }
+        self.peers.insert(
+            p.device,
+            Peer {
+                p,
+                join_key,
+                out: None,
+                inbound: None,
+                keys: ReceivedKeys::default(),
+            },
+        );
+        out.extend(self.rekey(rng));
+        // Key epochs that waited for this join (rule 4, F2).
+        let held = std::mem::take(&mut self.held);
+        for h in held {
+            if h.until_ms > now_ms {
+                out.extend(self.on_key_epoch(h.sender, h.mls_epoch, h.signal, now_ms, false));
+            }
+        }
+        out
+    }
+
+    fn on_left<R: RngCore + ?Sized>(&mut self, p: Participation, rng: &mut R) -> Vec<Effect> {
+        if self.peers.get(&p.device).is_none_or(|peer| peer.p != p) {
+            return vec![Effect::Dropped("not_joined")];
+        }
+        self.peers.remove(&p.device);
+        self.gone.insert(p);
+        let mut out = vec![Effect::ForgetSender(p.device)];
+        out.extend(self.rekey(rng));
+        out
+    }
+
+    fn on_key_epoch(
+        &mut self,
+        sender: [u8; 16],
+        mls_epoch: u64,
+        signal: GroupSignal,
+        now_ms: u64,
+        may_hold: bool,
+    ) -> Vec<Effect> {
+        let GroupBody::KeyEpoch {
+            generation: g,
+            salt,
+            ref members,
+            ref wraps,
+        } = signal.body
+        else {
+            return Vec::new();
+        };
+        let Ok(sp) = Participation::new(sender, signal.join) else {
+            return vec![Effect::Dropped("malformed")];
+        };
+        let views: Vec<WrapView> = wraps
+            .iter()
+            .map(|w| WrapView {
+                recipient: w.recipient,
+                has_enc: w.enc.is_some(),
+            })
+            .collect();
+        if let Err(GroupKeyError::Epoch(why)) = keys::check_key_epoch(sp, members, &views) {
+            return vec![Effect::Dropped(why)];
+        }
+        let Some(me) = self.me.as_ref() else {
+            return Vec::new(); // not joined: nothing here opens for me
+        };
+        let Some(wrap) = wraps.iter().find(|w| w.recipient == me.p) else {
+            return Vec::new(); // a part of the generation for other recipients
+        };
+        // The pairwise channel does not depend on the listed set, so open it even if this generation is then held or
+        // dropped: the sender sends `enc` only once per pair, and a later generation must still open.
+        if let Some(enc) = wrap.enc.as_ref() {
+            self.open_channel(sp, enc);
+        }
+        let me = self.me.as_ref().expect("joined");
+        let joined: BTreeSet<Participation> = self.peers.values().map(|p| p.p).collect();
+        match keys::admit(me.p, members, &joined, &self.gone) {
+            Admit::Drop => {
+                return vec![Effect::Dropped("lists_a_departed_or_missing_participation")];
+            }
+            Admit::Hold => {
+                // A listed join has not arrived: keep only my wrap, for up to five seconds (rule 4, F2). A key_epoch
+                // replayed from the hold is not held again.
+                if !may_hold {
+                    return vec![Effect::Dropped("held_join_never_arrived")];
+                }
+                let signal = GroupSignal {
+                    body: GroupBody::KeyEpoch {
+                        generation: g,
+                        salt,
+                        members: members.clone(),
+                        wraps: vec![wrap.clone()],
+                    },
+                    ..signal
+                };
+                self.held.push(Held {
+                    until_ms: now_ms + keys::HOLD_MS,
+                    sender,
+                    mls_epoch,
+                    signal,
+                });
+                return Vec::new();
+            }
+            Admit::Accept => {}
+        }
+        let set_digest = keys::participant_set_digest(members);
+        let my_p = me.p;
+        let Some(peer) = self.peers.get_mut(&sender) else {
+            return vec![Effect::Dropped("sender_not_joined")];
+        };
+        if peer.p != sp {
+            return vec![Effect::Dropped("sender_not_joined")];
+        }
+        if peer.keys.last_accepted().is_some_and(|last| g <= last) {
+            return vec![Effect::Dropped("stale_generation")];
+        }
+        let Some(chain) = peer.inbound.as_mut() else {
+            return vec![Effect::Dropped("no_pairwise_channel_yet")];
+        };
+        let Ok(link) = chain.link(g) else {
+            return vec![Effect::Dropped("stale_generation")];
+        };
+        let ctx = WrapContext {
+            call: &self.call,
+            mls_epoch,
+            g,
+            set_digest,
+            sender: sp,
+            recipient: my_p,
+        };
+        let Ok(base) = ctx.open(link, &salt, &wrap.wrapped) else {
+            return vec![Effect::Dropped("wrap_did_not_open")];
+        };
+        let media = keys::media_base_key(&self.call, &sender, g, &base);
+        peer.keys.accept(g, base, now_ms);
+        vec![Effect::ReceiveKey {
+            sender,
+            kid: keys::kid(&self.call, sp, g),
+            base: media,
+        }]
+    }
+
+    /// Open the inbound pairwise chain from a joined sender's participation, if not open yet (rule 3).
+    fn open_channel(&mut self, sender: Participation, enc: &[u8]) {
+        let Some(me) = self.me.as_ref() else { return };
+        let Some(peer) = self.peers.get_mut(&sender.device) else {
+            return;
+        };
+        if peer.p != sender || peer.inbound.is_some() {
+            return;
+        }
+        let ctx = PairContext {
+            call: &self.call,
+            conversation: &self.conversation,
+            sender,
+            recipient: me.p,
+            recipient_key_digest: keys::join_key_digest(me.join_key.public()),
+        };
+        peer.inbound = Chain::from_sender(&me.join_key, enc, &ctx).ok();
+    }
+
+    /// Start a new generation for the current joined set and send it, split so each message holds at most 24 wraps
+    /// and 32,768 bytes (rule 4, F7).
+    fn rekey<R: RngCore + ?Sized>(&mut self, rng: &mut R) -> Vec<Effect> {
+        if self.me.is_none() || self.peers.is_empty() {
+            return Vec::new();
+        }
+        let me = self.me.as_mut().expect("joined");
+        let my_p = me.p;
+        let generation = match me.sender.next(rng) {
+            Ok(next) => (next.g, Zeroizing::new(*next.base), next.salt),
+            Err(_) => return vec![Effect::Dropped("needs_rejoin")],
+        };
+        let (g, base, salt) = generation;
+        let members: Vec<Participation> = std::iter::once(my_p)
+            .chain(self.peers.values().map(|p| p.p))
+            .collect();
+        let set_digest = keys::participant_set_digest(&members);
+        let mut wraps = Vec::new();
+        let mut out = Vec::new();
+        for peer in self.peers.values_mut() {
+            let mut enc = None;
+            if peer.out.is_none() {
+                let mut rnd = Zeroizing::new([0u8; 64]);
+                rng.fill_bytes(&mut rnd[..]);
+                let ctx = PairContext {
+                    call: &self.call,
+                    conversation: &self.conversation,
+                    sender: my_p,
+                    recipient: peer.p,
+                    recipient_key_digest: keys::join_key_digest(&peer.join_key),
+                };
+                match Chain::to_recipient(&peer.join_key, &rnd, &ctx) {
+                    Ok((chain, e)) => {
+                        peer.out = Some(chain);
+                        enc = Some(e);
+                    }
+                    Err(_) => {
+                        out.push(Effect::Dropped("peer_join_key_unusable"));
+                        continue;
+                    }
+                }
+            }
+            let chain = peer.out.as_mut().expect("set");
+            let Ok(link) = chain.link(g) else {
+                continue;
+            };
+            let ctx = WrapContext {
+                call: &self.call,
+                mls_epoch: self.mls_epoch,
+                g,
+                set_digest,
+                sender: my_p,
+                recipient: peer.p,
+            };
+            wraps.push(Wrap {
+                recipient: peer.p,
+                wrapped: ctx.seal(link, &salt, &base),
+                enc,
+            });
+        }
+        // Split by count and by encoded size.
+        let mut batch: Vec<Wrap> = Vec::new();
+        let mut batches: Vec<Vec<Wrap>> = Vec::new();
+        let size = |batch: &[Wrap], call: [u8; 16], epoch: u64| {
+            GroupSignal {
+                call,
+                seq: u32::MAX,
+                join: my_p.join,
+                mls_epoch: epoch,
+                body: GroupBody::KeyEpoch {
+                    generation: g,
+                    salt,
+                    members: members.clone(),
+                    wraps: batch.to_vec(),
+                },
+            }
+            .encode()
+            .len()
+        };
+        for w in wraps {
+            batch.push(w);
+            if batch.len() > keys::WRAPS_MAX
+                || size(&batch, self.call, self.mls_epoch) > SIGNAL_MAX_BYTES
+            {
+                let last = batch.pop().expect("one");
+                batches.push(std::mem::take(&mut batch));
+                batch.push(last);
+            }
+        }
+        if !batch.is_empty() {
+            batches.push(batch);
+        }
+        for wraps in batches {
+            let body = GroupBody::KeyEpoch {
+                generation: g,
+                salt,
+                members: members.clone(),
+                wraps,
+            };
+            out.push(Effect::Send(self.signal(my_p.join, body)));
+        }
+        out.push(Effect::SendKey {
+            kid: keys::kid(&self.call, my_p, g),
+            base: keys::media_base_key(&self.call, &my_p.device, g, &base),
+        });
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rng() -> crate::crypto::rng::SystemRng {
+        crate::crypto::rng::system_rng()
+    }
+
+    /// (sender device, kid) -> base key, as one device's media host holds them.
+    type HeldKeys = BTreeMap<([u8; 16], u64), [u8; 32]>;
+
+    /// A Room of devices, each observing the call; signals fan out to every other device in order.
+    struct Room {
+        epoch: u64,
+        calls: Vec<GroupCall>,
+        /// (device index, kid) -> key, as each device's media host would hold them.
+        send_keys: Vec<Option<(u64, [u8; 32])>>,
+        recv_keys: Vec<HeldKeys>,
+        now: u64,
+    }
+
+    fn dev(i: usize) -> [u8; 16] {
+        [i as u8 + 1; 16]
+    }
+
+    impl Room {
+        fn new(n: usize) -> Self {
+            Self {
+                epoch: 3,
+                calls: (0..n)
+                    .map(|i| GroupCall::observe([9; 16], vec![5; 32], dev(i), 3))
+                    .collect(),
+                send_keys: vec![None; n],
+                recv_keys: vec![BTreeMap::new(); n],
+                now: 1_000,
+            }
+        }
+
+        fn apply(&mut self, from: usize, effects: Vec<Effect>) {
+            let mut queue = vec![(from, effects)];
+            while let Some((i, effects)) = queue.pop() {
+                for e in effects {
+                    match e {
+                        Effect::Send(bytes) => {
+                            for j in 0..self.calls.len() {
+                                if j != i {
+                                    let (epoch, now) = (self.epoch, self.now);
+                                    let out = self.calls[j].receive(
+                                        dev(i),
+                                        epoch,
+                                        &bytes,
+                                        now,
+                                        &mut rng(),
+                                    );
+                                    queue.insert(0, (j, out));
+                                }
+                            }
+                        }
+                        Effect::SendKey { kid, base } => self.send_keys[i] = Some((kid, *base)),
+                        Effect::ReceiveKey { sender, kid, base } => {
+                            self.recv_keys[i].insert((sender, kid), *base);
+                        }
+                        Effect::ForgetSender(d) => self.recv_keys[i].retain(|(s, _), _| *s != d),
+                        Effect::Dropped(_) => {}
+                    }
+                }
+            }
+        }
+
+        fn join(&mut self, i: usize) {
+            let out = self.calls[i].join(None, &mut rng()).unwrap();
+            self.apply(i, out);
+        }
+
+        fn leave(&mut self, i: usize) {
+            let out = self.calls[i].leave();
+            self.send_keys[i] = None;
+            self.recv_keys[i].clear();
+            self.apply(i, out);
+        }
+
+        /// Can device `j` open what device `i` sends now?
+        fn opens(&self, j: usize, i: usize) -> bool {
+            let Some((kid, key)) = self.send_keys[i] else {
+                return false;
+            };
+            self.recv_keys[j].get(&(dev(i), kid)) == Some(&key)
+        }
+    }
+
+    #[test]
+    fn three_devices_join_and_each_opens_the_others_current_keys() {
+        let mut room = Room::new(4);
+        room.join(0);
+        room.join(1);
+        room.join(2);
+        for i in 0..3 {
+            for j in 0..3 {
+                if i != j {
+                    assert!(room.opens(j, i), "{j} opens {i}");
+                }
+            }
+            assert!(
+                !room.opens(3, i),
+                "a Room member who has not joined opens nothing"
+            );
+        }
+    }
+
+    #[test]
+    fn a_leaver_cannot_open_keys_drawn_after_it_left_and_a_rejoin_takes_a_new_join_number() {
+        let mut room = Room::new(3);
+        (0..3).for_each(|i| room.join(i));
+        let old = room.send_keys[0];
+        room.leave(2);
+        assert_ne!(
+            room.send_keys[0], old,
+            "the others moved to a new generation"
+        );
+        assert!(room.opens(1, 0) && room.opens(0, 1));
+        assert!(!room.opens(2, 0) && !room.opens(2, 1));
+        room.join(2);
+        assert_eq!(
+            room.calls[2]
+                .participants()
+                .iter()
+                .find(|p| p.device == dev(2))
+                .unwrap()
+                .join,
+            2
+        );
+        assert!(room.opens(2, 0) && room.opens(0, 2));
+    }
+
+    #[test]
+    fn an_mls_epoch_change_moves_every_sender_to_a_new_generation() {
+        let mut room = Room::new(2);
+        room.join(0);
+        room.join(1);
+        let before = room.send_keys.clone();
+        room.epoch = 4;
+        for i in 0..2 {
+            let out = room.calls[i].epoch_changed(4, &mut rng());
+            room.apply(i, out);
+        }
+        assert_ne!(room.send_keys, before);
+        assert!(room.opens(0, 1) && room.opens(1, 0));
+    }
+
+    #[test]
+    fn replays_stale_generations_and_wrong_epochs_are_dropped() {
+        let mut a = GroupCall::observe([9; 16], vec![5; 32], dev(0), 3);
+        let mut b = GroupCall::observe([9; 16], vec![5; 32], dev(1), 3);
+        let out_b = b.join(None, &mut rng()).unwrap();
+        let join_b = match &out_b[0] {
+            Effect::Send(x) => x.clone(),
+            _ => panic!(),
+        };
+        a.receive(dev(1), 3, &join_b, 0, &mut rng());
+        let out_a = a.join(None, &mut rng()).unwrap();
+        let sends: Vec<Vec<u8>> = out_a
+            .iter()
+            .filter_map(|e| {
+                if let Effect::Send(x) = e {
+                    Some(x.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let (join_a, key_a) = (&sends[0], &sends[1]);
+        b.receive(dev(0), 3, join_a, 0, &mut rng());
+        let got = b.receive(dev(0), 3, key_a, 0, &mut rng());
+        assert!(
+            got.iter().any(|e| matches!(e, Effect::ReceiveKey { .. })),
+            "{got:?}"
+        );
+        let again = b.receive(dev(0), 3, key_a, 0, &mut rng());
+        assert!(matches!(again[..], [Effect::Dropped("replay")]));
+        // A key_epoch whose mls_epoch differs from the carrying message's epoch.
+        let rekey = a.epoch_changed(4, &mut rng());
+        let key4 = rekey
+            .iter()
+            .find_map(|e| {
+                if let Effect::Send(x) = e {
+                    Some(x.clone())
+                } else {
+                    None
+                }
+            })
+            .unwrap();
+        let wrong = b.receive(dev(0), 5, &key4, 0, &mut rng());
+        assert!(matches!(wrong[..], [Effect::Dropped("epoch_mismatch")]));
+    }
+
+    fn sends(v: Vec<Effect>) -> Vec<Vec<u8>> {
+        v.into_iter()
+            .filter_map(|e| {
+                if let Effect::Send(x) = e {
+                    Some(x)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    /// c sees a's key_epoch, which lists b, before b's join reaches c.
+    fn held_setup() -> (GroupCall, Vec<Vec<u8>>, Vec<Vec<u8>>) {
+        let mut a = GroupCall::observe([9; 16], vec![5; 32], dev(0), 3);
+        let mut b = GroupCall::observe([9; 16], vec![5; 32], dev(1), 3);
+        let mut c = GroupCall::observe([9; 16], vec![5; 32], dev(2), 3);
+        let jb = sends(b.join(None, &mut rng()).unwrap());
+        let jc = sends(c.join(None, &mut rng()).unwrap());
+        a.receive(dev(1), 3, &jb[0], 0, &mut rng());
+        a.receive(dev(2), 3, &jc[0], 0, &mut rng());
+        let ja = sends(a.join(None, &mut rng()).unwrap());
+        assert_eq!(ja.len(), 2, "join, then one key_epoch for b and c");
+        c.receive(dev(0), 3, &ja[0], 100, &mut rng());
+        let held = c.receive(dev(0), 3, &ja[1], 100, &mut rng());
+        assert!(held.is_empty(), "{held:?}");
+        assert_eq!(c.held.len(), 1);
+        (c, jb, ja)
+    }
+
+    #[test]
+    fn a_key_epoch_naming_an_unseen_join_waits_for_it() {
+        let (mut c, jb, _) = held_setup();
+        let after = c.receive(dev(1), 3, &jb[0], 2_000, &mut rng());
+        assert!(
+            after
+                .iter()
+                .any(|e| matches!(e, Effect::ReceiveKey { sender, .. } if *sender == dev(0))),
+            "{after:?}"
+        );
+        assert!(c.held.is_empty());
+    }
+
+    #[test]
+    fn a_held_key_epoch_is_dropped_after_five_seconds() {
+        let (mut c, jb, _) = held_setup();
+        assert!(c.tick(4_000).is_empty());
+        assert!(matches!(
+            c.tick(5_100)[..],
+            [Effect::Dropped("held_join_never_arrived")]
+        ));
+        let late = c.receive(dev(1), 3, &jb[0], 5_200, &mut rng());
+        assert!(
+            late.iter()
+                .all(|e| !matches!(e, Effect::ReceiveKey { sender, .. } if *sender == dev(0)))
+        );
+    }
+
+    #[test]
+    fn a_key_epoch_listing_a_participation_seen_leaving_is_dropped() {
+        let mut a = GroupCall::observe([9; 16], vec![5; 32], dev(0), 3);
+        let mut b = GroupCall::observe([9; 16], vec![5; 32], dev(1), 3);
+        let mut c = GroupCall::observe([9; 16], vec![5; 32], dev(2), 3);
+        let jb = sends(b.join(None, &mut rng()).unwrap());
+        let jc = sends(c.join(None, &mut rng()).unwrap());
+        a.receive(dev(1), 3, &jb[0], 0, &mut rng());
+        a.receive(dev(2), 3, &jc[0], 0, &mut rng());
+        c.receive(dev(1), 3, &jb[0], 0, &mut rng());
+        let ja = sends(a.join(None, &mut rng()).unwrap());
+        c.receive(dev(0), 3, &ja[0], 0, &mut rng());
+        let lb = sends(b.leave());
+        c.receive(dev(1), 3, &lb[0], 0, &mut rng());
+        let late = c.receive(dev(0), 3, &ja[1], 0, &mut rng());
+        assert!(
+            matches!(
+                late[..],
+                [Effect::Dropped("lists_a_departed_or_missing_participation")]
+            ),
+            "{late:?}"
+        );
+        // a then sees the leave and starts a generation for {a, c} with no second `enc` for c: it still opens.
+        let ra = sends(a.receive(dev(1), 3, &lb[0], 0, &mut rng()));
+        assert_eq!(ra.len(), 1);
+        let got = c.receive(dev(0), 3, &ra[0], 0, &mut rng());
+        assert!(
+            got.iter().any(|e| matches!(e, Effect::ReceiveKey { .. })),
+            "{got:?}"
+        );
+    }
+
+    #[test]
+    fn many_participants_split_the_key_epoch_by_count_and_size() {
+        let mut room = Room::new(30);
+        (0..30).for_each(|i| room.join(i));
+        let out = room.calls[0].epoch_changed(9, &mut rng());
+        let sizes: Vec<usize> = out
+            .iter()
+            .filter_map(|e| {
+                if let Effect::Send(x) = e {
+                    Some(x.len())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert!(sizes.len() >= 2, "{sizes:?}");
+        assert!(sizes.iter().all(|s| *s <= SIGNAL_MAX_BYTES));
+        for (i, s) in out.iter().enumerate() {
+            if let Effect::Send(x) = s {
+                assert!(GroupSignal::decode(x).is_some(), "part {i} decodes");
+            }
+        }
+    }
+}
