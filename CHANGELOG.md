@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — AI crypto review, area 5: sealed delivery and message requests
+
+- **Report:** [`2026-12-12-ai-crypto-review-area-5-sealed-delivery.md`](docs/reports/2026-12-12-ai-crypto-review-area-5-sealed-delivery.md), an AI review at the owner's direction, not an independent audit. No security flaw found and no code changed; two notes.
+
 # 2026-12-12 PHT — AI crypto review, area 4: backup, restore and recovery records
 
 - **Report:** [`2026-12-12-ai-crypto-review-area-4-backup-and-recovery.md`](docs/reports/2026-12-12-ai-crypto-review-area-4-backup-and-recovery.md), an AI review at the owner's direction, not an independent audit. No security flaw found and no code changed. One availability finding (the recovery delay counts only the time each verifier has OM open) with a recommendation, and three notes.
