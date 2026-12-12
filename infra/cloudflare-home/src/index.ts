@@ -22,6 +22,7 @@ import { MailboxQueue } from "./queue";
 import { PushHub } from "./push";
 import { RecoveryStore } from "./recovery";
 import { SfuRoom } from "./sfu";
+import { turnBackendOf } from "./turn-backend";
 
 export { BlobSpool, DescriptorStore, IntroGate, KeyPool, MailboxQueue, PushHub, RecoveryStore, SfuRoom, UsageMeter };
 
@@ -186,7 +187,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
   if (counted?.state === "hard" && addsWork(request, path)) return fail("quota", { detail: quotaDetail(3, true) });
   if (SFU_PATHS.has(path)) return sfuRoute(request, env, path);
   if (path === MEDIA_TURN_PATH) {
-    const backend = env.MEDIA_TURN;
+    const backend = turnBackendOf(env);
     if (!backend || !mediaCapabilities(env)) return fail("not_found");
     if (m !== "POST") return fail("invalid_request");
     if (!(await admitted(request, env))) return fail("unauthorized");

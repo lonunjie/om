@@ -69,6 +69,27 @@ export class UsageMeter extends DurableObject<Env> {
     this.sql.exec("CREATE TABLE IF NOT EXISTS usage_day (day INTEGER PRIMARY KEY, worker INTEGER NOT NULL, durable INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS media_month (month INTEGER PRIMARY KEY, bytes INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS media_lease (id TEXT PRIMARY KEY, outcome TEXT NOT NULL, expires_at INTEGER NOT NULL, at INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS media_turn_charge (id TEXT PRIMARY KEY, at INTEGER NOT NULL, lease TEXT)");
+  }
+
+  /**
+   * Reserves one Cloudflare TURN lease against the media budget (ADR-0304 rule 6), once per request id. A retry finds its
+   * reservation, is not charged again, and gets the lease already issued for it (ADR-0228 s4). Rows, and the short-lived
+   * credential kept for that retry, go once the lease table's window has passed. Returns whether the lease may be issued.
+   */
+  turnCharge(id: string, bytes: number, budgetBytes: number): { readonly ok: boolean; readonly lease?: string } {
+    const now = nowSeconds();
+    run(this.sql, "DELETE FROM media_turn_charge WHERE at + ? < ?", LEASE_TABLE_SECONDS + LIMITS.skewSeconds, now);
+    const row = one<{ lease: string | null }>(this.sql, "SELECT lease FROM media_turn_charge WHERE id = ?", id);
+    if (row !== undefined) return row.lease === null ? { ok: true } : { ok: true, lease: row.lease };
+    if (!this.mediaCharge(bytes, budgetBytes)) return { ok: false };
+    run(this.sql, "INSERT INTO media_turn_charge (id, at, lease) VALUES (?, ?, NULL)", id, now);
+    return { ok: true };
+  }
+
+  /** Keeps the lease issued for a reserved request id, for its exact retry. */
+  turnKeep(id: string, lease: string): void {
+    run(this.sql, "UPDATE media_turn_charge SET lease = ? WHERE id = ?", lease, id);
   }
 
   /** The recorded outcome of an attempt seen within the last 600 seconds plus the envelope skew, or null. Reads no budget. */

@@ -34,6 +34,9 @@ export interface Env {
   /** The Realtime HTTPS API base, Cloudflare's documented `https://rtc.live.cloudflare.com/v1`. Set by the owner with the app. */
   readonly OM_REALTIME_API_BASE?: string;
   readonly OM_REALTIME_APP_TOKEN?: string;
+  /** The owner's Cloudflare Realtime TURN key (ADR-0304 rule 6): its id, and the secret API token. Both set, with the API base and the usage meter: TURN leases come from Cloudflare. */
+  readonly OM_REALTIME_TURN_KEY_ID?: string;
+  readonly OM_REALTIME_TURN_KEY_TOKEN?: string;
   /** Tests only: a local stand-in for the Realtime HTTPS API. Unset in every release, where requests go to Cloudflare itself. Never a public URL. */
   readonly REALTIME_API?: { fetch(request: Request): Promise<Response> };
   /** Monthly media budget in GB (default 900, below the shared free 1,000 GB, ADR-0304 rule 3). Forwarding stops when it is spent. */

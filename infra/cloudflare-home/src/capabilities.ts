@@ -4,6 +4,7 @@
 import { FEATURES, PUSH_LIMITS, WAKE_AUTH_SECONDS, parseMediaCapabilities, type MediaCapabilities } from "@om/home-wire";
 import type { Env } from "./env";
 import { forwarderOf } from "./sfu";
+import { turnBackendOf } from "./turn-backend";
 import { LIMITS, limitsOf, profileOf } from "./limits";
 import { pushPacing } from "./push";
 import { usageOn } from "./usage";
@@ -45,7 +46,7 @@ export const sfuOn = (env: Env): boolean =>
   env.SFU !== undefined && forwarderOf(env) !== undefined && usageOn(env) && admissionHashes(env).length > 0;
 
 export function mediaCapabilities(env: Env): MediaCapabilities | undefined {
-  if (!env.MEDIA_TURN || env.OM_HARD_FREE_TIER !== "1" || !usageOn(env) || admissionHashes(env).length === 0) return undefined;
+  if (turnBackendOf(env) === undefined || env.OM_HARD_FREE_TIER !== "1" || !usageOn(env) || admissionHashes(env).length === 0) return undefined;
   const stun = (env.OM_MEDIA_STUN ?? "").split(",").map((url) => url.trim()).filter(Boolean);
   return parseMediaCapabilities({ stun_urls: stun });
 }

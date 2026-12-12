@@ -238,3 +238,58 @@ describe("media backend adapter contract", () => {
     expect(seen).toHaveLength(0);
   });
 });
+
+// ADR-0304 rule 6: TURN leases from the owner's Cloudflare Realtime TURN key, against a local stand-in of its documented API.
+describe("Cloudflare TURN leases", () => {
+  const BASE = "https://realtime.test/v1";
+  const KEY = "test-turn-key";
+  const TOKEN = "test-turn-token-not-a-secret";
+  const calls: unknown[] = [];
+  let n = 0;
+  const standIn = async (request: Request): Promise<Response> => {
+    const url = new URL(request.url);
+    if (request.method !== "POST" || url.href !== `${BASE}/turn/keys/${KEY}/credentials/generate-ice-servers` || request.headers.get("authorization") !== `Bearer ${TOKEN}`) {
+      return new Response(null, { status: 401 });
+    }
+    calls.push(await request.json());
+    n++;
+    return Response.json({
+      iceServers: [
+        { urls: ["stun:stun.realtime.test:3478"] },
+        { urls: ["turn:turn.realtime.test:3478?transport=udp", "turns:turn.realtime.test:5349?transport=tcp", "stun:stun.realtime.test:3478"], username: `u${String(n)}`, credential: `c${String(n)}` },
+      ],
+    }, { status: 201 });
+  };
+  let home: Home;
+
+  beforeAll(async () => {
+    home = await startHome({
+      vars: { ...(await vars()), OM_MEDIA_STUN: "stun:stun.realtime.test:3478", OM_REALTIME_API_BASE: BASE, OM_REALTIME_TURN_KEY_ID: KEY, OM_REALTIME_TURN_KEY_TOKEN: TOKEN, OM_MEDIA_BUDGET_GB: "0.9" },
+      realtime: standIn,
+    });
+  }, 120_000);
+  afterAll(async () => { await home.dispose(); });
+
+  it("issues a short lease of TURN addresses only, retries it exactly, and stops at the media budget", async () => {
+    const on = await (await home.fetch(capabilities)).json() as { features: string[] };
+    expect(on.features).toContain("om.media.turn.v1");
+    const now = Math.floor(Date.now() / 1000);
+    const read = async (reply: Response) => decodeTurnLease(new Uint8Array(await reply.arrayBuffer()), now);
+    const a = await issue(home, "11".repeat(16));
+    expect(a.status).toBe(200);
+    const first = await read(a);
+    expect(first?.urls).toEqual(["turn:turn.realtime.test:3478?transport=udp", "turns:turn.realtime.test:5349?transport=tcp"]);
+    expect(first?.username).toBe("u1");
+    expect(first?.expires_at).toBeLessThanOrEqual(now + 600);
+    expect(first?.expires_at).toBeGreaterThan(now + 500);
+    // The exact retry is the same lease, not a second credential or a second charge.
+    expect(await read(await issue(home, "11".repeat(16)))).toEqual(first);
+    expect(n).toBe(1);
+    // Cloudflare is told the lifetime and nothing about the caller.
+    expect(calls).toEqual([{ ttl: 600 }]);
+    // Each lease reserves 414 MB: the second fits in 0.9 GB, the third does not, and Cloudflare is not asked for it.
+    expect((await read(await issue(home, "22".repeat(16))))?.username).toBe("u2");
+    expect(decodeHomeError(new Uint8Array(await (await issue(home, "33".repeat(16))).arrayBuffer())).name).toBe("quota");
+    expect(n).toBe(2);
+  });
+});

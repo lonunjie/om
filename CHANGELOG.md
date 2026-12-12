@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Calls: a Home can hand out TURN leases from its owner's Cloudflare account (ADR-0304)
+
+- **Home:** with a Cloudflare Realtime TURN key in its settings, the Home gives calling devices short TURN credentials from Cloudflare for networks where devices cannot reach each other directly. Each lease is counted against the same monthly media budget as call forwarding before Cloudflare is asked, and leases stop when the budget is spent. Cloudflare learns nothing about who asked. Off unless the owner adds the key; setup is in the Home README. No security claim.
+
 # 2026-12-12 PHT — Tests: the group-call removal test passes on the real group engine
 
 - **Tests:** `removing_a_member_from_the_room_takes_it_out_of_the_call` picked the first entry of the device's change journal, which on the real engine could be an older, finished change. It now picks the change still in flight, as every test using that helper meant. All 34 group flow tests pass on both engines. No product code changed. No security claim.

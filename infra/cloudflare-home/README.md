@@ -12,11 +12,23 @@ store-and-forward Home. It is replaceable and never a protocol dependency (absol
 | IntroGate | `IntroGate`, one per recipient service | `POST /v1/intro/{tickets,requests,drain}` |
 | Blob spool (optional, `om.blob.spool.v1`) | `BlobSpool`, one per Home | `POST /v1/blobs`, `GET` / `DELETE /v1/blobs/{locator}` (owner admission to create; bounded to 32 MiB, 4 MiB each, 64 objects, 7 days; `OM_BLOB_SPOOL=0` turns it off) |
 | RecoveryStore (optional, `om.recovery.store.v1`) | `RecoveryStore`, one per Home | `PUT` / `GET` / `DELETE /v1/recovery/records/{locator}`, `POST /v1/recovery/{requests,vetoes}`, `GET /v1/recovery/requests/{digest}/vetoes`, `PUT /v1/recovery/inbox/{id}`, `POST /v1/recovery/inbox/{id}/{drain,ack}` ([`home-api.md`](../../spec/protocol/home-api.md) section 8; owner admission to create; shape checks only, no signature is verified, no time is returned; `OM_RECOVERY_STORE=0` turns it off) |
+| Media leases (optional, `om.media.turn.v1`) | none (the usage meter keeps reservations) | `POST /v1/media/turn` (owner admission; ADR-0221). The owner's own issuer through the `MEDIA_TURN` binding, or Cloudflare TURN (below) |
+| Call forwarding (optional, `om.media.sfu.v1`) | `SfuRoom`, one per forwarding room | `/v1/media/sfu/...` ([ADR-0305](../../decisions/ADR-0305-group-call-forwarding-message-shapes.md); owner admission to create rooms, a seat capability for each participant) |
 | Capabilities | none | `GET /.well-known/om-provider-capabilities` |
 
 The wake channel ([`HOME_WAKE_CHANNEL.md`](../../docs/architecture/providers/HOME_WAKE_CHANNEL.md), ADR-0185) lets a connected client be told that a newer item exists instead of polling on a timer. It is optional and advertised; `OM_WAKE=0` in `wrangler.jsonc` `vars` turns it off. Sockets hibernate, so an idle queue costs only keepalive pings.
 
 Not implemented and not advertised: sponsorship, long-term blob storage (so no R2, KV or Queues binding is needed). The RecoveryStore needs the Durable Object migration `v4` and the blob spool `v2` (`wrangler.jsonc`, and the template's [`wrangler.json`](release/template/wrangler.json), which a test keeps identical); migrations are append-only, so a relay deployed from release 0.1.x upgrades in place (`test/upgrade.test.ts`).
+
+## Group calls through Cloudflare Realtime (optional)
+
+ADR-0304 lets a Home forward large group calls, and hand out TURN leases for direct calls on hard networks, through Cloudflare Realtime in the owner's own Cloudflare account. Both stay off until the owner sets them up, and both need owner admission (`OM_ADMISSION`), the personal profile's usage meter and a redeploy that applies migration `v6`. In the Cloudflare dashboard, under Realtime:
+
+1. **Forwarding:** create a Realtime SFU app. Set the Worker variables `OM_REALTIME_API_BASE` to `https://rtc.live.cloudflare.com/v1` and `OM_REALTIME_APP_ID` to the app's ID, and the app's token as the secret `OM_REALTIME_APP_TOKEN` (`wrangler secret put OM_REALTIME_APP_TOKEN`).
+2. **TURN:** create a TURN key. Set `OM_REALTIME_TURN_KEY_ID` to its ID and its API token as the secret `OM_REALTIME_TURN_KEY_TOKEN`, with the same `OM_REALTIME_API_BASE`.
+3. **Budget (optional):** `OM_MEDIA_BUDGET_GB` sets the month's media budget, shared by forwarding and TURN (default 900, below Cloudflare's free 1,000 GB). Forwarded tracks are charged at their layer's ceiling for each started minute; each TURN lease reserves 414 MB, its most for 10 minutes. When the budget is spent the Home refuses new pulls and leases until the next UTC month.
+
+Secrets never go in `wrangler.jsonc`, the repository or a release. Cloudflare's pages do not say whether an account needs a payment method before Realtime works; the owner learns that when setting it up.
 
 ## Properties that matter
 
