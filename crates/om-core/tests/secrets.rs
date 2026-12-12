@@ -39,6 +39,9 @@ fn private_seeds_are_redacted_in_debug_output_of_every_record_that_holds_one() {
         previous_ticket: None,
         ticket_uses: 0,
         ticket_opened_ms: 0,
+        previous_request_seed: Some(SecretHex::from(SEED.to_string())),
+        previous_request_digest: None,
+        previous_expires_at: 0,
     };
     for dbg in [
         format!("{key:?}"),

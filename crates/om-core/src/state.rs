@@ -130,6 +130,15 @@ pub struct InviteRec {
     pub ticket_uses: u32,
     #[serde(default)]
     pub ticket_opened_ms: u64,
+    /// A published address's request key before the current one (ADR-0308). A new key comes with each new ticket; the
+    /// previous one opens only requests on the previous ticket, and is wiped when that ticket ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_request_seed: Option<SecretHex>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_request_digest: Option<Hex>,
+    /// When the previous ticket ends (ms); 0 when there is none, or for a record made before ADR-0308.
+    #[serde(default)]
+    pub previous_expires_at: u64,
 }
 
 impl InviteRec {
@@ -138,6 +147,24 @@ impl InviteRec {
         match &self.ticket_id {
             None => self.invite_id == ticket,
             Some(t) => t == ticket || self.previous_ticket.as_deref() == Some(ticket),
+        }
+    }
+
+    /// The request key (private seed and digest) that a request on `ticket` was sealed to: the previous ticket's own
+    /// key where it has one (ADR-0308), otherwise the current key (an invite, the current ticket, or a previous ticket
+    /// opened before ADR-0308, which shared the key).
+    pub fn request_key_for(&self, ticket: &str) -> Option<(&SecretHex, &Hex)> {
+        if !self.accepts_ticket(ticket) {
+            return None;
+        }
+        let previous = self.ticket_id.is_some() && self.ticket_id.as_deref() != Some(ticket);
+        match (
+            previous,
+            &self.previous_request_seed,
+            &self.previous_request_digest,
+        ) {
+            (true, Some(seed), Some(digest)) => Some((seed, digest)),
+            _ => Some((&self.request_seed, &self.request_digest)),
         }
     }
 }
@@ -177,6 +204,10 @@ pub struct IntroRec {
     pub peer_route: RelayEntry,
     /// The requester's request-scoped bootstrap delivery key (MessageRequestPayload `reply_delivery_key`).
     pub reply_key: PubKey,
+    /// The digest of the request key this request was sealed to, which the Accept's binding names (ADR-0308). Absent
+    /// for a request kept from before ADR-0308: the invite's own key then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_digest: Option<Hex>,
 }
 
 /// Public half of a sealed-delivery key (`DeliveryKeyMaterial`), as hex.

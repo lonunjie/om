@@ -113,6 +113,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             previous_ticket: None,
             ticket_uses: 0,
             ticket_opened_ms: 0,
+            previous_request_seed: None,
+            previous_request_digest: None,
+            previous_expires_at: 0,
         };
         let Some(call) = self.open_address_ticket(&mut rec, &addr) else {
             return rejected(RejectReason::IntegrityFailure);
@@ -128,12 +131,27 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     }
 
     /// Open a fresh ticket for a published address and sign the descriptor and ticket that name it. The current ticket
-    /// becomes the previous one, which the Home and this Core keep accepting until it ends.
+    /// becomes the previous one, which the Home and this Core keep accepting until it ends. A renewal also makes a new
+    /// request key (ADR-0308); the old one stays only for the previous ticket, so a key taken from this device later
+    /// opens at most the requests of the last two tickets.
     fn open_address_ticket(&mut self, rec: &mut InviteRec, addr: &Address) -> Option<NetCall> {
         let alias = h16(&rec.invite_id).ok()?;
-        let pk = hpke::public_key(&h32(&rec.request_seed).ok()?);
         let home = rec.intro_service.clone()?;
         let signer = self.intro_signer(&alias).ok()?;
+        if rec.ticket_id.is_some() {
+            let mut ikm = arr32(self.rng);
+            let (seed, pk) = hpke::derive_key_pair(&ikm);
+            let seed = zeroize::Zeroizing::new(seed);
+            zeroize::Zeroize::zeroize(&mut ikm);
+            rec.previous_request_seed =
+                Some(std::mem::replace(&mut rec.request_seed, hex(&*seed).into()));
+            rec.previous_request_digest = Some(std::mem::replace(
+                &mut rec.request_digest,
+                hex(&request_key_digest(&pk)),
+            ));
+            rec.previous_expires_at = rec.expires_at;
+        }
+        let pk = hpke::public_key(&h32(&rec.request_seed).ok()?);
         let intro_pk = signer.public();
         let intro_digest = intro::key_digest(&intro_pk);
         let mut ticket = [0u8; 16];
@@ -191,6 +209,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// every transition; a replacement's result is not an operation of the person's.
     pub(super) fn maintain_addresses(&mut self) {
         let now = self.now_ms;
+        // A previous ticket that has ended takes its request key with it (ADR-0308).
+        for rec in self.st.app.invites.values_mut() {
+            if rec.previous_expires_at != 0 && rec.previous_expires_at <= now {
+                rec.previous_ticket = None;
+                rec.previous_request_seed = None;
+                rec.previous_request_digest = None;
+                rec.previous_expires_at = 0;
+            }
+        }
         let due: Vec<OperationId> = self
             .st
             .app

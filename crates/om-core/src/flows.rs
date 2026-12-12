@@ -1461,6 +1461,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 previous_ticket: None,
                 ticket_uses: 0,
                 ticket_opened_ms: 0,
+                previous_request_seed: None,
+                previous_request_digest: None,
+                previous_expires_at: 0,
             },
         );
         self.enqueue(
@@ -1566,7 +1569,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         ) else {
             return rejected(RejectReason::IntegrityFailure);
         };
-        let (Ok(rk_digest), Ok(my_intro_pk)) = (h32(&inv.request_digest), hb(&inv.intro_pk)) else {
+        // The key the request was sealed to: an address's request key changes with each ticket (ADR-0308).
+        let request_digest = intro
+            .request_digest
+            .clone()
+            .unwrap_or_else(|| inv.request_digest.clone());
+        let (Ok(rk_digest), Ok(my_intro_pk)) = (h32(&request_digest), hb(&inv.intro_pk)) else {
             return rejected(RejectReason::IntegrityFailure);
         };
         // Our own mailbox for this relationship comes from the provider adapter (no stand-in fallback).
@@ -1673,7 +1681,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 pending_bind: Some(PendingBind {
                     my_intro_pk: inv.intro_pk.clone(),
                     peer_intro_pk: intro.peer_intro_pk.clone(),
-                    request_digest: inv.request_digest.clone(),
+                    request_digest,
                     deadline_ms: self.now_ms + BOOTSTRAP_TTL_S * 1000,
                 }),
                 held: vec![],
@@ -3741,18 +3749,19 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if ct.len() as u64 > intro::PAYLOAD_LIMIT_BYTES + intro::AEAD_TAG_BYTES {
             return;
         }
-        // 4. The ticket id and the request-key digest are exactly this invite's.
-        if !inv.accepts_ticket(&hex(&ticket)) || hex(&rk) != inv.request_digest {
+        // 4. The ticket id is this invite's, and the request-key digest is that ticket's key (ADR-0308).
+        let Some((seed, request_digest)) = inv.request_key_for(&hex(&ticket)) else {
+            return;
+        };
+        if hex(&rk) != *request_digest {
             return;
         }
+        let (seed, request_digest) = (seed.clone(), request_digest.clone());
         // 5. The limiter. A refused request is dropped silently (and counted for the one aggregated notice).
         if !self.admit_first_contact() {
             return;
         }
-        let (Ok(seed), Ok(ticket16)) = (
-            h32(&inv.request_seed),
-            <[u8; 16]>::try_from(ticket.as_slice()),
-        ) else {
+        let (Ok(seed), Ok(ticket16)) = (h32(&seed), <[u8; 16]>::try_from(ticket.as_slice())) else {
             return;
         };
         let seed = zeroize::Zeroizing::new(seed);
@@ -3841,6 +3850,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 peer_intro_pk: hex(&peer_intro_pk),
                 peer_route: route,
                 reply_key: pub_key(&reply_key),
+                request_digest: Some(request_digest),
             },
         );
     }

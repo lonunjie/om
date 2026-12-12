@@ -314,3 +314,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0305 — Group-call forwarding: the Home feature `om.media.sfu.v1` and the sealed forwarding grant (delegated; additive)](ADR-0305-group-call-forwarding-message-shapes.md)
 - [ADR-0306 — Hybrid post-quantum groups now, on the draft MLS suite, with an easy move to the final code point (operator decision; departures)](ADR-0306-hybrid-pq-groups-on-the-draft-suite.md)
 - [ADR-0307 — Room-scope carriage wire: ConversationEvent kinds 19 and 20 (delegated; additive)](ADR-0307-room-scope-carriage-wire.md)
+- [ADR-0308 — An address's request key changes with each ticket (delegated; additive)](ADR-0308-address-request-key-rotates-with-each-ticket.md)

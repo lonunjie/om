@@ -326,12 +326,39 @@ fn tickets_rotate_and_the_previous_one_still_works() {
     let st = app_state(&w.alice, &w.a);
     let inv = &st["invites"]["pub"];
     assert!(inv["previousTicket"].is_string() && inv["ticketId"] != inv["previousTicket"]);
+    // ADR-0308: the new ticket brings a new request key; the old one is kept only for the previous ticket.
+    assert!(inv["previousRequestDigest"].is_string());
+    assert_ne!(inv["requestDigest"], inv["previousRequestDigest"]);
     assert_eq!(
         request(&mut w.bob, &w.b, "req", "find"),
         Some(OutcomeClass::Committed)
     );
     w.alice.poll(&w.a);
-    assert_eq!(intros(&w.alice, &w.a).len(), 1);
+    let req = intros(&w.alice, &w.a);
+    assert_eq!(req.len(), 1);
+    // Accepting a request sealed to the previous key binds that key, so the contact completes. (The two clocks are
+    // brought level first: each side refuses a binding signed too far in its future.)
+    w.alice.tick(20 * 60 * 1000);
+    w.alice.dispatch(
+        &w.a,
+        "ok",
+        IntentBody::AcceptIntroduction {
+            request_id: req[0].id.clone(),
+        },
+    );
+    settle_all(&mut [(&mut w.alice, &w.a), (&mut w.bob, &w.b)]);
+    for (rt, ctx) in [(&w.alice, &w.a), (&w.bob, &w.b)] {
+        let l: Vec<ConversationSummary> = rt.query(Query::GetConversationList { ctx: ctx.clone() });
+        assert_eq!(l.len(), 1);
+        assert_eq!(l[0].relationship, RelationshipStateCode::Active);
+    }
+    // Once the previous ticket ends, its key is wiped with it.
+    w.alice.tick(15 * 24 * 60 * 60 * 1000);
+    w.alice.pump(&w.a);
+    let st = app_state(&w.alice, &w.a);
+    let inv = &st["invites"]["pub"];
+    assert!(inv.get("previousRequestSeed").is_none_or(|v| v.is_null()));
+    assert!(inv.get("previousTicket").is_none_or(|v| v.is_null()));
 }
 
 #[test]

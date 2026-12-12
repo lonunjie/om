@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — An address's request key changes with each ticket (ADR-0308)
+
+- **Change:** when Core renews a published address's ticket it also makes a new request key; the previous key opens only requests on the previous ticket and is wiped when that ticket ends, so a key taken from the device opens at most about two weeks of requests, not the address's whole life. A pending request records the key it was sealed to and accepting binds that key. From note N7-1 of the AI crypto review (an AI review at the owner's direction, not an independent audit). No wire change.
+
 # 2026-12-12 PHT — Group calls: devices accept and check the forwarding host's grant (ADR-0305)
 
 - **Calls (off for users):** the device hosting a large call can hand each participant its own seat on the host's Home, sealed so only that participant can open it. A device accepts a seat only from someone in the call, checks that the Home address is a plain https address and that the seat list names it and the host correctly, and every device follows the same host. The web harness refuses the new request as engineering-only. No security claim.
