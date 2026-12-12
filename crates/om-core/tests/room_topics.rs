@@ -12,7 +12,7 @@ const T2: TopicId = [2; 16];
 const ALICE: &[u8] = b"alice";
 const BOB: &[u8] = b"bob";
 fn st(c: u64, e: u8) -> Stamp {
-    (c, [e; 32])
+    (c, [e; 16])
 }
 fn with_topics() -> RoomTopics {
     let mut r = RoomTopics::new();
@@ -103,7 +103,7 @@ fn mutable_fields_converge_regardless_of_arrival_order() {
 #[test]
 fn moving_a_message_keeps_its_event_id_and_author() {
     let mut r = with_topics();
-    let ev = [0x77; 32];
+    let ev = [0x77; 16];
     r.post(Mode::Chat, true, ev, ALICE.to_vec(), Some(T1))
         .unwrap();
     // the author, still holding room.post, may move it; someone else needs room.manage_topics
@@ -131,7 +131,7 @@ fn moving_a_message_keeps_its_event_id_and_author() {
         Err(TopicError::UnknownTopic)
     );
     assert_eq!(
-        r.move_message(&caps(&[POST]), ALICE, [0; 32], None, st(9, 9)),
+        r.move_message(&caps(&[POST]), ALICE, [0; 16], None, st(9, 9)),
         Err(TopicError::UnknownMessage)
     );
 }
@@ -140,17 +140,17 @@ fn moving_a_message_keeps_its_event_id_and_author() {
 fn forum_requires_a_topic_on_a_top_level_post_only() {
     let mut r = with_topics();
     assert_eq!(
-        r.post(Mode::Forum, true, [1; 32], ALICE.to_vec(), None),
+        r.post(Mode::Forum, true, [1; 16], ALICE.to_vec(), None),
         Err(TopicError::TopicRequired)
     );
-    r.post(Mode::Forum, true, [1; 32], ALICE.to_vec(), Some(T1))
+    r.post(Mode::Forum, true, [1; 16], ALICE.to_vec(), Some(T1))
         .unwrap();
-    r.post(Mode::Forum, false, [2; 32], BOB.to_vec(), None)
+    r.post(Mode::Forum, false, [2; 16], BOB.to_vec(), None)
         .unwrap();
-    r.post(Mode::Chat, true, [3; 32], BOB.to_vec(), None)
+    r.post(Mode::Chat, true, [3; 16], BOB.to_vec(), None)
         .unwrap();
     assert_eq!(
-        r.post(Mode::Chat, true, [4; 32], BOB.to_vec(), Some([9; 16])),
+        r.post(Mode::Chat, true, [4; 16], BOB.to_vec(), Some([9; 16])),
         Err(TopicError::UnknownTopic)
     );
 }

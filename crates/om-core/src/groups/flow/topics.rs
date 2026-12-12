@@ -1,0 +1,512 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Room topics and moderator removal carried in the Room itself (ADR-0303 slice 1). Engineering builds only
+//! (`scope-engines`, ADR-0268).
+//!
+//! The bodies are the frozen W1 ones (kinds 7 and 11 to 14, `message.create` key 6); the Room's MLS sender and the
+//! capabilities it held at acceptance authorize them, never what the event claims. Topic state is the pure
+//! [`crate::room_topics`] reducer, rebuilt from the Room's accepted operations (`group_topic_log`) so a restart, a replay or
+//! a second device lands on the same topics.
+
+use super::*;
+use crate::room_topics::{Mode, RoomTopics, TopicError};
+
+pub(super) const K_REDACT: u64 = 7;
+const K_TOPIC_CREATE: u64 = 11;
+const K_TOPIC_UPDATE: u64 = 12;
+const K_TOPIC_STATUS: u64 = 13;
+const K_MESSAGE_TOPIC: u64 = 14;
+/// Accepted topic operations kept per Room; past it new topic operations are refused (ADR-0303 rule 7).
+pub(super) const MAX_TOPIC_RECORDS: usize = 4096;
+const TOPIC_CAPS: [&str; 3] = [
+    crate::room_topics::CREATE_TOPIC,
+    crate::room_topics::MANAGE_TOPICS,
+    crate::room_topics::POST,
+];
+
+pub(super) fn is_scope_kind(kind: u64) -> bool {
+    kind == K_REDACT || (K_TOPIC_CREATE..=K_MESSAGE_TOPIC).contains(&kind)
+}
+
+/// The capabilities a W1 creator holds in an engineering build: topics are W3 capabilities, granted to the Room's Admin
+/// role only where the topic carriage exists (ADR-0303 slice 1).
+pub(crate) const ADMIN_EXTRA: [&str; 2] = [
+    crate::room_topics::CREATE_TOPIC,
+    crate::room_topics::MANAGE_TOPICS,
+];
+
+fn clock(ev: &events::Event) -> u64 {
+    ev.clock
+        .physical_ms
+        .saturating_mul(65536)
+        .saturating_add(u64::from(ev.clock.logical.min(0xffff)))
+}
+
+fn h16(s: &str) -> Option<[u8; 16]> {
+    unhex(s).ok()?.try_into().ok()
+}
+
+fn bytes16(v: Option<&V>) -> Option<[u8; 16]> {
+    v?.b().ok()?.try_into().ok()
+}
+
+fn replay(t: &mut RoomTopics, r: &GroupTopicRec) -> Result<(), TopicError> {
+    let caps: BTreeSet<String> = r.caps.iter().cloned().collect();
+    let actor = r.actor.as_bytes();
+    let event = h16(&r.event).ok_or(TopicError::Malformed)?;
+    let topic = match r.topic.as_deref() {
+        None => None,
+        Some(t) => Some(h16(t).ok_or(TopicError::Malformed)?),
+    };
+    let at = (r.clock, event);
+    match r.kind {
+        events::K_CREATE => t.post(Mode::Chat, r.top_level, event, actor.to_vec(), topic),
+        K_TOPIC_CREATE => t.create(
+            &caps,
+            actor.to_vec(),
+            topic.ok_or(TopicError::Malformed)?,
+            r.title.as_deref().unwrap_or_default(),
+            at,
+        ),
+        K_TOPIC_UPDATE => t.update(
+            &caps,
+            actor,
+            topic.ok_or(TopicError::Malformed)?,
+            r.title.as_deref().unwrap_or_default(),
+            at,
+        ),
+        K_TOPIC_STATUS => t.set_status(
+            &caps,
+            actor,
+            topic.ok_or(TopicError::Malformed)?,
+            u64::from(r.status.unwrap_or(0)),
+            at,
+        ),
+        K_MESSAGE_TOPIC => {
+            let message = r
+                .message
+                .as_deref()
+                .and_then(h16)
+                .ok_or(TopicError::Malformed)?;
+            t.move_message(&caps, actor, message, topic, at)
+        }
+        _ => Err(TopicError::Malformed),
+    }
+}
+
+/// The Room's topic reducer as its accepted operations leave it.
+pub(super) fn rebuild(log: &[GroupTopicRec]) -> RoomTopics {
+    let mut t = RoomTopics::new();
+    for r in log {
+        // every record was accepted once; a replay that refuses now changes nothing
+        let _ = replay(&mut t, r);
+    }
+    t
+}
+
+fn topic_caps(caps: &BTreeSet<String>) -> Vec<String> {
+    TOPIC_CAPS
+        .iter()
+        .filter(|c| caps.contains(**c))
+        .map(|c| c.to_string())
+        .collect()
+}
+
+/// `message.create` key 6: the topic must exist in this Room. Called before the message is logged.
+pub(super) fn check_topic(log: Option<&Vec<GroupTopicRec>>, topic: &str) -> bool {
+    let Some(id) = h16(topic) else { return false };
+    log.is_some_and(|l| rebuild(l).topic(&id).is_some())
+}
+
+impl AppState {
+    fn group_topic_accept(&mut self, conv: &[u8], rec: GroupTopicRec) -> Result<(), &'static str> {
+        let log = self.group_topic_log.entry(h(conv)).or_default();
+        if log
+            .iter()
+            .any(|r| r.event == rec.event && r.kind == rec.kind)
+        {
+            return Err("duplicate");
+        }
+        if log.len() >= MAX_TOPIC_RECORDS {
+            return Err("too_many_topic_events");
+        }
+        let mut t = rebuild(log);
+        replay(&mut t, &rec).map_err(|e| match e {
+            TopicError::NotAuthorized => "sender_not_authorized",
+            TopicError::Duplicate => "duplicate_topic",
+            TopicError::UnknownTopic => "unknown_topic",
+            TopicError::UnknownMessage => "unknown_message",
+            TopicError::Malformed | TopicError::TopicRequired => "unsupported_event",
+        })?;
+        log.push(rec);
+        Ok(())
+    }
+
+    /// Record a message's placement when it is posted (`message.create` key 6 present), after the message is logged.
+    pub(super) fn group_topic_post(
+        &mut self,
+        conv: &[u8],
+        author: &Author,
+        ev: &events::Event,
+        topic: &str,
+        top_level: bool,
+    ) {
+        let rec = GroupTopicRec {
+            kind: events::K_CREATE,
+            actor: author.account.clone(),
+            caps: topic_caps(&author.caps),
+            clock: clock(ev),
+            event: hex(&ev.event_id),
+            topic: Some(topic.to_string()),
+            top_level,
+            ..GroupTopicRec::default()
+        };
+        let _ = self.group_topic_accept(conv, rec);
+    }
+
+    /// Apply an authenticated event of a Room scope kind (moderation.redact or a topic kind).
+    pub(super) fn group_apply_scope(
+        &mut self,
+        conv: &[u8],
+        author: &Author,
+        ev: &events::Event,
+    ) -> Applied {
+        match ev.kind {
+            K_REDACT => self.group_apply_redact(conv, author, ev),
+            _ => self.group_apply_topic(conv, author, ev),
+        }
+    }
+
+    fn group_apply_redact(&mut self, conv: &[u8], author: &Author, ev: &events::Event) -> Applied {
+        let Some(target) = bytes16(ev.body.opt(0)) else {
+            return Applied::Refused("unsupported_event");
+        };
+        if !author.caps.contains(CAP_MODERATE) {
+            return Applied::Refused("sender_not_authorized");
+        }
+        let id = hex(&target);
+        let Some(m) = self
+            .group_msgs
+            .get_mut(&h(conv))
+            .and_then(|log| log.iter_mut().find(|m| m.id == id))
+        else {
+            return Applied::Nothing;
+        };
+        // one's own content is deleted, not redacted (`room_moderation`: SelfAction)
+        if m.sender_account == author.account {
+            return Applied::Refused("self_action");
+        }
+        if author.epoch < m.epoch {
+            return Applied::Refused("event_before_target");
+        }
+        if m.deleted {
+            return Applied::Nothing;
+        }
+        m.deleted = true;
+        m.redacted = true;
+        m.poll = None;
+        m.text.clear();
+        m.mentions.clear();
+        m.reactions.clear();
+        if let Some(a) = self.group_attachments.get_mut(&h(conv)) {
+            a.remove(&id);
+        }
+        Applied::Changed(id)
+    }
+
+    fn group_apply_topic(&mut self, conv: &[u8], author: &Author, ev: &events::Event) -> Applied {
+        let at = clock(ev);
+        let event = hex(&ev.event_id);
+        let base = GroupTopicRec {
+            kind: ev.kind,
+            actor: author.account.clone(),
+            caps: topic_caps(&author.caps),
+            clock: at,
+            event: event.clone(),
+            ..GroupTopicRec::default()
+        };
+        let rec = match ev.kind {
+            K_TOPIC_CREATE | K_TOPIC_UPDATE => {
+                let (Some(topic), Some(title)) = (
+                    bytes16(ev.body.opt(0)),
+                    ev.body.opt(1).and_then(|t| t.t().ok()),
+                ) else {
+                    return Applied::Refused("unsupported_event");
+                };
+                GroupTopicRec {
+                    topic: Some(hex(&topic)),
+                    title: Some(title.to_string()),
+                    ..base
+                }
+            }
+            K_TOPIC_STATUS => {
+                let (Some(topic), Some(status)) = (
+                    bytes16(ev.body.opt(0)),
+                    ev.body
+                        .opt(1)
+                        .and_then(|s| s.u().ok())
+                        .filter(|s| (1..=3).contains(s)),
+                ) else {
+                    return Applied::Refused("unsupported_event");
+                };
+                GroupTopicRec {
+                    topic: Some(hex(&topic)),
+                    status: Some(status as u8),
+                    ..base
+                }
+            }
+            K_MESSAGE_TOPIC => {
+                let Some(message) = bytes16(ev.body.opt(0)) else {
+                    return Applied::Refused("unsupported_event");
+                };
+                let topic = match ev.body.opt(1) {
+                    None => None,
+                    Some(v) => match bytes16(Some(v)) {
+                        Some(t) => Some(hex(&t)),
+                        None => return Applied::Refused("unsupported_event"),
+                    },
+                };
+                let message = hex(&message);
+                let Some(m) = self
+                    .group_msgs
+                    .get(&h(conv))
+                    .and_then(|log| log.iter().find(|m| m.id == message && !m.deleted))
+                    .cloned()
+                else {
+                    return Applied::Refused("unknown_message");
+                };
+                // a message posted without a topic enters the reducer at its first move
+                let known = self
+                    .group_topic_log
+                    .get(&h(conv))
+                    .and_then(|l| h16(&message).map(|id| rebuild(l).placement(&id).is_some()))
+                    .unwrap_or(false);
+                if !known {
+                    let post = GroupTopicRec {
+                        kind: events::K_CREATE,
+                        actor: m.sender_account.clone(),
+                        clock: m
+                            .clock_ms
+                            .saturating_mul(65536)
+                            .saturating_add(u64::from(m.clock_logical.min(0xffff))),
+                        event: message.clone(),
+                        top_level: m.reply_to.is_none(),
+                        ..GroupTopicRec::default()
+                    };
+                    if let Err(why) = self.group_topic_accept(conv, post) {
+                        return Applied::Refused(why);
+                    }
+                }
+                let accepted = self.group_topic_accept(
+                    conv,
+                    GroupTopicRec {
+                        message: Some(message.clone()),
+                        topic,
+                        ..base
+                    },
+                );
+                if let Err(why) = accepted {
+                    return Applied::Refused(why);
+                }
+                let placed = self
+                    .group_topic_log
+                    .get(&h(conv))
+                    .and_then(|l| rebuild(l).placement(&h16(&message)?))
+                    .flatten()
+                    .map(|t| hex(&t));
+                if let Some(m) = self
+                    .group_msgs
+                    .get_mut(&h(conv))
+                    .and_then(|log| log.iter_mut().find(|m| m.id == message))
+                {
+                    if m.topic == placed {
+                        return Applied::Nothing;
+                    }
+                    m.topic = placed;
+                }
+                return Applied::Changed(message);
+            }
+            _ => return Applied::Refused("unsupported_kind"),
+        };
+        match self.group_topic_accept(conv, rec) {
+            Ok(()) => Applied::Topics,
+            Err("duplicate") => Applied::Nothing,
+            Err(why) => Applied::Refused(why),
+        }
+    }
+
+    /// The Room's topics, oldest first.
+    pub(super) fn group_topics(&self, conv: &[u8], me: &str) -> Vec<GroupTopicView> {
+        let Some(log) = self.group_topic_log.get(&h(conv)) else {
+            return Vec::new();
+        };
+        let me_caps = self
+            .group_state(conv)
+            .ok()
+            .map(|g| g.capabilities_of(&Principal::account(unhex(me).unwrap_or_default())))
+            .unwrap_or_default();
+        let t = rebuild(log);
+        let mut out: Vec<(crate::room_topics::Stamp, GroupTopicView)> = t
+            .topics()
+            .map(|(id, topic)| {
+                let created_by = String::from_utf8_lossy(&topic.created_by).into_owned();
+                let can_manage =
+                    created_by == me || me_caps.contains(crate::room_topics::MANAGE_TOPICS);
+                (
+                    topic.created,
+                    GroupTopicView {
+                        id: hex(id),
+                        title: topic.title.clone(),
+                        status: topic.status as u8,
+                        created_by,
+                        can_manage,
+                    },
+                )
+            })
+            .collect();
+        out.sort_by_key(|a| a.0);
+        out.into_iter().map(|(_, v)| v).collect()
+    }
+
+    pub(super) fn group_create_topic(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        title: &str,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        if title.trim().is_empty() || title.len() > 256 {
+            return err("bad_text");
+        }
+        let id = rand16(ctx.rng);
+        let body = V::M(vec![(0, V::B(id)), (1, V::T(title.to_string()))]);
+        self.group_emit(
+            ctx,
+            conv,
+            K_TOPIC_CREATE,
+            body,
+            Some(crate::room_topics::CREATE_TOPIC),
+            rep,
+        )
+    }
+
+    fn group_topic_known(&self, conv: &[u8], topic: &str) -> R<[u8; 16]> {
+        if !check_topic(self.group_topic_log.get(&h(conv)), topic) {
+            return err("not_found");
+        }
+        id16(topic)
+    }
+
+    fn group_may_manage(&self, ctx: &GroupCtx<'_>, conv: &[u8], topic: &str) -> R<()> {
+        let mine = h(&ctx.my_account);
+        if self
+            .group_topics(conv, &mine)
+            .iter()
+            .any(|t| t.id == topic && t.can_manage)
+        {
+            Ok(())
+        } else {
+            err("not_authorized")
+        }
+    }
+
+    pub(super) fn group_rename_topic(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        topic: &str,
+        title: &str,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        if title.trim().is_empty() || title.len() > 256 {
+            return err("bad_text");
+        }
+        let id = self.group_topic_known(conv, topic)?;
+        self.group_may_manage(ctx, conv, topic)?;
+        let body = V::M(vec![(0, V::B(id.to_vec())), (1, V::T(title.to_string()))]);
+        self.group_emit(ctx, conv, K_TOPIC_UPDATE, body, None, rep)
+    }
+
+    pub(super) fn group_set_topic_status(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        topic: &str,
+        status: u8,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        if !(1..=3).contains(&status) {
+            return err("bad_status");
+        }
+        let id = self.group_topic_known(conv, topic)?;
+        self.group_may_manage(ctx, conv, topic)?;
+        let body = V::M(vec![(0, V::B(id.to_vec())), (1, V::U(u64::from(status)))]);
+        self.group_emit(ctx, conv, K_TOPIC_STATUS, body, None, rep)
+    }
+
+    pub(super) fn group_send_in_topic(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        topic: &str,
+        text: &str,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        if text.is_empty() || text.len() > MAX_TEXT_BYTES {
+            return err("bad_text");
+        }
+        let id = self.group_topic_known(conv, topic)?;
+        let mut body = events::message_create_body_reply(Some(text), vec![], None);
+        if let V::M(entries) = &mut body {
+            entries.push((6, V::B(id.to_vec())));
+        }
+        self.group_emit(ctx, conv, events::K_CREATE, body, Some(CAP_POST), rep)
+    }
+
+    pub(super) fn group_move_to_topic(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        message: &str,
+        topic: Option<&str>,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let Some(m) = self.group_shown(conv, message) else {
+            return err("not_found");
+        };
+        let mine = m.sender_account == h(&ctx.my_account);
+        let target = id16(message)?;
+        let topic = match topic {
+            None => None,
+            Some(t) => Some(self.group_topic_known(conv, t)?),
+        };
+        let g = self.group_state(conv)?;
+        let caps = g.capabilities_of(&Principal::account(ctx.my_account.clone()));
+        if !((mine && caps.contains(CAP_POST)) || caps.contains(crate::room_topics::MANAGE_TOPICS))
+        {
+            return err("not_authorized");
+        }
+        let mut entries = vec![(0, V::B(target.to_vec()))];
+        if let Some(t) = topic {
+            entries.push((1, V::B(t.to_vec())));
+        }
+        self.group_emit(ctx, conv, K_MESSAGE_TOPIC, V::M(entries), None, rep)
+    }
+
+    pub(super) fn group_redact(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        message: &str,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let Some(m) = self.group_shown(conv, message) else {
+            return err("not_found");
+        };
+        if m.sender_account == h(&ctx.my_account) {
+            return err("own_message");
+        }
+        let target = id16(message)?;
+        let body = V::M(vec![(0, V::B(target.to_vec()))]);
+        self.group_emit(ctx, conv, K_REDACT, body, Some(CAP_MODERATE), rep)
+    }
+}

@@ -2986,6 +2986,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/groups/flow/topics.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/groups/journal.rs",
       "class": "product_code",
       "domain": "groups",
@@ -8272,6 +8279,13 @@
     },
     {
       "path": "docs/reports/2026-12-12-plugin-settings-host.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-12-room-topics-carriage.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

@@ -264,7 +264,7 @@ fn hex_n<const N: usize>(s: &str) -> Option<[u8; N]> {
     Some(out)
 }
 fn stamp(s: &StampIn) -> Option<Stamp> {
-    Some((s.clock, hex_n::<32>(&s.event)?))
+    Some((s.clock, hex_n::<16>(&s.event)?))
 }
 fn topic_err(e: TopicError) -> &'static str {
     match e {
@@ -312,7 +312,7 @@ pub fn topics_do(t: &mut RoomTopics, caps: &[String], actor: &str, op: TopicOp) 
                 "announcement" => Mode::Announcement,
                 _ => return bad(),
             };
-            let Some(event) = hex_n::<32>(&event) else {
+            let Some(event) = hex_n::<16>(&event) else {
                 return bad();
             };
             let topic: Option<TopicId> = match topic.as_deref().map(hex_n::<16>) {
@@ -323,7 +323,7 @@ pub fn topics_do(t: &mut RoomTopics, caps: &[String], actor: &str, op: TopicOp) 
             t.post(mode, top_level, event, author.into_bytes(), topic)
         }
         TopicOp::Move { event, topic, at } => {
-            let (Some(event), Some(at)) = (hex_n::<32>(&event), stamp(&at)) else {
+            let (Some(event), Some(at)) = (hex_n::<16>(&event), stamp(&at)) else {
                 return bad();
             };
             let topic: Option<TopicId> = match topic.as_deref().map(hex_n::<16>) {
@@ -351,7 +351,7 @@ pub fn topics_view(t: &RoomTopics, topic: Option<&str>, message: Option<&str>) -
             },
         );
     }
-    if let Some(ev) = message.and_then(hex_n::<32>) {
+    if let Some(ev) = message.and_then(hex_n::<16>) {
         out.insert(
             "placement".into(),
             match t.placement(&ev) {
@@ -2566,8 +2566,8 @@ mod reducer_fixture_tests {
             serde_json::from_slice(&b.handle(&serde_json::to_vec(&v).unwrap())).unwrap()
         };
         let id = "01".repeat(16);
-        let ev = "aa".repeat(32);
-        let st = json!({"clock": 1, "event": "bb".repeat(32)});
+        let ev = "aa".repeat(16);
+        let st = json!({"clock": 1, "event": "bb".repeat(16)});
         let r = go(
             json!({"cmd":"topics_do","caps":[],"actor":"ann","op":{"kind":"create","id":id,"title":"general","at":st}}),
         );
@@ -2585,7 +2585,7 @@ mod reducer_fixture_tests {
         );
         assert_eq!(r["ok"]["applied"], true);
         let r = go(
-            json!({"cmd":"topics_do","caps":["room.manage_topics"],"actor":"bob","op":{"kind":"move","event":ev,"topic":null,"at":{"clock":5,"event":"cc".repeat(32)}}}),
+            json!({"cmd":"topics_do","caps":["room.manage_topics"],"actor":"bob","op":{"kind":"move","event":ev,"topic":null,"at":{"clock":5,"event":"cc".repeat(16)}}}),
         );
         assert_eq!(r["ok"]["applied"], true);
         let v = go(json!({"cmd":"topics_view","topic":id,"message":ev}));

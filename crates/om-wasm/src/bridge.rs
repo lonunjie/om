@@ -875,6 +875,37 @@ enum GroupIntentJson {
         conversation_id: String,
         message_id: String,
     },
+    /// Room topics and moderator removal (ADR-0303 slice 1). Engineering builds only; elsewhere refused
+    /// `not_in_this_build`.
+    CreateTopic {
+        conversation_id: String,
+        title: String,
+    },
+    RenameTopic {
+        conversation_id: String,
+        topic_id: String,
+        title: String,
+    },
+    SetTopicStatus {
+        conversation_id: String,
+        topic_id: String,
+        status: u8,
+    },
+    SendInTopic {
+        conversation_id: String,
+        topic_id: String,
+        text: String,
+    },
+    MoveToTopic {
+        conversation_id: String,
+        message_id: String,
+        #[serde(default)]
+        topic_id: Option<String>,
+    },
+    Redact {
+        conversation_id: String,
+        message_id: String,
+    },
     CommitPublished {
         intent_id: String,
     },
@@ -1074,6 +1105,56 @@ impl GroupIntentJson {
                 conversation_id: unhex(&conversation_id)?,
                 message_id,
             },
+            Self::CreateTopic {
+                conversation_id,
+                title,
+            } => GroupIntent::CreateTopic {
+                conversation_id: unhex(&conversation_id)?,
+                title,
+            },
+            Self::RenameTopic {
+                conversation_id,
+                topic_id,
+                title,
+            } => GroupIntent::RenameTopic {
+                conversation_id: unhex(&conversation_id)?,
+                topic_id,
+                title,
+            },
+            Self::SetTopicStatus {
+                conversation_id,
+                topic_id,
+                status,
+            } => GroupIntent::SetTopicStatus {
+                conversation_id: unhex(&conversation_id)?,
+                topic_id,
+                status,
+            },
+            Self::SendInTopic {
+                conversation_id,
+                topic_id,
+                text,
+            } => GroupIntent::SendInTopic {
+                conversation_id: unhex(&conversation_id)?,
+                topic_id,
+                text,
+            },
+            Self::MoveToTopic {
+                conversation_id,
+                message_id,
+                topic_id,
+            } => GroupIntent::MoveToTopic {
+                conversation_id: unhex(&conversation_id)?,
+                message_id,
+                topic_id,
+            },
+            Self::Redact {
+                conversation_id,
+                message_id,
+            } => GroupIntent::Redact {
+                conversation_id: unhex(&conversation_id)?,
+                message_id,
+            },
             Self::CommitPublished { intent_id } => GroupIntent::CommitPublished { intent_id },
             Self::JoinCall {
                 conversation_id,
@@ -1150,6 +1231,10 @@ enum GroupQueryJson {
     Notices {
         conversation_id: String,
     },
+    /// The Room's topics (ADR-0303); empty outside engineering builds.
+    Topics {
+        conversation_id: String,
+    },
     /// The Room's group calls as this device sees them (ADR-0293). Never a key.
     Calls {
         conversation_id: String,
@@ -1219,6 +1304,9 @@ fn group_event_json(e: &GroupEvent) -> Value {
             id,
         } => json!({ "kind": "message_changed", "conversationId": hex(conversation_id), "id": id }),
         GroupEvent::Dropped(reason) => json!({ "kind": "dropped", "reason": reason }),
+        GroupEvent::TopicsChanged { conversation_id } => {
+            json!({ "kind": "topics_changed", "conversationId": hex(conversation_id) })
+        }
         GroupEvent::CallChanged {
             conversation_id,
             call_id,
@@ -1310,6 +1398,12 @@ fn group_message_json(m: &om_core::groups::flow::GroupMsg) -> Value {
     if m.edited {
         v["edited"] = json!(true);
     }
+    if m.redacted {
+        v["redacted"] = json!(true);
+    }
+    if let Some(t) = &m.topic {
+        v["topicId"] = json!(t);
+    }
     if !m.mentions.is_empty() {
         v["mentions"] = json!(m.mentions);
     }
@@ -1358,6 +1452,7 @@ fn group_view_json(v: &GroupView) -> Value {
             json!({ "kind": "messages", "messages": m.iter().map(group_message_json).collect::<Vec<_>>() })
         }
         GroupView::Notices(n) => json!({ "kind": "notices", "notices": n }),
+        GroupView::Topics(t) => json!({ "kind": "topics", "topics": t }),
     }
 }
 
@@ -2803,6 +2898,9 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                         conversation_id: unhex(&conversation_id)?,
                     },
                     GroupQueryJson::Notices { conversation_id } => GroupQuery::Notices {
+                        conversation_id: unhex(&conversation_id)?,
+                    },
+                    GroupQueryJson::Topics { conversation_id } => GroupQuery::Topics {
                         conversation_id: unhex(&conversation_id)?,
                     },
                     GroupQueryJson::Calls { .. } => unreachable!("answered above"),

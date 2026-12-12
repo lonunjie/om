@@ -48,6 +48,17 @@ export type GroupIntent =
   | { readonly kind: "edit_message"; readonly conversationId: GroupId; readonly messageId: string; readonly text: string }
   /** Delete our own message for everyone in the Room; refused `not_author` for another member's (`message.delete`). */
   | { readonly kind: "delete_message"; readonly conversationId: GroupId; readonly messageId: string }
+  /**
+   * Room topics and moderator removal (ADR-0303 slice 1), engineering builds only: elsewhere refused `not_in_this_build`.
+   * Creating a topic needs `room.create_topic`; renaming or changing its status, its creator or `room.manage_topics`; moving
+   * a message, its author or `room.manage_topics`; removing another member's message, `room.redact_others`.
+   */
+  | { readonly kind: "create_topic"; readonly conversationId: GroupId; readonly title: string }
+  | { readonly kind: "rename_topic"; readonly conversationId: GroupId; readonly topicId: string; readonly title: string }
+  | { readonly kind: "set_topic_status"; readonly conversationId: GroupId; readonly topicId: string; readonly status: GroupTopicStatus }
+  | { readonly kind: "send_in_topic"; readonly conversationId: GroupId; readonly topicId: string; readonly text: string }
+  | { readonly kind: "move_to_topic"; readonly conversationId: GroupId; readonly messageId: string; readonly topicId?: string }
+  | { readonly kind: "redact"; readonly conversationId: GroupId; readonly messageId: string }
   /** The host reports that the prepared Commit was published to its group (progress only: Core accepts its own Commit itself, ADR-0189 section 2). */
   | { readonly kind: "commit_published"; readonly intentId: string }
   /** Create a Room from a protection level (1 Recommended, 2 Hardened, 3 Maximum Privacy). `create` is Recommended. */
@@ -104,6 +115,8 @@ export type GroupEvent =
   | { readonly kind: "message_changed"; readonly conversationId: GroupId; readonly id: string }
   /** Something arrived that nothing of ours precedes or authorizes; nothing changed. */
   | { readonly kind: "dropped"; readonly reason: string }
+  /** A topic of the Room was created, renamed or changed status (ADR-0303, engineering builds only). */
+  | { readonly kind: "topics_changed"; readonly conversationId: GroupId }
   /** A frame names a device whose account head is missing or stale: it is kept (bounded, expiring) and retried; nothing was accepted. */
   | { readonly kind: "held"; readonly reason: string }
   /** A Room setting changed (on this device too): who and what; every loosening is marked. Never silent. */
@@ -271,12 +284,28 @@ export interface GroupMessageView {
   readonly replyTo?: string;
   /** An accepted edit replaced the text. */
   readonly edited?: boolean;
+  /** A member who may moderate removed it for everyone; `text` is empty (ADR-0303, engineering builds only). */
+  readonly redacted?: true;
+  /** The Room topic it is placed in (ADR-0303, engineering builds only). */
+  readonly topicId?: string;
   /** Present when this message is a poll; `text` is then its question. */
   readonly poll?: GroupPollView;
   /** Mentions inside the text: code-point ranges and the member named. Absent when there are none. */
   readonly mentions?: readonly GroupMentionInput[];
   /** One entry per reaction key: how many members have it set and whether one is you. */
   readonly reactions?: readonly GroupReactionView[];
+}
+/** 1 open, 2 resolved, 3 archived. */
+export type GroupTopicStatus = 1 | 2 | 3;
+/** A Room topic (ADR-0303, engineering builds only). */
+export interface GroupTopicView {
+  readonly id: string;
+  readonly title: string;
+  readonly status: GroupTopicStatus;
+  /** The creator's account. */
+  readonly createdBy: string;
+  /** The person using this device may rename it or change its status. */
+  readonly canManage: boolean;
 }
 export interface GroupReactionView { readonly key: string; readonly count: number; readonly mine: boolean }
 

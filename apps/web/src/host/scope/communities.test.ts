@@ -336,7 +336,7 @@ describe.skipIf(!existsSync(wasm))("engineering Wasm communities host", () => {
       const profile = await runtime.openProfile(ctx.profileId);
       const reader = "reader";
       expect(core.call({ cmd: "topics_do", ctx: profile, caps: ["room.create_topic"], actor: reader, op: {
-        kind: "create", id: topicId, title: "Core topic", at: { clock: 1, event: "ab".repeat(32) },
+        kind: "create", id: topicId, title: "Core topic", at: { clock: 1, event: "ab".repeat(16) },
       } })).toEqual({ applied: true });
       const engines = createScopeEngines(core, profile);
       const handle = communitiesRoomLinkHandle(profile.profileId, room);

@@ -2826,3 +2826,307 @@ fn removing_a_member_from_the_room_takes_it_out_of_the_call() {
             .contains(&devs[3].id().try_into().unwrap())
     );
 }
+
+// ---- Room topics and moderator removal carried in the Room (ADR-0303 slice 1; engineering builds only) -------------
+
+#[cfg(feature = "scope-engines")]
+fn topics(d: &Dev, conv: &[u8]) -> Vec<GroupTopicView> {
+    match d
+        .app
+        .group_query(GroupQuery::Topics {
+            conversation_id: conv.to_vec(),
+        })
+        .unwrap()
+    {
+        GroupView::Topics(t) => t,
+        _ => unreachable!(),
+    }
+}
+
+#[cfg(feature = "scope-engines")]
+fn topics_as(d: &Dev, conv: &[u8]) -> Vec<GroupTopicView> {
+    match d
+        .app
+        .group_query_as(
+            &d.account,
+            GroupQuery::Topics {
+                conversation_id: conv.to_vec(),
+            },
+        )
+        .unwrap()
+    {
+        GroupView::Topics(t) => t,
+        _ => unreachable!(),
+    }
+}
+
+#[cfg(feature = "scope-engines")]
+fn try_do(devs: &mut [Dev], i: usize, intent: GroupIntent) -> Result<(), GroupError> {
+    let d = &mut devs[i];
+    let rep = d.app.group_do(ctx!(d), intent)?;
+    pump(devs, i, rep);
+    Ok(())
+}
+
+#[cfg(feature = "scope-engines")]
+#[test]
+fn room_topics_travel_in_the_room_and_every_device_agrees() {
+    let (mut devs, conv) = room();
+    // only the creator holds room.create_topic: a plain member is refused before anything is sent
+    assert!(
+        try_do(
+            &mut devs,
+            3,
+            GroupIntent::CreateTopic {
+                conversation_id: conv.clone(),
+                title: "Off topic".into(),
+            }
+        )
+        .is_err()
+    );
+    let ev = go(
+        &mut devs,
+        0,
+        GroupIntent::CreateTopic {
+            conversation_id: conv.clone(),
+            title: "Chapter 1".into(),
+        },
+    );
+    for i in 1..devs.len() {
+        assert!(has(
+            &ev,
+            i,
+            &GroupEvent::TopicsChanged {
+                conversation_id: conv.clone()
+            }
+        ));
+    }
+    let topic = topics(&devs[0], &conv)[0].id.clone();
+    for d in &devs {
+        let t = topics(d, &conv);
+        assert_eq!(t.len(), 1);
+        assert_eq!(
+            (t[0].id.as_str(), t[0].title.as_str(), t[0].status),
+            (topic.as_str(), "Chapter 1", 1)
+        );
+    }
+    assert!(topics_as(&devs[0], &conv)[0].can_manage);
+    assert!(!topics_as(&devs[3], &conv)[0].can_manage);
+
+    // a member posts in the topic; every device places it there
+    go(
+        &mut devs,
+        3,
+        GroupIntent::SendInTopic {
+            conversation_id: conv.clone(),
+            topic_id: topic.clone(),
+            text: "first thoughts".into(),
+        },
+    );
+    for d in &devs {
+        let m = msgs(d, &conv);
+        let last = m.last().unwrap();
+        assert_eq!(
+            (last.text.as_str(), last.topic.as_deref()),
+            ("first thoughts", Some(topic.as_str()))
+        );
+    }
+
+    // an unplaced message is moved in by its author, then out again by the creator (room.manage_topics)
+    let plain = say(&mut devs, 1, &conv, "loose remark", None);
+    go(
+        &mut devs,
+        1,
+        GroupIntent::MoveToTopic {
+            conversation_id: conv.clone(),
+            message_id: plain.clone(),
+            topic_id: Some(topic.clone()),
+        },
+    );
+    for d in &devs {
+        let m = msgs(d, &conv);
+        assert_eq!(
+            m.iter().find(|m| m.id == plain).unwrap().topic.as_deref(),
+            Some(topic.as_str())
+        );
+    }
+    // a member who neither wrote it nor manages topics may not move it
+    assert!(
+        try_do(
+            &mut devs,
+            3,
+            GroupIntent::MoveToTopic {
+                conversation_id: conv.clone(),
+                message_id: plain.clone(),
+                topic_id: None,
+            }
+        )
+        .is_err()
+    );
+    go(
+        &mut devs,
+        0,
+        GroupIntent::MoveToTopic {
+            conversation_id: conv.clone(),
+            message_id: plain.clone(),
+            topic_id: None,
+        },
+    );
+    for d in &devs {
+        let m = msgs(d, &conv);
+        assert_eq!(m.iter().find(|m| m.id == plain).unwrap().topic, None);
+    }
+
+    // rename and resolve; a member who did not create it may do neither
+    assert!(
+        try_do(
+            &mut devs,
+            3,
+            GroupIntent::RenameTopic {
+                conversation_id: conv.clone(),
+                topic_id: topic.clone(),
+                title: "Hijacked".into(),
+            }
+        )
+        .is_err()
+    );
+    go(
+        &mut devs,
+        0,
+        GroupIntent::RenameTopic {
+            conversation_id: conv.clone(),
+            topic_id: topic.clone(),
+            title: "Chapters 1 and 2".into(),
+        },
+    );
+    go(
+        &mut devs,
+        0,
+        GroupIntent::SetTopicStatus {
+            conversation_id: conv.clone(),
+            topic_id: topic.clone(),
+            status: 2,
+        },
+    );
+    for d in &devs {
+        let t = &topics(d, &conv)[0];
+        assert_eq!((t.title.as_str(), t.status), ("Chapters 1 and 2", 2));
+    }
+
+    // the topic state is part of the saved account: it survives a save and reload
+    let saved = serde_json::to_string(&devs[2].app).unwrap();
+    let back: AppState = serde_json::from_str(&saved).unwrap();
+    assert_eq!(back.group_topic_log, devs[2].app.group_topic_log);
+}
+
+#[cfg(feature = "scope-engines")]
+#[test]
+fn a_moderator_removes_another_members_message_for_everyone() {
+    let (mut devs, conv) = room();
+    let id = say(&mut devs, 3, &conv, "spam spam", None);
+    // a plain member may not remove someone else's message
+    assert!(
+        try_do(
+            &mut devs,
+            1,
+            GroupIntent::Redact {
+                conversation_id: conv.clone(),
+                message_id: id.clone(),
+            }
+        )
+        .is_err()
+    );
+    // a moderator's own message is deleted, not removed
+    let own = say(&mut devs, 0, &conv, "mine", None);
+    assert!(
+        try_do(
+            &mut devs,
+            0,
+            GroupIntent::Redact {
+                conversation_id: conv.clone(),
+                message_id: own,
+            }
+        )
+        .is_err()
+    );
+    go(
+        &mut devs,
+        0,
+        GroupIntent::Redact {
+            conversation_id: conv.clone(),
+            message_id: id.clone(),
+        },
+    );
+    for d in &devs {
+        let m = msgs(d, &conv);
+        let gone = m
+            .iter()
+            .find(|m| m.id == id)
+            .expect("a removed message stays listed");
+        assert!(gone.redacted && gone.deleted);
+        assert!(gone.text.is_empty());
+    }
+    // and nothing more can be done to it
+    assert!(
+        try_do(
+            &mut devs,
+            3,
+            GroupIntent::EditMessage {
+                conversation_id: conv.clone(),
+                message_id: id.clone(),
+                text: "back".into(),
+            }
+        )
+        .is_err()
+    );
+}
+
+#[cfg(feature = "scope-engines")]
+#[test]
+fn a_forged_topic_or_removal_from_a_member_without_the_capability_is_dropped() {
+    let (mut devs, conv) = room();
+    let id = say(&mut devs, 1, &conv, "hello", None);
+    // C grants itself both capabilities in its own copy of the Room only: everyone else still holds the real roles
+    let c = &mut devs[3];
+    let mut g = c.app.group(&conv).unwrap().unwrap();
+    for r in &mut g.role_definitions {
+        r.grants
+            .extend(["room.create_topic".into(), "room.redact_others".into()]);
+        r.grants.sort();
+        r.grants.dedup();
+    }
+    c.app.groups.insert(
+        om_core::crypto::hex(&conv),
+        om_core::groups::GroupRec::of(&g),
+    );
+    let ev = go(
+        &mut devs,
+        3,
+        GroupIntent::CreateTopic {
+            conversation_id: conv.clone(),
+            title: "Mine now".into(),
+        },
+    );
+    let ev2 = go(
+        &mut devs,
+        3,
+        GroupIntent::Redact {
+            conversation_id: conv.clone(),
+            message_id: id.clone(),
+        },
+    );
+    for (i, d) in devs.iter().enumerate().take(3) {
+        assert!(
+            has(&ev, i, &GroupEvent::Dropped("sender_not_authorized")),
+            "{ev:?}"
+        );
+        assert!(
+            has(&ev2, i, &GroupEvent::Dropped("sender_not_authorized")),
+            "{ev2:?}"
+        );
+        assert!(topics(d, &conv).is_empty());
+        let m = msgs(d, &conv);
+        let kept = m.iter().find(|m| m.id == id).unwrap();
+        assert!(!kept.redacted && kept.text == "hello");
+    }
+}

@@ -193,6 +193,16 @@ fn registry() -> &'static om_codec::Registry {
 
 // ------------------------------------------------------------------ capability registry
 
+/// What a Room's creator holds: every W1 capability, and in engineering builds the topic capabilities the Room carriage
+/// uses (ADR-0303 slice 1).
+fn admin_grants(w1: &[String]) -> Vec<String> {
+    #[allow(unused_mut)]
+    let mut grants = w1.to_vec();
+    #[cfg(feature = "scope-engines")]
+    grants.extend(flow::SCOPE_ADMIN_CAPS.iter().map(|c| c.to_string()));
+    grants
+}
+
 struct CapRegistry {
     protected: BTreeSet<String>,
     /// Capability ids of scope `room` and wave W1 that are not reserved (what a W1 creator may hold).
@@ -1090,7 +1100,7 @@ pub fn genesis(p: &GenesisParams) -> R<GroupState> {
             RoleDef {
                 id: p.admin_role_id.clone(),
                 display_name: "Admin".into(),
-                grants: reg.room_w1.clone(),
+                grants: admin_grants(&reg.room_w1),
                 grantable_scope: None,
             },
             RoleDef {

@@ -1291,6 +1291,10 @@ pub struct AppState {
     /// ConversationID (hex) -> the group's text messages as this device holds them. Additive.
     #[serde(default)]
     pub group_msgs: BTreeMap<Hex, Vec<crate::groups::flow::GroupMsg>>,
+    /// ConversationID (hex) -> the Room's accepted topic operations in arrival order, replayed into the topic reducer
+    /// (ADR-0303 slice 1). Engineering builds only write it; at most 4096 per Room. Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_topic_log: BTreeMap<Hex, Vec<crate::groups::flow::GroupTopicRec>>,
     /// Group-call id (hex) -> this device's highest join number and next seq in that call, so a restart cannot reuse a
     /// key id or look like a replay (ADR-0293 rules 1 and 6). Nothing secret; at most `GROUP_CALL_COUNTERS` calls.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

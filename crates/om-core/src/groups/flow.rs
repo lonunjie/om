@@ -38,6 +38,11 @@ use om_codec::{Value, encode};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[cfg(feature = "scope-engines")]
+mod topics;
+#[cfg(feature = "scope-engines")]
+pub(crate) use topics::ADMIN_EXTRA as SCOPE_ADMIN_CAPS;
+
 /// Live invitations a person may hold at once (Incoming, not yet answered): a bound, not a design number.
 const MAX_OPEN_INCOMING: usize = 16;
 const CAP_POST: &str = "room.post";
@@ -170,6 +175,13 @@ pub struct GroupMsg {
     /// bring the message back, and it is never listed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deleted: bool,
+    /// An accepted `moderation.redact` by a member holding `room.redact_others` (ADR-0303): like a delete, but listed, so
+    /// the Room shows that a moderator removed it. Engineering builds only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub redacted: bool,
+    /// The Room topic the message is placed in (TopicID, hex), as the topic reducer says (ADR-0303). Engineering builds only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
     /// The order of the text register: `(sending epoch, EventClock)` of the create or of the last accepted edit. A message that
     /// arrived as the older JSON text keeps `(0, 0, 0)`, so any edit is later than it.
     #[serde(default)]
@@ -232,6 +244,43 @@ pub struct GroupPollView {
     pub voters: Option<u32>,
     pub mine: Vec<u8>,
     pub can_close: bool,
+}
+
+/// One accepted topic operation of a Room, kept in arrival order so the topic reducer can be rebuilt from it (ADR-0303
+/// slice 1). `kind` is the event kind (1 for a message placed in a topic when it was posted, 11 to 14 for the topic kinds);
+/// `caps` are the topic capabilities the sender held when it was accepted, so a replay authorizes exactly as then.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupTopicRec {
+    pub kind: u64,
+    pub actor: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub caps: Vec<String>,
+    pub clock: u64,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<u8>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub top_level: bool,
+}
+
+/// A Room topic as a member sees it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupTopicView {
+    pub id: String,
+    pub title: String,
+    /// 1 open, 2 resolved, 3 archived.
+    pub status: u8,
+    pub created_by: String,
+    /// The person using this device may rename it or change its status.
+    pub can_manage: bool,
 }
 
 impl GroupPollRec {
@@ -461,6 +510,41 @@ pub enum GroupIntent {
         kind: u8,
         description: Vec<u8>,
     },
+    /// Room topics (ADR-0303 slice 1; `topic.create`, needs `room.create_topic`). Engineering builds only; elsewhere
+    /// refused `not_in_this_build`.
+    CreateTopic {
+        conversation_id: Vec<u8>,
+        title: String,
+    },
+    /// `topic.update`: its creator or `room.manage_topics`.
+    RenameTopic {
+        conversation_id: Vec<u8>,
+        topic_id: String,
+        title: String,
+    },
+    /// `topic.status.set`: 1 open, 2 resolved, 3 archived.
+    SetTopicStatus {
+        conversation_id: Vec<u8>,
+        topic_id: String,
+        status: u8,
+    },
+    /// A text message placed in a topic (`message.create` key 6).
+    SendInTopic {
+        conversation_id: Vec<u8>,
+        topic_id: String,
+        text: String,
+    },
+    /// `message.topic.set`: move a message into a topic, or out of every topic with `None`.
+    MoveToTopic {
+        conversation_id: Vec<u8>,
+        message_id: String,
+        topic_id: Option<String>,
+    },
+    /// `moderation.redact`: remove another member's message for everyone; needs `room.redact_others`.
+    Redact {
+        conversation_id: Vec<u8>,
+        message_id: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -472,6 +556,10 @@ pub enum GroupQuery {
         conversation_id: Vec<u8>,
     },
     Group {
+        conversation_id: Vec<u8>,
+    },
+    /// The Room's topics (ADR-0303); empty outside engineering builds.
+    Topics {
         conversation_id: Vec<u8>,
     },
     Invites,
@@ -547,6 +635,7 @@ pub enum GroupView {
     Group(Box<GroupDetail>),
     Invites(Vec<GroupInviteRec>),
     Messages(Vec<GroupMsg>),
+    Topics(Vec<GroupTopicView>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -610,6 +699,10 @@ pub enum GroupEvent {
     },
     /// Something arrived that nothing of ours precedes or authorizes; nothing changed.
     Dropped(&'static str),
+    /// A topic of this Room was created, renamed or changed status (ADR-0303).
+    TopicsChanged {
+        conversation_id: Vec<u8>,
+    },
     /// Who is in a group call in this Room changed, or this device joined or left it (ADR-0293).
     CallChanged {
         conversation_id: Vec<u8>,
@@ -872,6 +965,9 @@ struct Author {
 enum Applied {
     Created(String),
     Changed(String),
+    /// The Room's topics changed (ADR-0303).
+    #[cfg_attr(not(feature = "scope-engines"), allow(dead_code))]
+    Topics,
     Nothing,
     Refused(&'static str),
 }
@@ -1089,6 +1185,12 @@ impl AppState {
                 conversation_id,
                 account,
             } => self.group_remove(ctx, &conversation_id, &account, &mut rep)?,
+            GroupIntent::CreateTopic { .. }
+            | GroupIntent::RenameTopic { .. }
+            | GroupIntent::SetTopicStatus { .. }
+            | GroupIntent::SendInTopic { .. }
+            | GroupIntent::MoveToTopic { .. }
+            | GroupIntent::Redact { .. } => self.group_scope_intent(ctx, intent, &mut rep)?,
             GroupIntent::SendText {
                 conversation_id,
                 text,
@@ -1899,6 +2001,63 @@ impl AppState {
         }
     }
 
+    /// Room topics and moderator removal (ADR-0303 slice 1): engineering builds only.
+    #[cfg(feature = "scope-engines")]
+    fn group_scope_intent(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        intent: GroupIntent,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        match intent {
+            GroupIntent::CreateTopic {
+                conversation_id,
+                title,
+            } => self.group_create_topic(ctx, &conversation_id, &title, rep),
+            GroupIntent::RenameTopic {
+                conversation_id,
+                topic_id,
+                title,
+            } => self.group_rename_topic(ctx, &conversation_id, &topic_id, &title, rep),
+            GroupIntent::SetTopicStatus {
+                conversation_id,
+                topic_id,
+                status,
+            } => self.group_set_topic_status(ctx, &conversation_id, &topic_id, status, rep),
+            GroupIntent::SendInTopic {
+                conversation_id,
+                topic_id,
+                text,
+            } => self.group_send_in_topic(ctx, &conversation_id, &topic_id, &text, rep),
+            GroupIntent::MoveToTopic {
+                conversation_id,
+                message_id,
+                topic_id,
+            } => self.group_move_to_topic(
+                ctx,
+                &conversation_id,
+                &message_id,
+                topic_id.as_deref(),
+                rep,
+            ),
+            GroupIntent::Redact {
+                conversation_id,
+                message_id,
+            } => self.group_redact(ctx, &conversation_id, &message_id, rep),
+            _ => err("bad_event"),
+        }
+    }
+
+    #[cfg(not(feature = "scope-engines"))]
+    fn group_scope_intent(
+        &mut self,
+        _ctx: &mut GroupCtx<'_>,
+        _intent: GroupIntent,
+        _rep: &mut GroupReply,
+    ) -> R<()> {
+        err("not_in_this_build")
+    }
+
     fn group_send_text(
         &mut self,
         ctx: &mut GroupCtx<'_>,
@@ -2294,6 +2453,9 @@ impl AppState {
                 conversation_id: conv.to_vec(),
                 id,
             }),
+            Applied::Topics => rep.events.push(GroupEvent::TopicsChanged {
+                conversation_id: conv.to_vec(),
+            }),
             Applied::Nothing | Applied::Refused(_) => {}
         }
         Ok(())
@@ -2303,6 +2465,10 @@ impl AppState {
     /// say, never what the event claims. Every register takes an event only if it is ordered after what it holds, so replay,
     /// reordering and repetition converge.
     fn group_apply_event(&mut self, conv: &[u8], author: &Author, ev: &events::Event) -> Applied {
+        #[cfg(feature = "scope-engines")]
+        if topics::is_scope_kind(ev.kind) {
+            return self.group_apply_scope(conv, author, ev);
+        }
         let order = (author.epoch, ev.clock.physical_ms, ev.clock.logical);
         let members = self.group_member_accounts(conv).unwrap_or_default();
         let log = self.group_msgs.entry(h(conv)).or_default();
@@ -2317,11 +2483,29 @@ impl AppState {
         };
         match ev.kind {
             events::K_CREATE => {
-                // keys 4 to 6 (expiry, thread, topic) are not part of this build: refuse rather than half-apply (key 3, the
-                // mention set, is read below: ADR-0199)
-                if (4..=6).any(|k| ev.body.opt(k).is_some()) {
+                // keys 4 and 5 (expiry, thread) are not part of this build, nor key 6 (topic) outside engineering builds:
+                // refuse rather than half-apply (key 3, the mention set, is read below: ADR-0199)
+                if (4..=5).any(|k| ev.body.opt(k).is_some()) {
                     return Applied::Refused("unsupported_event");
                 }
+                let topic = match ev.body.opt(6) {
+                    None => None,
+                    #[cfg(feature = "scope-engines")]
+                    Some(t) => match t.b() {
+                        Ok(b)
+                            if b.len() == 16
+                                && topics::check_topic(
+                                    self.group_topic_log.get(&h(conv)),
+                                    &hex(b),
+                                ) =>
+                        {
+                            Some(hex(b))
+                        }
+                        _ => return Applied::Refused("unknown_topic"),
+                    },
+                    #[cfg(not(feature = "scope-engines"))]
+                    Some(_) => return Applied::Refused("unsupported_event"),
+                };
                 let Ok(attachments) = ev.body.get(1).and_then(|a| a.a()) else {
                     return Applied::Refused("unsupported_event");
                 };
@@ -2420,8 +2604,14 @@ impl AppState {
                     ord_epoch: order.0,
                     clock_ms: order.1,
                     clock_logical: order.2,
+                    topic: topic.clone(),
                     ..GroupMsg::default()
                 });
+                #[cfg(feature = "scope-engines")]
+                if let Some(t) = &topic {
+                    let top_level = log.last().is_some_and(|m| m.reply_to.is_none());
+                    self.group_topic_post(conv, author, ev, t, top_level);
+                }
                 Applied::Created(id)
             }
             events::K_POLL_CREATE => {
@@ -3174,6 +3364,9 @@ impl AppState {
                     conversation_id: conv.to_vec(),
                     id,
                 }),
+                Applied::Topics => rep.events.push(GroupEvent::TopicsChanged {
+                    conversation_id: conv.to_vec(),
+                }),
                 Applied::Nothing => {}
                 Applied::Refused(why) => rep.events.push(GroupEvent::Dropped(why)),
             }
@@ -3362,6 +3555,16 @@ impl AppState {
                     },
                 })))
             }
+            GroupQuery::Topics { conversation_id } => {
+                #[cfg(feature = "scope-engines")]
+                let topics = self.group_topics(&conversation_id, &me);
+                #[cfg(not(feature = "scope-engines"))]
+                let topics = {
+                    let _ = conversation_id;
+                    Vec::new()
+                };
+                Ok(GroupView::Topics(topics))
+            }
             GroupQuery::Invites => Ok(GroupView::Invites(
                 self.group_invites
                     .values()
@@ -3386,7 +3589,12 @@ impl AppState {
                 let mut out: Vec<GroupMsg> = self
                     .group_msgs
                     .get(&room)
-                    .map(|v| v.iter().filter(|m| !m.deleted).cloned().collect())
+                    .map(|v| {
+                        v.iter()
+                            .filter(|m| !m.deleted || m.redacted)
+                            .cloned()
+                            .collect()
+                    })
                     .unwrap_or_default();
                 for m in &mut out {
                     if let Some(a) = attachments.and_then(|attachments| attachments.get(&m.id))

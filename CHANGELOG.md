@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Room topics and moderator removal travel in the Room (ADR-0303 slice 1)
+
+- **Engineering only:** topics (create, rename, status, post in, move) and a moderator's removal of another member's message are sent as the Room's own encrypted messages and checked on every device against the sender's Room rights. Every device reaches the same topics; a member who grants itself rights in its own copy is ignored by the others. Release builds refuse these with `not_in_this_build`. Report: [`docs/reports/2026-12-12-room-topics-carriage.md`](docs/reports/2026-12-12-room-topics-carriage.md).
+
 # 2026-12-12 PHT — Group calls: the Home's forwarding messages are frozen (ADR-0305)
 
 - **Wire:** the messages a Home exchanges for a forwarded call (making a room, adding, renewing, revoking or ending seats, opening a session, listing, receiving and closing streams) are frozen with 71 test vectors. Two schema tools agree on them, and the Home's TypeScript codec accepts and refuses each one as expected and reproduces every accepted message exactly. No Home answers these paths yet. No security claim.

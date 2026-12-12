@@ -21,7 +21,7 @@ pub const MANAGE_TOPICS: &str = "room.manage_topics";
 pub const POST: &str = "room.post";
 
 pub type TopicId = [u8; 16];
-pub type EventId = [u8; 32];
+pub type EventId = [u8; 16];
 /// `(hlc clock, event id)`: the total order mutable fields converge on.
 pub type Stamp = (u64, EventId);
 
@@ -239,6 +239,10 @@ impl RoomTopics {
         Ok(())
     }
 
+    /// Every topic, by id.
+    pub fn topics(&self) -> impl Iterator<Item = (&TopicId, &Topic)> {
+        self.topics.iter()
+    }
     pub fn topic(&self, id: &TopicId) -> Option<&Topic> {
         self.topics.get(id)
     }
