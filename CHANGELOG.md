@@ -1,3 +1,10 @@
+# 2026-12-12 PHT — Delete this identity, Core part (ADR-0294)
+
+- **Core:** new `CloseIdentity` intent (destructive, Core-issued confirmation bound to the account id). It signs an `AccountRetirement` with reason `user_closed` when this device alone holds the vote, tells every contact in the account update, closes the person's other devices, revokes open invitations and published addresses at the Home, and refuses every intent after. Accounts with more than one controller get `unsupported` until signatures can be collected.
+- **Contacts:** a retirement that verifies against the pinned head drops the contact's delivery routes; the conversation summary carries `closed` and nothing more can be sent. History stays.
+- **Hosts:** `ClosedIdentityQueues` (wasm command `closed_identity_queues`) lists the Home queues to retire before the device is wiped. The screen and the wipe follow in the next change.
+- **ADR-0294** records the design; the store checklist's identity-deletion gap closes once the screen ships.
+
 # 2026-12-12 PHT — ADR-0293: the group-call key channel, reviewed by AI at the owner's direction
 
 - **ADR-0293 (delegated):** how each sending device's SFrame key reaches the other joined devices in a group call: a fresh hybrid (MLKEM768-X25519) HPKE join key per participation, announced over the Room's MLS, a per-pair one-way key chain, and per-generation sender keys wrapped for each joined device. The review the earlier ADRs asked for was done by AI at the owner's direction, not by an independent human, and is recorded as a departure. It found twelve problems in the first draft and fixes each: wrap keys that a crash could reuse, no forward secrecy inside a call, messages over the 64 KiB limit in large calls, keys lost or sent to a removed device across an MLS epoch change, key ids that could be ground to stop a call, and others. No code yet; the next step freezes CallSignal kinds 7 and 8. No security claim.

@@ -152,7 +152,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     }
 
     /// Our chain (the whole chain, or from the state the peer says it holds) with every credential, as an update.
-    fn acs_update_payload(
+    pub(super) fn acs_update_payload(
         &mut self,
         from: Option<[u8; 32]>,
         intros: &[Vec<u8>],
@@ -182,6 +182,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         if let Some(signed) = self.tip_sig(&head) {
             fields.push((6, V::B(signed)));
+        }
+        // ADR-0294: our signed AccountRetirement of this head, so the contact can show the identity as closed.
+        if let Some(r) = self.st.app.retirement.as_ref().and_then(|h| unhex(h).ok()) {
+            fields.push((7, V::B(r)));
         }
         Some(cbor::encode(&V::M(fields)))
     }
@@ -368,6 +372,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             self.sync_own_head();
         }
         self.st.app.group_carriage.head_cache = Some(hex(signed));
+        // ADR-0294: a controller closed our identity. Verified against our own head, it closes this device too.
+        if let (Some(r), Some((head, _, own))) =
+            (p.opt(7).and_then(|v| v.b().ok()), self.acs_head())
+            && crate::retire::verify(&head, r, &own).is_ok()
+        {
+            self.st.app.retirement = Some(hex(r));
+        }
         true
     }
 
@@ -483,12 +494,46 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 }
                 self.observe_dossier(conv, p, &chain, &creds);
                 self.adopt_intros(conv, p);
+                if let Some(r) = p.opt(7).and_then(|v| v.b().ok()) {
+                    self.observe_retirement(conv, r, &creds);
+                }
                 if changed {
                     self.retry_held(conv);
                 }
                 true
             }
             None => false,
+        }
+    }
+
+    /// ADR-0294: the contact closed their identity. Only a retirement that verifies against the head pinned for them
+    /// counts; then their routes are dropped so nothing more is sent, and the chat shows them as closed. Anything
+    /// that does not verify is ignored, never shown.
+    fn observe_retirement(&mut self, conv: &str, signed: &[u8], creds: &[Vec<u8>]) {
+        let now_s = self.now_ms / 1000;
+        let Some(rel) = self.st.app.relationships.get_mut(conv) else {
+            return;
+        };
+        if rel.peer_closed_at.is_some() {
+            return;
+        }
+        let Some(head) = hb(&rel.peer_acs_body)
+            .ok()
+            .and_then(|b| Acs::from_body(&b).ok())
+        else {
+            return;
+        };
+        let mut known: Vec<Vec<u8>> = rel
+            .peer_credentials
+            .iter()
+            .filter_map(|c| unhex(c).ok())
+            .collect();
+        known.extend(creds.iter().cloned());
+        if crate::retire::verify(&head, signed, &known).is_ok() {
+            rel.peer_closed_at = Some(now_s);
+            rel.peer_relays = RelaySet::default();
+            rel.held.clear();
+            rel.head_dirty = false;
         }
     }
 

@@ -138,6 +138,8 @@ export interface RequestRecovery extends IntentBase { readonly kind: "RequestRec
 export interface CancelRecovery extends IntentBase { readonly kind: "CancelRecovery" }
 /** Forget the local record floors of the named cancelled attempt. */
 export interface ForgetRecoveryAttempt extends IntentBase { readonly kind: "ForgetRecoveryAttempt"; readonly recoveryOperationId: OperationId; readonly confirmation: ConfirmationToken }
+/** Close this identity for good (ADR-0294): Core signs its AccountRetirement and tells every contact; nothing works after. `accountId` is the identity's own AccountID hex, the confirmation's target. */
+export interface CloseIdentity extends IntentBase { readonly kind: "CloseIdentity"; readonly accountId: string; readonly confirmation: ConfirmationToken }
 /** Ask again now: re-read the record (before an attempt) or the Homes' boards and record (during one). */
 export interface CheckRecoveryAgain extends IntentBase { readonly kind: "CheckRecoveryAgain" }
 /** Deliver the same waiting request again. */
@@ -169,7 +171,7 @@ export type CoreIntent =
   | RevokeInvite | StartCall | AcceptCall | DeclineCall | EndCall | UpdateCallIce | SetCallMedia | SetContactAllowCalls | PinNavigationTarget | RestoreHistory
   | CreateIdentityProfile | ConfirmRecoveryKeyStored | IssueConfirmation | CreateInvite | ReconnectContact | AcceptInvitation
   | PublishAddress | FindAddress | RequestContactByAddress
-  | OfferDeviceLink | RequestDeviceLink | ApproveDeviceLink | RejectDeviceLink | RetryDeviceNotice | SetStrictDeviceNotice | SetContactNickname | RevokeDevice | StartRecovery | VetoRecovery | ConfirmRecovery | DeclinePeerRecovery | ConfirmPeerRecovery | BeginRecovery | RequestRecovery | CancelRecovery | ForgetRecoveryAttempt | CheckRecoveryAgain | ResendRecoveryRequest | OfferRecoveryApproval | JoinRecoveryApproval | ReplaceRecoveryKey;
+  | OfferDeviceLink | RequestDeviceLink | ApproveDeviceLink | RejectDeviceLink | RetryDeviceNotice | SetStrictDeviceNotice | SetContactNickname | RevokeDevice | StartRecovery | VetoRecovery | ConfirmRecovery | DeclinePeerRecovery | ConfirmPeerRecovery | BeginRecovery | RequestRecovery | CancelRecovery | ForgetRecoveryAttempt | CloseIdentity | CheckRecoveryAgain | ResendRecoveryRequest | OfferRecoveryApproval | JoinRecoveryApproval | ReplaceRecoveryKey;
 
 export type CoreIntentKind = CoreIntent["kind"];
 
@@ -180,12 +182,12 @@ export const INTENT_KINDS: readonly CoreIntentKind[] = [
   "RevokeInvite", "StartCall", "AcceptCall", "DeclineCall", "EndCall", "UpdateCallIce", "SetCallMedia", "SetContactAllowCalls", "PinNavigationTarget", "RestoreHistory",
   "CreateIdentityProfile", "ConfirmRecoveryKeyStored", "IssueConfirmation", "CreateInvite", "ReconnectContact", "AcceptInvitation",
   "PublishAddress", "FindAddress", "RequestContactByAddress",
-  "OfferDeviceLink", "RequestDeviceLink", "ApproveDeviceLink", "RejectDeviceLink", "RetryDeviceNotice", "SetStrictDeviceNotice", "SetContactNickname", "RevokeDevice", "StartRecovery", "VetoRecovery", "ConfirmRecovery", "DeclinePeerRecovery", "ConfirmPeerRecovery", "BeginRecovery", "RequestRecovery", "CancelRecovery", "ForgetRecoveryAttempt", "CheckRecoveryAgain", "ResendRecoveryRequest", "OfferRecoveryApproval", "JoinRecoveryApproval", "ReplaceRecoveryKey",
+  "OfferDeviceLink", "RequestDeviceLink", "ApproveDeviceLink", "RejectDeviceLink", "RetryDeviceNotice", "SetStrictDeviceNotice", "SetContactNickname", "RevokeDevice", "StartRecovery", "VetoRecovery", "ConfirmRecovery", "DeclinePeerRecovery", "ConfirmPeerRecovery", "BeginRecovery", "RequestRecovery", "CancelRecovery", "ForgetRecoveryAttempt", "CloseIdentity", "CheckRecoveryAgain", "ResendRecoveryRequest", "OfferRecoveryApproval", "JoinRecoveryApproval", "ReplaceRecoveryKey",
 ];
 
 /** Intents that require an explicit confirmation token; learned/ranked suggestions can never supply one (UI-11). */
 export const DESTRUCTIVE_INTENT_KINDS = [
-  "BlockPerson", "SuspendDevice", "ChangePrivacyPolicy", "ApproveDeviceLink", "RevokeDevice", "StartRecovery", "VetoRecovery", "ConfirmRecovery", "DeclinePeerRecovery", "ConfirmPeerRecovery", "ConfirmControllerChange", "ForgetRecoveryAttempt",
+  "BlockPerson", "SuspendDevice", "ChangePrivacyPolicy", "ApproveDeviceLink", "RevokeDevice", "StartRecovery", "VetoRecovery", "ConfirmRecovery", "DeclinePeerRecovery", "ConfirmPeerRecovery", "ConfirmControllerChange", "ForgetRecoveryAttempt", "CloseIdentity",
 ] as const;
 export type DestructiveIntentKind = (typeof DESTRUCTIVE_INTENT_KINDS)[number];
 
@@ -199,6 +201,7 @@ export function confirmationTarget(intent: Extract<CoreIntent, { readonly confir
     case "SuspendDevice": case "RevokeDevice": return intent.deviceId;
     case "ConfirmControllerChange": case "ApproveDeviceLink": case "VetoRecovery": case "ConfirmRecovery": case "DeclinePeerRecovery": case "ConfirmPeerRecovery": return intent.requestId;
     case "ForgetRecoveryAttempt": return intent.recoveryOperationId;
+    case "CloseIdentity": return intent.accountId;
     case "ChangePrivacyPolicy": return intent.policy;
     case "StartRecovery": return `${intent.scope}:${intent.custodian}`;
   }

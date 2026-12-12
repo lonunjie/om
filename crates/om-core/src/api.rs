@@ -525,6 +525,12 @@ pub enum IntentBody {
         request_id: String,
         confirmation: ConfirmationToken,
     },
+    /// Close this identity for good (ADR-0294): sign an AccountRetirement (`user_closed`), tell every contact, and
+    /// refuse everything after. `account_id` is this profile's AccountID in hex, the confirmation's target.
+    CloseIdentity {
+        account_id: String,
+        confirmation: ConfirmationToken,
+    },
     /// Ask Core for a single-use confirmation nonce bound to a destructive intent kind and its target (M2,
     /// ADR-0181 section 8). The nonce is read back with `Query::GetConfirmation`.
     IssueConfirmation {
@@ -534,7 +540,7 @@ pub enum IntentBody {
 }
 
 /// The destructive intent kinds that need a Core-issued confirmation (mirrors `DESTRUCTIVE_INTENT_KINDS`).
-pub const DESTRUCTIVE_KINDS: [&str; 12] = [
+pub const DESTRUCTIVE_KINDS: [&str; 13] = [
     "BlockPerson",
     "SuspendDevice",
     "ChangePrivacyPolicy",
@@ -547,6 +553,7 @@ pub const DESTRUCTIVE_KINDS: [&str; 12] = [
     "ConfirmPeerRecovery",
     "ConfirmControllerChange",
     "ForgetRecoveryAttempt",
+    "CloseIdentity",
 ];
 
 impl IntentBody {
@@ -616,6 +623,7 @@ impl IntentBody {
             IntentBody::ConfirmRecovery { .. } => "ConfirmRecovery",
             IntentBody::DeclinePeerRecovery { .. } => "DeclinePeerRecovery",
             IntentBody::ConfirmPeerRecovery { .. } => "ConfirmPeerRecovery",
+            IntentBody::CloseIdentity { .. } => "CloseIdentity",
             IntentBody::IssueConfirmation { .. } => "IssueConfirmation",
         }
     }
@@ -638,6 +646,7 @@ impl IntentBody {
                 ..
             } => Some(recovery_operation_id.clone()),
             IntentBody::ChangePrivacyPolicy { policy, .. } => Some(code(policy)),
+            IntentBody::CloseIdentity { account_id, .. } => Some(account_id.clone()),
             IntentBody::StartRecovery {
                 scope, custodian, ..
             } => Some(format!("{}:{}", code(scope), code(custodian))),
@@ -659,7 +668,8 @@ impl IntentBody {
             | IntentBody::VetoRecovery { confirmation, .. }
             | IntentBody::ConfirmRecovery { confirmation, .. }
             | IntentBody::DeclinePeerRecovery { confirmation, .. }
-            | IntentBody::ConfirmPeerRecovery { confirmation, .. } => Some(confirmation),
+            | IntentBody::ConfirmPeerRecovery { confirmation, .. }
+            | IntentBody::CloseIdentity { confirmation, .. } => Some(confirmation),
             _ => None,
         }
     }
@@ -907,6 +917,9 @@ pub struct ConversationSummary {
     /// there is none, so existing readers are unaffected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub peer_recovery: Option<PeerRecoveryView>,
+    /// The contact closed their identity (ADR-0294, verified): nothing more can be sent. Omitted when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub closed: bool,
 }
 
 /// What the conversation header needs to show one tracked recovery of the contact's account. No digest, epoch or

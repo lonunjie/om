@@ -53,6 +53,20 @@
       "authority": "historical_index"
     },
     {
+      "path": "CHANGELOG.md",
+      "class": "changelog",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "historical_index"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "class": "changelog",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "historical_index"
+    },
+    {
       "path": "CLAUDE.md",
       "class": "agent_pointer",
       "domain": "architecture_process",
@@ -3056,6 +3070,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/retire.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/room_control.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -3260,6 +3281,13 @@
     },
     {
       "path": "crates/om-core/tests/chat_mentions.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/close_identity.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -6050,6 +6078,27 @@
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
       "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0294-delete-this-identity-engineering.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/INDEX.md",
+      "class": "index",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_index"
+    },
+    {
+      "path": "decisions/INDEX.md",
+      "class": "index",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_index"
     },
     {
       "path": "decisions/INDEX.md",
@@ -11708,6 +11757,20 @@
       "authority": "machine_truth"
     },
     {
+      "path": "machine/adr_index.json",
+      "class": "machine_truth",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "machine_truth"
+    },
+    {
+      "path": "machine/adr_index.json",
+      "class": "machine_truth",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "machine_truth"
+    },
+    {
       "path": "machine/architecture_design_queue.jsonl",
       "class": "machine_truth",
       "domain": "architecture_process",
@@ -11773,6 +11836,20 @@
     {
       "path": "machine/engineering_scope_contracts.json",
       "class": "machine_truth",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "machine_truth"
+    },
+    {
+      "path": "machine/file_registry.json",
+      "class": "machine_contract",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "machine_truth"
+    },
+    {
+      "path": "machine/file_registry.json",
+      "class": "machine_contract",
       "domain": "architecture_process",
       "license": "Apache-2.0",
       "authority": "machine_truth"

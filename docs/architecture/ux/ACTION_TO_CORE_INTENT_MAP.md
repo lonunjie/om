@@ -99,6 +99,7 @@ The names below are conceptual typed intents. Implementation APIs may use differ
 | `cancel/veto-recovery` | typed recovery veto intent | exact timing rules are Core authority |
 | `change-protection-profile` | `ChangePrivacyPolicy(profile)` | Recommended/Hardened/Maximum/Custom; never crypto downgrade |
 | `change-provider` | typed provider migration/config intent | AccountID continuity preserved |
+| `close-identity` | `CloseIdentity(account_id, confirmation)` (ADR-0294) | "Delete this identity"; Core signs the AccountRetirement only when this device alone holds the vote; the host then retires the profile's Home queues (`ClosedIdentityQueues`) and wipes the device; the UI says it can't be undone and that contacts keep their copies |
 
 ## Settings and OwnMessenger
 

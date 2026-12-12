@@ -1010,6 +1010,47 @@ impl<R: RngCore + CryptoRng> Core<R> {
         })
     }
 
+    /// After `CloseIdentity` (ADR-0294): every queue this identity holds at a Home, for the host to retire with each
+    /// queue's admin capability (ADR-0229 section 3) before it wipes the device. Empty while the identity is open.
+    /// The request id is derived from the mailbox, so a retry after a restart repeats the same request.
+    pub fn closed_identity_queues(
+        &self,
+        ctx: &ProfileExecutionContext,
+    ) -> Result<Vec<QueueRetirement>, CoreError> {
+        let st = &self.slot(ctx)?.state;
+        if st.app.retirement.is_none() {
+            return Ok(vec![]);
+        }
+        let one_to_one = st
+            .app
+            .relationships
+            .values()
+            .flat_map(|r| r.my_boxes.iter())
+            .filter(|b| !b.closed && !b.route.is_legacy())
+            .map(|b| (b.route.relay_uri.clone(), b.mailbox.clone()));
+        let rooms = st
+            .app
+            .group_carriage
+            .mine
+            .values()
+            .flatten()
+            .filter_map(|r| Some((r.entries.first()?.relay_uri.clone(), r.mailbox.clone())));
+        let mut out: Vec<QueueRetirement> = one_to_one
+            .chain(rooms)
+            .map(|(relay_uri, mailbox)| QueueRetirement {
+                request_id: crate::crypto::hex(
+                    &crate::crypto::sha256(&[b"om-close-identity-retire", mailbox.as_bytes()])
+                        [..16],
+                ),
+                relay_uri,
+                mailbox,
+            })
+            .collect();
+        out.sort_by(|a, b| (&a.relay_uri, &a.mailbox).cmp(&(&b.relay_uri, &b.mailbox)));
+        out.dedup();
+        Ok(out)
+    }
+
     /// What the host must watch for the device lane (Package 3): the per-Room mailboxes this device polls (every route
     /// it minted that has not been revoked, including a retired one while it drains) and the Rooms that owe a route
     /// update after a removal (ADR-0189 section 1.3). Read-only; the cursor of a mailbox is the host's transport progress.
@@ -4276,6 +4317,7 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
         notices,
         peer_recovery: peer_recovery_view(r, app),
         relinked_from: r.relinked_from.clone(),
+        closed: r.peer_closed_at.is_some(),
         relationship: match r.state {
             RelState::AwaitingAcceptance => RelationshipStateCode::AwaitingAcceptance,
             RelState::AcceptedUnbound => RelationshipStateCode::AcceptedUnbound,
@@ -4428,6 +4470,7 @@ fn restored_summary(r: &RestoredChat) -> ConversationSummary {
         peer_account: None,
         peer_recovery: None,
         relinked_from: None,
+        closed: false,
         relationship: RelationshipStateCode::Restored,
     }
 }

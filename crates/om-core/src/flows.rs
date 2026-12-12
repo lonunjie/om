@@ -820,6 +820,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         let rejected = |reason| OutcomeClass::Rejected { reason };
         let unsupported = rejected(RejectReason::Unsupported);
+        // A closed identity takes no more intents (ADR-0294): the host only purges its Homes and wipes the device.
+        if self.st.app.retirement.is_some() {
+            self.record(op, kind, rejected(RejectReason::Revoked), None);
+            return Ok(());
+        }
         if !self.st.app.acs_forks.is_empty()
             && matches!(
                 intent.body,
@@ -834,6 +839,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     | IntentBody::OfferControllerChange { .. }
                     | IntentBody::JoinControllerChange { .. }
                     | IntentBody::ConfirmControllerChange { .. }
+                    | IntentBody::CloseIdentity { .. }
             )
         {
             self.record(op, kind, rejected(RejectReason::Conflict), None);
@@ -1066,6 +1072,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             IntentBody::RevokeDevice { device_id, .. } => {
                 self.device_transition(device_id, control::Action::Revoke)
             }
+            IntentBody::CloseIdentity { account_id, .. } => self.close_identity(op, account_id),
             IntentBody::ChangePrivacyPolicy { policy, .. } => {
                 self.change_privacy_policy(*policy, spent.flatten().and_then(|r| r.from_rank))
             }
@@ -1201,6 +1208,59 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.st.app.recovery_writer.authored = true;
         // Every contact learns the new head (K7 on their side); a revocation reaches them to stop new envelopes.
         self.broadcast_account_update();
+        OutcomeClass::Committed
+    }
+
+    /// Sign this identity's AccountRetirement (`user_closed`, ADR-0294) and tell every contact. Only when this device's
+    /// own signature meets the head's rule: an account whose other controllers must also sign is refused as
+    /// unsupported, like any other transition that needs signatures Core cannot collect yet.
+    fn close_identity(&mut self, op: &OperationId, account_id: &str) -> OutcomeClass {
+        let rejected = |reason| OutcomeClass::Rejected { reason };
+        let (Some((head, _, creds)), Some(dev)) = (self.acs_head(), self.st.device.as_ref()) else {
+            return rejected(RejectReason::StaleState);
+        };
+        if hex(&head.account_id) != account_id {
+            return rejected(RejectReason::Invalid);
+        }
+        let me = dev.device_id;
+        if !head.control.contains(&me) || head.quarantined.contains(&me) {
+            return rejected(RejectReason::Unauthorized);
+        }
+        if !crate::retire::authorized(&head, &std::collections::BTreeSet::from([me])) {
+            return rejected(RejectReason::Unsupported);
+        }
+        // No effective_at: a time adds nothing a contact needs and tells them when the person left.
+        let r = crate::retire::Retirement {
+            account_id: head.account_id,
+            previous: head.hash(),
+            effective_at: None,
+        };
+        let signed = crate::retire::sign(&r, &[(&dev.device_id, &dev.signer)], self.rng);
+        // Defense in depth, as for every transition we author: it must verify against the head we hold.
+        if crate::retire::verify(&head, &signed, &creds).is_err() {
+            return rejected(RejectReason::IntegrityFailure);
+        }
+        self.st.app.retirement = Some(hex(&signed));
+        self.broadcast_account_update();
+        // Invitations and published addresses stop at the Home too (each its own revoke, so its result never
+        // overwrites this outcome).
+        let live: Vec<String> = self
+            .st
+            .app
+            .invites
+            .iter()
+            .filter(|(_, i)| !i.revoked && (!i.used || i.address.is_some()))
+            .map(|(k, _)| k.clone())
+            .collect();
+        for invite in live {
+            let _ = self.revoke_invite(&format!("{op}:close:{invite}"), &invite);
+        }
+        // Our other devices close too: each verifies the retirement against the head it holds.
+        if let Some(payload) = self.acs_update_payload(None, &[]) {
+            for sibling in head.control.union(&head.messaging).filter(|d| **d != me) {
+                self.deliver_enrolled(&hex(sibling), &payload);
+            }
+        }
         OutcomeClass::Committed
     }
 
@@ -1623,6 +1683,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     }),
                 recovery_bind: None,
                 reset: Default::default(),
+                peer_closed_at: None,
             },
         );
         self.st.app.intros.remove(request_id);
@@ -2261,6 +2322,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// The peer's routes become the effective record of its lineage (highest version, then smallest hash, among
     /// records whose signer is eligible now). A relationship with no signed record keeps its implicit set.
     fn refresh_peer_relays(rel: &mut Relationship) {
+        // A closed identity has no routes, whatever older RelaySet records still arrive (ADR-0294).
+        if rel.peer_closed_at.is_some() {
+            rel.peer_relays = RelaySet::default();
+            return;
+        }
         let Some(acs) = hb(&rel.peer_acs_body)
             .ok()
             .and_then(|b| Acs::from_body(&b).ok())
@@ -3397,6 +3463,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 reconnect_account: None,
                 recovery_bind: None,
                 reset: Default::default(),
+                peer_closed_at: None,
             },
         );
         self.enqueue(

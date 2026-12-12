@@ -613,6 +613,15 @@ const SPECS: Readonly<Record<string, Spec>> = {
       return { intent: (ctx, op) => ({ kind: "ReconnectContact", ctx, operationId: op, accountId }) };
     },
   },
+  // "Delete this identity" (ADR-0294): can't be undone, so it needs the registry's confirmation for this exact account.
+  "close-identity": {
+    destructive: true,
+    parse: (p) => {
+      const accountId = p.accountId;
+      if (!exactly(p, ["accountId"]) || typeof accountId !== "string" || !/^[0-9a-f]{64}$/.test(accountId)) return null;
+      return { intent: (ctx, op, confirmation) => ({ kind: "CloseIdentity", ctx, operationId: op, accountId, confirmation }) };
+    },
+  },
   "create-invite": { destructive: false, parse: () => ({ intent: (ctx, op) => ({ kind: "CreateInvite", ctx, operationId: op }) }) },
   "accept-invitation": { destructive: false, parse: (p) => {
     const link = p["link"];

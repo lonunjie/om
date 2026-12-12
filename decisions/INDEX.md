@@ -300,3 +300,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0291 — A service's network fetch and Room proposal are bounded by targets the installation lists (delegated; additive)](ADR-0291-service-tool-targets-are-scoped.md)
 - [ADR-0292 — Fuzz CPU-hour budget for the six scopes authorized on 2026-11-23 (delegated; additive)](ADR-0292-six-scopes-fuzz-budget.md)
 - [ADR-0293 — Group calls: the sender-key delivery channel, reviewed by AI at the owner's direction (delegated; additive)](ADR-0293-group-call-key-delivery-reviewed-by-ai.md)
+- [ADR-0294 — "Delete this identity": engineering build of AccountRetirement `user_closed` (delegated; additive)](ADR-0294-delete-this-identity-engineering.md)

@@ -647,6 +647,10 @@ pub struct Relationship {
     /// Session reset and re-send (ADR-0285): what this device could not decrypt, and what it sent and can re-send.
     #[serde(default)]
     pub reset: ResetState,
+    /// The contact closed their identity (ADR-0294): when this device verified their signed AccountRetirement
+    /// (POSIX seconds). Their delivery routes are dropped with it, so nothing more is sent to them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peer_closed_at: Option<u64>,
 }
 
 /// ADR-0285 state of one relationship, on both sides of a session reset. Local, never sent; bounded throughout.
@@ -1174,6 +1178,10 @@ pub struct AppState {
     /// Verified competing sibling branches. The pinned branch remains in acs_chain.
     #[serde(default)]
     pub acs_forks: BTreeMap<Hex, (Vec<Hex>, Vec<Hex>)>,
+    /// This identity's own signed AccountRetirement (ADR-0294). Once set the profile is closed: every intent is refused
+    /// and the host only purges its Homes and wipes the device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retirement: Option<Hex>,
     /// Local display data for devices (never authority).
     #[serde(default)]
     pub device_meta: BTreeMap<Hex, DeviceMeta>,

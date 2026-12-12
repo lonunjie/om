@@ -3381,6 +3381,15 @@
       "path": "decisions/ADR-0293-group-call-key-delivery-reviewed-by-ai.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0294",
+      "title": "\"Delete this identity\": engineering build of AccountRetirement `user_closed` (delegated; additive)",
+      "status": "Delegated design decision (additive). Built 2026-12-12.",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0294-delete-this-identity-engineering.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

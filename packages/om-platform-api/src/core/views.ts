@@ -52,6 +52,8 @@ export interface ConversationSummary {
   readonly relinkedFrom?: ConversationId;
   /** The recovery of this person's account this device is tracking (ADR-0190 section 4); absent when there is none. */
   readonly peerRecovery?: PeerRecoveryView;
+  /** The contact closed their identity (ADR-0294, verified by Core): nothing more can be sent. Absent when false. */
+  readonly closed?: boolean;
 }
 
 /** Where this device stands on one recovery of a contact's account. `stale` is never shown (the account moved on). */

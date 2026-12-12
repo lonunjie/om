@@ -745,6 +745,11 @@ enum Command {
         ctx: ProfileExecutionContext,
         retired: QueueRetirement,
     },
+    /// After `CloseIdentity` (ADR-0294): every queue this identity holds at a Home, to retire before the wipe:
+    /// `{retire: [{relayUri, mailbox, requestId}]}`. Read-only; empty while the identity is open.
+    ClosedIdentityQueues {
+        ctx: ProfileExecutionContext,
+    },
     /// `{mailboxes: [{mailbox, relayUri}], routeOwed: [room], outbox, pending}`: what the host watches for the device lane.
     GroupCarriageStatus {
         ctx: ProfileExecutionContext,
@@ -2568,6 +2573,10 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             Command::GroupQueueRetired { ctx, retired } => {
                 let step = self.core()?.group_queue_retired(&ctx, &retired)?;
                 Ok(json!({ "commit": step.commit }))
+            }
+            Command::ClosedIdentityQueues { ctx } => {
+                let retire = self.core()?.closed_identity_queues(&ctx)?;
+                Ok(json!({ "retire": serde_json::to_value(&retire).unwrap_or(Value::Null) }))
             }
             Command::GroupCarriageStatus { ctx } => {
                 let st = self.core()?.group_carriage_status(&ctx)?;
