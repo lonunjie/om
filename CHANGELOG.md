@@ -1,3 +1,8 @@
+# 2026-12-12 PHT — Group calls, Core part 1: the key schedule (ADR-0293)
+
+- **Core:** `calls/group_keys.rs` implements ADR-0293's key handling as pure functions and small state types: the per-participation hybrid join key, the per-pair one-way chain (forward only, older links wiped), per-generation sender keys wrapped for each recipient under a fresh salt, the participant-set digest, the SFrame key id and base key, the receiver's "only a higher generation" rule with a two-second grace for the previous key, the `key_epoch` membership rules and the hold-or-drop check for joins not yet seen. Nothing sends yet; signalling is the next slice.
+- **Fix:** since the wire freeze the registry accepts CallSignal keys 10 to 15, so the one-to-one decoder now refuses them itself (and kinds 7 and 8), as call.cddl requires; a test covers each key.
+- **Evidence:** a second implementation in Python, written from the registry text and RFC 9180, produces known answers (`verification/vectors/call-group-keys-kat.json`) that the Rust tests match byte for byte; `call-wire/run.sh` checks them. No security claim.
 # 2026-12-12 PHT — Delete this identity, screen (ADR-0294)
 
 - Settings now has "Delete this identity". The page says plainly that it can't be undone, even with the recovery key, asks the person to tick that they understand, then Core signs the closing and tells every contact. The app then retires the identity's queues at its Home and wipes it from this browser, and starts again from the identities that are left.

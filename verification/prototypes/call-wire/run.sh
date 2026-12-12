@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# ADR-0218 call signalling wire vectors (CallSignal 44, plus the CallKeyPackage struct).
+# ADR-0218 call signalling wire vectors (CallSignal 44, plus the CallKeyPackage struct), and the ADR-0293 group-call
+# key-schedule known answers (group_keys_kat.py; om-core's group_keys tests replay them).
 # Feasibility evidence, not product code. Writes build/ and checks verification/vectors/call-signal-vectors.json.gz.
 #
 #   1. generate the vectors and compare them with the committed file
@@ -41,6 +42,9 @@ elif ! gzip -dc "$committed" | cmp -s - "$B/vectors.json"; then
   echo "regenerated vectors differ from $committed (rerun with --update-vectors if intended)" >&2
   rc=1
 fi
+
+echo "== group-call key schedule (independent Python implementation, ADR-0293)" >&2
+python3 group_keys_kat.py --check "$repo/verification/vectors/call-group-keys-kat.json" || rc=1
 
 echo "== build codec" >&2
 (cd "$v5/rust" && DYLD_FALLBACK_LIBRARY_PATH="$(rustc --print sysroot)/lib" cargo build --release -q)

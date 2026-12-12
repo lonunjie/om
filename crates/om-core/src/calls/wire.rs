@@ -117,6 +117,11 @@ impl Signal {
                 _ => None,
             }
         }
+        // Keys 10 to 15 belong to the group kinds 7 and 8 (ADR-0293), which travel only as Room MLS application
+        // messages: a one-to-one signal that carries any of them, or is of kind 7 or 8, is dropped.
+        if (10..=15).any(|key| v.get(key).is_some()) {
+            return None;
+        }
         let id = bstr(v.get(3)?)?.try_into().ok()?;
         let seq = uint(v.get(4))?.try_into().ok()?;
         let mask = (5..=9).fold(0, |mask, key| {

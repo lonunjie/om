@@ -2,6 +2,8 @@
 //! One-to-one call state and transient host data (ADR-0218). The profile transaction stages it
 //! alongside the ratchet and inbox cursor. The vault encoder only writes AppState and Device.
 
+#[allow(dead_code)] // used by the group-call signalling slice (ADR-0293)
+pub(crate) mod group_keys;
 mod wire;
 
 use crate::api::CallMedia;
@@ -356,6 +358,50 @@ impl Call {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR-0293: the registry now accepts keys 10 to 15, so the one-to-one decoder must refuse them itself, and kinds
+    /// 7 and 8 never reach a one-to-one call.
+    #[test]
+    fn one_to_one_signals_refuse_the_group_fields_and_kinds() {
+        let signal = |kind: u64, extra: Vec<(u64, V)>| {
+            let mut fields = vec![
+                (0, V::U(OBJECT_TYPE)),
+                (1, V::U(1)),
+                (2, V::U(kind)),
+                (3, V::B(vec![3; 16])),
+                (4, V::U(2)),
+            ];
+            fields.extend(extra);
+            cbor::encode(&V::M(fields))
+        };
+        assert!(Signal::decode(&signal(6, vec![(9, V::U(1))])).is_some());
+        for key in 10..=15u64 {
+            let value = match key {
+                11 => V::B(vec![1; 32]),
+                12 => V::U(1),
+                14 => V::M(vec![
+                    (0, V::B(vec![0; 32])),
+                    (1, V::A(vec![])),
+                    (2, V::A(vec![])),
+                ]),
+                _ => V::U(1),
+            };
+            assert!(
+                Signal::decode(&signal(6, vec![(9, V::U(1)), (key, value)])).is_none(),
+                "key {key}"
+            );
+        }
+        let join = signal(
+            7,
+            vec![
+                (10, V::U(1)),
+                (11, V::B(vec![1; 1216])),
+                (12, V::U(1)),
+                (15, V::U(7)),
+            ],
+        );
+        assert!(Signal::decode(&join).is_none());
+    }
 
     #[test]
     fn adr_0218_media_key_known_answer_and_context_separation() {
