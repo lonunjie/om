@@ -58,5 +58,5 @@ The plain-language version is [`SUPPORT_MATRIX_AND_FAQ.md`](docs/process/SUPPORT
 
 Real-device checks (push, calls, stickers, the V-006 matrix), the first person-run setup with the Cloudflare and GitHub accounts, an
 independent review of the open gates, and a release declaration for groups, calls and expressive media (operator decision) are the
-steps between the current `main` and a release that offers them. Group calls and the unauthorized
-scopes wait on design or scope decisions; address discovery waits only on a signed release, with its independent privacy review still wanted; typing indicators wait on ADR-0235's independent metadata ruling and real-device evidence.
+steps between the current `main` and a release that offers them. Group calls have a key design reviewed by AI at the operator's direction (ADR-0293) and wait on being built; the unauthorized
+scopes wait on scope decisions; address discovery waits only on a signed release, with its independent privacy review still wanted; typing indicators wait on ADR-0235's independent metadata ruling and real-device evidence.

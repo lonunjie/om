@@ -299,3 +299,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0290 — Finding people by `name@domain`: engineering build of domain-scoped aliases (delegated; additive)](ADR-0290-domain-address-discovery-engineering.md)
 - [ADR-0291 — A service's network fetch and Room proposal are bounded by targets the installation lists (delegated; additive)](ADR-0291-service-tool-targets-are-scoped.md)
 - [ADR-0292 — Fuzz CPU-hour budget for the six scopes authorized on 2026-11-23 (delegated; additive)](ADR-0292-six-scopes-fuzz-budget.md)
+- [ADR-0293 — Group calls: the sender-key delivery channel, reviewed by AI at the owner's direction (delegated; additive)](ADR-0293-group-call-key-delivery-reviewed-by-ai.md)

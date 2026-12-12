@@ -3372,6 +3372,15 @@
       "path": "decisions/ADR-0292-six-scopes-fuzz-budget.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0293",
+      "title": "Group calls: the sender-key delivery channel, reviewed by AI at the owner's direction (delegated; additive)",
+      "status": "Accepted for engineering. The specialist review that ADR-0156 F-06, ADR-0217 compensating control (c) and ADR-0218 rule 5 asked for was done",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0293-group-call-key-delivery-reviewed-by-ai.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

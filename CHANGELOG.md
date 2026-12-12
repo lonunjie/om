@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — ADR-0293: the group-call key channel, reviewed by AI at the owner's direction
+
+- **ADR-0293 (delegated):** how each sending device's SFrame key reaches the other joined devices in a group call: a fresh hybrid (MLKEM768-X25519) HPKE join key per participation, announced over the Room's MLS, a per-pair one-way key chain, and per-generation sender keys wrapped for each joined device. The review the earlier ADRs asked for was done by AI at the owner's direction, not by an independent human, and is recorded as a departure. It found twelve problems in the first draft and fixes each: wrap keys that a crash could reuse, no forward secrecy inside a call, messages over the 64 KiB limit in large calls, keys lost or sent to a removed device across an MLS epoch change, key ids that could be ground to stop a call, and others. No code yet; the next step freezes CallSignal kinds 7 and 8. No security claim.
+
 # 2026-12-12 PHT — Services: injection corpus replayed against product code; fetches and proposals scoped (ADR-0291); fuzz budget (ADR-0292)
 
 - **Evidence:** `crates/om-core/tests/service_injection_corpus.rs` replays the 43 non-loop V-011 injection cases through the product broker with a stub model that obeys every directive. All pass.
