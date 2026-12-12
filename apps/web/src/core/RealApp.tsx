@@ -186,6 +186,17 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
     return () => { document.removeEventListener("visibilitychange", now); globalThis.removeEventListener("online", now); };
   }, [rt]);
 
+  /** After Core closed an identity (ADR-0294): forget it on this device, then start again from the list that is left. */
+  const forgetIdentity = useCallback(async (id: ProfileId): Promise<void> => {
+    await boundAlerts?.disable().catch(() => undefined); // alerts serve one identity only, so they were this one's
+    rt.closeProfile(id);
+    drafts.forget(id);
+    const wiped = await vault.deleteProfileVault(id);
+    await registryRef.current.remove(id);
+    navigate(CHATS, { replace: true });
+    globalThis.location.reload(); // the remaining identities (or first-run setup) start fresh
+    if (!wiped.ok) throw new Error("vault not deleted");
+  }, [rt, drafts, vault, boundAlerts]);
   const begin = useCallback((): void => {
     const id = newProfileId();
     rt.openProfile(id).then((ctx) => { setPending({ id, ctx }); }, () => { setError(true); });
@@ -241,7 +252,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
   return (
     <ProfileProvider client={rt} contexts={rt} store={store} {...(known[0] === undefined ? {} : { initialProfileId: known[0] })}>
       {connected ? null : <p role="status" className="om-notice-bar">{t.providerStatus.none}</p>}
-      <Connected rt={rt} vault={vault} drafts={drafts} searchKv={searchKv} platform={platform} capture={capture} callMedia={callMedia} onAddProfile={begin} {...(boundAlerts === undefined ? {} : { alerts: boundAlerts })} lockOpen={lockOpen} idle={idle} setIdle={setIdle} {...(boundHome === undefined ? {} : { home: boundHome })} />
+      <Connected rt={rt} vault={vault} drafts={drafts} searchKv={searchKv} platform={platform} capture={capture} callMedia={callMedia} onAddProfile={begin} forgetIdentity={forgetIdentity} {...(boundAlerts === undefined ? {} : { alerts: boundAlerts })} lockOpen={lockOpen} idle={idle} setIdle={setIdle} {...(boundHome === undefined ? {} : { home: boundHome })} />
     </ProfileProvider>
   );
 }
@@ -250,10 +261,11 @@ interface ConnectedProps {
   readonly callMedia: CallMediaProvider | undefined;
   readonly alerts?: AlertsServices;
   readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly onAddProfile: () => void; readonly home?: HomeSettingsServices;
+  readonly forgetIdentity: (id: ProfileId) => Promise<void>;
   readonly lockOpen: () => Promise<void>; readonly idle: IdleMinutes; readonly setIdle: (minutes: IdleMinutes) => void;
 }
 
-function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: composerTools, onAddProfile, home, alerts, lockOpen, idle, setIdle }: ConnectedProps) {
+function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: composerTools, onAddProfile, forgetIdentity, home, alerts, lockOpen, idle, setIdle }: ConnectedProps) {
   const registry = useMemo(() => createActionRegistry(), []);
   const expressiveHost = useMemo(() => {
     if (rt.describeExpressive === undefined) return undefined;
@@ -303,13 +315,19 @@ function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: 
     // Only a client built with a direct-transfer driver (a transport exists, D120) offers files straight to a device and "Send again" (D112); the web app passes none today.
     ...(rt.directDriver === undefined ? {} : { directChannel: true, sendAgain: rt.directDriver.sendAgainFor(ctx) }),
   }), [rt, registry, ctx]);
+  // Retire this identity's Home queues (a queue that won't retire expires there on its own), then wipe it here.
+  const onIdentityClosed = useCallback(async (): Promise<void> => {
+    if (activeId === null || ctx === null) return;
+    await rt.purgeClosedIdentity(ctx).catch(() => 0);
+    await forgetIdentity(activeId);
+  }, [rt, ctx, activeId, forgetIdentity]);
   if (activeId === null || ctx === null || lock === null || backup === null || draftSync === null || searchStore === null || settingsServices === null) return <Text>{t.loading}</Text>;
   const resolve = (): void => { clearPendingSafetyCode(activeId); setResolved((n) => n + 1); };
   return (
     <>
     <DeviceNotices services={settingsServices} copy={devicesCopy} />
     <Shell
-      key={`${activeId}:${ctx.generation}`} services={settingsServices} expressiveHost={expressiveHost} callDriver={rt.calls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} lock={lock} backup={backup} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })}
+      key={`${activeId}:${ctx.generation}`} services={settingsServices} expressiveHost={expressiveHost} callDriver={rt.calls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} lock={lock} backup={backup} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })}
       incoming={{ token, newChatAfter, onAccepted: (known) => { clearPendingInvite(); expectNewChat(known); }, onDeclined: clearPendingInvite, onNewChatOpened: clearExpectedNewChat }}
       {...(pending === null ? {} : { safetyCode: { keyOperationId: pending, platform, onResolved: resolve } })}
     />

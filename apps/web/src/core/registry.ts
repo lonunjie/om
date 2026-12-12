@@ -31,6 +31,8 @@ const request = <T,>(q: IDBRequest<T>): Promise<T> =>
 export interface ProfileRegistry {
   list(): Promise<readonly ProfileId[]>;
   add(profileId: ProfileId): Promise<void>;
+  /** Forget an identity after it was deleted (ADR-0294). */
+  remove(profileId: ProfileId): Promise<void>;
 }
 
 export function createProfileRegistry(idb: IDBFactory): ProfileRegistry {
@@ -54,6 +56,16 @@ export function createProfileRegistry(idb: IDBFactory): ProfileRegistry {
       try {
         const tx = db.transaction(STORE, "readwrite");
         tx.objectStore(STORE).put(Date.now(), profileId);
+        await done(tx);
+      } finally {
+        db.close();
+      }
+    },
+    async remove(profileId) {
+      const db = await open(idb);
+      try {
+        const tx = db.transaction(STORE, "readwrite");
+        tx.objectStore(STORE).delete(profileId);
         await done(tx);
       } finally {
         db.close();

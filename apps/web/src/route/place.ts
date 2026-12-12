@@ -7,19 +7,20 @@
 //   /safety-code       the safety-code steps     /settings/lock      Settings > Lock
 //                                                /settings/backup    Settings > Backup file
 //                                                /settings/help      Settings > Help and feedback
+//                                                /settings/delete    Settings > Delete this identity
 //
 // A chat's id goes in the fragment, not the path: a fragment never leaves the device, so no host log learns which chat is open.
 // Invitation links use `/#invite/<token>` and are read and removed by `invite/pendingInvite.ts` before anything else.
 import { useCallback, useSyncExternalStore } from "react";
 
-export type SettingsPage = "menu" | "devices" | "recovery" | "protection" | "delivery" | "lock" | "backup" | "alerts" | "help";
+export type SettingsPage = "menu" | "devices" | "recovery" | "protection" | "delivery" | "lock" | "backup" | "alerts" | "help" | "delete";
 export type Place =
   | { readonly kind: "chats"; readonly chat: string | null }
   | { readonly kind: "settings"; readonly page: SettingsPage }
   | { readonly kind: "safety-code" };
 
 export const CHATS: Place = { kind: "chats", chat: null };
-const SETTINGS_PATH: Readonly<Record<SettingsPage, string>> = { menu: "/settings", devices: "/settings/devices", recovery: "/settings/recovery", protection: "/settings/protection", delivery: "/settings/delivery", lock: "/settings/lock", backup: "/settings/backup", alerts: "/settings/alerts", help: "/settings/help" };
+const SETTINGS_PATH: Readonly<Record<SettingsPage, string>> = { menu: "/settings", devices: "/settings/devices", recovery: "/settings/recovery", protection: "/settings/protection", delivery: "/settings/delivery", lock: "/settings/lock", backup: "/settings/backup", alerts: "/settings/alerts", help: "/settings/help", delete: "/settings/delete" };
 const trim = (p: string): string => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 
 export function parsePlace(pathname: string, hash: string): Place {

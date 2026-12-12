@@ -19,6 +19,7 @@ import { CHATS, placeTitle, placeUrl, usePlace, type SettingsPage } from "../rou
 import "./shell.css";
 import { InstallAffordance } from "../install/InstallAffordance";
 import { HelpScreen } from "./HelpScreen";
+import { DeleteIdentityScreen } from "./DeleteIdentityScreen";
 import { BackupScreen } from "./BackupScreen";
 import type { BackupServices } from "./backupServices";
 import { LockScreen } from "./LockScreen";
@@ -71,6 +72,8 @@ export interface ShellProps {
   readonly richTextFor?: ComponentProps<typeof ConversationView>["richTextFor"];
   /** Offers "Add identity" next to the profile switcher when provided. */
   readonly onAddProfile?: () => void;
+  /** After Core closed the active identity (ADR-0294): retire its Home queues and wipe it from this device. */
+  readonly onIdentityClosed?: () => Promise<void>;
   /** Settings > Your Home, when the host can configure its Home (the production entry; not the dev harness). */
   readonly home?: HomeSettingsServices;
   readonly safetyCode?: SafetyCodeOffer;
@@ -98,7 +101,7 @@ export interface ShellProps {
   };
 }
 
-export function Shell({ services, callDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, home, lock, backup, alerts, draftSync, searchStore, safetyCode, invite, incoming }: ShellProps) {
+export function Shell({ services, callDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, draftSync, searchStore, safetyCode, invite, incoming }: ShellProps) {
   useAlertsRefresh(services, alerts); // renews the Home's registration at start when alerts are on (ADR-0210)
   const inviteScan = useQrScanner(scannerCopy);
   const { place, raw, go, back } = usePlace();
@@ -477,7 +480,7 @@ export function Shell({ services, callDriver, callMedia, groupsSetup, capture, d
           onBack={() => { back({ kind: "settings", page: "menu" }); }}
           list={(
             <SettingsMenu
-              page={settings} onOpen={(page) => { go({ kind: "settings", page }); }} onAddProfile={onAddProfile} hasHome={home !== undefined} hasLock={lock !== undefined} hasBackup={backup !== undefined} hasAlerts={alerts !== undefined}
+              page={settings} onOpen={(page) => { go({ kind: "settings", page }); }} onAddProfile={onAddProfile} hasHome={home !== undefined} hasLock={lock !== undefined} hasBackup={backup !== undefined} hasAlerts={alerts !== undefined} hasDelete={onIdentityClosed !== undefined}
               onSafetyCode={safetyCode === undefined ? undefined : () => { go({ kind: "safety-code" }); }}
             />
           )}
@@ -496,6 +499,7 @@ export function Shell({ services, callDriver, callMedia, groupsSetup, capture, d
                   : settings === "backup" && backup !== undefined ? <BackupScreen services={backup} />
                   : settings === "alerts" && alerts !== undefined ? <><AlertsScreen services={services} alerts={alerts} copy={alertsCopy} />{calls ? <Text as="p">{callCopy.openApp}</Text> : null}</>
                   : settings === "help" ? <HelpScreen />
+                  : settings === "delete" && onIdentityClosed !== undefined ? <DeleteIdentityScreen services={services} onClosed={onIdentityClosed} />
                   : <RecoveryScreen services={services} copy={recoveryCopy} approve={{ copy: approveRecoveryCopy, renderQr: (payload) => <QrCode payload={payload} /> }} {...(invite ? { replace: { copy: replaceRecoveryCopy, onStarted: setReplacingKey } } : {})} />}
               </SubPage>
             </div>
@@ -682,8 +686,8 @@ function Requests({ services, contacts }: { readonly services: ConversationServi
 interface MenuRow { readonly id: SettingsPage; readonly title: string; readonly hint: string; readonly icon: IconName; readonly words: string }
 
 /** Settings is reached from the profile area (Profile -> Settings), not a tab: Chats stays the compact root. Typing anywhere searches it. */
-function SettingsMenu({ page, onOpen, onAddProfile, hasHome, hasLock, hasBackup, hasAlerts, onSafetyCode }: {
-  readonly page: SettingsPage; readonly onOpen: (p: SettingsPage) => void; readonly onAddProfile: (() => void) | undefined; readonly hasHome: boolean; readonly hasLock: boolean; readonly hasBackup: boolean; readonly hasAlerts: boolean; readonly onSafetyCode: (() => void) | undefined;
+function SettingsMenu({ page, onOpen, onAddProfile, hasHome, hasLock, hasBackup, hasAlerts, hasDelete, onSafetyCode }: {
+  readonly page: SettingsPage; readonly onOpen: (p: SettingsPage) => void; readonly onAddProfile: (() => void) | undefined; readonly hasHome: boolean; readonly hasLock: boolean; readonly hasBackup: boolean; readonly hasAlerts: boolean; readonly hasDelete: boolean; readonly onSafetyCode: (() => void) | undefined;
 }) {
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
@@ -696,6 +700,7 @@ function SettingsMenu({ page, onOpen, onAddProfile, hasHome, hasLock, hasBackup,
     ...(hasAlerts ? [{ id: "alerts" as const, title: t.settingsAlerts, hint: t.settingsRows.alerts, icon: "chat" as const, words: t.settingsKeywords.alerts }] : []),
     ...(hasHome ? [{ id: "delivery" as const, title: t.settingsHome, hint: t.settingsRows.delivery, icon: "delivery" as const, words: t.settingsKeywords.delivery }] : []),
     { id: "help", title: t.settingsHelp, hint: t.settingsRows.help, icon: "chat", words: t.settingsKeywords.help },
+    ...(hasDelete ? [{ id: "delete" as const, title: t.settingsDeleteIdentity, hint: t.settingsRows.deleteIdentity, icon: "trash" as const, words: t.settingsKeywords.deleteIdentity }] : []),
   ];
   const terms = query.toLowerCase().split(/\s+/).filter((w) => w !== "");
   const matches = (text: string): boolean => terms.every((w) => text.toLowerCase().includes(w));

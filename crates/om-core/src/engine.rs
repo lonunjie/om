@@ -4583,6 +4583,8 @@ fn devices_view(st: &ProfileState, now_ms: u64) -> DevicesView {
             controller_change: None,
             can_join_controller_change: false,
             recovery_key_replacement_needed: false,
+            account_id: None,
+            can_close_identity: false,
         };
     };
     use crate::control::{Action, PlanError, plan};
@@ -4705,6 +4707,11 @@ fn devices_view(st: &ProfileState, now_ms: u64) -> DevicesView {
         recovery_key_replacement_needed: me_active
             && !frozen
             && st.app.recovery_writer.paused_for_exclusion,
+        account_id: Some(crate::crypto::hex(&head.account_id)),
+        can_close_identity: me_active
+            && !frozen
+            && st.app.retirement.is_none()
+            && crate::retire::authorized(&head, &std::collections::BTreeSet::from([me])),
         can_join_controller_change: !forked
             && !frozen
             && head

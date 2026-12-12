@@ -167,7 +167,11 @@ export function createDeviceSim(clock: () => number) {
     devices(profileId: ProfileId): DevicesView {
       const a = account(profileId);
       for (const r of a.requests.values()) expireIfDue(r);
+      const controllers = [...a.devices.values()].filter((x) => x.role === "control" && x.state !== "revoked");
       return {
+        // A stand-in account id (Core's is the hash of the genesis state); this device may close alone when it is the only controller (ADR-0294).
+        accountId: Array.from(profileId, (ch) => ch.charCodeAt(0).toString(16).padStart(2, "0")).join("").padEnd(64, "0").slice(0, 64),
+        canCloseIdentity: a.controlState === "normal" && currentIsActiveController(a) && controllers.length === 1,
         controlState: a.controlState,
         devices: [...a.devices.values()].map((d) => summary(a, d)),
         linkRequests: [...a.requests.values()].map((r) => r.view),

@@ -1512,6 +1512,13 @@ pub struct DevicesView {
     pub can_join_controller_change: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub recovery_key_replacement_needed: bool,
+    /// This identity's AccountID in hex: the target of a `CloseIdentity` confirmation (ADR-0294).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
+    /// This device alone holds the vote to close the identity (ADR-0294 rule 3). False on an account with more
+    /// controllers, while the account is forked or frozen, and once it is closed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_close_identity: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

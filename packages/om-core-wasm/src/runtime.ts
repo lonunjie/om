@@ -126,6 +126,11 @@ export interface WasmCoreClient extends CoreClient {
    * (closed at once when `emergency`). Resolves with how many relationships had no other route and so stay on that Home.
    */
   retireHome(ctx: ProfileExecutionContext, relayUri: string, emergency?: boolean): Promise<number>;
+  /**
+   * After `CloseIdentity` committed (ADR-0294): retire every queue the closed identity holds at a Home, with each queue's admin
+   * capability (ADR-0229 section 3). Resolves with how many could not be retired now; the host wipes the device either way.
+   */
+  purgeClosedIdentity(ctx: ProfileExecutionContext): Promise<number>;
   /** Files: seal, stage, open. Always present on the real client; `limits()` is `null` until the Home advertises a file store. */
   readonly attachments: AttachmentApi & {
     /** Ask the Home again what it advertises and tell Core (also done lazily before `prepare`). */
@@ -954,6 +959,18 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
         const r = core.call({ cmd: "recovery_tick", ctx: ctxOf(ctx), mono: sample }) as { commit: Commit | null };
         await commit(r.commit, ctx);
       });
+    },
+    async purgeClosedIdentity(ctx) {
+      const r = await exclusive(() => Promise.resolve(core.call({ cmd: "closed_identity_queues", ctx: ctxOf(ctx) }) as { retire: QueueRetirement[] }));
+      let left = 0;
+      for (const q of r.retire) {
+        try {
+          if (provider.retireQueue === undefined || (await provider.retireQueue(q)) !== "retired") left += 1;
+        } catch {
+          left += 1;
+        }
+      }
+      return left;
     },
     retireHome(ctx, relayUri, emergency = false) {
       return exclusive(async () => {

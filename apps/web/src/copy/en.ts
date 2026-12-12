@@ -662,9 +662,9 @@ export interface AppStrings {
   readonly appName: string;
   readonly settingsHeading: string;
   readonly settingsSearch: { readonly label: string; readonly none: (query: string) => string };
-  readonly settingsRows: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly help: string; readonly addProfile: string };
+  readonly settingsRows: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string };
   /** Words a person might type for a row that its title does not contain. */
-  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly help: string; readonly addProfile: string };
+  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string };
   readonly settingsLock: string;
   readonly settingsNeedsAttention: string;
   readonly settingsDevices: string;
@@ -674,6 +674,7 @@ export interface AppStrings {
   readonly settingsAlerts: string;
   readonly settingsHome: string;
   readonly settingsHelp: string;
+  readonly settingsDeleteIdentity: string;
   readonly backToChats: string;
   readonly backToSettings: string;
   readonly safetyCode: { readonly reminder: string; readonly action: string };
@@ -949,6 +950,7 @@ export const appStrings: AppStrings = {
     lock: "Whether OM asks before it opens on this device.",
     help: "Report a problem or suggest an idea.",
     addProfile: "Set up a second identity on this device.",
+    deleteIdentity: "Close this identity for good and remove it from this device.",
   },
   settingsKeywords: {
     devices: "phone computer linked sessions",
@@ -960,6 +962,7 @@ export const appStrings: AppStrings = {
     lock: "password passcode pin passkey fingerprint face biometric privacy security",
     help: "bug problem issue report feedback idea suggestion feature request support github version",
     addProfile: "account second identity profile new",
+    deleteIdentity: "delete remove close account identity erase leave deregister",
   },
   settingsLock: "Lock",
   settingsNeedsAttention: "needs attention",
@@ -970,6 +973,7 @@ export const appStrings: AppStrings = {
   settingsAlerts: "Alerts",
   settingsHome: "Message delivery",
   settingsHelp: "Help and feedback",
+  settingsDeleteIdentity: "Delete this identity",
   backToChats: "Back to chats",
   backToSettings: "Back to settings",
   safetyCode: {
@@ -1793,6 +1797,26 @@ export const backupCopy = {
 } as const;
 
 /** Settings > Lock: what protects this device and how to change it, without technical words. */
+/** Settings > Delete this identity (ADR-0294). */
+export const deleteIdentityCopy = {
+  heading: "Delete this identity",
+  intro: "This closes the identity for good. It can't be undone, and there is no way to get it back, even with your recovery key.",
+  facts: [
+    "The people you talked with are told it's closed and can't send to it any more. They keep their own copies of your conversations.",
+    "Contacts who are offline right now find out when they next open OM, or when their messages fail.",
+    "Your invitations and your address stop working, and what waits for you at your message delivery service is removed.",
+    "Your chats and keys are removed from this device. Save a backup file first if you want to keep a copy of your history.",
+  ],
+  understand: "I understand this can't be undone",
+  action: "Delete this identity",
+  failed: "The identity wasn't deleted. Nothing changed. Try again in a moment.",
+  notHere: "This identity can't be deleted yet: more than one device controls it, closing it needs all of them, and OM can't gather that yet.",
+  wiping: "Deleted. Removing it from this device…",
+  wipeFailed: "The identity is closed, but this device couldn't remove every copy. Reload OM to finish.",
+  loading: "Loading…",
+  loadFailed: "This page couldn't load. Try again in a moment.",
+} as const;
+
 export const helpCopy = {
   heading: "Help and feedback",
   intro: "OM is in beta, so some things will go wrong, and your ideas shape what comes next. Reports and ideas are public on GitHub, where anyone can read and answer them.",

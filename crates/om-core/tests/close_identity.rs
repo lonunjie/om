@@ -39,6 +39,10 @@ fn closing_an_identity_reaches_the_contact_and_ends_everything() {
     w.talk(1);
     let account = summary(&w.carol, &w.c).peer_account.unwrap();
     assert!(!summary(&w.carol, &w.c).closed);
+    let devices =
+        |w: &World| -> DevicesView { w.alice.query(Query::GetDevices { ctx: w.a.clone() }) };
+    assert_eq!(devices(&w).account_id.as_deref(), Some(account.as_str()));
+    assert!(devices(&w).can_close_identity);
     assert!(
         w.alice
             .core
@@ -106,6 +110,7 @@ fn closing_an_identity_reaches_the_contact_and_ends_everything() {
             reason: RejectReason::Revoked
         })
     );
+    assert!(!devices(&w).can_close_identity);
     let queues = w.alice.core.closed_identity_queues(&w.a).unwrap();
     assert!(!queues.is_empty());
     assert!(

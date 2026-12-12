@@ -1,7 +1,13 @@
+# 2026-12-12 PHT — Delete this identity, screen (ADR-0294)
+
+- Settings now has "Delete this identity". The page says plainly that it can't be undone, even with the recovery key, asks the person to tick that they understand, then Core signs the closing and tells every contact. The app then retires the identity's queues at its Home and wipes it from this browser, and starts again from the identities that are left.
+- Core's devices view now carries the account id and whether this device may close the identity alone; an account controlled by more than one device shows why it can't be deleted yet.
+
 # 2026-12-12 PHT — Group-call signals frozen: CallSignal kinds 7 and 8 (ADR-0293 wire freeze)
 
 - **Spec:** `participant_update` (kind 7) and `key_epoch` (kind 8) now have frozen bodies: CallSignal keys 10 to 15, three new structs (CallKeyEpoch, CallMember, CallWrap), the `call_participation` enum and seven W2 labels for the join-key digest, pairwise HPKE, chain, wrap, participant-set digest and key id. Both kinds travel only as Room MLS application messages; a one-to-one receiver refuses them.
 - **Evidence:** 165 call-signal vectors (67 accepted, 98 refused) on which the Rust and Node strict codecs and the Rust and Ruby CDDL tools agree, replayed through the product codec. A `key_epoch` holds at most 24 wraps, so a message with OM-Crypto-v1 encapsulations stays under 32,768 bytes; ADR-0293 records this and the final label names. No sending code yet. No security claim.
+
 # 2026-12-12 PHT — Delete this identity, Core part (ADR-0294)
 
 - **Core:** new `CloseIdentity` intent (destructive, Core-issued confirmation bound to the account id). It signs an `AccountRetirement` with reason `user_closed` when this device alone holds the vote, tells every contact in the account update, closes the person's other devices, revokes open invitations and published addresses at the Home, and refuses every intent after. Accounts with more than one controller get `unsupported` until signatures can be collected.

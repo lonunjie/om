@@ -96,6 +96,10 @@ export interface DevicesView {
   readonly notices: readonly DeviceNoticeView[];
   /** The strict reading of ADR-0193 section 8 is on for this device: a link is approved only when every other device can be told right away. */
   readonly strictNotice: boolean;
+  /** This identity's AccountID in hex: the target of a `CloseIdentity` confirmation (ADR-0294). */
+  readonly accountId?: string;
+  /** This device alone can close the identity ("Delete this identity", ADR-0294); absent when it cannot. */
+  readonly canCloseIdentity?: boolean;
 }
 
 export type RecoveryPolicyState = "on" | "pending" | "off_explicit";
