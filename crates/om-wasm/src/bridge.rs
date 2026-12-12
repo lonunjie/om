@@ -1141,6 +1141,12 @@ fn group_event_json(e: &GroupEvent) -> Value {
             id,
         } => json!({ "kind": "message_changed", "conversationId": hex(conversation_id), "id": id }),
         GroupEvent::Dropped(reason) => json!({ "kind": "dropped", "reason": reason }),
+        GroupEvent::CallChanged {
+            conversation_id,
+            call_id,
+        } => {
+            json!({ "kind": "call_changed", "conversationId": hex(conversation_id), "callId": hex(call_id) })
+        }
         GroupEvent::Held(reason) => json!({ "kind": "held", "reason": reason }),
         GroupEvent::PolicyChanged {
             conversation_id,

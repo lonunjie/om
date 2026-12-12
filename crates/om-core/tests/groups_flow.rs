@@ -23,6 +23,8 @@ struct Dev {
     revoked: Vec<Vec<u8>>,
     quarantined: Vec<Vec<u8>>,
     unpinned: Vec<u8>,
+    /// Group calls (ADR-0293); `None` is the switch in its default, off position.
+    calls: Option<om_core::calls::group_call::RoomCalls>,
 }
 
 impl Dev {
@@ -39,6 +41,7 @@ impl Dev {
             revoked: vec![],
             quarantined: vec![],
             unpinned: vec![],
+            calls: None,
         }
     }
     fn id(&self) -> Vec<u8> {
@@ -101,6 +104,7 @@ macro_rules! ctx {
             now_ms: NOW,
             signer: &$d.signer,
             my_account: $d.account.clone(),
+            calls: $d.calls.as_mut(),
         }
     };
 }
@@ -2379,4 +2383,345 @@ fn the_tally_follows_order_not_arrival_and_the_visibility_rule_holds_counts_back
     let left: std::collections::BTreeSet<String> =
         ["aa", "cc"].iter().map(|x| x.repeat(32)).collect();
     assert_eq!(p.view(&me, false, &left).voters, Some(2));
+}
+
+// ---- group calls in a Room (ADR-0293) ----------------------------------------------------------------------------
+
+use om_core::calls::group_call::{KeyChange, RoomCalls};
+
+/// Every role in every device's copy of the Room grants `room.start_call`, as a Room created once group calls ship
+/// will. A W1 genesis grants no W2 capability, and no role editing exists yet, so the test sets it.
+fn may_start_calls(devs: &mut [Dev], conv: &[u8]) {
+    for d in devs.iter_mut() {
+        let mut g = d.app.group(conv).unwrap().unwrap();
+        for r in &mut g.role_definitions {
+            r.grants.push("room.start_call".into());
+            r.grants.sort();
+        }
+        d.app.groups.insert(
+            om_core::crypto::hex(conv),
+            om_core::groups::GroupRec::of(&g),
+        );
+    }
+}
+
+/// `pump`, except that a wire the receiver refuses is lost rather than a test failure: the engine keeps no window for
+/// another epoch yet (slice 4), so a message sent at an epoch the receiver has not merged is refused `wrong_epoch`.
+fn pump_lossy(devs: &mut [Dev], from: usize, rep: GroupReply) -> Vec<(usize, GroupEvent)> {
+    refresh_heads(devs);
+    let mut ev: Vec<(usize, GroupEvent)> = rep.events.into_iter().map(|e| (from, e)).collect();
+    for o in rep.out {
+        let Target::Device { device, .. } = &o.to else {
+            continue;
+        };
+        let targets: Vec<usize> = (0..devs.len())
+            .filter(|i| devs[*i].id() == *device)
+            .collect();
+        for i in targets {
+            let sender = Sender::Device(devs[from].id());
+            let d = &mut devs[i];
+            match d.app.group_receive(ctx!(d), sender, o.wire.clone()) {
+                Ok(r) => ev.extend(pump_lossy(devs, i, r)),
+                Err(e) => ev.push((
+                    i,
+                    GroupEvent::Dropped(if e.0 == "wrong_epoch" {
+                        "wrong_epoch"
+                    } else {
+                        "refused"
+                    }),
+                )),
+            }
+        }
+    }
+    ev
+}
+
+fn go_lossy(devs: &mut [Dev], i: usize, intent: GroupIntent) -> Vec<(usize, GroupEvent)> {
+    let d = &mut devs[i];
+    let rep = d.app.group_do(ctx!(d), intent).unwrap();
+    pump_lossy(devs, i, rep)
+}
+
+fn call_room() -> (Vec<Dev>, Vec<u8>) {
+    let (mut devs, conv) = room();
+    may_start_calls(&mut devs, &conv);
+    for d in devs.iter_mut() {
+        d.calls = Some(RoomCalls::default());
+    }
+    (devs, conv)
+}
+
+fn call_of(ev: &[(usize, GroupEvent)]) -> [u8; 16] {
+    ev.iter()
+        .find_map(|(_, e)| match e {
+            GroupEvent::CallChanged { call_id, .. } => Some(call_id.as_slice().try_into().unwrap()),
+            _ => None,
+        })
+        .expect("a call event")
+}
+
+/// The device's current send key and the receive keys it holds, by (sender, kid), after applying its key changes.
+#[derive(Default)]
+struct Keys {
+    send: Option<(u64, [u8; 32])>,
+    recv: std::collections::BTreeMap<(Vec<u8>, u64), [u8; 32]>,
+}
+
+fn keys(devs: &mut [Dev], held: &mut [Keys]) {
+    for (i, d) in devs.iter_mut().enumerate() {
+        for k in d.calls.as_mut().unwrap().take_keys() {
+            match k.change {
+                KeyChange::Send { kid, base } => held[i].send = Some((kid, *base)),
+                KeyChange::Receive { sender, kid, base } => {
+                    held[i].recv.insert((sender.to_vec(), kid), *base);
+                }
+                KeyChange::Forget { sender } => {
+                    held[i].recv.retain(|(s, _), _| s.as_slice() != sender)
+                }
+            }
+        }
+    }
+}
+
+fn opens(devs: &[Dev], held: &[Keys], j: usize, i: usize) -> bool {
+    let Some((kid, key)) = held[i].send else {
+        return false;
+    };
+    held[j].recv.get(&(devs[i].id(), kid)) == Some(&key)
+}
+
+#[test]
+fn group_calls_are_off_by_default() {
+    let (mut devs, conv) = room();
+    may_start_calls(&mut devs, &conv);
+    let d = &mut devs[0];
+    let e = d
+        .app
+        .group_do(
+            ctx!(d),
+            GroupIntent::JoinCall {
+                conversation_id: conv.clone(),
+                call_id: None,
+                media_flags: None,
+            },
+        )
+        .unwrap_err();
+    assert_eq!(e.0, "unsupported");
+    // A device with calls on starts one; the others, with the switch off, drop its signals.
+    devs[0].calls = Some(RoomCalls::default());
+    let ev = go(
+        &mut devs,
+        0,
+        GroupIntent::JoinCall {
+            conversation_id: conv.clone(),
+            call_id: None,
+            media_flags: None,
+        },
+    );
+    assert!(has(&ev, 1, &GroupEvent::Dropped("unsupported_event")));
+    assert!(
+        msgs(&devs[1], &conv).is_empty(),
+        "a call signal is never a message"
+    );
+}
+
+#[test]
+fn room_members_who_join_open_each_others_keys_and_one_who_does_not_opens_none() {
+    let (mut devs, conv) = call_room();
+    let mut held: Vec<Keys> = (0..devs.len()).map(|_| Keys::default()).collect();
+    let ev = go(
+        &mut devs,
+        0,
+        GroupIntent::JoinCall {
+            conversation_id: conv.clone(),
+            call_id: None,
+            media_flags: Some(3),
+        },
+    );
+    let call = call_of(&ev);
+    assert!(has(
+        &ev,
+        1,
+        &GroupEvent::CallChanged {
+            conversation_id: conv.clone(),
+            call_id: call.to_vec()
+        }
+    ));
+    for i in [1, 3] {
+        go(
+            &mut devs,
+            i,
+            GroupIntent::JoinCall {
+                conversation_id: conv.clone(),
+                call_id: Some(call),
+                media_flags: None,
+            },
+        );
+    }
+    keys(&mut devs, &mut held);
+    for (i, j) in [(0, 1), (0, 3), (1, 0), (1, 3), (3, 0), (3, 1)] {
+        assert!(opens(&devs, &held, j, i), "{j} opens {i}");
+    }
+    for i in [0, 1, 3] {
+        assert!(
+            !opens(&devs, &held, 2, i),
+            "B2 has not joined and opens nothing"
+        );
+    }
+    assert!(held[2].recv.is_empty());
+    let view = devs[0].calls.as_ref().unwrap().view(&conv);
+    assert_eq!(view.len(), 1);
+    assert!(view[0].joined);
+    assert_eq!(view[0].others.len(), 2);
+    // The counters survive in the profile: a rejoin after a restart takes a higher join number.
+    assert_eq!(devs[0].app.group_call_counters.len(), 1);
+}
+
+#[test]
+fn a_leaver_gets_no_later_key_and_the_others_rekey() {
+    let (mut devs, conv) = call_room();
+    let mut held: Vec<Keys> = (0..devs.len()).map(|_| Keys::default()).collect();
+    let ev = go(
+        &mut devs,
+        0,
+        GroupIntent::JoinCall {
+            conversation_id: conv.clone(),
+            call_id: None,
+            media_flags: None,
+        },
+    );
+    let call = call_of(&ev);
+    for i in [1, 3] {
+        go(
+            &mut devs,
+            i,
+            GroupIntent::JoinCall {
+                conversation_id: conv.clone(),
+                call_id: Some(call),
+                media_flags: None,
+            },
+        );
+    }
+    keys(&mut devs, &mut held);
+    let before = held[0].send;
+    go(
+        &mut devs,
+        3,
+        GroupIntent::LeaveCall {
+            conversation_id: conv.clone(),
+            call_id: call,
+        },
+    );
+    held[3] = Keys::default();
+    keys(&mut devs, &mut held);
+    assert_ne!(held[0].send, before);
+    assert!(opens(&devs, &held, 1, 0) && opens(&devs, &held, 0, 1));
+    assert!(!opens(&devs, &held, 3, 0) && !opens(&devs, &held, 3, 1));
+    assert!(
+        !held[0].recv.keys().any(|(s, _)| *s == devs[3].id()),
+        "C's keys are forgotten"
+    );
+}
+
+#[test]
+fn a_call_signal_for_an_unknown_call_that_is_not_a_join_is_dropped_and_signals_need_the_right_epoch()
+ {
+    let (mut devs, conv) = call_room();
+    let ev = go(
+        &mut devs,
+        0,
+        GroupIntent::JoinCall {
+            conversation_id: conv.clone(),
+            call_id: None,
+            media_flags: None,
+        },
+    );
+    let call = call_of(&ev);
+    // A device that never saw the join (a fresh call table) gets the leave first.
+    devs[1].calls = Some(RoomCalls::default());
+    let ev = go(
+        &mut devs,
+        0,
+        GroupIntent::LeaveCall {
+            conversation_id: conv.clone(),
+            call_id: call,
+        },
+    );
+    assert!(has(&ev, 1, &GroupEvent::Dropped("unknown_call")));
+    // Joining a call that this device does not know is refused.
+    let d = &mut devs[1];
+    let e = d
+        .app
+        .group_do(
+            ctx!(d),
+            GroupIntent::JoinCall {
+                conversation_id: conv.clone(),
+                call_id: Some([7; 16]),
+                media_flags: None,
+            },
+        )
+        .unwrap_err();
+    assert_eq!(e.0, "unknown_call");
+}
+
+#[test]
+fn removing_a_member_from_the_room_takes_it_out_of_the_call() {
+    let (mut devs, conv) = call_room();
+    let mut held: Vec<Keys> = (0..devs.len()).map(|_| Keys::default()).collect();
+    let ev = go(
+        &mut devs,
+        0,
+        GroupIntent::JoinCall {
+            conversation_id: conv.clone(),
+            call_id: None,
+            media_flags: None,
+        },
+    );
+    let call = call_of(&ev);
+    for i in [1, 3] {
+        go(
+            &mut devs,
+            i,
+            GroupIntent::JoinCall {
+                conversation_id: conv.clone(),
+                call_id: Some(call),
+                media_flags: None,
+            },
+        );
+    }
+    keys(&mut devs, &mut held);
+    let before = held[1].send;
+    let ev = go_lossy(
+        &mut devs,
+        0,
+        GroupIntent::Remove {
+            conversation_id: conv.clone(),
+            account: vec![3; 32],
+        },
+    );
+    // B1 and B2 merged the Commit and rekeyed before A, the committer, merged it: that rekey did not open for A.
+    assert!(has(&ev, 0, &GroupEvent::Dropped("wrong_epoch")), "{ev:?}");
+    let id = commit_id(&devs[0]);
+    go_lossy(
+        &mut devs,
+        0,
+        GroupIntent::CommitPublished {
+            intent_id: id.clone(),
+        },
+    );
+    // A merges and rekeys; its first key message at the new epoch makes B1 and B2 resend theirs.
+    go_lossy(&mut devs, 0, GroupIntent::CommitAccepted { intent_id: id });
+    for i in 0..3 {
+        go_lossy(&mut devs, i, GroupIntent::CallTick);
+    }
+    held[3] = Keys::default();
+    keys(&mut devs, &mut held);
+    assert_ne!(held[1].send, before, "B1 moved to a new generation");
+    assert!(opens(&devs, &held, 0, 1) && opens(&devs, &held, 1, 0));
+    assert!(!held[0].recv.keys().any(|(s, _)| *s == devs[3].id()));
+    assert!(
+        !devs[0].calls.as_ref().unwrap().view(&conv)[0]
+            .others
+            .contains(&devs[3].id().try_into().unwrap())
+    );
 }

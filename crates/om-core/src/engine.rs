@@ -161,6 +161,10 @@ pub struct Core<R: RngCore + CryptoRng> {
     /// What the BlobStore advertised; memory only (the host supplies it again at start).
     blob_limits: Option<BlobLimits>,
     calls_enabled: bool,
+    /// Group calls (ADR-0293) stay off until the whole feature is built; nothing in a release turns them on.
+    group_calls_enabled: bool,
+    /// Group calls each profile observes. Memory only: they hold join keys and chains, and a restart leaves the call.
+    room_calls: BTreeMap<ProfileId, crate::calls::group_call::RoomCalls>,
     expressive_enabled: bool,
     recovery_place: Option<crate::recovery_record::RecoveryPlace>,
     /// Direct offers being served, by (profile, BlobID hex). Memory only: they hold the sealed object, which is rebuilt
@@ -266,6 +270,8 @@ impl<R: RngCore + CryptoRng> Core<R> {
             offers: vec![],
             blob_limits: None,
             calls_enabled: false,
+            group_calls_enabled: false,
+            room_calls: BTreeMap::new(),
             expressive_enabled: false,
             recovery_place: None,
             direct_senders: BTreeMap::new(),
@@ -600,6 +606,9 @@ impl<R: RngCore + CryptoRng> Core<R> {
             Err(e) => return Ok((Err(e), Step::default())),
         };
         let mut refused: Option<GroupError> = None;
+        let mut calls = self
+            .group_calls_enabled
+            .then(|| self.room_calls.remove(&profile).unwrap_or_default());
         let res = self.txn(&profile, |tx| {
             let now_ms = tx.now_ms;
             let st = &mut *tx.st;
@@ -613,6 +622,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 now_ms,
                 signer: &dev.signer,
                 my_account: dev.account_id.to_vec(),
+                calls: calls.as_mut(),
             };
             match f(&mut st.app, &mut gctx) {
                 Ok(r) => Ok(r),
@@ -622,6 +632,9 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 }
             }
         });
+        if let Some(calls) = calls {
+            self.room_calls.insert(profile.clone(), calls);
+        }
         match res {
             Ok((reply, commit)) => {
                 self.group_engines.insert(profile, engine);
@@ -2693,6 +2706,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
         }
         self.profiles.remove(profile_id);
         self.group_engines.remove(profile_id);
+        self.room_calls.remove(profile_id);
         self.clear_profile_observations(profile_id);
     }
 
@@ -3273,6 +3287,36 @@ impl<R: RngCore + CryptoRng> Core<R> {
     /// The media driver opts in per Core instance. The reference app does not enable it.
     pub fn enable_calls(&mut self) {
         self.calls_enabled = true;
+    }
+
+    /// Group calls (ADR-0293), off by default and in every release until the feature is complete. Only a test or an
+    /// engineering host turns them on; no host command does yet.
+    pub fn enable_group_calls(&mut self) {
+        self.group_calls_enabled = true;
+    }
+
+    /// Media-key changes for the profile's group calls since the last take. Each key is handed over once.
+    pub fn group_call_keys(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+    ) -> Result<Vec<crate::calls::group_call::MediaKey>, CoreError> {
+        self.slot(ctx)?;
+        Ok(self
+            .room_calls
+            .get_mut(&ctx.profile_id)
+            .map(|c| c.take_keys())
+            .unwrap_or_default())
+    }
+
+    pub fn group_call_view(
+        &self,
+        ctx: &ProfileExecutionContext,
+        conversation_id: &[u8],
+    ) -> Vec<crate::calls::group_call::CallView> {
+        self.room_calls
+            .get(&ctx.profile_id)
+            .map(|c| c.view(conversation_id))
+            .unwrap_or_default()
     }
 
     pub fn call_tick(&mut self, ctx: &ProfileExecutionContext) -> Result<Step, CoreError> {

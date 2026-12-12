@@ -79,6 +79,18 @@ Kinds 7 and 8 are frozen in [`call.cddl`](../spec/cddl/call.cddl) and the regist
 - **Labels.** Seven W2 labels, with the constructions in the registry: `OM-CALL-GROUP-JOIN-KEY-HASH-v1` (the join-key digest in rule 3), `OM-CALL-GROUP-PAIR-HPKE-INFO-v1` (rule 3's HPKE info, written `PAIR-INFO` above), `OM-CALL-GROUP-PAIR-EXPORT-KDF-v1` (rule 3's exporter context, written `PAIR` above), `OM-CALL-GROUP-CHAIN-KDF-v1` (salt 32 zero bytes), `OM-CALL-GROUP-WRAP-KDF-v1`, `OM-CALL-GROUP-SET-HASH-v1` (`participant_set_digest` is the DS-HASH of the encoded members set) and `OM-CALL-GROUP-KID-MAC-v1` (the key-id HMAC message is OM-CBOR [label, sender_device_id]).
 - **Media base key.** Rule 6 reuses `OM-CALL-MEDIA-BASE-KDF-v1` with the recipient field as the empty byte string, not 0, because that field is a byte string in ADR-0218's construction.
 
+## Build notes, 2026-12-12
+
+What building the Core part settled. These refine the rules above and change no wire format.
+
+- **Switch.** Group calls stay off in Core (`Engine::enable_group_calls`, no host command) until the whole feature is built. While off, a Room drops every CallSignal as `unsupported_event` and refuses the call intents.
+- **Carriage.** A CallSignal is sent as the Room MLS application plaintext itself, not inside a ConversationEvent, and is never stored or shown as a message. A receiver tells them apart by object type 44 at key 0.
+- **Who may start.** A join for a call the receiver has not seen starts it, and needs `room.start_call`; any other signal for an unknown call is dropped. A W1 genesis grants no W2 capability, so no Room grants `room.start_call` yet. When group calls ship, the Room genesis grants it to Admin and Member, as people expect from the messengers they know.
+- **Order and replay.** A sender's `seq` rises across its rejoins in one call, and a receiver drops any signal whose `seq` is not above the last from that device; Room delivery is in order per sender. The highest join number and next `seq` per call persist in the profile (64 calls), so a restart can neither reuse a key id nor look like a replay. Join keys, chains and media keys live in memory only: a restart leaves the call.
+- **The pairwise channel opens from the first `enc`** even when that generation is held or dropped, since `enc` is sent once per pair; otherwise a leave racing a key round could leave a device unable to open any later generation.
+- **The committer.** A committer merges its own Commit only once the ordering accepts it, after the other members have merged it and rekeyed for the new epoch, and the engine keeps no window for another epoch yet, so their rekeys do not open for it. Each member therefore notes who committed and, on that device's first signal at the new epoch, resends the `key_epoch` messages of its newest generation unchanged, as rule 4 allows.
+- **Media keys** reach the host through `Engine::group_call_keys`, each handed over once, never in an event.
+
 ## Consequences
 
 Group calls are no longer blocked on a review. The 2026-12-11 proposal is superseded by this reviewed construction and was never committed.

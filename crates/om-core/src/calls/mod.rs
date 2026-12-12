@@ -2,11 +2,8 @@
 //! One-to-one call state and transient host data (ADR-0218). The profile transaction stages it
 //! alongside the ratchet and inbox cursor. The vault encoder only writes AppState and Device.
 
-#[allow(dead_code)] // wired into Room dispatch in the next slice (ADR-0293)
-pub(crate) mod group_call;
-#[allow(dead_code)] // used by the group-call signalling slice (ADR-0293)
+pub mod group_call;
 pub(crate) mod group_keys;
-#[allow(dead_code)] // used by the group-call state (ADR-0293)
 pub(crate) mod group_wire;
 mod wire;
 

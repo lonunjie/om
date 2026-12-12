@@ -1,3 +1,10 @@
+# 2026-12-12 PHT — Group calls, Core part 3: calls carried in Rooms, switched off (ADR-0293)
+
+- **Core:** a Room now carries group-call signals as MLS application messages and hands them to the call state; joining, starting (needs `room.start_call`) and leaving are Room intents, and a Room Commit moves every call to a new key generation and takes removed devices out. Media keys reach the host once each through `Engine::group_call_keys`. This device's join number and seq per call persist, so a restart cannot reuse a key id.
+- **Switch:** group calls are off by default and no host command turns them on, so nothing reaches people until the feature is complete. While off, a Room drops call signals and refuses the call intents.
+- **Fix found by testing:** the member whose Commit removed someone merged it after the others had already rekeyed, so it could not open their new keys. Members now resend their newest key message once the committer catches up. ADR-0293 has build notes for this and the other choices.
+- **Tests:** five Room tests with the test engine: off by default, three members who join open each other's keys while one who does not opens none, a leaver gets no later key, unknown calls and calls this device does not know, and a Room removal. No security claim.
+
 # 2026-12-12 PHT — AI crypto review, area 2: session reset and the 1:1 floor
 
 - **Fix (F2-1):** the 1:1 downgrade floor is now checked for a relationship still being set up, so a floor restored from a backup holds when the same contact is met again by invitation (ADR-0289 item 5). Latent today: only one 1:1 profile exists.

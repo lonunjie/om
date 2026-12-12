@@ -83,6 +83,12 @@ pub(crate) struct GroupCall {
     last_join: BTreeMap<[u8; 16], u8>,
     last_seq: BTreeMap<[u8; 16], u32>,
     held: Vec<Held>,
+    /// The `key_epoch` messages of my newest generation, as sent; resent unchanged (rule 4) to a committer that merged
+    /// its Commit after this device had already rekeyed for it.
+    last_sent: Vec<Vec<u8>>,
+    /// Peers whose Commit moved the Room to this epoch: until a signal of theirs at that epoch shows they merged it,
+    /// what this device sent at that epoch may not have opened for them.
+    lagging: BTreeMap<[u8; 16], u64>,
 }
 
 fn kid_prefix(call: &[u8; 16], device: [u8; 16]) -> u64 {
@@ -109,11 +115,38 @@ impl GroupCall {
             last_join: BTreeMap::new(),
             last_seq: BTreeMap::new(),
             held: Vec::new(),
+            last_sent: Vec::new(),
+            lagging: BTreeMap::new(),
         }
     }
 
     pub(crate) fn joined(&self) -> bool {
         self.me.is_some()
+    }
+
+    /// Carry this device's join number and seq over a restart, so a rejoin still takes a higher join number and peers
+    /// do not take its signals for replays (rules 1 and 6).
+    pub(crate) fn resume(&mut self, last_join: u8, next_seq: u32) {
+        let j = self.last_join.entry(self.device).or_insert(0);
+        *j = (*j).max(last_join);
+        self.seq = self.seq.max(next_seq);
+    }
+
+    /// (the highest join number this device used in this call, its next seq).
+    pub(crate) fn counters(&self) -> (u8, u32) {
+        (
+            self.last_join.get(&self.device).copied().unwrap_or(0),
+            self.seq,
+        )
+    }
+
+    /// Nobody this device knows of is in the call, and it is not in it either: the call has ended for it.
+    pub(crate) fn idle(&self) -> bool {
+        self.me.is_none() && self.peers.is_empty() && self.held.is_empty()
+    }
+
+    pub(crate) fn devices(&self) -> impl Iterator<Item = &[u8; 16]> {
+        self.peers.keys()
     }
 
     pub(crate) fn participants(&self) -> Vec<Participation> {
@@ -188,6 +221,7 @@ impl GroupCall {
             return Vec::new();
         };
         self.gone.insert(me.p);
+        self.last_sent.clear();
         for peer in self.peers.values_mut() {
             peer.out = None;
             peer.inbound = None;
@@ -198,6 +232,15 @@ impl GroupCall {
         )];
         out.extend(self.peers.keys().map(|d| Effect::ForgetSender(*d)));
         out
+    }
+
+    /// The Commit that moved the Room to `mls_epoch` came from `device`. A committer merges its own Commit only once
+    /// the ordering accepts it, so the rekey this device sends now may reach it a moment too early; when its first
+    /// signal at that epoch arrives, this device resends its newest generation.
+    pub(crate) fn committed_by(&mut self, device: [u8; 16], mls_epoch: u64) {
+        if device != self.device && self.peers.contains_key(&device) {
+            self.lagging.insert(device, mls_epoch);
+        }
     }
 
     /// The Room's MLS epoch moved: every joined sender starts a new generation (rule 5, F1).
@@ -283,7 +326,14 @@ impl GroupCall {
         let Ok(p) = Participation::new(sender, signal.join) else {
             return vec![Effect::Dropped("malformed")];
         };
-        match signal.body {
+        let mut out = Vec::new();
+        if self.lagging.get(&sender).is_some_and(|e| mls_epoch >= *e) {
+            self.lagging.remove(&sender);
+            if self.me.is_some() {
+                out.extend(self.last_sent.iter().cloned().map(Effect::Send));
+            }
+        }
+        out.extend(match signal.body {
             GroupBody::Joined { ref join_key, .. } => {
                 let join_key = join_key.clone();
                 self.on_joined(p, join_key, now_ms, rng)
@@ -292,7 +342,8 @@ impl GroupCall {
             GroupBody::KeyEpoch { .. } => {
                 self.on_key_epoch(sender, mls_epoch, signal, now_ms, true)
             }
-        }
+        });
+        out
     }
 
     fn on_joined<R: RngCore + ?Sized>(
@@ -573,6 +624,7 @@ impl GroupCall {
         if !batch.is_empty() {
             batches.push(batch);
         }
+        self.last_sent.clear();
         for wraps in batches {
             let body = GroupBody::KeyEpoch {
                 generation: g,
@@ -580,7 +632,9 @@ impl GroupCall {
                 members: members.clone(),
                 wraps,
             };
-            out.push(Effect::Send(self.signal(my_p.join, body)));
+            let bytes = self.signal(my_p.join, body);
+            self.last_sent.push(bytes.clone());
+            out.push(Effect::Send(bytes));
         }
         out.push(Effect::SendKey {
             kid: keys::kid(&self.call, my_p, g),
@@ -897,5 +951,120 @@ mod tests {
                 assert!(GroupSignal::decode(x).is_some(), "part {i} decodes");
             }
         }
+    }
+}
+
+/// Whether a Room application plaintext is a CallSignal (object type 44) rather than a ConversationEvent.
+pub(crate) fn is_call_signal(plain: &[u8]) -> bool {
+    plain.first() != Some(&b'{')
+        && om_codec::cbor::decode(plain, om_codec::cbor::Limits::OM, SIGNAL_MAX_BYTES)
+            .ok()
+            .is_some_and(|v| matches!(v.get(0), Some(om_codec::Value::Uint(44))))
+}
+
+/// The call a group CallSignal names, and whether it is a join (the only signal that may start a call).
+pub(crate) fn peek(plain: &[u8]) -> Option<([u8; 16], bool)> {
+    let s = GroupSignal::decode(plain)?;
+    Some((s.call, matches!(s.body, GroupBody::Joined { .. })))
+}
+
+/// A change to the media keys the host's SFrame layer holds for one call. Taken once by the host; dropping it wipes
+/// the key.
+pub enum KeyChange {
+    Send {
+        kid: u64,
+        base: Zeroizing<[u8; 32]>,
+    },
+    Receive {
+        sender: [u8; 16],
+        kid: u64,
+        base: Zeroizing<[u8; 32]>,
+    },
+    Forget {
+        sender: [u8; 16],
+    },
+}
+
+pub struct MediaKey {
+    pub conversation_id: Vec<u8>,
+    pub call_id: [u8; 16],
+    pub change: KeyChange,
+}
+
+/// One call as the app may show it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CallView {
+    pub call_id: [u8; 16],
+    pub joined: bool,
+    /// Devices in the call besides this one.
+    pub others: Vec<[u8; 16]>,
+}
+
+/// Every group call this device observes, per Room, and the key changes waiting for the host. Held in memory beside
+/// the Room engines and never written to the profile: a restart leaves every call (only the counters persist).
+#[derive(Default)]
+pub struct RoomCalls {
+    calls: BTreeMap<(Vec<u8>, [u8; 16]), GroupCall>,
+    keys: Vec<MediaKey>,
+}
+
+impl RoomCalls {
+    pub(crate) fn get_mut(
+        &mut self,
+        conversation: &[u8],
+        call: &[u8; 16],
+    ) -> Option<&mut GroupCall> {
+        self.calls.get_mut(&(conversation.to_vec(), *call))
+    }
+
+    pub(crate) fn insert(
+        &mut self,
+        conversation: &[u8],
+        call: [u8; 16],
+        c: GroupCall,
+    ) -> &mut GroupCall {
+        self.calls.entry((conversation.to_vec(), call)).or_insert(c)
+    }
+
+    pub(crate) fn in_room(&self, conversation: &[u8]) -> Vec<[u8; 16]> {
+        self.calls
+            .keys()
+            .filter(|(c, _)| c == conversation)
+            .map(|(_, id)| *id)
+            .collect()
+    }
+
+    pub(crate) fn rooms(&self) -> BTreeSet<Vec<u8>> {
+        self.calls.keys().map(|(c, _)| c.clone()).collect()
+    }
+
+    /// Forget calls that have ended for this device.
+    pub(crate) fn prune(&mut self) {
+        self.calls.retain(|_, c| !c.idle());
+    }
+
+    pub(crate) fn push_key(&mut self, conversation: &[u8], call_id: [u8; 16], change: KeyChange) {
+        self.keys.push(MediaKey {
+            conversation_id: conversation.to_vec(),
+            call_id,
+            change,
+        });
+    }
+
+    /// The key changes since the last take, in order.
+    pub fn take_keys(&mut self) -> Vec<MediaKey> {
+        std::mem::take(&mut self.keys)
+    }
+
+    pub fn view(&self, conversation: &[u8]) -> Vec<CallView> {
+        self.calls
+            .iter()
+            .filter(|((c, _), _)| c == conversation)
+            .map(|((_, id), call)| CallView {
+                call_id: *id,
+                joined: call.joined(),
+                others: call.devices().copied().collect(),
+            })
+            .collect()
     }
 }

@@ -439,6 +439,19 @@ pub enum GroupIntent {
     CommitAccepted {
         intent_id: String,
     },
+    /// Join a group call in this Room (ADR-0293): the ongoing one named by `call_id`, or, with none, start one, which
+    /// needs `room.start_call`.
+    JoinCall {
+        conversation_id: Vec<u8>,
+        call_id: Option<[u8; 16]>,
+        media_flags: Option<u8>,
+    },
+    LeaveCall {
+        conversation_id: Vec<u8>,
+        call_id: [u8; 16],
+    },
+    /// The host's periodic call tick: catch up with Room changes and drop expired held key messages.
+    CallTick,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -588,6 +601,11 @@ pub enum GroupEvent {
     },
     /// Something arrived that nothing of ours precedes or authorizes; nothing changed.
     Dropped(&'static str),
+    /// Who is in a group call in this Room changed, or this device joined or left it (ADR-0293).
+    CallChanged {
+        conversation_id: Vec<u8>,
+        call_id: Vec<u8>,
+    },
     /// A frame needs a prerequisite before it can be decided. Core queues it within existing bounds and expiry.
     Held(&'static str),
     /// A Room setting changed (also on this device): who, and what, with each loosening marked. Never silent.
@@ -721,6 +739,9 @@ pub struct GroupCtx<'a> {
     pub now_ms: u64,
     pub signer: &'a DeviceSigner,
     pub my_account: Vec<u8>,
+    /// The group calls this device observes; `None` while group calls are switched off (ADR-0293), and then every
+    /// call signal is dropped and every call intent refused.
+    pub calls: Option<&'a mut crate::calls::group_call::RoomCalls>,
 }
 
 macro_rules! env {
@@ -1120,7 +1141,23 @@ impl AppState {
                 self.group_journal_published(&intent_id)?
             }
             GroupIntent::CommitAccepted { intent_id } => {
-                self.group_commit_accepted(ctx, &intent_id, &mut rep)?
+                self.group_commit_accepted(ctx, &intent_id, &mut rep)?;
+                self.group_calls_sync_all(ctx, &mut rep);
+            }
+            GroupIntent::JoinCall {
+                conversation_id,
+                call_id,
+                media_flags,
+            } => self.group_call_join(ctx, &conversation_id, call_id, media_flags, &mut rep)?,
+            GroupIntent::LeaveCall {
+                conversation_id,
+                call_id,
+            } => self.group_call_leave(ctx, &conversation_id, &call_id, &mut rep)?,
+            GroupIntent::CallTick => {
+                if ctx.calls.is_none() {
+                    return err("unsupported");
+                }
+                self.group_calls_sync_all(ctx, &mut rep);
             }
         }
         Ok(rep)
@@ -3040,6 +3077,8 @@ impl AppState {
                     );
                 }
                 self.group_after_change(conv, &before, &after, &account, ctx.now_ms, rep);
+                self.group_calls_committed(ctx, conv, committer);
+                self.group_calls_sync(ctx, conv, rep);
             }
             ReceiveOutcome::Duplicate | ReceiveOutcome::OwnCandidate(_) | ReceiveOutcome::Loses => {
             }
@@ -3064,6 +3103,9 @@ impl AppState {
         let account = un(&rec.account)?;
         // Authorized at the sending epoch: the head is that epoch (this engine keeps no older window yet).
         let caps = g.capabilities_of(&Principal::account(account.clone()));
+        if crate::calls::group_call::is_call_signal(&d.plaintext) {
+            return self.group_call_in(ctx, conv, &d.sender, d.epoch, &d.plaintext, &caps, rep);
+        }
         let typed = d.plaintext.first() != Some(&b'{');
         if !typed && !caps.contains(CAP_POST) {
             rep.events
@@ -3340,4 +3382,367 @@ impl AppState {
             }
         }
     }
+}
+
+// ---- group calls (ADR-0293) ------------------------------------------------------------------------------------
+
+/// Calls whose counters a device keeps (oldest dropped first).
+const GROUP_CALL_COUNTERS: usize = 64;
+const CAP_START_CALL: &str = "room.start_call";
+
+/// This device's highest join number and next seq in one group call (`AppState.group_call_counters`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallCounters {
+    pub join: u8,
+    pub seq: u32,
+    pub at_ms: u64,
+}
+
+impl AppState {
+    fn group_call_resume(&self, call: &mut crate::calls::group_call::GroupCall, id: &[u8; 16]) {
+        if let Some(c) = self.group_call_counters.get(&h(id)) {
+            call.resume(c.join, c.seq);
+        }
+    }
+
+    fn group_call_save(
+        &mut self,
+        call: &crate::calls::group_call::GroupCall,
+        id: &[u8; 16],
+        now_ms: u64,
+    ) {
+        let (join, seq) = call.counters();
+        if join == 0 && seq == 0 {
+            return;
+        }
+        self.group_call_counters.insert(
+            h(id),
+            CallCounters {
+                join,
+                seq,
+                at_ms: now_ms,
+            },
+        );
+        while self.group_call_counters.len() > GROUP_CALL_COUNTERS {
+            let oldest = self
+                .group_call_counters
+                .iter()
+                .min_by_key(|(_, c)| c.at_ms)
+                .map(|(k, _)| k.clone())
+                .expect("non-empty");
+            self.group_call_counters.remove(&oldest);
+        }
+    }
+
+    /// Send one CallSignal as a Room MLS application message to every other device in the Room. Not a
+    /// ConversationEvent: nothing is stored or shown.
+    fn group_call_send(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        plain: &[u8],
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        if crate::flows::registry()
+            .check("CallSignal", plain, false)
+            .is_err()
+        {
+            return err("bad_event");
+        }
+        let gid = self.group_mls_id(conv)?;
+        let ct = mls(ctx.engine.encrypt_application(env!(ctx), &gid, plain))?;
+        self.group_crypto_save(&*ctx.engine);
+        let my_dev = h(ctx.engine.device_id());
+        let wire = GroupWire::App {
+            conversation_id: h(conv),
+            ciphertext: h(&ct),
+        };
+        for (d, r) in self.group_dir(conv) {
+            if d != my_dev {
+                rep.out.push(Outbound {
+                    to: Target::Device {
+                        account: un(&r.account)?,
+                        device: un(&d)?,
+                    },
+                    wire: wire.clone(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Carry out what a call returned: send its signals into the Room, queue its key changes for the host.
+    fn group_call_effects(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        calls: &mut crate::calls::group_call::RoomCalls,
+        conv: &[u8],
+        id: &[u8; 16],
+        effects: Vec<crate::calls::group_call::Effect>,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        use crate::calls::group_call::{Effect, KeyChange};
+        let mut changed = false;
+        for e in effects {
+            match e {
+                Effect::Send(bytes) => self.group_call_send(ctx, conv, &bytes, rep)?,
+                Effect::SendKey { kid, base } => {
+                    calls.push_key(conv, *id, KeyChange::Send { kid, base })
+                }
+                Effect::ReceiveKey { sender, kid, base } => {
+                    calls.push_key(conv, *id, KeyChange::Receive { sender, kid, base });
+                }
+                Effect::ForgetSender(sender) => {
+                    changed = true;
+                    calls.push_key(conv, *id, KeyChange::Forget { sender });
+                }
+                Effect::Dropped(why) => rep.events.push(GroupEvent::Dropped(why)),
+            }
+        }
+        if let Some(call) = calls.get_mut(conv, id) {
+            self.group_call_save(call, id, ctx.now_ms);
+        }
+        if changed {
+            rep.events.push(GroupEvent::CallChanged {
+                conversation_id: conv.to_vec(),
+                call_id: id.to_vec(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Bring every call in this Room up to the Room's MLS epoch and device list (ADR-0293 rule 5).
+    fn group_calls_sync_in(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        calls: &mut crate::calls::group_call::RoomCalls,
+        conv: &[u8],
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let ids = calls.in_room(conv);
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let Ok(gid) = self.group_mls_id(conv) else {
+            // No longer in the Room: leave every call in it without a word (nothing can be sent).
+            for id in ids {
+                if let Some(call) = calls.get_mut(conv, &id) {
+                    let _ = call.leave();
+                    for d in call.devices().copied().collect::<Vec<_>>() {
+                        calls.push_key(
+                            conv,
+                            id,
+                            crate::calls::group_call::KeyChange::Forget { sender: d },
+                        );
+                    }
+                }
+            }
+            calls.prune();
+            return Ok(());
+        };
+        let epoch = mls(ctx.engine.epoch(&gid))?;
+        let dir: BTreeSet<String> = self.group_dir(conv).into_keys().collect();
+        for id in ids {
+            let mut effects = Vec::new();
+            if let Some(call) = calls.get_mut(conv, &id) {
+                let gone: Vec<[u8; 16]> = call
+                    .devices()
+                    .filter(|d| !dir.contains(&h(&d[..])))
+                    .copied()
+                    .collect();
+                for d in gone {
+                    effects.extend(call.device_removed(d, &mut *ctx.rng));
+                }
+                effects.extend(call.epoch_changed(epoch, &mut *ctx.rng));
+                effects.extend(call.tick(ctx.now_ms));
+            }
+            self.group_call_effects(ctx, calls, conv, &id, effects, rep)?;
+        }
+        calls.prune();
+        Ok(())
+    }
+
+    /// Note which device's Commit moved this Room's calls to the current epoch (see `GroupCall::committed_by`).
+    fn group_calls_committed(&mut self, ctx: &mut GroupCtx<'_>, conv: &[u8], committer: &[u8]) {
+        let (Ok(committer), Ok(gid)) = (dev16(committer), self.group_mls_id(conv)) else {
+            return;
+        };
+        let Ok(epoch) = ctx.engine.epoch(&gid) else {
+            return;
+        };
+        let Some(calls) = ctx.calls.as_deref_mut() else {
+            return;
+        };
+        for id in calls.in_room(conv) {
+            if let Some(call) = calls.get_mut(conv, &id) {
+                call.committed_by(committer, epoch);
+            }
+        }
+    }
+
+    fn group_calls_sync(&mut self, ctx: &mut GroupCtx<'_>, conv: &[u8], rep: &mut GroupReply) {
+        let Some(calls) = ctx.calls.take() else {
+            return;
+        };
+        // A failure to send a rekey leaves the old keys; the next tick tries again.
+        let _ = self.group_calls_sync_in(ctx, calls, conv, rep);
+        ctx.calls = Some(calls);
+    }
+
+    fn group_calls_sync_all(&mut self, ctx: &mut GroupCtx<'_>, rep: &mut GroupReply) {
+        let Some(calls) = ctx.calls.take() else {
+            return;
+        };
+        for conv in calls.rooms() {
+            let _ = self.group_calls_sync_in(ctx, calls, &conv, rep);
+        }
+        ctx.calls = Some(calls);
+    }
+
+    /// A CallSignal opened from this Room's MLS (`sender` and `epoch` come from MLS, ADR-0293 wire freeze).
+    #[allow(clippy::too_many_arguments)]
+    fn group_call_in(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        sender: &[u8],
+        epoch: u64,
+        plain: &[u8],
+        caps: &BTreeSet<String>,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        use crate::calls::group_call::GroupCall;
+        let Some(calls) = ctx.calls.take() else {
+            rep.events.push(GroupEvent::Dropped("unsupported_event"));
+            return Ok(());
+        };
+        let res = (|| {
+            let (Some((id, starts)), Ok(sender)) = (
+                crate::calls::group_call::peek(plain),
+                <[u8; 16]>::try_from(sender),
+            ) else {
+                rep.events.push(GroupEvent::Dropped("malformed"));
+                return Ok(());
+            };
+            self.group_calls_sync_in(ctx, calls, conv, rep)?;
+            if calls.get_mut(conv, &id).is_none() {
+                // A call this device has not seen: only a join may start it, and only from a member who may start calls.
+                if !starts {
+                    rep.events.push(GroupEvent::Dropped("unknown_call"));
+                    return Ok(());
+                }
+                if !caps.contains(CAP_START_CALL) {
+                    rep.events
+                        .push(GroupEvent::Dropped("sender_not_authorized"));
+                    return Ok(());
+                }
+                let mut call =
+                    GroupCall::observe(id, conv.to_vec(), dev16(ctx.engine.device_id())?, epoch);
+                self.group_call_resume(&mut call, &id);
+                calls.insert(conv, id, call);
+            }
+            let call = calls.get_mut(conv, &id).expect("present");
+            let before = call.participants();
+            let effects = call.receive(sender, epoch, plain, ctx.now_ms, &mut *ctx.rng);
+            let roster_changed = call.participants() != before;
+            self.group_call_effects(ctx, calls, conv, &id, effects, rep)?;
+            if roster_changed {
+                rep.events.push(GroupEvent::CallChanged {
+                    conversation_id: conv.to_vec(),
+                    call_id: id.to_vec(),
+                });
+            }
+            calls.prune();
+            Ok(())
+        })();
+        ctx.calls = Some(calls);
+        res
+    }
+
+    fn group_call_join(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        call_id: Option<[u8; 16]>,
+        media_flags: Option<u8>,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        use crate::calls::group_call::GroupCall;
+        let Some(calls) = ctx.calls.take() else {
+            return err("unsupported");
+        };
+        let res = (|| {
+            let g = self.group_state(conv)?;
+            let me = Principal::account(ctx.my_account.clone());
+            self.group_calls_sync_in(ctx, calls, conv, rep)?;
+            let id = match call_id {
+                Some(id) if calls.get_mut(conv, &id).is_some() => id,
+                Some(_) => return err("unknown_call"),
+                None => {
+                    if !g.capabilities_of(&me).contains(CAP_START_CALL) {
+                        return err("not_authorized");
+                    }
+                    let id = dev16(&rand16(&mut *ctx.rng))?;
+                    let gid = self.group_mls_id(conv)?;
+                    let epoch = mls(ctx.engine.epoch(&gid))?;
+                    let mut call = GroupCall::observe(
+                        id,
+                        conv.to_vec(),
+                        dev16(ctx.engine.device_id())?,
+                        epoch,
+                    );
+                    self.group_call_resume(&mut call, &id);
+                    calls.insert(conv, id, call);
+                    id
+                }
+            };
+            let call = calls.get_mut(conv, &id).expect("present");
+            let effects = call
+                .join(media_flags, &mut *ctx.rng)
+                .map_err(|_| GroupError("call_join_refused"))?;
+            self.group_call_effects(ctx, calls, conv, &id, effects, rep)?;
+            rep.events.push(GroupEvent::CallChanged {
+                conversation_id: conv.to_vec(),
+                call_id: id.to_vec(),
+            });
+            Ok(())
+        })();
+        ctx.calls = Some(calls);
+        res
+    }
+
+    fn group_call_leave(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        id: &[u8; 16],
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let Some(calls) = ctx.calls.take() else {
+            return err("unsupported");
+        };
+        let res = (|| {
+            let Some(call) = calls.get_mut(conv, id) else {
+                return err("unknown_call");
+            };
+            if !call.joined() {
+                return Ok(());
+            }
+            let effects = call.leave();
+            self.group_call_effects(ctx, calls, conv, id, effects, rep)?;
+            rep.events.push(GroupEvent::CallChanged {
+                conversation_id: conv.to_vec(),
+                call_id: id.to_vec(),
+            });
+            calls.prune();
+            Ok(())
+        })();
+        ctx.calls = Some(calls);
+        res
+    }
+}
+
+fn dev16(x: &[u8]) -> R<[u8; 16]> {
+    x.try_into().map_err(|_| GroupError("bad_event"))
 }

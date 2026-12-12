@@ -205,6 +205,7 @@ impl Chain {
         Ok(&self.link)
     }
 
+    #[allow(dead_code)] // for the media host and diagnostics
     pub(crate) fn generation(&self) -> u32 {
         self.g
     }
@@ -377,6 +378,7 @@ impl SenderKeys {
         Ok(self.current.as_ref().expect("set"))
     }
 
+    #[allow(dead_code)] // for the media host and diagnostics
     pub(crate) fn current(&self) -> Option<&SenderGeneration> {
         self.current.as_ref()
     }
@@ -405,6 +407,7 @@ impl ReceivedKeys {
     }
 
     /// The base key for frames of generation `g`, if still held.
+    #[allow(dead_code)] // for the media host and diagnostics
     pub(crate) fn key(&mut self, g: u32, now_ms: u64) -> Option<&[u8; 32]> {
         self.sweep(now_ms);
         match (&self.current, &self.previous) {
@@ -433,6 +436,7 @@ impl ReceivedKeys {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WrapView {
     pub recipient: Participation,
+    #[allow(dead_code)] // for the media host and diagnostics
     pub has_enc: bool,
 }
 

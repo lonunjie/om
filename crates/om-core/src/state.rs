@@ -1291,6 +1291,10 @@ pub struct AppState {
     /// ConversationID (hex) -> the group's text messages as this device holds them. Additive.
     #[serde(default)]
     pub group_msgs: BTreeMap<Hex, Vec<crate::groups::flow::GroupMsg>>,
+    /// Group-call id (hex) -> this device's highest join number and next seq in that call, so a restart cannot reuse a
+    /// key id or look like a replay (ADR-0293 rules 1 and 6). Nothing secret; at most `GROUP_CALL_COUNTERS` calls.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_call_counters: BTreeMap<Hex, crate::groups::flow::CallCounters>,
     /// Room attachment secrets are held separately from the message projection returned to the host.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_attachments: BTreeMap<Hex, BTreeMap<Hex, crate::groups::flow::RoomAttachment>>,
