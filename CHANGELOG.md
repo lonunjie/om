@@ -1,3 +1,8 @@
+# 2026-12-12 PHT — Release 0.2.1 prepared: the device-link fix (ADR-0302), Rooms still hidden
+
+- `apps/web` version 0.2.1. Release notes in plain words: [`docs/releases/om-web-0.2.1.md`](docs/releases/om-web-0.2.1.md). It carries main as of this commit: the device-link fix from AI review area 3 (F3-1 and F3-2), the per-ticket address request key (ADR-0308), the review's second-pass group fix (MLS external commits and unused proposal types refused) and the later group, call and Room work, all still off in a signed release (ADR-0301).
+- Both devices need 0.2.1 to link (ADR-0302); the notes say so.
+
 # 2026-12-12 PHT — Calls: the web client can connect a small group call directly (ADR-0300)
 
 - **Web:** the web client has the connection layer for direct group calls of up to 4 devices: one encrypted connection to each other device, each frame sealed under the sender's own key, and relay-only connections toward people who are not contacts. No screen uses it yet, and group calls stay off for users. No security claim.

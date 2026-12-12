@@ -1,4 +1,4 @@
-{ "name": "@om/web", "version": "0.2.0", "private": true, "type": "module", "scripts": { "dev": "vite", "build": "node build/ensure-core-wasm.mjs && tsc -b && vite build", "build:dev": "node build/ensure-core-wasm.mjs && OM_BUNDLE_DEV=1 tsc -b && OM_BUNDLE_DEV=1 vite build",
+{ "name": "@om/web", "version": "0.2.1", "private": true, "type": "module", "scripts": { "dev": "vite", "build": "node build/ensure-core-wasm.mjs && tsc -b && vite build", "build:dev": "node build/ensure-core-wasm.mjs && OM_BUNDLE_DEV=1 tsc -b && OM_BUNDLE_DEV=1 vite build",
     "build:engineering": "node build/ensure-core-wasm.mjs && pnpm --filter @om/core-wasm build:wasm:scope && tsc -b && VITE_OM_SCOPE_ENGINES=1 OM_BUNDLE_DEV=1 vite build --outDir dist-engineering --emptyOutDir",
     "dev:engineering": "VITE_OM_SCOPE_ENGINES=1 vite",
     "build:harness": "node build/ensure-core-wasm.mjs && tsc -b && VITE_OM_DEV_HARNESS=1 OM_BUNDLE_DEV=1 vite build --outDir dist-harness --emptyOutDir",
