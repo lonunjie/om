@@ -1,0 +1,24 @@
+; OM Room-scope carriage wire freeze (ADR-0307, implementing ADR-0303 rule 6), 2026-12-12.
+; ConversationEvent kinds 19 (scope.control_head) and 20 (scope.installation): a Room's service and bridge control heads
+; and installation records, carried as Room MLS application messages. Fields: spec/registries/om-numeric-fields.json
+; (ScopeControlHead, ScopeInstallation; enums scope_head_kind, scope_record_kind) and om-w1-event-bodies.json for the
+; kind-to-body table. Both kinds are W4 values: W0 to W3 decoders reject them as unknown.
+; Reuses common.cddl and events.cddl (event-common), group.cddl (ConversationEventW1).
+; CDDL cannot express: deterministic encoding; the cross-field rule that both kinds carry required_capabilities
+; ["om.room.scope.v1"]; that key 1 (and key 2 of kind 20) are the exact bytes of one SignedEnvelope of the named object
+; type, verified by the receiver as ADR-0269 rule 2 says; and the per-Room bounds of ADR-0303 rule 7.
+
+ConversationEventRoomScope = ConversationEventW1 / event-scope-control-head / event-scope-installation
+event-scope-control-head = { event-common, 8: 19, 11: ScopeControlHead }
+event-scope-installation = { event-common, 8: 20, 11: ScopeInstallation }
+
+scope-signed-bytes = bstr .size (1..61440)
+ScopeControlHead = {
+  0: 1..2,                     ; head_kind: 1 ServiceControlState (type 48), 2 BridgeControlState (type 54)
+  1: scope-signed-bytes        ; signed_head: exact SignedEnvelope bytes
+}
+ScopeInstallation = {
+  0: 1..2,                     ; record_kind: 1 ServiceInstallation (type 50), 2 BridgeMapping (type 55)
+  1: scope-signed-bytes,       ; signed_record: exact SignedEnvelope bytes, naming this Room
+  ? 2: scope-signed-bytes      ; signed_head: the control head the record cites
+}

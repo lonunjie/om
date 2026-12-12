@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Room-scope carriage wire frozen: kinds 19 and 20 (ADR-0307)
+
+- **Wire:** two new Room event kinds carry a Room's service and bridge control heads and installation records as the exact bytes their controllers signed. Both are later-wave values that no release decoder accepts. 30 vectors; two codecs and two schema tools agree, and the product codec replays them. Nothing sends them yet. No security claim.
+
 # 2026-12-12 PHT — Room topics and moderator removal travel in the Room (ADR-0303 slice 1)
 
 - **Engineering only:** topics (create, rename, status, post in, move) and a moderator's removal of another member's message are sent as the Room's own encrypted messages and checked on every device against the sender's Room rights. Every device reaches the same topics; a member who grants itself rights in its own copy is ignored by the others. Each body is held to its frozen structure. Release builds refuse these with `not_in_this_build`. Report: [`docs/reports/2026-12-12-room-topics-carriage.md`](docs/reports/2026-12-12-room-topics-carriage.md).

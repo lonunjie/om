@@ -52,7 +52,9 @@
       "15": "W1",
       "16": "W1",
       "17": "W1",
-      "18": "W1"
+      "18": "W1",
+      "19": "W4",
+      "20": "W4"
     },
     "lan_frame_kind": {
       "8": "W1"
@@ -246,7 +248,9 @@
       "15": "group.invite",
       "16": "group.accept",
       "17": "group.decline",
-      "18": "group.rejoin_request"
+      "18": "group.rejoin_request",
+      "19": "scope.control_head",
+      "20": "scope.installation"
     },
     "receipt_type": {
       "1": "delivered",
@@ -654,6 +658,14 @@
       "6": "network_requests",
       "7": "background_millis",
       "8": "events_per_minute"
+    },
+    "scope_head_kind": {
+      "1": "service_control_state",
+      "2": "bridge_control_state"
+    },
+    "scope_record_kind": {
+      "1": "service_installation",
+      "2": "bridge_mapping"
     }
   },
   "structs": {
@@ -13324,6 +13336,66 @@
           },
           "req": true,
           "note": "a KeyPackage in that profile's suite, released for this Room only"
+        }
+      ]
+    },
+    "ScopeControlHead": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "head_kind",
+          "type": {
+            "enum": "scope_head_kind"
+          },
+          "req": true
+        },
+        {
+          "key": 1,
+          "name": "signed_head",
+          "type": {
+            "bstr": [
+              1,
+              61440
+            ]
+          },
+          "req": true,
+          "note": "exact bytes of one SignedEnvelope of a ServiceControlState (type 48) or BridgeControlState (type 54), verified by the receiver as ADR-0269 rule 2 says (ADR-0303 rule 6)"
+        }
+      ]
+    },
+    "ScopeInstallation": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "record_kind",
+          "type": {
+            "enum": "scope_record_kind"
+          },
+          "req": true
+        },
+        {
+          "key": 1,
+          "name": "signed_record",
+          "type": {
+            "bstr": [
+              1,
+              61440
+            ]
+          },
+          "req": true,
+          "note": "exact bytes of one SignedEnvelope of a ServiceInstallation (type 50) or BridgeMapping (type 55) of this Room"
+        },
+        {
+          "key": 2,
+          "name": "signed_head",
+          "type": {
+            "bstr": [
+              1,
+              61440
+            ]
+          },
+          "req": false,
+          "note": "the control head the record cites, as exact SignedEnvelope bytes, so a receiver can verify without a second fetch"
         }
       ]
     }

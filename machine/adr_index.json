@@ -3498,6 +3498,15 @@
       "path": "decisions/ADR-0306-hybrid-pq-groups-on-the-draft-suite.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0307",
+      "title": "Room-scope carriage wire: ConversationEvent kinds 19 and 20 (delegated; additive)",
+      "status": "Accepted for engineering (delegated design decision; additive wire freeze). Engineering only: both kinds are W4 values, which no release dec",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0307-room-scope-carriage-wire.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

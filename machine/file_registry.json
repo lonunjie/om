@@ -2398,6 +2398,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-codec/tests/room_scope_vectors.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-codec/tests/service_wire_vectors.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -6319,6 +6326,13 @@
     },
     {
       "path": "decisions/ADR-0306-hybrid-pq-groups-on-the-draft-suite.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0307-room-scope-carriage-wire.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -15551,6 +15565,13 @@
       "authority": "normative_wire_schema"
     },
     {
+      "path": "spec/cddl/room-scope.cddl",
+      "class": "spec_artifact",
+      "domain": "groups",
+      "license": "Apache-2.0",
+      "authority": "normative_wire_schema"
+    },
+    {
       "path": "spec/cddl/service.cddl",
       "class": "spec_artifact",
       "domain": "crypto_1to1",
@@ -18317,6 +18338,20 @@
     },
     {
       "path": "verification/prototypes/recovery-sheet-wire/run.sh",
+      "class": "verification_tool",
+      "domain": "architecture_verification",
+      "license": "Apache-2.0",
+      "authority": "executable_verification_evidence"
+    },
+    {
+      "path": "verification/prototypes/room-scope-wire/README.md",
+      "class": "verification_doc",
+      "domain": "architecture_verification",
+      "license": "CC-BY-SA-4.0",
+      "authority": "verification_evidence_non_normative"
+    },
+    {
+      "path": "verification/prototypes/room-scope-wire/run.py",
       "class": "verification_tool",
       "domain": "architecture_verification",
       "license": "Apache-2.0",
@@ -21383,6 +21418,13 @@
     },
     {
       "path": "verification/vectors/review6-encoding-scalars.json",
+      "class": "verification_artifact",
+      "domain": "architecture_verification",
+      "license": "Apache-2.0",
+      "authority": "machine_verification_evidence"
+    },
+    {
+      "path": "verification/vectors/room-scope-wire-vectors.json.gz",
       "class": "verification_artifact",
       "domain": "architecture_verification",
       "license": "Apache-2.0",

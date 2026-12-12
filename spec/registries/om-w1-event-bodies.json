@@ -9,7 +9,8 @@
     "Kinds 7 and 11-14 were typed by ADR-0160 in CDDL only; this file makes the same typing machine-applicable.",
     "Kinds 15 to 17 (group.invite, group.accept, group.decline, ADR-0189 section 1.1) are the relationship lane of group carriage; each carries required_capabilities [\"om.group.v1\"] (a cross-field rule the semantic validator enforces). They are listed as W1 in om-numeric-fields.json 'enum_value_waves', so a W0 decoder rejects them (the frozen W0 corpus keeps its 'kind 15 unregistered' negative); 'enum_values' lists the values a W1 decoder accepts, and the merge removes their later-wave marker.",
     "Kind 18 (group.rejoin_request, ADR-0207) adds a consent request to the W1 relationship lane and carries required_capabilities [\"om.group.rejoin.v1\"]; older decoders reject it.",
-    "lan_frame_kind 8 (object_receipt, ADR-0194) is the additive transport frame of a completed direct transfer; it is listed as W1 in om-numeric-fields.json 'enum_value_waves' and 'enum_values' makes it valid for a W1 decoder; a W0 decoder rejects it, so the frozen W0 corpus is untouched."
+    "lan_frame_kind 8 (object_receipt, ADR-0194) is the additive transport frame of a completed direct transfer; it is listed as W1 in om-numeric-fields.json 'enum_value_waves' and 'enum_values' makes it valid for a W1 decoder; a W0 decoder rejects it, so the frozen W0 corpus is untouched.",
+    "Kinds 19 and 20 (scope.control_head, scope.installation, ADR-0307) carry a Room's service and bridge control heads and installation records inside the Room (ADR-0303 rule 6); each carries required_capabilities [\"om.room.scope.v1\"]. Their body structs are dispatched here, but om-numeric-fields.json 'enum_value_waves' marks both kinds W4 and 'enum_values' does not list them, so a W1 or W3 decoder still rejects them as later-wave values and only a W4 decoder, which lifts W4 markers, accepts them."
   ],
   "dispatch": {
     "ConversationEvent.body": {
@@ -25,7 +26,9 @@
       "15": "GroupInviteBody",
       "16": "GroupAcceptBody",
       "17": "GroupDeclineBody",
-      "18": "GroupRejoinRequestBody"
+      "18": "GroupRejoinRequestBody",
+      "19": "ScopeControlHead",
+      "20": "ScopeInstallation"
     }
   },
   "enum_values": {

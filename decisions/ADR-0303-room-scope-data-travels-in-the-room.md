@@ -35,8 +35,8 @@ Three facts shape the answer:
 
 | Slice | Content | Done when |
 |---|---|---|
-| 1 | Topics and `moderation.redact` through the Room flow: send intents, strict decode, authorization at the message's epoch, per-Room state, queries | Two devices in a test Room see the same topics and the same redaction; an unauthorized or stale-epoch event changes nothing |
-| 2 | Wire freeze of `scope.control_head` and `scope.installation` | Both codecs agree on every vector; registries and CDDL updated additively |
+| 1 | (done: [report](../docs/reports/2026-12-12-room-topics-carriage.md)) Topics and `moderation.redact` through the Room flow: send intents, strict decode, authorization at the message's epoch, per-Room state, queries | Two devices in a test Room see the same topics and the same redaction; an unauthorized or stale-epoch event changes nothing |
+| 2 | Wire freeze of `scope.control_head` and `scope.installation` (done: [ADR-0307](ADR-0307-room-scope-carriage-wire.md), kinds 19 and 20) | Both codecs agree on every vector; registries and CDDL updated additively |
 | 3 | Core receive path for both kinds, per Room | A rolled-back head, a forked head, a head from an unknown controller and an installation without its member admit are each refused with a reason |
 | 4 | Room pages in the engineering build (topics, connected services, bridges) over that state | The pages show another member's changes, not only this device's |
 
