@@ -824,9 +824,9 @@
       "status": "frozen"
     },
     {
-      "label": "OM-CALL-SIGNAL-CTX-v1",
+      "label": "OM-CALL-SIGNAL-CTX-v2",
       "use": "aead_ad",
-      "construction": "the ctx argument of the one-to-one ratchet encryption of a CallSignal: the label as the whole ctx, so a call signal cannot be replayed as an ordinary message or the reverse (ADR-0218 rule 2)",
+      "construction": "the ctx argument of the one-to-one ratchet encryption of a CallSignal: OM-CBOR [label (text), envelope sender (bstr, 33 bytes), envelope K10 prefix or null], the ordinary message ctx under a call label, so a call signal cannot be replayed as an ordinary message or the reverse and its sender and prefix cannot be changed or stripped (ADR-0296, superseding the label-only v1 ctx of ADR-0218 rule 2, which was never in a release)",
       "object": "CallSignal inside a one-to-one session",
       "wave": "W2",
       "status": "frozen"

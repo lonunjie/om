@@ -1678,12 +1678,18 @@ fn first_call_answer_selects_one_of_three_independent_offers() {
             let envelope = cbor::decode(&inner.inner_envelope).unwrap();
             let fields = envelope.a().unwrap();
             let session = device.sessions.get_mut(fields[0].b().unwrap()).unwrap();
+            // ADR-0296: OM-CBOR [label, sender, K10 prefix or null].
+            let call_ctx = cbor::encode(&cbor::V::A(vec![
+                cbor::V::T("OM-CALL-SIGNAL-CTX-v2".into()),
+                fields[0].clone(),
+                fields[1].clone(),
+            ]));
             let (pt, _) = session
                 .dr
                 .decrypt(
                     fields[2].b().unwrap(),
                     fields[3].b().unwrap(),
-                    b"OM-CALL-SIGNAL-CTX-v1",
+                    &call_ctx,
                     &mut InsecureTestRng::from_label(b"call-offer fixture"),
                 )
                 .unwrap();

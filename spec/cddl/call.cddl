@@ -1,6 +1,6 @@
 ; OM later-wave W2 call signalling wire (ADR-0218, 2026-11-18). Object type 44 CallSignal, with the CallKeyPackage struct.
 ; Fields: spec/registries/om-numeric-fields.json; type row: om-object-types.json; labels: om-domain-separation.json
-; (OM-CALL-SIGNAL-CTX-v1, OM-CALL-MEDIA-BASE-KDF-v1). Reuses common.cddl (extensions).
+; (OM-CALL-SIGNAL-CTX-v2 per ADR-0296, OM-CALL-MEDIA-BASE-KDF-v1). Reuses common.cddl (extensions).
 ; One object carries the eight logical kinds of CALLS_AND_REALTIME_MEDIA.md (call.offer to call.key_epoch). It is unsigned:
 ; it travels only as the plaintext of a message sealed in an established one-to-one session, so the session authenticates
 ; the sender. There is no time field: the ring window is a profile constant (45 seconds) counted by the receiver and the

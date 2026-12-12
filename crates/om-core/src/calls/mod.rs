@@ -18,7 +18,16 @@ use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
 pub(crate) use wire::{Body, Signal, valid_sdp};
-pub(crate) const SIGNAL_CTX: &[u8] = b"OM-CALL-SIGNAL-CTX-v1";
+/// ADR-0296 (supersedes ADR-0218 rule 2): the ratchet ctx of a sealed CallSignal is
+/// OM-CBOR [label, envelope sender, envelope K10 prefix or null], the ordinary message ctx under a call label.
+pub(crate) const SIGNAL_CTX_LABEL: &str = "OM-CALL-SIGNAL-CTX-v2";
+pub(crate) fn signal_ctx(sender: &V, init: &V) -> Vec<u8> {
+    cbor::encode(&V::A(vec![
+        V::T(SIGNAL_CTX_LABEL.into()),
+        sender.clone(),
+        init.clone(),
+    ]))
+}
 pub(crate) const OBJECT_TYPE: u64 = 44;
 pub(crate) const RING_MS: u64 = 45_000;
 /// ADR-0228 s3: from accept (callee) or the first accepted answer (caller) to the host's first media fact.

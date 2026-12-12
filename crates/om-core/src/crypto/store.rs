@@ -670,19 +670,18 @@ impl Device {
     /// Envelope = [sender EncodeEC(IK), PQXDH prefix or null, DR header bstr, ciphertext bstr].
     /// The AEAD envelope context is OM-CBOR [sender EncodeEC(IK), PQXDH prefix or null].
     pub fn encrypt(&mut self, peer_ik: &[u8; 32], pt: &[u8]) -> Result<(Vec<u8>, MsgKeys), Error> {
-        self.encrypt_context(peer_ik, pt, None)
+        self.encrypt_context(peer_ik, pt, false)
     }
 
     pub(crate) fn encrypt_call(&mut self, peer_ik: &[u8; 32], pt: &[u8]) -> Result<Vec<u8>, Error> {
-        self.encrypt_context(peer_ik, pt, Some(crate::calls::SIGNAL_CTX))
-            .map(|(env, _)| env)
+        self.encrypt_context(peer_ik, pt, true).map(|(env, _)| env)
     }
 
     fn encrypt_context(
         &mut self,
         peer_ik: &[u8; 32],
         pt: &[u8],
-        alternate: Option<&[u8]>,
+        call: bool,
     ) -> Result<(Vec<u8>, MsgKeys), Error> {
         let me = encode_ec(&self.ik()).to_vec();
         let s = self
@@ -694,8 +693,14 @@ impl Device {
             .as_ref()
             .map(|h| h.to_cbor())
             .unwrap_or(V::Null);
-        let ctx = cbor::encode(&V::A(vec![V::B(me.clone()), init.clone()]));
-        let e = s.dr.encrypt(pt, alternate.unwrap_or(&ctx))?;
+        // ADR-0296: a call signal's ctx carries the same sender and K10 prefix as an ordinary message's, under its
+        // own label, so neither can be changed or stripped undetected and the two contexts never coincide.
+        let ctx = if call {
+            crate::calls::signal_ctx(&V::B(me.clone()), &init)
+        } else {
+            cbor::encode(&V::A(vec![V::B(me.clone()), init.clone()]))
+        };
+        let e = s.dr.encrypt(pt, &ctx)?;
         Ok((
             cbor::encode(&V::A(vec![V::B(me), init, V::B(e.header), V::B(e.ct)])),
             e.keys,
@@ -797,7 +802,8 @@ impl Device {
                 }
                 let (pt, keys, call) = match s.dr.decrypt(header, ct, &ctx, rng) {
                     Err(Error::DecryptFailed) if allow_call_context => {
-                        let (pt, keys) = s.dr.decrypt(header, ct, crate::calls::SIGNAL_CTX, rng)?;
+                        let call_ctx = crate::calls::signal_ctx(&a[0], &a[1]);
+                        let (pt, keys) = s.dr.decrypt(header, ct, &call_ctx, rng)?;
                         (pt, keys, true)
                     }
                     other => {
@@ -1504,5 +1510,65 @@ impl Provider {
             );
         }
         Ok(Provider { devices })
+    }
+}
+
+#[cfg(all(test, feature = "insecure-test-rng"))]
+mod call_signal_ctx_tests {
+    //! ADR-0296 (AI crypto review 2026-12-12, finding F1-3): a call signal's ratchet ctx binds the envelope sender
+    //! and K10 prefix, so a changed or stripped prefix is detected on the call path too.
+    use super::*;
+    use crate::crypto::binding::RelationshipContext;
+    use crate::crypto::rng::insecure_test_rng::InsecureTestRng;
+
+    #[test]
+    fn a_call_signal_binds_its_envelope_prefix() {
+        let mut rng = InsecureTestRng::from_label(b"ADR-0296 call ctx");
+        let mut alice = Device::new(&mut rng);
+        let mut bob = Device::new(&mut rng);
+        alice.trust_device(&bob).unwrap();
+        bob.trust_device(&alice).unwrap();
+        let up = bob.generate_one_time(1, 1, &mut rng);
+        let mut fetch = vec![bob.signed_bundle(&mut rng)];
+        fetch.extend(up.opks.iter().take(1).cloned());
+        fetch.extend(up.pqopks.iter().take(1).cloned());
+        let (acs_b, cred_b) = (bob.acs().body(), bob.credential().body());
+        alice
+            .start_session(&fetch, &Device::peer_view(&acs_b, &cred_b), &mut rng)
+            .unwrap();
+        let rel = RelationshipContext::new(alice.account_id);
+        let (env, _) = alice.encrypt(&bob.ik(), b"hello").unwrap();
+        bob.decrypt(&rel, &env, &mut rng).unwrap();
+
+        // Alice has not heard back, so her call signal still carries the K10 prefix.
+        let call = alice.encrypt_call(&bob.ik(), b"offer").unwrap();
+        let fields = cbor::decode(&call).unwrap().a().unwrap().to_vec();
+        assert!(!fields[1].is_null());
+
+        let (_, pt, _, is_call) = bob
+            .clone()
+            .decrypt_context(&rel, &call, true, false, &mut rng)
+            .unwrap();
+        assert!(is_call);
+        assert_eq!(pt, b"offer");
+        assert!(
+            bob.clone()
+                .decrypt_context(&rel, &call, false, false, &mut rng)
+                .is_err(),
+            "a call signal never opens as an ordinary message"
+        );
+
+        let stripped = cbor::encode(&V::A(vec![
+            fields[0].clone(),
+            V::Null,
+            fields[2].clone(),
+            fields[3].clone(),
+        ]));
+        assert!(
+            bob.clone()
+                .decrypt_context(&rel, &stripped, true, false, &mut rng)
+                .is_err(),
+            "a stripped K10 prefix must fail authentication on the call path"
+        );
     }
 }

@@ -1,6 +1,6 @@
 # ADR-0218 — Calls wire freeze (CallSignal, type 44) and the constructions the design leaves to engineering
 
-- **Status:** Accepted for W2 wire compatibility. Rulings 6 to 8 are operator rulings of 2026-11-18 (delegated from the constitution); the other rules are decided by delegation and amend no audited text. Specialist cryptographic review of rules 2 to 4 stays a release obligation (ADR-0217 point 4).
+- **Status:** Accepted for W2 wire compatibility. Rulings 6 to 8 are operator rulings of 2026-11-18 (delegated from the constitution); the other rules are decided by delegation and amend no audited text. Specialist cryptographic review of rules 2 to 4 stays a release obligation (ADR-0217 point 4). Amended by ADR-0296 (additive note: rule 2's ctx now binds the envelope sender and K10 prefix under the label `OM-CALL-SIGNAL-CTX-v2`; the label-only v1 ctx was never in a release).
 - **Date:** 2026-11-18
 - **Scope:** engineering scope `calls` (ADR-0217), slice 0 of [`2026-11-18-calls-build-plan.md`](../docs/reports/2026-11-18-calls-build-plan.md). One-to-one calls only; group-call bodies are not frozen here.
 - **Class:** `additive_noncritical_extension` (ADR-0165): one new object type, one new struct, four new enums, two new labels. No W0 object, label, enum value or frozen corpus changes.

@@ -62,7 +62,7 @@ flaw was checked with a test against the unchanged code before any fix.
 |---|---|---|
 | F1-1 | Medium | Fixed in this commit |
 | F1-2 | Low | Fixed in a follow-up commit |
-| F1-3 | Low | Open, needs an ADR (wire) |
+| F1-3 | Low | Fixed by ADR-0296 (wire) |
 | F1-4 | Info | Fixed in a follow-up commit |
 | F1-5 | Info | Open, follow-up for F1-1 |
 
@@ -117,6 +117,9 @@ and PQXDH prefix are not in its associated data. The session's AD still binds bo
 selected by the sender key, so I found no exploit, but a changed or stripped prefix is not detected on that path.
 Recommendation: bind both (for example `SIGNAL_CTX` followed by the envelope context). That changes the wire, so it
 needs an ADR and is not changed here.
+
+**Fixed (follow-up commit, ADR-0296).** The call ctx is now `OM-CBOR [OM-CALL-SIGNAL-CTX-v2, sender, prefix]`. Calls
+were in no release, so the old ctx is withdrawn rather than kept.
 
 ### F1-4 (Info): X25519 all-zero outputs are not rejected
 

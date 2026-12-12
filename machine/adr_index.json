@@ -3399,6 +3399,15 @@
       "path": "decisions/ADR-0295-report-beside-block.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0296",
+      "title": "A one-to-one call signal's AEAD context binds the envelope sender and K10 prefix (delegated; wire)",
+      "status": "Accepted for engineering. Amends ADR-0218 rule 2 (additive pointer there). Changes the W2 call-signal",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0296-call-signal-ctx-binds-envelope-sender-and-prefix.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
