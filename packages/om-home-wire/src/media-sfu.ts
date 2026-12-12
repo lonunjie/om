@@ -104,7 +104,7 @@ function capList(v: CborValue | undefined, min: number, max: number): Uint8Array
 }
 
 const enc = (pairs: readonly (readonly [number, CborValue | undefined])[]): Uint8Array => encode(map([[0, API_MAJOR], ...pairs]));
-const check = <T>(decoder: (b: Uint8Array) => T, bytes: Uint8Array): Uint8Array => { decoder(bytes); return bytes; };
+const check = (decoder: (b: Uint8Array) => unknown, bytes: Uint8Array): Uint8Array => { decoder(bytes); return bytes; };
 
 // ---- owner ----
 
