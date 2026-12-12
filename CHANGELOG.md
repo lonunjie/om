@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — AI crypto review, area 8: release signing and delegation
+
+- **Report:** [`2026-12-12-ai-crypto-review-area-8-release-signing.md`](docs/reports/2026-12-12-ai-crypto-review-area-8-release-signing.md), an AI review at the owner's direction, not an independent audit. No flaw in the verification code; nothing signed, built or released and no key touched. Recommended for the January renewal: make that delegation the post-quantum epoch (`pqRequired`), then require it in the next client build. Notes on the web origin's execution trust (accepted in the design) and one-step signed rollbacks.
+
 # 2026-12-12 PHT — AI crypto review, area 7: finding people by name@domain
 
 - **Report:** [`2026-12-12-ai-crypto-review-area-7-address-discovery.md`](docs/reports/2026-12-12-ai-crypto-review-area-7-address-discovery.md), an AI review at the owner's direction, not an independent audit. No security flaw found and no code changed. Recommended later: a fresh request key with each address ticket, so a stolen device cannot open past contact requests to a published address. Notes on first-lookup trust (accepted by ADR-0290), linkable addresses of one person, and the directory a hostile domain names.
