@@ -253,6 +253,8 @@ fn publication_control(
             E::Governance => "governance",
             E::Rollback => "rollback",
             E::Frozen => "frozen",
+            E::BadVersion => "bad_version",
+            E::DroppedKey => "dropped_key",
         }),
     }
 }

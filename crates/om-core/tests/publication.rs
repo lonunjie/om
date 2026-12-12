@@ -321,6 +321,52 @@ fn pub_10_rotation_keeps_the_publication_id_and_the_old_key_cannot_post_later() 
 }
 
 #[test]
+fn pub_10_a_key_leaves_only_by_a_recorded_revocation() {
+    let mut f = feed();
+    f.accept_event(ev(K1, 0, None, 1, Kind::Post, 1, 1))
+        .unwrap();
+    // Dropping K1 instead of revoking it would leave it valid through state 1 forever.
+    assert_eq!(
+        f.accept_control(
+            cs(2, 2, Some(1), vec![key(K2, KeyStatus::Current)]),
+            &[gov(1)]
+        ),
+        Err(ControlError::DroppedKey)
+    );
+    assert_eq!(
+        f.accept_event(ev(K1, 1, Some(eh(K1, 0)), 1, Kind::Post, 2, 2)),
+        Ok(EventOutcome::Accepted),
+        "nothing was revoked, so K1 still posts"
+    );
+    // Versions step by one.
+    assert_eq!(
+        f.accept_control(
+            cs(3, 3, Some(1), vec![key(K1, KeyStatus::Current)]),
+            &[gov(1)]
+        ),
+        Err(ControlError::BadVersion)
+    );
+    // The recorded revocation is what stops it, whichever state a later event names.
+    let revoke = cs(
+        2,
+        2,
+        Some(1),
+        vec![
+            key(K1, KeyStatus::Revoked { last_valid_seq: 1 }),
+            key(K2, KeyStatus::Current),
+        ],
+    );
+    assert_eq!(
+        f.accept_control(revoke, &[gov(1)]),
+        Ok(ControlOutcome::Accepted)
+    );
+    assert_eq!(
+        f.accept_event(ev(K1, 2, Some(eh(K1, 1)), 1, Kind::Post, 3, 3)),
+        Err(EventError::RevokedBeyondLastValid)
+    );
+}
+
+#[test]
 fn pub_11_a_tombstone_is_an_ordinary_event_and_reads_as_retracted() {
     let mut f = feed();
     f.accept_event(ev(K1, 0, None, 1, Kind::Post, 1, 1))

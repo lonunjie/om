@@ -1,3 +1,8 @@
+# 2026-12-12 PHT — AI crypto review, area 9: the six newer scopes; a removed Publication key no longer posts
+
+- **Fix (medium, not in releases):** a Publication control state that left a signing key out, instead of revoking it with its last valid sequence number, let that key keep posting by naming the older state. A successor must now keep every earlier key (`DroppedKey`), may not list a key twice, and must step its version by one (`BadVersion`). Test `pub_10_a_key_leaves_only_by_a_recorded_revocation`.
+- **Report:** [`2026-12-12-ai-crypto-review-area-9-newer-scope-decoders.md`](docs/reports/2026-12-12-ai-crypto-review-area-9-newer-scope-decoders.md), an AI review at the owner's direction, not an independent audit. The shared strict decoder is sound; notes on first-seen service states, service thresholds and invisible characters in bridge display text.
+
 # 2026-12-12 PHT — Group calls: a Home can forward a large call through its owner's Cloudflare Realtime app (ADR-0305)
 
 - **Home:** makes forwarding rooms for the owner, lets each seat publish and receive streams through Cloudflare Realtime, names streams itself so Cloudflare never sees who is who, closes a seat that goes silent, and charges every received stream against the month's media budget, stopping all forwarding when the budget is spent (900 GB by default). It is off unless the owner adds a Realtime app to the Home's settings.

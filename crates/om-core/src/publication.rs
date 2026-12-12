@@ -135,6 +135,11 @@ impl ControlState {
             })
             .collect::<Option<Vec<_>>>()
             .ok_or_else(bad)?;
+        // One status per key: a second entry for the same key would let readers disagree on which one applies.
+        let distinct: BTreeSet<&[u8]> = keys.iter().map(|k| k.key_ref.as_slice()).collect();
+        if distinct.len() != keys.len() {
+            return Err(bad());
+        }
         let gov = v.get(9).ok_or_else(bad)?;
         Ok(ControlState {
             publication_id: bytes(v.get(2))
@@ -218,6 +223,11 @@ pub enum ControlError {
     Rollback,
     /// Privileged advancement is frozen by two authority-changing successors (PUB-07).
     Frozen,
+    /// A successor's `state_version` is not its predecessor's plus one.
+    BadVersion,
+    /// A successor leaves out a signing key its predecessor lists. A key leaves only by a revocation that records its
+    /// last valid `seq`; a key that silently disappeared would stay valid through the older state that names it (PUB-10).
+    DroppedKey,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -340,6 +350,12 @@ impl Feed {
             .known
             .get(&prev_hash)
             .ok_or(ControlError::UnknownPrev)?;
+        if cs.version != prev.version.saturating_add(1) {
+            return Err(ControlError::BadVersion);
+        }
+        if prev.keys.iter().any(|k| cs.key(&k.key_ref).is_none()) {
+            return Err(ControlError::DroppedKey);
+        }
         let signed: BTreeSet<&Principal> = approvers
             .iter()
             .filter(|a| prev.governance.contains(a))
