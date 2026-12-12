@@ -1425,6 +1425,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/dev/browserFiles.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/dev/browserFiles.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/dev/dev.css",
       "class": "product_code",
       "domain": "client_endpoint_distribution",

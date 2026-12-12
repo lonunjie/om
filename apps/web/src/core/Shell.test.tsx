@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHarness } from "@om/core-harness";
 import { asConversationId, asOperationId, asPersonId, asProfileId, unavailable, FAMILY_NAMES } from "@om/platform-api";
 import type { CapabilityEntry, CapabilityReport, FamilyName } from "@om/platform-api";
-import { createActionRegistry, createMemoryKeyValue, createProfileScopedState, ProfileProvider, type PluginsService } from "@om/ui";
+import { createActionRegistry, createMemoryKeyValue, createProfileScopedState, ProfileProvider, type PluginsService, type PortabilityService } from "@om/ui";
 import { Shell } from "./Shell";
 
 afterEach(cleanup);
@@ -26,7 +26,7 @@ function bare(): NonNullable<Parameters<typeof Shell>[0]["invite"]> {
   return { platform, renderQr: () => null };
 }
 
-async function mount(conversations: ReturnType<typeof contact>[], introductions: ReturnType<typeof introduction>[] = [], invite?: ReturnType<typeof bare>, plugins?: PluginsService, path = "/") {
+async function mount(conversations: ReturnType<typeof contact>[], introductions: ReturnType<typeof introduction>[] = [], invite?: ReturnType<typeof bare>, plugins?: PluginsService, path = "/", portability?: PortabilityService) {
   window.history.replaceState(null, "", path);
   const profileId = asProfileId("me");
   const client = createHarness({ env: {}, clock: () => 1000 });
@@ -36,7 +36,7 @@ async function mount(conversations: ReturnType<typeof contact>[], introductions:
     if (c.nickname !== undefined) await client.dispatch({ kind: "SetContactNickname", ctx: services.ctx, operationId: asOperationId(`nick-${c.id}`), conversationId: c.id, nickname: c.nickname });
   }
   const store = createProfileScopedState(createMemoryKeyValue());
-  return render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} {...(invite === undefined ? {} : { invite })} {...(plugins === undefined ? {} : { plugins })} /></ProfileProvider>);
+  return render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} {...(invite === undefined ? {} : { invite })} {...(plugins === undefined ? {} : { plugins })} {...(portability === undefined ? {} : { portability })} /></ProfileProvider>);
 }
 
 describe("name cues", () => {
@@ -78,7 +78,7 @@ describe("first run", () => {
   });
 });
 
-describe("Settings > Plugins (engineering entry only, ADR-0299)", () => {
+describe("Settings pages from the engineering entry only (ADR-0299)", () => {
   const view = { pluginId: "p", name: "Note tools", publisher: "Example Studio", installation: null, releaseReview: null, send: null, outcome: null };
   const plugins: PluginsService = { state: () => Promise.resolve(view), change: () => Promise.resolve(view) };
   // Settings lays out by width; a wide window shows the menu and the page side by side.
@@ -100,5 +100,22 @@ describe("Settings > Plugins (engineering entry only, ADR-0299)", () => {
     await user.click(await screen.findByRole("button", { name: /Plugins/ }));
     expect(await screen.findByRole("heading", { name: "Plugin settings" })).toBeTruthy();
     expect(await screen.findByText("Note tools")).toBeTruthy();
+  });
+
+  it("lists Import and export only with a history service and shows that screen", async () => {
+    const portability: PortabilityService = {
+      state: () => Promise.resolve({ formats: { archive: "unsupported", readable: "unsupported" }, import: "unsupported" }),
+      exportHistory: () => Promise.resolve({ status: "cancelled" }),
+      chooseImportSource: () => Promise.resolve({ status: "cancelled" }),
+      importHistory: () => Promise.resolve({ status: "cancelled" }),
+    };
+    await mount([], [], undefined, undefined, "/settings");
+    expect(await screen.findByRole("navigation", { name: "Settings" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Import and export/ })).toBeNull();
+    cleanup();
+    await mount([], [], undefined, undefined, "/settings", portability);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Import and export/ }));
+    expect(await screen.findByRole("heading", { name: "Import and export" })).toBeTruthy();
   });
 });

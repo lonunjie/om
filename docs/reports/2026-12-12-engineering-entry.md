@@ -26,8 +26,12 @@ Date: 2026-12-12. Scope: the engineering-only adapter layer of ADR-0268, first p
 
 Not checked here: running the engineering build in a browser. This workspace has no browser installed; the end-to-end suite for this build is still to be written.
 
+## Second page: Settings > Import and export
+
+The engineering build also composes the history import and export host (`createPortabilityService`, the Core history source over this identity's own chats) and shows `Portability` at Settings > Import and export (`/settings/history`). `apps/web/src/dev/browserFiles.ts` gives it the browser's own file picker (64 MiB at most, read into memory, nothing kept) and download. Evidence: `src/dev/browserFiles.test.ts` (pick, cancel, oversized file, save) and a Shell test that the row and page appear only with the service; the host's own Core tests are unchanged. Engineering and production builds checked again as above.
+
 ## Still open
 
-- Communities, connected services, bridges and history export pages in this build, on the same path.
+- Communities, connected services and bridges pages in this build, on the same path.
 - An end-to-end run of the engineering build in a real browser.
 - Everything ADR-0298 lists as blocking a plugins release.

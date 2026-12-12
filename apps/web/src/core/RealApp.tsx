@@ -2,13 +2,13 @@
 // unlock, the connected shell and an identity switcher. The provider is injected: production passes none and the
 // shell says so; the e2e build passes a clearly-named loopback. Nothing here knows what the provider is.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { asOperationId, asProfileId, webInviteLink, type DeviceVault, type EncryptedKv, type ProfileExecutionContext, type ProfileId, type PlatformAdapter } from "@om/platform-api";
+import { asOperationId, asProfileId, webInviteLink, type CoreClient, type DeviceVault, type EncryptedKv, type ProfileExecutionContext, type ProfileId, type PlatformAdapter } from "@om/platform-api";
 import { browserVaultEnv, createEncryptedKv, createWebDeviceVault, createWebPlatform } from "@om/web-platform";
 import {
   DeviceNotices, OnboardingFlow, OnboardingFrame, ProfileProvider, RelaySetup, Text, ThemeProvider, UnlockVault, createActionRegistry, createMemoryKeyValue, createProfileScopedState, createSearchStore,
   useActiveProfile, useCaptureContext, type ActionRegistry, type HomeSettingsServices, type OnboardingPlatform, type OnboardingResult, type RelaySetupServices,
 } from "@om/ui";
-import type { AlertsServices, ComposerCapture, PluginsService } from "@om/ui";
+import type { AlertsServices, ComposerCapture, PluginsService, PortabilityService } from "@om/ui";
 import { InstallAffordance } from "../install/InstallAffordance";
 import { clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
@@ -59,11 +59,12 @@ export interface RealAppProps {
 /** Starts Core on the engineering module (verified by the engineering entry) and builds the scoped services for each identity. */
 export interface EngineeringScope {
   readonly module: () => Promise<ArrayBuffer>;
-  readonly services: (core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext) => EngineeringServices;
+  readonly services: (core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, client: Pick<CoreClient, "query">) => EngineeringServices;
 }
 
 export interface EngineeringServices {
   readonly plugins?: PluginsService;
+  readonly portability?: PortabilityService;
 }
 type ScopeFor = (ctx: ProfileExecutionContext) => EngineeringServices;
 
@@ -108,7 +109,8 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
           ...(engineering === undefined ? {} : { engineeringModule: engineering.module, onInstance: (core: Pick<WasmCore, "call">) => { instance = core; } }),
         });
         const core = instance;
-        const scopeFor: ScopeFor | undefined = engineering === undefined || core === undefined ? undefined : (ctx) => engineering.services(core, ctx);
+        const runtime = rt;
+        const scopeFor: ScopeFor | undefined = engineering === undefined || core === undefined ? undefined : (ctx) => engineering.services(core, ctx, runtime);
         onCore?.(rt);
         const known = await registry.list();
         const platform = createWebPlatform(undefined, { expressiveMedia: rt.expressive.available() });
@@ -351,7 +353,7 @@ function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: 
     <>
     <DeviceNotices services={settingsServices} copy={devicesCopy} />
     <Shell
-      key={`${activeId}:${ctx.generation}`} services={settingsServices} expressiveHost={expressiveHost} callDriver={rt.calls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} lock={lock} backup={backup} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })}
+      key={`${activeId}:${ctx.generation}`} services={settingsServices} expressiveHost={expressiveHost} callDriver={rt.calls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} lock={lock} backup={backup} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(scoped.portability === undefined ? {} : { portability: scoped.portability })}
       incoming={{ token, newChatAfter, onAccepted: (known) => { clearPendingInvite(); expectNewChat(known); }, onDeclined: clearPendingInvite, onNewChatOpened: clearExpectedNewChat }}
       {...(pending === null ? {} : { safetyCode: { keyOperationId: pending, platform, onResolved: resolve } })}
     />

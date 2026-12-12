@@ -10,9 +10,9 @@ import {
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type OnboardingPlatform,
 } from "@om/ui";
 import { useScheduledSender } from "@om/ui";
-import { PluginSettings } from "@om/ui";
-import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
-import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, protectionCopy, alertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy } from "../copy/en";
+import { PluginSettings, Portability } from "@om/ui";
+import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
+import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, protectionCopy, alertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { CopyNotice } from "../CopyNotice";
@@ -86,6 +86,8 @@ export interface ShellProps {
   readonly alerts?: AlertsServices;
   /** Settings > Plugins, only from the engineering entry over the engineering Core (ADR-0268, ADR-0299); no release host supplies it. */
   readonly plugins?: PluginsService;
+  /** Settings > Import and export (history archives), only from the engineering entry (ADR-0299); no release host supplies it. */
+  readonly portability?: PortabilityService;
   /** Where drafts are kept between visits (the production entry); without it they last until the page closes. */
   readonly draftSync?: DraftSync;
   /** Where the search index is kept at rest, sealed by the identity's vault (ADR-0208); without it the index lasts until the screen goes away. */
@@ -104,7 +106,7 @@ export interface ShellProps {
   };
 }
 
-export function Shell({ services, callDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, plugins, draftSync, searchStore, safetyCode, invite, incoming }: ShellProps) {
+export function Shell({ services, callDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming }: ShellProps) {
   useAlertsRefresh(services, alerts); // renews the Home's registration at start when alerts are on (ADR-0210)
   const inviteScan = useQrScanner(scannerCopy);
   const { place, raw, go, back } = usePlace();
@@ -362,13 +364,14 @@ export function Shell({ services, callDriver, callMedia, groupsSetup, capture, d
       { page: "alerts", title: t.settingsAlerts, words: t.settingsKeywords.alerts, on: alerts !== undefined },
       { page: "delivery", title: t.settingsHome, words: t.settingsKeywords.delivery, on: home !== undefined },
       { page: "plugins", title: t.settingsPlugins, words: t.settingsKeywords.plugins, on: plugins !== undefined },
+      { page: "history", title: t.settingsHistory, words: t.settingsKeywords.history, on: portability !== undefined },
       { page: "help", title: t.settingsHelp, words: t.settingsKeywords.help, on: true },
     ];
     for (const p of pages) if (p.on) out.push({ id: `settings-${p.page}`, kind: "setting", label: p.title, keywords: p.words, run: () => { go({ kind: "settings", page: p.page }); } });
     if (onAddProfile !== undefined) out.push({ id: "add-profile", kind: "action", label: t.addProfile, keywords: t.settingsKeywords.addProfile, run: onAddProfile });
     if (safetyCode !== undefined) out.push({ id: "safety-code", kind: "setting", label: t.safetyCode.action, keywords: t.settingsKeywords.recovery, run: () => { go({ kind: "safety-code" }); } });
     return out;
-  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, backup, alerts, home, plugins, onAddProfile, safetyCode, go, openNew]);
+  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, backup, alerts, home, plugins, portability, onAddProfile, safetyCode, go, openNew]);
   // A pasted invitation link is explicit intent: it is offered first and leads to the sheet with the link already in place.
   const omniDynamic = useCallback((query: string): readonly OmniEntry[] => {
     const [command, ...words] = query.trim().toLowerCase().split(/\s+/);
@@ -484,7 +487,7 @@ export function Shell({ services, callDriver, callMedia, groupsSetup, capture, d
           onBack={() => { back({ kind: "settings", page: "menu" }); }}
           list={(
             <SettingsMenu
-              page={settings} onOpen={(page) => { go({ kind: "settings", page }); }} onAddProfile={onAddProfile} hasHome={home !== undefined} hasLock={lock !== undefined} hasBackup={backup !== undefined} hasAlerts={alerts !== undefined} hasPlugins={plugins !== undefined} hasDelete={onIdentityClosed !== undefined}
+              page={settings} onOpen={(page) => { go({ kind: "settings", page }); }} onAddProfile={onAddProfile} hasHome={home !== undefined} hasLock={lock !== undefined} hasBackup={backup !== undefined} hasAlerts={alerts !== undefined} hasPlugins={plugins !== undefined} hasHistory={portability !== undefined} hasDelete={onIdentityClosed !== undefined}
               onSafetyCode={safetyCode === undefined ? undefined : () => { go({ kind: "safety-code" }); }}
             />
           )}
@@ -503,6 +506,7 @@ export function Shell({ services, callDriver, callMedia, groupsSetup, capture, d
                   : settings === "backup" && backup !== undefined ? <BackupScreen services={backup} />
                   : settings === "alerts" && alerts !== undefined ? <><AlertsScreen services={services} alerts={alerts} copy={alertsCopy} />{calls ? <Text as="p">{callCopy.openApp}</Text> : null}</>
                   : settings === "plugins" && plugins !== undefined ? <PluginSettings service={plugins} copy={pluginsCopy} />
+                  : settings === "history" && portability !== undefined ? <Portability service={portability} copy={portabilityCopy} />
                   : settings === "help" ? <HelpScreen />
                   : settings === "delete" && onIdentityClosed !== undefined ? <DeleteIdentityScreen services={services} onClosed={onIdentityClosed} />
                   : <RecoveryScreen services={services} copy={recoveryCopy} approve={{ copy: approveRecoveryCopy, renderQr: (payload) => <QrCode payload={payload} /> }} {...(invite ? { replace: { copy: replaceRecoveryCopy, onStarted: setReplacingKey } } : {})} />}
@@ -691,8 +695,8 @@ function Requests({ services, contacts }: { readonly services: ConversationServi
 interface MenuRow { readonly id: SettingsPage; readonly title: string; readonly hint: string; readonly icon: IconName; readonly words: string }
 
 /** Settings is reached from the profile area (Profile -> Settings), not a tab: Chats stays the compact root. Typing anywhere searches it. */
-function SettingsMenu({ page, onOpen, onAddProfile, hasHome, hasLock, hasBackup, hasAlerts, hasPlugins, hasDelete, onSafetyCode }: {
-  readonly page: SettingsPage; readonly onOpen: (p: SettingsPage) => void; readonly onAddProfile: (() => void) | undefined; readonly hasHome: boolean; readonly hasLock: boolean; readonly hasBackup: boolean; readonly hasAlerts: boolean; readonly hasPlugins: boolean; readonly hasDelete: boolean; readonly onSafetyCode: (() => void) | undefined;
+function SettingsMenu({ page, onOpen, onAddProfile, hasHome, hasLock, hasBackup, hasAlerts, hasPlugins, hasHistory, hasDelete, onSafetyCode }: {
+  readonly page: SettingsPage; readonly onOpen: (p: SettingsPage) => void; readonly onAddProfile: (() => void) | undefined; readonly hasHome: boolean; readonly hasLock: boolean; readonly hasBackup: boolean; readonly hasAlerts: boolean; readonly hasPlugins: boolean; readonly hasHistory: boolean; readonly hasDelete: boolean; readonly onSafetyCode: (() => void) | undefined;
 }) {
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
@@ -705,6 +709,7 @@ function SettingsMenu({ page, onOpen, onAddProfile, hasHome, hasLock, hasBackup,
     ...(hasAlerts ? [{ id: "alerts" as const, title: t.settingsAlerts, hint: t.settingsRows.alerts, icon: "chat" as const, words: t.settingsKeywords.alerts }] : []),
     ...(hasHome ? [{ id: "delivery" as const, title: t.settingsHome, hint: t.settingsRows.delivery, icon: "delivery" as const, words: t.settingsKeywords.delivery }] : []),
     ...(hasPlugins ? [{ id: "plugins" as const, title: t.settingsPlugins, hint: t.settingsRows.plugins, icon: "settings" as const, words: t.settingsKeywords.plugins }] : []),
+    ...(hasHistory ? [{ id: "history" as const, title: t.settingsHistory, hint: t.settingsRows.history, icon: "download" as const, words: t.settingsKeywords.history }] : []),
     { id: "help", title: t.settingsHelp, hint: t.settingsRows.help, icon: "chat", words: t.settingsKeywords.help },
     ...(hasDelete ? [{ id: "delete" as const, title: t.settingsDeleteIdentity, hint: t.settingsRows.deleteIdentity, icon: "trash" as const, words: t.settingsKeywords.deleteIdentity }] : []),
   ];

@@ -669,9 +669,9 @@ export interface AppStrings {
   readonly appName: string;
   readonly settingsHeading: string;
   readonly settingsSearch: { readonly label: string; readonly none: (query: string) => string };
-  readonly settingsRows: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string };
+  readonly settingsRows: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
   /** Words a person might type for a row that its title does not contain. */
-  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string };
+  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
   readonly settingsLock: string;
   readonly settingsNeedsAttention: string;
   readonly settingsDevices: string;
@@ -683,6 +683,7 @@ export interface AppStrings {
   readonly settingsHelp: string;
   readonly settingsDeleteIdentity: string;
   readonly settingsPlugins: string;
+  readonly settingsHistory: string;
   readonly backToChats: string;
   readonly backToSettings: string;
   readonly safetyCode: { readonly reminder: string; readonly action: string };
@@ -960,6 +961,7 @@ export const appStrings: AppStrings = {
     addProfile: "Set up a second identity on this device.",
     deleteIdentity: "Close this identity for good and remove it from this device.",
     plugins: "Add-ons that can work inside OM, and what each one may do.",
+    history: "Take your chat history to another app, or bring one in to read.",
   },
   settingsKeywords: {
     devices: "phone computer linked sessions",
@@ -973,6 +975,7 @@ export const appStrings: AppStrings = {
     addProfile: "account second identity profile new",
     deleteIdentity: "delete remove close account identity erase leave deregister",
     plugins: "plugin plugins add-on addon extension mini app permissions",
+    history: "export import archive move history transcript readable copy other app",
   },
   settingsLock: "Lock",
   settingsNeedsAttention: "needs attention",
@@ -985,6 +988,7 @@ export const appStrings: AppStrings = {
   settingsHelp: "Help and feedback",
   settingsDeleteIdentity: "Delete this identity",
   settingsPlugins: "Plugins",
+  settingsHistory: "Import and export",
   backToChats: "Back to chats",
   backToSettings: "Back to settings",
   safetyCode: {

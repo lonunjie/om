@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Engineering build: Settings > Import and export over the history host
+
+- **Engineering build only:** the engineering entry also composes history import and export over this identity's own chats, with the browser's file picker and download, at Settings > Import and export. Tests for the file host and for the page appearing only with its service. Release build unchanged.
+
 # 2026-12-12 PHT — Engineering build: the real app over the engineering Core, with Settings > Plugins (ADR-0299)
 
 - **Engineering build only:** `build:engineering` / `dev:engineering` (`VITE_OM_SCOPE_ENGINES=1`, dev bundles only) run the full app over the digest-checked engineering Core module with the in-page loopback provider, and compose the scoped services for each identity. First page: Settings > Plugins over the real plugin host and a sample from the frozen corpus.
