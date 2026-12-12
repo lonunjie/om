@@ -3507,6 +3507,15 @@
       "path": "decisions/ADR-0307-room-scope-carriage-wire.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0308",
+      "title": "An address's request key changes with each ticket (delegated; additive)",
+      "status": "Accepted for engineering. Amends ADR-0290 rule 4 (ticket rotation) additively. No wire change: the",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0308-address-request-key-rotates-with-each-ticket.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
