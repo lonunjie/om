@@ -61,6 +61,9 @@ fn note_removals(app: &mut AppState, r: &GroupReply, now_s: u64) {
         if let crate::groups::flow::GroupEvent::MemberRemoved {
             conversation_id, ..
         }
+        | crate::groups::flow::GroupEvent::ScopeMemberRemoved {
+            conversation_id, ..
+        }
         | crate::groups::flow::GroupEvent::DeviceRemoved { conversation_id } = e
         {
             app.carry_note_removal(conversation_id);

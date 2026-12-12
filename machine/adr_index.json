@@ -3516,6 +3516,15 @@
       "path": "decisions/ADR-0308-address-request-key-rotates-with-each-ticket.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0309",
+      "title": "Services and bridges as full Room members: admission, leaf keys, removal (delegated; additive)",
+      "status": "Accepted for engineering (delegated design decision; additive). Engineering only (`scope-engines`, ADR-0268, ADR-0299): a release build refu",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0309-services-and-bridges-as-room-members.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

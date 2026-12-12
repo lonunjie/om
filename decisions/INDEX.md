@@ -315,3 +315,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0306 — Hybrid post-quantum groups now, on the draft MLS suite, with an easy move to the final code point (operator decision; departures)](ADR-0306-hybrid-pq-groups-on-the-draft-suite.md)
 - [ADR-0307 — Room-scope carriage wire: ConversationEvent kinds 19 and 20 (delegated; additive)](ADR-0307-room-scope-carriage-wire.md)
 - [ADR-0308 — An address's request key changes with each ticket (delegated; additive)](ADR-0308-address-request-key-rotates-with-each-ticket.md)
+- [ADR-0309 — Services and bridges as full Room members: admission, leaf keys, removal (delegated; additive)](ADR-0309-services-and-bridges-as-room-members.md)

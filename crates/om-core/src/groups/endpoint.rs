@@ -73,6 +73,55 @@ pub fn leaf_attested(device_pk: &[u8], device: &[u8], leaf_key: &[u8], attestati
         .is_ok()
 }
 
+/// `DS-SIG` label of a service or bridge endpoint's attestation of its MLS leaf (ADR-0309 rule 4, role `device`,
+/// signer = the endpoint ID).
+pub const LBL_ENDPOINT_LEAF_SIG: &str = "OM-GROUP-MLS-ENDPOINT-LEAF-SIG-v1";
+
+/// A service or bridge endpoint's attestation of its MLS leaf key: its composite signature over (endpoint ID, leaf
+/// key). The endpoint ID is 16 to 32 bytes (the control state's bound).
+pub fn attest_endpoint_leaf(
+    signer: &DeviceSigner,
+    endpoint: &[u8],
+    leaf_key: &[u8],
+    rnd: [u8; 32],
+) -> Vec<u8> {
+    signer.sign_with(
+        &ds_sig(
+            LBL_ENDPOINT_LEAF_SIG,
+            crate::crypto::PROFILE_V1,
+            ROLE_DEVICE,
+            endpoint,
+            &leaf_body(endpoint, leaf_key),
+        ),
+        rnd,
+    )
+}
+
+/// Whether `attestation` is the attestation, by the endpoint whose control-head key is `key`, of exactly this leaf.
+/// As for a device, the leaf key is dedicated: it must not be the endpoint's own Ed25519 key.
+pub fn endpoint_leaf_attested(
+    key: &[u8],
+    endpoint: &[u8],
+    leaf_key: &[u8],
+    attestation: &[u8],
+) -> bool {
+    key.len() == PK_LEN
+        && (16..=32).contains(&endpoint.len())
+        && leaf_key != &key[..32]
+        && sig::verify(
+            key,
+            &ds_sig(
+                LBL_ENDPOINT_LEAF_SIG,
+                crate::crypto::PROFILE_V1,
+                ROLE_DEVICE,
+                endpoint,
+                &leaf_body(endpoint, leaf_key),
+            ),
+            attestation,
+        )
+        .is_ok()
+}
+
 /// An endpoint the heads prove: the device, its account and the full credential key (the directory key).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bound {
@@ -328,5 +377,26 @@ mod tests {
         // the device's own Ed25519 key is never accepted as the MLS leaf key, even when properly signed
         let shared = attest_leaf(&dev, &id, &pk[..32], [1; 32]);
         assert!(!leaf_attested(&pk, &id, &pk[..32], &shared));
+    }
+
+    #[test]
+    fn an_endpoint_leaf_attestation_is_not_a_device_one() {
+        let mut rng = InsecureTestRng::from_label(b"endpoint-leaf");
+        let ep = DeviceSigner::generate(&mut rng);
+        let (id, key) = ([9u8; 24], ep.public());
+        let leaf = [7u8; 32];
+        let att = attest_endpoint_leaf(&ep, &id, &leaf, [2; 32]);
+        assert!(endpoint_leaf_attested(&key, &id, &leaf, &att));
+        // the two labels never stand in for each other
+        assert!(!leaf_attested(&key, &id, &leaf, &att));
+        let dev_att = attest_leaf(&ep, &[9u8; 16], &leaf, [2; 32]);
+        assert!(!endpoint_leaf_attested(&key, &[9u8; 16], &leaf, &dev_att));
+        // another leaf, another endpoint ID, an ID outside 16..32 bytes, the endpoint's own key: refused
+        assert!(!endpoint_leaf_attested(&key, &id, &[8u8; 32], &att));
+        assert!(!endpoint_leaf_attested(&key, &[9u8; 23], &leaf, &att));
+        let long = attest_endpoint_leaf(&ep, &[1u8; 33], &leaf, [2; 32]);
+        assert!(!endpoint_leaf_attested(&key, &[1u8; 33], &leaf, &long));
+        let own = attest_endpoint_leaf(&ep, &id, &key[..32], [2; 32]);
+        assert!(!endpoint_leaf_attested(&key, &id, &key[..32], &own));
     }
 }

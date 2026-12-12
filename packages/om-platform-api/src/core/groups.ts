@@ -65,6 +65,12 @@ export type GroupIntent =
    */
   | { readonly kind: "publish_scope_head"; readonly conversationId: GroupId; readonly object: 1 | 2; readonly signed: string }
   | { readonly kind: "announce_scope_record"; readonly conversationId: GroupId; readonly object: 1 | 2; readonly record: string; readonly head?: string }
+  /**
+   * Admit a service (`object` 1) or bridge (2) whose head the Room holds, with one KeyPackage (hex) per endpoint, or remove
+   * one with all its endpoints (ADR-0309, engineering builds only). People cannot be added while the Room holds one.
+   */
+  | { readonly kind: "admit_scope_member"; readonly conversationId: GroupId; readonly object: 1 | 2; readonly id: string; readonly keyPackages: readonly string[] }
+  | { readonly kind: "remove_scope_member"; readonly conversationId: GroupId; readonly object: 1 | 2; readonly id: string }
   /** The host reports that the prepared Commit was published to its group (progress only: Core accepts its own Commit itself, ADR-0189 section 2). */
   | { readonly kind: "commit_published"; readonly intentId: string }
   /** Create a Room from a protection level (1 Recommended, 2 Hardened, 3 Maximum Privacy). `create` is Recommended. */
@@ -140,6 +146,10 @@ export type GroupEvent =
   | { readonly kind: "topics_changed"; readonly conversationId: GroupId }
   /** A service or bridge head or record of the Room was accepted (ADR-0303 slice 3, engineering builds only). */
   | { readonly kind: "scope_changed"; readonly conversationId: GroupId }
+  /** This device's admit of a service or bridge was accepted: the host carries `welcome` and `state` (hex) to its endpoints (ADR-0309). */
+  | { readonly kind: "scope_member_welcome"; readonly conversationId: GroupId; readonly object: 1 | 2; readonly id: string; readonly welcome: string; readonly state: string }
+  /** A service or bridge left the Room with all of its endpoints (ADR-0309). */
+  | { readonly kind: "scope_member_removed"; readonly conversationId: GroupId; readonly object: 1 | 2; readonly id: string }
   /** A frame names a device whose account head is missing or stale: it is kept (bounded, expiring) and retried; nothing was accepted. */
   | { readonly kind: "held"; readonly reason: string }
   /** A Room setting changed (on this device too): who and what; every loosening is marked. Never silent. */
@@ -254,6 +264,13 @@ export interface GroupDetailView {
   /** The committed Room state permits posting attachments. Missing on older Core builds. */
   readonly canUpload?: boolean;
   readonly protection: GroupProtectionView;
+  /** Services and bridges that are members and read everything (ADR-0309). Missing on older Core builds. */
+  readonly automated?: readonly GroupAutomatedMemberView[];
+}
+export interface GroupAutomatedMemberView {
+  readonly kind: "service" | "bridge";
+  readonly id: string;
+  readonly endpoints: number;
 }
 export interface GroupInviteView {
   readonly id: string;

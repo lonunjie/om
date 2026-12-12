@@ -3702,3 +3702,285 @@ fn a_bridge_mapping_is_refused_without_its_gateways_member_admit_and_floods_are_
         assert!(dropped(r, "scope_rate_limited"), "device {i}: {r:?}");
     }
 }
+
+// ---- ADR-0309 slice 1: a service or bridge as a Room member ----
+
+#[cfg(feature = "scope-engines")]
+mod member_fx {
+    use super::scope_fx::*;
+    use super::*;
+    use om_core::crypto::cbor;
+
+    pub const EP: [u8; 24] = [0x5e; 24];
+
+    /// A service head (v`version`) listing one endpoint `EP` with key `key`, in `state` (1 active, 3 revoked).
+    pub fn service_head(key: &[u8], version: u64, prev: Option<[u8; 32]>, state: u64) -> Vec<u8> {
+        let mut v = cbor::decode(&head_body(false, &[CTL], version, prev)).unwrap();
+        set(
+            &mut v,
+            7,
+            Some(V::A(vec![V::M(vec![
+                (0, V::B(EP.to_vec())),
+                (1, V::U(state)),
+                (2, V::U(1)),
+                (3, V::B(key.to_vec())),
+                (4, V::U(2)),
+            ])])),
+        );
+        cbor::encode(&v)
+    }
+
+    /// The endpoint's own MLS client: its leaf key attested by `by` (the endpoint key, or an impostor's).
+    pub fn endpoint_engine(by: &DeviceSigner) -> engine::Eng {
+        let mut e = engine::new(&EP);
+        let att =
+            om_core::groups::endpoint::attest_endpoint_leaf(by, &EP, &e.signature_key(), [3; 32]);
+        e.set_attestation(att).unwrap();
+        e
+    }
+
+    pub fn key_package(e: &mut engine::Eng, rng: &mut InsecureTestRng) -> Vec<u8> {
+        e.key_package_for(
+            &mut CryptoEnv { rng, now_ms: NOW },
+            om_core::groups::migration::NEW_GROUP_PROFILE,
+        )
+        .unwrap()
+        .bytes
+    }
+
+    pub fn admit(conv: &[u8], svc: &[u8], kp: Vec<u8>) -> GroupIntent {
+        GroupIntent::AdmitScopeMember {
+            conversation_id: conv.to_vec(),
+            object: 1,
+            id: svc.to_vec(),
+            key_packages: vec![kp],
+        }
+    }
+
+    /// Publish and accept device `i`'s prepared Commit `intent_id`; the accepted events.
+    pub fn accept(devs: &mut [Dev], i: usize, intent_id: &str) -> Vec<(usize, GroupEvent)> {
+        let d = &mut devs[i];
+        d.app
+            .group_do(
+                ctx!(d),
+                GroupIntent::CommitPublished {
+                    intent_id: intent_id.to_string(),
+                },
+            )
+            .unwrap();
+        let rep = d
+            .app
+            .group_do(
+                ctx!(d),
+                GroupIntent::CommitAccepted {
+                    intent_id: intent_id.to_string(),
+                },
+            )
+            .unwrap();
+        pump(devs, i, rep)
+    }
+
+    pub fn prepared(ev: &[(usize, GroupEvent)]) -> String {
+        ev.iter()
+            .find_map(|(_, e)| match e {
+                GroupEvent::CommitPrepared { intent_id } => Some(intent_id.clone()),
+                _ => None,
+            })
+            .unwrap()
+    }
+
+    /// The App ciphertext member `i` sends for `text` (every recipient gets the same MLS message).
+    pub fn sent_ciphertext(devs: &mut [Dev], i: usize, conv: &[u8], text: &str) -> Vec<u8> {
+        let d = &mut devs[i];
+        let rep = d
+            .app
+            .group_do(
+                ctx!(d),
+                GroupIntent::SendText {
+                    conversation_id: conv.to_vec(),
+                    text: text.into(),
+                },
+            )
+            .unwrap();
+        let ct = rep
+            .out
+            .iter()
+            .find_map(|o| match &o.wire {
+                GroupWire::App { ciphertext, .. } => {
+                    Some(om_core::crypto::unhex(ciphertext).unwrap())
+                }
+                _ => None,
+            })
+            .unwrap();
+        pump(devs, i, rep);
+        ct
+    }
+}
+
+#[cfg(feature = "scope-engines")]
+#[test]
+fn a_service_joins_through_its_rooms_head_reads_the_room_pauses_sends_when_revoked_and_is_removed()
+{
+    use member_fx::*;
+    use scope_fx::*;
+    let (mut devs, conv) = room();
+    let ctl = controller(0x52, CTL);
+    know(&mut devs, &ctl);
+    let mut rng = InsecureTestRng::from_label(b"service-endpoint");
+    let ep = DeviceSigner::generate(&mut rng);
+    let v1 = service_head(&ep.public(), 1, None, 1);
+    let svc = id_of(&v1);
+    let people = detail(&devs[1], &conv).people.len();
+
+    // no head in the Room yet: nothing binds
+    let mut e = endpoint_engine(&ep);
+    let kp = key_package(&mut e, &mut rng);
+    assert_eq!(
+        try_do(&mut devs, 0, admit(&conv, &svc, kp.clone())),
+        Err(GroupError("scope_head_missing"))
+    );
+    publish(&mut devs, 0, &conv, 1, &ctl_sign(&ctl, SVC_SIG, &v1)).unwrap();
+
+    // a leaf the endpoint key did not attest, and a member without the capability, are refused
+    let impostor = DeviceSigner::generate(&mut rng);
+    let mut fake = endpoint_engine(&impostor);
+    let fake_kp = key_package(&mut fake, &mut rng);
+    assert_eq!(
+        try_do(&mut devs, 0, admit(&conv, &svc, fake_kp)),
+        Err(GroupError("endpoint_unbound"))
+    );
+    assert!(try_do(&mut devs, 1, admit(&conv, &svc, kp.clone())).is_err());
+    assert!(devs[0].app.group_scope_pending.is_empty());
+
+    // A admits it; every member applies the Commit and lists it apart from the people
+    let ev = go(&mut devs, 0, admit(&conv, &svc, kp));
+    let ev = accept(&mut devs, 0, &prepared(&ev));
+    let (welcome, state) = ev
+        .iter()
+        .find_map(|(i, e)| match e {
+            GroupEvent::ScopeMemberWelcome {
+                welcome,
+                state,
+                id,
+                object: 1,
+                ..
+            } if *i == 0 && *id == svc => Some((welcome.clone(), state.clone())),
+            _ => None,
+        })
+        .expect("the Welcome is handed out");
+    assert!(!state.is_empty());
+    for d in &devs {
+        let g = detail(d, &conv);
+        assert_eq!(g.people.len(), people, "a service is not a person");
+        assert_eq!(g.automated.len(), 1);
+        assert_eq!(
+            (g.automated[0].kind, g.automated[0].endpoints),
+            ("service", 1)
+        );
+        assert!(g.can_send);
+    }
+
+    // the endpoint joins from the Welcome and reads what a member says
+    let (gid, _) = e
+        .process_welcome(
+            &mut CryptoEnv {
+                rng: &mut rng,
+                now_ms: NOW,
+            },
+            &welcome,
+        )
+        .unwrap();
+    let ct = sent_ciphertext(&mut devs, 1, &conv, "hello service");
+    let got = e.decrypt_application(&gid, &ct).unwrap();
+    assert_eq!(got.sender, devs[1].id());
+    assert!(got.plaintext.windows(13).any(|w| w == b"hello service"));
+    // and the other members still read it
+    assert!(texts(&devs[2], &conv).contains(&"hello service".to_string()));
+
+    // adding people waits while the Room holds a service leaf a newcomer could not prove
+    let rc = devs[0].app.relationships.keys().next().unwrap().clone();
+    let d = &mut devs[0];
+    assert_eq!(
+        d.app
+            .group_do(
+                ctx!(d),
+                GroupIntent::Invite {
+                    conversation_id: conv.clone(),
+                    relationship_id: rc,
+                },
+            )
+            .err(),
+        Some(GroupError("room_has_service_member"))
+    );
+
+    // the controller revokes the endpoint: every member stops sending until it is removed
+    let v2 = service_head(&ep.public(), 2, Some(hash(SVC_HASH, &v1)), 3);
+    publish(&mut devs, 0, &conv, 1, &ctl_sign(&ctl, SVC_SIG, &v2)).unwrap();
+    for (i, d) in devs.iter().enumerate() {
+        assert!(!detail(d, &conv).can_send, "device {i}");
+    }
+    assert_eq!(
+        try_do(
+            &mut devs,
+            2,
+            GroupIntent::SendText {
+                conversation_id: conv.clone(),
+                text: "anyone?".into(),
+            },
+        ),
+        Err(GroupError("service_endpoint_revoked"))
+    );
+
+    // removing it takes its leaf out on every device; the endpoint reads nothing after that
+    let ev = go(
+        &mut devs,
+        0,
+        GroupIntent::RemoveScopeMember {
+            conversation_id: conv.clone(),
+            object: 1,
+            id: svc.clone(),
+        },
+    );
+    let ev2 = accept(&mut devs, 0, &prepared(&ev));
+    let all: Vec<_> = ev.iter().chain(&ev2).collect();
+    for (i, d) in devs.iter().enumerate() {
+        assert!(
+            all.iter().any(|(j, e)| *j == i
+                && matches!(e, GroupEvent::ScopeMemberRemoved { id, .. } if *id == svc)),
+            "device {i} saw the removal"
+        );
+        let g = detail(d, &conv);
+        assert!(g.automated.is_empty());
+        assert!(g.can_send, "device {i} may send again");
+    }
+    let ct = sent_ciphertext(&mut devs, 1, &conv, "after removal");
+    assert!(e.decrypt_application(&gid, &ct).is_err());
+
+    // what each device holds survives a save and reload
+    let back: AppState =
+        serde_json::from_str(&serde_json::to_string(&devs[2].app).unwrap()).unwrap();
+    assert_eq!(back.group_scope_members, devs[2].app.group_scope_members);
+}
+
+#[cfg(feature = "scope-engines")]
+#[test]
+fn a_member_without_the_services_head_drops_the_admit() {
+    use member_fx::*;
+    use scope_fx::*;
+    let (mut devs, conv) = room();
+    let ctl = controller(0x52, CTL);
+    know(&mut devs, &ctl);
+    let mut rng = InsecureTestRng::from_label(b"service-endpoint-2");
+    let ep = DeviceSigner::generate(&mut rng);
+    let v1 = service_head(&ep.public(), 1, None, 1);
+    let svc = id_of(&v1);
+    publish(&mut devs, 0, &conv, 1, &ctl_sign(&ctl, SVC_SIG, &v1)).unwrap();
+    // device 3 lost the head (it is not trusted by relaying alone): it cannot prove the new leaf and drops the Commit
+    devs[3].app.group_scope_log.clear();
+    let mut e = endpoint_engine(&ep);
+    let kp = key_package(&mut e, &mut rng);
+    let ev = go(&mut devs, 0, admit(&conv, &svc, kp));
+    assert!(has(&ev, 3, &GroupEvent::Dropped("added_endpoint_unbound")));
+    assert!(detail(&devs[3], &conv).automated.is_empty());
+    assert_eq!(detail(&devs[1], &conv).automated.len(), 1);
+}

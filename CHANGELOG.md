@@ -1,3 +1,6 @@
+# 2026-12-12 PHT — Services and bridges as Room members (ADR-0309 slice 1)
+
+- **Engineering only:** a Room admin can add a service or bridge whose signed head the Room already holds, one MLS leaf per endpoint, and remove it again. Every device proves each endpoint's leaf against that head and lists services and bridges apart from the people. A revoked endpoint stops all sending until it is removed, and people cannot be added while a service is in the Room. Release builds refuse both steps. Report: [`docs/reports/2026-12-12-room-service-members.md`](docs/reports/2026-12-12-room-service-members.md).
 # 2026-12-12 PHT — Release 0.2.1 prepared: the device-link fix (ADR-0302), Rooms still hidden
 
 - `apps/web` version 0.2.1. Release notes in plain words: [`docs/releases/om-web-0.2.1.md`](docs/releases/om-web-0.2.1.md). It carries main as of this commit: the device-link fix from AI review area 3 (F3-1 and F3-2), the per-ticket address request key (ADR-0308), the review's second-pass group fix (MLS external commits and unused proposal types refused) and the later group, call and Room work, all still off in a signed release (ADR-0301).

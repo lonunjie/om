@@ -1330,6 +1330,14 @@ pub struct AppState {
     /// at most 512 per Room. Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_scope_log: BTreeMap<Hex, Vec<crate::groups::flow::GroupScopeRec>>,
+    /// ConversationID (hex) -> service or bridge endpoint ID (hex) -> its principal and key, for the endpoints that are
+    /// leaves of the Room (ADR-0309). Never in `group_devices`, which holds people's devices only. Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_scope_members:
+        BTreeMap<Hex, BTreeMap<Hex, crate::groups::flow::GroupScopeEndpointRec>>,
+    /// Journal intent id -> a prepared service or bridge admit, until its Commit is accepted or abandoned. Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_scope_pending: BTreeMap<String, crate::groups::flow::GroupScopePending>,
     /// Scope events taken this second per (Room, sending device). Memory only.
     #[serde(skip)]
     pub group_scope_rate: BTreeMap<(Hex, Hex), (u64, u32)>,

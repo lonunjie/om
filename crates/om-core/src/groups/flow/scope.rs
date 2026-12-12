@@ -218,6 +218,68 @@ fn mapping_of(body: &[u8]) -> Option<(Vec<u8>, Mapping)> {
     ))
 }
 
+/// One endpoint of a Room's service or bridge, as the accepted head lists it (ADR-0309 rule 4).
+pub(super) struct HeadEndpoint {
+    pub key: Vec<u8>,
+    pub profile: u64,
+    pub mode: u64,
+    /// Active in every tip and revoked in none.
+    pub usable: bool,
+}
+
+/// The two object kinds as principal kinds (object 1 service = principal 2, object 2 bridge = principal 3).
+pub(super) fn principal_of(object: u64) -> Option<u64> {
+    match object {
+        OBJECT_SERVICE => Some(PRINCIPAL_SERVICE),
+        OBJECT_BRIDGE => Some(PRINCIPAL_BRIDGE),
+        _ => None,
+    }
+}
+
+impl AppState {
+    /// The endpoints of service or bridge `id` (principal kind 2 or 3) under the one accepted head this Room holds. No
+    /// head, a forked or frozen object: refused, so no endpoint of it binds.
+    pub(super) fn scope_head_endpoints(
+        &self,
+        conv: &[u8],
+        kind: u64,
+        id: &[u8],
+    ) -> Result<BTreeMap<Vec<u8>, HeadEndpoint>, &'static str> {
+        let object = match kind {
+            PRINCIPAL_SERVICE => OBJECT_SERVICE,
+            PRINCIPAL_BRIDGE => OBJECT_BRIDGE,
+            _ => return Err("principal_kind_unsupported"),
+        };
+        let id: [u8; 32] = id.try_into().map_err(|_| "scope_head_missing")?;
+        let log = self
+            .group_scope_log
+            .get(&h(conv))
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let rs = rebuild(log);
+        let (chain, _) = rs.chains.get(&(object, id)).ok_or("scope_head_missing")?;
+        if chain.is_frozen() {
+            return Err("head_forked");
+        }
+        let head = chain.head().ok_or("head_forked")?;
+        Ok(head
+            .endpoints
+            .iter()
+            .map(|(k, e)| {
+                (
+                    k.clone(),
+                    HeadEndpoint {
+                        key: e.key.clone(),
+                        profile: e.profile,
+                        mode: e.mode,
+                        usable: chain.endpoint_usable(k),
+                    },
+                )
+            })
+            .collect())
+    }
+}
+
 impl AppState {
     /// A control head, checked without changing anything: `Ok(None)` for one already held.
     fn scope_check_head(

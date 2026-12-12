@@ -31,6 +31,10 @@ pub const PRODUCT_MEMBER_CAP: usize = 32;
 const WIRE_MEMBER_CAP: usize = 512;
 
 pub const PRINCIPAL_ACCOUNT: u64 = 1;
+pub const PRINCIPAL_SERVICE: u64 = 2;
+pub const PRINCIPAL_BRIDGE: u64 = 3;
+/// Services and bridges one Room may hold as members (ADR-0309 rule 5). They count toward the member cap too.
+pub const MAX_AUTOMATED_MEMBERS: usize = 8;
 
 /// Operation ids (`group-op-id`, key == registry `control.<name>`).
 pub mod op {
@@ -1163,6 +1167,43 @@ fn authorized_by_capability(parent: &GroupState, actor: &Principal, op_name: &st
     }
 }
 
+/// A service or bridge member (ADR-0309 rules 1, 2 and 5): besides admission the actor holds the object's own protected
+/// capability (`room.install_service` or `room.add_bridge`), the member gets no roles and endpoint policy 2, and the
+/// Room holds at most [`MAX_AUTOMATED_MEMBERS`] of them. A Room whose governance needs more than one approver refuses
+/// it: the quorum path is not built yet, so it fails closed.
+fn automated_admit_ok(
+    parent: &GroupState,
+    actor: &Principal,
+    who: &Principal,
+    roles: &[Vec<u8>],
+    endpoint_policy: u64,
+) -> R<()> {
+    let protected = match who.kind {
+        PRINCIPAL_SERVICE => crate::service_room_member::INSTALL,
+        PRINCIPAL_BRIDGE => crate::bridge_room::ADD_BRIDGE,
+        _ => return err("principal_kind_unsupported"),
+    };
+    if !parent.capabilities_of(actor).contains(protected) {
+        return err("not_authorized");
+    }
+    if parent.governance.approval_threshold > 1 {
+        return err("quorum_not_supported");
+    }
+    if !roles.is_empty() || endpoint_policy != 2 {
+        return err("automated_member_shape");
+    }
+    if parent
+        .membership
+        .iter()
+        .filter(|m| m.principal.kind != PRINCIPAL_ACCOUNT)
+        .count()
+        >= MAX_AUTOMATED_MEMBERS
+    {
+        return err("automated_member_limit");
+    }
+    Ok(())
+}
+
 fn roles_within_ceiling(parent: &GroupState, actor: &Principal, role_ids: &[Vec<u8>]) -> R<()> {
     let ceiling = parent.ceiling_of(actor);
     for r in role_ids {
@@ -1270,6 +1311,9 @@ fn apply_with_device_evidence(
                 return err("group_full");
             }
             roles_within_ceiling(parent, actor, &roles)?;
+            if who.kind != PRINCIPAL_ACCOUNT {
+                automated_admit_ok(parent, actor, &who, &roles, u(req(args, 3)?)?)?;
+            }
             next.membership.push(Member {
                 principal: who,
                 incarnation: inc,

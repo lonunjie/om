@@ -58,6 +58,7 @@ The plain-language version is [`SUPPORT_MATRIX_AND_FAQ.md`](docs/process/SUPPORT
 | Room topics and moderator removal carried in the Room | [`2026-12-12-room-topics-carriage.md`](docs/reports/2026-12-12-room-topics-carriage.md) (ADR-0303) |
 | Room services and bridges: heads and records received in the Room | [`2026-12-12-room-scope-receive.md`](docs/reports/2026-12-12-room-scope-receive.md) (ADR-0303, ADR-0307) |
 | Room pages for topics, services and bridges | [`2026-12-12-room-scope-pages.md`](docs/reports/2026-12-12-room-scope-pages.md) (ADR-0303) |
+| Services and bridges as Room members | [`2026-12-12-room-service-members.md`](docs/reports/2026-12-12-room-service-members.md) (ADR-0309) |
 | Last re-review of the scoped engineering | [`2026-12-11-scoped-engineering-rereview.md`](docs/reports/2026-12-11-scoped-engineering-rereview.md) (ADR-0283) |
 
 ## Next work

@@ -39,6 +39,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(feature = "scope-engines")]
+mod members;
+#[cfg(feature = "scope-engines")]
 mod scope;
 #[cfg(feature = "scope-engines")]
 mod topics;
@@ -290,6 +292,27 @@ pub struct GroupTopicRec {
     pub status: Option<u8>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub top_level: bool,
+}
+
+/// A service or bridge endpoint that is a leaf of a Room (ADR-0309). Never kept in `group_devices`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupScopeEndpointRec {
+    /// The principal kind: 2 service, 3 bridge.
+    pub kind: u64,
+    /// The service or bridge id (hex).
+    pub principal: String,
+    /// The endpoint key its control head lists (hex).
+    pub pk: String,
+}
+
+/// A service or bridge admit whose Commit is prepared: what to record, and whose Welcome to hand out, once accepted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupScopePending {
+    pub conversation_id: String,
+    pub kind: u64,
+    pub principal: String,
+    /// (endpoint id, endpoint key), hex.
+    pub endpoints: Vec<(String, String)>,
 }
 
 /// One accepted control head (kind 19) or installation record (kind 20) of a Room (ADR-0303 slice 3), as exact signed
@@ -629,6 +652,20 @@ pub enum GroupIntent {
         record: Vec<u8>,
         head: Option<Vec<u8>>,
     },
+    /// `control.member.admit` of service (`object` 1) or bridge (2) `id` whose accepted control head the Room holds, with
+    /// one KeyPackage per endpoint (ADR-0309). Engineering builds only.
+    AdmitScopeMember {
+        conversation_id: Vec<u8>,
+        object: u8,
+        id: Vec<u8>,
+        key_packages: Vec<Vec<u8>>,
+    },
+    /// `control.member.remove` of a service or bridge member and every endpoint leaf of it (ADR-0309).
+    RemoveScopeMember {
+        conversation_id: Vec<u8>,
+        object: u8,
+        id: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -700,6 +737,19 @@ pub struct GroupDetail {
     pub can_send: bool,
     pub can_upload: bool,
     pub protection: ProtectionView,
+    /// Services and bridges that are members (ADR-0309): never in `people`.
+    pub automated: Vec<AutomatedMemberView>,
+}
+
+/// A service or bridge member of a Room: it reads everything said in the Room.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomatedMemberView {
+    /// `service` or `bridge`.
+    pub kind: &'static str,
+    pub id: String,
+    /// Endpoint leaves this device holds for it.
+    pub endpoints: usize,
 }
 
 /// The Room's current protection fields in codes (the client words them; `custom` shows "Custom").
@@ -730,6 +780,22 @@ pub enum GroupView {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GroupEvent {
     RejoinChanged,
+    /// This device's admit of a service (`object` 1) or bridge (2) was accepted: `welcome` (MLS Welcome) and `state`
+    /// (the Room's control state after it) go to its endpoints. The host carries them until the endpoint route exists
+    /// (ADR-0309 slice 3).
+    ScopeMemberWelcome {
+        conversation_id: Vec<u8>,
+        object: u8,
+        id: Vec<u8>,
+        welcome: Vec<u8>,
+        state: Vec<u8>,
+    },
+    /// A service or bridge left the Room's roster, with every endpoint leaf of it.
+    ScopeMemberRemoved {
+        conversation_id: Vec<u8>,
+        object: u8,
+        id: Vec<u8>,
+    },
     DeviceRemoved {
         conversation_id: Vec<u8>,
     },
@@ -1109,6 +1175,63 @@ fn read_reaction(ev: &events::Event) -> Option<(String, String, bool)> {
     crate::flows::social::valid_reaction_key(key).then(|| (hex(target), key.to_string(), present))
 }
 
+/// The endpoints a Commit admits for a service or bridge, as (endpoint ID, head key).
+type ScopeBound = Vec<(Vec<u8>, Vec<u8>)>;
+
+/// Whether a Room holds a service or bridge member (ADR-0309).
+fn has_automated(g: &GroupState) -> bool {
+    g.membership
+        .iter()
+        .any(|m| m.principal.kind != super::PRINCIPAL_ACCOUNT)
+}
+
+/// Builds without `scope-engines` hold no service or bridge member: an admit of one is never proven (fail closed).
+#[cfg(not(feature = "scope-engines"))]
+impl AppState {
+    fn group_scope_endpoints_of(&self, _conv: &[u8], _target: &Principal) -> Vec<Vec<u8>> {
+        Vec::new()
+    }
+    fn group_scope_accepted(
+        &mut self,
+        _intent_id: &str,
+        _welcome: Option<&str>,
+        _after: &GroupState,
+        _rep: &mut GroupReply,
+    ) -> R<()> {
+        Ok(())
+    }
+    fn group_scope_commit_bind(
+        &self,
+        _conv: &[u8],
+        intent: &Intent,
+        _ci: &super::mls::CommitInfo,
+    ) -> Option<R<(Principal, ScopeBound)>> {
+        match super::target_of(&intent.args) {
+            Ok((t, _))
+                if intent.operation == op::MEMBER_ADMIT && t.kind != super::PRINCIPAL_ACCOUNT =>
+            {
+                Some(err("not_in_this_build"))
+            }
+            _ => None,
+        }
+    }
+    fn group_scope_admitted(
+        &mut self,
+        _conv: &[u8],
+        _admitted: Option<&(Principal, ScopeBound)>,
+        _after: &GroupState,
+        _rep: &mut GroupReply,
+    ) {
+    }
+    fn group_scope_forget(&mut self, _conv: &[u8], _who: &Principal, _rep: &mut GroupReply) {}
+    fn group_scope_send_ok(&self, _conv: &[u8]) -> bool {
+        true
+    }
+    fn group_automated_view(&self, _g: &GroupState) -> Vec<AutomatedMemberView> {
+        Vec::new()
+    }
+}
+
 fn rand16(rng: &mut dyn RngCore) -> Vec<u8> {
     fill(rng, 16)
 }
@@ -1160,6 +1283,12 @@ impl AppState {
         Ok(match intent.operation {
             op::MEMBER_ADMIT => {
                 let (target, _) = super::target_of(&intent.args)?;
+                if target.kind != super::PRINCIPAL_ACCOUNT {
+                    return Ok(matches!(
+                        self.group_scope_commit_bind(conv, intent, ci),
+                        Some(Ok(_))
+                    ));
+                }
                 !ci.added.is_empty()
                     && self
                         .group_bind(&h(conv), &ci.added, Some(&target.id))
@@ -1167,7 +1296,11 @@ impl AppState {
             }
             op::MEMBER_REMOVE | op::MEMBER_LEAVE => {
                 let (target, _) = super::target_of(&intent.args)?;
-                let mut want = self.group_devices_of(conv, &target.id);
+                let mut want = if target.kind == super::PRINCIPAL_ACCOUNT {
+                    self.group_devices_of(conv, &target.id)
+                } else {
+                    self.group_scope_endpoints_of(conv, &target)
+                };
                 let mut got = ci.removed.clone();
                 want.sort();
                 got.sort();
@@ -1344,7 +1477,9 @@ impl AppState {
             | GroupIntent::MoveToTopic { .. }
             | GroupIntent::Redact { .. }
             | GroupIntent::PublishScopeHead { .. }
-            | GroupIntent::AnnounceScopeRecord { .. } => {
+            | GroupIntent::AnnounceScopeRecord { .. }
+            | GroupIntent::AdmitScopeMember { .. }
+            | GroupIntent::RemoveScopeMember { .. } => {
                 self.group_scope_intent(ctx, intent, &mut rep)?
             }
             GroupIntent::SendText {
@@ -1542,6 +1677,9 @@ impl AppState {
         if !g.capabilities_of(&me).contains("room.invite") {
             return err("not_authorized");
         }
+        if has_automated(&g) {
+            return err("room_has_service_member");
+        }
         let peer = self.group_active_peer(rel)?;
         if rejoin.is_none() && g.member(&Principal::account(peer.clone())).is_some() {
             return err("already_member");
@@ -1678,6 +1816,10 @@ impl AppState {
             .ok_or(GroupError("unknown_invite"))?;
         let conv = un(&inv.conversation_id)?;
         let g = self.group_state(&conv)?;
+        // A newcomer's Welcome would carry a service or bridge leaf it cannot prove yet (ADR-0309, interim rule).
+        if has_automated(&g) {
+            return err("room_has_service_member");
+        }
         // Before any Commit is prepared, every released KeyPackage's own leaf must be proven by
         // the invitee account's validated current head; the release's `device` and `pk` only have to agree with it.
         let invitee = un(&inv.peer_account)?;
@@ -1876,6 +2018,8 @@ impl AppState {
         }
         let after = self.group_journal_accept(intent_id, &mut *ctx.engine)?;
         self.group_after_change(&conv, &before, &after, &actor, ctx.now_ms, rep);
+        let welcome = e.candidate.as_ref().and_then(|c| c.welcome.clone());
+        self.group_scope_accepted(intent_id, welcome.as_deref(), &after, rep)?;
         // An accepted Add releases the Welcome over the 1:1 (the head state and the directory travel with it).
         let inv = self
             .group_invites
@@ -2157,20 +2301,25 @@ impl AppState {
                 changes,
             });
         }
-        let acc = |g: &GroupState| -> BTreeSet<Vec<u8>> {
-            g.membership
-                .iter()
-                .map(|x| x.principal.id.clone())
-                .collect()
+        let acc = |g: &GroupState| -> BTreeSet<Principal> {
+            g.membership.iter().map(|x| x.principal.clone()).collect()
         };
         let (b, a) = (acc(before), acc(after));
-        for x in a.difference(&b) {
-            rep.events.push(GroupEvent::MemberAdded {
-                conversation_id: conv.to_vec(),
-                account: x.clone(),
-            });
+        for p in a.difference(&b) {
+            // a service or bridge is recorded where its admit is proven, and is not a person
+            if p.kind == super::PRINCIPAL_ACCOUNT {
+                rep.events.push(GroupEvent::MemberAdded {
+                    conversation_id: conv.to_vec(),
+                    account: p.id.clone(),
+                });
+            }
         }
-        for x in b.difference(&a) {
+        for p in b.difference(&a) {
+            if p.kind != super::PRINCIPAL_ACCOUNT {
+                self.group_scope_forget(conv, p, rep);
+                continue;
+            }
+            let x = &p.id;
             if let Some(d) = self.group_devices.get_mut(&h(conv)) {
                 d.retain(|_, r| r.account != h(x));
             }
@@ -2258,6 +2407,17 @@ impl AppState {
                 head.as_deref(),
                 rep,
             ),
+            GroupIntent::AdmitScopeMember {
+                conversation_id,
+                object,
+                id,
+                key_packages,
+            } => self.group_admit_scope(ctx, &conversation_id, object, &id, &key_packages, rep),
+            GroupIntent::RemoveScopeMember {
+                conversation_id,
+                object,
+                id,
+            } => self.group_remove_scope(ctx, &conversation_id, object, &id, rep),
             _ => err("bad_event"),
         }
     }
@@ -2509,6 +2669,9 @@ impl AppState {
         }
         if self.group_has_revoked_leaf(conv) {
             return err("revoked_leaf_pending");
+        }
+        if !self.group_scope_send_ok(conv) {
+            return err("service_endpoint_revoked");
         }
         if !self.group_may_send(conv) {
             return err("commit_in_flight");
@@ -3444,7 +3607,22 @@ impl AppState {
                 .push(GroupEvent::Dropped("committer_leaf_unbound"));
             return Ok(());
         }
-        let bound = if ci.added.is_empty() {
+        let intent_body = Intent::decode(intent)?;
+        // A service or bridge admit is proven against that object's head in this Room, never against people's heads.
+        let scope_admit = if committer == ctx.engine.device_id() {
+            None
+        } else {
+            match self.group_scope_commit_bind(conv, &intent_body, &ci) {
+                None => None,
+                Some(Ok(x)) if added.is_empty() => Some(x),
+                Some(_) => {
+                    rep.events
+                        .push(GroupEvent::Dropped("added_endpoint_unbound"));
+                    return Ok(());
+                }
+            }
+        };
+        let bound = if ci.added.is_empty() || scope_admit.is_some() {
             vec![]
         } else {
             match self.group_bind(&h(conv), &ci.added, None) {
@@ -3467,7 +3645,6 @@ impl AppState {
             return Ok(());
         }
         let before = self.group_state(conv)?;
-        let intent_body = Intent::decode(intent)?;
         // Our own Commit echoed back reads as having no leaves (its author cannot open it); the journal knows it.
         if committer != ctx.engine.device_id()
             && !self.group_commit_roster_matches(conv, &intent_body, &ci)?
@@ -3512,6 +3689,7 @@ impl AppState {
                 if !still_member {
                     self.groups.remove(&h(conv));
                     self.group_devices.remove(&h(conv));
+                    self.group_scope_members.remove(&h(conv));
                     self.group_leaving.remove(&h(conv));
                     rep.events.push(GroupEvent::NoLongerMember {
                         conversation_id: conv.to_vec(),
@@ -3519,6 +3697,7 @@ impl AppState {
                     return Ok(());
                 }
                 let after = self.group_state(conv)?;
+                self.group_scope_admitted(conv, scope_admit.as_ref(), &after, rep);
                 for b in &bound {
                     // only an account the Commit's own state change added may gain devices
                     if intent_body.operation == op::DEVICE_ADD
@@ -3729,6 +3908,7 @@ impl AppState {
                 let mut people: Vec<MemberView> = g
                     .membership
                     .iter()
+                    .filter(|mem| mem.principal.kind == super::PRINCIPAL_ACCOUNT)
                     .map(|mem| MemberView {
                         account: h(&mem.principal.id),
                         roles: mem
@@ -3795,6 +3975,7 @@ impl AppState {
                     former,
                     can_send: self.group_may_send(&conversation_id)
                         && !self.group_has_revoked_leaf(&conversation_id)
+                        && self.group_scope_send_ok(&conversation_id)
                         && !self.group_leaving.contains(&h(&conversation_id)),
                     can_upload: self.group_upload_check(&conversation_id, &un(&me)?).is_ok(),
                     protection: ProtectionView {
@@ -3806,6 +3987,7 @@ impl AppState {
                         members_may_invite: room::members_may_invite(&g),
                         disappearing_timer: g.policy.disappearing_timer,
                     },
+                    automated: self.group_automated_view(&g),
                 })))
             }
             GroupQuery::Topics { conversation_id } => {

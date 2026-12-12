@@ -712,6 +712,14 @@
       "status": "frozen"
     },
     {
+      "label": "OM-GROUP-MLS-ENDPOINT-LEAF-SIG-v1",
+      "use": "signature",
+      "construction": "DS-SIG",
+      "object": "MLS leaf attestation of a service or bridge endpoint (role device, signer = endpoint ID): the endpoint signs its ID and the dedicated MLS leaf signature key with the key its control head lists (ADR-0309); carried in the BasicCredential, no registered object type",
+      "wave": "W4",
+      "status": "frozen"
+    },
+    {
       "label": "OM-DIRECT-RECEIPT-KDF-v1",
       "use": "kdf",
       "construction": "HKDF-SHA256; salt = ciphertext_digest (32 raw bytes), IKM = the attachment content key, info = OM-CBOR [label, blob_id]; output 32 bytes (K_rcpt) (ADR-0194)",

@@ -919,6 +919,19 @@ enum GroupIntentJson {
         record: String,
         head: Option<String>,
     },
+    /// Admit a service (`object` 1) or bridge (2) whose head the Room holds, one KeyPackage (hex) per endpoint (ADR-0309).
+    AdmitScopeMember {
+        conversation_id: String,
+        object: u8,
+        id: String,
+        key_packages: Vec<String>,
+    },
+    /// Remove a service or bridge member and all of its endpoint leaves.
+    RemoveScopeMember {
+        conversation_id: String,
+        object: u8,
+        id: String,
+    },
     CommitPublished {
         intent_id: String,
     },
@@ -1206,6 +1219,29 @@ impl GroupIntentJson {
                 record: unhex(&record)?,
                 head: head.as_deref().map(unhex).transpose()?,
             },
+            Self::AdmitScopeMember {
+                conversation_id,
+                object,
+                id,
+                key_packages,
+            } => GroupIntent::AdmitScopeMember {
+                conversation_id: unhex(&conversation_id)?,
+                object,
+                id: unhex(&id)?,
+                key_packages: key_packages
+                    .iter()
+                    .map(|k| unhex(k))
+                    .collect::<Result<_, _>>()?,
+            },
+            Self::RemoveScopeMember {
+                conversation_id,
+                object,
+                id,
+            } => GroupIntent::RemoveScopeMember {
+                conversation_id: unhex(&conversation_id)?,
+                object,
+                id: unhex(&id)?,
+            },
             Self::CommitPublished { intent_id } => GroupIntent::CommitPublished { intent_id },
             Self::JoinCall {
                 conversation_id,
@@ -1342,6 +1378,30 @@ fn group_event_json(e: &GroupEvent) -> Value {
     use om_core::crypto::hex;
     match e {
         GroupEvent::RejoinChanged => json!({ "kind": "rejoin_changed" }),
+        GroupEvent::ScopeMemberWelcome {
+            conversation_id,
+            object,
+            id,
+            welcome,
+            state,
+        } => json!({
+            "kind": "scope_member_welcome",
+            "conversationId": hex(conversation_id),
+            "object": object,
+            "id": hex(id),
+            "welcome": hex(welcome),
+            "state": hex(state),
+        }),
+        GroupEvent::ScopeMemberRemoved {
+            conversation_id,
+            object,
+            id,
+        } => json!({
+            "kind": "scope_member_removed",
+            "conversationId": hex(conversation_id),
+            "object": object,
+            "id": hex(id),
+        }),
         GroupEvent::DeviceRemoved { conversation_id } => {
             json!({ "kind": "device_removed", "conversationId": hex(conversation_id) })
         }
