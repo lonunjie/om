@@ -3602,6 +3602,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/tests/fixtures/xwing-draft-06/xwing-draft-06-vectors.json",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/tests/group_heads/mod.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -3659,6 +3666,20 @@
     },
     {
       "path": "crates/om-core/tests/groups_openmls.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/groups_openmls_pq.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/groups_openmls_provider_interop.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -4093,6 +4114,13 @@
     },
     {
       "path": "crates/om-core/tests/w0_conformance.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/xwing_draft_vectors.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",

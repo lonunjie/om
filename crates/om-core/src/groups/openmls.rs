@@ -29,6 +29,9 @@
 //!   of the private-use type [`OM_CONTEXT_EXT`]; every KeyPackage this engine makes declares support for it. The code
 //!   point is an engineering placeholder: it needs a registry entry before any group ships (report, "What remains").
 
+use super::migration::{
+    CLASSICAL_GROUP_PROFILE, EXT_GROUP_PROFILE, GroupProfileExt, group_profile_of, registry_pins,
+};
 use super::mls::{
     CommitInfo, CryptoEnv, Decrypted, Endpoint, EpochInfo, GroupCrypto, GroupCryptoLoader,
     KeyPackage as OmKeyPackage, MlsError, MlsResult, PreparedCommit,
@@ -44,8 +47,23 @@ use std::collections::BTreeMap;
 /// Stable engine tag stored beside the snapshot. It keeps its 0.9 name: the 0.10 engine restores 0.9 snapshots unchanged
 /// (`tests/groups_openmls_snapshot_compat.rs`, ADR-0306 rule 1), so a device that updates keeps its groups.
 pub const OPENMLS_TAG: &str = "openmls-0.9";
-/// The one cipher suite of v1 groups.
+/// The cipher suite of the classical group profile 2. Every suite this engine runs signs with Ed25519, so one leaf
+/// signature key serves groups on either profile.
 const CS: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+/// The cipher suite of the hybrid post-quantum group profile 3, at the draft code point 0x0010 (ADR-0306 rules 2 and 3).
+const CS_PQ_DRAFT: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519;
+/// Every suite a leaf of this engine lists, so it can join a group on any profile the engine runs.
+const SUITES: &[Ciphersuite] = &[CS, CS_PQ_DRAFT];
+
+/// The cipher suite of group profile `profile`: the one the registry pins, if this engine runs it.
+fn suite_of(profile: u64) -> MlsResult<Ciphersuite> {
+    let pinned = registry_pins(profile).ok_or(E("profile_unsupported"))?;
+    SUITES
+        .iter()
+        .copied()
+        .find(|cs| u64::from(u16::from(*cs)) == pinned.ciphersuite)
+        .ok_or(E("profile_unsupported"))
+}
 /// Private-use MLS extension type carrying Core's encrypted Room context (ConversationID). Placeholder, see module docs.
 pub const OM_CONTEXT_EXT: u16 = 0xF04D;
 /// Snapshot format written by this build.
@@ -99,8 +117,11 @@ pub struct OpenMlsGroupCrypto {
 fn caps() -> Capabilities {
     Capabilities::new(
         None,
-        Some(&[CS]),
-        Some(&[ExtensionType::Unknown(OM_CONTEXT_EXT)]),
+        Some(SUITES),
+        Some(&[
+            ExtensionType::Unknown(OM_CONTEXT_EXT),
+            ExtensionType::Unknown(EXT_GROUP_PROFILE),
+        ]),
         None,
         // OpenMLS 0.10 checks that a leaf lists its own credential type (RFC 9420 section 7.2).
         Some(&[CredentialType::Basic]),
@@ -140,18 +161,30 @@ impl OpenMlsGroupCrypto {
             .ok_or(E("unknown_group"))
     }
 
-    fn create_config(ctx_ext: Option<&[u8]>) -> MlsResult<MlsGroupCreateConfig> {
-        let mut b = MlsGroupCreateConfig::builder()
-            .ciphersuite(CS)
+    fn create_config(ctx_ext: &[u8], profile: u64) -> MlsResult<MlsGroupCreateConfig> {
+        let mut exts = vec![Extension::Unknown(
+            OM_CONTEXT_EXT,
+            UnknownExtension(ctx_ext.to_vec()),
+        )];
+        // A classical group states nothing, as every group made before profile 3 (ADR-0286 section 9).
+        if profile != CLASSICAL_GROUP_PROFILE {
+            let p = GroupProfileExt {
+                profile_id: profile,
+                migration_id: None,
+            };
+            exts.push(Extension::Unknown(
+                EXT_GROUP_PROFILE,
+                UnknownExtension(p.encode()),
+            ));
+        }
+        let exts = Extensions::from_vec(exts).map_err(|_| E("context_extension_invalid"))?;
+        Ok(MlsGroupCreateConfig::builder()
+            .ciphersuite(suite_of(profile)?)
             .use_ratchet_tree_extension(true)
             .max_past_epochs(0)
-            .capabilities(caps());
-        if let Some(c) = ctx_ext {
-            let ext = Extension::Unknown(OM_CONTEXT_EXT, UnknownExtension(c.to_vec()));
-            let exts = Extensions::single(ext).map_err(|_| E("context_extension_invalid"))?;
-            b = b.with_group_context_extensions(exts);
-        }
-        Ok(b.build())
+            .capabilities(caps())
+            .with_group_context_extensions(exts)
+            .build())
     }
 
     fn parse_kp(&self, bytes: &[u8]) -> MlsResult<KeyPackage> {
@@ -286,10 +319,19 @@ impl GroupCrypto for OpenMlsGroupCrypto {
             .collect())
     }
 
-    fn key_package(&mut self, _env: &mut CryptoEnv<'_>) -> MlsResult<OmKeyPackage> {
+    fn key_package_for(
+        &mut self,
+        _env: &mut CryptoEnv<'_>,
+        profile: u64,
+    ) -> MlsResult<OmKeyPackage> {
         let bundle = KeyPackage::builder()
             .leaf_node_capabilities(caps())
-            .build(CS, &self.provider, &self.signer, self.cred())
+            .build(
+                suite_of(profile)?,
+                &self.provider,
+                &self.signer,
+                self.cred(),
+            )
             .map_err(|_| E("key_package_failed"))?;
         let bytes = bundle
             .key_package()
@@ -299,11 +341,12 @@ impl GroupCrypto for OpenMlsGroupCrypto {
         Ok(OmKeyPackage { bytes, reference })
     }
 
-    fn create_group(
+    fn create_group_for(
         &mut self,
         _env: &mut CryptoEnv<'_>,
         group_id: &[u8],
         context_ext: &[u8],
+        profile: u64,
     ) -> MlsResult<()> {
         if MlsGroup::load(self.provider.storage(), &GroupId::from_slice(group_id))
             .map_err(|_| E("storage_failed"))?
@@ -311,7 +354,7 @@ impl GroupCrypto for OpenMlsGroupCrypto {
         {
             return Err(E("group_exists"));
         }
-        let cfg = Self::create_config(Some(context_ext))?;
+        let cfg = Self::create_config(context_ext, profile)?;
         MlsGroup::new_with_group_id(
             &self.provider,
             &self.signer,
@@ -597,6 +640,21 @@ impl GroupCrypto for OpenMlsGroupCrypto {
 
     fn epoch(&self, group_id: &[u8]) -> MlsResult<u64> {
         Ok(self.load(group_id)?.epoch().as_u64())
+    }
+
+    fn group_profile(&self, group_id: &[u8]) -> MlsResult<u64> {
+        let g = self.load(group_id)?;
+        let stated = g.extensions().iter().find_map(|e| match e {
+            Extension::Unknown(t, UnknownExtension(b)) if *t == EXT_GROUP_PROFILE => {
+                Some(b.as_slice())
+            }
+            _ => None,
+        });
+        let profile = group_profile_of(stated).map_err(|_| E("group_profile_invalid"))?;
+        if suite_of(profile).ok() != Some(g.ciphersuite()) {
+            return Err(E("profile_suite_mismatch"));
+        }
+        Ok(profile)
     }
 
     fn export_secret(

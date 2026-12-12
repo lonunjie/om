@@ -123,6 +123,26 @@ pub struct GroupInviteRec {
     pub created_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) rejoin: Option<String>,
+    /// The crypto profile of the Room the invitation is for (ADR-0306 rule 4); the KeyPackage is made for it.
+    #[serde(default = "classical_profile")]
+    pub profile: u64,
+}
+
+fn classical_profile() -> u64 {
+    super::migration::CLASSICAL_GROUP_PROFILE
+}
+
+/// ADR-0284 rules 1 to 3: whether a group still fits its profile's `max_group_members` after `adding` leaves. The
+/// limit counts MLS leaves (every device of every member). It is read for the admission of a new member only; a current
+/// member's own device is never refused by it. Every member reads the same parent tree, so every member decides alike.
+fn leaves_fit(engine: &dyn GroupCrypto, gid: &[u8], adding: usize) -> R<bool> {
+    let profile = mls(engine.group_profile(gid))?;
+    let Some(max) = super::migration::registry_pins(profile).and_then(|p| p.max_group_members)
+    else {
+        return Ok(true);
+    };
+    let now = mls(engine.members(gid))?.len();
+    Ok(u64::try_from(now + adding).unwrap_or(u64::MAX) <= max)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -805,6 +825,9 @@ pub enum GroupWire {
         invite_id: String,
         conversation_id: String,
         name: String,
+        /// The Room's crypto profile; the invitee makes its KeyPackage for it (ADR-0306 rule 4).
+        #[serde(default = "classical_profile")]
+        profile: u64,
     },
     /// Over the 1:1: consent, and the KeyPackages released for that Room only.
     Accept {
@@ -1442,7 +1465,12 @@ impl AppState {
             name: name.to_string(),
             protection,
         })?;
-        mls(ctx.engine.create_group(env!(ctx), &gid, &conv))?;
+        mls(ctx.engine.create_group_for(
+            env!(ctx),
+            &gid,
+            &conv,
+            super::migration::NEW_GROUP_PROFILE,
+        ))?;
         self.group_install_genesis(&g)?;
         self.group_bind_mls_id(&conv, &gid)?;
         let (dev, acct, pk) = (
@@ -1498,6 +1526,7 @@ impl AppState {
         if rejoin.is_none() && g.membership.len() + new_members + 1 > super::PRODUCT_MEMBER_CAP {
             return err("group_full");
         }
+        let profile = mls(ctx.engine.group_profile(&self.group_mls_id(conv)?))?;
         let id = h(&rand16(ctx.rng));
         self.group_invites.insert(
             id.clone(),
@@ -1513,6 +1542,7 @@ impl AppState {
                 intent_id: None,
                 created_ms: ctx.now_ms,
                 rejoin: rejoin.map(str::to_string),
+                profile,
             },
         );
         rep.events.push(GroupEvent::InviteSent {
@@ -1524,6 +1554,7 @@ impl AppState {
                 invite_id: id.clone(),
                 conversation_id: h(conv),
                 name: g.profile.name,
+                profile,
             },
         });
         Ok(id)
@@ -1548,7 +1579,7 @@ impl AppState {
         if self.group_active_peer(&inv.relationship_id)? != un(&inv.peer_account)? {
             return err("relationship_not_active");
         }
-        let kp = mls(ctx.engine.key_package(env!(ctx)))?;
+        let kp = mls(ctx.engine.key_package_for(env!(ctx), inv.profile))?;
         let mut releases = vec![DeviceRelease {
             device: h(ctx.engine.device_id()),
             key_package: h(&kp.bytes),
@@ -1650,6 +1681,11 @@ impl AppState {
             .iter()
             .map(|r| un(&r.key_package))
             .collect::<R<Vec<_>>>()?;
+        // A returning member's own devices are never refused by the leaf limit (ADR-0284 rule 3).
+        if inv.rejoin.is_none() && !leaves_fit(&*ctx.engine, &self.group_mls_id(&conv)?, kps.len())?
+        {
+            return err("group_full");
+        }
         let id = self.group_prepare_intent(
             ctx,
             &body,
@@ -3092,6 +3128,7 @@ impl AppState {
                     invite_id,
                     conversation_id,
                     name,
+                    profile,
                 },
                 Sender::Relationship(rel),
             ) => {
@@ -3101,7 +3138,11 @@ impl AppState {
                     .values()
                     .filter(|i| i.dir == InviteDir::Incoming && i.state == InviteState::Offered)
                     .count();
-                if open >= MAX_OPEN_INCOMING || self.group_invites.contains_key(&invite_id) {
+                // A Room on a profile this build cannot run is refused here, before anyone is asked (ADR-0306 rule 4).
+                if open >= MAX_OPEN_INCOMING
+                    || self.group_invites.contains_key(&invite_id)
+                    || super::migration::registry_pins(profile).is_none()
+                {
                     rep.events.push(GroupEvent::Dropped("invite_refused"));
                     return Ok(rep);
                 }
@@ -3120,6 +3161,7 @@ impl AppState {
                         intent_id: None,
                         created_ms: ctx.now_ms,
                         rejoin: None,
+                        profile,
                     },
                 );
                 rep.events.push(GroupEvent::InviteReceived { invite_id });
@@ -3292,6 +3334,10 @@ impl AppState {
             }
         }
         let (gid, info) = mls(ctx.engine.process_welcome(env!(ctx), &un(welcome)?))?;
+        // The Room runs the profile the invitation named, on that profile's suite (ADR-0306 rule 4).
+        if mls(ctx.engine.group_profile(&gid))? != inv.profile {
+            return err("profile_mismatch");
+        }
         if info.epoch != st.mls_epoch_ref {
             // leave nothing half-installed: the engine joined, so drop its state again via a fresh save only on success
             return err("welcome_state_mismatch");
@@ -3389,6 +3435,12 @@ impl AppState {
         {
             rep.events
                 .push(GroupEvent::Dropped("commit_roster_mismatch"));
+            return Ok(());
+        }
+        if intent_body.operation == op::MEMBER_ADMIT
+            && !leaves_fit(&*ctx.engine, &self.group_mls_id(conv)?, ci.added.len())?
+        {
+            rep.events.push(GroupEvent::Dropped("group_full"));
             return Ok(());
         }
         if matches!(
@@ -4273,5 +4325,76 @@ mod roster_check_tests {
             )
             .unwrap()
         );
+    }
+}
+
+#[cfg(test)]
+mod leaf_limit_tests {
+    use super::leaves_fit;
+    use crate::crypto::rng::insecure_test_rng::InsecureTestRng;
+    use crate::groups::fake::FakeGroupCrypto;
+    use crate::groups::migration::{CLASSICAL_GROUP_PROFILE, HYBRID_PQ_DRAFT_GROUP_PROFILE};
+    use crate::groups::mls::{CryptoEnv, GroupCrypto};
+
+    const GID: &[u8] = &[3; 24];
+
+    /// A group of `leaves` devices on `profile`, as the creator's engine holds it.
+    fn group(profile: u64, leaves: usize) -> FakeGroupCrypto {
+        let mut rng = InsecureTestRng::from_label(b"leaf-limit");
+        let mut env = CryptoEnv {
+            rng: &mut rng,
+            now_ms: 0,
+        };
+        let mut a = FakeGroupCrypto::new(&[0; 16]);
+        a.create_group_for(&mut env, GID, &[1; 32], profile)
+            .unwrap();
+        let kps: Vec<Vec<u8>> = (1..leaves)
+            .map(|i| {
+                let id = [
+                    (i >> 8) as u8,
+                    i as u8,
+                    7,
+                    7,
+                    7,
+                    7,
+                    7,
+                    7,
+                    7,
+                    7,
+                    7,
+                    7,
+                    7,
+                    7,
+                    7,
+                    7,
+                ];
+                FakeGroupCrypto::new(&id)
+                    .key_package_for(&mut env, profile)
+                    .unwrap()
+                    .bytes
+            })
+            .collect();
+        if !kps.is_empty() {
+            a.add_commit(&mut env, GID, &kps).unwrap();
+            a.merge_pending(GID).unwrap();
+        }
+        assert_eq!(a.members(GID).unwrap().len(), leaves);
+        a
+    }
+
+    #[test]
+    fn a_profile_3_group_admits_up_to_256_leaves_and_no_more() {
+        let g = group(HYBRID_PQ_DRAFT_GROUP_PROFILE, 250);
+        assert!(leaves_fit(&g, GID, 6).unwrap(), "exactly 256");
+        assert!(!leaves_fit(&g, GID, 7).unwrap(), "257 is refused");
+        let full = group(HYBRID_PQ_DRAFT_GROUP_PROFILE, 256);
+        assert!(!leaves_fit(&full, GID, 1).unwrap());
+        assert!(leaves_fit(&full, GID, 0).unwrap());
+    }
+
+    #[test]
+    fn the_classical_profile_sets_no_leaf_limit_of_its_own() {
+        let g = group(CLASSICAL_GROUP_PROFILE, 256);
+        assert!(leaves_fit(&g, GID, 100).unwrap());
     }
 }

@@ -95,6 +95,13 @@ pub const REGISTRY: &[Profile] = &[
         group: Some(1),
     },
     Profile {
+        id: 3,
+        name: Some("OM-Group-HybridPQ-Draft-v1"),
+        status: Status::Experimental,
+        one_to_one: None,
+        group: Some(2),
+    },
+    Profile {
         id: 65535,
         name: Some("insecure-test-profile"),
         status: Status::TestOnly,
@@ -389,7 +396,17 @@ mod tests {
             Some(1),
             "profile 2 is the classical group profile (ADR-0286 section 9)"
         );
-        assert_eq!(usable_generation(3, Group), None, "unregistered");
+        assert_eq!(
+            usable_generation(3, Group),
+            Some(2),
+            "profile 3 is the hybrid post-quantum group profile (ADR-0306 rule 2)"
+        );
+        assert_eq!(
+            usable_generation(3, OneToOne),
+            None,
+            "profile 3 is group-only"
+        );
+        assert_eq!(usable_generation(4, Group), None, "unregistered");
     }
 
     #[test]

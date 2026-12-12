@@ -1,3 +1,10 @@
+# 2026-12-12 PHT — New groups start on the hybrid post-quantum profile 3 (ADR-0306 stage 2)
+
+- **Profile 3** `OM-Group-HybridPQ-Draft-v1` is registered: MLS suite 0x0010 (X-Wing: ML-KEM-768 with X25519), group generation 2, at most 256 devices. Rooms are still hidden in signed releases (ADR-0301), so nobody gets this until Rooms ship.
+- A new Room starts on profile 3. The invitation names the Room's profile (optional `GroupInviteBody` key 3) and each device makes its key for that profile; a classical Room stays classical.
+- Admitting a new member past 256 devices is refused on every device; a member's own devices are never refused.
+- Tests: profile-3 groups on the real engine, interop between OpenMLS' RustCrypto and libcrux providers in both directions, and both providers' X-Wing against the X-Wing draft's test vectors. Agreement between two providers of one library, not an independent implementation. No security claim.
+
 # 2026-12-12 PHT — AI crypto review: summary of all nine areas
 
 - **Report:** [`2026-12-12-ai-crypto-review-summary.md`](docs/reports/2026-12-12-ai-crypto-review-summary.md): the flaws found and fixed (one high, three medium, five low), the open recommendations in order and the accepted limits. An AI review at the owner's direction, not an independent audit.

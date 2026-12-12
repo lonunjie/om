@@ -91,6 +91,32 @@
       ]
     },
     {
+      "id": 3,
+      "name": "OM-Group-HybridPQ-Draft-v1",
+      "status": "experimental",
+      "note": "Hybrid post-quantum groups on the draft MLS suite (ADR-0306): draft-ietf-mls-pq-ciphersuites code point 0x0010, whose KEM is X-Wing (ML-KEM-768 + X25519, draft-connolly-cfrg-xwing-kem-06) as OpenMLS 0.10.0-rc.2 implements it. Confidentiality rests on X25519 and ML-KEM-768 together; MLS per-message sender authentication stays Ed25519, and OM group control keeps the composite Ed25519 + ML-DSA-65 commit binding and leaf attestation of profile 2. A group on this profile states it in om.group_profile. What this id means never changes: when the final RFC lands, a later profile carries it and this one becomes deprecated (ADR-0306 rule 3). No one_to_one entry.",
+      "hash_alg": 1,
+      "security_generation": {
+        "group": 2
+      },
+      "group_mls_ciphersuite": {
+        "name": "MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519",
+        "code_point": 16,
+        "kem": "X-Wing (ML-KEM-768 + X25519), HPKE KEM id 0x647A",
+        "signature": "Ed25519",
+        "spec": "draft-ietf-mls-pq-ciphersuites (code point 0x0010)"
+      },
+      "group_commit_binding_signatures": [
+        "Ed25519",
+        "ML-DSA-65"
+      ],
+      "leaf_attestation_signatures": [
+        "Ed25519",
+        "ML-DSA-65"
+      ],
+      "max_group_members": 256
+    },
+    {
       "id": 65535,
       "name": "insecure-test-profile",
       "status": "test_only",

@@ -1321,6 +1321,8 @@ pub enum LaneBody {
         invite_id: [u8; 16],
         room_name: String,
         member_count: Option<u64>,
+        /// The Room's crypto profile (key 3); absent means the classical profile 2, which is never written (ADR-0306).
+        group_profile: Option<u64>,
     },
     Accept {
         invite_id: [u8; 16],
@@ -1351,10 +1353,14 @@ impl LaneBody {
                 invite_id,
                 room_name,
                 member_count,
+                group_profile,
             } => {
                 let mut m = vec![(0, V::B(invite_id.to_vec())), (1, V::T(room_name.clone()))];
                 if let Some(n) = member_count {
                     m.push((2, V::U(*n)));
+                }
+                if let Some(p) = group_profile {
+                    m.push((3, V::U(*p)));
                 }
                 V::M(m)
             }
@@ -1442,6 +1448,14 @@ pub fn parse_lane_event(bytes: &[u8]) -> R<(events::Event, LaneBody)> {
             member_count: match ev.body.opt(2) {
                 None => None,
                 Some(n) => Some(c(n.u())?),
+            },
+            group_profile: match ev.body.opt(3) {
+                None => None,
+                // the classical profile is stated by absence only
+                Some(p) => match c(p.u())? {
+                    2 => return drop_("event_invalid"),
+                    p => Some(p),
+                },
             },
         },
         KIND_ACCEPT => LaneBody::Accept {

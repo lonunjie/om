@@ -36,6 +36,10 @@ pub const LBL_MIGRATION_HASH: &str = "OM-GROUP-MIGRATION-HASH-v1";
 pub const EXT_GROUP_PROFILE: u16 = 0xF04E;
 /// The group profile of a GroupContext without `om.group_profile` (ADR-0286 section 9).
 pub const CLASSICAL_GROUP_PROFILE: u64 = 2;
+/// `OM-Group-HybridPQ-Draft-v1`: the hybrid post-quantum group profile on the draft MLS suite 0x0010 (ADR-0306 rule 2).
+pub const HYBRID_PQ_DRAFT_GROUP_PROFILE: u64 = 3;
+/// The profile a new group starts on (ADR-0306 rule 4).
+pub const NEW_GROUP_PROFILE: u64 = HYBRID_PQ_DRAFT_GROUP_PROFILE;
 /// `old_group_retention` bounds in seconds (section 7).
 pub const RETENTION_MIN: u64 = 3600;
 pub const RETENTION_MAX: u64 = 604_800;

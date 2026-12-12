@@ -19,6 +19,17 @@ const KP_LIFETIME_MS: u64 = 3 * 24 * 3600 * 1000;
 
 const E: fn(&'static str) -> MlsError = MlsError;
 
+fn classical() -> u64 {
+    super::migration::CLASSICAL_GROUP_PROFILE
+}
+
+/// A group profile the registry pins a suite for: what the real engine runs.
+fn supported(profile: u64) -> MlsResult<u64> {
+    super::migration::registry_pins(profile)
+        .map(|_| profile)
+        .ok_or(E("profile_unsupported"))
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct FKeyPackage {
     device: String,
@@ -27,6 +38,9 @@ struct FKeyPackage {
     /// The leaf as `hex(signature key)|hex(attestation)`.
     #[serde(default)]
     sig: String,
+    /// The group profile the KeyPackage was made for (a real KeyPackage is bound to that profile's suite).
+    #[serde(default = "classical")]
+    profile: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -51,6 +65,8 @@ struct FWelcome {
     /// device (hex) -> leaf signature key (hex), every member.
     #[serde(default)]
     keys: BTreeMap<String, String>,
+    #[serde(default = "classical")]
+    profile: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -73,6 +89,8 @@ struct FGroup {
     secret: String,
     ctx_ext: String,
     pending: Option<FPending>,
+    #[serde(default = "classical")]
+    profile: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -242,6 +260,7 @@ impl FakeGroupCrypto {
                     ctx_ext: g.ctx_ext.clone(),
                     recipients: add_bytes.iter().map(|b| hex(&sha256(&[b]))).collect(),
                     keys: keys.clone(),
+                    profile: g.profile,
                 },
             ))
         };
@@ -325,12 +344,13 @@ impl GroupCrypto for FakeGroupCrypto {
             .collect()
     }
 
-    fn key_package(&mut self, env: &mut CryptoEnv<'_>) -> MlsResult<KeyPackage> {
+    fn key_package_for(&mut self, env: &mut CryptoEnv<'_>, profile: u64) -> MlsResult<KeyPackage> {
         let kp = FKeyPackage {
             device: self.me(),
             nonce: hex(&crate::crypto::rng::fill(env.rng, 16)),
             not_after: env.now_ms + KP_LIFETIME_MS,
             sig: self.leaf(),
+            profile: supported(profile)?,
         };
         let bytes = frame("KP", &kp);
         let reference = sha256(&[&bytes]);
@@ -338,12 +358,14 @@ impl GroupCrypto for FakeGroupCrypto {
         Ok(KeyPackage { bytes, reference })
     }
 
-    fn create_group(
+    fn create_group_for(
         &mut self,
         _env: &mut CryptoEnv<'_>,
         group_id: &[u8],
         context_ext: &[u8],
+        profile: u64,
     ) -> MlsResult<()> {
+        supported(profile)?;
         if self.groups.contains_key(&hex(group_id)) {
             return Err(E("group_exists"));
         }
@@ -356,9 +378,14 @@ impl GroupCrypto for FakeGroupCrypto {
                 secret: hex(&sha256(&[b"FAKE-GENESIS", group_id, context_ext])),
                 ctx_ext: hex(context_ext),
                 pending: None,
+                profile,
             },
         );
         Ok(())
+    }
+
+    fn group_profile(&self, group_id: &[u8]) -> MlsResult<u64> {
+        Ok(self.g(group_id)?.profile)
     }
 
     fn add_commit(
@@ -375,6 +402,9 @@ impl GroupCrypto for FakeGroupCrypto {
             let kp: FKeyPackage = unframe("KP", b)?;
             if env.now_ms > kp.not_after {
                 return Err(E("key_package_expired"));
+            }
+            if kp.profile != self.g(group_id)?.profile {
+                return Err(E("add_failed"));
             }
             adds.push(kp);
         }
@@ -512,6 +542,14 @@ impl GroupCrypto for FakeGroupCrypto {
         if self.groups.contains_key(&w.group_id) {
             return Err(E("group_exists"));
         }
+        // a real KeyPackage only joins a group of its own suite
+        let kp: FKeyPackage = unhex(&self.key_packages[&used])
+            .ok()
+            .and_then(|b| unframe("KP", &b).ok())
+            .ok_or(E("welcome_rejected"))?;
+        if kp.profile != w.profile {
+            return Err(E("no_matching_key_package"));
+        }
         self.key_packages.remove(&used);
         let id = unhex(&w.group_id).map_err(|_| E("malformed"))?;
         self.groups.insert(
@@ -523,6 +561,7 @@ impl GroupCrypto for FakeGroupCrypto {
                 secret: w.secret,
                 ctx_ext: w.ctx_ext,
                 pending: None,
+                profile: w.profile,
             },
         );
         Ok((

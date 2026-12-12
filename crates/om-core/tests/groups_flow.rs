@@ -50,10 +50,13 @@ impl Dev {
     fn release(&mut self) -> DeviceRelease {
         let kp = self
             .eng
-            .key_package(&mut CryptoEnv {
-                rng: &mut self.rng,
-                now_ms: NOW,
-            })
+            .key_package_for(
+                &mut CryptoEnv {
+                    rng: &mut self.rng,
+                    now_ms: NOW,
+                },
+                om_core::groups::migration::NEW_GROUP_PROFILE,
+            )
             .unwrap();
         DeviceRelease {
             device: om_core::crypto::hex(&self.id()),
@@ -954,10 +957,13 @@ fn endpoint_binding_a_leaf_no_head_proves_for_the_invitee_is_refused() {
     // a collaborator's own client: B1's DeviceID, a signing key that is not B1's
     let mut imposter = engine::new(&[0xb1; 16]);
     let kp = imposter
-        .key_package(&mut CryptoEnv {
-            rng: &mut devs[1].rng,
-            now_ms: NOW,
-        })
+        .key_package_for(
+            &mut CryptoEnv {
+                rng: &mut devs[1].rng,
+                now_ms: NOW,
+            },
+            om_core::groups::migration::NEW_GROUP_PROFILE,
+        )
         .unwrap();
     let release = DeviceRelease {
         device: om_core::crypto::hex(&[0xb1; 16]),
@@ -1284,10 +1290,13 @@ fn attested_imposter(by: &DeviceSigner, key_of: Option<&engine::Eng>) -> engine:
 
 fn released(devs: &mut [Dev], e: &mut engine::Eng) -> DeviceRelease {
     let kp = e
-        .key_package(&mut CryptoEnv {
-            rng: &mut devs[1].rng,
-            now_ms: NOW,
-        })
+        .key_package_for(
+            &mut CryptoEnv {
+                rng: &mut devs[1].rng,
+                now_ms: NOW,
+            },
+            om_core::groups::migration::NEW_GROUP_PROFILE,
+        )
         .unwrap();
     DeviceRelease {
         device: om_core::crypto::hex(&[0xb1; 16]),

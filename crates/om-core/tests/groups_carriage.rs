@@ -377,6 +377,7 @@ fn lane_events_need_the_group_capability_and_an_accept_is_bounded() {
             invite_id: id,
             room_name: "Book club".into(),
             member_count: Some(2),
+            group_profile: Some(3),
         },
     )
     .unwrap();

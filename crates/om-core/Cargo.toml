@@ -63,3 +63,13 @@ openmls = { version = "=0.10.0-rc.2", optional = true, features = ["fork-resolut
 om-core = { path = ".", features = ["insecure-test-rng", "test-loopback", "fuzz-entry"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# ADR-0306 rule 6: a second OpenMLS crypto provider (libcrux primitives, not RustCrypto) for the profile-3 interop tests
+# (tests/groups_openmls_provider_interop.rs). Test-only; the product engine keeps openmls_rust_crypto.
+openmls = { version = "=0.10.0-rc.2", features = ["fork-resolution", "draft-ietf-mls-pq-ciphersuites"] }
+openmls_basic_credential = { version = "=0.7.0-rc.2", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_libcrux_crypto = { version = "=0.5.0-rc.2", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_traits = { version = "=0.7.0-rc.2", features = ["draft-ietf-mls-pq-ciphersuites"] }
+# The X-Wing KEM of suite 0x0010 as each provider implements it, checked against the X-Wing draft's own test vectors
+# (tests/xwing_draft_vectors.rs). Both crates are already in the lockfile under the two providers.
+x-wing = { version = "=0.1.1", features = ["hazmat"] }
+libcrux-kem = "=0.0.12"

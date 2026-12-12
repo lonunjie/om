@@ -7349,6 +7349,18 @@
             ]
           },
           "req": false
+        },
+        {
+          "key": 3,
+          "name": "group_profile",
+          "type": {
+            "uint": [
+              3,
+              65535
+            ]
+          },
+          "req": false,
+          "note": "ADR-0306 rule 4: the Room's CryptoProfile id (om-crypto-profiles); absent means the classical group profile 2, which is never written. The invitee makes its KeyPackage for this profile's MLS suite."
         }
       ]
     },

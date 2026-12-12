@@ -346,11 +346,16 @@ impl AppState {
     ) -> R<LaneBody> {
         match wire {
             GroupWire::Invite {
-                invite_id, name, ..
+                invite_id,
+                name,
+                profile,
+                ..
             } => Ok(LaneBody::Invite {
                 invite_id: un16(invite_id)?,
                 room_name: name.clone(),
                 member_count: None,
+                group_profile: (*profile != super::migration::CLASSICAL_GROUP_PROFILE)
+                    .then_some(*profile),
             }),
             GroupWire::RejoinRequest {
                 account,
@@ -432,11 +437,13 @@ impl AppState {
             LaneBody::Invite {
                 invite_id,
                 room_name,
+                group_profile,
                 ..
             } => GroupWire::Invite {
                 invite_id: hex(invite_id),
                 conversation_id: String::new(),
                 name: room_name.clone(),
+                profile: group_profile.unwrap_or(super::migration::CLASSICAL_GROUP_PROFILE),
             },
             LaneBody::RejoinRequest { account, room_hint } => {
                 let head = self.rejoin_peer_head(rel, account, sender)?;

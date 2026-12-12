@@ -139,17 +139,47 @@ pub trait GroupCrypto {
     /// `welcome_invalid`, `no_matching_key_package` or `welcome_rejected`.
     fn welcome_endpoints(&self, welcome: &[u8]) -> MlsResult<Vec<Endpoint>>;
 
-    /// Generate one single-use KeyPackage. Its private half stays inside the engine until a Welcome consumes it.
-    fn key_package(&mut self, env: &mut CryptoEnv<'_>) -> MlsResult<KeyPackage>;
+    /// Generate one single-use KeyPackage for a group on crypto profile `profile` (ADR-0306 rule 4): a KeyPackage is
+    /// bound to one MLS cipher suite, the one the registry pins for that profile. Its private half stays inside the
+    /// engine until a Welcome consumes it. Fails `profile_unsupported` for a profile this engine cannot run.
+    fn key_package_for(&mut self, env: &mut CryptoEnv<'_>, profile: u64) -> MlsResult<KeyPackage>;
 
-    /// Create group `group_id` at epoch 0 with only this client as a member. `context_ext` is the opaque bytes of the
-    /// encrypted GroupContext extension (which carries the ConversationID; never visible outside the group).
+    /// [`Self::key_package_for`] the classical group profile 2.
+    fn key_package(&mut self, env: &mut CryptoEnv<'_>) -> MlsResult<KeyPackage> {
+        self.key_package_for(env, super::migration::CLASSICAL_GROUP_PROFILE)
+    }
+
+    /// Create group `group_id` at epoch 0 on crypto profile `profile`, with only this client as a member. `context_ext`
+    /// is the opaque bytes of the encrypted GroupContext extension (which carries the ConversationID; never visible
+    /// outside the group). A group on any profile but the classical one also states it in `om.group_profile`
+    /// (ADR-0286 section 9, ADR-0306 rule 4). Fails `profile_unsupported` for a profile this engine cannot run.
+    fn create_group_for(
+        &mut self,
+        env: &mut CryptoEnv<'_>,
+        group_id: &[u8],
+        context_ext: &[u8],
+        profile: u64,
+    ) -> MlsResult<()>;
+
+    /// [`Self::create_group_for`] the classical group profile 2.
     fn create_group(
         &mut self,
         env: &mut CryptoEnv<'_>,
         group_id: &[u8],
         context_ext: &[u8],
-    ) -> MlsResult<()>;
+    ) -> MlsResult<()> {
+        self.create_group_for(
+            env,
+            group_id,
+            context_ext,
+            super::migration::CLASSICAL_GROUP_PROFILE,
+        )
+    }
+
+    /// The crypto profile the group states (its `om.group_profile`, absent meaning profile 2), checked against the
+    /// cipher suite it actually runs: a group whose suite is not the one the registry pins for that profile fails
+    /// `profile_suite_mismatch`.
+    fn group_profile(&self, group_id: &[u8]) -> MlsResult<u64>;
 
     /// Create a pending Commit that adds the clients behind `key_packages`. Refused while another Commit is pending.
     fn add_commit(
