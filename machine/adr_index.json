@@ -3489,6 +3489,15 @@
       "path": "decisions/ADR-0305-group-call-forwarding-message-shapes.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0306",
+      "title": "Hybrid post-quantum groups now, on the draft MLS suite, with an easy move to the final code point (operator decision; departures)",
+      "status": "Operator decision, recorded by delegation. Built in stages (see \"Built\").",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0306-hybrid-pq-groups-on-the-draft-suite.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

@@ -22,7 +22,7 @@
 //! * No application message is produced under a pending epoch; that is Core policy, enforced by the journal.
 //!
 //! Implementations: [`super::fake::FakeGroupCrypto`] (test-only) and, with the `groups-openmls` feature,
-//! [`super::openmls::OpenMlsGroupCrypto`] (OpenMLS 0.9.0, ADR-0177; depends on the proposed ADR-0187).
+//! [`super::openmls::OpenMlsGroupCrypto`] (OpenMLS 0.10.0-rc.2, ADR-0177, ADR-0306; depends on the proposed ADR-0187).
 
 use crate::crypto::rng::RngCore;
 

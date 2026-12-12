@@ -1,3 +1,8 @@
+# 2026-12-12 PHT — Group engine on OpenMLS 0.10.0-rc.2, first step of hybrid post-quantum groups (ADR-0306)
+
+- The operator decided to ship hybrid post-quantum groups now on the draft MLS suite, with crypto agility for the move to the final code point (ADR-0306, departures named there).
+- `om-core` pins `openmls =0.10.0-rc.2` with the draft PQ suites feature; the 0.9 engine's snapshots restore and keep working (`tests/groups_openmls_snapshot_compat.rs` with 0.9 fixtures). Leaves now list their own credential type, which 0.10 checks.
+
 # 2026-12-12 PHT — Group calls: the forwarding grant format is frozen (ADR-0305)
 
 - **Wire:** the sealed message that hands one participant access to a forwarded call (the host's Home, the room, that device's own seat and the seat list) is frozen with test vectors that two codecs and two schema tools agree on. Devices read it and set it aside until the forwarding paths are built. Nothing reaches people yet. No security claim.

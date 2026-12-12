@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The real MLS engine (stock OpenMLS 0.9.0) behind `GroupCrypto`, driven directly: three devices on two accounts
+//! The real MLS engine (stock OpenMLS 0.10.0-rc.2, ADR-0306) behind `GroupCrypto`, driven directly: three devices on two accounts
 //! (A1; B1 and B2). DEPENDS ON ADR-0187 (a proposed delegated draft, not accepted). The Core-level scenarios
 //! (`groups_loopback.rs`, `groups_flow.rs`) run against this engine too, with `--features groups-openmls`.
 #![cfg(feature = "groups-openmls")]

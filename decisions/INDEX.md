@@ -312,3 +312,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0303 — Room-scope data travels in the Room: how services, bridges and communities learn real Room state (delegated; additive)](ADR-0303-room-scope-data-travels-in-the-room.md)
 - [ADR-0304 — Group-call forwarding: Cloudflare Realtime by default, inside the free allowance unless the owner chooses otherwise (owner decision; departure)](ADR-0304-group-call-forwarding-cloudflare-realtime-by-default-within-the-free-allowance.md)
 - [ADR-0305 — Group-call forwarding: the Home feature `om.media.sfu.v1` and the sealed forwarding grant (delegated; additive)](ADR-0305-group-call-forwarding-message-shapes.md)
+- [ADR-0306 — Hybrid post-quantum groups now, on the draft MLS suite, with an easy move to the final code point (operator decision; departures)](ADR-0306-hybrid-pq-groups-on-the-draft-suite.md)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The real MLS engine behind [`GroupCrypto`]: stock OpenMLS 0.9.0 with the RustCrypto provider, unmodified.
+//! The real MLS engine behind [`GroupCrypto`]: stock OpenMLS 0.10.0-rc.2 (ADR-0306) with the RustCrypto provider, unmodified.
 //!
 //! **DEPENDS ON ADR-0187, which is a proposed delegated draft and is not accepted.** This whole module, the
 //! `groups-openmls` feature, the two plumbing shims under `third_party/openmls-wasm-shims/`, the `[patch.crates-io]`
@@ -41,7 +41,8 @@ use ::openmls_rust_crypto::OpenMlsRustCrypto;
 use ::openmls_traits::OpenMlsProvider;
 use std::collections::BTreeMap;
 
-/// Stable engine tag stored beside the snapshot.
+/// Stable engine tag stored beside the snapshot. It keeps its 0.9 name: the 0.10 engine restores 0.9 snapshots unchanged
+/// (`tests/groups_openmls_snapshot_compat.rs`, ADR-0306 rule 1), so a device that updates keeps its groups.
 pub const OPENMLS_TAG: &str = "openmls-0.9";
 /// The one cipher suite of v1 groups.
 const CS: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
@@ -101,7 +102,8 @@ fn caps() -> Capabilities {
         Some(&[CS]),
         Some(&[ExtensionType::Unknown(OM_CONTEXT_EXT)]),
         None,
-        None,
+        // OpenMLS 0.10 checks that a leaf lists its own credential type (RFC 9420 section 7.2).
+        Some(&[CredentialType::Basic]),
     )
 }
 
@@ -606,6 +608,7 @@ impl GroupCrypto for OpenMlsGroupCrypto {
     ) -> MlsResult<Vec<u8>> {
         let g = self.load(group_id)?;
         g.export_secret(self.provider.crypto(), label, context, len)
+            .map(|secret| secret.as_ref().to_vec())
             .map_err(|_| E("export_failed"))
     }
 
