@@ -5,8 +5,8 @@
 //! and carries out the returned effects (send a signal into the Room, install a media key).
 
 use super::group_keys::{
-    self as keys, Admit, Chain, GroupKeyError, JoinKey, PairContext, Participation, ReceivedKeys,
-    SenderKeys, WrapContext, WrapView, DescriptionContext,
+    self as keys, Admit, Chain, DescriptionContext, GroupKeyError, JoinKey, PairContext,
+    Participation, ReceivedKeys, SenderKeys, WrapContext, WrapView,
 };
 use super::group_wire::{GroupBody, GroupSignal, Wrap};
 use crate::crypto::rng::RngCore;
@@ -426,7 +426,11 @@ impl GroupCall {
         if recipient != me.p {
             return vec![Effect::Dropped("not_for_me")];
         }
-        if self.peers.get(&sender.device).is_none_or(|peer| peer.p != sender) {
+        if self
+            .peers
+            .get(&sender.device)
+            .is_none_or(|peer| peer.p != sender)
+        {
             return vec![Effect::Dropped("sender_not_joined")];
         }
         let sender_offers = sender.device < self.device;
@@ -872,7 +876,10 @@ mod tests {
             .unwrap();
         room.apply(0, out);
         assert_eq!(room.described[1], vec![(dev(0), 1, b"v=0 offer".to_vec())]);
-        assert!(room.described[2].is_empty(), "the third device cannot open it");
+        assert!(
+            room.described[2].is_empty(),
+            "the third device cannot open it"
+        );
         let out = room.calls[1]
             .describe(dev(0), 2, b"v=0 answer", &mut rng())
             .unwrap();

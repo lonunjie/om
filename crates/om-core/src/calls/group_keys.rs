@@ -973,7 +973,10 @@ mod tests {
             let ss = a32(&i["hpke_shared_secret"]);
             let sealed = dc.seal_with(&ss, &b(&pd["description"]));
             assert_eq!(hex(&sealed), pd["sealed"].as_str().unwrap());
-            assert_eq!(dc.open_with(&ss, &sealed).unwrap()[..], b(&pd["description"])[..]);
+            assert_eq!(
+                dc.open_with(&ss, &sealed).unwrap()[..],
+                b(&pd["description"])[..]
+            );
         }
     }
 }

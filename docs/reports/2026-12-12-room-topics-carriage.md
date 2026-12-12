@@ -9,8 +9,9 @@ builds refuse every new intent with `not_in_this_build` and drop the new event k
   out of a topic, and remove another member's message (`moderation.redact`). Each sends the frozen W1 body (kinds 7 and
   11 to 14, `message.create` key 6) as an MLS application message to the Room, after the same send checks as any Room
   message and the capability the operation needs.
-- **Receiving.** The sender is what MLS and the Room directory say, never what the event claims; its Room capabilities
-  decide. Topics use the existing pure reducer (`room_topics`): `room.create_topic` to create, the topic's creator or
+- **Receiving.** The Room path decodes with the W0 registry, which keeps these bodies opaque, so each body is also
+  held to its frozen W1 struct (no unknown key, every size and range bound). The sender is what MLS and the Room
+  directory say, never what the event claims; its Room capabilities decide. Topics use the existing pure reducer (`room_topics`): `room.create_topic` to create, the topic's creator or
   `room.manage_topics` to rename or change status, the message's author (still holding `room.post`) or
   `room.manage_topics` to move. A removal needs `room.redact_others`, may not target the remover's own message (that is a
   delete), and may not be older than its target. A removed message stays listed as removed with its text, mentions,
@@ -32,6 +33,8 @@ builds refuse every new intent with `not_in_this_build` and drop the new event k
   - a moderator's removal reaches every device, an edit afterwards is refused, and a moderator cannot remove their own;
   - a member who grants itself both capabilities in its own copy of the Room has its topic and removal dropped
     `sender_not_authorized` by every other device, which keep their state.
+- A unit test in `groups/flow/topics.rs` refuses an unknown key, a short id, an empty or too long title, a status out of
+  range and a too long removal reason.
 - `crates/om-core/tests/room_topics.rs` and the scope bridge tests pass with 16-byte ids.
 
 ## Still open

@@ -117,6 +117,21 @@ pub(super) fn check_topic(log: Option<&Vec<GroupTopicRec>>, topic: &str) -> bool
     log.is_some_and(|l| rebuild(l).topic(&id).is_some())
 }
 
+/// The body against its frozen W1 struct (om-w1-event-bodies.json): no unknown key, every bound.
+fn strict_body(ev: &events::Event) -> bool {
+    let name = match ev.kind {
+        K_REDACT => "ModerationRedact",
+        K_TOPIC_CREATE => "TopicCreate",
+        K_TOPIC_UPDATE => "TopicUpdate",
+        K_TOPIC_STATUS => "TopicStatusSet",
+        K_MESSAGE_TOPIC => "MessageTopicSet",
+        _ => return false,
+    };
+    om_codec::Registry::w1()
+        .check_struct(name, &cbor::encode(&ev.body), 65536)
+        .is_ok()
+}
+
 impl AppState {
     fn group_topic_accept(&mut self, conv: &[u8], rec: GroupTopicRec) -> Result<(), &'static str> {
         let log = self.group_topic_log.entry(h(conv)).or_default();
@@ -170,6 +185,10 @@ impl AppState {
         author: &Author,
         ev: &events::Event,
     ) -> Applied {
+        // the Room path decodes with the W0 registry, which keeps these bodies opaque: hold each to its frozen W1 struct
+        if !strict_body(ev) {
+            return Applied::Refused("unsupported_event");
+        }
         match ev.kind {
             K_REDACT => self.group_apply_redact(conv, author, ev),
             _ => self.group_apply_topic(conv, author, ev),
@@ -508,5 +527,52 @@ impl AppState {
         let target = id16(message)?;
         let body = V::M(vec![(0, V::B(target.to_vec()))]);
         self.group_emit(ctx, conv, K_REDACT, body, Some(CAP_MODERATE), rep)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(kind: u64, body: V) -> events::Event {
+        let bytes = events::Header {
+            event_id: [1; 16],
+            conversation_id: [2; 32],
+            author_account: [3; 32],
+            author_device: [4; 16],
+            clock: events::Hlc {
+                physical_ms: 1,
+                logical: 0,
+            },
+            kind,
+            body,
+        }
+        .encode();
+        events::parse(&bytes).expect("parses")
+    }
+
+    #[test]
+    fn bodies_are_held_to_their_frozen_structs() {
+        let ok = V::M(vec![(0, V::B(vec![9; 16])), (1, V::T("Plans".into()))]);
+        assert!(strict_body(&event(K_TOPIC_CREATE, ok)));
+        // an unknown key, a short id, an empty or too long title, a status out of range, a redact reason too long
+        let extra = V::M(vec![
+            (0, V::B(vec![9; 16])),
+            (1, V::T("Plans".into())),
+            (2, V::U(1)),
+        ]);
+        assert!(!strict_body(&event(K_TOPIC_CREATE, extra)));
+        let short = V::M(vec![(0, V::B(vec![9; 15])), (1, V::T("Plans".into()))]);
+        assert!(!strict_body(&event(K_TOPIC_UPDATE, short)));
+        let empty = V::M(vec![(0, V::B(vec![9; 16])), (1, V::T(String::new()))]);
+        assert!(!strict_body(&event(K_TOPIC_CREATE, empty)));
+        let long = V::M(vec![(0, V::B(vec![9; 16])), (1, V::T("x".repeat(257)))]);
+        assert!(!strict_body(&event(K_TOPIC_CREATE, long)));
+        let status = V::M(vec![(0, V::B(vec![9; 16])), (1, V::U(4))]);
+        assert!(!strict_body(&event(K_TOPIC_STATUS, status)));
+        let reason = V::M(vec![(0, V::B(vec![9; 16])), (1, V::T("x".repeat(257)))]);
+        assert!(!strict_body(&event(K_REDACT, reason)));
+        let moved = V::M(vec![(0, V::B(vec![9; 16]))]);
+        assert!(strict_body(&event(K_MESSAGE_TOPIC, moved)));
     }
 }
