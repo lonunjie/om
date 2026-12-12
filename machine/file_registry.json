@@ -6136,6 +6136,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0297-service-call-and-output-bounds.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -8034,6 +8041,13 @@
     },
     {
       "path": "docs/reports/2026-12-12-ai-crypto-review-area-1-one-to-one.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-12-services-call-and-output-bounds.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

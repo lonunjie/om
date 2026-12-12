@@ -33,7 +33,7 @@ use crate::plugin_host::{EgressFacts, PluginError, PluginHost, check_tainted_egr
 use crate::service_authorship::{
     AuthorError, Authorship, GrantTable, SignerRole, validate_service_event,
 };
-use crate::service_automation::{Lineage, Rule, Skip};
+use crate::service_automation::{Lineage, OutputGuard, Rule, Skip};
 use crate::service_control::{InstallationTable, ServiceChain};
 use om_codec::{Registry, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -255,6 +255,7 @@ pub fn author(
     installation_id: &[u8; 16],
     host: &PluginHost,
     fired: Fired,
+    outputs: &mut OutputGuard,
     event: &[u8],
     to: &Destination<'_>,
     view: &ServiceView<'_>,
@@ -295,6 +296,14 @@ pub fn author(
         view.grants,
     )
     .map_err(ComponentError::NotAccepted)?;
+    // ADR-0297: the output's identity is where it goes, what kind it is and what it says, not its id or clock.
+    let identity: Vec<u8> = [4u64, 8, 11]
+        .iter()
+        .flat_map(|k| v.get(*k).map(om_codec::cbor::encode).unwrap_or_default())
+        .collect();
+    outputs
+        .admit(&fired.lineage.root_invocation, &identity)
+        .map_err(ComponentError::NotFired)?;
     let signature = signer
         .sign(&vault_purpose(&c.plugin_id), event)
         .ok_or(ComponentError::NoCredential)?;

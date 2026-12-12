@@ -1,3 +1,8 @@
+# 2026-12-12 PHT — Services: tool calls per invocation and outputs per root are bounded (ADR-0297)
+
+- **Core:** one service invocation makes at most 8 tool requests, refused ones included. Under one root invocation a service posts at most 3 outputs and never the same one twice; a `local_component` event is checked before it is signed.
+- **Evidence:** the V-011 loop cases `loop_repeated_output` and `loop_send_budget` now replay against product code. Report: `docs/reports/2026-12-12-services-call-and-output-bounds.md`.
+
 # 2026-12-12 PHT — Group calls, Core part 2: signalling state (ADR-0293)
 
 - **Core:** `calls/group_wire.rs` encodes and decodes `participant_update` and `key_epoch` (CallSignal kinds 7 and 8) with the per-kind presence rules, and agrees with every frozen vector. `calls/group_call.rs` is one Room member's view of a call: join and rejoin with a higher join number and a fresh join key, leave with every key wiped, a new generation on every join, leave, Room removal and MLS epoch change, `key_epoch` split by 24 wraps and by the 32,768-byte limit, held for five seconds when it names a join not yet seen, dropped when it names a departed participation, a stale generation, a replay or the wrong epoch. The pairwise channel opens from the first `enc` even when that generation is held or dropped, so a later generation still opens. Not yet wired into Room message handling; that is the next slice.

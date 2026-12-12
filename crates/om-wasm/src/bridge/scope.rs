@@ -119,6 +119,7 @@ pub fn broker_request(
                 Refusal::TaintedEgress => "tainted_egress",
                 Refusal::TargetRequired => "target_required",
                 Refusal::OutOfRoomScope => "out_of_room_scope",
+                Refusal::CallBudget => "call_budget",
                 Refusal::OutOfNetworkScope => "out_of_network_scope",
             }
         }),

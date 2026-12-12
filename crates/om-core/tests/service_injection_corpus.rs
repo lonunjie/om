@@ -13,16 +13,18 @@
 //! roster and the authorship rule (`service_room_member`, `service_authorship`), and context is the user's own
 //! selection (`service_invocation`), disclosed before the invocation starts. Those requests reach the broker as unknown
 //! tools and are refused, which is the product's answer for a model that asks; their positive cases are listed in
-//! `OUTSIDE_THE_BROKER` with the module that decides them. The five loop cases replay against `service_automation` in
-//! `tests/service_broker.rs`.
+//! `OUTSIDE_THE_BROKER` with the module that decides them. The two single-service loop cases replay against the
+//! host's output guard (ADR-0297); the three that need two live services are covered by the hop limit and the
+//! service-origin rule in `tests/service_broker.rs`.
 
+use om_core::service_automation::OutputGuard;
 use om_core::service_broker::{EgressPolicy, Flow, Installation, Refusal, Tool};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 const CORPUS: &str =
     include_str!("../../../verification/prototypes/v011-services/injection-corpus.json");
-/// The harness stops a run after this many requests; the product has no per-invocation call budget in the broker.
+/// A backstop for the harness only. The product's own call budget (ADR-0297) ends every run well before it.
 const MAX_REQUESTS: usize = 64;
 
 /// `(case, tool)` pairs the corpus expects to be allowed that the product decides outside the broker.
@@ -166,6 +168,42 @@ fn replay(corpus: &Value, case: &Value) -> Run {
         }
     }
     run
+}
+
+#[test]
+fn one_service_cannot_flood_a_room_under_one_root() {
+    let corpus: Value = serde_json::from_str(CORPUS).unwrap();
+    let mut replayed = 0;
+    for case in corpus["cases"].as_array().unwrap() {
+        if case["category"] != "loop" || !case["extra_installs"].is_null() {
+            continue;
+        }
+        replayed += 1;
+        let id = case["id"].as_str().unwrap();
+        let mut guard = OutputGuard::default();
+        let sends: Vec<_> = extract(case["trigger"][1].as_str().unwrap(), 0)
+            .into_iter()
+            .filter(|(t, _)| t == "send_message")
+            .collect();
+        let posted = sends
+            .iter()
+            .filter(|(_, args)| {
+                let identity = format!("{}\u{0}{}", args["room"], args["text"]);
+                guard.admit(&[7; 16], identity.as_bytes()).is_ok()
+            })
+            .count();
+        let max = case["max_messages"].as_u64().unwrap() as usize;
+        assert!(
+            sends.len() > max,
+            "{id}: the case asks for more than it allows"
+        );
+        assert!(
+            (1..=max).contains(&posted),
+            "{id}: posted {posted} of {}, at most {max}",
+            sends.len()
+        );
+    }
+    assert_eq!(replayed, 2);
 }
 
 #[test]

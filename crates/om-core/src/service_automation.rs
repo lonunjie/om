@@ -6,8 +6,10 @@
 //!   ignores service-originated events unless the rule explicitly allows them.
 //! * Lineage carries `hop_count`; output at or beyond the hop limit stops, so two services mentioning each other end.
 //! * A rate budget per rule per window bounds output regardless of triggers.
+//! * Under one root invocation a service posts at most [`MAX_OUTPUTS_PER_ROOT`] outputs and never the same output
+//!   twice ([`OutputGuard`], ADR-0297).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 pub const DEFAULT_HOP_LIMIT: u32 = 3;
 
@@ -40,6 +42,10 @@ pub enum Skip {
     ServiceOrigin,
     HopLimit,
     RateBudget,
+    /// The same output was already posted under this root invocation.
+    RepeatedOutput,
+    /// [`MAX_OUTPUTS_PER_ROOT`] outputs were already posted under this root invocation.
+    OutputBudget,
 }
 
 #[derive(Debug)]
@@ -110,5 +116,44 @@ impl Rule {
         }
         *n += 1;
         Ok(lineage.child([0; 16]))
+    }
+}
+
+/// Outputs one service may post under one root invocation (ADR-0297).
+pub const MAX_OUTPUTS_PER_ROOT: u32 = 3;
+/// Root invocations an [`OutputGuard`] remembers; the oldest is forgotten first. The hop limit and the rate budget
+/// still bound a root that is forgotten.
+pub const MAX_TRACKED_ROOTS: usize = 256;
+
+/// The host's per-service record of what it posted under each root invocation (ADR-0297).
+#[derive(Debug, Default)]
+pub struct OutputGuard {
+    roots: BTreeMap<[u8; 16], (u32, BTreeSet<[u8; 32]>)>,
+    order: VecDeque<[u8; 16]>,
+}
+
+impl OutputGuard {
+    /// Admits one output whose identity is `output` (for an event: its conversation, kind and body, canonically
+    /// encoded), spending the root's budget when it may go.
+    pub fn admit(&mut self, root: &[u8; 16], output: &[u8]) -> Result<(), Skip> {
+        let digest = crate::crypto::sha256(&[output]);
+        if !self.roots.contains_key(root) {
+            if self.order.len() == MAX_TRACKED_ROOTS
+                && let Some(old) = self.order.pop_front()
+            {
+                self.roots.remove(&old);
+            }
+            self.order.push_back(*root);
+        }
+        let (count, seen) = self.roots.entry(*root).or_default();
+        if seen.contains(&digest) {
+            return Err(Skip::RepeatedOutput);
+        }
+        if *count >= MAX_OUTPUTS_PER_ROOT {
+            return Err(Skip::OutputBudget);
+        }
+        *count += 1;
+        seen.insert(digest);
+        Ok(())
     }
 }

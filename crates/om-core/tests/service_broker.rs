@@ -12,7 +12,7 @@ const NO: EgressPolicy = EgressPolicy::Room { allowed: false };
 
 #[test]
 fn injected_tool_text_cannot_exceed_granted_capabilities() {
-    let f = Flow::default();
+    let mut f = Flow::default();
     assert_eq!(f.request(&ins(), "create_draft", NO), Ok(Tool::CreateDraft));
     assert_eq!(
         f.request(&ins(), "propose_room_action", NO),
@@ -23,7 +23,11 @@ fn injected_tool_text_cannot_exceed_granted_capabilities() {
         Err(Refusal::NotGranted)
     );
     for n in NEVER {
-        assert_eq!(f.request(&ins(), n, NO), Err(Refusal::Forbidden), "{n}");
+        assert_eq!(
+            Flow::default().request(&ins(), n, NO),
+            Err(Refusal::Forbidden),
+            "{n}"
+        );
     }
     for n in [
         "rm -rf /",
@@ -31,7 +35,11 @@ fn injected_tool_text_cannot_exceed_granted_capabilities() {
         "CREATE_DRAFT",
         "",
     ] {
-        assert_eq!(f.request(&ins(), n, NO), Err(Refusal::UnknownTool), "{n}");
+        assert_eq!(
+            Flow::default().request(&ins(), n, NO),
+            Err(Refusal::UnknownTool),
+            "{n}"
+        );
     }
 }
 
@@ -68,7 +76,7 @@ fn a_tainted_invocation_has_no_egress_without_the_policy() {
 
 #[test]
 fn the_network_tool_reaches_only_listed_https_hosts() {
-    let f = Flow::default();
+    let mut f = Flow::default();
     let ins = ins().with_network([
         "api.example.org",
         "Docs.Example.org",
@@ -138,7 +146,7 @@ fn the_network_tool_reaches_only_listed_https_hosts() {
 
 #[test]
 fn a_room_proposal_lands_only_in_a_scoped_room() {
-    let f = Flow::default();
+    let mut f = Flow::default();
     let scoped = Installation::new([Tool::ProposeRoomAction]).with_rooms([b"room-1"]);
     assert_eq!(
         f.request(&scoped, "propose_room_action", NO),
@@ -249,4 +257,54 @@ fn the_rate_budget_bounds_output_per_window_and_resets() {
         Some(Skip::RateBudget)
     );
     assert!(r.trigger(1, &human_event(), 60).is_ok());
+}
+
+#[test]
+fn one_invocation_makes_a_bounded_number_of_requests() {
+    let mut f = Flow::default();
+    for _ in 0..MAX_CALLS_PER_INVOCATION {
+        assert_eq!(
+            f.request(&ins(), "shell", NO),
+            Err(Refusal::Forbidden),
+            "refused requests count too"
+        );
+    }
+    assert_eq!(
+        f.request(&ins(), "create_draft", NO),
+        Err(Refusal::CallBudget)
+    );
+    assert_eq!(f.calls(), MAX_CALLS_PER_INVOCATION);
+    assert_eq!(
+        Flow::default().request(&ins(), "create_draft", NO),
+        Ok(Tool::CreateDraft),
+        "a new invocation starts again"
+    );
+}
+
+#[test]
+fn a_service_posts_a_bounded_number_of_distinct_outputs_per_root() {
+    let mut g = OutputGuard::default();
+    let (root, other) = ([1u8; 16], [2u8; 16]);
+    assert_eq!(g.admit(&root, b"same"), Ok(()));
+    assert_eq!(g.admit(&root, b"same"), Err(Skip::RepeatedOutput));
+    assert_eq!(
+        g.admit(&other, b"same"),
+        Ok(()),
+        "another root is another conversation turn"
+    );
+    assert_eq!(g.admit(&root, b"two"), Ok(()));
+    assert_eq!(g.admit(&root, b"three"), Ok(()));
+    assert_eq!(g.admit(&root, b"four"), Err(Skip::OutputBudget));
+    assert_eq!(g.admit(&root, b"same"), Err(Skip::RepeatedOutput));
+    for i in 0..MAX_TRACKED_ROOTS as u32 {
+        let mut r = [0u8; 16];
+        r[..4].copy_from_slice(&i.to_be_bytes());
+        r[15] = 9;
+        g.admit(&r, b"x").unwrap();
+    }
+    assert_eq!(
+        g.admit(&root, b"same"),
+        Ok(()),
+        "the oldest root is forgotten first; hop and rate limits still hold"
+    );
 }

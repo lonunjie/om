@@ -3408,6 +3408,15 @@
       "path": "decisions/ADR-0296-call-signal-ctx-binds-envelope-sender-and-prefix.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0297",
+      "title": "A service invocation's tool calls and a service's outputs per root invocation are bounded (delegated; additive)",
+      "status": "Delegated design decision (additive). Independent review remains required.",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0297-service-call-and-output-bounds.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

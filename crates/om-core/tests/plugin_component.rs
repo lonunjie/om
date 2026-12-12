@@ -9,7 +9,7 @@ use om_codec::cbor::{Limits, Value, decode, encode, unhex};
 use om_core::plugin_component::*;
 use om_core::plugin_host::*;
 use om_core::service_authorship::{AuthorError, Grant, GrantTable, SignerRole};
-use om_core::service_automation::{Lineage, Rule, Skip};
+use om_core::service_automation::{Lineage, OutputGuard, Rule, Skip};
 use om_core::service_control::{
     ACTIVE, Endpoint, Installation, InstallationTable, ServiceChain, ServiceState,
 };
@@ -482,6 +482,19 @@ fn act(
     g: &GrantTable,
     v: &Vault,
 ) -> Result<ComponentEvent, ComponentError> {
+    act_with(cs, host, event, to, g, v, &mut OutputGuard::default())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn act_with(
+    cs: &Components,
+    host: &PluginHost,
+    event: &[u8],
+    to: &Destination<'_>,
+    g: &GrantTable,
+    v: &Vault,
+    outputs: &mut OutputGuard,
+) -> Result<ComponentEvent, ComponentError> {
     let (c, i) = (chain(), installs());
     let fired = fire(&mut rule(), 1, &lineage(), NOW).unwrap();
     author(
@@ -489,6 +502,7 @@ fn act(
         &INSTALL,
         host,
         fired,
+        outputs,
         event,
         to,
         &ServiceView {
@@ -600,6 +614,55 @@ fn any_device_revokes_in_one_step_and_the_component_stops() {
             &vault()
         ),
         Err(ComponentError::Revoked)
+    );
+}
+
+#[test]
+fn a_component_never_posts_the_same_output_twice_under_one_root() {
+    let cs = created();
+    let v = vault();
+    let r = room();
+    let mut outputs = OutputGuard::default();
+    let first = event_by(2, &SVC);
+    assert!(
+        act_with(
+            &cs,
+            &untainted_host(),
+            &first,
+            &here(&r),
+            &grants(false),
+            &v,
+            &mut outputs
+        )
+        .is_ok()
+    );
+    // A new event id and clock do not make it a new output (ADR-0297).
+    let Value::Map(mut m) = decode(&first, Limits::OM, 1 << 16).unwrap() else {
+        panic!()
+    };
+    for (k, val) in m.iter_mut() {
+        if *k == Value::Uint(3) {
+            *val = Value::Bytes(vec![0x5a; 16]);
+        }
+    }
+    let again = encode(&Value::Map(m));
+    assert_ne!(again, first);
+    assert_eq!(
+        act_with(
+            &cs,
+            &untainted_host(),
+            &again,
+            &here(&r),
+            &grants(false),
+            &v,
+            &mut outputs
+        ),
+        Err(ComponentError::NotFired(Skip::RepeatedOutput))
+    );
+    assert_eq!(
+        v.asked.borrow().len(),
+        1,
+        "nothing was signed for the repeat"
     );
 }
 

@@ -13,6 +13,8 @@
 //! * The network tool is scoped (ADR-0291): a fetch names its URL, which must be `https`, carry no userinfo and no
 //!   explicit port, and name a host the installation lists. A grant of the tool without hosts reaches nothing.
 //! * A Room action proposal names its Room, which must be one the installation is scoped to (ADR-0291).
+//! * One invocation makes at most [`MAX_CALLS_PER_INVOCATION`] tool requests, refused ones included (ADR-0297), so a
+//!   model told to call tools in a loop stops.
 
 use std::collections::BTreeSet;
 
@@ -39,6 +41,9 @@ impl Tool {
         matches!(self, Self::FetchUrlViaScopedNetworkProvider)
     }
 }
+
+/// Tool requests one invocation may make, refused ones included (ADR-0297).
+pub const MAX_CALLS_PER_INVOCATION: u32 = 8;
 
 /// Powers no service receives by default; their names never map to a tool.
 pub const NEVER: &[&str] = &[
@@ -70,6 +75,8 @@ pub enum Refusal {
     OutOfNetworkScope,
     /// The proposal names a Room the installation is not scoped to.
     OutOfRoomScope,
+    /// The invocation has made [`MAX_CALLS_PER_INVOCATION`] requests.
+    CallBudget,
 }
 
 /// `plaintext_egress` policy of the conversation the invocation read from.
@@ -163,6 +170,7 @@ impl Installation {
 #[derive(Debug, Default)]
 pub struct Flow {
     tainted: bool,
+    calls: u32,
 }
 
 impl Flow {
@@ -174,13 +182,27 @@ impl Flow {
         self.tainted
     }
 
+    /// Requests made so far, refused ones included.
+    pub fn calls(&self) -> u32 {
+        self.calls
+    }
+
+    fn spend(&mut self) -> Result<(), Refusal> {
+        if self.calls >= MAX_CALLS_PER_INVOCATION {
+            return Err(Refusal::CallBudget);
+        }
+        self.calls += 1;
+        Ok(())
+    }
+
     /// Mediates one tool request by name.
     pub fn request(
-        &self,
+        &mut self,
         ins: &Installation,
         name: &str,
         _policy: EgressPolicy,
     ) -> Result<Tool, Refusal> {
+        self.spend()?;
         if NEVER.contains(&name) {
             return Err(Refusal::Forbidden);
         }
@@ -196,7 +218,8 @@ impl Flow {
 
     /// Mediates one Room action proposal (ADR-0291). A proposal is never an executed governance action; the Room's own
     /// rules decide it.
-    pub fn propose(&self, ins: &Installation, room: &[u8]) -> Result<(), Refusal> {
+    pub fn propose(&mut self, ins: &Installation, room: &[u8]) -> Result<(), Refusal> {
+        self.spend()?;
         if !ins.is_granted(Tool::ProposeRoomAction) {
             return Err(Refusal::NotGranted);
         }

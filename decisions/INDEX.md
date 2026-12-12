@@ -303,3 +303,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0294 — "Delete this identity": engineering build of AccountRetirement `user_closed` (delegated; additive)](ADR-0294-delete-this-identity-engineering.md)
 - [ADR-0295 — "Report" beside Block, and blocking a pending message request (delegated; additive)](ADR-0295-report-beside-block.md)
 - [ADR-0296 — A one-to-one call signal's AEAD context binds the envelope sender and K10 prefix (delegated; wire)](ADR-0296-call-signal-ctx-binds-envelope-sender-and-prefix.md)
+- [ADR-0297 — A service invocation's tool calls and a service's outputs per root invocation are bounded (delegated; additive)](ADR-0297-service-call-and-output-bounds.md)
