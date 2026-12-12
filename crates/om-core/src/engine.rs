@@ -4363,11 +4363,18 @@ fn peer_recovery_view(r: &Relationship, app: &AppState) -> Option<PeerRecoveryVi
         .ok()
         .and_then(|b| crate::recovery::RecoveryPolicy::from_body(&b).ok())?;
     const DAY_MS: u64 = 86_400_000;
-    let left_ms = (policy.delay_seconds * 1000).saturating_sub(rec.obs.credited_ms);
     let confirm = !matches!(
         app.privacy_level,
         None | Some(PrivacyPolicyLevel::Recommended)
     );
+    // A wall-assisted wait (ADR-0311) counts its wall credit here too; acceptance still waits for the board check.
+    let wall = if !confirm && !rec.wall.homes.is_empty() {
+        rec.wall.credited_ms
+    } else {
+        0
+    };
+    let left_ms = (policy.delay_seconds * 1000)
+        .saturating_sub(rec.obs.credited_ms.saturating_add(wall));
     Some(PeerRecoveryView {
         request_id: rec.obs.digest.clone(),
         state: rec.state,

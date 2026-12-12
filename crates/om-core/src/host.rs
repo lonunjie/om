@@ -412,13 +412,19 @@ pub enum NetCall {
 /// A durable monotonic reading the HOST supplies with every recovery observation (ADR-0131/0147/0154). `boot_session`
 /// is an opaque 1..=32 byte id of the current boot of the host's monotonic clock, `elapsed_ms` the milliseconds that
 /// clock has run in that boot. Core credits only growth inside one boot session; the gap between sessions (downtime)
-/// is never credited, and a reading that goes backwards credits nothing. Wall clocks are not an input here.
+/// is never credited, and a reading that goes backwards credits nothing. Wall clocks are not an input here, except the one guarded case `process_only` names.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MonotonicSample {
     #[serde(with = "hexs")]
     pub boot_session: Vec<u8>,
     pub elapsed_ms: u64,
+    /// The host's clock lasts only as long as the process (a browser page): ADR-0154 `process_only`. Such a host
+    /// starts a new `boot_session` for every run, and a contact on Recommended may then also credit the wall time
+    /// between runs, under the guards of ADR-0154 section 2 and the final check of ADR-0311. `false` (a native boot
+    /// clock, or not said) never credits wall time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub process_only: bool,
 }
 
 /// What the adapter answers a `PutBlob` with (canonical CBOR as `NetResult::Bytes`):

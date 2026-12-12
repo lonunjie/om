@@ -26,6 +26,7 @@ pub fn mono(session: u8, ms: u64) -> MonotonicSample {
     MonotonicSample {
         boot_session: vec![session; 8],
         elapsed_ms: ms,
+        process_only: false,
     }
 }
 

@@ -29,6 +29,91 @@ const MAX_PEER_RECOVERIES: usize = 2;
 const MAX_VETOES: usize = 16;
 /// A chain with more recovery links than this, or a dossier that does not match its links, is refused (section 8).
 const MAX_DOSSIER_LINKS: usize = 4;
+/// Homes a contact keeps per tracked recovery for the final check of a wall-assisted wait (ADR-0311).
+const MAX_BOARD_HOMES: usize = 4;
+/// A board round that failed, or that is still waiting for an answer, is tried again after this much of the runtime
+/// segment's own monotonic time.
+const BOARD_RETRY_MS: u64 = 10 * 60 * 1000;
+/// A board answer with this many items may hide a veto (the board keeps 16 per request, and the owner's own check uses
+/// the same bound): the check is not clean.
+const BOARD_FULL: usize = 8;
+/// Board items looked at per answer (the read returns at most 24).
+const BOARD_ITEMS: usize = 24;
+
+/// `(host, port)` of an `https://` relay URI that names a plain host (no address literal, user or bad port); `None`
+/// for anything else. The board of a request is read there (ADR-0311).
+pub(crate) fn board_home(uri: &str) -> Option<(String, Option<u16>)> {
+    let rest = uri.strip_prefix("https://")?;
+    let auth = rest.split(['/', '?', '#']).next()?;
+    let origin = crate::discovery::check_directory(&format!("https://{auth}"))?;
+    let hp = origin.strip_prefix("https://")?;
+    Some(match hp.rsplit_once(':') {
+        Some((h, p)) => (h.to_string(), Some(p.parse().ok()?)),
+        None => (hp.to_string(), None),
+    })
+}
+
+/// One checkpoint of the wall-assisted part of a wait (ADR-0154 section 2, rule 1), taken BEFORE the monotonic credit
+/// of the same reading: a reading in a new runtime segment earns `max(0, now - high_water)` when `allowed`, and the
+/// high-water mark then rises to `now`. A backward jump earns nothing, and a range already passed is never earned again.
+fn wall_checkpoint(
+    w: &mut WallAssist,
+    session: &str,
+    m: &MonotonicSample,
+    now_ms: u64,
+    allowed: bool,
+) {
+    if w.high_water_ms == 0 {
+        w.high_water_ms = now_ms; // a record from before ADR-0311, or a host that gave no time: no credit yet
+        return;
+    }
+    if allowed && hex(&m.boot_session) != session {
+        w.credited_ms = w
+            .credited_ms
+            .saturating_add(now_ms.saturating_sub(w.high_water_ms));
+    }
+    w.high_water_ms = w.high_water_ms.max(now_ms);
+}
+
+/// Whether a record may count its wall-assisted credit now: only on Recommended (ADR-0154 rule 3) and only with a Home
+/// to check (ADR-0311).
+fn wall_allowed(rec: &PeerRecoveryRec, need_confirm: bool) -> bool {
+    !need_confirm && !rec.wall.homes.is_empty()
+}
+
+/// The record as the successor check sees it: the monotonic credit, plus the wall-assisted credit when `assisted`.
+fn counted(rec: &PeerRecoveryRec, assisted: bool) -> RecoveryObsRec {
+    let mut o = rec.obs.clone();
+    if assisted {
+        o.credited_ms = o.credited_ms.saturating_add(rec.wall.credited_ms);
+    }
+    o
+}
+
+/// What the board says for a wall-assisted acceptance in the segment `session` at monotonic `at` (ADR-0311).
+enum Board {
+    /// A round started in this segment found every Home's board answered, clean and with no valid veto.
+    Clear,
+    /// A round of this segment is still running.
+    Running,
+    /// No usable round: start one.
+    Start,
+}
+
+fn board_state(w: &WallAssist, session: &str, at: u64) -> Board {
+    match &w.check {
+        Some(c) if c.session == session && at >= c.started_mono_ms => {
+            if c.pending == 0 && c.clean {
+                Board::Clear
+            } else if at - c.started_mono_ms >= BOARD_RETRY_MS {
+                Board::Start
+            } else {
+                Board::Running
+            }
+        }
+        _ => Board::Start,
+    }
+}
 
 fn reconnect_wrapper_live(wrapper: &[u8], now_s: u64) -> bool {
     cbor::decode(wrapper)
@@ -711,6 +796,17 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             let Some(r) = self.st.app.relationships.get_mut(conv) else {
                 return false;
             };
+            // The Homes this contact already knew for the account, from its own relationship (never the notice, which
+            // the recovering side writes): where a wall-assisted wait reads the veto board (ADR-0311).
+            let mut homes: Vec<(String, Option<u16>)> = vec![];
+            for e in &r.peer_relays.entries {
+                if let Some(h) = board_home(&e.relay_uri)
+                    && !homes.contains(&h)
+                    && homes.len() < MAX_BOARD_HOMES
+                {
+                    homes.push(h);
+                }
+            }
             if r.peer_recovery.len() >= MAX_PEER_RECOVERIES
                 && let Some(i) = r.peer_recovery.iter().position(|x| !x.is_live())
             {
@@ -735,6 +831,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 policy: hex(&n.policy),
                 state: PeerRecoveryState::Waiting,
                 decision: None,
+                wall: WallAssist {
+                    high_water_ms: now,
+                    homes,
+                    ..WallAssist::default()
+                },
+                timer_basis: None,
             });
         }
         for v in &n.vetoes {
@@ -871,16 +973,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return;
         };
         let need_confirm = self.confirm_required();
+        let now = self.now_ms;
         let Some(rel) = self.st.app.relationships.get_mut(conv) else {
             return;
         };
-        let mut accept: Option<(usize, RecoverySuccessorRec)> = None;
+        let mut accept: Option<(usize, RecoverySuccessorRec, TimerBasis)> = None;
+        let mut board: Option<(usize, String, u64)> = None;
         let mut ended = false;
         for (i, rec) in rel.peer_recovery.iter_mut().enumerate() {
             if !rec.is_live() {
                 continue;
             }
             if let Some(m) = mono {
+                let allowed = m.process_only && wall_allowed(rec, need_confirm);
+                wall_checkpoint(&mut rec.wall, &rec.obs.boot_session, m, now, allowed);
                 credit(&mut rec.obs, m);
             }
             let Some(policy) = unhex(&rec.policy)
@@ -902,20 +1008,36 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 ended = true;
                 continue;
             }
-            let ran = rec.obs.credited_ms >= policy.delay_seconds.saturating_mul(1000);
-            let verdict = rec.obs.successor.clone().map(|h| {
-                (
-                    verify_successor_for(&head, &creds, &policy, &rec.obs, &h),
-                    h,
-                )
-            });
+            let delay_ms = policy.delay_seconds.saturating_mul(1000);
+            // Wall-assisted only when the monotonic credit alone has not run (ADR-0154 rule 2).
+            let assisted =
+                wall_allowed(rec, need_confirm) && rec.obs.credited_ms < delay_ms;
+            let obs = counted(rec, assisted);
+            let ran = obs.credited_ms >= delay_ms;
+            let verdict = rec
+                .obs
+                .successor
+                .clone()
+                .map(|h| (verify_successor_for(&head, &creds, &policy, &obs, &h), h));
             rec.state = match verdict {
                 Some((Ok(control::RecoveryVerdict::Complete { .. }), h)) => {
                     if need_confirm && rec.decision != Some(PeerDecision::Confirmed) {
                         PeerRecoveryState::Ready
-                    } else {
-                        accept = Some((i, h));
+                    } else if !assisted {
+                        accept = Some((i, h, TimerBasis::Monotonic));
                         PeerRecoveryState::Ready
+                    } else if let Some(m) = mono {
+                        // The final check (ADR-0311): a clean read of the veto board at every Home this contact knew,
+                        // started after the wait ran and in this runtime segment. Until then the wait goes on.
+                        let session = hex(&m.boot_session);
+                        match board_state(&rec.wall, &session, m.elapsed_ms) {
+                            Board::Clear => accept = Some((i, h, TimerBasis::WallAssisted)),
+                            Board::Running => {}
+                            Board::Start => board = Some((i, session, m.elapsed_ms)),
+                        }
+                        PeerRecoveryState::Waiting
+                    } else {
+                        PeerRecoveryState::Waiting // a delivery brings no reading: the next tick checks
                     }
                 }
                 Some((Ok(control::RecoveryVerdict::Pending { .. }), _)) => {
@@ -941,10 +1063,111 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if ended && !rel.peer_recovery.iter().any(PeerRecoveryRec::is_live) {
             rel.held.clear(); // dropped on stale (section 5)
         }
-        if let Some((i, held)) = accept {
-            self.finish_peer_recovery(conv, i, held);
+        if let Some((i, session, at)) = board {
+            self.peer_board_round(conv, i, session, at);
+        }
+        if let Some((i, held, basis)) = accept {
+            self.finish_peer_recovery(conv, i, held, basis);
         } else if ended {
             self.settle_peer_outgoing(conv, false);
+        }
+    }
+
+    /// Start a round of veto-board reads for tracked recovery `idx` of `conv`, one per Home the contact knew before the
+    /// recovery (ADR-0311). Only the newest round counts; the reads of an earlier one are dropped.
+    fn peer_board_round(&mut self, conv: &str, idx: usize, session: String, at: u64) {
+        let Some((digest, homes, round)) = self
+            .st
+            .app
+            .relationships
+            .get(conv)
+            .and_then(|r| r.peer_recovery.get(idx))
+            .and_then(|r| {
+                Some((
+                    r.obs.digest.clone(),
+                    r.wall.homes.clone(),
+                    r.wall.round.checked_add(1)?,
+                ))
+            })
+        else {
+            return;
+        };
+        let Ok(request_digest) = unhex(&digest) else {
+            return;
+        };
+        self.st.app.outbox.retain(|e| {
+            !matches!(&e.purpose, Purpose::PeerRecoveryBoard { conv: c, digest: d, .. }
+                if c == conv && *d == digest)
+        });
+        for (host, port) in &homes {
+            self.enqueue(
+                NetCall::RecoveryVetoRead {
+                    host: host.clone(),
+                    port: *port,
+                    request_digest: request_digest.clone(),
+                },
+                Purpose::PeerRecoveryBoard {
+                    conv: conv.to_string(),
+                    digest: digest.clone(),
+                    round,
+                },
+            );
+        }
+        if let Some(r) = self
+            .st
+            .app
+            .relationships
+            .get_mut(conv)
+            .and_then(|r| r.peer_recovery.get_mut(idx))
+        {
+            r.wall.round = round;
+            r.wall.check = Some(BoardCheck {
+                round,
+                session,
+                started_mono_ms: at,
+                pending: u32::try_from(homes.len()).unwrap_or(u32::MAX),
+                clean: true,
+            });
+        }
+    }
+
+    /// One board read of the current round came back (`None`: refused or unreachable for good). Every valid veto on it
+    /// ends the recovery as any veto does; a missing answer or a full page leaves the round unclean. Acceptance itself
+    /// waits for the next reading of the same runtime segment (`peer_eval`).
+    pub(crate) fn peer_board_done(
+        &mut self,
+        conv: &str,
+        digest: &str,
+        round: u32,
+        got: Option<Vec<Vec<u8>>>,
+    ) {
+        let current = |t: &Self| {
+            t.st
+                .app
+                .relationships
+                .get(conv)
+                .and_then(|r| r.peer_recovery.iter().find(|x| x.obs.digest == digest))
+                .and_then(|r| r.wall.check.as_ref())
+                .is_some_and(|c| c.round == round && c.pending > 0)
+        };
+        if !current(self) {
+            return; // an answer to an earlier round counts for nothing
+        }
+        let clean = got.as_ref().is_some_and(|items| items.len() < BOARD_FULL);
+        for v in got.iter().flatten().take(BOARD_ITEMS) {
+            self.peer_veto(conv, v);
+        }
+        if let Some(c) = self
+            .st
+            .app
+            .relationships
+            .get_mut(conv)
+            .and_then(|r| r.peer_recovery.iter_mut().find(|x| x.obs.digest == digest))
+            .and_then(|r| r.wall.check.as_mut())
+            .filter(|c| c.round == round)
+        {
+            c.pending = c.pending.saturating_sub(1);
+            c.clean &= clean;
         }
     }
 
@@ -983,7 +1206,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     /// Replace the pinned head with the verified successor, keep the evidence (with THIS verifier's seconds), end the
     /// other live recoveries and process what waited (section 4).
-    fn finish_peer_recovery(&mut self, conv: &str, idx: usize, held: RecoverySuccessorRec) {
+    fn finish_peer_recovery(
+        &mut self,
+        conv: &str,
+        idx: usize,
+        held: RecoverySuccessorRec,
+        basis: TimerBasis,
+    ) {
         let Some((head, creds)) = self.peer_pinned(conv) else {
             return;
         };
@@ -1003,8 +1232,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         else {
             return;
         };
+        let obs = counted(&rec, basis == TimerBasis::WallAssisted);
         let Ok(control::RecoveryVerdict::Complete { child, .. }) =
-            verify_successor_for(&head, &creds, &policy, &rec.obs, &held)
+            verify_successor_for(&head, &creds, &policy, &obs, &held)
         else {
             return;
         };
@@ -1032,7 +1262,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             policy: rec.policy.clone(),
             next_policy: held.next_policy.clone(),
             request: rec.obs.request.clone(),
-            elapsed_seconds: rec.obs.credited_ms / 1000,
+            elapsed_seconds: obs.credited_ms / 1000,
         };
         let touched = self
             .st
@@ -1060,6 +1290,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 if i == idx {
                     x.state = PeerRecoveryState::Accepted;
                     x.obs.successor = Some(held.clone());
+                    x.timer_basis = Some(basis);
                 } else if x.is_live() {
                     x.state = PeerRecoveryState::Stale;
                 }

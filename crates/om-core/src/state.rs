@@ -880,6 +880,13 @@ pub enum Purpose {
         kind: u8,
         round: u32,
     },
+    /// A contact's read of a recovering account's veto board at one of the Homes it knew before the recovery
+    /// (ADR-0311): the final check of a wall-assisted wait. `round` names the check so a late answer counts for nothing.
+    PeerRecoveryBoard {
+        conv: String,
+        digest: String,
+        round: u32,
+    },
     PutInvite {
         operation_id: OperationId,
     },
@@ -1949,6 +1956,63 @@ pub struct PeerRecoveryRec {
     pub state: PeerRecoveryState,
     #[serde(default)]
     pub decision: Option<PeerDecision>,
+    /// The wall-assisted part of the wait (ADR-0154 section 2, ADR-0311). Local only: never sent, never in a backup.
+    #[serde(default, skip_serializing_if = "WallAssist::is_unused")]
+    pub wall: WallAssist,
+    /// How the accepted wait was counted (ADR-0154 rule 4); set on acceptance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timer_basis: Option<TimerBasis>,
+}
+
+/// How a verifier's accepted wait was counted (ADR-0154 rule 4). Diagnostic, never peer-visible.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TimerBasis {
+    Monotonic,
+    WallAssisted,
+}
+
+/// A `process_only` contact's wall-assisted credit and the final check that must follow it (ADR-0154 section 2 as
+/// completed by ADR-0311): the forward-only wall high-water mark, the wall time credited across runtime segments, the
+/// Homes the contact knew for the account before the recovery, and the latest veto-board check.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WallAssist {
+    /// The greatest wall time (ms) recorded at any checkpoint of this timer; it only rises. 0: not set yet.
+    #[serde(default)]
+    pub high_water_ms: u64,
+    #[serde(default)]
+    pub credited_ms: u64,
+    /// `(host, port)` of the account's Homes, from the contact's own relationship when it first saw the request, never
+    /// from the notice. Empty: no wall-assisted acceptance (the strict timer).
+    #[serde(default)]
+    pub homes: Vec<(String, Option<u16>)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<BoardCheck>,
+    /// The last round number used (rounds only rise).
+    #[serde(default)]
+    pub round: u32,
+}
+
+impl WallAssist {
+    pub fn is_unused(&self) -> bool {
+        *self == WallAssist::default()
+    }
+}
+
+/// One round of veto-board reads (ADR-0311). It counts only in the runtime segment it was started in.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardCheck {
+    pub round: u32,
+    /// The boot session (runtime segment) the round was started in.
+    pub session: Hex,
+    /// The segment's monotonic reading when it started (a failed round is retried after a pause).
+    pub started_mono_ms: u64,
+    /// Reads not answered yet.
+    pub pending: u32,
+    /// Every Home answered and none of the answers was a full page (a full page may hide a veto).
+    pub clean: bool,
 }
 
 /// Where a device-link ceremony is, on either side.
