@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 import { createHomeSettings } from "./homeSettings";
-import { admissionHash } from "@om/home-wire";
-import { createIndexedDbSecretStore, readAdmission } from "@om/provider-http";
+import { ADMISSION_HEADER, MEDIA_SETTINGS_PATH, admissionHash, toBase64Url } from "@om/home-wire";
+import { adoptAdmission, createIndexedDbSecretStore, pendingAdmissionHash, readAdmission } from "@om/provider-http";
 import { addBackupHome, createHomesProviderFor, resolveHomeSet, resolveProviderChoice, saveRelayUrl, type ProviderEnv } from "./providerConfig";
 
 const doc = { schema_version: 1, provider_id: "test-home", provider_kinds: ["relay"], durability_class: "durable", features: [], api_versions: ["1"], health: "healthy" };
@@ -187,5 +187,41 @@ describe("Settings > Message delivery > Advanced over the real configuration", (
     expect([...new Set((await provider.allocateRoutes(6)).map((o) => o.relayUri))].sort()).toEqual(["https://backup.example/", "https://main.example/"]);
     expect(await more.move("https://unknown.example")).toEqual({ kind: "failed" });
     expect(await host.more?.move("https://main.example")).toEqual({ kind: "failed" }); // before an identity is open there is no Core to ask
+  });
+});
+
+describe("Settings > Message delivery > calls past the free allowance over the real configuration", () => {
+  const state = { past_allowance: "end", used_bytes: 0, budget_bytes: 900_000_000, resets_at: 1_800_000_000 };
+  it("asks the main service with this device's own setup secret only, and offers nothing for a service another device set up", async () => {
+    const seen: Request[] = [];
+    const fetch: typeof globalThis.fetch = async (i, init) => {
+      const req = new Request(i, init);
+      seen.push(req);
+      const sent = req.method === "PUT" ? JSON.parse(await req.text()) as Record<string, unknown> : {};
+      return new Response(JSON.stringify({ ...state, ...sent }));
+    };
+    const env: ProviderEnv = { indexedDB: new IDBFactory(), fetch };
+    const store = createIndexedDbSecretStore(env.indexedDB);
+    await pendingAdmissionHash(store);
+    await adoptAdmission(store, "https://main.example");
+    await saveRelayUrl(env, "https://main.example");
+    const host = createHomeSettings({ env, choice: await resolveProviderChoice(env), provider: null, reconnect: () => undefined });
+    const media = host.media;
+    if (media === undefined) throw new Error("no media");
+    expect(media.gbPerUsd).toBe(20);
+    expect(media.maxUsd).toBe(10_000);
+    expect(await media.read()).toMatchObject({ kind: "ok", state: { pastAllowance: "end" } });
+    expect(await media.save({ pastAllowance: "pay", monthlyLimitUsd: 4 })).toMatchObject({ kind: "ok", state: { pastAllowance: "pay", monthlyLimitUsd: 4 } });
+    const secret = await readAdmission(store, "https://main.example");
+    expect(seen.map((r) => [r.method, r.url, r.headers.get(ADMISSION_HEADER)])).toEqual([
+      ["GET", `https://main.example${MEDIA_SETTINGS_PATH}`, toBase64Url(secret ?? new Uint8Array(0))],
+      ["PUT", `https://main.example${MEDIA_SETTINGS_PATH}`, toBase64Url(secret ?? new Uint8Array(0))],
+    ]);
+
+    seen.length = 0;
+    const other = createHomeSettings({ env, choice: { config: { baseUrl: "https://someone-elses.example" }, source: "chosen" }, provider: null, reconnect: () => undefined });
+    expect(await other.media?.read()).toEqual({ kind: "unavailable" });
+    expect(seen).toEqual([]);
+    expect(createHomeSettings({ env, choice: null, provider: null, reconnect: () => undefined }).media).toBeUndefined();
   });
 });

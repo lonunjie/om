@@ -2,7 +2,7 @@
 // One HTTP exchange with a Home, classified for Core's outbox: a definite typed answer, or a network failure whose
 // outcome is unknown. Bearer capabilities travel only in the Authorization header or the CBOR body; nothing here puts one
 // in a URL, sends a cookie, follows a redirect or leaks a referrer (ADR-0141).
-import { ADMISSION_HEADER, MEDIA_TURN_PATH, decodeHomeError, toBase64Url, type HomeErrorBody } from "@om/home-wire";
+import { ADMISSION_HEADER, MEDIA_SETTINGS_PATH, MEDIA_TURN_PATH, decodeHomeError, toBase64Url, type HomeErrorBody } from "@om/home-wire";
 
 export type Exchange =
   | { readonly kind: "ok"; readonly status: number; readonly body: Uint8Array; readonly headers: Headers }
@@ -19,10 +19,11 @@ export interface HttpOptions {
   readonly admission?: Uint8Array;
 }
 
-/** Operations that create or replace the owner's own resources; nothing a peer does needs the admission secret. */
+/** Operations that create or replace the owner's own resources, and the owner's media setting (read too); nothing a peer does needs the admission secret. */
 const needsAdmission = (url: string, method: string): boolean => {
-  if (method === "GET") return false;
   const path = new URL(url).pathname;
+  if (path === MEDIA_SETTINGS_PATH) return true;
+  if (method === "GET") return false;
   return path === MEDIA_TURN_PATH || path === "/v1/relay/queues" || (path === "/v1/push/subscription" && method === "PUT") || (path === "/v1/blobs" && method === "POST") || path === "/v1/intro/tickets" || path.startsWith("/v1/discovery/descriptors/") || path.startsWith("/v1/keys/bundles/");
 };
 

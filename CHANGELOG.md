@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Settings: choose what happens to calls past the free allowance (ADR-0304 rule 4)
+
+- **Web:** the person who set up their delivery service sees "Calls past the free allowance" under Settings > Message delivery: this month's use, when it starts again, and a choice between "End large calls" (the default) and "Keep going, billed up to my limit" with a whole-dollar monthly limit. Other devices and services set up by someone else see nothing and are never asked. Not independently audited; no security claims.
+
 # 2026-12-12 PHT — Calls: Rooms get a call line in engineering web builds (ADR-0300)
 
 - **Web (engineering builds only):** a Room can start or join a direct call of up to 4 devices from a line under its header, with each person shown by the name in your contacts, their connection state, and mute, camera and leave. People who aren't your contacts are reached only through your delivery service's private relay, or shown as unreachable. Core's call view now names each device's account for this. Group calls stay off in signed releases. Not independently audited; no security claims.

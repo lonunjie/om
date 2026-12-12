@@ -5,8 +5,8 @@
 // Advanced: more than one delivery service. Adding a backup reuses the first-run setup (a setup secret made on this device, bound to the typed
 // address once it answers as a delivery service that asks for it). Moving away calls Core's `retire_home` for every unlocked identity and then
 // records the service as leaving, so the next connection passes it to the provider as "draining" and Core does not add a route there again.
-import { adoptAdmission, checkProviderUrl, createIndexedDbSecretStore, pendingAdmissionHash, probeHome, readAdmission, type HttpProvider } from "@om/provider-http";
-import type { DeliveryServiceItem, HomeSettingsServices, MoreHomesServices } from "@om/ui";
+import { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX, adoptAdmission, checkProviderUrl, createIndexedDbSecretStore, createMediaSettingsClient, pendingAdmissionHash, probeHome, readAdmission, type HttpProvider, type MediaSettingsResult } from "@om/provider-http";
+import type { DeliveryServiceItem, HomeSettingsServices, MediaChoiceServices, MoreHomesServices } from "@om/ui";
 import { MAX_HOMES, addBackupHome, hasBuildDefault, markHomeLeaving, resolveHomeSet, saveRelayUrl, type HomeSet, type ProviderChoice, type ProviderEnv } from "./providerConfig";
 import { httpsOnly } from "./relaySetup";
 
@@ -69,6 +69,21 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
     };
   };
 
+  // The owner's choice past the free call allowance (ADR-0304 rule 4), at the main service only and only with this device's setup secret for it.
+  const main = homes?.homes.find((h) => !h.leaving)?.config.baseUrl;
+  const media: MediaChoiceServices | undefined = main === undefined ? undefined : {
+    gbPerUsd: MEDIA_GB_PER_USD, maxUsd: MEDIA_LIMIT_USD_MAX,
+    read: () => withMedia(main, (c) => c.read()),
+    save: (choice) => withMedia(main, (c) => c.save(choice)),
+  };
+  async function withMedia(base: string, act: (c: ReturnType<typeof createMediaSettingsClient>) => Promise<MediaSettingsResult>): Promise<MediaSettingsResult> {
+    try {
+      const admission = await readAdmission(secrets, base);
+      if (admission === undefined) return { kind: "unavailable" };
+      return await act(createMediaSettingsClient(base, { fetch: env.fetch ?? globalThis.fetch.bind(globalThis), timeoutMs: 8000, admission }));
+    } catch { return { kind: "failed" }; }
+  }
+
   const build = (retire: RetireHome | undefined): HomeSettingsServices => {
     const m = more(retire);
     return {
@@ -83,6 +98,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
       lostMailboxes: () => provider?.lostMailboxes() ?? [],
       reconnect,
       ...(m === undefined ? {} : { more: m }),
+      ...(media === undefined ? {} : { media }),
     };
   };
   return { ...build(undefined), bindCore: (retire) => build(retire) };

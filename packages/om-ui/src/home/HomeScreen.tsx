@@ -4,6 +4,7 @@ import { Text } from "../shell/primitives/Text";
 import "../devices/devices.css";
 import type { HomeCopy } from "./copy";
 import { describeProbe as describe } from "./describe";
+import { MediaAllowance } from "./MediaAllowance";
 import { MoreServices } from "./MoreServices";
 import type { HomeProbeResult, HomeSettingsServices } from "./services";
 
@@ -148,6 +149,8 @@ export function HomeScreen({ services, copy, refreshMs = 4000, facts, copyText }
           </div>
         )}
       </section>}
+
+      {services.media === undefined ? null : <MediaAllowance media={services.media} copy={copy.media} />}
 
       {services.more === undefined ? null : <MoreServices services={services} more={services.more} copy={copy} {...(copyText === undefined ? {} : { copyText })} />}
 

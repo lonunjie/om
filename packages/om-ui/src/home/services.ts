@@ -43,6 +43,23 @@ export interface MoreHomesServices {
   readonly move: (baseUrl: string) => Promise<MoveResult>;
 }
 
+/** What the owner's delivery service charges calls to, past its free monthly allowance (ADR-0304 rule 4). `end` is the default. */
+export interface MediaChoice { readonly pastAllowance: "end" | "pay"; /** Whole US dollars a month, 1 or more with `pay`; 0 with `end`. */ readonly monthlyLimitUsd: number }
+/** The choice with this month's use: bytes charged, the month's budget with the choice applied, and when the month resets (POSIX seconds). */
+export interface MediaChoiceState extends MediaChoice { readonly usedBytes: number; readonly budgetBytes: number; readonly resetsAt: number }
+/** `unavailable`: not this device's to choose, or the service has no call allowance; the screen then shows nothing. */
+export type MediaChoiceResult = { readonly kind: "ok"; readonly state: MediaChoiceState } | { readonly kind: "unavailable" } | { readonly kind: "failed" };
+
+/** The owner's call allowance choice. The screen never fetches or validates against the service; the host does. */
+export interface MediaChoiceServices {
+  /** GB of call traffic each US dollar of limit buys. */
+  readonly gbPerUsd: number;
+  /** The largest monthly limit, in whole US dollars. */
+  readonly maxUsd: number;
+  readonly read: () => Promise<MediaChoiceResult>;
+  readonly save: (choice: MediaChoice) => Promise<MediaChoiceResult>;
+}
+
 export interface HomeSettingsServices {
   /** The Home the app is running against right now. */
   readonly current: {
@@ -64,4 +81,6 @@ export interface HomeSettingsServices {
   readonly reconnect: () => void;
   /** Present when the host can hold more than one delivery service (the Advanced part of the page). */
   readonly more?: MoreHomesServices;
+  /** Present when this device holds the owner's setup secret for the main delivery service: what happens to calls past the free allowance. */
+  readonly media?: MediaChoiceServices;
 }

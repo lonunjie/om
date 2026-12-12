@@ -51,6 +51,30 @@ export interface HomeCopy {
     readonly item: (reference: string) => string;
   };
   readonly back: string;
+  /** Calls past the delivery service's free monthly allowance (shown only to the person who set the service up). Plain words; no vendor names. */
+  readonly media: {
+    readonly heading: string;
+    readonly intro: string;
+    readonly loading: string;
+    readonly readFailed: string;
+    readonly retry: string;
+    /** Amounts are already formatted ("1.2"). */
+    readonly used: (usedGb: string, budgetGb: string) => string;
+    /** `resetsAt` in POSIX seconds; the copy formats the date. */
+    readonly resets: (resetsAt: number) => string;
+    readonly choiceLabel: string;
+    readonly end: string;
+    readonly endHint: string;
+    readonly pay: string;
+    readonly payHint: (gbPerUsd: number) => string;
+    readonly limitLabel: string;
+    readonly limitHint: (maxUsd: number) => string;
+    readonly limitInvalid: (maxUsd: number) => string;
+    readonly save: string;
+    readonly saving: string;
+    readonly saved: string;
+    readonly saveFailed: string;
+  };
   /** Advanced: the person's delivery services, a backup, and moving to a different one. Plain words only ("delivery service"); the vendor is named only inside `add.relay.cloudflare`. */
   readonly advanced: {
     readonly toggle: string;
