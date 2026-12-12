@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Plugins: the dev harness shows plugin settings over the real Core
+
+- **Dev harness only:** `?plugins=real` runs the plugin settings screen over the engineering Core module and the frozen plugin corpus, with site isolation off (one site) and a dev button that offers release 2. A loader test covers install, the held-off content permission and the update. Never in a release build.
+
 # 2026-12-12 PHT — Plugins: the settings screen's host runs on Core (ADR-0298)
 
 - **Core:** the engineering module's `plugins_do` describes a plugin control state (each release's sequence, label, requested capabilities, ceiling and revocation) without accepting it, and `chain.view` returns the same facts for the accepted head.

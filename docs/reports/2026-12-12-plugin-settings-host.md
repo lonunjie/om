@@ -18,9 +18,12 @@ Date: 2026-12-12. Scope: `plugins` (ADR-0259), the host part of slice 8 of [`202
 | `vitest run src/host/scope` | Pass (69 tests). |
 | `tsc -b`, `eslint` | Pass. |
 
+## Dev page over the real Core
+
+The dev harness (never a release build) shows the same screen over this host at `?plugins=real`. `apps/web/src/dev/realPlugins.ts` loads the engineering module and the frozen corpus by glob, so a harness build without the module still builds and the page says how to make it. The sample's trust anchor is the corpus genesis, described by Core. The page is one site, so it runs with site isolation off and the content permission shows as off with the reason. A dev-only button puts release 2 (P15) on offer to try the update review. `apps/web/src/dev/realPlugins.test.ts` runs that loader over the real module: install, content permission held off, update to release 2.
+
 ## Still open in this scope
 
-- Show the screen over this host in the engineering build (the next slice).
 - The plugin frame runtime, which is what would render plugin trees, ask for send confirmations and offer grants (V-010).
 - Signed grant records for capabilities beyond the ceiling.
 - Syncing a plugin installation as account state, with the notice on the account's other devices that ENDPOINT_COERCION_AND_PLATFORM_LEAKAGE.md §2 requires for plaintext read with egress. Each of these blocks any release of plugins.

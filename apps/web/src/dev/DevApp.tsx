@@ -15,6 +15,7 @@ import {
   createCommunitiesPreview, previewHref, previewPlace,
   type CommunitiesPreviewMode,
 } from "../../../../packages/om-ui/src/communities/__fixtures__/service";
+import type { RealPluginsResult } from "./realPlugins";
 import { InstallAffordance } from "../install/InstallAffordance";
 import { Landing } from "../landing/Landing";
 import { appStrings as t, bridgeCopy, communitiesCopy, devicesCopy, onboardingCopy, pluginsCopy, portabilityCopy, scannerCopy, servicesCopy } from "../copy/en";
@@ -57,11 +58,46 @@ export function DevApp({ harness, vault, platform, pendingProfileId, onboarded, 
   );
 }
 
-/** Dev gallery only. Plugin settings use sample views and typed intents. */
+/** Dev gallery only. Plugin settings use sample views and typed intents; ?plugins=real runs them over the engineering Core. */
 function DevPluginsPreview({ mode }: { readonly mode: string }) {
+  return mode === "real" ? <DevRealPlugins /> : <DevPluginsSample mode={mode} />;
+}
+
+function DevPluginsSample({ mode }: { readonly mode: string }) {
   const preview: PluginsPreviewMode = mode === "install" || mode === "slow" || mode === "failed" ? mode : "active";
   const service = useMemo(() => createPluginsPreview(preview), [preview]);
   return <main className="om-card"><PluginSettings service={service} copy={pluginsCopy} /></main>;
+}
+
+/** DEV HARNESS ONLY: the same screen over the real engineering Core and the frozen plugin corpus (see ./realPlugins). */
+function DevRealPlugins() {
+  const [loaded, setLoaded] = useState<RealPluginsResult | "loading" | "failed">("loading");
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    let live = true;
+    import("./realPlugins").then((m) => m.loadRealPlugins()).then(
+      (result) => { if (live) setLoaded(result); },
+      () => { if (live) setLoaded("failed"); },
+    );
+    return () => { live = false; };
+  }, []);
+  if (loaded === "loading") return <main className="om-card"><Text>{t.loading}</Text></main>;
+  if (loaded === "failed") return <main className="om-card"><Text role="alert">The engineering Core module did not start.</Text></main>;
+  if (!loaded.ok) {
+    return <main className="om-card"><Text role="alert">{loaded.reason === "module_missing"
+      ? "Build the engineering Core module first: pnpm --filter @om/core-wasm build:wasm:scope"
+      : "The plugin corpus is missing from verification/prototypes/plugins-wire."}</Text></main>;
+  }
+  const { service, offerUpdate } = loaded.plugins;
+  return (
+    <main className="om-card">
+      <PluginSettings key={round} service={service} copy={pluginsCopy} />
+      <aside className="om-dev-newdevice" aria-label="Dev harness: simulated plugin publisher">
+        <p className="om-dev-newdevice__tag">DEV HARNESS ONLY: simulated publisher</p>
+        <Button onClick={() => { offerUpdate(); setRound((r) => r + 1); }}>Simulate the publisher offering release 2</Button>
+      </aside>
+    </main>
+  );
 }
 
 /** Dev gallery only. All places and state changes use sample answers. */
