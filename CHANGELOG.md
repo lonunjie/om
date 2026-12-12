@@ -1,3 +1,9 @@
+# 2026-12-12 PHT — AI crypto review, area 2: session reset and the 1:1 floor
+
+- **Fix (F2-1):** the 1:1 downgrade floor is now checked for a relationship still being set up, so a floor restored from a backup holds when the same contact is met again by invitation (ADR-0289 item 5). Latent today: only one 1:1 profile exists.
+- **Fix (F2-2):** a late copy of a message already decrypted is now recognised as old and dropped quietly. Before, it was reported as lost, so the sender dropped a working session and spent a one-time prekey; a Home could repeat that at will.
+- **Report:** [`2026-12-12-ai-crypto-review-area-2-session-reset-and-floor.md`](docs/reports/2026-12-12-ai-crypto-review-area-2-session-reset-and-floor.md) (AI review at the owner's direction; not an independent audit).
+
 # 2026-12-12 PHT — Plugins: the dev harness shows plugin settings over the real Core
 
 - **Dev harness only:** `?plugins=real` runs the plugin settings screen over the engineering Core module and the frozen plugin corpus, with site isolation off (one site) and a dev button that offers release 2. A loader test covers install, the held-off content permission and the update. Never in a release build.

@@ -79,3 +79,33 @@ fn a_low_order_peer_key_is_refused() {
     let _ = EcState::init_alice(&sk, &spk_pub, &mut rng);
     assert!(bob.receive_key(&[0u8; 32], 0, 0, &mut rng).is_err());
 }
+
+/// F2-2: a copy of a message Bob already decrypted is named as an old message, not a decryption failure, so the
+/// reset path does not treat it as lost (which would make the sender drop a working session).
+#[test]
+fn a_copy_of_an_already_decrypted_message_is_an_old_message() {
+    let mut rng = InsecureTestRng::from_label(b"F2-2 old message");
+    let sk = [7u8; 32];
+    let spk_secret = [9u8; 32];
+    let spk_pub = om_core::crypto::pqxdh::x25519_pub(&spk_secret);
+    let mut alice = EcState::init_alice(&sk, &spk_pub, &mut rng);
+    let mut bob = EcState::init_bob(&sk, &spk_secret);
+    let (n0, mk0) = alice.send_key().unwrap();
+    let (n1, mk1) = alice.send_key().unwrap();
+    assert_eq!(
+        bob.receive_key(&alice.dhs_pub, alice.pn, n0, &mut rng)
+            .unwrap(),
+        mk0
+    );
+    assert_eq!(
+        bob.receive_key(&alice.dhs_pub, alice.pn, n1, &mut rng)
+            .unwrap(),
+        mk1
+    );
+    let before = bob.nr;
+    assert!(matches!(
+        bob.receive_key(&alice.dhs_pub, alice.pn, n0, &mut rng),
+        Err(om_core::crypto::Error::OldMessage)
+    ));
+    assert_eq!(bob.nr, before, "nothing advanced");
+}

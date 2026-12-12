@@ -4116,20 +4116,26 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let reportable = known.filter(|k| {
             k.3 && rel.state == RelState::Active && !rel.blocked && self.relink_is_current(&rel)
         });
-        // Section 6 (K3): a new session from a device is admitted only at or above its floor.
-        if let Some(k) = reportable
+        // Section 6 (K3): a new session from a device is admitted only at or above its floor, in every relationship
+        // state. A relationship started again by invitation is still Establishing when its first session arrives, and
+        // that is the case ADR-0289 item 5 keeps the restored floor for (AI crypto review 2026-12-12, finding F2-1).
+        // Only a reportable device is answered with a reset; anything else below the floor is simply refused.
+        if let Some(k) = known
             && reset::envelope_initiates(env)
             && let Err(floor) = self.check_floor(&rel, &account, &hex(&k.2))
         {
-            return self.on_undecryptable(
-                conv,
-                &env_id,
-                k.2,
-                sibling,
-                reset::BELOW_FLOOR,
-                Some(floor),
-                wrapper_exp,
-            );
+            return match reportable {
+                Some(k) => self.on_undecryptable(
+                    conv,
+                    &env_id,
+                    k.2,
+                    sibling,
+                    reset::BELOW_FLOOR,
+                    Some(floor),
+                    wrapper_exp,
+                ),
+                None => Inner::Rejected,
+            };
         }
         // Section 7: our session with the device is replaced by its new initiation only when we asked for that.
         let replace = known.is_some_and(|k| Self::reset_pending_for(&rel, &hex(&k.2)));
@@ -4169,6 +4175,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             // K4: both devices initiated and ours has the lower ephemeral key. The peer's initiation is ignored, not
             // an integrity failure; the peer drops its own and answers on ours.
             Err(crypto::Error::CrossedInitiation) => return Inner::Accepted,
+            // A copy of a message this device already decrypted, under a wrapper we had not seen (a sender retry or a
+            // second route, held back past the inner-envelope memory). Not lost, so no reset: a reset here would make
+            // the sender drop a working session and spend our one-time prekeys (AI crypto review 2026-12-12, F2-2).
+            Err(crypto::Error::OldMessage) => {
+                self.restore(snapshot);
+                return Inner::Accepted;
+            }
             // ADR-0285 section 2: a session-layer failure from a device we know is recorded and answered with a
             // signed reset, so the message is asked for again instead of being lost without a word.
             Err(e) => {

@@ -36,6 +36,9 @@ pub enum Error {
     TooManySkipped,
     /// DR §3.1 KDF_CK(None).
     NoChain,
+    /// The header names a position on the current receiving chain that was already passed and has no saved key: a
+    /// copy of a message this device already decrypted. Not reported for re-send (AI crypto review 2026-12-12, F2-2).
+    OldMessage,
     NoSession,
     /// A different handshake for an existing session; multi-session policy belongs to V-003.
     SessionConflict,

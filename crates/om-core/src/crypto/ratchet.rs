@@ -108,6 +108,12 @@ impl EcState {
         if let Some(mk) = self.skipped.remove(&(*dh_pub, n)) {
             return Ok(mk);
         }
+        // A position already passed on the current chain with no saved key was decrypted before (or, rarely, its key
+        // was dropped by `evict_skipped`). Deriving the next key would only fail the AEAD; say what it is instead, so
+        // a late duplicate is not reported as a lost message (AI crypto review 2026-12-12, finding F2-2).
+        if Some(*dh_pub) == self.dhr && n < self.nr {
+            return Err(Error::OldMessage);
+        }
         if Some(*dh_pub) != self.dhr {
             self.skip_message_keys(pn)?;
             self.dh_ratchet(dh_pub, rng)?;

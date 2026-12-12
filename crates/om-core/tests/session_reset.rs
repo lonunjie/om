@@ -351,3 +351,99 @@ fn a_restored_floor_holds_and_a_live_chat_only_gains_its_floor() {
         DeliveryState::Rejected { .. }
     ));
 }
+
+/// AI crypto review 2026-12-12, finding F2-1. ADR-0289 item 5 keeps a restored chat's floor for a relationship started
+/// again by invitation. That relationship is still Establishing when the inviter's first session (the Hello) arrives,
+/// and the floor used to be checked only in an Active relationship, so the restored floor was never applied there.
+/// Carol holds a restored chat whose floor for Alice's device is above anything this build speaks: Alice's Hello is
+/// refused and the relationship does not become active.
+#[test]
+fn a_restored_floor_holds_for_a_relationship_started_again_by_invitation() {
+    use om_core::crypto::cbor::{self, V};
+    let mut p = active_pair();
+    p.alice_says("m1", "hello bob");
+    let r = rel(&p.bob, &p.b);
+    let dev = r["reset"]["floor"]
+        .as_object()
+        .and_then(|f| f.keys().next().cloned())
+        .expect("a used session records its floor");
+    let acct = r["peerAccountId"].as_str().unwrap().to_string();
+
+    let invite_carol = |p: &mut Pair, floor: Option<u64>| -> (Runtime, ProfileExecutionContext) {
+        let tag = if floor.is_some() {
+            "carol-floor"
+        } else {
+            "carol-plain"
+        };
+        let mut carol = Runtime::new(tag, &p._net);
+        let mut c = common::create_profile(&mut carol, "p-c", "Carol");
+        if let Some(fl) = floor {
+            let mut app: om_core::state::AppState =
+                serde_json::from_value(carol.core.debug_app_state(&c).unwrap()).unwrap();
+            app.restored.insert(
+                "an-older-chat".into(),
+                om_core::state::RestoredChat {
+                    id: "an-older-chat".into(),
+                    display_name: "Alice".into(),
+                    nickname: None,
+                    peer_account_id: acct.clone(),
+                    created_at: 1,
+                    canon_id: None,
+                    restored_at: 2,
+                    messages: vec![],
+                    floor: [(dev.clone(), fl)].into(),
+                },
+            );
+            let rec = carol
+                .store
+                .records("p-c")
+                .into_iter()
+                .find(|r| r.key == "state")
+                .unwrap();
+            let v = cbor::decode(&rec.value).unwrap();
+            let new = cbor::encode(&V::M(vec![
+                (0, v.get(0).unwrap().clone()),
+                (1, V::B(serde_json::to_vec(&app).unwrap())),
+            ]));
+            carol.store.replace_record("p-c", "state", new);
+            c = carol.restart().pop().unwrap();
+        }
+        let op = format!("inv-{tag}");
+        p.alice.dispatch(&p.a, &op, IntentBody::CreateInvite);
+        p.alice.flush_net(&p.a);
+        let link = p
+            .alice
+            .query::<Option<InviteView>>(Query::GetInvite {
+                ctx: p.a.clone(),
+                operation_id: op,
+            })
+            .unwrap()
+            .link;
+        carol.dispatch(&c, "acc", IntentBody::AcceptInvitation { link });
+        settle_all(&mut [(&mut p.alice, &p.a), (&mut carol, &c)]);
+        let intros: Vec<IntroductionRequest> =
+            p.alice.query(Query::GetIntroductions { ctx: p.a.clone() });
+        let pending = intros.last().unwrap().id.clone();
+        p.alice.dispatch(
+            &p.a,
+            &format!("i-{tag}"),
+            IntentBody::AcceptIntroduction {
+                request_id: pending,
+            },
+        );
+        settle_all(&mut [(&mut p.alice, &p.a), (&mut carol, &c)]);
+        (carol, c)
+    };
+    let state = |rt: &Runtime, c: &ProfileExecutionContext| {
+        let l: Vec<ConversationSummary> = rt.query(Query::GetConversationList { ctx: c.clone() });
+        l[0].relationship
+    };
+
+    // Control: without a restored floor the same steps make the relationship active.
+    let (plain, pc) = invite_carol(&mut p, None);
+    assert_eq!(state(&plain, &pc), RelationshipStateCode::Active);
+
+    // With the restored floor above this build's only generation, Alice's first session is refused.
+    let (carol, c) = invite_carol(&mut p, Some(2));
+    assert_ne!(state(&carol, &c), RelationshipStateCode::Active);
+}

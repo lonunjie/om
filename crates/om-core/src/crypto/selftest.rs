@@ -462,7 +462,8 @@ fn otk_checks<R: RngCore + CryptoRng>(out: &mut Vec<Check>, rng: &mut R) {
     // Replays.
     let snapshot = bob.clone();
     let (ok, d) = match bob.decrypt(&binding::RelationshipContext::new(routes[0]), &envs[0], rng) {
-        Err(e @ Error::DecryptFailed) => (true, format!("rejected: {}", e.name())),
+        // A copy of an already-decrypted message is named as such (F2-2), so it is not reported for re-send.
+        Err(e @ Error::OldMessage) => (true, format!("rejected: {}", e.name())),
         r => (false, format!("{:?}", r.map(|x| x.1))),
     };
     chk(
