@@ -277,6 +277,24 @@ impl Device {
             credential_bodies,
         };
         let devs = binding::peer_devices(&p, &acs.hash())?;
+        // K12 / ADR-0137: an identity key names one device of one account. A DeviceCredential proves nothing about the
+        // X25519 key it names, and sessions are keyed by that key, so a head that commits a key another account (or
+        // this device) already holds could replace that session or pass the relationship check for its traffic.
+        // Refuse it before anything changes (AI crypto review 2026-12-12, finding F1-1).
+        let own_ik = self.ik();
+        for d in &devs {
+            let is_me = d.1 == self.account_id && d.2 == self.device_id;
+            if (d.0 == own_ik && !is_me)
+                || self
+                    .peer_devices
+                    .iter()
+                    .any(|p| p.0 == d.0 && p.1 != acs.account_id)
+            {
+                return Err(Error::Binding(
+                    "identity key already committed by another account or device",
+                ));
+            }
+        }
         self.peers.insert(acs.account_id, (acs.hash(), p));
         self.peer_devices.retain(|d| d.1 != acs.account_id);
         self.peer_devices.extend(devs);

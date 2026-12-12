@@ -3609,6 +3609,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/tests/peer_ik_collision.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/tests/plugin_adversarial.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -7964,6 +7971,13 @@
     },
     {
       "path": "docs/reports/2026-12-11-scoped-engineering-rereview.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-12-ai-crypto-review-area-1-one-to-one.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

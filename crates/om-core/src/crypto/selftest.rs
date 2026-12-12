@@ -1530,15 +1530,20 @@ fn initiator_binding_checks<R: RngCore + CryptoRng>(out: &mut Vec<Check>, rng: &
     let (ok, d) = rejected_on_route(&b, &env_m, alice.account_id, rng);
     chk(out, "initiator_substituted_identity_key_rejected", ok, d);
 
-    // The same IK may appear under two independently trusted relationships; mandatory route context
-    // prevents one relationship from authenticating traffic delivered on the other.
+    // The same IK may not appear under a second trusted account (ADR-0137 section 3; AI crypto review 2026-12-12,
+    // F1-1). A credential proves nothing about the X25519 key it names, so a head that reuses another account's key is
+    // refused at trust time, and that account's traffic still authenticates on its own route only. (The V-001
+    // prototype's check of this name accepted the envelope on BOTH routes, which ADR-0137 forbids.)
     let mut b = bob.clone();
     let mut cc = carol.credential();
     cc.ik = alice.ik();
     let mut cacs = carol.acs();
     cacs.generation += 1;
     cacs.credentials = vec![(carol.device_id, cc.hash())];
-    b.trust_peer(cacs.body(), vec![cc.body()]).unwrap();
+    let refused = matches!(
+        b.trust_peer(cacs.body(), vec![cc.body()]),
+        Err(Error::Binding(_))
+    );
     let alice_ok = b
         .clone()
         .decrypt(
@@ -1557,10 +1562,10 @@ fn initiator_binding_checks<R: RngCore + CryptoRng>(out: &mut Vec<Check>, rng: &
         .is_ok();
     chk(
         out,
-        "initiator_same_ik_across_relationships_resolved_by_mandatory_route",
-        alice_ok && carol_ok,
+        "initiator_same_ik_under_second_account_refused",
+        refused && alice_ok && !carol_ok,
         format!(
-            "each trusted relationship independently commits the IK; alice route={alice_ok}, carol route={carol_ok}"
+            "second account's head refused={refused}; alice route={alice_ok}, carol route={carol_ok}"
         ),
     );
 
