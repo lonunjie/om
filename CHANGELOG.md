@@ -1,3 +1,9 @@
+# 2026-12-12 PHT — AI crypto review, area 3: device linking
+
+- **Fix (F3-2):** a device-link notice is now refused when its signer is quarantined in the state it names, as ADR-0192 section 7 says. Before, only the new device checked this; the other devices checked only that the signer was a control device.
+- **Open (F3-1, medium):** anyone who sees the link code during the five minutes can read what the existing device sends the new one, including the older chats. A fix that encrypts these to fresh keys of the new device is planned next.
+- **Report:** [`2026-12-12-ai-crypto-review-area-3-device-linking.md`](docs/reports/2026-12-12-ai-crypto-review-area-3-device-linking.md) (AI review at the owner's direction; not an independent audit).
+
 # 2026-12-12 PHT — Group calls, Core part 3: calls carried in Rooms, switched off (ADR-0293)
 
 - **Core:** a Room now carries group-call signals as MLS application messages and hands them to the call state; joining, starting (needs `room.start_call`) and leaving are Room intents, and a Room Commit moves every call to a new key generation and takes removed devices out. Media keys reach the host once each through `Engine::group_call_keys`. This device's join number and seq per call persist, so a restart cannot reuse a key id.

@@ -2452,6 +2452,9 @@ fn notice_ok(notice: &[u8], signer: &Credential, head: &Acs, device: &[u8; 16]) 
         && v.get(7).and_then(|x| x.b()).ok() == Some(signer.device_id.as_slice())
         && v.get(8).and_then(|x| x.u()).ok() == Some(CEREMONY_LINK)
         && head.messaging.contains(device)
+        // ADR-0192 section 7: the signer is an active control device of the named state, not quarantined there.
+        && head.control.contains(&signer.device_id)
+        && !head.quarantined.contains(&signer.device_id)
 }
 
 // ---------------------------------------------------------------------------------------------- views and polling
@@ -3040,6 +3043,24 @@ mod tests {
         let stranger = f.new_devs[0].clone();
         let n = f.notice(1, b, &stranger);
         assert!(f.stage(1, 2, &n).is_none());
+    }
+
+    #[test]
+    fn a_notice_signed_by_a_quarantined_control_device_is_refused() {
+        let mut f = Fx::new();
+        f.enroll(1);
+        let b = f.new_devs[0].device_id;
+        let ctl = f.ctl.clone();
+        let cred = Credential::from_body(&f.creds[0]).unwrap();
+        // The same state, but with the signing controller quarantined in it (a quarantined device stays in `control`).
+        let mut q = f.states[1].clone();
+        q.quarantined.insert(ctl.device_id);
+        f.states.push(q.clone());
+        let n = f.notice(2, b, &ctl);
+        assert!(!notice_ok(&n, &cred, &q, &b));
+        // Control: the identical notice over the state without the quarantine verifies.
+        let ok = f.notice(1, b, &ctl);
+        assert!(notice_ok(&ok, &cred, &f.states[1], &b));
     }
 
     #[test]
