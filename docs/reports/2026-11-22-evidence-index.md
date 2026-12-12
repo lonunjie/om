@@ -58,9 +58,9 @@ were overtaken (the checklist records what landed on 2026-10-29); the state colu
 | Gate | Ledger | Binds | Criteria state | Notes and links |
 |---|---|---|---|---|
 | PR-001 jurisdiction and role review | `waived_by_adr` | The open beta | Open | No role-specific review exists. A draft privacy notice exists: [`BETA_PRIVACY_NOTICE.md`](../process/BETA_PRIVACY_NOTICE.md) (not reviewed by counsel). Triggers for counsel: ADR-0183 section 2 |
-| PR-002 patent text | `open` | Only if normative outside contributions are invited | Open | Counsel-reviewed text not written |
-| PR-003 trademark and compatibility policy | `open` | Only if "official" status is claimed at scale | Open | Not written |
-| PR-004 store compliance | `open` | A store listing | Open | No store distribution (ADR-0178) |
+| PR-002 patent text | `open` | Only if normative outside contributions are invited | Open | Draft for counsel: [`PROTOCOL_PATENT_COMMITMENT_DRAFT.md`](../process/PROTOCOL_PATENT_COMMITMENT_DRAFT.md) (2026-12-12); normative contributions are not invited ([`CONTRIBUTING.md`](../../CONTRIBUTING.md)) |
+| PR-003 trademark and compatibility policy | `open` | Only if "official" status is claimed at scale | Open | Draft for counsel: [`TRADEMARK_AND_COMPATIBILITY_POLICY_DRAFT.md`](../process/TRADEMARK_AND_COMPATIBILITY_POLICY_DRAFT.md) (2026-12-12); nothing claims official status |
+| PR-004 store compliance | `open` | A store listing | Open | No store distribution (ADR-0178). Checklist and gaps: [`STORE_DISTRIBUTION_READINESS.md`](../process/STORE_DISTRIBUTION_READINESS.md) (2026-12-12) |
 | PR-005 software supply chain | `waived_by_adr` | PWA origin, deploy template | Partly met | Met or partly: pinned roots with delegation and expiry, custody statement, provenance and SBOM, rebuild and compare procedure, single-operator digest log ([`deploy/REBUILD-AND-COMPARE.md`](../../deploy/REBUILD-AND-COMPARE.md), checklist B3, B4). Open: independent source and release mirrors, independent release-transparency monitors, independent review |
 | PR-006 push platform matrix | `waived_by_adr` | Scope `reference_client_ui` | Open | Waived for "no background delivery claim". Push is built on `main` and not released; no real-device run ([V-007 report](2026-11-19-calls-v007-evidence.md) pending rows, [V-006 kit](2026-10-28-v006-device-checks.md)) |
 | PR-007 link previews | `open` | Only if previews are claimed | Open | No preview feature; do not claim it |

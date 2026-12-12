@@ -7319,6 +7319,13 @@
       "authority": "canonical_normative"
     },
     {
+      "path": "docs/process/PROTOCOL_PATENT_COMMITMENT_DRAFT.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "docs/process/RELEASE_WAVES_AND_SCOPED_ENGINEERING_UNLOCK.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
@@ -7340,11 +7347,25 @@
       "authority": "canonical_normative"
     },
     {
+      "path": "docs/process/STORE_DISTRIBUTION_READINESS.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "docs/process/SUPPORT_MATRIX_AND_FAQ.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
       "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/process/TRADEMARK_AND_COMPATIBILITY_POLICY_DRAFT.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
     },
     {
       "path": "docs/process/WORK_PACKAGE_CHECKLIST.md",

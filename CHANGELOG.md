@@ -1,3 +1,10 @@
+# 2026-12-12 PHT — Legal and store release gates PR-002 to PR-004: drafts for counsel and a store checklist
+
+- **PR-002 (patent terms):** [`PROTOCOL_PATENT_COMMITMENT_DRAFT.md`](docs/process/PROTOCOL_PATENT_COMMITMENT_DRAFT.md) gives counsel the choice of existing instruments (OWF CLA 1.0, W3C-style commitment) and a fallback OM text (disclosure, royalty-free license or non-assert for necessary claims, defensive suspension), plus mixed-license packaging guidance. Not in force. CONTRIBUTING now says normative protocol contributions are not invited during the beta, so the gate does not bind.
+- **PR-003 (name and compatibility):** [`TRADEMARK_AND_COMPATIBILITY_POLICY_DRAFT.md`](docs/process/TRADEMARK_AND_COMPATIBILITY_POLICY_DRAFT.md): truthful "OM-compatible" is always allowed, forks use their own name, "official" means verifiable against the release roots, no certification program. Not in force; no trademark is claimed.
+- **PR-004 (stores):** [`STORE_DISTRIBUTION_READINESS.md`](docs/process/STORE_DISTRIBUTION_READINESS.md) maps store requirements to what OM has. Two gaps agents can build without any listing: deleting an identity (not only the local profile) and a Report button beside Block.
+- All three gates stay `open`: each needs counsel or an operator decision to close.
+
 # 2026-12-11 PHT — Fuzz harness for the six scopes, and decoders that keep their schema loaded
 
 - **Evidence:** `verification/prototypes/scope-fuzz` fuzzes the services, bridges, plugins, spaces and LAN decoders, the plugin confirmation and `local_component` state machines, the archive reader and the Matrix parsers (9 targets, 1334 seeds). A 90 s run per target under AddressSanitizer found no crash. `crates/om-core/tests/scope_fuzz.rs` replays the seeds in `make core-check`; `run_fuzz.py --suite scope` runs it on a budget.

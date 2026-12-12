@@ -23,7 +23,7 @@ Commits should include a `Signed-off-by:` line certifying the DCO.
 
 ## Normative protocol contributions
 
-Before OM accepts broad external normative protocol contributions, the project will finalize lawyer-reviewed royalty-free patent disclosure/license language. Until then, potentially patent-encumbered normative mechanisms are architecture-blocking and must be flagged rather than merged casually.
+OM does not invite normative protocol contributions during the open beta. Before it does, the project will finalize lawyer-reviewed royalty-free patent disclosure/license language; the draft waiting for counsel is [`PROTOCOL_PATENT_COMMITMENT_DRAFT.md`](docs/process/PROTOCOL_PATENT_COMMITMENT_DRAFT.md). Until then, potentially patent-encumbered normative mechanisms are architecture-blocking and must be flagged rather than merged casually.
 
 ## Architecture change discipline
 
