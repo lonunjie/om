@@ -61,9 +61,9 @@ flaw was checked with a test against the unchanged code before any fix.
 | ID | Severity | Status |
 |---|---|---|
 | F1-1 | Medium | Fixed in this commit |
-| F1-2 | Low | Open, recommendation |
+| F1-2 | Low | Fixed in a follow-up commit |
 | F1-3 | Low | Open, needs an ADR (wire) |
-| F1-4 | Info | Open, recommendation |
+| F1-4 | Info | Fixed in a follow-up commit |
 | F1-5 | Info | Open, follow-up for F1-1 |
 
 ### F1-1 (Medium, fixed): another account could claim a contact's identity key
@@ -106,6 +106,10 @@ store, every later message that needs skipping fails with `TooManySkipped` until
 remotely (state commits only after AEAD success), so this is availability only, and the ADR-0285 reset recovers.
 Recommendation: evict the oldest skipped keys (or by age) instead of refusing, as the Double Ratchet spec suggests.
 
+**Fixed (follow-up commit).** A full store now drops one old key per new one: keys of earlier receiving chains first,
+lowest message number first, then the current chain's lowest. The store keeps no arrival times, so earlier chains go
+in key order rather than strict age. Test: `tests/ratchet_hardening.rs`.
+
 ### F1-3 (Low, wire): call signalling drops the envelope context from the AEAD data
 
 `encrypt_call` uses `calls::SIGNAL_CTX` in place of the envelope context, so a call-signal envelope's sender field
@@ -119,6 +123,9 @@ needs an ADR and is not changed here.
 Peer-chosen low-order points give an all-zero DH output. Every such input is chosen by the party it would hurt
 (EK_A, ratchet keys), or is dual-signed (IK, SPK, OPK), so this matches Signal's design. Rejecting an all-zero output
 would be cheap defence in depth.
+
+**Fixed (follow-up commit).** `pqxdh::dh_checked` refuses a non-contributory result. It is used for every peer key in
+PQXDH (both sides) and in the receiving DH ratchet step. Test: `tests/ratchet_hardening.rs`.
 
 ### F1-5 (Info): follow-up for F1-1
 

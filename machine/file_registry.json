@@ -3679,6 +3679,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/tests/ratchet_hardening.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/tests/recovery_approval_faults.rs",
       "class": "product_code",
       "domain": "crypto_1to1",

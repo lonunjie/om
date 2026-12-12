@@ -39,6 +39,16 @@ pub fn dh(secret: &[u8; 32], public: &[u8; 32]) -> [u8; 32] {
         .to_bytes()
 }
 
+/// X25519 that refuses a non-contributory result: a low-order peer key gives an all-zero output (RFC 7748 §6.1).
+/// Defence in depth on every peer-supplied key (AI crypto review 2026-12-12, finding F1-4).
+pub fn dh_checked(secret: &[u8; 32], public: &[u8; 32]) -> Result<[u8; 32], Error> {
+    let shared = StaticSecret::from(*secret).diffie_hellman(&PublicKey::from(*public));
+    if !shared.was_contributory() {
+        return Err(Error::Decode("non-contributory X25519 public key"));
+    }
+    Ok(shared.to_bytes())
+}
+
 /// ML-KEM-768 key pair from its 64-byte seed d || z (FIPS 203 ML-KEM.KeyGen_internal).
 /// Devices store the seed (FIPS 203 §3.3 permits seed storage) and re-expand on use.
 pub fn mlkem_keypair(seed: &[u8; 64]) -> mlkem::MlKem768KeyPair {
@@ -150,12 +160,12 @@ pub fn initiate<R: RngCore + CryptoRng>(
     let (ct, ss) = mlkem::encapsulate(&pk, kem_m);
     let ek_a = x25519_pub(&ek_secret);
     let mut dhs = vec![
-        dh(ik_a_secret, &b.spk),
-        dh(&ek_secret, &b.ik),
-        dh(&ek_secret, &b.spk),
+        dh_checked(ik_a_secret, &b.spk)?,
+        dh_checked(&ek_secret, &b.ik)?,
+        dh_checked(&ek_secret, &b.spk)?,
     ];
     if let Some((_, opk)) = b.opk {
-        dhs.push(dh(&ek_secret, &opk));
+        dhs.push(dh_checked(&ek_secret, &opk)?);
     }
     let mut km = Vec::with_capacity(5 * 32);
     for d in &dhs {
@@ -224,12 +234,13 @@ pub fn respond(
     let ct = mlkem::MlKem768Ciphertext::try_from(h.ct.as_slice())
         .map_err(|_| Error::InvalidPqCiphertext)?;
     let ss = mlkem::decapsulate(kp.private_key(), &ct);
-    let mut km = Vec::with_capacity(5 * 32);
-    km.extend_from_slice(&dh(spk_secret, &h.ik_a));
-    km.extend_from_slice(&dh(ik_b_secret, &h.ek_a));
-    km.extend_from_slice(&dh(spk_secret, &h.ek_a));
+    // Zeroizing: an early refusal below must not leave earlier DH outputs in freed memory.
+    let mut km = zeroize::Zeroizing::new(Vec::with_capacity(5 * 32));
+    km.extend_from_slice(&dh_checked(spk_secret, &h.ik_a)?);
+    km.extend_from_slice(&dh_checked(ik_b_secret, &h.ek_a)?);
+    km.extend_from_slice(&dh_checked(spk_secret, &h.ek_a)?);
     if let Some(o) = opk_secret {
-        km.extend_from_slice(&dh(o, &h.ek_a));
+        km.extend_from_slice(&dh_checked(o, &h.ek_a)?);
     }
     km.extend_from_slice(&ss);
     let sk = kdf::pqxdh_kdf(&km);

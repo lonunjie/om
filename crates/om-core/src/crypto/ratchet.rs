@@ -5,7 +5,7 @@
 use crate::crypto::Error;
 use crate::crypto::cbor::{V, get_opt_b32, opt_b32};
 use crate::crypto::kdf::{kdf_ck, kdf_rk};
-use crate::crypto::pqxdh::{dh, x25519_pub};
+use crate::crypto::pqxdh::{dh, dh_checked, x25519_pub};
 use crate::crypto::rng::{CryptoRng, RngCore, arr32};
 use std::collections::BTreeMap;
 
@@ -110,7 +110,7 @@ impl EcState {
         }
         if Some(*dh_pub) != self.dhr {
             self.skip_message_keys(pn)?;
-            self.dh_ratchet(dh_pub, rng);
+            self.dh_ratchet(dh_pub, rng)?;
         }
         self.skip_message_keys(n)?;
         let ck = self.ckr.ok_or(Error::NoChain)?;
@@ -127,7 +127,7 @@ impl EcState {
         if let (Some(mut ck), Some(dhr)) = (self.ckr, self.dhr) {
             while self.nr < until {
                 if self.skipped.len() >= MAX_SKIPPED_TOTAL {
-                    return Err(Error::TooManySkipped);
+                    self.evict_skipped(&dhr);
                 }
                 let (ck2, mk) = kdf_ck(&ck);
                 ck = ck2;
@@ -139,20 +139,46 @@ impl EcState {
         Ok(())
     }
 
+    /// [DR] §8.4: a full store drops an old skipped key instead of refusing, so one long gap cannot leave every
+    /// later out-of-order message undecryptable until a reset (AI crypto review 2026-12-12, finding F1-2). Keys
+    /// of earlier receiving chains go first, lowest message number first; only then the current chain's lowest.
+    /// The store holds no arrival times, so earlier chains are dropped in key order, not strict age. Only an
+    /// authenticated message commits this state (callers decrypt on a clone), so a peer cannot evict remotely.
+    fn evict_skipped(&mut self, current: &[u8; 32]) {
+        let victim = self
+            .skipped
+            .keys()
+            .filter(|(d, _)| d != current)
+            .min_by_key(|(d, n)| (*n, *d))
+            .or_else(|| self.skipped.keys().min_by_key(|(_, n)| *n))
+            .copied();
+        if let Some(k) = victim
+            && let Some(mut mk) = self.skipped.remove(&k)
+        {
+            use zeroize::Zeroize;
+            mk.zeroize();
+        }
+    }
+
     /// [DR] §3.5 DHRatchet.
-    fn dh_ratchet<R: RngCore + CryptoRng>(&mut self, dh_pub: &[u8; 32], rng: &mut R) {
+    fn dh_ratchet<R: RngCore + CryptoRng>(
+        &mut self,
+        dh_pub: &[u8; 32],
+        rng: &mut R,
+    ) -> Result<(), Error> {
         self.pn = self.ns;
         self.ns = 0;
         self.nr = 0;
         self.dhr = Some(*dh_pub);
-        let (rk, ckr) = kdf_rk(&self.rk, &dh(&self.dhs_secret, dh_pub));
+        let (rk, ckr) = kdf_rk(&self.rk, &dh_checked(&self.dhs_secret, dh_pub)?);
         self.rk = rk;
         self.ckr = Some(ckr);
         self.dhs_secret = arr32(rng);
         self.dhs_pub = x25519_pub(&self.dhs_secret);
-        let (rk, cks) = kdf_rk(&self.rk, &dh(&self.dhs_secret, dh_pub));
+        let (rk, cks) = kdf_rk(&self.rk, &dh_checked(&self.dhs_secret, dh_pub)?);
         self.rk = rk;
         self.cks = Some(cks);
+        Ok(())
     }
 
     pub fn to_cbor(&self) -> V {
