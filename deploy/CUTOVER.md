@@ -16,7 +16,7 @@ The repo has no `release/` folder and no "Deploy to Cloudflare" source: ADR-0186
 
 ## Steps
 
-0. Steps 1 to 3 and 6 in one run, from the vault machine: `deploy/release-sign-and-stage.sh <version>` (it builds the tag `om-web-<version>`,
+0. Steps 1 to 3 and 6 in one run, from the vault machine: `deploy/release-sign-and-stage.sh <version> <commit>` (it builds the frozen commit, tags it `om-web-<version>`,
    records the digest-log line, pushes the preview branch and asks before the merge to `main`).
 1. Build and sign: `cd "$OM/apps/web" && node build/release.mjs --sign-from-vault` (it picks the
    newest online key that is valid now; delegation v1 and its key expire 2027-01-26, see
