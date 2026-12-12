@@ -640,28 +640,14 @@ impl crate::state::AppState {
         {
             return err("commit_binding_mismatch");
         }
-        if matches!(intent.operation, op::DEVICE_ADD | op::DEVICE_REMOVE_REVOKED) {
-            let device = b(req(&intent.args, 2)?)?;
-            let (target, _) = super::target_of(&intent.args)?;
-            let valid = if intent.operation == op::DEVICE_ADD {
-                ci.removed.is_empty()
-                    && matches!(ci.added.as_slice(), [leaf] if leaf.device == device)
-                    && self
-                        .group_bind(&hex(&bd.conversation_id), &ci.added, Some(&target.id))
-                        .is_ok()
-            } else {
-                ci.added.is_empty() && ci.removed.as_slice() == [device]
-            };
-            if !valid {
-                return err("commit_binding_mismatch");
-            }
-        }
-        // Same-parent race against this device's own candidate.
+        // Same-parent race against this device's own candidate. Our own Commit coming back is recognised first: its
+        // author cannot open it, so the engine reports no leaves for it and the effect check below is for others'.
         let mut superseded = None;
         let own = self
             .open_entry_for(&conv_hex)
             .filter(|e| e.candidate.is_some())
             .cloned();
+        let mut race = None;
         if let Some(own) = own {
             let oc = own.candidate.as_ref().expect("filtered");
             let ob = un(&oc.signed_binding)?;
@@ -671,7 +657,13 @@ impl crate::state::AppState {
             if theirs == ours {
                 return Ok(ReceiveOutcome::OwnCandidate(own.intent_id));
             }
-            if ours < theirs {
+            race = Some((own, ours < theirs));
+        }
+        if !self.commit_effect_matches(&bd.conversation_id, &intent, &ci)? {
+            return err("commit_binding_mismatch");
+        }
+        if let Some((own, ours_wins)) = race {
+            if ours_wins {
                 return Ok(ReceiveOutcome::Loses);
             }
             let id = own.intent_id.clone();
@@ -687,6 +679,43 @@ impl crate::state::AppState {
             epoch: info.epoch,
             still_member: info.still_member,
             superseded,
+        })
+    }
+}
+
+impl crate::state::AppState {
+    /// Whether the leaves an observed Commit adds and removes are exactly the change its intent states, so the human
+    /// roster and the MLS tree cannot diverge (GROUP_CHAT_ARCHITECTURE.md "Human roster vs cryptographic clients" and
+    /// "Removing a person"; GROUP_COMMIT_AND_STATE_CONVERGENCE.md sections 1 and 4). The sender enforces the same
+    /// pairing in `group_journal_prepare`; a receiver must not trust it. Without this check an authorized committer
+    /// could pair a role or policy intent with an MLS Add of a leaf outside the roster (a hidden reader that outlives
+    /// the committer's own removal), or a removal intent with a Commit that leaves the removed account's leaves in place.
+    fn commit_effect_matches(
+        &self,
+        conv: &[u8],
+        intent: &Intent,
+        ci: &super::mls::CommitInfo,
+    ) -> R<bool> {
+        Ok(match intent.operation {
+            op::DEVICE_ADD => {
+                let device = b(req(&intent.args, 2)?)?;
+                let (target, _) = super::target_of(&intent.args)?;
+                ci.removed.is_empty()
+                    && matches!(ci.added.as_slice(), [leaf] if leaf.device == device)
+                    && self
+                        .group_bind(&hex(conv), &ci.added, Some(&target.id))
+                        .is_ok()
+            }
+            op::DEVICE_REMOVE_REVOKED => {
+                let device = b(req(&intent.args, 2)?)?;
+                ci.added.is_empty() && ci.removed.as_slice() == [device]
+            }
+            // The shape only: which account's leaves these are is checked against this device's directory and heads by
+            // `group_commit_roster_matches`, before the Commit reaches this journal.
+            op::MEMBER_ADMIT => ci.removed.is_empty() && !ci.added.is_empty(),
+            op::MEMBER_REMOVE | op::MEMBER_LEAVE => ci.added.is_empty() && !ci.removed.is_empty(),
+            // Every other operation changes the roster's roles or policy, never its leaves.
+            _ => ci.added.is_empty() && ci.removed.is_empty(),
         })
     }
 }

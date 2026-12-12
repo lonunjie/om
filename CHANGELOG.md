@@ -1,3 +1,8 @@
+# 2026-12-12 PHT — AI crypto review, area 6: a group change must move exactly the members it names
+
+- **Fix (security):** a device now refuses another member's group Commit whose added or removed MLS members differ from the change it states. Before, only device additions and revoked-device removals were compared on receipt, so an authorized admin could pair a settings change with an MLS add of a device outside the member list (a hidden reader that stayed after the admin was removed), or a "remove Bob" with a Commit that left Bob's devices in the group. Admissions now add only the admitted account's proven devices, removals and leaves take out every device of that account and no other, and every other change adds and removes nothing. This enforces existing design (GROUP_CHAT_ARCHITECTURE.md, GROUP_COMMIT_AND_STATE_CONVERGENCE.md sections 1 and 4); an AI review at the owner's direction, not an independent audit.
+- **Tests:** a forged admin Commit of each kind is refused (stand-in engine and OpenMLS), and the directory check is unit tested.
+
 # 2026-12-12 PHT — Room-scope carriage wire frozen: kinds 19 and 20 (ADR-0307)
 
 - **Wire:** two new Room event kinds carry a Room's service and bridge control heads and installation records as the exact bytes their controllers signed. Both are later-wave values that no release decoder accepts. 30 vectors; two codecs and two schema tools agree, and the product codec replays them. Nothing sends them yet. No security claim.

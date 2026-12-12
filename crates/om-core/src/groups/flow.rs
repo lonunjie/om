@@ -1025,6 +1025,37 @@ impl AppState {
             .collect()
     }
 
+    /// Whose leaves an observed membership Commit adds or removes, checked against this device's own directory and
+    /// validated heads: an admission adds only devices the admitted account's head proves, and a removal or a leave
+    /// removes every leaf this device holds for that account and no other. The journal checks the rest of the
+    /// Commit's shape (`commit_effect_matches`). GROUP_CHAT_ARCHITECTURE.md "Removing a person": all of the account's
+    /// current leaves leave the MLS tree, so the roster and the tree cannot diverge.
+    fn group_commit_roster_matches(
+        &self,
+        conv: &[u8],
+        intent: &Intent,
+        ci: &super::mls::CommitInfo,
+    ) -> R<bool> {
+        Ok(match intent.operation {
+            op::MEMBER_ADMIT => {
+                let (target, _) = super::target_of(&intent.args)?;
+                !ci.added.is_empty()
+                    && self
+                        .group_bind(&h(conv), &ci.added, Some(&target.id))
+                        .is_ok()
+            }
+            op::MEMBER_REMOVE | op::MEMBER_LEAVE => {
+                let (target, _) = super::target_of(&intent.args)?;
+                let mut want = self.group_devices_of(conv, &target.id);
+                let mut got = ci.removed.clone();
+                want.sort();
+                got.sort();
+                !want.is_empty() && got == want
+            }
+            _ => true,
+        })
+    }
+
     fn group_register(&mut self, conv: &[u8], device: &[u8], account: &[u8], pk: &[u8]) {
         self.group_devices.entry(h(conv)).or_default().insert(
             h(device),
@@ -3233,6 +3264,14 @@ impl AppState {
         }
         let before = self.group_state(conv)?;
         let intent_body = Intent::decode(intent)?;
+        // Our own Commit echoed back reads as having no leaves (its author cannot open it); the journal knows it.
+        if committer != ctx.engine.device_id()
+            && !self.group_commit_roster_matches(conv, &intent_body, &ci)?
+        {
+            rep.events
+                .push(GroupEvent::Dropped("commit_roster_mismatch"));
+            return Ok(());
+        }
         if matches!(
             intent_body.operation,
             op::DEVICE_ADD | op::DEVICE_REMOVE_REVOKED
@@ -4019,4 +4058,87 @@ impl AppState {
 
 fn dev16(x: &[u8]) -> R<[u8; 16]> {
     x.try_into().map_err(|_| GroupError("bad_event"))
+}
+
+#[cfg(test)]
+mod roster_check_tests {
+    use super::super::mls::{CommitInfo, Endpoint};
+    use super::*;
+
+    fn intent(operation: u64, account: u8) -> Intent {
+        Intent {
+            conversation_id: vec![9; 32],
+            previous_state_hash: vec![0; 32],
+            previous_state_version: 1,
+            intent_id: vec![1; 16],
+            operation,
+            reducing: true,
+            args: target_args(&Principal::account(vec![account; 32]), &[2; 16]),
+            authorization_kind: 1,
+            acs_head_hash: None,
+            has_space_intent: false,
+            join_ref: None,
+        }
+    }
+
+    fn info(added: Vec<Endpoint>, removed: Vec<Vec<u8>>) -> CommitInfo {
+        CommitInfo {
+            from_epoch: 1,
+            resulting_epoch: 2,
+            committer: vec![0xa1; 16],
+            added,
+            removed,
+            committer_leaf: None,
+        }
+    }
+
+    /// AI crypto review area 6, F6-1: a removal or a leave must remove every leaf this device holds for the account
+    /// and no other, and an admission must add only devices a head of the admitted account proves.
+    #[test]
+    fn a_membership_commit_must_move_exactly_the_named_accounts_leaves() {
+        let conv = [9u8; 32];
+        let mut app = AppState::default();
+        for d in [0xb1u8, 0xb2] {
+            app.group_register(&conv, &[d; 16], &[2; 32], &[d; 32]);
+        }
+        app.group_register(&conv, &[0xc1; 16], &[3; 32], &[0xc1; 32]);
+        let (b1, b2, c1) = (vec![0xb1; 16], vec![0xb2; 16], vec![0xc1; 16]);
+        for opn in [op::MEMBER_REMOVE, op::MEMBER_LEAVE] {
+            let i = intent(opn, 2);
+            let ok = |ci: &CommitInfo| app.group_commit_roster_matches(&conv, &i, ci).unwrap();
+            assert!(ok(&info(vec![], vec![b2.clone(), b1.clone()])));
+            assert!(
+                !ok(&info(vec![], vec![b1.clone()])),
+                "a leaf of the removed account stays"
+            );
+            assert!(
+                !ok(&info(vec![], vec![b1.clone(), b2.clone(), c1.clone()])),
+                "another account's leaf goes"
+            );
+            assert!(!ok(&info(vec![], vec![c1.clone()])));
+        }
+        // nobody's leaves for an account this device knows no devices of
+        assert!(
+            !app.group_commit_roster_matches(
+                &conv,
+                &intent(op::MEMBER_REMOVE, 4),
+                &info(vec![], vec![])
+            )
+            .unwrap()
+        );
+        // an admission whose added leaf no head of the admitted account proves
+        let ghost = Endpoint {
+            device: vec![0xc9; 16],
+            signature_key: vec![1; 32],
+            attestation: vec![],
+        };
+        assert!(
+            !app.group_commit_roster_matches(
+                &conv,
+                &intent(op::MEMBER_ADMIT, 5),
+                &info(vec![ghost], vec![])
+            )
+            .unwrap()
+        );
+    }
 }

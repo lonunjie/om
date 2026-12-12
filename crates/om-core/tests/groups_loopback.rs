@@ -895,3 +895,70 @@ fn a_removed_device_is_admitted_again_by_an_ordinary_invitation() {
     assert_eq!(ex(&a1), ex(&b2));
     assert_eq!(a1.eng.members(&GID).unwrap().len(), 3);
 }
+
+/// Sign and return a Commit `a1` built outside its own journal, carrying `body` as its intent: what a malicious but
+/// authorized committer can send, since the journal's own pairing of intent and Commit runs only on the sender.
+fn forge(a1: &mut Dev, body: &[u8], commit: &PreparedCommit) -> Vec<u8> {
+    let g = head(a1);
+    let intent = Intent::decode(body).unwrap();
+    let next = apply(&g, &intent, &acct(1), g.mls_epoch_ref + 1).unwrap();
+    let bb = binding_body(&BindingParams {
+        conversation_id: CONV.to_vec(),
+        binding_kind: DEFAULT_BINDING_KIND,
+        reducing: intent.reducing,
+        previous_state_hash: g.hash(),
+        previous_state_version: g.state_version,
+        previous_mls_epoch: g.mls_epoch_ref,
+        resulting_mls_epoch: commit.resulting_epoch,
+        intent_hash: Some(Intent::hash_of_body(body)),
+        mls_commit_hash: mls_commit_hash(&commit.commit),
+        resulting_state_hash: next.hash(),
+        committer_device: a1.id.clone(),
+        readded_devices: vec![],
+    })
+    .unwrap();
+    sign_binding(&a1.signer, &a1.id, &bb, [7; 32])
+}
+
+/// AI crypto review area 6, F6-1: a receiver refuses a Commit whose MLS leaves differ from what its intent states. An
+/// admin pairs a timer change with an MLS Add of a device outside the roster (a hidden reader that would outlive the
+/// admin's own removal), or with a Remove of someone else's leaf; neither is applied.
+#[test]
+fn a_commit_whose_leaves_differ_from_its_intent_is_refused() {
+    let (mut a1, mut b1, _b2) = world();
+    let g = head(&a1);
+    let timer = intent_body(
+        &g,
+        6,
+        op::DISAPPEARING_TIMER_SET,
+        m(vec![(0, Value::Uint(3600))]),
+    );
+    let ghost = Dev::new(0xc9).kp();
+    let add = a1.eng.add_commit(env!(a1), &GID, &[ghost]).unwrap();
+    let signed = forge(&mut a1, &timer, &add);
+    let r = b1.app.group_receive_commit(
+        &signed,
+        &a1.pk(),
+        &add.commit,
+        &timer,
+        &[1; 32],
+        &mut b1.eng,
+        env!(b1),
+    );
+    assert_eq!(r.unwrap_err().0, "commit_binding_mismatch");
+    assert_eq!(b1.eng.epoch(&GID).unwrap(), 1, "nothing merged");
+    a1.eng.discard_pending(&GID).unwrap();
+    let rm = a1.eng.remove_commit(env!(a1), &GID, &[id16(0xb2)]).unwrap();
+    let signed = forge(&mut a1, &timer, &rm);
+    let r = b1.app.group_receive_commit(
+        &signed,
+        &a1.pk(),
+        &rm.commit,
+        &timer,
+        &[1; 32],
+        &mut b1.eng,
+        env!(b1),
+    );
+    assert_eq!(r.unwrap_err().0, "commit_binding_mismatch");
+    assert_eq!(head(&b1).hash(), g.hash(), "the roster is unchanged");
+}
