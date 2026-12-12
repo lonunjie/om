@@ -64,8 +64,8 @@ describe.skipIf(!existsSync(wasm))("scope-engines typed client", () => {
     expect(reopened.lanTransfer.receiverView("t")).toEqual({ refused: "unknown_handle" });
   });
 
-  it("issues to an active relationship, uniformly denies fetch and replay, and retires the issued slots", async () => {
-    const { alice, aConv } = await connectPair();
+  it("issues to an active relationship, seals one reply the requester verifies, denies replay, and retires the issued slots", async () => {
+    const { alice, bob, aConv, bConv } = await connectPair();
     const { core, ctx, rt } = alice;
     const responder = alice.engines.lanAsyncKey;
     const expiresAt = Math.floor(Date.now() / 1000) + 600;
@@ -84,9 +84,36 @@ describe.skipIf(!existsSync(wasm))("scope-engines typed client", () => {
       if (encoded.frame === undefined) throw new Error("expected a canonical LAN frame");
       return encoded.frame;
     };
+    // Bob asks with the capability Alice issued; only Bob's own request is accepted as a reply (ADR-0312).
+    const requester = bob.engines.lanAsyncKey;
+    expect(requester.request(bob.ctx, "unknown", issued.capability)).toEqual({ refused: "unavailable" });
+    const asked = requester.request(bob.ctx, bConv, issued.capability);
+    if ("refused" in asked) throw new Error(asked.refused);
+    const frameIn = fromHex(asked.frame);
+    expect(frameIn).toEqual(fromHex(encode({
+      kind: "fetch_async_key", requestId: asked.requestId, deviceId: device.id, profile: 1, capability: issued.capability,
+    })));
+    const reply = responder.handleFrame(ctx, aConv, frameIn);
+    if (!("kind" in reply) || reply.kind !== "bundle") throw new Error(JSON.stringify(reply));
+    expect(reply.requestId).toBe(asked.requestId);
+    // Sealed in a delivery bucket, never the bundle in the clear.
+    expect([1024, 4096, 16384, 65536, 131072].some((b) => reply.sealedBundle.length / 2 > b)).toBe(true);
+    const tampered = reply.sealedBundle.slice(0, -2) + (reply.sealedBundle.endsWith("00") ? "01" : "00");
+    const second = requester.request(bob.ctx, bConv, issued.capability);
+    if ("refused" in second) throw new Error(second.refused);
+    expect(requester.open(bob.ctx, bConv, second.requestId, tampered)).toEqual({ refused: "unavailable" });
+    expect(requester.open(bob.ctx, bConv, second.requestId, reply.sealedBundle)).toEqual({ refused: "unavailable" });
+    // Alice cannot open what was sealed to Bob, and a stranger's request id is refused.
+    expect(alice.engines.lanAsyncKey.open(ctx, aConv, asked.requestId, reply.sealedBundle)).toEqual({ refused: "unavailable" });
+    const opened = requester.open(bob.ctx, bConv, asked.requestId, reply.sealedBundle);
+    if ("refused" in opened) throw new Error(opened.refused);
+    expect(opened.bundle).toMatch(/^[0-9a-f]+$/);
+    expect(requester.open(bob.ctx, bConv, asked.requestId, reply.sealedBundle)).toEqual({ refused: "unavailable" });
+
     const request = fromHex(encode({ kind: "fetch_async_key", requestId, deviceId: device.id, profile: 1, capability: issued.capability }));
     const denied = { kind: "error", frame: encode({ kind: "error", id: requestId, code: 1 }) };
-    expect(responder.handleFrame(ctx, aConv, request)).toEqual(denied);
+    const deniedIn = { kind: "error", frame: encode({ kind: "error", id: asked.requestId, code: 1 }) };
+    expect(responder.handleFrame(ctx, aConv, frameIn)).toEqual(deniedIn);
     expect(responder.handleFrame(ctx, aConv, request)).toEqual(denied);
     expect(responder.handleFrame(ctx, "unknown", request)).toEqual(denied);
     expect(responder.handleFrame(ctx, aConv, fromHex(denied.frame))).toEqual({ kind: "ignored" });

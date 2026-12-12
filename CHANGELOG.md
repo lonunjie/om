@@ -1,3 +1,6 @@
+# 2026-12-12 PHT — Local delivery: a contact's key bundle can be fetched over the local network (ADR-0312, engineering only)
+
+- **Engineering only:** a device now answers a contact's key-bundle request on the same Wi-Fi with the bundle sealed to that contact's own delivery key, and the contact opens and verifies it once against what it already trusts. ADR-0280 is superseded. Carrying the capability to the contact and starting a session from the bundle come next. Report: [`docs/reports/2026-12-12-lan-async-key-sealing.md`](docs/reports/2026-12-12-lan-async-key-sealing.md).
 # 2026-12-12 PHT — Groups: the invitation's profile moves to GroupInviteBody key 5 (ADR-0306)
 
 - The Room's profile on an invitation was written as key 3, which the frozen group carriage vectors pin as an unknown key; it is now key 5 (keys 3 and 4 stay unknown). Nothing was released with key 3 (Rooms are hidden in signed releases). Found by `make verify`.

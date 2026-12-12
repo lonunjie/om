@@ -250,3 +250,60 @@ fn bundle_matches(
         && bundle.get(5)?.u()? == profile
         && bundle.get(13)?.u()? > now)
 }
+
+/// How long a requester waits for one reply (ADR-0312). A late reply is refused like a forged one.
+pub const REQUEST_TTL_S: u64 = 60;
+/// Outstanding requests per device. A full table refuses a new request until one is answered or expires.
+pub const MAX_PENDING: usize = 16;
+/// Lifetime of the sealed reply's wrapper: the requester opens it at once, over a channel that is already open.
+pub const REPLY_TTL_S: u64 = 300;
+
+struct Pending {
+    request_id: [u8; 16],
+    relationship: ContactRef,
+    expires_at: u64,
+}
+
+/// Device-local, volatile table of this device's outstanding `fetch_async_key` requests (ADR-0312). A reply is
+/// accepted once, only for a request this device sent, to the same relationship, before it expires.
+#[derive(Default)]
+pub struct Requester {
+    pending: Vec<Pending>,
+}
+
+impl Requester {
+    /// Records a fresh request id. `false` when the table is full of live requests or the id is already pending.
+    pub fn record(&mut self, request_id: [u8; 16], relationship: ContactRef, now: u64) -> bool {
+        self.pending.retain(|p| p.expires_at > now);
+        if self.pending.len() >= MAX_PENDING
+            || self.pending.iter().any(|p| p.request_id == request_id)
+        {
+            return false;
+        }
+        self.pending.push(Pending {
+            request_id,
+            relationship,
+            expires_at: now.saturating_add(REQUEST_TTL_S),
+        });
+        true
+    }
+
+    /// Takes the pending request out (a reply is used once, whatever it holds). `true` only for a live request of
+    /// this relationship.
+    pub fn take(&mut self, request_id: &[u8; 16], relationship: &ContactRef, now: u64) -> bool {
+        let Some(index) = self
+            .pending
+            .iter()
+            .position(|p| &p.request_id == request_id)
+        else {
+            return false;
+        };
+        let pending = self.pending.remove(index);
+        &pending.relationship == relationship && pending.expires_at > now
+    }
+
+    /// Discards a retired relationship's outstanding requests.
+    pub fn retire(&mut self, relationship: &ContactRef) {
+        self.pending.retain(|p| &p.relationship != relationship);
+    }
+}

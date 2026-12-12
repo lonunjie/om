@@ -7,7 +7,8 @@ use om_core::crypto::{PROFILE_V1, delivery};
 use om_core::direct::ErrorCode;
 use om_core::lan::ContactRef;
 use om_core::lan_async_key::{
-    FetchGrant, IssueError, MAX_ISSUED, RelationshipState, Reply, Responder,
+    FetchGrant, IssueError, MAX_ISSUED, MAX_PENDING, REQUEST_TTL_S, RelationshipState, Reply,
+    Requester, Responder,
 };
 use om_core::lan_frame::{Frame, decode, encode_frame};
 
@@ -331,4 +332,53 @@ fn retirement_and_end_destroy_only_that_relationships_capabilities() {
         error_bytes(responder.handle(&request, NOW, state));
         error_bytes(responder.handle(&request, NOW, fixture.active(CONTACT, &mut unexpected_seal)));
     }
+}
+
+#[test]
+fn a_requester_accepts_one_reply_per_request_only_for_its_relationship_and_in_time() {
+    let mut requester = Requester::default();
+    let (a, b) = ([1; 16], [2; 16]);
+    assert!(requester.record([9; 16], a, 1_000));
+    assert!(
+        !requester.record([9; 16], a, 1_000),
+        "a pending id is not recorded twice"
+    );
+    assert!(requester.take(&[9; 16], &a, 1_001));
+    assert!(
+        !requester.take(&[9; 16], &a, 1_001),
+        "a second reply is refused"
+    );
+
+    assert!(requester.record([8; 16], a, 1_000));
+    assert!(
+        !requester.take(&[8; 16], &b, 1_001),
+        "another relationship's reply is refused"
+    );
+    assert!(
+        !requester.take(&[8; 16], &a, 1_001),
+        "and the request is used up"
+    );
+
+    assert!(requester.record([7; 16], a, 1_000));
+    assert!(
+        !requester.take(&[7; 16], &a, 1_000 + REQUEST_TTL_S),
+        "a late reply is refused"
+    );
+
+    assert!(requester.record([6; 16], b, 1_000));
+    requester.retire(&b);
+    assert!(
+        !requester.take(&[6; 16], &b, 1_001),
+        "retiring the relationship drops its requests"
+    );
+}
+
+#[test]
+fn a_full_request_table_refuses_until_a_request_expires() {
+    let mut requester = Requester::default();
+    for i in 0..MAX_PENDING {
+        assert!(requester.record([i as u8; 16], [1; 16], 1_000));
+    }
+    assert!(!requester.record([0xee; 16], [1; 16], 1_000));
+    assert!(requester.record([0xee; 16], [1; 16], 1_000 + REQUEST_TTL_S));
 }

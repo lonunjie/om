@@ -2281,9 +2281,22 @@ pub fn lan_bytes(hex: &str) -> Option<Vec<u8>> {
     rename_all_fields = "camelCase"
 )]
 pub enum LanAsyncKeyOp {
-    Issue { expires_at: u64 },
-    Handle { bytes: String },
+    Issue {
+        expires_at: u64,
+    },
+    Handle {
+        bytes: String,
+    },
     Retire,
+    /// The requester's fetch frame for a capability the peer issued (ADR-0312).
+    Request {
+        capability: String,
+    },
+    /// Opens the sealed reply to one of this device's requests and returns the verified bundle.
+    Open {
+        request_id: String,
+        sealed_bundle: String,
+    },
 }
 
 pub fn lan_async_key<R: super::RngCore + super::CryptoRng>(
@@ -2326,6 +2339,37 @@ pub fn lan_async_key<R: super::RngCore + super::CryptoRng>(
         LanAsyncKeyOp::Retire => {
             core.lan_async_key_retire(ctx, conversation_id)?;
             json!({ "done": true })
+        }
+        LanAsyncKeyOp::Request { capability } => {
+            let Some(capability) = lan_bytes(&capability) else {
+                return Ok(refused("malformed"));
+            };
+            match core.lan_async_key_request(ctx, conversation_id, &capability)? {
+                Some(frame) => match (&frame, encode_frame(&frame)) {
+                    (om_core::lan_frame::Frame::FetchAsyncKey { request_id, .. }, Some(bytes)) => {
+                        json!({ "requestId": hex_out(request_id), "frame": hex_out(&bytes) })
+                    }
+                    _ => refused("value_range"),
+                },
+                None => refused("unavailable"),
+            }
+        }
+        LanAsyncKeyOp::Open {
+            request_id,
+            sealed_bundle,
+        } => {
+            let (Some(request_id), Some(sealed)) =
+                (lan_bytes(&request_id), lan_bytes(&sealed_bundle))
+            else {
+                return Ok(refused("malformed"));
+            };
+            let Ok(request_id) = <[u8; 16]>::try_from(request_id.as_slice()) else {
+                return Ok(refused("malformed"));
+            };
+            match core.lan_async_key_open(ctx, conversation_id, &request_id, &sealed) {
+                Some(bundle) => json!({ "bundle": hex_out(&bundle) }),
+                None => refused("unavailable"),
+            }
         }
     })
 }

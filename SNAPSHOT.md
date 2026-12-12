@@ -60,6 +60,7 @@ The plain-language version is [`SUPPORT_MATRIX_AND_FAQ.md`](docs/process/SUPPORT
 | Room pages for topics, services and bridges | [`2026-12-12-room-scope-pages.md`](docs/reports/2026-12-12-room-scope-pages.md) (ADR-0303) |
 | Services and bridges as Room members | [`2026-12-12-room-service-members.md`](docs/reports/2026-12-12-room-service-members.md) (ADR-0309) |
 | Encrypted portable archive | [`2026-12-12-encrypted-portable-archive.md`](docs/reports/2026-12-12-encrypted-portable-archive.md) (ADR-0310) |
+| LAN async-key reply sealed to the requester | [`2026-12-12-lan-async-key-sealing.md`](docs/reports/2026-12-12-lan-async-key-sealing.md) (ADR-0312) |
 | Last re-review of the scoped engineering | [`2026-12-11-scoped-engineering-rereview.md`](docs/reports/2026-12-11-scoped-engineering-rereview.md) (ADR-0283) |
 
 ## Next work

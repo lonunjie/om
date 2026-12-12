@@ -53,6 +53,20 @@
       "authority": "historical_index"
     },
     {
+      "path": "CHANGELOG.md",
+      "class": "changelog",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "historical_index"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "class": "changelog",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "historical_index"
+    },
+    {
       "path": "CLAUDE.md",
       "class": "agent_pointer",
       "domain": "architecture_process",
@@ -6479,6 +6493,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0312-lan-async-key-reply-sealed-to-the-requesters-delivery-key.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -7620,6 +7641,13 @@
       "authority": "canonical_normative"
     },
     {
+      "path": "docs/handoff/2026-12-12-design.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "docs/handoff/2026-12-12-pq-combiner-draft.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
@@ -8496,6 +8524,13 @@
     },
     {
       "path": "docs/reports/2026-12-12-engineering-entry.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-12-lan-async-key-sealing.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

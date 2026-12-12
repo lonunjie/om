@@ -18,7 +18,7 @@ use crate::groups::flow::{
 use crate::groups::mls::GroupCrypto;
 use crate::host::*;
 #[cfg(feature = "scope-engines")]
-use crate::lan_async_key::{RelationshipState, Reply, Responder};
+use crate::lan_async_key::{FetchGrant, RelationshipState, Reply, Requester, Responder};
 use crate::route::{DepositRevocation, MAX_OFFERS, QueueRetirement, RoomRouteOffer, RouteOffer};
 use crate::state::*;
 use std::collections::BTreeMap;
@@ -92,6 +92,9 @@ struct Slot {
     /// Volatile capabilities for this profile's current device.
     #[cfg(feature = "scope-engines")]
     lan_async_key: Option<Responder>,
+    /// Volatile `fetch_async_key` requests this device sent and still awaits (ADR-0312).
+    #[cfg(feature = "scope-engines")]
+    lan_async_key_requests: Requester,
 }
 
 #[cfg(feature = "scope-engines")]
@@ -115,6 +118,45 @@ fn lan_async_key_active(rel: &Relationship) -> bool {
         && !rel.blocked
         && !rel.peer_account_id.is_empty()
         && !rel.peer_acs_body.is_empty()
+}
+
+/// The requester's established delivery key and its route, where the sealed reply is addressed (ADR-0312 rule 1): the
+/// same `SealedDeliveryEnvelope` the requester would receive at that route, carried over the LAN channel instead.
+#[cfg(feature = "scope-engines")]
+struct ReplyTarget {
+    public_key: Vec<u8>,
+    key_id: [u8; 16],
+    route: crate::route::RelayEntry,
+    key_expires_at: u64,
+}
+
+#[cfg(feature = "scope-engines")]
+fn lan_reply_target(rel: &Relationship, now: u64) -> Option<ReplyTarget> {
+    rel.peer_relays
+        .ordered()
+        .into_iter()
+        .filter(|route| route.expires_at == 0 || route.expires_at > now)
+        .find_map(|route| {
+            let binding = crate::crypto::hex(&route.binding());
+            let key = rel
+                .peer_delivery
+                .iter()
+                .chain(rel.peer_keys.iter())
+                .find(|pd| {
+                    !pd.bootstrap
+                        && pd.public.route_binding == binding
+                        && pd.public.expires_at > now
+                })?;
+            Some(ReplyTarget {
+                public_key: crate::crypto::unhex(&key.public.public_key).ok()?,
+                key_id: crate::crypto::unhex(&key.public.key_id)
+                    .ok()?
+                    .try_into()
+                    .ok()?,
+                route: route.clone(),
+                key_expires_at: key.public.expires_at,
+            })
+        })
 }
 
 struct Staged {
@@ -2213,7 +2255,8 @@ impl<R: RngCore + CryptoRng> Core<R> {
             .map(|()| *capability))
     }
 
-    /// A valid fetch gets a uniform denial until Core can select a LAN sealer for the authenticated requester.
+    /// Answers a LAN fetch (ADR-0279). An authorized fetch gets this device's signed AsyncKeyBundle sealed to the
+    /// requester's established delivery key (ADR-0312); everything else gets the uniform denial.
     #[cfg(feature = "scope-engines")]
     pub fn lan_async_key_handle(
         &mut self,
@@ -2224,18 +2267,26 @@ impl<R: RngCore + CryptoRng> Core<R> {
         let crate::lan_frame::Frame::FetchAsyncKey { request_id, .. } = frame else {
             return None;
         };
-        let Ok(slot) = self.slot(ctx) else {
+        let now = self.clock.now_ms() / 1000;
+        // The profile map, not `slot()`, so that the bundle can be signed with the engine's random source below.
+        let Some(slot) = self
+            .profiles
+            .get(&ctx.profile_id)
+            .filter(|slot| slot.state.generation == ctx.generation)
+        else {
             return Some(Reply::unavailable(*request_id));
         };
         let Some(device) = &slot.state.device else {
             return Some(Reply::unavailable(*request_id));
         };
         let device_id = device.device_id;
-        let state = slot
-            .state
-            .app
-            .relationships
-            .get(conversation_id)
+        let rel = slot.state.app.relationships.get(conversation_id);
+        let target = rel
+            .filter(|rel| lan_async_key_active(rel))
+            .and_then(|rel| lan_reply_target(rel, now));
+        // Re-signed with fresh randomness; the body is the published generation's.
+        let signed_bundle = target.as_ref().map(|_| device.signed_bundle(&mut self.rng));
+        let state = rel
             .and_then(|rel| {
                 let relationship = lan_async_key_contact(rel)?;
                 Some(if rel.blocked {
@@ -2250,13 +2301,177 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 })
             })
             .unwrap_or(RelationshipState::Inactive);
-        let now = self.clock.now_ms() / 1000;
+        let rng = &mut self.rng;
+        let mut seal = |bundle: &[u8]| -> Option<Vec<u8>> {
+            let target = target.as_ref()?;
+            crate::crypto::delivery::seal(
+                &target.public_key,
+                &target.key_id,
+                &target.route.relay_uri,
+                &target.route.capability,
+                now.saturating_add(crate::lan_async_key::REPLY_TTL_S)
+                    .min(target.key_expires_at),
+                bundle,
+                rng,
+            )
+            .ok()
+        };
+        let state = match (state, signed_bundle.as_deref()) {
+            (RelationshipState::Active { relationship, .. }, Some(signed_bundle)) => {
+                RelationshipState::Active {
+                    relationship,
+                    fetch_grant: Some(FetchGrant {
+                        relationship,
+                        signed_bundle,
+                        seal_to_requester: &mut seal,
+                    }),
+                }
+            }
+            (state, _) => state,
+        };
         self.profiles
             .get_mut(&ctx.profile_id)
             .expect("validated profile")
             .lan_async_key
             .get_or_insert_with(|| Responder::new(device_id))
             .handle(frame, now, state)
+    }
+
+    /// The requester's side (ADR-0312): a `fetch_async_key` frame for a capability the peer issued to this
+    /// relationship, recorded so that exactly one reply to it is accepted. `None` when the relationship cannot fetch.
+    #[cfg(feature = "scope-engines")]
+    pub fn lan_async_key_request(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        conversation_id: &str,
+        capability: &[u8],
+    ) -> Result<Option<crate::lan_frame::Frame>, CoreError> {
+        if !(16..=64).contains(&capability.len()) {
+            return Ok(None);
+        }
+        let now = self.clock.now_ms() / 1000;
+        let slot = self.slot(ctx)?;
+        let Some(rel) = slot
+            .state
+            .app
+            .relationships
+            .get(conversation_id)
+            .filter(|rel| lan_async_key_active(rel))
+        else {
+            return Ok(None);
+        };
+        let (Some(relationship), Ok(peer)) = (
+            lan_async_key_contact(rel),
+            crate::crypto::unhex(&rel.peer_device_id),
+        ) else {
+            return Ok(None);
+        };
+        let Ok(device_id) = <[u8; 16]>::try_from(peer.as_slice()) else {
+            return Ok(None);
+        };
+        let mut request_id = [0u8; 16];
+        self.rng.fill_bytes(&mut request_id);
+        let slot = self
+            .profiles
+            .get_mut(&ctx.profile_id)
+            .expect("validated profile");
+        if !slot
+            .lan_async_key_requests
+            .record(request_id, relationship, now)
+        {
+            return Ok(None);
+        }
+        Ok(Some(crate::lan_frame::Frame::FetchAsyncKey {
+            request_id,
+            device_id,
+            profile: crate::crypto::PROFILE_V1,
+            capability: capability.to_vec(),
+        }))
+    }
+
+    /// Opens the reply to one of this device's requests (ADR-0312 rule 4): the wrapper must open with one of this
+    /// relationship's own delivery keys on a route it still polls, and the inner bytes must be the peer device's
+    /// AsyncKeyBundle, verified against the relationship's pinned account state. Returns the verified bundle bytes.
+    /// Any failure, a late reply or a second reply gives `None`; the request is used up either way.
+    #[cfg(feature = "scope-engines")]
+    pub fn lan_async_key_open(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        conversation_id: &str,
+        request_id: &[u8; 16],
+        wrapper: &[u8],
+    ) -> Option<Vec<u8>> {
+        use crate::crypto::{binding, delivery, hex, sig::ds_hash, unhex};
+        let now = self.clock.now_ms() / 1000;
+        let rel = self
+            .slot(ctx)
+            .ok()?
+            .state
+            .app
+            .relationships
+            .get(conversation_id)?
+            .clone();
+        let relationship = lan_async_key_contact(&rel)?;
+        let pending = self
+            .profiles
+            .get_mut(&ctx.profile_id)?
+            .lan_async_key_requests
+            .take(request_id, &relationship, now);
+        if !pending || !lan_async_key_active(&rel) || wrapper.len() > 140_000 {
+            return None;
+        }
+        let key_id: [u8; 16] = crate::crypto::cbor::decode(wrapper)
+            .ok()?
+            .get(3)
+            .ok()?
+            .b()
+            .ok()?
+            .try_into()
+            .ok()?;
+        let key = rel
+            .my_delivery
+            .iter()
+            .find(|k| unhex(&k.public.key_id).is_ok_and(|b| b == key_id))?;
+        let route = rel
+            .my_boxes
+            .iter()
+            .find(|b| !b.closed && hex(&b.route.binding()) == key.public.route_binding)
+            .map(|b| &b.route)?;
+        if now > key.public.expires_at.saturating_add(delivery::CLOCK_SKEW) {
+            return None;
+        }
+        let seed: [u8; 32] = unhex(&key.seed).ok()?.try_into().ok()?;
+        let seed = zeroize::Zeroizing::new(seed);
+        let opened = delivery::open(
+            wrapper,
+            &seed,
+            &key_id,
+            &route.relay_uri,
+            &route.capability,
+            now,
+        )
+        .ok()?;
+        let bundle = opened.inner_envelope;
+        crate::flows::registry()
+            .check("AsyncKeyBundle", &bundle, false)
+            .ok()?;
+        let acs_body = unhex(&rel.peer_acs_body).ok()?;
+        let credential = rel
+            .peer_credentials
+            .iter()
+            .filter_map(|c| unhex(c).ok())
+            .find(|c| {
+                binding::Credential::from_body(c)
+                    .is_ok_and(|c| hex(&c.device_id) == rel.peer_device_id)
+            })?;
+        let view = binding::PeerView {
+            acs_body: &acs_body,
+            trusted_acs_hash: ds_hash(binding::LBL_ACS_HASH, &acs_body),
+            credential_body: &credential,
+            now,
+        };
+        let verified = binding::verify_fetch(std::slice::from_ref(&bundle), &view).ok()?;
+        (hex(&verified.device_id) == rel.peer_device_id).then_some(bundle)
     }
 
     /// Drops any issued capabilities for a retired LAN relationship. Committed lifecycle changes also prune the table.
@@ -2280,6 +2495,11 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 .and_then(|slot| slot.lan_async_key.as_mut()),
         ) {
             responder.retire(&relationship);
+        }
+        if let (Some(relationship), Some(slot)) =
+            (relationship, self.profiles.get_mut(&ctx.profile_id))
+        {
+            slot.lan_async_key_requests.retire(&relationship);
         }
         Ok(())
     }
@@ -2657,6 +2877,8 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 typing_ack: None,
                 #[cfg(feature = "scope-engines")]
                 lan_async_key: None,
+                #[cfg(feature = "scope-engines")]
+                lan_async_key_requests: Requester::default(),
             },
         );
         Ok(ProfileExecutionContext {
@@ -2812,6 +3034,12 @@ impl<R: RngCore + CryptoRng> Core<R> {
                     .profiles
                     .get_mut(&s.profile)
                     .ok_or(CoreError::ProfileAccess("profile closed during commit"))?;
+                #[cfg(feature = "scope-engines")]
+                if slot.state.device.as_ref().map(|d| d.device_id)
+                    != s.next.device.as_ref().map(|d| d.device_id)
+                {
+                    slot.lan_async_key_requests = Requester::default();
+                }
                 #[cfg(feature = "scope-engines")]
                 if let Some(responder) = slot.lan_async_key.as_mut() {
                     let device_id =

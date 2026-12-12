@@ -3244,7 +3244,7 @@
     {
       "id": "ADR-0280",
       "title": "The LAN async-key reply stays unserved until a LAN sealing profile exists (delegated; additive)",
-      "status": "Delegated design decision (additive). Independent review remains required. Completes ADR-0279 item 3 by taking the safest path.",
+      "status": "Superseded by [ADR-0312](ADR-0312-lan-async-key-reply-sealed-to-the-requesters-delivery-key.md), which seals the reply to the requester's es",
       "date": "2026-11-28",
       "path": "decisions/ADR-0280-lan-async-key-requester-sealer.md",
       "amends": [],
@@ -3541,6 +3541,15 @@
       "status": "Accepted (delegated design decision; additive). It makes no security claim: the beta keeps saying \"not independently audited; no security cl",
       "date": "2026-12-12",
       "path": "decisions/ADR-0311-mute-a-chat-on-this-device.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0312",
+      "title": "The LAN async-key reply is sealed to the requester's established delivery key (delegated; additive)",
+      "status": "Accepted for engineering (delegated design decision; additive). Supersedes [ADR-0280](ADR-0280-lan-async-key-requester-sealer.md). `local_de",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0312-lan-async-key-reply-sealed-to-the-requesters-delivery-key.md",
       "amends": [],
       "amended_by": []
     }

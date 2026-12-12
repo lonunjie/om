@@ -178,6 +178,12 @@ export interface ScopeEngines extends CommunitiesEngines {
     issue(ctx: ProfileExecutionContext, conversationId: string, expiresAt: number): { readonly capability: string } | Refusal;
     handleFrame(ctx: ProfileExecutionContext, conversationId: string, bytes: Uint8Array): LanAsyncKeyReply;
     retire(ctx: ProfileExecutionContext, conversationId: string): Done;
+    /** The requester's side (ADR-0312): a fetch frame for a capability the peer issued. One reply to it is accepted. */
+    request(ctx: ProfileExecutionContext, conversationId: string, capability: string):
+      { readonly requestId: string; readonly frame: string } | Refusal;
+    /** Opens the sealed reply; the bundle comes back only after it verifies against the relationship's pinned state. */
+    open(ctx: ProfileExecutionContext, conversationId: string, requestId: string, sealedBundle: string):
+      { readonly bundle: string } | Refusal;
   };
   /** The per-contact "find each other on the same Wi-Fi" choice and the rendezvous tags. Core holds the choice and the seeds. */
   readonly lanNearby: {
@@ -286,6 +292,10 @@ export function createScopeEngines(core: Pick<WasmCore, "call">, inputCtx?: Prof
       issue: (ctx, conversationId, expiresAt) => q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "issue", expiresAt } }),
       handleFrame: (ctx, conversationId, bytes) => q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "handle", bytes: toHex(bytes) } }),
       retire: (ctx, conversationId) => q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "retire" } }),
+      request: (ctx, conversationId, capability) =>
+        q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "request", capability } }),
+      open: (ctx, conversationId, requestId, sealedBundle) =>
+        q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "open", requestId, sealedBundle } }),
     },
     lanNearby: {
       set: (ctx, conversationId, on) => q({ cmd: "lan_nearby_set", ctx, conversationId, on }),

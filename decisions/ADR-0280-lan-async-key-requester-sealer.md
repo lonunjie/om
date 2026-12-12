@@ -1,6 +1,6 @@
 # ADR-0280 — The LAN async-key reply stays unserved until a LAN sealing profile exists (delegated; additive)
 
-- **Status:** Delegated design decision (additive). Independent review remains required. Completes ADR-0279 item 3 by taking the safest path.
+- **Status:** Superseded by [ADR-0312](ADR-0312-lan-async-key-reply-sealed-to-the-requesters-delivery-key.md), which seals the reply to the requester's established delivery key. Delegated design decision (additive). Independent review remains required. Completes ADR-0279 item 3 by taking the safest path.
 - **Date:** 2026-11-28
 - **Scope:** `local_delivery`, `scope-engines` only. No wire, registry or audited text changes.
 
