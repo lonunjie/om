@@ -4,7 +4,7 @@
 
 use om_core::crypto::{hex, unhex};
 use om_core::plugin_control::{
-    ControlOutcome, Grant, GrantError, GrantTable, Manifest, PluginChain, PluginState,
+    ControlOutcome, Grant, GrantError, GrantTable, Manifest, PluginChain, PluginState, REVOKED,
     capability_enabled, update_decision,
 };
 use om_core::plugin_host::{
@@ -351,9 +351,22 @@ enum GrantOp {
 #[serde(tag = "engine", rename_all = "snake_case", deny_unknown_fields)]
 enum PluginOp {
     Registry,
-    Host { handle: String, op: HostOp },
-    Chain { handle: String, op: ChainOp },
-    Grants { handle: String, op: GrantOp },
+    /// Decodes a `PluginControlState` body for the host's install review, without verifying or accepting it.
+    Describe {
+        body: String,
+    },
+    Host {
+        handle: String,
+        op: HostOp,
+    },
+    Chain {
+        handle: String,
+        op: ChainOp,
+    },
+    Grants {
+        handle: String,
+        op: GrantOp,
+    },
 }
 
 #[derive(Default)]
@@ -376,6 +389,16 @@ pub(crate) fn plugins_do(handles: &mut Handles, request: Value) -> Value {
             "errorCodes": error_registry(),
             "capabilities": Capability::ALL.map(|cap| json!({ "id": cap.id(), "name": cap.name() })),
         })),
+        PluginOp::Describe { body } => state(&body)
+            .map(|head| {
+                json!({
+                    "pluginId": hex(&head.plugin_id),
+                    "version": head.version.to_string(),
+                    "hash": hex(&head.hash),
+                    "releases": releases(&head),
+                })
+            })
+            .map_err(Refusal::from),
         PluginOp::Host { handle, op } => host_do(&mut handles.hosts, handle, op),
         PluginOp::Chain { handle, op } => chain_do(&mut handles.chains, handle, op),
         PluginOp::Grants { handle, op } => {
@@ -482,6 +505,25 @@ fn state(body: &str) -> Result<PluginState, PluginError> {
     PluginState::from_body(&bytes(body, MAX_CONTROL_BYTES)?).map_err(|_| MalformedRequest)
 }
 
+/// Display facts of every release in a control state. The host shows these, never the plugin's own words.
+fn releases(head: &PluginState) -> Value {
+    Value::Array(
+        head.releases
+            .values()
+            .map(|r| {
+                json!({
+                    "seq": r.seq.to_string(),
+                    "id": hex(&r.id),
+                    "label": r.label,
+                    "requested": r.requested,
+                    "ceiling": r.ceiling,
+                    "revoked": r.state == REVOKED,
+                })
+            })
+            .collect(),
+    )
+}
+
 fn grant(body: &str) -> Result<Grant, PluginError> {
     Grant::from_body(&bytes(body, MAX_GRANT_BYTES)?).map_err(|_| MalformedRequest)
 }
@@ -568,6 +610,7 @@ fn chain_do(chains: &mut BTreeMap<String, PluginChain>, handle: String, op: Chai
             "head": chain.head().map(|head| json!({
                 "version": head.version.to_string(),
                 "hash": hex(&head.hash),
+                "releases": releases(head),
             })),
         })),
         ChainOp::ReleaseRevoked { seq } => {

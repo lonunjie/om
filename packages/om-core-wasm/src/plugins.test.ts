@@ -334,7 +334,22 @@ describe.skipIf(!existsSync(wasm))("plugin host and control through scope-engine
     expect(chain.updateDecision("chain", 1, 2, 1)).toEqual(refusal("release_not_authorized", "Revoked"));
     expect(chain.releaseRevoked("chain", 1)).toEqual({ revoked: true });
     expect(chain.releaseRevoked("chain", 2)).toEqual({ revoked: false });
-    expect(chain.view("chain")).toEqual({ frozen: false, head: { version: "3", hash: controlHash(revocation) } });
+    expect(chain.view("chain")).toMatchObject({ frozen: false, head: { version: "3", hash: controlHash(revocation) } });
+    const head = chain.view("chain");
+    if ("refused" in head || head.head === null) throw new Error("expected a head");
+    expect(head.head.releases.map(({ seq, revoked }) => [seq, revoked])).toEqual([["1", true], ["2", false]]);
+  });
+
+  it("describes a control state for the install review without accepting it", () => {
+    const facts = plugins.describe(genesisBody);
+    if ("refused" in facts) throw new Error("expected facts");
+    expect(facts).toMatchObject({ pluginId, version: "1", hash: controlHash(genesisBody) });
+    expect(facts.releases).toHaveLength(1);
+    expect(facts.releases[0]).toMatchObject({ seq: "1", revoked: false });
+    expect(facts.releases[0]?.id).toMatch(/^[0-9a-f]{64}$/);
+    expect(facts.releases[0]?.requested.length).toBeGreaterThan(0);
+    expect(plugins.describe("00")).toEqual(refusal("malformed_request"));
+    expect(plugins.chain.view("never-opened")).toEqual(refusal("host_policy_denied"));
   });
 
   it.each(corpus.negative.filter(

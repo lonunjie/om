@@ -60,11 +60,31 @@ export interface PluginAccountAction {
 }
 
 type Answer<T = Done> = T | PluginRefusal;
+
+/** Display facts of one release in a control state. Capabilities are registry ids; `seq` is a decimal string. */
+export interface PluginReleaseFacts {
+  readonly seq: string;
+  readonly id: string;
+  readonly label: string;
+  readonly requested: readonly number[];
+  readonly ceiling: readonly number[];
+  readonly revoked: boolean;
+}
+
+/** A decoded control state. From `describe` it is not yet verified; from `chain.view` it is the accepted head. */
+export interface PluginControlFacts {
+  readonly pluginId: string;
+  readonly version: string;
+  readonly hash: string;
+  readonly releases: readonly PluginReleaseFacts[];
+}
 type Closed = { readonly done: boolean };
 type Approval = { readonly outcome: "accepted" | "duplicate" | "forked" };
 
 export interface PluginEngines {
   registry(): PluginRegistry;
+  /** Decodes a control-state body for the host's install review. Nothing is verified or accepted. */
+  describe(body: string): Answer<PluginControlFacts>;
   readonly host: {
     open(handle: string, config: PluginHostConfig): Answer;
     close(handle: string): Answer<Closed>;
@@ -102,7 +122,7 @@ export interface PluginEngines {
     releaseRevoked(handle: string, seq: PluginUint): Answer<{ readonly revoked: boolean }>;
     view(handle: string): Answer<{
       readonly frozen: boolean;
-      readonly head: { readonly version: string; readonly hash: string } | null;
+      readonly head: Omit<PluginControlFacts, "pluginId"> | null;
     }>;
     close(handle: string): Answer<Closed>;
   };
@@ -133,6 +153,7 @@ export function createPluginEngines(core: Pick<WasmCore, "call">, inputCtx?: Pro
   const grants = (handle: string, op: Record<string, unknown>) => q({ engine: "grants", handle, op });
   return {
     registry: () => q({ engine: "registry" }),
+    describe: (body) => q({ engine: "describe", body }),
     host: {
       open: (h, { siteIsolation, budgets }) => host(h, { kind: "open", siteIsolation, budgets: {
         maxMemoryBytes: uint(budgets.maxMemoryBytes), maxFuel: uint(budgets.maxFuel),

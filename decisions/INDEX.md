@@ -304,3 +304,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0295 — "Report" beside Block, and blocking a pending message request (delegated; additive)](ADR-0295-report-beside-block.md)
 - [ADR-0296 — A one-to-one call signal's AEAD context binds the envelope sender and K10 prefix (delegated; wire)](ADR-0296-call-signal-ctx-binds-envelope-sender-and-prefix.md)
 - [ADR-0297 — A service invocation's tool calls and a service's outputs per root invocation are bounded (delegated; additive)](ADR-0297-service-call-and-output-bounds.md)
+- [ADR-0298 — The engineering plugin settings host reads releases from Core and keeps install state on the device (delegated; additive)](ADR-0298-plugin-settings-host-over-core.md)

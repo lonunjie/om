@@ -8,6 +8,9 @@ import type { CommunitiesService } from "../../../../../packages/om-ui/src/commu
 import type { NearbyService } from "../../../../../packages/om-ui/src/conversations/nearby";
 import type { PortabilityService } from "../../../../../packages/om-ui/src/portability/portability";
 import type { ConnectedServicesService } from "../../../../../packages/om-ui/src/services/services";
+import type { PluginsService } from "../../../../../packages/om-ui/src/plugins/plugins";
+import { createPluginEngines } from "../../../../../packages/om-core-wasm/src/plugins";
+import { createPluginsService, type PluginsServiceOptions } from "./plugins";
 import { createConnectedServicesService, type ConnectedServicesOptions } from "./services";
 import { createBridgeService, denyAll, type BridgeServiceOptions } from "./bridge";
 import { createCommunitiesService, type CommunitiesServiceOptions } from "./communities";
@@ -24,6 +27,9 @@ export {
   type CommunitiesServiceOptions, type FollowOperation, type FollowRecord, type FollowStore,
 } from "./communities";
 export { createCoreHistorySource, type FileHost, type HistorySource } from "./portability";
+export {
+  createPluginsService, pluginHandle, type PluginOffer, type PluginRecord, type PluginSource, type PluginStore, type PluginsServiceOptions,
+} from "./plugins";
 export { createTypingService, type HostTypingService, type TypingServiceOptions } from "./typing";
 export {
   createConnectedServicesService, serviceRoomHandle, type ConnectedServicesOptions,
@@ -38,6 +44,7 @@ export interface ScopeServices {
   readonly typing?: HostTypingService;
   readonly connectedServices?: ConnectedServicesService;
   readonly communities?: CommunitiesService;
+  readonly plugins?: PluginsService;
 }
 
 export interface LoadedScopeServices {
@@ -56,6 +63,7 @@ export interface LoadedScopeServices {
     readonly selectionSource?: ConnectedServicesOptions["selectionSource"];
   };
   readonly communities?: Omit<CommunitiesServiceOptions, "ctx" | "engines">;
+  readonly plugins?: Omit<PluginsServiceOptions, "ctx" | "engines">;
 }
 
 /** The engineering entry supplies bindings only after loading the scoped module. */
@@ -105,6 +113,9 @@ export function createScopeServices({ ctx: inputCtx, enabled, loaded, client }: 
     }),
     ...(loaded.communities === undefined ? {} : {
       communities: createCommunitiesService({ ...loaded.communities, ctx, engines }),
+    }),
+    ...(loaded.plugins === undefined ? {} : {
+      plugins: createPluginsService({ ...loaded.plugins, ctx, engines: createPluginEngines(loaded.core, ctx) }),
     }),
   };
 }

@@ -1,3 +1,9 @@
+# 2026-12-12 PHT — Plugins: the settings screen's host runs on Core (ADR-0298)
+
+- **Core:** the engineering module's `plugins_do` describes a plugin control state (each release's sequence, label, requested capabilities, ceiling and revocation) without accepting it, and `chain.view` returns the same facts for the accepted head.
+- **Host:** `createPluginsService` (engineering scope host) reviews, installs, follows a publisher's newer releases, updates within the old ceiling, revokes grants and removes, all through Core's control chain. Content capabilities stay off without site isolation. Sends, plugin UI and grant reviews are refused until the frame runtime exists.
+- **Evidence:** host tests over the real module and the frozen ADR-0266 corpus. Engineering only; off in every release.
+
 # 2026-12-12 PHT — Services: tool calls per invocation and outputs per root are bounded (ADR-0297)
 
 - **Core:** one service invocation makes at most 8 tool requests, refused ones included. Under one root invocation a service posts at most 3 outputs and never the same one twice; a `local_component` event is checked before it is signed.

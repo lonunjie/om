@@ -3417,6 +3417,15 @@
       "path": "decisions/ADR-0297-service-call-and-output-bounds.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0298",
+      "title": "The engineering plugin settings host reads releases from Core and keeps install state on the device (delegated; additive)",
+      "status": "Delegated design decision (additive). Independent review remains required.",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0298-plugin-settings-host-over-core.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
