@@ -20,6 +20,8 @@ export const MEDIA_SFU_PATHS = {
   renegotiate: "/v1/media/sfu/renegotiate",
   close: "/v1/media/sfu/close",
 } as const;
+/** Participant requests name their room here (base64url of the 16-byte room id) beside the seat capability as a bearer header. */
+export const MEDIA_SFU_ROOM_HEADER = "om-sfu-room";
 export const MEDIA_SFU_MAX_SEATS = 64;
 export const MEDIA_SFU_MAX_ROOM_SECONDS = 12 * 3600;
 export const MEDIA_SFU_MAX_SDP_BYTES = 16384;

@@ -1,3 +1,8 @@
+# 2026-12-12 PHT — Group calls: a Home can forward a large call through its owner's Cloudflare Realtime app (ADR-0305)
+
+- **Home:** makes forwarding rooms for the owner, lets each seat publish and receive streams through Cloudflare Realtime, names streams itself so Cloudflare never sees who is who, closes a seat that goes silent, and charges every received stream against the month's media budget, stopping all forwarding when the budget is spent (900 GB by default). It is off unless the owner adds a Realtime app to the Home's settings.
+- **Tests:** the paths against a local stand-in for Cloudflare's API, and the per-minute charging, silence and budget rules with a fake clock. No Cloudflare account, app or key was created. No security claim.
+
 # 2026-12-12 PHT — Room services and bridges: heads and records received in the Room (ADR-0303 slice 3)
 
 - **Engineering only:** a Room now takes a service's or bridge's signed control head, and a service installation or bridge mapping, from its own encrypted messages. Each is trusted only if a known controller signed it and it fits the Room: rolled-back, forked and stranger-signed heads, and installations without their creator's signature, the right to install or a member admit, are refused with a reason on every device. Release builds refuse these with `not_in_this_build`. Report: [`docs/reports/2026-12-12-room-scope-receive.md`](docs/reports/2026-12-12-room-scope-receive.md).

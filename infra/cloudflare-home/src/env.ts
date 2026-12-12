@@ -6,9 +6,10 @@ import type { BlobSpool } from "./blobs";
 import type { MailboxQueue } from "./queue";
 import type { PushHub } from "./push";
 import type { RecoveryStore } from "./recovery";
+import type { SfuRoom } from "./sfu";
 import type { UsageMeter } from "./usage";
 
-/** Bindings. No secrets: a Home holds only hashes of the capabilities it was handed. */
+/** Bindings. A Home holds only hashes of the capabilities it was handed; its one optional secret is the forwarder token (OM_REALTIME_APP_TOKEN, a Workers secret). */
 export interface Env {
   readonly QUEUES: DurableObjectNamespace<MailboxQueue>;
   readonly KEYS: DurableObjectNamespace<KeyPool>;
@@ -26,6 +27,17 @@ export interface Env {
   readonly OM_PROFILE?: string;
   /** Optional trusted issuer and byte-budget enforcement at the media plane. Never a public URL. */
   readonly MEDIA_TURN?: { fetch(request: Request): Promise<Response> };
+  /** Group-call forwarding rooms (om.media.sfu.v1, ADR-0305), one object per room. Absent: the feature is neither advertised nor served. */
+  readonly SFU?: DurableObjectNamespace<SfuRoom>;
+  /** The owner's Cloudflare Realtime app (ADR-0304 rule 6). Both set: forwarding through Realtime is configured. The token is a Workers secret. */
+  readonly OM_REALTIME_APP_ID?: string;
+  /** The Realtime HTTPS API base, Cloudflare's documented `https://rtc.live.cloudflare.com/v1`. Set by the owner with the app. */
+  readonly OM_REALTIME_API_BASE?: string;
+  readonly OM_REALTIME_APP_TOKEN?: string;
+  /** Tests only: a local stand-in for the Realtime HTTPS API. Unset in every release, where requests go to Cloudflare itself. Never a public URL. */
+  readonly REALTIME_API?: { fetch(request: Request): Promise<Response> };
+  /** Monthly media budget in GB (default 900, below the shared free 1,000 GB, ADR-0304 rule 3). Forwarding stops when it is spent. */
+  readonly OM_MEDIA_BUDGET_GB?: string;
   /** Optional STUN addresses selected by this Home's owner. */
   readonly OM_MEDIA_STUN?: string;
   /** Positive integers overriding the usage ceilings of USAGE_CONFIG (requests per UTC day). */

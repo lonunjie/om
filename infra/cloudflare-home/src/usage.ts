@@ -67,6 +67,7 @@ export class UsageMeter extends DurableObject<Env> {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS usage_day (day INTEGER PRIMARY KEY, worker INTEGER NOT NULL, durable INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS media_month (month INTEGER PRIMARY KEY, bytes INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS media_lease (id TEXT PRIMARY KEY, outcome TEXT NOT NULL, expires_at INTEGER NOT NULL, at INTEGER NOT NULL)");
   }
 
@@ -106,5 +107,26 @@ export class UsageMeter extends DurableObject<Env> {
     if (!Number.isSafeInteger(durableCalls) || durableCalls <= 0) return;
     const day = this.today();
     run(this.sql, "INSERT INTO usage_day (day, worker, durable) VALUES (?, 0, ?) ON CONFLICT(day) DO UPDATE SET durable = durable + excluded.durable", day, durableCalls);
+  }
+
+  /**
+   * Charges group-call media sent through the forwarder against this UTC month's budget (ADR-0304 rule 3, ADR-0305 rule 8). All or nothing: a charge that
+   * would pass `budgetBytes` is refused and adds nothing. Returns whether it was charged. Months a year old or more are dropped.
+   */
+  mediaCharge(bytes: number, budgetBytes: number): boolean {
+    if (!Number.isSafeInteger(bytes) || bytes <= 0) return true;
+    const d = new Date(nowSeconds() * 1000);
+    const month = d.getUTCFullYear() * 100 + d.getUTCMonth() + 1;
+    const used = one<{ bytes: number }>(this.sql, "SELECT bytes FROM media_month WHERE month = ?", month)?.bytes ?? 0;
+    if (used + bytes > budgetBytes) return false;
+    run(this.sql, "INSERT INTO media_month (month, bytes) VALUES (?, ?) ON CONFLICT(month) DO UPDATE SET bytes = bytes + excluded.bytes", month, bytes);
+    run(this.sql, "DELETE FROM media_month WHERE month < ?", month - 100);
+    return true;
+  }
+
+  /** Bytes charged to media this UTC month. */
+  mediaUsed(): number {
+    const d = new Date(nowSeconds() * 1000);
+    return one<{ bytes: number }>(this.sql, "SELECT bytes FROM media_month WHERE month = ?", d.getUTCFullYear() * 100 + d.getUTCMonth() + 1)?.bytes ?? 0;
   }
 }

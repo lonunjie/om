@@ -20,7 +20,8 @@
       { "name": "BLOBS", "class_name": "BlobSpool" },
       { "name": "RECOVERY", "class_name": "RecoveryStore" },
       { "name": "USAGE", "class_name": "UsageMeter" },
-      { "name": "PUSH", "class_name": "PushHub" }
+      { "name": "PUSH", "class_name": "PushHub" },
+      { "name": "SFU", "class_name": "SfuRoom" }
     ]
   },
   "migrations": [
@@ -28,6 +29,7 @@
     { "tag": "v2", "new_sqlite_classes": ["BlobSpool"] },
     { "tag": "v3", "new_sqlite_classes": ["UsageMeter"] },
     { "tag": "v4", "new_sqlite_classes": ["RecoveryStore"] },
-    { "tag": "v5", "new_sqlite_classes": ["PushHub"] }
+    { "tag": "v5", "new_sqlite_classes": ["PushHub"] },
+    { "tag": "v6", "new_sqlite_classes": ["SfuRoom"] }
   ]
 }

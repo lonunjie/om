@@ -3,6 +3,7 @@
 // no per-user data: the same document for every caller.
 import { FEATURES, PUSH_LIMITS, WAKE_AUTH_SECONDS, parseMediaCapabilities, type MediaCapabilities } from "@om/home-wire";
 import type { Env } from "./env";
+import { forwarderOf } from "./sfu";
 import { LIMITS, limitsOf, profileOf } from "./limits";
 import { pushPacing } from "./push";
 import { usageOn } from "./usage";
@@ -39,6 +40,10 @@ export const admissionHashes = (env: Env): readonly string[] =>
  */
 export const admissionConfigured = (env: Env): boolean => (env.OM_ADMISSION ?? "").trim() !== "" || env.OM_ADMISSION_REQUIRED === "1";
 
+/** om.media.sfu.v1 (ADR-0305 rule 9): only with a room store, a configured forwarder, the usage meter and owner admission. */
+export const sfuOn = (env: Env): boolean =>
+  env.SFU !== undefined && forwarderOf(env) !== undefined && usageOn(env) && admissionHashes(env).length > 0;
+
 export function mediaCapabilities(env: Env): MediaCapabilities | undefined {
   if (!env.MEDIA_TURN || env.OM_HARD_FREE_TIER !== "1" || !usageOn(env) || admissionHashes(env).length === 0) return undefined;
   const stun = (env.OM_MEDIA_STUN ?? "").split(",").map((url) => url.trim()).filter(Boolean);
@@ -53,7 +58,7 @@ export function capabilitiesDocument(env: Env, recoveryScopeId?: string): Record
     provider_id: env.OM_PROVIDER_ID ?? "om-reference-home",
     provider_kinds: ["relay", "key_material", "discovery_relay", "intro_gate", ...(blobsOn(env) ? ["blob"] : []), ...(recoveryOn(env) ? ["recovery"] : []), ...(media === undefined ? [] : ["media"])],
     durability_class: "durable",
-    features: Object.values(FEATURES).filter((f) => (f !== FEATURES.relayWake || wakeOn(env)) && (f !== FEATURES.admission || admissionHashes(env).length > 0) && (f !== FEATURES.blobSpool || blobsOn(env)) && (f !== FEATURES.relayPush || pushOn(env)) && (f !== FEATURES.relayUsage || usageOn(env)) && (f !== FEATURES.recoveryStore || recoveryOn(env)) && (f !== FEATURES.mediaTurn || media !== undefined)).sort(),
+    features: Object.values(FEATURES).filter((f) => (f !== FEATURES.relayWake || wakeOn(env)) && (f !== FEATURES.admission || admissionHashes(env).length > 0) && (f !== FEATURES.blobSpool || blobsOn(env)) && (f !== FEATURES.relayPush || pushOn(env)) && (f !== FEATURES.relayUsage || usageOn(env)) && (f !== FEATURES.recoveryStore || recoveryOn(env)) && (f !== FEATURES.mediaTurn || media !== undefined) && (f !== FEATURES.mediaSfu || sfuOn(env))).sort(),
     ...(media === undefined ? {} : { media }),
     api_versions: ["1"],
     health: "healthy",

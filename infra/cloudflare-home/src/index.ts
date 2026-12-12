@@ -5,8 +5,10 @@
 import {
   CborError, HomeError, MEDIA_TURN_PATH, MEDIA_MAX_REPLY_BYTES, parseTurnLease, decodeTurnRequest, encodeTurnLease, decodeAckRequest, decodeDepositRequest, decodeDescriptorPut, decodeDrainRequest, decodeIntroDrainRequest, decodeIntroTicketRequest, decodeKeyFetch, decodeKeyFetchGrant,
   ADMISSION_HEADER, BLOB_DIGEST_HEADER, RECOVERY_CAP_BYTES, RECOVERY_RECORD_MAX_BYTES, RECOVERY_SIGNED_OBJECT_MAX_BYTES, REQUEST_ID_HEADER, checkRecordEnvelope, checkSignedRequest, checkSignedVeto, decodeFanout, decodeInboxAck, decodeInboxDrain, decodeInboxRegister, decodeRecordPut, toBase64Url, USAGE_PATH, quotaDetail, type UsageStateName, admissionHash, blobLocatorPattern, decodeBlobPutRequest, parseBlobDigestHeader, fromBase64Url, decodeKeyPublish, decodeMintRequest, decodeQueueCreate, decodeQueueRetireRequest, decodeRotateRequest, parseWakeProtocols, encodeKeyFetchResponse, decodeKeyFetchResponse, PUSH_PATHS, parsePushRequest, fromHex, decode, Obj, type HomeErrorName,
+  MEDIA_SFU_PATHS, MEDIA_SFU_ROOM_HEADER, decodeSfuAdd, decodeSfuClose, decodeSfuPull, decodeSfuRenegotiate, decodeSfuRevoke, decodeSfuRoomRef,
+  decodeSfuRoomRequest, decodeSfuSession, sha256,
 } from "@om/home-wire";
-import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, mediaCapabilities, pushOn, recoveryOn, wakeOn } from "./capabilities";
+import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, mediaCapabilities, pushOn, recoveryOn, sfuOn, wakeOn } from "./capabilities";
 import type { Env } from "./env";
 import { bearer, fail, fromReply, json, ok, okEtag, preflight, privateJson, readBody } from "./http";
 import { LIMITS } from "./limits";
@@ -19,8 +21,9 @@ import { KeyPool } from "./keys";
 import { MailboxQueue } from "./queue";
 import { PushHub } from "./push";
 import { RecoveryStore } from "./recovery";
+import { SfuRoom } from "./sfu";
 
-export { BlobSpool, DescriptorStore, IntroGate, KeyPool, MailboxQueue, PushHub, RecoveryStore, UsageMeter };
+export { BlobSpool, DescriptorStore, IntroGate, KeyPool, MailboxQueue, PushHub, RecoveryStore, SfuRoom, UsageMeter };
 
 const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const queueOf = (env: Env, cap: Uint8Array): DurableObjectStub<MailboxQueue> => env.QUEUES.get(env.QUEUES.idFromName(`q:${hex(cap.slice(0, 16))}`));
@@ -92,6 +95,49 @@ async function admitted(request: Request, env: Env): Promise<boolean> {
   return ok;
 }
 
+const SFU_BODY_MAX = 20_000;
+const SFU_OWNER_PATHS: ReadonlySet<string> = new Set([MEDIA_SFU_PATHS.rooms, MEDIA_SFU_PATHS.revoke, MEDIA_SFU_PATHS.add, MEDIA_SFU_PATHS.renew, MEDIA_SFU_PATHS.delete]);
+const SFU_PATHS: ReadonlySet<string> = new Set(Object.values(MEDIA_SFU_PATHS));
+const roomOf = (env: Env, roomId: Uint8Array): DurableObjectStub<SfuRoom> | undefined => env.SFU?.get(env.SFU.idFromName(`r:${hex(roomId)}`));
+
+/** Group-call forwarding (om.media.sfu.v1, ADR-0305). Owner paths need admission; participant paths need the seat capability and the room header. */
+async function sfuRoute(request: Request, env: Env, path: string): Promise<Response> {
+  if (!sfuOn(env)) return fail("not_found");
+  const m = request.method;
+  if (SFU_OWNER_PATHS.has(path)) {
+    if (m !== "POST") return fail("invalid_request");
+    if (!(await admitted(request, env))) return fail("unauthorized");
+    const b = await body(request, 256);
+    if (path === MEDIA_SFU_PATHS.rooms) {
+      const r = parse(decodeSfuRoomRequest, b);
+      // The room id follows from the owner's random request id, so an exact retry reaches the same room (which shows capabilities once).
+      const roomId = (await sha256(new TextEncoder().encode("OM-MEDIA-SFU-ROOM-ID-v1"), r.id)).slice(0, 16);
+      const room = roomOf(env, roomId);
+      return room === undefined ? fail("not_found") : fromReply(await room.create(roomId, r.seats));
+    }
+    if (path === MEDIA_SFU_PATHS.revoke) { const r = parse(decodeSfuRevoke, b); const room = roomOf(env, r.roomId); return room === undefined ? fail("not_found") : fromReply(await room.revoke(r.indexes)); }
+    if (path === MEDIA_SFU_PATHS.add) { const r = parse(decodeSfuAdd, b); const room = roomOf(env, r.roomId); return room === undefined ? fail("not_found") : fromReply(await room.add(r.count)); }
+    const room = roomOf(env, parse(decodeSfuRoomRef, b));
+    if (room === undefined) return fail("not_found");
+    return fromReply(path === MEDIA_SFU_PATHS.renew ? await room.renew() : await room.remove());
+  }
+  const cap = bearer(request);
+  const header = request.headers.get(MEDIA_SFU_ROOM_HEADER);
+  let roomId: Uint8Array | undefined;
+  try { roomId = header === null ? undefined : fromBase64Url(header.trim()); } catch { roomId = undefined; }
+  if (cap?.length !== 32 || roomId?.length !== 16) return fail("unauthorized");
+  const room = roomOf(env, roomId);
+  if (room === undefined) return fail("not_found");
+  switch (path) {
+    case MEDIA_SFU_PATHS.session: return m === "POST" ? fromReply(await room.session(cap, parse(decodeSfuSession, await body(request, SFU_BODY_MAX)))) : fail("invalid_request");
+    case MEDIA_SFU_PATHS.tracks: return m === "GET" ? fromReply(await room.tracks(cap)) : fail("invalid_request");
+    case MEDIA_SFU_PATHS.pull: return m === "POST" ? fromReply(await room.pull(cap, parse(decodeSfuPull, await body(request, SFU_BODY_MAX)))) : fail("invalid_request");
+    case MEDIA_SFU_PATHS.renegotiate: return m === "PUT" ? fromReply(await room.renegotiate(cap, parse(decodeSfuRenegotiate, await body(request, SFU_BODY_MAX)))) : fail("invalid_request");
+    case MEDIA_SFU_PATHS.close: return m === "PUT" ? fromReply(await room.close(cap, parse(decodeSfuClose, await body(request, 1024)))) : fail("invalid_request");
+    default: return fail("not_found");
+  }
+}
+
 const KEY_FETCH_PATH = "/v1/keys/fetch";
 
 /**
@@ -138,6 +184,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     return m === "GET" ? json({ om_discovery: 1, directory: url.origin }) : fail("invalid_request");
   }
   if (counted?.state === "hard" && addsWork(request, path)) return fail("quota", { detail: quotaDetail(3, true) });
+  if (SFU_PATHS.has(path)) return sfuRoute(request, env, path);
   if (path === MEDIA_TURN_PATH) {
     const backend = env.MEDIA_TURN;
     if (!backend || !mediaCapabilities(env)) return fail("not_found");

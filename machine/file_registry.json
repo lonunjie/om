@@ -11736,6 +11736,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "infra/cloudflare-home/src/sfu-backend.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "infra/cloudflare-home/src/sfu.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
       "path": "infra/cloudflare-home/src/sql.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
@@ -11855,6 +11869,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "infra/cloudflare-home/test/realtime-standin.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
       "path": "infra/cloudflare-home/test/recovery-kit.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
@@ -11905,6 +11926,20 @@
     },
     {
       "path": "infra/cloudflare-home/test/services.test.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "infra/cloudflare-home/test/sfu.test.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "infra/cloudflare-home/test/sfu.unit.test.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
       "license": "AGPL-3.0-or-later",

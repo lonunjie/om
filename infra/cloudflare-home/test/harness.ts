@@ -41,7 +41,7 @@ export function providerFetch(home: Home): typeof fetch {
   };
 }
 
-export async function startHome(opts: { persist?: string; port?: number; vars?: Record<string, string>; bundle?: string; blobs?: false; usage?: false; recovery?: false; push?: false; media?: (request: Request) => Promise<Response> } = {}): Promise<Home> {
+export async function startHome(opts: { persist?: string; port?: number; vars?: Record<string, string>; bundle?: string; blobs?: false; usage?: false; recovery?: false; push?: false; media?: (request: Request) => Promise<Response>; realtime?: (request: Request) => Promise<Response> } = {}): Promise<Home> {
   const target = process.env["OM_PROVIDER_TEST_TARGET"];
   if (target === "sqlite" || target === "sqlite-direct" || target === "sqlite-process") {
     const { startSqliteHome } = await import("../../sqlite-home/test/harness");
@@ -54,7 +54,7 @@ export async function startHome(opts: { persist?: string; port?: number; vars?: 
     host: "127.0.0.1",
     port: opts.port ?? 0,
     bindings: { OM_PROVIDER_ID: "om-test-home", OM_HARD_FREE_TIER: "1", ...(opts.vars ?? {}) },
-    ...(opts.media === undefined ? {} : { serviceBindings: { MEDIA_TURN: opts.media } }),
+    serviceBindings: { ...(opts.media === undefined ? {} : { MEDIA_TURN: opts.media }), ...(opts.realtime === undefined ? {} : { REALTIME_API: opts.realtime }) },
     durableObjects: {
       QUEUES: { className: "MailboxQueue", useSQLite: true },
       KEYS: { className: "KeyPool", useSQLite: true },
@@ -64,6 +64,7 @@ export async function startHome(opts: { persist?: string; port?: number; vars?: 
       ...(opts.usage !== false && /\bclass UsageMeter\b|\bUsageMeter = class\b/.test(code) ? { USAGE: { className: "UsageMeter", useSQLite: true } } : {}),
       ...(opts.recovery !== false && /\bRecoveryStore = class\b|\bclass RecoveryStore\b/.test(code) ? { RECOVERY: { className: "RecoveryStore", useSQLite: true } } : {}),
       ...(opts.push !== false && /\bPushHub = class\b|\bclass PushHub\b/.test(code) ? { PUSH: { className: "PushHub", useSQLite: true } } : {}),
+      ...(/\bSfuRoom = class\b|\bclass SfuRoom\b/.test(code) ? { SFU: { className: "SfuRoom", useSQLite: true } } : {}),
       ...(opts.blobs !== false && /\bBlobSpool = class\b|\bclass BlobSpool\b/.test(code) ? { BLOBS: { className: "BlobSpool", useSQLite: true } } : {}),
     },
     ...(opts.persist ? { durableObjectsPersist: opts.persist } : {}),
