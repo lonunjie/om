@@ -36,6 +36,7 @@ dist-e2e/
 dist-relay-e2e/
 dist-setup-e2e/
 dist-live-relay/
+dist-engineering/
 .wrangler/
 
 # Release output of apps/web/build/release.mjs (deploy kit).

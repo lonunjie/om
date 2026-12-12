@@ -8,7 +8,7 @@ import {
   DeviceNotices, OnboardingFlow, OnboardingFrame, ProfileProvider, RelaySetup, Text, ThemeProvider, UnlockVault, createActionRegistry, createMemoryKeyValue, createProfileScopedState, createSearchStore,
   useActiveProfile, useCaptureContext, type ActionRegistry, type HomeSettingsServices, type OnboardingPlatform, type OnboardingResult, type RelaySetupServices,
 } from "@om/ui";
-import type { AlertsServices, ComposerCapture } from "@om/ui";
+import type { AlertsServices, ComposerCapture, PluginsService } from "@om/ui";
 import { InstallAffordance } from "../install/InstallAffordance";
 import { clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
@@ -16,7 +16,7 @@ import { appStrings as t, deviceScannerCopy, devicesCopy, onboardingCopy, privat
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
-import type { CoreRuntimeOptions } from "@om/core-wasm";
+import type { CoreRuntimeOptions, WasmCore } from "@om/core-wasm";
 import { prepareGroups, rememberOpenNewGroup, startCore, type WebCoreClient } from "./loadCore";
 import type { GroupsSetup } from "./GroupsGate";
 import { relayJustConnected } from "./relaySetup";
@@ -52,7 +52,20 @@ export interface RealAppProps {
   readonly directDriver?: CoreRuntimeOptions["directDriver"];
   /** Called with the running client once Core is up (the e2e build uses it to reach Core the way a second device would). */
   readonly onCore?: (rt: WebCoreClient) => void;
+  /** ENGINEERING ENTRY ONLY (ADR-0268, ADR-0299): no release entry passes it. */
+  readonly engineering?: EngineeringScope;
 }
+
+/** Starts Core on the engineering module (verified by the engineering entry) and builds the scoped services for each identity. */
+export interface EngineeringScope {
+  readonly module: () => Promise<ArrayBuffer>;
+  readonly services: (core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext) => EngineeringServices;
+}
+
+export interface EngineeringServices {
+  readonly plugins?: PluginsService;
+}
+type ScopeFor = (ctx: ProfileExecutionContext) => EngineeringServices;
 
 interface Ready {
   readonly rt: WebCoreClient;
@@ -64,6 +77,7 @@ interface Ready {
   readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">;
   readonly capture: ComposerCapture;
   readonly known: readonly ProfileId[];
+  readonly scopeFor?: ScopeFor;
 }
 
 type Boot = { readonly k: "loading" } | { readonly k: "no_vault" } | { readonly k: "failed" } | ({ readonly k: "ready" } & Ready);
@@ -73,7 +87,7 @@ const shareLink = (coreLink: string): string => webInviteLink(coreLink, globalTh
 
 const newProfileId = (): ProfileId => asProfileId("p-" + Array.from(globalThis.crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""));
 
-export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, directDriver, onCore }: RealAppProps) {
+export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, directDriver, onCore, engineering }: RealAppProps) {
   const [boot, setBoot] = useState<Boot>({ k: "loading" });
   useEffect(() => {
     const life = { live: true };
@@ -88,11 +102,17 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
         const drafts = createDraftStore((id) => createEncryptedKv(vault, { indexedDB: env.indexedDB }, id));
         unbusy = addBusyProbe(() => drafts.hasPending()); // an update waits while a draft or the scheduled queue is not yet sealed
         const searchKv = (id: ProfileId): EncryptedKv => createEncryptedKv(vault, { indexedDB: env.indexedDB }, id, "search-index");
-        rt = await startCore({ vault, indexedDB: env.indexedDB, provider: provider ?? unavailableProvider, pollMs: pollMs ?? browserPollPace(), ...(directDriver === undefined ? {} : { directDriver }) });
+        let instance: Pick<WasmCore, "call"> | undefined;
+        rt = await startCore({
+          vault, indexedDB: env.indexedDB, provider: provider ?? unavailableProvider, pollMs: pollMs ?? browserPollPace(), ...(directDriver === undefined ? {} : { directDriver }),
+          ...(engineering === undefined ? {} : { engineeringModule: engineering.module, onInstance: (core: Pick<WasmCore, "call">) => { instance = core; } }),
+        });
+        const core = instance;
+        const scopeFor: ScopeFor | undefined = engineering === undefined || core === undefined ? undefined : (ctx) => engineering.services(core, ctx);
         onCore?.(rt);
         const known = await registry.list();
         const platform = createWebPlatform(undefined, { expressiveMedia: rt.expressive.available() });
-        if (life.live) setBoot({ k: "ready", rt, vault, registry, drafts, searchKv, platform, capture: composerCapture(platform), known });
+        if (life.live) setBoot({ k: "ready", rt, vault, registry, drafts, searchKv, platform, capture: composerCapture(platform), known, ...(scopeFor === undefined ? {} : { scopeFor }) });
         else { unbusy(); rt.dispose(); }
       } catch {
         rt?.dispose();
@@ -100,7 +120,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
       }
     })();
     return () => { life.live = false; unbusy?.(); rt?.dispose(); };
-  }, [provider, pollMs, directDriver, onCore]);
+  }, [provider, pollMs, directDriver, onCore, engineering]);
 
   return (
     <ThemeProvider>
@@ -110,7 +130,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
       {boot.k === "no_vault" ? <Notice heading={t.vaultUnavailable.heading} body={t.vaultUnavailable.body} /> : null}
       {boot.k === "failed" ? <Notice heading={t.coreFailed.heading} body={t.coreFailed.body} /> : null}
       {boot.k === "ready" ? (
-        <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} />
+        <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} {...(boot.scopeFor === undefined ? {} : { scopeFor: boot.scopeFor })} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} />
       ) : null}
       </div>
     </ThemeProvider>
@@ -132,10 +152,10 @@ function Notice({ heading, body }: { readonly heading: string; readonly body: st
   return <main className="om-dev-fail"><Text as="h1">{heading}</Text><Text as="p">{body}</Text></main>;
 }
 
-interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices }
+interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices; readonly scopeFor?: ScopeFor }
 
 /** Which identities exist, which are unlocked, and which one is being created. */
-function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, home, alerts, relaySetup }: ProfilesProps) {
+function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, home, alerts, relaySetup, scopeFor }: ProfilesProps) {
   const [known, setKnown] = useState<readonly ProfileId[]>(initial);
   const [open, setOpen] = useState<ReadonlySet<ProfileId>>(() => new Set());
   const [pending, setPending] = useState<{ readonly id: ProfileId; readonly ctx: ProfileExecutionContext } | null>(null);
@@ -252,7 +272,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
   return (
     <ProfileProvider client={rt} contexts={rt} store={store} {...(known[0] === undefined ? {} : { initialProfileId: known[0] })}>
       {connected ? null : <p role="status" className="om-notice-bar">{t.providerStatus.none}</p>}
-      <Connected rt={rt} vault={vault} drafts={drafts} searchKv={searchKv} platform={platform} capture={capture} callMedia={callMedia} onAddProfile={begin} forgetIdentity={forgetIdentity} {...(boundAlerts === undefined ? {} : { alerts: boundAlerts })} lockOpen={lockOpen} idle={idle} setIdle={setIdle} {...(boundHome === undefined ? {} : { home: boundHome })} />
+      <Connected rt={rt} vault={vault} drafts={drafts} searchKv={searchKv} platform={platform} capture={capture} callMedia={callMedia} onAddProfile={begin} forgetIdentity={forgetIdentity} {...(boundAlerts === undefined ? {} : { alerts: boundAlerts })} lockOpen={lockOpen} idle={idle} setIdle={setIdle} {...(boundHome === undefined ? {} : { home: boundHome })} {...(scopeFor === undefined ? {} : { scopeFor })} />
     </ProfileProvider>
   );
 }
@@ -263,9 +283,10 @@ interface ConnectedProps {
   readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly onAddProfile: () => void; readonly home?: HomeSettingsServices;
   readonly forgetIdentity: (id: ProfileId) => Promise<void>;
   readonly lockOpen: () => Promise<void>; readonly idle: IdleMinutes; readonly setIdle: (minutes: IdleMinutes) => void;
+  readonly scopeFor?: ScopeFor;
 }
 
-function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: composerTools, onAddProfile, forgetIdentity, home, alerts, lockOpen, idle, setIdle }: ConnectedProps) {
+function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: composerTools, onAddProfile, forgetIdentity, home, alerts, lockOpen, idle, setIdle, scopeFor }: ConnectedProps) {
   const registry = useMemo(() => createActionRegistry(), []);
   const expressiveHost = useMemo(() => {
     if (rt.describeExpressive === undefined) return undefined;
@@ -273,13 +294,14 @@ function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: 
     return { describe: rt.describeExpressive, readCached: rt.expressive.readCached.bind(rt.expressive), ...(capability.state === "unavailable" ? {} : { decoder: capability.api }) };
   }, [rt, platform]);
   // Without the groups module on this device, the first use fetches and verifies it and restarts the app onto it (ADR-0187).
-  const groupsSetup = useMemo<GroupsSetup | undefined>(() => (rt.groups.available() ? undefined : {
+  // The engineering module has no group engine, so the engineering entry offers no groups (switching modules would leave that build).
+  const groupsSetup = useMemo<GroupsSetup | undefined>(() => (rt.groups.available() || scopeFor !== undefined ? undefined : {
     enable: async ({ newGroup }) => {
       const r = await prepareGroups();
       if (r.ok) { if (newGroup) rememberOpenNewGroup(); globalThis.location.reload(); }
       return r;
     },
-  }), [rt]);
+  }), [rt, scopeFor]);
   const active = useActiveProfile();
   const capture = useCaptureContext();
   const activeId = active?.id ?? null;
@@ -315,6 +337,8 @@ function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: 
     // Only a client built with a direct-transfer driver (a transport exists, D120) offers files straight to a device and "Send again" (D112); the web app passes none today.
     ...(rt.directDriver === undefined ? {} : { directChannel: true, sendAgain: rt.directDriver.sendAgainFor(ctx) }),
   }), [rt, registry, ctx]);
+  // Engineering entry only: the scoped services for this identity, bound to its captured context.
+  const scoped = useMemo<EngineeringServices>(() => (ctx === null || scopeFor === undefined ? {} : scopeFor(ctx)), [ctx, scopeFor]);
   // Retire this identity's Home queues (a queue that won't retire expires there on its own), then wipe it here.
   const onIdentityClosed = useCallback(async (): Promise<void> => {
     if (activeId === null || ctx === null) return;
@@ -327,7 +351,7 @@ function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: 
     <>
     <DeviceNotices services={settingsServices} copy={devicesCopy} />
     <Shell
-      key={`${activeId}:${ctx.generation}`} services={settingsServices} expressiveHost={expressiveHost} callDriver={rt.calls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} lock={lock} backup={backup} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })}
+      key={`${activeId}:${ctx.generation}`} services={settingsServices} expressiveHost={expressiveHost} callDriver={rt.calls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} lock={lock} backup={backup} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })}
       incoming={{ token, newChatAfter, onAccepted: (known) => { clearPendingInvite(); expectNewChat(known); }, onDeclined: clearPendingInvite, onNewChatOpened: clearExpectedNewChat }}
       {...(pending === null ? {} : { safetyCode: { keyOperationId: pending, platform, onResolved: resolve } })}
     />

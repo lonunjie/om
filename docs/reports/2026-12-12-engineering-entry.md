@@ -1,0 +1,33 @@
+# The engineering build: the real app over the engineering Core, with Settings > Plugins
+
+Date: 2026-12-12. Scope: the engineering-only adapter layer of ADR-0268, first page `plugins`. Decision: [`ADR-0299`](../../decisions/ADR-0299-engineering-entry-composes-scope-services.md). Engineering only; off in every release. Nothing here is independent review.
+
+**Result:** `pnpm --filter @om/web build:engineering` (or `dev:engineering`) builds the full app over the engineering Core module, with the in-page loopback provider, and Settings shows a Plugins page fed by the real plugin host (ADR-0298). Before this, no entry composed the scope host, so its screens existed only on sample data.
+
+## What was built
+
+- `apps/web/src/dev/main.engineering.tsx`: the entry. It checks the engineering module against the digest its build wrote, loads the frozen plugin corpus, and passes `RealApp` an `engineering` input that starts Core on those bytes and builds the scoped services for each identity.
+- `RealApp`, `loadCore`: an optional engineering input (module bytes, raw instance for the scoped engines). No release entry passes it. Groups are not offered in that build (ADR-0299 rule 3).
+- `Shell`: an optional `plugins` service; with it, Settings lists Plugins (`/settings/plugins`) and shows `PluginSettings`. Copy in `apps/web/src/copy/en.ts`.
+- `vite.config.ts`: `VITE_OM_SCOPE_ENGINES` joins the test-flag list. `apps/web/src/dev/realPlugins.ts` now shares the module, corpus and sample source between the dev gallery and the entry.
+
+## Evidence
+
+| Check | Result |
+|---|---|
+| `src/core/Shell.test.tsx` | Pass (5 tests): no Plugins row or page without the service; with it, the row opens the plugin settings screen. |
+| `src/dev/realPlugins.test.ts` | Pass: the module (digest-checked) and corpus loader over the real module, install, content permission held off, update to release 2. |
+| `src/host/scope/plugins.test.ts` | Pass (6 tests), unchanged. |
+| `vite build` (plain production) | Builds; passes the scope release guard; no engineering code or module in the output. |
+| `VITE_OM_SCOPE_ENGINES=1 vite build` without the dev switch | Refused (R-072). |
+| `VITE_OM_SCOPE_ENGINES=1 OM_BUNDLE_DEV=1 vite build` | Builds; the output carries the entry and the engineering module. |
+| `vitest run apps/web` (from the repository root) | Pass: 537 tests, 2 skipped, after fixing this slice's own loader test, whose file stub did not handle a root-relative address. |
+| `tsc -b`, `eslint` | Pass. |
+
+Not checked here: running the engineering build in a browser. This workspace has no browser installed; the end-to-end suite for this build is still to be written.
+
+## Still open
+
+- Communities, connected services, bridges and history export pages in this build, on the same path.
+- An end-to-end run of the engineering build in a real browser.
+- Everything ADR-0298 lists as blocking a plugins release.

@@ -53,6 +53,20 @@
       "authority": "historical_index"
     },
     {
+      "path": "CHANGELOG.md",
+      "class": "changelog",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "historical_index"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "class": "changelog",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "historical_index"
+    },
+    {
       "path": "CLAUDE.md",
       "class": "agent_pointer",
       "domain": "architecture_process",
@@ -1432,6 +1446,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/dev/engineeringProblem.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/dev/expressive.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1454,6 +1475,13 @@
     },
     {
       "path": "apps/web/src/dev/main.e2e-core.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/dev/main.engineering.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -6178,6 +6206,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0299-engineering-entry-composes-scope-services.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -8090,6 +8125,13 @@
     },
     {
       "path": "docs/reports/2026-12-12-ai-crypto-review-area-3-device-linking.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-12-engineering-entry.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

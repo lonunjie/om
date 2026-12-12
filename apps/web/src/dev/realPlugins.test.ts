@@ -2,6 +2,7 @@
 // The dev page's loader (?plugins=real): finds the engineering module and the corpus by glob and runs the screen's service over them.
 // Build the module with pnpm --filter @om/core-wasm build:wasm:scope before running this suite.
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pluginErrorCode, type PluginSettingsView } from "../../../../packages/om-ui/src/plugins/plugins";
 import { loadRealPlugins } from "./realPlugins";
@@ -19,7 +20,9 @@ describe.skipIf(!existsSync(wasm))("dev plugin page over the real Core", () => {
 
   it("installs the sample, keeps content permissions off on one site, and updates when the publisher offers release 2", async () => {
     // The dev server serves the module at a /@fs/ address; here the test reads that file instead.
-    vi.stubGlobal("fetch", (url: string) => Promise.resolve(new Response(readFileSync(url.replace(/^\/@fs/, "").replace(/\?.*$/, "")))));
+    // Inside the vitest root it is a root-relative address; outside it, /@fs/ and the absolute path.
+    const fileOf = (url: string) => { const path = url.replace(/\?.*$/, ""); return path.startsWith("/@fs/") ? path.slice(4) : join(process.cwd(), path); };
+    vi.stubGlobal("fetch", (url: string) => Promise.resolve(new Response(readFileSync(fileOf(url)))));
     const loaded = await loadRealPlugins();
     if (!loaded.ok) throw new Error(loaded.reason);
     const { service, offerUpdate } = loaded.plugins;

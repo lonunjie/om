@@ -54,6 +54,7 @@ The plain-language version is [`SUPPORT_MATRIX_AND_FAQ.md`](docs/process/SUPPORT
 | Services: injection corpus replay; scoped fetch and proposals; six-scope fuzz budget | [`2026-12-12-services-injection-replay.md`](docs/reports/2026-12-12-services-injection-replay.md) (ADR-0291, ADR-0292) |
 | Services: call and output bounds | [`2026-12-12-services-call-and-output-bounds.md`](docs/reports/2026-12-12-services-call-and-output-bounds.md) (ADR-0297) |
 | Plugins: settings host over Core | [`2026-12-12-plugin-settings-host.md`](docs/reports/2026-12-12-plugin-settings-host.md) (ADR-0298) |
+| Engineering build: scoped services over the engineering Core | [`2026-12-12-engineering-entry.md`](docs/reports/2026-12-12-engineering-entry.md) (ADR-0299) |
 | Last re-review of the scoped engineering | [`2026-12-11-scoped-engineering-rereview.md`](docs/reports/2026-12-11-scoped-engineering-rereview.md) (ADR-0283) |
 
 ## Next work

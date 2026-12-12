@@ -2,11 +2,11 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHarness } from "@om/core-harness";
 import { asConversationId, asOperationId, asPersonId, asProfileId, unavailable, FAMILY_NAMES } from "@om/platform-api";
 import type { CapabilityEntry, CapabilityReport, FamilyName } from "@om/platform-api";
-import { createActionRegistry, createMemoryKeyValue, createProfileScopedState, ProfileProvider } from "@om/ui";
+import { createActionRegistry, createMemoryKeyValue, createProfileScopedState, ProfileProvider, type PluginsService } from "@om/ui";
 import { Shell } from "./Shell";
 
 afterEach(cleanup);
@@ -26,8 +26,8 @@ function bare(): NonNullable<Parameters<typeof Shell>[0]["invite"]> {
   return { platform, renderQr: () => null };
 }
 
-async function mount(conversations: ReturnType<typeof contact>[], introductions: ReturnType<typeof introduction>[] = [], invite?: ReturnType<typeof bare>) {
-  window.history.replaceState(null, "", "/");
+async function mount(conversations: ReturnType<typeof contact>[], introductions: ReturnType<typeof introduction>[] = [], invite?: ReturnType<typeof bare>, plugins?: PluginsService, path = "/") {
+  window.history.replaceState(null, "", path);
   const profileId = asProfileId("me");
   const client = createHarness({ env: {}, clock: () => 1000 });
   client.seedProfile({ profileId, label: "Me", conversations, introductions });
@@ -36,7 +36,7 @@ async function mount(conversations: ReturnType<typeof contact>[], introductions:
     if (c.nickname !== undefined) await client.dispatch({ kind: "SetContactNickname", ctx: services.ctx, operationId: asOperationId(`nick-${c.id}`), conversationId: c.id, nickname: c.nickname });
   }
   const store = createProfileScopedState(createMemoryKeyValue());
-  return render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} {...(invite === undefined ? {} : { invite })} /></ProfileProvider>);
+  return render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} {...(invite === undefined ? {} : { invite })} {...(plugins === undefined ? {} : { plugins })} /></ProfileProvider>);
 }
 
 describe("name cues", () => {
@@ -75,5 +75,30 @@ describe("first run", () => {
     expect(await screen.findByRole("heading", { name: "Find someone by their address" })).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Their address" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Look up" })).toBeTruthy();
+  });
+});
+
+describe("Settings > Plugins (engineering entry only, ADR-0299)", () => {
+  const view = { pluginId: "p", name: "Note tools", publisher: "Example Studio", installation: null, releaseReview: null, send: null, outcome: null };
+  const plugins: PluginsService = { state: () => Promise.resolve(view), change: () => Promise.resolve(view) };
+  // Settings lays out by width; a wide window shows the menu and the page side by side.
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: /min-width/.test(q), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("has no Plugins row or page unless the host supplies plugin settings", async () => {
+    await mount([], [], undefined, undefined, "/settings/plugins");
+    expect(await screen.findByRole("navigation", { name: "Settings" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Plugins/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Plugin settings" })).toBeNull();
+  });
+
+  it("lists Plugins and shows the plugin settings screen from the supplied service", async () => {
+    await mount([], [], undefined, plugins, "/settings");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Plugins/ }));
+    expect(await screen.findByRole("heading", { name: "Plugin settings" })).toBeTruthy();
+    expect(await screen.findByText("Note tools")).toBeTruthy();
   });
 });

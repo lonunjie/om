@@ -16,6 +16,7 @@ import {
   type CommunitiesPreviewMode,
 } from "../../../../packages/om-ui/src/communities/__fixtures__/service";
 import type { RealPluginsResult } from "./realPlugins";
+import { engineeringProblem } from "./engineeringProblem";
 import { InstallAffordance } from "../install/InstallAffordance";
 import { Landing } from "../landing/Landing";
 import { appStrings as t, bridgeCopy, communitiesCopy, devicesCopy, onboardingCopy, pluginsCopy, portabilityCopy, scannerCopy, servicesCopy } from "../copy/en";
@@ -84,9 +85,7 @@ function DevRealPlugins() {
   if (loaded === "loading") return <main className="om-card"><Text>{t.loading}</Text></main>;
   if (loaded === "failed") return <main className="om-card"><Text role="alert">The engineering Core module did not start.</Text></main>;
   if (!loaded.ok) {
-    return <main className="om-card"><Text role="alert">{loaded.reason === "module_missing"
-      ? "Build the engineering Core module first: pnpm --filter @om/core-wasm build:wasm:scope"
-      : "The plugin corpus is missing from verification/prototypes/plugins-wire."}</Text></main>;
+    return <main className="om-card"><Text role="alert">{engineeringProblem[loaded.reason]}</Text></main>;
   }
   const { service, offerUpdate } = loaded.plugins;
   return (

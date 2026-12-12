@@ -6,7 +6,7 @@
 // fetched at first load: the base module starts the app, and the groups module is fetched, verified and cached the first time a person
 // uses groups (`prepareGroups`), after which the app restarts onto it (a Core instance cannot be swapped under open profiles: every context
 // they hold is bound to the instance, D67). A device that has used groups starts on the groups module from then on.
-import { createCoreRuntime, instantiateCore, type CoreRuntimeOptions, type Provider, type WasmCoreClient } from "@om/core-wasm";
+import { createCoreRuntime, instantiateCore, type CoreRuntimeOptions, type Provider, type WasmCore, type WasmCoreClient } from "@om/core-wasm";
 import type { DeviceVault, ProfileId } from "@om/platform-api";
 import type { ExpressiveHost } from "@om/ui";
 import { createEncryptedKv } from "@om/web-platform";
@@ -56,18 +56,24 @@ export async function prepareGroups(): Promise<{ readonly ok: true } | { readonl
 
 export type WebCoreClient = WasmCoreClient & { readonly describeExpressive?: ExpressiveHost["describe"] };
 
-export async function startCore(opts: { readonly vault: DeviceVault; readonly indexedDB: IDBFactory; readonly provider: Provider; readonly pollMs: number | (() => number); /** Direct file transfer (D120: no product transport exists, so only the e2e build passes one). */ readonly directDriver?: CoreRuntimeOptions["directDriver"] }): Promise<WebCoreClient> {
+export async function startCore(opts: { readonly vault: DeviceVault; readonly indexedDB: IDBFactory; readonly provider: Provider; readonly pollMs: number | (() => number); /** Direct file transfer (D120: no product transport exists, so only the e2e build passes one). */ readonly directDriver?: CoreRuntimeOptions["directDriver"];
+  /** ENGINEERING ENTRY ONLY (ADR-0299): the engineering module's bytes, already checked by that entry. No release entry passes it. */
+  readonly engineeringModule?: () => Promise<ArrayBuffer>;
+  /** With `engineeringModule`: the raw instance, for the scoped engines. */
+  readonly onInstance?: (core: Pick<WasmCore, "call">) => void }): Promise<WebCoreClient> {
   let bytes: ArrayBuffer | undefined;
   let groups = false;
   let expressiveMedia = false;
   const expressiveOptIn = import.meta.env.VITE_OM_EXPRESSIVE_MEDIA === "1";
-  if (!expressiveOptIn && groupsInUse()) {
+  // The engineering module carries no group engine; groups stay off in that build rather than restarting onto another module.
+  if (opts.engineeringModule !== undefined) bytes = await opts.engineeringModule();
+  else if (!expressiveOptIn && groupsInUse()) {
     // A device that has used groups starts on the groups module. If it cannot be verified now (offline and not kept, or a changed release), the base module
     // starts instead and groups are offered again on demand: chats keep working, nothing unverified is loaded.
     const g = await loadVerifiedModule(table(), "groups", pathOf(await moduleUrl("groups")), source(), { release: true });
     if (g.ok) { bytes = g.value; groups = true; }
   }
-  if (expressiveOptIn) {
+  if (expressiveOptIn && opts.engineeringModule === undefined) {
     const artifact = "../../../../packages/om-core-wasm/dist/om_wasm_expressive.wasm";
     const modules = import.meta.glob<string>("../../../../packages/om-core-wasm/dist/om_wasm_expressive.wasm", { query: "?url", import: "default" });
     const url = await modules[artifact]?.();
@@ -85,6 +91,7 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
     bytes = b.value;
   }
   const core = await instantiateCore(bytes);
+  if (opts.engineeringModule !== undefined) opts.onInstance?.(core);
   const runtime = await createCoreRuntime({
     core,
     provider: opts.provider,

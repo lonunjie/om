@@ -1,3 +1,8 @@
+# 2026-12-12 PHT — Engineering build: the real app over the engineering Core, with Settings > Plugins (ADR-0299)
+
+- **Engineering build only:** `build:engineering` / `dev:engineering` (`VITE_OM_SCOPE_ENGINES=1`, dev bundles only) run the full app over the digest-checked engineering Core module with the in-page loopback provider, and compose the scoped services for each identity. First page: Settings > Plugins over the real plugin host and a sample from the frozen corpus.
+- **Release unchanged:** the plain production build still passes the scope release guard; the flag without the dev switch refuses to build.
+
 # 2026-12-12 PHT — AI crypto review, area 3: device linking
 
 - **Fix (F3-2):** a device-link notice is now refused when its signer is quarantined in the state it names, as ADR-0192 section 7 says. Before, only the new device checked this; the other devices checked only that the signer was a control device.

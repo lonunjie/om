@@ -18,6 +18,9 @@ watchInviteAddress();
 // loopback are never bundled.
 if (import.meta.env.DEV || import.meta.env.VITE_OM_DEV_HARNESS === "1") {
   void import("./dev/main.dev").then((m) => { m.mountDev(root); });
+} else if (import.meta.env.VITE_OM_SCOPE_ENGINES === "1") {
+  // Engineering build only (ADR-0299): the scoped services over the engineering Core. Refused in any non-dev build (vite.config.ts).
+  void import("./dev/main.engineering").then((m) => m.mountEngineering(root));
 } else if (import.meta.env.VITE_OM_E2E_CORE === "1") {
   void import("./dev/main.e2e-core").then((m) => { m.mountE2eCore(root); });
 } else {

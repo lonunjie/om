@@ -8,6 +8,8 @@ interface ImportMetaEnv {
   readonly VITE_OM_DEV_HARNESS?: string;
   /** "1" only for `pnpm build:core-e2e`; selects the real Core with the in-page TEST loopback provider. */
   readonly VITE_OM_E2E_CORE?: string;
+  /** Engineering build only (ADR-0299): the app over the engineering Core module with the scoped services. Dev bundles only. */
+  readonly VITE_OM_SCOPE_ENGINES?: string;
   /** Dev and test bundles only (a signed build refuses it, ADR-0186): a Home URL baked into the bundle. Unset: the app runs unconnected. */
   readonly VITE_OM_RELAY_URL?: string;
   /** https address of the one-click delivery-service setup that first run links to (ADR-0186). Unset: the page says setup is not ready yet. Not a test flag; a signed build may carry it. */

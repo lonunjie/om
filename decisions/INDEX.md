@@ -305,3 +305,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0296 — A one-to-one call signal's AEAD context binds the envelope sender and K10 prefix (delegated; wire)](ADR-0296-call-signal-ctx-binds-envelope-sender-and-prefix.md)
 - [ADR-0297 — A service invocation's tool calls and a service's outputs per root invocation are bounded (delegated; additive)](ADR-0297-service-call-and-output-bounds.md)
 - [ADR-0298 — The engineering plugin settings host reads releases from Core and keeps install state on the device (delegated; additive)](ADR-0298-plugin-settings-host-over-core.md)
+- [ADR-0299 — The engineering entry runs the real app over the engineering Core and composes the scoped services (delegated; additive)](ADR-0299-engineering-entry-composes-scope-services.md)
