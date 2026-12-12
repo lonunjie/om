@@ -3435,6 +3435,15 @@
       "path": "decisions/ADR-0299-engineering-entry-composes-scope-services.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0300",
+      "title": "Group-call media routes: direct connections for small calls first, then a self-hosted SFU (delegated; additive)",
+      "status": "Delegated design decision (additive). Independent review remains required. No security claim: the beta keeps saying \"not independently audit",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0300-group-call-media-routes-direct-first-then-self-hosted-sfu.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

@@ -3290,7 +3290,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
     }
 
     /// Group calls (ADR-0293), off by default and in every release until the feature is complete. Only a test or an
-    /// engineering host turns them on; no host command does yet.
+    /// engineering host turns them on (the bridge's `init` option `groupCalls`, ADR-0300).
     pub fn enable_group_calls(&mut self) {
         self.group_calls_enabled = true;
     }

@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MPL-2.0
+import { describe, expect, it } from "vitest";
+import { parseGroupCallKeys } from "./group-call-keys";
+
+const conv = Uint8Array.from({ length: 16 }, (_, i) => 0xa0 + i);
+const call = Uint8Array.from({ length: 16 }, (_, i) => i);
+const dev = Uint8Array.from({ length: 16 }, () => 0x5c);
+const kid = Uint8Array.of(0, 0, 0, 1, 2, 3, 4, 5);
+const base = (b: number) => new Uint8Array(32).fill(b);
+const cat = (...parts: (Uint8Array | number[])[]) => Uint8Array.from(parts.flatMap((p) => [...p]));
+
+describe("parseGroupCallKeys", () => {
+  it("reads send, receive and forget records in order, copying each key", () => {
+    const bytes = cat([1, 16], conv, call, kid, base(7), [2, 16], conv, call, dev, kid, base(9), [3, 16], conv, call, dev);
+    const keys = parseGroupCallKeys(bytes);
+    expect(keys.map((k) => k.kind)).toEqual(["send", "receive", "forget"]);
+    const [send, receive, forget] = keys;
+    expect(send).toMatchObject({ conversationId: "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf", callId: "000102030405060708090a0b0c0d0e0f", kid: 0x0102030405n });
+    expect(receive).toMatchObject({ sender: "5c".repeat(16), kid: 0x0102030405n });
+    expect(forget).toMatchObject({ sender: "5c".repeat(16) });
+    bytes.fill(0); // the caller wipes the shared copy; the parsed keys are their own
+    expect(send?.kind === "send" && send.base.every((b) => b === 7)).toBe(true);
+    expect(receive?.kind === "receive" && receive.base.every((b) => b === 9)).toBe(true);
+  });
+
+  it("refuses a truncated or unknown record", () => {
+    expect(() => parseGroupCallKeys(cat([1, 16], conv, call, kid))).toThrow();
+    expect(() => parseGroupCallKeys(cat([4, 16], conv, call))).toThrow();
+    expect(parseGroupCallKeys(new Uint8Array(0))).toEqual([]);
+  });
+});

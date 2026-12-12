@@ -148,6 +148,35 @@ pub extern "C" fn om_call_keys(len: u32) -> *mut u8 {
     })
 }
 
+/// Consume the profile's pending group-call key changes (ADR-0293). Returns null when there are none; otherwise a
+/// pointer to a 4-byte big-endian length `n` followed by `n` bytes of records, each:
+/// tag (1 send, 2 receive, 3 forget), conversation-id length (1 byte), conversation id, call id (16), then for
+/// receive and forget the sender DeviceID (16), then for send and receive the SFrame key id (8, big-endian) and the
+/// base key (32). The host copies and wipes those bytes before calling another export.
+#[unsafe(no_mangle)]
+pub extern "C" fn om_group_call_keys(len: u32) -> *mut u8 {
+    INPUT.with(|input| {
+        let mut input = input.borrow_mut();
+        let keys = BRIDGE.with(|slot| {
+            slot.borrow_mut()
+                .as_mut()?
+                .take_group_call_keys(input.get(..len as usize)?)
+        });
+        let Some(keys) = keys else {
+            return std::ptr::null_mut();
+        };
+        let Ok(n) = u32::try_from(keys.len()) else {
+            return std::ptr::null_mut();
+        };
+        // Grow the shared buffer before copying any key into it, so a reallocation moves only the request bytes.
+        input.clear();
+        input.resize(4 + keys.len(), 0);
+        input[..4].copy_from_slice(&n.to_be_bytes());
+        input[4..].copy_from_slice(&keys);
+        input.as_mut_ptr()
+    })
+}
+
 /// Link-and-run proof of the OpenMLS engine (ADR-0187, proposed). Returns 0 on success. Not product ABI; gated.
 #[cfg(feature = "groups-openmls")]
 #[unsafe(no_mangle)]

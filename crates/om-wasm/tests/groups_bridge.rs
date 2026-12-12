@@ -308,3 +308,73 @@ fn carriage_commands_answer_typed_shapes_and_protection_intents_work() {
     );
     assert_eq!(r["ok"]["refused"], "loosening_needs_confirmation", "{r}");
 }
+
+/// Group calls through the bridge (ADR-0293, ADR-0300): off unless `init` turns them on, and then only as Core allows.
+/// The full call flow (keys between joined devices) is `om-core`'s `groups_flow` tests; this pins the JSON shapes.
+#[test]
+fn group_call_commands_are_off_by_default_and_answer_typed_shapes_when_on() {
+    let mut s = connected();
+    let rel = s[0].rel.clone();
+    let rep =
+        s[0].intent(json!({ "kind": "create", "name": "Call club", "relationshipIds": [rel] }));
+    assert!(events(&rep).iter().any(|e| e["kind"] == "created"), "{rep}");
+    let groups = s[0].query(json!({ "kind": "groups" }))["ok"].clone();
+    let conv = groups["groups"][0]["conversationId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // Off: every call intent is refused and nothing changes.
+    let r = s[0].intent(json!({ "kind": "join_call", "conversationId": conv }));
+    assert_eq!(r["refused"], "unsupported", "{r}");
+    let r = s[0].intent(json!({ "kind": "call_tick" }));
+    assert_eq!(r["refused"], "unsupported", "{r}");
+    let r = s[0].query(json!({ "kind": "calls", "conversationId": conv }));
+    assert_eq!(r["ok"], json!({ "kind": "calls", "calls": [] }), "{r}");
+    // A malformed call id is a typed error, not a panic.
+    let r = call(
+        &mut s[0].b,
+        json!({ "cmd": "group_do", "ctx": s[0].ctx,
+            "intent": { "kind": "leave_call", "conversationId": conv, "callId": "00" } }),
+    );
+    assert!(r.get("err").is_some(), "{r}");
+
+    // On: a bridge opened with `groupCalls` runs the intents; starting a call needs `room.start_call`, which a new
+    // Room does not grant yet (ADR-0293 build notes), so the start is refused for that reason, and joining an unknown
+    // call is refused as unknown.
+    let net = LoopbackNetwork::default();
+    let mut rt = Runtime::new("carol", &net);
+    create_profile(&mut rt, "p-carol", "Carol");
+    let mut b = Bridge::new(|| InsecureTestRng::from_label(b"gc"), || 1_790_000_000_000);
+    let r = call(
+        &mut b,
+        json!({ "cmd": "init", "home": home(), "groupCalls": true }),
+    );
+    assert!(r.get("ok").is_some(), "{r}");
+    let ctx = call(
+        &mut b,
+        json!({ "cmd": "open_profile", "profileId": "p-carol",
+            "records": serde_json::to_value(rt.store.records("p-carol")).unwrap() }),
+    )["ok"]
+        .clone();
+    let mut carol = Side {
+        b,
+        ctx,
+        rel: String::new(),
+    };
+    let rep = carol.intent(json!({ "kind": "create", "name": "Solo", "relationshipIds": [] }));
+    assert!(events(&rep).iter().any(|e| e["kind"] == "created"), "{rep}");
+    let groups = carol.query(json!({ "kind": "groups" }))["ok"].clone();
+    let conv = groups["groups"][0]["conversationId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let r = carol.intent(json!({ "kind": "join_call", "conversationId": conv }));
+    assert_eq!(r["refused"], "not_authorized", "{r}");
+    let r = carol.intent(json!({ "kind": "join_call", "conversationId": conv,
+        "callId": "000102030405060708090a0b0c0d0e0f" }));
+    assert_eq!(r["refused"], "unknown_call", "{r}");
+    let r = carol.intent(json!({ "kind": "call_tick" }));
+    assert!(r.get("reply").is_some(), "{r}");
+    let r = carol.query(json!({ "kind": "calls", "conversationId": conv }));
+    assert_eq!(r["ok"]["calls"], json!([]), "{r}");
+}

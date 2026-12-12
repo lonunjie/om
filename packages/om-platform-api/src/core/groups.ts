@@ -53,7 +53,15 @@ export type GroupIntent =
   /** Create a Room from a protection level (1 Recommended, 2 Hardened, 3 Maximum Privacy). `create` is Recommended. */
   | { readonly kind: "create_with_protection"; readonly name: string; readonly relationshipIds: readonly ConversationId[]; readonly protection: GroupProtectionLevel }
   /** Change one Room setting. Anything that loosens the Room is refused `loosening_needs_confirmation` unless `confirmed` (ADR-0189 section 3). */
-  | { readonly kind: "room_setting"; readonly conversationId: GroupId; readonly setting: GroupRoomSetting; readonly confirmed?: boolean };
+  | { readonly kind: "room_setting"; readonly conversationId: GroupId; readonly setting: GroupRoomSetting; readonly confirmed?: boolean }
+  /**
+   * Group calls (ADR-0293, ADR-0300), engineering only: refused `unsupported` unless the host turned group calls on. Join the Room's
+   * call `callId`, or start one when it is absent (needs `room.start_call`, else `not_authorized`).
+   */
+  | { readonly kind: "join_call"; readonly conversationId: GroupId; readonly callId?: string; readonly mediaFlags?: number }
+  | { readonly kind: "leave_call"; readonly conversationId: GroupId; readonly callId: string }
+  /** The host's periodic call tick: catch up with Room changes, rekey where the participants changed, drop expired held key messages. */
+  | { readonly kind: "call_tick" };
 
 /** 1 Recommended, 2 Hardened, 3 Maximum Privacy (`group-policy.security_profile`). */
 export type GroupProtectionLevel = 1 | 2 | 3;
@@ -96,7 +104,21 @@ export type GroupEvent =
   /** This device's own Commit lost a same-parent race or its parent moved: nothing of it was merged. */
   | { readonly kind: "commit_superseded"; readonly intentId: string }
   /** A relay refused a deposit for good, so that frame will not arrive ("could not deliver"); never silent. The wording is for the client. */
-  | { readonly kind: "undeliverable"; readonly count: number };
+  | { readonly kind: "undeliverable"; readonly count: number }
+  /** A group call in the Room changed (someone joined or left, or a key changed): read `calls` again and take the keys. */
+  | { readonly kind: "call_changed"; readonly conversationId: GroupId; readonly callId: string };
+
+/** One group call as this device sees it. `others` are the DeviceIDs (hex) in the call besides this one. Never a key. */
+export interface GroupCallView { readonly callId: string; readonly joined: boolean; readonly others: readonly string[] }
+
+/**
+ * One change to the SFrame keys the media layer holds for a group call (ADR-0293). `base` is a one-shot writable copy: import it and
+ * clear it. `send` is this device's current sending key; `receive` is a key of another joined device; `forget` drops a device's keys.
+ */
+export type GroupCallKeyChange =
+  | { readonly kind: "send"; readonly conversationId: GroupId; readonly callId: string; readonly kid: bigint; readonly base: Uint8Array }
+  | { readonly kind: "receive"; readonly conversationId: GroupId; readonly callId: string; readonly sender: string; readonly kid: bigint; readonly base: Uint8Array }
+  | { readonly kind: "forget"; readonly conversationId: GroupId; readonly callId: string; readonly sender: string };
 
 /** One visible difference between two states of a Room (`field`: join_rule, new_device_policy, history_policy, members_may_invite, disappearing_timer, security_profile). */
 export interface GroupSettingChange { readonly field: string; readonly from: string; readonly to: string; readonly loosened: boolean }

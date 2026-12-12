@@ -4,7 +4,7 @@
 import { captureProfileContext, isTerminalOutcome, PACK_FILE_MAX_BYTES } from "@om/platform-api";
 import type {
   CallRoute, CallView, AttachmentApi, AttachmentLimits, AttachmentMeta, AttachmentOpenResult, AttachmentPrepareResult, AttachmentRefusal,
-  CoreClient, CoreIntent, CoreQuery, DecodedExpressive, ExpressiveApi, ExpressivePackInput, ExpressivePackIntent, ExpressivePackQuery, ExpressiveQueryResult, ExpressiveSource, OpenedExpressive, ValidatedExpressiveAsset, EncryptedKv, GroupApi, GroupDetailView, GroupEvent, GroupOutbound, GroupInviteView, GroupMessageView, GroupNoticeView, GroupRejoinView, GroupStep, GroupSummaryView, HomeSummary, OperationHandle, OperationId, OutcomeClass, PendingOperationView,
+  CoreClient, CoreIntent, CoreQuery, DecodedExpressive, ExpressiveApi, ExpressivePackInput, ExpressivePackIntent, ExpressivePackQuery, ExpressiveQueryResult, ExpressiveSource, OpenedExpressive, ValidatedExpressiveAsset, EncryptedKv, GroupApi, GroupCallKeyChange, GroupCallView, GroupDetailView, GroupId, GroupEvent, GroupOutbound, GroupInviteView, GroupMessageView, GroupNoticeView, GroupRejoinView, GroupStep, GroupSummaryView, HomeSummary, OperationHandle, OperationId, OutcomeClass, PendingOperationView,
   ProfileExecutionContext, ProfileId, QueryResult, RecoveryStatusView, Unsubscribe,
 } from "@om/platform-api";
 import { asConversationId, asProfileGeneration, asProfileId } from "@om/platform-api";
@@ -13,6 +13,7 @@ import type { BackupHeader, BackupPlan, BlobLimits, RecoveryPlace, Commit, Direc
 import { CoreCallError, CoreStorageError, fromHex, toHex } from "./types";
 import { MAX_WASM_COMMAND_BYTES, type WasmCore } from "./wasm";
 import { createGroupDriver } from "./groups-driver";
+import { parseGroupCallKeys } from "./group-call-keys";
 import { createDirectDriver } from "./direct-driver";
 import type { DirectCiphertextCache, DirectDriver, DirectTransport, PickedFile } from "./direct-driver";
 import { createRecoveryTicker, randomSessionId } from "./recovery-ticker";
@@ -40,6 +41,8 @@ export interface CoreRuntimeOptions {
   readonly autoDrain?: boolean;
   /** Engineering opt-in for an attached call host. Public builds leave this off. */
   readonly calls?: boolean;
+  /** Engineering opt-in for group calls (ADR-0293, ADR-0300). Public builds leave this off until the feature is complete. */
+  readonly groupCalls?: boolean;
   /** Engineering opt-in, paired with the expressive-media Wasm artifact. Public builds omit it. */
   readonly expressiveMedia?: boolean;
   /** Hosts sharing one vault between sessions serialize pack writes and cleanup per profile. */
@@ -90,8 +93,22 @@ export interface CallDriver {
   } | null>;
 }
 
+/**
+ * Group calls (ADR-0293, ADR-0300), present only when the host passed `groupCalls`. Joining and leaving are group intents
+ * (`groups.do` with `join_call` / `leave_call`), so their Room messages travel like any other; this reads the state and hands the keys over.
+ */
+export interface GroupCallDriver {
+  /** The Room's calls as this device sees them. Never a key. */
+  view(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupCallView[];
+  /** The key changes since the last take, each handed over once. Every `base` is writable and must be cleared after import. */
+  takeKeys(ctx: ProfileExecutionContext): Promise<GroupCallKeyChange[]>;
+  /** Run while joined (about once a second): catches up with Room changes, rekeys and drops expired held key messages. */
+  tick(ctx: ProfileExecutionContext): Promise<GroupStep>;
+}
+
 export interface WasmCoreClient extends CoreClient {
   readonly calls?: CallDriver | undefined;
+  readonly groupCalls?: GroupCallDriver | undefined;
   readonly expressive: ExpressiveApi;
   /** Present only when the host passed `directDriver`: the channel driver for direct transfer. `directDriver?.sendAgainFor(ctx)` is the `ConversationServices.sendAgain`. */
   readonly directDriver?: DirectDriver | undefined;
@@ -222,6 +239,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
   core.call({
     cmd: "init", home: opts.home,
     ...(opts.calls === true ? { calls: true } : {}),
+    ...(opts.groupCalls === true ? { groupCalls: true } : {}),
     ...(opts.expressiveMedia === true ? { expressiveMedia: true } : {}),
   });
   const expressiveEnabled = opts.expressiveMedia === true && core.call({ cmd: "expressive_available" }) === true;
@@ -572,6 +590,15 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     queueRetired: (ctx, retired) => exclusive(async () => {
       await kvCommit(core.call({ cmd: "group_queue_retired", ctx: ctxOf(ctx), retired }) as { commit?: Commit | null }, ctx);
     }),
+  };
+  const groupCalls: GroupCallDriver | undefined = opts.groupCalls !== true || core.takeGroupCallKeys === undefined ? undefined : {
+    view: (ctx, conversationId) => (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "calls", conversationId } }) as { calls?: GroupCallView[] }).calls ?? [],
+    takeKeys: (ctx) => exclusive(() => {
+      const bytes = core.takeGroupCallKeys?.(ctxOf(ctx)) ?? null;
+      if (bytes === null) return Promise.resolve([]);
+      try { return Promise.resolve(parseGroupCallKeys(bytes)); } finally { bytes.fill(0); }
+    }),
+    tick: (ctx) => (groupDriver ?? groupCore).do(ctx, { kind: "call_tick" }),
   };
   const groupDriver: GroupDriver | undefined = opts.groupDriver === undefined ? undefined : createGroupDriver({
     core: groupCore,
@@ -1058,6 +1085,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       },
     },
     groups: groupDriver ?? groupCore,
+    groupCalls,
     flush,
     async idle() {
       for (let i = 0; i < 100; i++) {

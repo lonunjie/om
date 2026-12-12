@@ -1,3 +1,9 @@
+# 2026-12-12 PHT — Group calls, app wiring behind a test-only switch; media routes decided (ADR-0300)
+
+- **Decision:** small group calls (up to 4 devices) will use direct connections, relay-only toward people who are not contacts, with connection details sealed to the one device they are for; larger calls will use a self-hosted LiveKit server reached through the person's Home, which forwards encrypted media and never gets a key. No paid service or account is set up; a real server is the owner's call. ADR-0300.
+- **App wiring:** Core's `init` takes `groupCalls`; join, leave and the call tick are group intents; a Room's calls can be read; key changes reach the page only through a binary export, never the JSON channel. The web flag `VITE_OM_GROUP_CALLS` turns it on in dev and test builds and a production build refuses it, so nothing reaches people.
+- **Tests:** a bridge test (off by default, typed refusals when on) and a key-record parser test. No security claim.
+
 # 2026-12-12 PHT — Engineering build: Settings > Import and export over the history host
 
 - **Engineering build only:** the engineering entry also composes history import and export over this identity's own chats, with the browser's file picker and download, at Settings > Import and export. Tests for the file host and for the page appearing only with its service. Release build unchanged.

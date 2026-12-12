@@ -1,6 +1,8 @@
 interface ImportMetaEnv {
   /** Experimental calls, only in a non-release build while V-007 remains open. */
   readonly VITE_OM_CALLS?: string;
+  /** Experimental group calls (ADR-0293, ADR-0300), only in a non-release build until the whole feature is done. */
+  readonly VITE_OM_GROUP_CALLS?: string;
   readonly VITE_OM_EXPRESSIVE_MEDIA?: string;
   /** "0" leaves out finding people by name@domain and publishing your own address (ADR-0290). On otherwise, release builds included. */
   readonly VITE_OM_DISCOVERY?: string;

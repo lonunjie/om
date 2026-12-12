@@ -133,6 +133,9 @@ enum Command {
         home: HomeSummary,
         #[serde(default)]
         calls: bool,
+        /// Group calls (ADR-0293, ADR-0300): an engineering opt-in, off in every release until the feature is complete.
+        #[serde(default)]
+        group_calls: bool,
         #[cfg(feature = "expressive-media")]
         #[serde(default)]
         expressive_media: bool,
@@ -875,6 +878,26 @@ enum GroupIntentJson {
     CommitPublished {
         intent_id: String,
     },
+    /// Join the Room's call `callId`, or start one when it is absent (ADR-0293). Refused `unsupported` unless the host
+    /// turned group calls on.
+    JoinCall {
+        conversation_id: String,
+        #[serde(default)]
+        call_id: Option<String>,
+        #[serde(default)]
+        media_flags: Option<u8>,
+    },
+    LeaveCall {
+        conversation_id: String,
+        call_id: String,
+    },
+    CallTick,
+}
+
+fn call_id(s: &str) -> Result<[u8; 16], CoreError> {
+    unhex(s)?
+        .try_into()
+        .map_err(|_| CoreError::Invalid("call id"))
 }
 
 impl GroupIntentJson {
@@ -1044,6 +1067,23 @@ impl GroupIntentJson {
                 message_id,
             },
             Self::CommitPublished { intent_id } => GroupIntent::CommitPublished { intent_id },
+            Self::JoinCall {
+                conversation_id,
+                call_id: id,
+                media_flags,
+            } => GroupIntent::JoinCall {
+                conversation_id: unhex(&conversation_id)?,
+                call_id: id.as_deref().map(call_id).transpose()?,
+                media_flags,
+            },
+            Self::LeaveCall {
+                conversation_id,
+                call_id: id,
+            } => GroupIntent::LeaveCall {
+                conversation_id: unhex(&conversation_id)?,
+                call_id: call_id(&id)?,
+            },
+            Self::CallTick => GroupIntent::CallTick,
         })
     }
 }
@@ -1072,10 +1112,20 @@ enum GroupFromJson {
 enum GroupQueryJson {
     Groups,
     Rejoin,
-    Group { conversation_id: String },
+    Group {
+        conversation_id: String,
+    },
     Invites,
-    Messages { conversation_id: String },
-    Notices { conversation_id: String },
+    Messages {
+        conversation_id: String,
+    },
+    Notices {
+        conversation_id: String,
+    },
+    /// The Room's group calls as this device sees them (ADR-0293). Never a key.
+    Calls {
+        conversation_id: String,
+    },
 }
 
 fn group_event_json(e: &GroupEvent) -> Value {
@@ -1442,6 +1492,64 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             .flatten()
     }
 
+    /// Binary-only handoff of the profile's group-call key changes (ADR-0293), in the layout `om_group_call_keys`
+    /// documents. `None` when there is nothing to hand over. No key passes through the JSON encoder.
+    pub(crate) fn take_group_call_keys(
+        &mut self,
+        request: &[u8],
+    ) -> Option<zeroize::Zeroizing<Vec<u8>>> {
+        use om_core::calls::group_call::KeyChange;
+        #[derive(Deserialize)]
+        struct Request {
+            ctx: ProfileExecutionContext,
+        }
+        let request: Request = serde_json::from_slice(request).ok()?;
+        let keys = self.core().ok()?.group_call_keys(&request.ctx).ok()?;
+        if keys.is_empty() {
+            return None;
+        }
+        // Sized exactly up front so the buffer never reallocates and leaves an unwiped copy of a key behind.
+        let size: usize = keys
+            .iter()
+            .map(|k| {
+                2 + k.conversation_id.len()
+                    + 16
+                    + match k.change {
+                        KeyChange::Send { .. } => 8 + 32,
+                        KeyChange::Receive { .. } => 16 + 8 + 32,
+                        KeyChange::Forget { .. } => 16,
+                    }
+            })
+            .sum();
+        let mut out = zeroize::Zeroizing::new(Vec::with_capacity(size));
+        for k in &keys {
+            let conversation = u8::try_from(k.conversation_id.len()).ok()?;
+            let tag = match k.change {
+                KeyChange::Send { .. } => 1,
+                KeyChange::Receive { .. } => 2,
+                KeyChange::Forget { .. } => 3,
+            };
+            out.push(tag);
+            out.push(conversation);
+            out.extend_from_slice(&k.conversation_id);
+            out.extend_from_slice(&k.call_id);
+            match &k.change {
+                KeyChange::Send { kid, base } => {
+                    out.extend_from_slice(&kid.to_be_bytes());
+                    out.extend_from_slice(&base[..]);
+                }
+                KeyChange::Receive { sender, kid, base } => {
+                    out.extend_from_slice(sender);
+                    out.extend_from_slice(&kid.to_be_bytes());
+                    out.extend_from_slice(&base[..]);
+                }
+                KeyChange::Forget { sender } => out.extend_from_slice(sender),
+            }
+        }
+        debug_assert_eq!(out.len(), size);
+        Some(out)
+    }
+
     fn group_result(
         &mut self,
         f: impl FnOnce(
@@ -1469,6 +1577,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             Command::Init {
                 home,
                 calls,
+                group_calls,
                 #[cfg(feature = "expressive-media")]
                 expressive_media,
             } => {
@@ -1482,6 +1591,9 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 let mut core = Core::new(make_rng(), HostClock(clock), home);
                 if calls {
                     core.enable_calls();
+                }
+                if group_calls {
+                    core.enable_group_calls();
                 }
                 #[cfg(feature = "expressive-media")]
                 if expressive_media {
@@ -2616,6 +2728,26 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 };
                 self.group_result(|c| c.group_receive(&ctx, from, wire))
             }
+            Command::GroupQuery {
+                ctx,
+                query: GroupQueryJson::Calls { conversation_id },
+            } => {
+                use om_core::crypto::hex;
+                let calls = self
+                    .core()?
+                    .group_call_view(&ctx, &unhex(&conversation_id)?);
+                let calls: Vec<Value> = calls
+                    .iter()
+                    .map(|c| {
+                        json!({
+                            "callId": hex(&c.call_id),
+                            "joined": c.joined,
+                            "others": c.others.iter().map(|d| hex(d)).collect::<Vec<_>>(),
+                        })
+                    })
+                    .collect();
+                Ok(json!({ "kind": "calls", "calls": calls }))
+            }
             Command::GroupQuery { ctx, query } => {
                 let q = match query {
                     GroupQueryJson::Groups => GroupQuery::Groups,
@@ -2630,6 +2762,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                     GroupQueryJson::Notices { conversation_id } => GroupQuery::Notices {
                         conversation_id: unhex(&conversation_id)?,
                     },
+                    GroupQueryJson::Calls { .. } => unreachable!("answered above"),
                 };
                 Ok(match self.core()?.group_query(&ctx, q)? {
                     Ok(v) => group_view_json(&v),

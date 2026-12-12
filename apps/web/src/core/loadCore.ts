@@ -100,6 +100,8 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
     home: { tier: "none", observers: ["no_third_party"], migrationAvailable: false, clientOriginChoice: ["default_origin"] },
     pollMs: opts.pollMs,
     calls: import.meta.env.VITE_OM_CALLS === "1",
+    // Group calls need the groups module, so the flag counts only with it (ADR-0300). A release build refuses the flag.
+    groupCalls: groups && import.meta.env.VITE_OM_GROUP_CALLS === "1",
     expressiveMedia,
     ...(expressiveMedia ? {
       lockPackCache: (id, work) => globalThis.navigator.locks.request(`om-pack-cache:${id}`, work),
