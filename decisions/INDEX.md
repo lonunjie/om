@@ -308,3 +308,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0299 — The engineering entry runs the real app over the engineering Core and composes the scoped services (delegated; additive)](ADR-0299-engineering-entry-composes-scope-services.md)
 - [ADR-0300 — Group-call media routes: direct connections for small calls first, then a self-hosted SFU (delegated; additive)](ADR-0300-group-call-media-routes-direct-first-then-self-hosted-sfu.md)
 - [ADR-0301 — Rooms stay out of signed releases until their release gates pass (delegated; additive)](ADR-0301-rooms-hidden-in-signed-releases.md)
+- [ADR-0302 — Device link: what follows the approval is sealed to one-time keys of the new device (delegated; wire)](ADR-0302-device-link-response-sealed-to-new-device-keys.md)

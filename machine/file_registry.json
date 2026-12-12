@@ -6241,6 +6241,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0302-device-link-response-sealed-to-new-device-keys.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",

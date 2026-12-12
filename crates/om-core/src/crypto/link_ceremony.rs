@@ -10,7 +10,9 @@
 
 use super::cbor::{self, V};
 use super::kdf::{hkdf_sha256, hmac_sha256};
+use super::pqxdh;
 use super::sig::ds_hash;
+use libcrux_ml_kem::mlkem768 as mlkem;
 use zeroize::Zeroize;
 
 /// `mac`: the two ceremony MACs (comparison code and approval binding), as `mac_in`.
@@ -26,6 +28,14 @@ pub const LBL_MAILBOX: &str = "OM-DEVICE-LINK-CEREMONY-MAILBOX-HASH-v1";
 pub const LBL_MANIFEST: &str = "OM-DEVICE-LINK-CEREMONY-MANIFEST-HASH-v1";
 /// `mac`: the continuation binding, which ties the approval binding to its manifest (ADR-0195).
 pub const LBL_CONT_MAC: &str = "OM-DEVICE-LINK-CEREMONY-CONTINUATION-MAC-v1";
+
+/// `kdf`: the response key of ADR-0302, which seals everything the existing device sends after it approves.
+pub const LBL_RESPONSE_KEY: &str = "OM-DEVICE-LINK-CEREMONY-RESPONSE-KEY-v1";
+/// The new device's one-time response keys in the request (ADR-0302): request keys 7 and 8.
+pub const RESP_X25519_LEN: usize = 32;
+pub const RESP_MLKEM_EK_LEN: usize = 1184;
+/// `enc` of the approval envelope: the approver's X25519 public key followed by the ML-KEM-768 ciphertext.
+pub const RESP_ENC_LEN: usize = 32 + 1088;
 
 /// The link payload version this construction defines. Version 1 (the provisional derivation) is refused.
 pub const LINK_VERSION: u8 = 2;
@@ -56,6 +66,17 @@ impl Drop for CeremonyKeys {
 }
 
 impl CeremonyKeys {
+    /// The same ceremony with the response direction sealed under `resp` instead (ADR-0302: the response key).
+    pub fn with_resp(&self, resp: [u8; 32]) -> CeremonyKeys {
+        CeremonyKeys {
+            id: self.id,
+            req: self.req,
+            resp,
+            code: self.code,
+            bind: self.bind,
+        }
+    }
+
     /// The key a message of direction `role` is sealed under.
     pub fn for_role(&self, role: u8) -> &[u8; 32] {
         if role == ROLE_REQ {
@@ -114,6 +135,88 @@ pub fn keys(
         code: derive("code"),
         bind: derive("bind"),
     }
+}
+
+/// ADR-0302: `K_post = HKDF(salt = K_resp, IKM = dh || kem_ss, info = OM-CBOR [ LBL_RESPONSE_KEY, ceremony_id,
+/// request_digest, enc ])`. `dh` is X25519 between the approver's one-time key and the new device's request key 7,
+/// `kem_ss` the ML-KEM-768 shared secret for the new device's request key 8, and `enc` the approver's X25519 public key
+/// followed by the ML-KEM ciphertext. Someone who saw only the link knows `K_resp` but neither shared secret.
+pub fn response_key(
+    k_resp: &[u8; 32],
+    id: &[u8; 32],
+    request_digest: &[u8; 32],
+    dh: &[u8; 32],
+    kem_ss: &[u8; 32],
+    enc: &[u8],
+) -> [u8; 32] {
+    let mut ikm = [0u8; 64];
+    ikm[..32].copy_from_slice(dh);
+    ikm[32..].copy_from_slice(kem_ss);
+    let info = cbor::encode(&V::A(vec![
+        V::T(LBL_RESPONSE_KEY.into()),
+        V::B(id.to_vec()),
+        V::B(request_digest.to_vec()),
+        V::B(enc.to_vec()),
+    ]));
+    let mut out = [0u8; 32];
+    hkdf_sha256(k_resp, &ikm, &info, &mut out);
+    ikm.zeroize();
+    out
+}
+
+/// The new device's request keys 7 and 8 are well formed: a 32-byte X25519 key and an ML-KEM-768 encapsulation key
+/// that passes the FIPS 203 input check.
+pub fn response_keys_ok(x25519: &[u8], ek: &[u8]) -> bool {
+    x25519.len() == RESP_X25519_LEN
+        && ek.len() == RESP_MLKEM_EK_LEN
+        && mlkem::MlKem768PublicKey::try_from(ek).is_ok_and(|pk| mlkem::validate_public_key(&pk))
+}
+
+/// The approver's side (ADR-0302): X25519 with its one-time secret `e_sk`, ML-KEM-768 encapsulation with randomness
+/// `m`. Returns `(dh, kem_ss, enc)`; `None` for a malformed key or a non-contributory X25519 result.
+pub fn response_encap(
+    x25519: &[u8],
+    ek: &[u8],
+    mut e_sk: [u8; 32],
+    mut m: [u8; 32],
+) -> Option<([u8; 32], [u8; 32], Vec<u8>)> {
+    let out = (|| {
+        if !response_keys_ok(x25519, ek) {
+            return None;
+        }
+        let x: [u8; 32] = x25519.try_into().ok()?;
+        let dh = pqxdh::dh_checked(&e_sk, &x).ok()?;
+        let pk = mlkem::MlKem768PublicKey::try_from(ek).ok()?;
+        let (ct, ss) = mlkem::encapsulate(&pk, m);
+        let mut enc = pqxdh::x25519_pub(&e_sk).to_vec();
+        enc.extend_from_slice(ct.as_slice());
+        let mut kem_ss = [0u8; 32];
+        kem_ss.copy_from_slice(ss.as_slice());
+        Some((dh, kem_ss, enc))
+    })();
+    e_sk.zeroize();
+    m.zeroize();
+    out
+}
+
+/// The new device's side: the same `(dh, kem_ss)` from its one-time X25519 secret, its ML-KEM-768 seed and the
+/// approval envelope's `enc`.
+pub fn response_decap(
+    x_sk: &[u8; 32],
+    seed: &[u8; 64],
+    enc: &[u8],
+) -> Option<([u8; 32], [u8; 32])> {
+    if enc.len() != RESP_ENC_LEN {
+        return None;
+    }
+    let e_pub: [u8; 32] = enc[..32].try_into().ok()?;
+    let dh = pqxdh::dh_checked(x_sk, &e_pub).ok()?;
+    let ct = mlkem::MlKem768Ciphertext::try_from(&enc[32..]).ok()?;
+    let kp = pqxdh::mlkem_keypair(seed);
+    let ss = mlkem::decapsulate(kp.private_key(), &ct);
+    let mut kem_ss = [0u8; 32];
+    kem_ss.copy_from_slice(ss.as_slice());
+    Some((dh, kem_ss))
 }
 
 /// `AD = OM-CBOR [ LBL_AEAD_AD, ceremony_id, role ]`, role 1 for the request direction and 2 for the response direction.
@@ -225,4 +328,53 @@ pub fn recv_mailbox(b_recv: &[u8]) -> [u8; 16] {
     let mut o = [0u8; 16];
     o.copy_from_slice(&h[..16]);
     o
+}
+
+#[cfg(test)]
+mod response_key_tests {
+    use super::*;
+
+    /// ADR-0302 cross-check: the expected key was computed by an independent Python construction (`hmac`/`hashlib`
+    /// HKDF and a hand-written canonical CBOR encoder), recorded in the ADR with these fixed inputs.
+    #[test]
+    fn the_response_key_matches_the_independent_construction() {
+        let enc: Vec<u8> = (0..1120).map(|i| (i % 256) as u8).collect();
+        let k = response_key(
+            &[0x11; 32],
+            &[0x22; 32],
+            &[0x33; 32],
+            &[0x44; 32],
+            &[0x55; 32],
+            &enc,
+        );
+        let hex: String = k.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(
+            hex,
+            "66cd0f48787f13e2443ad7e082ca79c4f3a244bcec3f3a690d6a8b33008563f1"
+        );
+    }
+
+    /// Both sides reach the same shared secrets; a malformed or low-order key is refused.
+    #[test]
+    fn encapsulation_and_decapsulation_agree_and_bad_keys_are_refused() {
+        let (x_sk, seed) = ([7u8; 32], [9u8; 64]);
+        let (x_pub, ek) = (pqxdh::x25519_pub(&x_sk), pqxdh::mlkem_pub(&seed));
+        let (dh, ss, enc) =
+            response_encap(&x_pub, &ek, [3u8; 32], [4u8; 32]).expect("encapsulates");
+        assert_eq!(enc.len(), RESP_ENC_LEN);
+        assert_eq!(response_decap(&x_sk, &seed, &enc), Some((dh, ss)));
+        assert!(
+            response_encap(&[0u8; 32], &ek, [3u8; 32], [4u8; 32]).is_none(),
+            "low-order X25519 key"
+        );
+        assert!(
+            response_encap(&x_pub, &ek[..1000], [3u8; 32], [4u8; 32]).is_none(),
+            "short ML-KEM key"
+        );
+        assert!(
+            !response_keys_ok(&x_pub, &[0xFF; RESP_MLKEM_EK_LEN]),
+            "ML-KEM key fails the FIPS 203 check"
+        );
+        assert!(response_decap(&x_sk, &seed, &enc[..1000]).is_none());
+    }
 }

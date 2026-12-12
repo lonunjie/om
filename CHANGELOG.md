@@ -1,3 +1,9 @@
+# 2026-12-12 PHT — Device link: copied chats sealed to the new device (ADR-0302, AI review F3-1)
+
+- **Fix:** what the existing device sends after you approve a new device (the older chats, the conversations handed over and the account's device list) is now sealed under a key that also needs fresh one-time X25519 and ML-KEM-768 keys of the new device. Before, anyone who saw the link code during its five minutes could read it. The link format and the comparison code are unchanged.
+- **Both devices need this build to link:** a newer device drops an older device's request and refuses an older device's approval.
+- **Tests:** an onlooker who derives every key from the link opens none of the response messages, while the link still completes; an old-form request and approval are refused; the response key matches an independent Python construction. No security claim.
+
 # 2026-12-12 PHT — Release 0.2.0 prepared: Rooms kept out of signed releases (ADR-0301), one-command sign and stage
 
 - `apps/web` version 0.2.0. Release notes in plain words: [`docs/releases/om-web-0.2.0.md`](docs/releases/om-web-0.2.0.md).

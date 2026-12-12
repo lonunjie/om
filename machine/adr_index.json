@@ -2182,7 +2182,7 @@
     {
       "id": "ADR-0192",
       "title": "Device-link ceremony: key schedule, transcript MAC, comparison code, replay and expiry context, and the notice signer role",
-      "status": "Accepted",
+      "status": "Accepted. Amended by ADR-0302 (additive note: after approval, the response direction is sealed under a key that also needs one-time X25519 a",
       "date": "2026-11-17",
       "path": "decisions/ADR-0192-device-link-ceremony-transcript-mac-and-notice-signer.md",
       "amends": [
@@ -3451,6 +3451,15 @@
       "status": "Delegated design decision (additive). Built 2026-12-12.",
       "date": "2026-12-12",
       "path": "decisions/ADR-0301-rooms-hidden-in-signed-releases.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0302",
+      "title": "Device link: what follows the approval is sealed to one-time keys of the new device (delegated; wire)",
+      "status": "Accepted for engineering. Amends ADR-0192 section 4 for the response direction after approval (additive",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0302-device-link-response-sealed-to-new-device-keys.md",
       "amends": [],
       "amended_by": []
     }

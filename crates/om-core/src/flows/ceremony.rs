@@ -112,6 +112,35 @@ fn join_keys(j: &LinkJoin) -> Option<CeremonyKeys> {
     ))
 }
 
+/// ADR-0302: the response key the new device stored when the approval opened, as the ceremony's response keys.
+fn join_post_keys(j: &LinkJoin, keys: &CeremonyKeys) -> Option<CeremonyKeys> {
+    let k: [u8; 32] = unhex(&j.resp_key).ok()?.try_into().ok()?;
+    Some(keys.with_resp(k))
+}
+
+/// ADR-0302: the response key from an approval envelope's `enc` (the approver's X25519 key and ML-KEM ciphertext) and
+/// the new device's one-time secrets. `None` when the envelope or the stored secrets are not usable.
+pub(super) fn derive_post_keys(
+    j: &LinkJoin,
+    keys: &CeremonyKeys,
+    envelope: &[u8],
+) -> Option<(CeremonyKeys, [u8; 32])> {
+    if envelope.len() > 140_000 {
+        return None;
+    }
+    let v = cbor::decode(envelope).ok()?;
+    let enc = v.get(5).ok()?.b().ok()?;
+    let x_sk: [u8; 32] = unhex(&j.resp_x25519).ok()?.try_into().ok()?;
+    let seed: [u8; 64] = unhex(&j.resp_kem_seed).ok()?.try_into().ok()?;
+    let req_digest: [u8; 32] = unhex(&j.request_digest).ok()?.try_into().ok()?;
+    let (mut dh, mut ss) = lc::response_decap(&x_sk, &seed, enc)?;
+    let k = lc::response_key(&keys.resp, &keys.id, &req_digest, &dh, &ss, enc);
+    use zeroize::Zeroize;
+    dh.zeroize();
+    ss.zeroize();
+    Some((keys.with_resp(k), k))
+}
+
 /// Profile-1 `SealedDeliveryEnvelope` ciphertext lengths (the Home's deposit check, D9): the buckets plus the AEAD tag.
 const BUCKETS: [usize; 5] = [1040, 4112, 16400, 65552, 131088];
 /// HPKE `enc` length of profile 1.
@@ -307,7 +336,32 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         expires_s: u64,
         ad: fn(&[u8; 32], u8) -> Vec<u8>,
     ) -> Option<Vec<u8>> {
-        if pt.len() > MAX_MSG {
+        self.seal_msg_full(keys, role, pt, expires_s, ad, None)
+    }
+
+    /// ADR-0302: the approval carries the approver's response key material in the envelope's `enc` field (otherwise
+    /// random filler of the same length), sealed under the response key it yields.
+    fn seal_msg_enc(
+        &mut self,
+        keys: &CeremonyKeys,
+        role: u8,
+        pt: &[u8],
+        expires_s: u64,
+        enc: &[u8],
+    ) -> Option<Vec<u8>> {
+        self.seal_msg_full(keys, role, pt, expires_s, lc::aead_ad, Some(enc))
+    }
+
+    fn seal_msg_full(
+        &mut self,
+        keys: &CeremonyKeys,
+        role: u8,
+        pt: &[u8],
+        expires_s: u64,
+        ad: fn(&[u8; 32], u8) -> Vec<u8>,
+        enc_in: Option<&[u8]>,
+    ) -> Option<Vec<u8>> {
+        if pt.len() > MAX_MSG || enc_in.is_some_and(|e| e.len() != ENC_LEN) {
             return None;
         }
         let bucket = BUCKETS
@@ -330,8 +384,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .ok()?;
         let mut filler = [0u8; 32];
         self.rng.fill_bytes(&mut filler);
-        let mut enc = vec![0u8; ENC_LEN];
-        self.rng.fill_bytes(&mut enc);
+        let enc = match enc_in {
+            Some(e) => e.to_vec(),
+            None => {
+                let mut enc = vec![0u8; ENC_LEN];
+                self.rng.fill_bytes(&mut enc);
+                enc
+            }
+        };
         Some(wrap_envelope(&nonce, ct, filler, enc, expires_s))
     }
 
@@ -655,6 +715,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let device = crate::crypto::store::Device::new(self.rng);
         let nonce = self.rand16();
         let label = "New device".to_string();
+        // ADR-0302: one-time response keys. What the existing device sends after it approves is sealed to these, so
+        // someone who only saw the link cannot read it.
+        let mut resp_x = arr32(self.rng);
+        let mut resp_seed = [0u8; 64];
+        self.rng.fill_bytes(&mut resp_seed);
         let request = cbor::encode(&V::M(vec![
             (0, V::U(M_REQUEST)),
             (1, V::U(1)),
@@ -663,7 +728,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             (4, V::B(device.ik().to_vec())),
             (5, V::B(nonce.to_vec())),
             (6, V::T(label.clone())),
+            (7, V::B(crypto::pqxdh::x25519_pub(&resp_x).to_vec())),
+            (8, V::B(crypto::pqxdh::mlkem_pub(&resp_seed))),
         ]));
+        let (resp_x_hex, resp_seed_hex) = (hex(&resp_x), hex(&resp_seed));
+        {
+            use zeroize::Zeroize;
+            resp_x.zeroize();
+            resp_seed.zeroize();
+        }
         let keys = ceremony_keys(
             expiry_s,
             &parts.uri,
@@ -703,6 +776,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             history_seen: vec![],
             history_degraded: false,
             cont: None,
+            resp_x25519: resp_x_hex.into(),
+            resp_kem_seed: resp_seed_hex.into(),
+            resp_key: SecretHex::default(),
         });
         self.st.device = Some(device);
         self.deposit_ceremony(op, &parts.a_cap, &parts.uri, sealed, false);
@@ -784,6 +860,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         {
             return;
         }
+        // ADR-0302: a request without well-formed one-time response keys (an older new device) is not a request.
+        let (Ok(rx), Ok(rk)) = (v.get(7).and_then(|x| x.b()), v.get(8).and_then(|x| x.b())) else {
+            return;
+        };
+        if !lc::response_keys_ok(rx, rk) {
+            return;
+        }
         let label = sanitize_label(label);
         let label = if label.is_empty() {
             "New device".to_string()
@@ -800,6 +883,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             code: lc::verification_code(k_code, pt),
             request_digest: hex(&crypto::sha256(&[pt])),
             received_ms: self.now_ms,
+            resp_x25519: hex(rx),
+            resp_kem: hex(rk),
         };
         if let Some(o) = self.st.app.link_offers.get_mut(op) {
             o.request = Some(rec);
@@ -947,6 +1032,22 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         let req = offer.request.clone().ok_or(NotFound)?;
         let keys = offer_keys(&offer).ok_or(Expired)?;
+        // ADR-0302: everything sent after the approval is sealed under a key from the new device's one-time response
+        // keys, not under the link's keys alone.
+        let (enc, post) = {
+            let (rx, rk) = (
+                unhex(&req.resp_x25519).map_err(|_| Invalid)?,
+                unhex(&req.resp_kem).map_err(|_| Invalid)?,
+            );
+            let (e_sk, kem_m) = (arr32(self.rng), arr32(self.rng));
+            let (mut dh, mut ss, enc) = lc::response_encap(&rx, &rk, e_sk, kem_m).ok_or(Invalid)?;
+            let rd = h32(&req.request_digest).map_err(|_| Invalid)?;
+            let k = lc::response_key(&keys.resp, &keys.id, &rd, &dh, &ss, &enc);
+            use zeroize::Zeroize;
+            dh.zeroize();
+            ss.zeroize();
+            (enc, keys.with_resp(k))
+        };
 
         // The new device's credential, rebuilt from what it asked with; the account is ours.
         let cred = Credential {
@@ -1050,7 +1151,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         // Same-owner history for the new device: the approval is the explicit account authorization, and only a
         // device the new head lists as active is eligible (a revoked or quarantined one never gets a snapshot).
         let history = if history_eligible(&child, &cred.device_id) {
-            self.history_chunks(&keys, offer.expires_at / 1000)
+            self.history_chunks(&post, offer.expires_at / 1000)
         } else {
             vec![]
         };
@@ -1115,19 +1216,19 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             cbor::encode(&v)
         };
         let mut sealed = vec![
-            self.seal_msg(&keys, ROLE_RESP, &approval, offer.expires_at / 1000)
+            self.seal_msg_enc(&post, ROLE_RESP, &approval, offer.expires_at / 1000, &enc)
                 .ok_or(TooLarge)?,
         ];
         for chunk in &chunk_msgs {
             sealed.push(
-                self.seal_msg(&keys, ROLE_RESP, chunk, offer.expires_at / 1000)
+                self.seal_msg(&post, ROLE_RESP, chunk, offer.expires_at / 1000)
                     .ok_or(TooLarge)?,
             );
         }
         for entry in &roster {
             let msg = cbor::encode(&V::M(vec![(0, V::U(M_ROSTER)), (1, V::B(entry.clone()))]));
             sealed.push(
-                self.seal_msg(&keys, ROLE_RESP, &msg, offer.expires_at / 1000)
+                self.seal_msg(&post, ROLE_RESP, &msg, offer.expires_at / 1000)
                     .ok_or(TooLarge)?,
             );
         }
@@ -1386,28 +1487,62 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         {
             return;
         }
-        let Some(keys) = join_keys(&join) else {
+        let Some(link_keys) = join_keys(&join) else {
             return;
         };
-        let Some(pt) = open_msg(&keys, ROLE_RESP, bytes) else {
-            return;
+        // ADR-0302: once the approval opened, every response message is under the stored response key. Before that,
+        // a refusal is under the link's response key and the approval under the key its envelope's `enc` yields.
+        let (pt, keys, post) = if let Some(post) = join_post_keys(&join, &link_keys) {
+            match open_msg(&post, ROLE_RESP, bytes) {
+                Some(pt) => (pt, post, true),
+                None => return,
+            }
+        } else if let Some(pt) = open_msg(&link_keys, ROLE_RESP, bytes) {
+            (pt, link_keys, false)
+        } else {
+            let Some((post, k)) = derive_post_keys(&join, &link_keys, bytes) else {
+                return;
+            };
+            let Some(pt) = open_msg(&post, ROLE_RESP, bytes) else {
+                return;
+            };
+            if cbor::decode(&pt)
+                .ok()
+                .and_then(|v| v.get(0).and_then(|x| x.u()).ok())
+                != Some(M_APPROVE)
+            {
+                return;
+            }
+            if let Some(j) = self.st.app.link_join.as_mut() {
+                j.resp_key = hex(&k).into();
+            }
+            (pt, post, true)
         };
         let Ok(v) = cbor::decode(&pt) else { return };
         let nonce = unhex(&join.nonce).unwrap_or_default();
-        match v.get(0).and_then(|x| x.u()) {
-            Ok(M_REJECT) if !join.approved => {
+        let kind = v.get(0).and_then(|x| x.u()).ok();
+        if kind.is_some_and(|k| k != M_REJECT) && !post {
+            // Anything but a refusal under the link's keys alone comes from an older existing device, which would send
+            // the history readable to anyone who saw the link: refused, and the ceremony ends.
+            if kind == Some(M_APPROVE) && !join.approved {
+                self.finish_join(LinkState::Failed);
+            }
+            return;
+        }
+        match kind {
+            Some(M_REJECT) if !join.approved && !post => {
                 if v.get(1).and_then(|x| x.b()).ok() == Some(nonce.as_slice()) {
                     self.finish_join(LinkState::Rejected);
                 }
             }
-            Ok(M_APPROVE) if !join.approved && join.cont.is_none() => {
+            Some(M_APPROVE) if !join.approved && join.cont.is_none() => {
                 if !self.on_approval(&v, &nonce, &keys, &join.request_digest) {
                     // Anything short of a fully verified approval (including a missing notice) ends the ceremony.
                     self.finish_join(LinkState::Failed);
                 }
             }
             // ADR-0226 section 5: an identical repeat of the manifest is a no-op, a different one ends the ceremony.
-            Ok(M_APPROVE) if !join.approved => {
+            Some(M_APPROVE) if !join.approved => {
                 if join
                     .cont
                     .as_ref()
@@ -1416,15 +1551,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     self.finish_join(LinkState::Failed);
                 }
             }
-            Ok(M_CHAIN) if !join.approved && join.cont.is_some() => {
+            Some(M_CHAIN) if !join.approved && join.cont.is_some() => {
                 if !self.on_chain_chunk(&v, &nonce, &keys, &join.request_digest) {
                     self.finish_join(LinkState::Failed);
                 }
             }
-            Ok(M_HISTORY) if join.approved && join.history_done < join.history_expected => {
+            Some(M_HISTORY) if join.approved && join.history_done < join.history_expected => {
                 self.on_history_chunk(&v);
             }
-            Ok(M_ROSTER) if join.approved && join.roster_done < join.roster_expected => {
+            Some(M_ROSTER) if join.approved && join.roster_done < join.roster_expected => {
                 let Ok(entry) = v.get(1).and_then(|x| x.b()) else {
                     return;
                 };
@@ -3191,6 +3326,9 @@ mod tests {
             history_seen: vec![0, 2],
             history_degraded: false,
             cont: None,
+            resp_x25519: Default::default(),
+            resp_kem_seed: Default::default(),
+            resp_key: Default::default(),
         };
         let live = receiver_view(&j);
         assert_eq!(live.state, HistoryTransferState::InProgress);

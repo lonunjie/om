@@ -585,6 +585,66 @@ fn profile1_shape_ok(bytes: &[u8]) -> bool {
         && cbor::encode(&v) == bytes
 }
 
+/// ADR-0302 (AI crypto review area 3, F3-1): someone who saw the link (the QR code on screen) knows every key the link
+/// yields and can read the response queue, but cannot open anything the existing device sends after it approves.
+#[test]
+fn someone_who_only_saw_the_link_cannot_read_what_follows_the_approval() {
+    use chacha20poly1305::XChaCha20Poly1305;
+    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+    use om_core::crypto::link_ceremony as lc;
+    let mut w = world();
+    let request_id = w.offer_and_ask();
+    let link = w.offer().unwrap().link;
+    assert_eq!(w.approve(&request_id, "ok"), Some(OutcomeClass::Committed));
+    w.settle();
+    w.settle();
+    // Everything the link holds: version, expiry, the secret, both capabilities and the Home.
+    let raw = common::b64_decode(link.trim_start_matches("om:link/"));
+    let expiry = u64::from(u32::from_be_bytes(raw[1..5].try_into().unwrap()));
+    let secret = &raw[5..21];
+    let a_len = raw[21] as usize;
+    let a_cap = &raw[22..22 + a_len];
+    let b_len = raw[22 + a_len] as usize;
+    let b_recv = &raw[23 + a_len..23 + a_len + b_len];
+    let home = &raw[23 + a_len + b_len..];
+    let keys = lc::keys(expiry, home, secret, a_cap, b_recv);
+    let b_queue = b_recv[16..32].to_vec();
+    let opens = |bytes: &[u8]| {
+        let v = om_core::crypto::cbor::decode(bytes).unwrap();
+        let ct = v.get(6).unwrap().b().unwrap().to_vec();
+        let nonce: [u8; 24] = ct[..24].try_into().unwrap();
+        XChaCha20Poly1305::new((&keys.resp).into())
+            .decrypt(
+                (&nonce).into(),
+                Payload {
+                    msg: &ct[24..],
+                    aad: &lc::aead_ad(&keys.id, lc::ROLE_RESP),
+                },
+            )
+            .is_ok()
+    };
+    let responses: Vec<Vec<u8>> = w
+        .net
+        .deposit_log()
+        .into_iter()
+        .filter(|(q, _)| *q == b_queue)
+        .map(|(_, b)| b)
+        .collect();
+    assert!(
+        responses.len() >= 2,
+        "an approval and a conversation handed over"
+    );
+    for (i, bytes) in responses.iter().enumerate() {
+        assert!(
+            !opens(bytes),
+            "response {i} opened with the link's keys alone"
+        );
+    }
+    // The link still works for its purpose: the phone is linked and has the conversation.
+    assert_eq!(w.asked().unwrap().state, LinkRequestState::Approved);
+    assert_eq!(conv_of(&w.phone, &w.n), w.a_conv);
+}
+
 #[test]
 fn every_ceremony_deposit_has_the_shape_the_home_accepts() {
     let mut w = world();

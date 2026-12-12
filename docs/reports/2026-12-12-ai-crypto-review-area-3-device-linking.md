@@ -34,7 +34,7 @@ manifest and chunks, `verify_and_adopt`, `adopt_roster`, `on_history_chunk`, `me
 
 | ID | Severity | Status | Summary |
 |---|---|---|---|
-| F3-1 | Medium | Open, fix planned next | Anyone who sees the link (the QR code on screen, or the typed link) can, for five minutes, read everything the existing device sends the new one: the older chats, the contact list with its delivery routes, and the account's device list |
+| F3-1 | Medium | Fixed (ADR-0302) | Anyone who sees the link (the QR code on screen, or the typed link) can, for five minutes, read everything the existing device sends the new one: the older chats, the contact list with its delivery routes, and the account's device list |
 | F3-2 | Low | Fixed | A device accepted a link notice signed by a control device that is quarantined in the state the notice names |
 | F3-3 | Note | Open | Whoever holds the link can also acknowledge (remove) items from the new device's response queue, so they can make a history transfer arrive incomplete |
 | F3-4 | Note | Accepted | The new device's request carries no proof that it holds the keys it names |
@@ -62,7 +62,7 @@ link is the weakest secret in the ceremony.
 **Affected code and design.** `flows/ceremony.rs` `approve_inner`, `roster_entries`, `history_chunks`, `adopt_roster`,
 `on_history_chunk`; ADR-0192 sections 3 and 4.
 
-**Fix (planned next, needs an ADR that amends ADR-0192 section 4 for the response direction).** The new device's
+**Fix (done, ADR-0302).** The new device's
 request adds fresh one-time public keys: an X25519 key and an ML-KEM-768 encapsulation key. The existing device, when
 it approves, draws its own X25519 key, encapsulates to the ML-KEM key, and puts both in the approval. Every response
 message after the approval (roster entries, history chunks, continuation chunks) is sealed under a key derived from
@@ -71,6 +71,12 @@ The request keys are covered by the comparison code (the code is a MAC over the 
 shows as a code mismatch. A person who only saw the link then has neither shared secret. Both devices need the new
 version; a new link version tells the new device which form to expect, and the older form is refused with the existing
 "make a new link" copy, as ADR-0192 did for version 1.
+
+As built (ADR-0302), no new link version was needed: the new keys are request fields 7 and 8, and the approver's X25519
+key and ML-KEM ciphertext ride in the approval envelope's `enc` field, which was random filler of exactly that size.
+A newer existing device drops a request without the keys; a newer new device refuses an approval sealed under the
+link's keys alone. Test `someone_who_only_saw_the_link_cannot_read_what_follows_the_approval` derives every key from
+the link, as an onlooker would, and shows that no response message opens, while the link still completes.
 
 ### F3-2 (low, fixed): a quarantined control device could sign a link notice
 

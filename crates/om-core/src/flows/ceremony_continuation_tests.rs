@@ -133,6 +133,10 @@ impl Fx {
         };
         let nonce = [7u8; 16];
         let req_digest = crypto::sha256(&[b"the request bytes"]);
+        // ADR-0302: the new device's one-time response keys, as its request carried them.
+        let resp_x = crate::crypto::rng::arr32(&mut rng);
+        let mut resp_seed = [0u8; 64];
+        rng.fill_bytes(&mut resp_seed);
         let request_id = request_id_of(&newcomer.device_id);
         let offer = LinkOffer {
             operation_id: "offer".into(),
@@ -156,6 +160,8 @@ impl Fx {
                 code: String::new(),
                 request_digest: hex(&req_digest),
                 received_ms: NOW_MS,
+                resp_x25519: hex(&crypto::pqxdh::x25519_pub(&resp_x)),
+                resp_kem: hex(&crypto::pqxdh::mlkem_pub(&resp_seed)),
             }),
             introduced: vec![],
             history_sent: 0,
@@ -215,6 +221,9 @@ impl Fx {
             history_seen: vec![],
             history_degraded: false,
             cont: None,
+            resp_x25519: hex(&resp_x).into(),
+            resp_kem_seed: hex(&resp_seed).into(),
+            resp_key: Default::default(),
         });
         Fx {
             rng,
@@ -227,8 +236,13 @@ impl Fx {
         }
     }
 
+    /// The response key of this ceremony (ADR-0302), as the new device derives it from the approval envelope.
     fn keys(&self) -> CeremonyKeys {
-        offer_keys(&self.offer).expect("keys")
+        let link = offer_keys(&self.offer).expect("keys");
+        let join = self.fresh.app.link_join.as_ref().expect("a join");
+        derive_post_keys(join, &link, &self.wire[0])
+            .expect("the approval carries the response key")
+            .0
     }
 
     /// The plaintext of one message on the wire.
@@ -242,6 +256,24 @@ impl Fx {
         let mut st = ProfileState::empty("sealer".into());
         drive(&mut st, &mut self.rng, NOW_MS, |tx| {
             tx.seal_msg(&keys, ROLE_RESP, &cbor::encode(v), EXPIRES_MS / 1000)
+        })
+        .expect("seals")
+    }
+
+    /// An authentic approval: sealed by the key holder under the response key, with the envelope `enc` the real
+    /// approval carries (ADR-0302), so the new device opens it as the approval.
+    fn seal_approval(&mut self, v: &V) -> Vec<u8> {
+        let keys = self.keys();
+        let enc = cbor::decode(&self.wire[0])
+            .unwrap()
+            .get(5)
+            .unwrap()
+            .b()
+            .unwrap()
+            .to_vec();
+        let mut st = ProfileState::empty("sealer".into());
+        drive(&mut st, &mut self.rng, NOW_MS, |tx| {
+            tx.seal_msg_enc(&keys, ROLE_RESP, &cbor::encode(v), EXPIRES_MS / 1000, &enc)
         })
         .expect("seals")
     }
@@ -465,7 +497,7 @@ fn a_manifest_with_the_wrong_tag_or_bounds_is_refused_on_arrival() {
         if let V::M(m) = &mut v {
             f(m);
         }
-        fx.seal(&v)
+        fx.seal_approval(&v)
     };
     let cases: Vec<Vec<u8>> = vec![
         // The tag of the manifest is wrong.
@@ -670,4 +702,112 @@ fn a_different_manifest_repeated_under_the_same_ceremony_ends_it() {
     fx.feed(&mut st, NOW_MS + 2000, &[msg]);
     assert_eq!(join_state(&st), LinkState::Failed);
     assert!(!adopted(&st));
+}
+
+// ---- ADR-0302: the response key (AI crypto review area 3, F3-1) -------------------------------------------------------
+
+/// An approval sealed under the link's response key alone (what an older existing device sends) is refused and the
+/// ceremony ends: accepting it would mean the history that follows is readable to anyone who saw the link.
+#[test]
+fn an_approval_under_the_link_keys_alone_is_refused() {
+    let mut fx = Fx::build(2, 1, None, 2);
+    let approval = fx.plain(0);
+    let link = offer_keys(&fx.offer).expect("keys");
+    let mut sealer = ProfileState::empty("sealer".into());
+    let old_form = drive(&mut sealer, &mut fx.rng, NOW_MS, |tx| {
+        tx.seal_msg(
+            &link,
+            ROLE_RESP,
+            &cbor::encode(&approval),
+            EXPIRES_MS / 1000,
+        )
+    })
+    .expect("seals");
+    let mut st = fx.fresh.clone();
+    fx.feed(&mut st, NOW_MS + 1000, &[old_form]);
+    assert!(!adopted(&st));
+    assert_eq!(join_state(&st), LinkState::Failed);
+    // Control: the real approval links.
+    let mut st = fx.fresh.clone();
+    let wire = fx.wire.clone();
+    fx.feed(&mut st, NOW_MS + 1000, &wire);
+    assert!(adopted(&st));
+    let j = st.app.link_join.as_ref().unwrap();
+    assert_eq!(j.state, LinkState::Linked);
+    assert!(
+        j.resp_key.is_empty() && j.resp_x25519.is_empty() && j.resp_kem_seed.is_empty(),
+        "the one-time secrets and the response key are wiped when the ceremony ends"
+    );
+}
+
+/// A request without the one-time response keys (an older new device) is not taken as a request; with well-formed
+/// keys the same request is.
+#[test]
+fn a_request_without_response_keys_is_dropped() {
+    let mut fx = Fx::build(2, 1, None, 2);
+    let link = offer_keys(&fx.offer).expect("keys");
+    let newcomer = Device::new(&mut fx.rng);
+    let request = |with_keys: bool, rng: &mut InsecureTestRng| {
+        let mut m = vec![
+            (0, V::U(M_REQUEST)),
+            (1, V::U(1)),
+            (2, V::B(newcomer.device_id.to_vec())),
+            (3, V::B(newcomer.signer.public())),
+            (4, V::B(newcomer.ik().to_vec())),
+            (5, V::B(vec![7u8; 16])),
+            (6, V::T("New device".into())),
+        ];
+        if with_keys {
+            let x = crate::crypto::rng::arr32(rng);
+            let mut seed = [0u8; 64];
+            rng.fill_bytes(&mut seed);
+            m.push((7, V::B(crypto::pqxdh::x25519_pub(&x).to_vec())));
+            m.push((8, V::B(crypto::pqxdh::mlkem_pub(&seed))));
+        }
+        cbor::encode(&V::M(m))
+    };
+    for with_keys in [false, true] {
+        let mut st = fx.approver.clone();
+        let mut offer = fx.offer.clone();
+        offer.state = LinkState::WaitingForScan;
+        offer.request = None;
+        st.app.link_offers.insert("offer".into(), offer);
+        let pt = request(with_keys, &mut fx.rng);
+        let sealed = drive(&mut st, &mut fx.rng, NOW_MS, |tx| {
+            tx.seal_msg(&link, ROLE_REQ, &pt, EXPIRES_MS / 1000)
+        })
+        .expect("seals");
+        drive(&mut st, &mut fx.rng, NOW_MS + 1000, |tx| {
+            tx.on_link_inbound("offer", &sealed)
+        });
+        let o = &st.app.link_offers["offer"];
+        assert_eq!(o.request.is_some(), with_keys, "with keys: {with_keys}");
+    }
+}
+
+/// The response key needs both shared secrets: changing either the X25519 part or the ML-KEM part of `enc` gives
+/// another key, so the approval no longer opens.
+#[test]
+fn the_response_key_depends_on_both_halves_of_enc() {
+    let fx = Fx::build(2, 1, None, 2);
+    let link = offer_keys(&fx.offer).expect("keys");
+    let join = fx.fresh.app.link_join.clone().expect("a join");
+    let (good, _) = derive_post_keys(&join, &link, &fx.wire[0]).expect("derives");
+    assert!(open_msg(&good, ROLE_RESP, &fx.wire[0]).is_some());
+    for at in [3usize, 32 + 500] {
+        let mut v = cbor::decode(&fx.wire[0]).unwrap();
+        if let V::M(m) = &mut v {
+            for (k, val) in m.iter_mut() {
+                if *k == 5 {
+                    let mut enc = val.b().unwrap().to_vec();
+                    enc[at] ^= 1;
+                    *val = V::B(enc);
+                }
+            }
+        }
+        let bent = cbor::encode(&v);
+        let opened =
+            derive_post_keys(&join, &link, &bent).and_then(|(k, _)| open_msg(&k, ROLE_RESP, &bent));
+        assert!(opened.is_none(), "a change at enc[{at}] must not open");
+    }
 }

@@ -25,7 +25,7 @@ pub type Hex = String;
 
 /// Secret text persisted in the encrypted profile record. The wrapper preserves the string representation,
 /// redacts debug output and zeroizes its owned allocation on drop.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct SecretHex(String);
 
@@ -1977,6 +1977,8 @@ pub fn scrub_terminal_links(app: &mut AppState) {
             r.ik.clear();
             r.nonce.clear();
             r.request_digest.clear();
+            r.resp_x25519.clear();
+            r.resp_kem.clear();
         }
         o.introduced.clear();
     }
@@ -1998,6 +2000,9 @@ pub fn scrub_terminal_links(app: &mut AppState) {
         j.a_cap.zeroize();
         j.b_recv.zeroize();
         j.code.zeroize();
+        j.resp_x25519.zeroize();
+        j.resp_kem_seed.zeroize();
+        j.resp_key.zeroize();
         j.cont = None;
         if j.approved && j.history_done < j.history_expected {
             j.history_degraded = true;
@@ -2020,6 +2025,11 @@ pub struct LinkRequestRec {
     #[serde(default)]
     pub request_digest: Hex,
     pub received_ms: u64,
+    /// ADR-0302: the new device's one-time response keys from the request (X25519, ML-KEM-768 encapsulation key).
+    #[serde(default)]
+    pub resp_x25519: Hex,
+    #[serde(default)]
+    pub resp_kem: Hex,
 }
 
 /// The existing device's side of a ceremony: two queues on its own Home (request: it drains; response: it deposits).
@@ -2126,6 +2136,15 @@ pub struct LinkJoin {
     /// this is set; it is cleared at every end of the ceremony.
     #[serde(default)]
     pub cont: Option<LinkCont>,
+    /// ADR-0302: the one-time X25519 secret and ML-KEM-768 seed whose public keys the request carried (keys 7, 8), and
+    /// the response key derived from the approval. Everything after the approval is sealed under that key. All three
+    /// are wiped at every end of the ceremony.
+    #[serde(default)]
+    pub resp_x25519: SecretHex,
+    #[serde(default)]
+    pub resp_kem_seed: SecretHex,
+    #[serde(default)]
+    pub resp_key: SecretHex,
 }
 
 /// The new device's buffer for a continuation approval: the approval as received, its manifest, and the chunks so far.

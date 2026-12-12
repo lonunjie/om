@@ -360,6 +360,14 @@
       "status": "frozen"
     },
     {
+      "label": "OM-DEVICE-LINK-CEREMONY-RESPONSE-KEY-v1",
+      "use": "kdf",
+      "construction": "HKDF-SHA-256(salt = K_resp, IKM = X25519 shared secret || ML-KEM-768 shared secret, info = OM-CBOR [label, ceremony_id, request_digest, enc]): the key that seals the approval and every later response message, so someone who saw only the link cannot read them (ADR-0302)",
+      "object": "device link ceremony response after approval",
+      "wave": "W0",
+      "status": "frozen"
+    },
+    {
       "label": "OM-SAFETY-REF-v1",
       "use": "hash",
       "construction": "documented: 'OM-SAFETY-REF-v1' || issuer_scope_id || canonical_principal_id (DECENTRALIZED_ABUSE_MODERATION.md §14)",

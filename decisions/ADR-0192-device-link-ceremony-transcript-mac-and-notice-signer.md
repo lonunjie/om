@@ -1,6 +1,6 @@
 # ADR-0192 — Device-link ceremony: key schedule, transcript MAC, comparison code, replay and expiry context, and the notice signer role
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by ADR-0302 (additive note: after approval, the response direction is sealed under a key that also needs one-time X25519 and ML-KEM-768 keys of the new device, carried in request keys 7 and 8 and the approval envelope's `enc`; section 4 holds for the request direction and the refusal).
 - **Date:** 2026-11-17
 - **Decided by:** operator delegation 2026-11-16, to fill silence and fail closed. This ADR fills silence only and amends no audited text.
 - **Class:** `additive_noncritical_extension` ([`PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md`](../docs/process/PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md) section 2, strongest applicable class; ADR-0165). Nothing published changes meaning: the label `OM-DEVICE-LINK-CEREMONY-MAC-v1` is `reserved` in [`om-domain-separation.json`](../spec/registries/om-domain-separation.json) ("a reserved construction may be filled once"), the provisional derivation in `flows/ceremony.rs` was never specified or released as normative (deviation D24, gap 1 in [`2026-10-28-relay-status.md`](../docs/reports/2026-10-28-relay-status.md)), and `DeviceEnrollmentNotice` (W0, frozen) is not touched. Three new labels are added. The link payload version byte moves from 1 to 2; a version 1 link is refused with a plain message (section 6). Frozen W0 corpus unchanged.
