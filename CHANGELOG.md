@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — AI crypto review, area 4: backup, restore and recovery records
+
+- **Report:** [`2026-12-12-ai-crypto-review-area-4-backup-and-recovery.md`](docs/reports/2026-12-12-ai-crypto-review-area-4-backup-and-recovery.md), an AI review at the owner's direction, not an independent audit. No security flaw found and no code changed. One availability finding (the recovery delay counts only the time each verifier has OM open) with a recommendation, and three notes.
+
 # 2026-12-12 PHT — Group calls: how a forwarded call is shared (ADR-0305)
 
 - **Design:** the host's device makes a forwarding room on its own Home and hands each participant its own access, sealed so only that device can open it. The Home and the forwarder see only numbered seats, never who is in the call, and media stays end-to-end encrypted. The Home charges its spending meter when someone receives a stream and stops at the month's budget. Formats are frozen with test vectors next. Nothing reaches people yet.

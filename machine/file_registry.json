@@ -8201,6 +8201,13 @@
       "authority": "working_record_non_normative"
     },
     {
+      "path": "docs/reports/2026-12-12-ai-crypto-review-area-4-backup-and-recovery.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
       "path": "docs/reports/2026-12-12-engineering-entry.md",
       "class": "report",
       "domain": "architecture_process",
