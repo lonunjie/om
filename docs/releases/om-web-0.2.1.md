@@ -2,7 +2,11 @@
 
 OM is in beta. It has not been independently audited, and we make no security claims.
 
-This update fixes how a new device is linked, protects requests to your address better, and brings a smaller fix found since 0.2.0.
+This update lets you mute a chat, fixes how a new device is linked and protects requests to your address better.
+
+## New
+
+- **Mute a chat** for 8 hours, a week or until you turn it back on, from the chat's details. It applies on this device only; messages still arrive, and alerts while OM is closed stop for that chat.
 
 ## Fixed
 

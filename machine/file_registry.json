@@ -7613,6 +7613,20 @@
       "authority": "normative_architecture"
     },
     {
+      "path": "docs/handoff/2026-12-12-crypto.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "docs/handoff/2026-12-12-pq-combiner-draft.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "docs/operator/relay-setup-real-test.md",
       "class": "report",
       "domain": "architecture_process",
