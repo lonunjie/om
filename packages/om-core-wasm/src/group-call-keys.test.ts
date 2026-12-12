@@ -29,9 +29,31 @@ describe("parseGroupCallKeys", () => {
     expect(d).toMatchObject({ kind: "description", sender: "5c".repeat(16), descriptionKind: "answer", description: "v=0\r\n" });
   });
 
+  it("reads a forwarding grant (ADR-0305) with its own copy of the capability", () => {
+    const home = new TextEncoder().encode("https://home.example");
+    const room = new Uint8Array(16).fill(7);
+    const seat0 = Uint8Array.from({ length: 16 }, () => 0x11);
+    const bytes = cat([5, 16], conv, call, dev, [0, home.length], home, room, base(3), [1, 2], [0], seat0, [1], [1], dev, [2]);
+    const [f] = parseGroupCallKeys(bytes);
+    expect(f).toMatchObject({
+      kind: "forward",
+      sender: "5c".repeat(16),
+      home: "https://home.example",
+      roomId: "07".repeat(16),
+      index: 1,
+      roster: [
+        { index: 0, device: "11".repeat(16), join: 1 },
+        { index: 1, device: "5c".repeat(16), join: 2 },
+      ],
+    });
+    bytes.fill(0);
+    expect(f?.kind === "forward" && f.capability.every((b) => b === 3)).toBe(true);
+  });
+
   it("refuses a truncated or unknown record", () => {
     expect(() => parseGroupCallKeys(cat([1, 16], conv, call, kid))).toThrow();
-    expect(() => parseGroupCallKeys(cat([5, 16], conv, call))).toThrow();
+    expect(() => parseGroupCallKeys(cat([6, 16], conv, call))).toThrow();
+    expect(() => parseGroupCallKeys(cat([5, 16], conv, call, dev, [0, 20]))).toThrow();
     expect(() => parseGroupCallKeys(cat([4, 16], conv, call, dev, [9, 0, 1], [0x61]))).toThrow();
     expect(parseGroupCallKeys(new Uint8Array(0))).toEqual([]);
   });

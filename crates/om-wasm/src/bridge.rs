@@ -944,6 +944,24 @@ enum GroupIntentJson {
         description_kind: String,
         description: String,
     },
+    /// As the forwarding host, seal one joined device's seat in the forwarding room (ADR-0305 rule 4).
+    ForwardCall {
+        conversation_id: String,
+        call_id: String,
+        to: String,
+        home: String,
+        room_id: String,
+        capability: String,
+        index: u8,
+        roster: Vec<ForwardSeatJson>,
+    },
+}
+
+#[derive(Deserialize)]
+struct ForwardSeatJson {
+    index: u8,
+    device: String,
+    join: u8,
 }
 
 fn call_id(s: &str) -> Result<[u8; 16], CoreError> {
@@ -1226,6 +1244,48 @@ impl GroupIntentJson {
                 },
                 description: description.into_bytes(),
             },
+            Self::ForwardCall {
+                conversation_id,
+                call_id: id,
+                to,
+                home,
+                room_id,
+                capability,
+                index,
+                roster,
+            } => {
+                let cap = zeroize::Zeroizing::new(unhex(&capability)?);
+                let mut capability = zeroize::Zeroizing::new([0u8; 32]);
+                if cap.len() != 32 {
+                    return Err(CoreError::Invalid("capability"));
+                }
+                capability.copy_from_slice(&cap);
+                GroupIntent::ForwardCall {
+                    conversation_id: unhex(&conversation_id)?,
+                    call_id: call_id(&id)?,
+                    to: unhex(&to)?
+                        .try_into()
+                        .map_err(|_| CoreError::Invalid("device id"))?,
+                    home,
+                    room_id: unhex(&room_id)?
+                        .try_into()
+                        .map_err(|_| CoreError::Invalid("room id"))?,
+                    capability,
+                    index,
+                    roster: roster
+                        .into_iter()
+                        .map(|s| {
+                            Ok((
+                                s.index,
+                                unhex(&s.device)?
+                                    .try_into()
+                                    .map_err(|_| CoreError::Invalid("device id"))?,
+                                s.join,
+                            ))
+                        })
+                        .collect::<Result<_, CoreError>>()?,
+                }
+            }
         })
     }
 }
@@ -1685,6 +1745,11 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                         KeyChange::Description {
                             ref description, ..
                         } => 16 + 1 + 2 + description.len(),
+                        KeyChange::Forward {
+                            ref home,
+                            ref roster,
+                            ..
+                        } => 16 + 2 + home.len() + 16 + 32 + 1 + 1 + roster.len() * 18,
                     }
             })
             .sum();
@@ -1696,6 +1761,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 KeyChange::Receive { .. } => 2,
                 KeyChange::Forget { .. } => 3,
                 KeyChange::Description { .. } => 4,
+                KeyChange::Forward { .. } => 5,
             };
             out.push(tag);
             out.push(conversation);
@@ -1722,6 +1788,28 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                     // At most 16,384 bytes (DESCRIPTION_MAX), so the length fits two bytes.
                     out.extend_from_slice(&u16::try_from(description.len()).ok()?.to_be_bytes());
                     out.extend_from_slice(description);
+                }
+                KeyChange::Forward {
+                    sender,
+                    home,
+                    room_id,
+                    capability,
+                    index,
+                    roster,
+                } => {
+                    out.extend_from_slice(sender);
+                    // The registry bounds the home to 256 characters and the roster to 64 seats.
+                    out.extend_from_slice(&u16::try_from(home.len()).ok()?.to_be_bytes());
+                    out.extend_from_slice(home.as_bytes());
+                    out.extend_from_slice(room_id);
+                    out.extend_from_slice(&capability[..]);
+                    out.push(*index);
+                    out.push(u8::try_from(roster.len()).ok()?);
+                    for (i, device, join) in roster {
+                        out.push(*i);
+                        out.extend_from_slice(device);
+                        out.push(*join);
+                    }
                 }
             }
         }

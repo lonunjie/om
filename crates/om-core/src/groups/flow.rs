@@ -567,6 +567,18 @@ pub enum GroupIntent {
         kind: u8,
         description: Vec<u8>,
     },
+    /// As the forwarding host, seal one joined device's seat in the forwarding room (ADR-0305 rule 4). `roster` is
+    /// (seat, device, join number); seat 0 is this device.
+    ForwardCall {
+        conversation_id: Vec<u8>,
+        call_id: [u8; 16],
+        to: [u8; 16],
+        home: String,
+        room_id: [u8; 16],
+        capability: zeroize::Zeroizing<[u8; 32]>,
+        index: u8,
+        roster: Vec<(u8, [u8; 16], u8)>,
+    },
     /// Room topics (ADR-0303 slice 1; `topic.create`, needs `room.create_topic`). Engineering builds only; elsewhere
     /// refused `not_in_this_build`.
     CreateTopic {
@@ -1429,6 +1441,33 @@ impl AppState {
                 &description,
                 &mut rep,
             )?,
+            GroupIntent::ForwardCall {
+                conversation_id,
+                call_id,
+                to,
+                home,
+                room_id,
+                capability,
+                index,
+                roster,
+            } => {
+                let roster = roster
+                    .into_iter()
+                    .map(|(i, device, join)| {
+                        crate::calls::group_keys::Participation::new(device, join)
+                            .map(|p| (i, p))
+                            .map_err(|_| GroupError("bad_forward_grant"))
+                    })
+                    .collect::<R<Vec<_>>>()?;
+                let grant = crate::calls::forward_grant::ForwardGrant {
+                    home,
+                    room_id,
+                    capability,
+                    index,
+                    roster,
+                };
+                self.group_call_forward(ctx, &conversation_id, &call_id, to, &grant, &mut rep)?;
+            }
         }
         Ok(rep)
     }
@@ -3966,6 +4005,9 @@ impl AppState {
                         description,
                     },
                 ),
+                Effect::ForwardGrant { from, grant } => {
+                    calls.push_key(conv, *id, KeyChange::forward(from, grant));
+                }
                 Effect::Dropped(why) => rep.events.push(GroupEvent::Dropped(why)),
             }
         }
@@ -4234,6 +4276,33 @@ impl AppState {
             let effects = call
                 .describe(to, kind, description, &mut *ctx.rng)
                 .map_err(|_| GroupError("call_describe_refused"))?;
+            self.group_call_effects(ctx, calls, conv, id, effects, rep)
+        })();
+        ctx.calls = Some(calls);
+        res
+    }
+}
+
+impl AppState {
+    fn group_call_forward(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        id: &[u8; 16],
+        to: [u8; 16],
+        grant: &crate::calls::forward_grant::ForwardGrant,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let Some(calls) = ctx.calls.take() else {
+            return err("unsupported");
+        };
+        let res = (|| {
+            let Some(call) = calls.get_mut(conv, id) else {
+                return err("unknown_call");
+            };
+            let effects = call
+                .forward(to, grant, &mut *ctx.rng)
+                .map_err(|_| GroupError("call_forward_refused"))?;
             self.group_call_effects(ctx, calls, conv, id, effects, rep)
         })();
         ctx.calls = Some(calls);

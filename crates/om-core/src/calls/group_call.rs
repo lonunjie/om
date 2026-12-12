@@ -4,6 +4,7 @@
 //! key_epochs. Transport-free: the caller feeds Room MLS application plaintexts with the MLS sender device and epoch,
 //! and carries out the returned effects (send a signal into the Room, install a media key).
 
+use super::forward_grant::ForwardGrant;
 use super::group_keys::{
     self as keys, Admit, Chain, DescriptionContext, GroupKeyError, JoinKey, PairContext,
     Participation, ReceivedKeys, SenderKeys, WrapContext, WrapView,
@@ -36,6 +37,9 @@ pub(crate) enum Effect {
         kind: u8,
         description: Zeroizing<Vec<u8>>,
     },
+    /// The forwarding host's grant, opened and checked (ADR-0305 rules 4 and 5): publish and pull through `grant.home`.
+    /// It replaces any earlier grant. When `ForgetSender` names its sender, the host left and its room is gone.
+    ForwardGrant { from: [u8; 16], grant: ForwardGrant },
     /// A signal had no effect; the reason is for diagnostics, never shown as the sender's words.
     Dropped(&'static str),
 }
@@ -50,6 +54,7 @@ impl std::fmt::Debug for Effect {
             Effect::Description {
                 kind, description, ..
             } => write!(f, "Description({kind}, {} bytes)", description.len()),
+            Effect::ForwardGrant { grant, .. } => write!(f, "{grant:?}"),
             Effect::Dropped(why) => write!(f, "Dropped({why})"),
         }
     }
@@ -99,6 +104,11 @@ pub(crate) struct GroupCall {
     /// Peers whose Commit moved the Room to this epoch: until a signal of theirs at that epoch shows they merged it,
     /// what this device sent at that epoch may not have opened for them.
     lagging: BTreeMap<[u8; 16], u64>,
+    /// The device whose join this call object saw first: the call's starter, the first in the host order (ADR-0305
+    /// rule 5). A device that came to the call late may not know it and orders by DeviceID alone.
+    starter: Option<[u8; 16]>,
+    /// The sender of the forwarding grant this device follows.
+    host: Option<[u8; 16]>,
 }
 
 fn kid_prefix(call: &[u8; 16], device: [u8; 16]) -> u64 {
@@ -127,6 +137,20 @@ impl GroupCall {
             held: Vec::new(),
             last_sent: Vec::new(),
             lagging: BTreeMap::new(),
+            starter: None,
+            host: None,
+        }
+    }
+
+    /// ADR-0305 rule 5: the starter first, then by DeviceID.
+    fn host_rank(&self, device: [u8; 16]) -> (bool, [u8; 16]) {
+        (self.starter != Some(device), device)
+    }
+
+    /// A device left or was replaced: if it was the host, its room is gone.
+    fn drop_host(&mut self, device: [u8; 16]) {
+        if self.host == Some(device) {
+            self.host = None;
         }
     }
 
@@ -210,6 +234,9 @@ impl GroupCall {
         }
         let p = Participation::new(self.device, join + 1)?;
         self.last_join.insert(self.device, p.join);
+        if self.starter.is_none() && self.peers.is_empty() {
+            self.starter = Some(self.device);
+        }
         let join_key = JoinKey::generate(rng);
         let body = GroupBody::Joined {
             join_key: join_key.public().to_vec(),
@@ -241,6 +268,7 @@ impl GroupCall {
             self.signal(me.p.join, GroupBody::Left { media_flags: None }),
         )];
         out.extend(self.peers.keys().map(|d| Effect::ForgetSender(*d)));
+        self.host = None;
         out
     }
 
@@ -253,8 +281,6 @@ impl GroupCall {
         description: &[u8],
         rng: &mut R,
     ) -> Result<Vec<Effect>, GroupKeyError> {
-        let me = self.me.as_ref().ok_or(GroupKeyError::Description)?.p;
-        let peer = self.peers.get(&to).ok_or(GroupKeyError::Description)?;
         let offers = self.device < to;
         if !match kind {
             1 => offers,
@@ -264,6 +290,34 @@ impl GroupCall {
         } {
             return Err(GroupKeyError::Description);
         }
+        self.seal_description(to, kind, description, rng)
+    }
+
+    /// As the forwarding host, hand the joined device `to` its seat (ADR-0305 rule 4). The grant must name this
+    /// device's participation at seat 0 and `to`'s current participation at its own seat.
+    pub(crate) fn forward<R: RngCore + ?Sized>(
+        &mut self,
+        to: [u8; 16],
+        grant: &ForwardGrant,
+        rng: &mut R,
+    ) -> Result<Vec<Effect>, GroupKeyError> {
+        let me = self.me.as_ref().ok_or(GroupKeyError::Description)?.p;
+        let peer = self.peers.get(&to).ok_or(GroupKeyError::Description)?;
+        if !grant.check(me, peer.p) {
+            return Err(GroupKeyError::Description);
+        }
+        self.seal_description(to, 4, &grant.encode(), rng)
+    }
+
+    fn seal_description<R: RngCore + ?Sized>(
+        &mut self,
+        to: [u8; 16],
+        kind: u8,
+        description: &[u8],
+        rng: &mut R,
+    ) -> Result<Vec<Effect>, GroupKeyError> {
+        let me = self.me.as_ref().ok_or(GroupKeyError::Description)?.p;
+        let peer = self.peers.get(&to).ok_or(GroupKeyError::Description)?;
         let recipient = peer.p;
         let join_key = peer.join_key.clone();
         let seq = self.seq;
@@ -323,6 +377,7 @@ impl GroupCall {
             return Vec::new();
         };
         self.gone.insert(peer.p);
+        self.drop_host(device);
         let mut out = vec![Effect::ForgetSender(device)];
         out.extend(self.rekey(rng));
         out
@@ -416,10 +471,6 @@ impl GroupCall {
         else {
             return vec![Effect::Dropped("malformed")];
         };
-        if kind == 4 {
-            // forward_grant (ADR-0305): frozen, handled once forwarding is built.
-            return vec![Effect::Dropped("forwarding_not_built")];
-        }
         let Some(me) = self.me.as_ref() else {
             return vec![Effect::Dropped("not_for_me")];
         };
@@ -437,6 +488,14 @@ impl GroupCall {
         if (kind == 1 && !sender_offers) || (kind == 2 && sender_offers) {
             return vec![Effect::Dropped("wrong_direction")];
         }
+        // Several devices may send grants at once; every device follows the same one (ADR-0305 rule 5).
+        if kind == 4
+            && self.host.is_some_and(|h| {
+                h != sender.device && self.host_rank(h) < self.host_rank(sender.device)
+            })
+        {
+            return vec![Effect::Dropped("not_the_host")];
+        }
         let ctx = DescriptionContext {
             pair: PairContext {
                 call: &self.call,
@@ -449,7 +508,18 @@ impl GroupCall {
             seq: signal.seq,
             mls_epoch: signal.mls_epoch,
         };
+        let me_p = me.p;
         match ctx.open(&me.join_key, &enc, &sealed) {
+            Ok(grant) if kind == 4 => match ForwardGrant::decode(&grant) {
+                Some(grant) if grant.check(sender, me_p) => {
+                    self.host = Some(sender.device);
+                    vec![Effect::ForwardGrant {
+                        from: sender.device,
+                        grant,
+                    }]
+                }
+                _ => vec![Effect::Dropped("bad_forward_grant")],
+            },
             Ok(description) => vec![Effect::Description {
                 from: sender.device,
                 kind,
@@ -480,9 +550,13 @@ impl GroupCall {
             return vec![Effect::Dropped("key_id_prefix_clash")];
         }
         self.last_join.insert(p.device, p.join);
+        if self.starter.is_none() && self.peers.is_empty() && self.me.is_none() {
+            self.starter = Some(p.device);
+        }
         let mut out = Vec::new();
         if let Some(old) = self.peers.remove(&p.device) {
             self.gone.insert(old.p);
+            self.drop_host(p.device);
             out.push(Effect::ForgetSender(p.device));
         }
         self.peers.insert(
@@ -512,6 +586,7 @@ impl GroupCall {
         }
         self.peers.remove(&p.device);
         self.gone.insert(p);
+        self.drop_host(p.device);
         let mut out = vec![Effect::ForgetSender(p.device)];
         out.extend(self.rekey(rng));
         out
@@ -777,6 +852,8 @@ mod tests {
         recv_keys: Vec<HeldKeys>,
         /// (device index) -> descriptions opened, as (from, kind, bytes).
         described: Vec<Vec<Described>>,
+        /// (device index) -> forwarding grants accepted, with their sender.
+        granted: Vec<Vec<([u8; 16], ForwardGrant)>>,
         now: u64,
     }
 
@@ -797,6 +874,7 @@ mod tests {
                 send_keys: vec![None; n],
                 recv_keys: vec![BTreeMap::new(); n],
                 described: vec![Vec::new(); n],
+                granted: vec![Vec::new(); n],
                 now: 1_000,
             }
         }
@@ -831,6 +909,7 @@ mod tests {
                             kind,
                             description,
                         } => self.described[i].push((from, kind, description.to_vec())),
+                        Effect::ForwardGrant { from, grant } => self.granted[i].push((from, grant)),
                         Effect::Dropped(_) => {}
                     }
                 }
@@ -894,6 +973,90 @@ mod tests {
         room.leave(2);
         assert!(room.calls[0].describe(dev(2), 1, b"x", &mut rng()).is_err());
         assert!(room.calls[2].describe(dev(0), 2, b"x", &mut rng()).is_err());
+    }
+
+    impl Room {
+        fn p(&self, i: usize) -> Participation {
+            self.calls[i].me.as_ref().unwrap().p
+        }
+
+        /// Device `host`'s grant for device `to`, with every joined device in `seats` holding seat = its position.
+        fn grant(&self, host: usize, to: usize, seats: &[usize]) -> ForwardGrant {
+            let mut roster: Vec<(u8, Participation)> = vec![(0, self.p(host))];
+            roster.extend(
+                seats
+                    .iter()
+                    .filter(|&&s| s != host)
+                    .enumerate()
+                    .map(|(k, &s)| (k as u8 + 1, self.p(s))),
+            );
+            let index = roster.iter().find(|(_, p)| *p == self.p(to)).unwrap().0;
+            ForwardGrant {
+                home: "https://home.example".into(),
+                room_id: [host as u8; 16],
+                capability: Zeroizing::new([to as u8; 32]),
+                index,
+                roster,
+            }
+        }
+
+        fn forward(&mut self, host: usize, to: usize, seats: &[usize]) {
+            let g = self.grant(host, to, seats);
+            let out = self.calls[host].forward(dev(to), &g, &mut rng()).unwrap();
+            self.apply(host, out);
+        }
+    }
+
+    #[test]
+    fn a_forwarding_grant_reaches_only_its_recipient_and_everyone_follows_the_same_host() {
+        let mut room = Room::new(4);
+        (0..4).for_each(|i| room.join(i));
+        let all = [0, 1, 2, 3];
+        room.forward(0, 1, &all);
+        assert_eq!(room.granted[1].len(), 1);
+        let (from, g) = &room.granted[1][0];
+        assert_eq!((*from, g.index, *g.capability), (dev(0), 1, [1; 32]));
+        assert!(
+            room.granted[2].is_empty() && room.granted[3].is_empty(),
+            "sealed to device 1 alone"
+        );
+        // The host refuses to seal a grant that misnames the recipient or itself.
+        let mut bad = room.grant(0, 2, &all);
+        bad.index = 1;
+        assert!(room.calls[0].forward(dev(2), &bad, &mut rng()).is_err());
+        let not_mine = room.grant(0, 1, &all);
+        assert!(
+            room.calls[2]
+                .forward(dev(1), &not_mine, &mut rng())
+                .is_err()
+        );
+        // Device 1 follows the starter; a later grant from device 2 is dropped.
+        room.forward(2, 1, &all);
+        assert_eq!(
+            room.granted[1].len(),
+            1,
+            "device 0 started the call and outranks device 2"
+        );
+        // Device 3 first follows device 2, then moves to the starter's room.
+        room.forward(2, 3, &all);
+        room.forward(0, 3, &all);
+        assert_eq!(
+            room.granted[3].iter().map(|(f, _)| *f).collect::<Vec<_>>(),
+            vec![dev(2), dev(0)]
+        );
+        room.forward(2, 3, &all);
+        assert_eq!(
+            room.granted[3].len(),
+            2,
+            "back to device 2 is a step down the order"
+        );
+        // A fresh grant from the same host replaces the old one (the roster changed).
+        room.forward(0, 1, &[0, 1, 3]);
+        assert_eq!(room.granted[1].len(), 2);
+        // The host leaves: its room is gone, and the next in the order may host.
+        room.leave(0);
+        room.forward(2, 1, &[1, 2, 3]);
+        assert_eq!(room.granted[1].last().unwrap().0, dev(2));
     }
 
     #[test]
@@ -1152,6 +1315,34 @@ pub enum KeyChange {
         kind: u8,
         description: Zeroizing<Vec<u8>>,
     },
+    /// The forwarding host's grant from `sender`, opened and checked (ADR-0305 rules 4 and 5). It replaces any earlier
+    /// grant in this call; a `Forget` of `sender` ends it. `roster` is (seat, device, join number), sorted by seat.
+    Forward {
+        sender: [u8; 16],
+        home: String,
+        room_id: [u8; 16],
+        capability: Zeroizing<[u8; 32]>,
+        index: u8,
+        roster: Vec<(u8, [u8; 16], u8)>,
+    },
+}
+
+impl KeyChange {
+    pub(crate) fn forward(sender: [u8; 16], grant: ForwardGrant) -> Self {
+        let roster = grant
+            .roster
+            .iter()
+            .map(|(i, p)| (*i, p.device, p.join))
+            .collect();
+        KeyChange::Forward {
+            sender,
+            home: grant.home,
+            room_id: grant.room_id,
+            capability: grant.capability,
+            index: grant.index,
+            roster,
+        }
+    }
 }
 
 pub struct MediaKey {

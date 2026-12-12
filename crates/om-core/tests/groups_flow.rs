@@ -2476,7 +2476,12 @@ struct Keys {
     recv: std::collections::BTreeMap<(Vec<u8>, u64), [u8; 32]>,
     /// Opened direct-connection descriptions: (sender, kind, bytes).
     described: Vec<(Vec<u8>, u8, Vec<u8>)>,
+    /// Accepted forwarding grants: (sender, own seat, capability, roster).
+    granted: Vec<Granted>,
 }
+
+/// (sender, own seat, capability, roster as (seat, device, join number)).
+type Granted = (Vec<u8>, u8, [u8; 32], Vec<(u8, [u8; 16], u8)>);
 
 fn keys(devs: &mut [Dev], held: &mut [Keys]) {
     for (i, d) in devs.iter_mut().enumerate() {
@@ -2496,6 +2501,15 @@ fn keys(devs: &mut [Dev], held: &mut [Keys]) {
                 } => held[i]
                     .described
                     .push((sender.to_vec(), kind, description.to_vec())),
+                KeyChange::Forward {
+                    sender,
+                    capability,
+                    index,
+                    roster,
+                    ..
+                } => held[i]
+                    .granted
+                    .push((sender.to_vec(), index, *capability, roster)),
             }
         }
     }
@@ -2684,6 +2698,68 @@ fn a_direct_connection_offer_reaches_only_its_recipient_and_the_answer_comes_bac
     assert!(
         msgs(&devs[3], &conv).is_empty(),
         "a call signal is never a message"
+    );
+}
+
+#[test]
+fn a_forwarding_grant_reaches_only_its_recipient() {
+    let (mut devs, conv) = call_room();
+    let mut held: Vec<Keys> = (0..devs.len()).map(|_| Keys::default()).collect();
+    let ev = go(
+        &mut devs,
+        0,
+        GroupIntent::JoinCall {
+            conversation_id: conv.clone(),
+            call_id: None,
+            media_flags: None,
+        },
+    );
+    let call = call_of(&ev);
+    for i in [1, 3] {
+        go(
+            &mut devs,
+            i,
+            GroupIntent::JoinCall {
+                conversation_id: conv.clone(),
+                call_id: Some(call),
+                media_flags: None,
+            },
+        );
+    }
+    keys(&mut devs, &mut held);
+    let ids: Vec<[u8; 16]> = devs.iter().map(|d| d.id().try_into().unwrap()).collect();
+    let id = |i: usize| ids[i];
+    let roster = vec![(0, id(0), 1), (1, id(1), 1), (2, id(3), 1)];
+    let intent = |to, index| GroupIntent::ForwardCall {
+        conversation_id: conv.clone(),
+        call_id: call,
+        to,
+        home: "https://home.example".into(),
+        room_id: [4; 16],
+        capability: zeroize::Zeroizing::new([6; 32]),
+        index,
+        roster: roster.clone(),
+    };
+    // A grant that gives device 1 device 3's seat is refused before it is sealed.
+    let wrong = intent(id(1), 2);
+    let d = &mut devs[0];
+    assert_eq!(
+        d.app.group_do(ctx!(d), wrong).unwrap_err().0,
+        "call_forward_refused"
+    );
+    let ok = intent(id(1), 1);
+    go(&mut devs, 0, ok);
+    keys(&mut devs, &mut held);
+    assert_eq!(
+        held[1].granted,
+        vec![(id(0).to_vec(), 1, [6; 32], roster.clone())]
+    );
+    for other in [0, 2, 3] {
+        assert!(held[other].granted.is_empty(), "{other} opens nothing");
+    }
+    assert!(
+        msgs(&devs[3], &conv).is_empty(),
+        "a grant is never a message"
     );
 }
 

@@ -87,7 +87,22 @@ export type GroupIntent =
       readonly to: string;
       readonly descriptionKind: GroupCallDescriptionKind;
       readonly description: string;
+    }
+  /** As the forwarding host, seal the joined device `to` its seat in the forwarding room (ADR-0305 rule 4). Seat 0 is this device; `capability` is hex. */
+  | {
+      readonly kind: "forward_call";
+      readonly conversationId: GroupId;
+      readonly callId: string;
+      readonly to: string;
+      readonly home: string;
+      readonly roomId: string;
+      readonly capability: string;
+      readonly index: number;
+      readonly roster: readonly GroupCallForwardSeat[];
     };
+
+/** One seat of a forwarded call: its index on the host's Home and the participation (device and join number) that holds it. */
+export interface GroupCallForwardSeat { readonly index: number; readonly device: string; readonly join: number }
 
 /** 1 Recommended, 2 Hardened, 3 Maximum Privacy (`group-policy.security_profile`). */
 export type GroupProtectionLevel = 1 | 2 | 3;
@@ -157,6 +172,22 @@ export type GroupCallKeyChange =
       readonly sender: string;
       readonly descriptionKind: GroupCallDescriptionKind;
       readonly description: string;
+    }
+  /**
+   * The forwarding host's grant from `sender`, opened and checked by Core (ADR-0305 rules 4 and 5): publish and pull through
+   * `home` with `capability` (a fresh copy the media layer uses as a bearer secret and then clears). It replaces any earlier grant
+   * in this call; a `forget` of `sender` ends it.
+   */
+  | {
+      readonly kind: "forward";
+      readonly conversationId: GroupId;
+      readonly callId: string;
+      readonly sender: string;
+      readonly home: string;
+      readonly roomId: string;
+      readonly capability: Uint8Array;
+      readonly index: number;
+      readonly roster: readonly GroupCallForwardSeat[];
     };
 
 export type GroupCallDescriptionKind = "offer" | "answer" | "ice_update";

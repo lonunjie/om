@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import type { GroupCallDescriptionKind, GroupCallKeyChange } from "@om/platform-api";
+import type { GroupCallDescriptionKind, GroupCallForwardSeat, GroupCallKeyChange } from "@om/platform-api";
 import { asGroupId } from "@om/platform-api";
 import { toHex } from "./types";
 
@@ -41,6 +41,21 @@ export function parseGroupCallKeys(bytes: Uint8Array): GroupCallKeyChange[] {
       const len = new DataView(take(2).slice().buffer).getUint16(0);
       const description = new TextDecoder("utf-8", { fatal: true }).decode(take(len));
       out.push({ kind: "description", conversationId, callId, sender, descriptionKind, description });
+    } else if (tag === 5) {
+      const sender = toHex(take(16));
+      const homeLen = new DataView(take(2).slice().buffer).getUint16(0);
+      const home = new TextDecoder("utf-8", { fatal: true }).decode(take(homeLen));
+      const roomId = toHex(take(16));
+      const capability = take(32).slice();
+      const index = byte();
+      const seats = byte();
+      const roster: GroupCallForwardSeat[] = [];
+      for (let i = 0; i < seats; i++) {
+        const seat = byte();
+        const device = toHex(take(16));
+        roster.push({ index: seat, device, join: byte() });
+      }
+      out.push({ kind: "forward", conversationId, callId, sender, home, roomId, capability, index, roster });
     } else {
       throw new Error("unknown group call key record");
     }

@@ -1,6 +1,11 @@
+# 2026-12-12 PHT — Group calls: devices accept and check the forwarding host's grant (ADR-0305)
+
+- **Calls (off for users):** the device hosting a large call can hand each participant its own seat on the host's Home, sealed so only that participant can open it. A device accepts a seat only from someone in the call, checks that the Home address is a plain https address and that the seat list names it and the host correctly, and every device follows the same host. The web harness refuses the new request as engineering-only. No security claim.
+
 # 2026-12-12 PHT — Room pages for topics, services and bridges (ADR-0303 slice 4)
 
 - **Engineering only:** a Room's settings now show its topics, and the services and bridges it carries, read from the Room's own state, so another member's changes appear on every device. Topics can be created, resolved, reopened and archived where Core allows it. Release builds show nothing new. Report: [`docs/reports/2026-12-12-room-scope-pages.md`](docs/reports/2026-12-12-room-scope-pages.md).
+
 # 2026-12-12 PHT — New groups start on the hybrid post-quantum profile 3 (ADR-0306 stage 2)
 
 - **Profile 3** `OM-Group-HybridPQ-Draft-v1` is registered: MLS suite 0x0010 (X-Wing: ML-KEM-768 with X25519), group generation 2, at most 256 devices. Rooms are still hidden in signed releases (ADR-0301), so nobody gets this until Rooms ship.

@@ -2,6 +2,7 @@
 //! One-to-one call state and transient host data (ADR-0218). The profile transaction stages it
 //! alongside the ratchet and inbox cursor. The vault encoder only writes AppState and Device.
 
+pub(crate) mod forward_grant;
 pub mod group_call;
 pub(crate) mod group_keys;
 pub(crate) mod group_wire;
