@@ -17,6 +17,10 @@ export class Obj {
     return this.m.get(k);
   }
 
+  /** The value at `k` (marked as read), for structures the typed accessors do not cover. */
+  raw(k: number): CborValue | undefined {
+    return this.take(k);
+  }
   has(k: number): boolean {
     return this.m.has(k);
   }

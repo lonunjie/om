@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Group calls: the Home's forwarding messages are frozen (ADR-0305)
+
+- **Wire:** the messages a Home exchanges for a forwarded call (making a room, adding, renewing, revoking or ending seats, opening a session, listing, receiving and closing streams) are frozen with 71 test vectors. Two schema tools agree on them, and the Home's TypeScript codec accepts and refuses each one as expected and reproduces every accepted message exactly. No Home answers these paths yet. No security claim.
+
 # 2026-12-12 PHT — Group engine on OpenMLS 0.10.0-rc.2, first step of hybrid post-quantum groups (ADR-0306)
 
 - The operator decided to ship hybrid post-quantum groups now on the draft MLS suite, with crypto agility for the move to the final code point (ADR-0306, departures named there).

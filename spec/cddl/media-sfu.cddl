@@ -1,0 +1,132 @@
+; ADR-0305 — optional own-Home group-call forwarding, om.media.sfu.v1.
+; Private canonical deterministic CBOR, as for om.media.turn.v1. No change to the frozen base Home API.
+; The Home and its forwarder name participants only by seat index (0..63, 0 = the host) and name every published
+; track itself as {index, serial}; no participant-chosen text other than SDP and transceiver mids reaches the forwarder.
+
+media-sfu-index = 0..63
+media-sfu-room-id = bstr .size 16
+media-sfu-capability = bstr .size 32
+media-sfu-sdp = tstr .size (1..16384)
+media-sfu-mid = tstr .size (1..16)
+media-sfu-kind = 1 / 2                 ; 1 audio, 2 video
+media-sfu-layer = 1 / 2                ; video only: 1 the 360p layer, 2 the 720p layer
+media-sfu-track-id = { 0: media-sfu-index, 1: uint .size 2 }   ; seat index and the Home's own serial
+
+; ---- owner requests (owner admission, ADR-0305 rule 1) ----
+
+; POST /v1/media/sfu/rooms
+media-sfu-room-request = {
+  0: 1,                                ; API major
+  1: bstr .size 16,                    ; random idempotency identity
+  2: 2..64,                            ; seats, the host included
+}
+
+; reply: one capability per seat, in index order (the array position is the index)
+media-sfu-room = {
+  0: 1,
+  1: media-sfu-room-id,
+  2: [2*64 media-sfu-capability],
+  3: uint,                             ; expires_at, POSIX seconds, at most 12 hours away
+}
+
+; POST /v1/media/sfu/rooms/revoke   (closes the indexes' tracks at once; reply media-sfu-ok)
+media-sfu-revoke = {
+  0: 1,
+  1: media-sfu-room-id,
+  2: [1*64 media-sfu-index],           ; ascending, no repeats
+}
+
+; POST /v1/media/sfu/rooms/add
+media-sfu-add = {
+  0: 1,
+  1: media-sfu-room-id,
+  2: 1..62,                            ; how many seats to add (the room stays at most 64)
+}
+
+; reply: the new seats' capabilities; the first new index is `1`, the rest follow in order
+media-sfu-added = {
+  0: 1,
+  1: media-sfu-index,
+  2: [1*62 media-sfu-capability],
+}
+
+; POST /v1/media/sfu/rooms/renew (reply media-sfu-expiry) and POST /v1/media/sfu/rooms/delete (reply media-sfu-ok)
+media-sfu-room-ref = {
+  0: 1,
+  1: media-sfu-room-id,
+}
+
+media-sfu-expiry = {
+  0: 1,
+  1: uint,                             ; new expires_at, at most 12 hours away
+}
+
+; ---- participant requests (the seat capability as a bearer header, ADR-0305 rule 2) ----
+
+; POST /v1/media/sfu/session: open (or replace) this seat's session and publish its tracks
+media-sfu-session = {
+  0: 1,
+  1: media-sfu-sdp,                    ; SDP offer
+  2: [0*8 media-sfu-publish],
+}
+media-sfu-publish = {
+  0: media-sfu-mid,
+  1: media-sfu-kind,                   ; video is offered with both simulcast layers
+}
+
+media-sfu-session-reply = {
+  0: 1,
+  1: media-sfu-sdp,                    ; SDP answer
+  2: [0*8 media-sfu-published],        ; in the order of the request
+}
+media-sfu-published = {
+  0: media-sfu-mid,
+  1: media-sfu-track-id,
+}
+
+; GET /v1/media/sfu/tracks: every open track of the room, by index and serial
+media-sfu-tracks = {
+  0: 1,
+  1: [0*512 media-sfu-track],
+}
+media-sfu-track = {
+  0: media-sfu-track-id,
+  1: media-sfu-kind,
+}
+
+; POST /v1/media/sfu/pull: receive tracks of other indexes. Pulling a track this seat already receives only changes
+; its layer. Audio carries no layer; video always does. Each pull is metered (ADR-0305 rule 8).
+media-sfu-pull = {
+  0: 1,
+  1: [1*16 media-sfu-pull-item],
+}
+media-sfu-pull-item = {
+  0: media-sfu-track-id,
+  ? 1: media-sfu-layer,
+}
+
+media-sfu-pull-reply = {
+  0: 1,
+  1: [1*16 media-sfu-pulled],          ; in the order of the request
+  ? 2: media-sfu-sdp,                  ; the forwarder's SDP offer when the pull needs renegotiation
+}
+media-sfu-pulled = {
+  0: media-sfu-track-id,
+  1: media-sfu-mid,                    ; the receiving transceiver
+}
+
+; PUT /v1/media/sfu/renegotiate (reply media-sfu-ok)
+media-sfu-renegotiate = {
+  0: 1,
+  1: media-sfu-sdp,                    ; SDP answer
+}
+
+; PUT /v1/media/sfu/close: close this seat's own transceivers (published or pulled; reply media-sfu-ok)
+media-sfu-close = {
+  0: 1,
+  1: [1*16 media-sfu-mid],
+}
+
+media-sfu-ok = {
+  0: 1,
+}

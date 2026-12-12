@@ -12,10 +12,12 @@ export * from "./usage";
 export * from "./recovery";
 export * from "./push";
 export * from "./media";
+export * from "./media-sfu";
 import { USAGE_FEATURE } from "./usage";
 import { RECOVERY_FEATURE } from "./recovery";
 import { PUSH_FEATURE } from "./push";
 import { MEDIA_FEATURE } from "./media";
+import { MEDIA_SFU_FEATURE } from "./media-sfu";
 export { Obj } from "./fields";
 
 /** Optional-feature ids a Home advertises in ProviderCapabilities.features (home-api.md section 1). */
@@ -42,4 +44,6 @@ export const FEATURES = {
   /** Optional push wake: an empty, signed push to a browser endpoint the owner registered, only when nobody is listening (ADR-0210). Offered only where the Home has owner admission. */
   relayPush: PUSH_FEATURE,
   mediaTurn: MEDIA_FEATURE,
+  /** Group-call forwarding through the owner's forwarder, by seat index only (ADR-0305); offered only with a forwarding backend, the usage meter and owner admission. */
+  mediaSfu: MEDIA_SFU_FEATURE,
 } as const;
