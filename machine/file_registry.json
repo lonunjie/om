@@ -53,20 +53,6 @@
       "authority": "historical_index"
     },
     {
-      "path": "CHANGELOG.md",
-      "class": "changelog",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "historical_index"
-    },
-    {
-      "path": "CHANGELOG.md",
-      "class": "changelog",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "historical_index"
-    },
-    {
       "path": "CLAUDE.md",
       "class": "agent_pointer",
       "domain": "architecture_process",
