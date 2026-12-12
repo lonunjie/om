@@ -3525,6 +3525,15 @@
       "path": "decisions/ADR-0309-services-and-bridges-as-room-members.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0310",
+      "title": "Adopt OMA-ENC-1, the encrypted portable archive, with key agility and the passphrase kept out of Core (delegated; additive)",
+      "status": "Accepted for engineering (delegated design decision; additive). Engineering only (`scope-engines`, ADR-0268, ADR-0299): release builds do no",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0310-adopt-oma-enc-1-encrypted-portable-archive.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

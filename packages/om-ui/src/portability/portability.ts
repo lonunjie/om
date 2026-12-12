@@ -61,7 +61,7 @@ export type PortabilityFailure =
   | UnavailableReason
   | "invalid_scope"
   | "not_an_archive"
-  | "encrypted_unsupported"
+  | "key_required"
   | "invalid_archive"
   | "integrity_failure"
   | "too_large"

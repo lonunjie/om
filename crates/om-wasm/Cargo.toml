@@ -41,3 +41,5 @@ scope-engines = ["dep:om-archive-reader", "om-core/scope-engines"]
 
 [dev-dependencies]
 om-core = { path = "../om-core", features = ["insecure-test-rng", "test-loopback"] }
+# Tests play the host: they derive archive passphrase keys (ADR-0310). Core itself never runs Argon2id.
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }

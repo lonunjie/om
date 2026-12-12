@@ -16,8 +16,8 @@ export const testCopy: PortabilityCopy = {
     wrong_account: "This archive belongs to a different account.",
     invalid_scope: "Check the chats and dates you chose, then try again.",
     not_an_archive: "Choose an OM Portable Archive file.",
-    encrypted_unsupported:
-      "This version of OM can’t open encrypted portable archives.",
+    key_required:
+      "This archive is protected with a passphrase. This version of OM can’t open protected archives yet.",
     invalid_archive: "OM couldn’t read this archive. Try another file.",
     integrity_failure: "The archive didn’t pass its checks. Try another copy.",
     too_large: "This file is too large for this device to handle.",

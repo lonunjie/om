@@ -316,3 +316,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0307 — Room-scope carriage wire: ConversationEvent kinds 19 and 20 (delegated; additive)](ADR-0307-room-scope-carriage-wire.md)
 - [ADR-0308 — An address's request key changes with each ticket (delegated; additive)](ADR-0308-address-request-key-rotates-with-each-ticket.md)
 - [ADR-0309 — Services and bridges as full Room members: admission, leaf keys, removal (delegated; additive)](ADR-0309-services-and-bridges-as-room-members.md)
+- [ADR-0310 — Adopt OMA-ENC-1, the encrypted portable archive, with key agility and the passphrase kept out of Core (delegated; additive)](ADR-0310-adopt-oma-enc-1-encrypted-portable-archive.md)

@@ -75,7 +75,7 @@ fn items_of(bytes: &[u8], blob_present: bool) -> ([u8; 16], Vec<Item>) {
             .iter()
             .find(|e| e.kind == EntryKind::Blob)
             .unwrap();
-        let h: [u8; 32] = sha2::Sha256::digest_array(b.bytes);
+        let h: [u8; 32] = sha2::Sha256::digest_array(&b.bytes);
         items.push(Item::Blob {
             blob_id: unhex32(b.path.strip_prefix("blobs/").unwrap()),
             media_type: "image/webp".into(),

@@ -512,6 +512,32 @@ fn build_cases() -> (Vec<Case>, Fixture) {
         t[2].1 = other[2].1.clone();
         err!("foreign_manifest_splice", "encryption", zip::write_unchecked(&t, false), ArchiveError::Decrypt(_), "Decrypt");
     }
+    // ADR-0310 rule 4: a future recipient type beside a known one is skipped (the header MAC still binds it)
+    let enc_future = {
+        let mut es = entries_of(&enc);
+        let h = cbor::decode(&es[1].1).unwrap();
+        let Value::Array(mut r) = h.get("recipients").unwrap().clone() else { panic!() };
+        r.push(map(vec![("type", Value::text("pq-kem-future")), ("ct", Value::Bytes(vec![0xa5; 40]))]));
+        let core = match set(h, "recipients", Value::Array(r)) {
+            Value::Map(m) => Value::Map(m.into_iter().filter(|(k, _)| k.as_text() != Some("header_mac")).collect()),
+            _ => unreachable!(),
+        };
+        let aid = arr16("archive-id");
+        let mk = omarchive::crypto::hkdf(&arr32("archive-key"), &aid, b"OM-ARCHIVE-v1 header-mac");
+        let mac = omarchive::crypto::hmac(&mk, &cbor::encode(&core));
+        es[1].1 = cbor::encode(&set(core, "header_mac", Value::Bytes(mac.to_vec())));
+        zip::write_unchecked(&es, false)
+    };
+    // the same edit without recomputing the MAC must fail: the recipient set is authenticated
+    {
+        let mut es = entries_of(&enc_future);
+        let mut h = cbor::decode(&es[1].1).unwrap();
+        let Value::Array(mut r) = h.get("recipients").unwrap().clone() else { panic!() };
+        r.pop();
+        h = set(h, "recipients", Value::Array(r));
+        es[1].1 = cbor::encode(&h);
+        err!("future_recipient_stripped", "encryption", zip::write_unchecked(&es, false), ArchiveError::HeaderMac, "HeaderMac");
+    }
     // ---------- positive cases (reader must accept)
     macro_rules! ok {
         ($id:expr, $cat:expr, $bytes:expr, $f:expr, $what:expr) => {
@@ -521,6 +547,7 @@ fn build_cases() -> (Vec<Case>, Fixture) {
     ok!("positive_plain", "positive", plain.clone(), |a| !a.report.encrypted && a.objects.len() == 3, "accept");
     ok!("positive_encrypted_passphrase", "positive", enc.clone(), |a| a.report.encrypted, "accept");
     ok!("positive_encrypted_raw_key", "positive", archive::write(&fx.input, &wopt(Some(enc_raw()))), |a| a.report.encrypted, "accept");
+    ok!("positive_encrypted_future_recipient_skipped", "positive", enc_future.clone(), |a| a.report.encrypted, "accept (unknown recipient beside a known one)");
     ok!("positive_encrypted_multi_chunk", "positive", enc_big.clone(), |a| a.blobs.iter().any(|b| b.size == 150_000), "accept");
     ok!("positive_zip64_records", "positive", archive::write(&fx.input, &WriteOptions { force_zip64: true, ..wopt(None) }), |a| a.objects.len() == 3, "accept (ZIP64 records)");
     {
@@ -663,8 +690,12 @@ fn main() {
         // Cases for the second reader's parity check: bytes, expected error class and the limits each case uses.
         let rows: Vec<String> = cases.iter().map(|c| {
             let (kind, want) = match &c.expect { Expect::Err(_, w) => ("err", *w), Expect::Ok(_, w) => ("ok", *w) };
-            format!("  {{\"id\": {}, \"category\": {}, \"kind\": {}, \"expect\": {}, \"encrypted\": {}, \"max_entries\": {}, \"max_entry_size\": {}, \"max_total_size\": {}, \"max_manifest_size\": {}, \"hex\": {}}}",
-                jstr(c.id), jstr(c.category), jstr(kind), jstr(want), !c.opts.keys.is_empty() && c.bytes.starts_with(b"OMAE") ,
+            let keys: Vec<String> = c.opts.keys.iter().map(|k| match k {
+                KeyMaterial::Passphrase(p) => format!("{{\"passphrase_hex\": {}}}", jstr(&hex(p))),
+                KeyMaterial::RawKey(r) => format!("{{\"raw_key_hex\": {}}}", jstr(&hex(r))),
+            }).collect();
+            format!("  {{\"id\": {}, \"category\": {}, \"kind\": {}, \"expect\": {}, \"keys\": [{}], \"insecure_test_kdf\": {}, \"max_entries\": {}, \"max_entry_size\": {}, \"max_total_size\": {}, \"max_manifest_size\": {}, \"hex\": {}}}",
+                jstr(c.id), jstr(c.category), jstr(kind), jstr(want), keys.join(", "), c.opts.insecure_test_kdf,
                 c.opts.limits.max_entries, c.opts.limits.max_entry_size, c.opts.limits.max_total_size, c.opts.max_manifest_size, jstr(&hex(&c.bytes)))
         }).collect();
         std::fs::write(&args[i + 1], format!("[\n{}\n]\n", rows.join(",\n"))).unwrap();

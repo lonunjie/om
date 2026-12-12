@@ -457,7 +457,7 @@ describe("portability", () => {
     const service = fake();
     service.chooseImportSource.mockResolvedValueOnce({
       status: "rejected",
-      reason: "encrypted_unsupported",
+      reason: "key_required",
     });
     service.chooseImportSource.mockResolvedValueOnce({ status: "cancelled" });
     const { user, importView } = await setup(service);
@@ -466,7 +466,7 @@ describe("portability", () => {
     });
     await user.click(choose);
     expect((await importView.findByRole("alert")).textContent).toBe(
-      copy.reasons.encrypted_unsupported,
+      copy.reasons.key_required,
     );
     expect(
       importView.getByRole<HTMLButtonElement>("button", {

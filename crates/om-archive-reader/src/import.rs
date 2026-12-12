@@ -133,7 +133,7 @@ pub fn import_readonly(
         .iter()
         .filter(|e| e.kind == EntryKind::CanonicalObject)
     {
-        let status = match verifier.verify(e.declared_type.as_deref().unwrap_or(""), e.bytes) {
+        let status = match verifier.verify(e.declared_type.as_deref().unwrap_or(""), &e.bytes) {
             None => ObjectStatus::Unverified,
             Some(v) => {
                 if let Some(ev) = v.evidence {
@@ -156,7 +156,7 @@ pub fn import_readonly(
     for e in archive.entries.iter().filter(|e| {
         e.kind == EntryKind::Record && e.declared_type.as_deref() == Some("imported_history")
     }) {
-        let Ok(list) = cbor::decode(e.bytes) else {
+        let Ok(list) = cbor::decode(&e.bytes) else {
             view.quarantined
                 .push((e.path.clone(), 0, Quarantine::Malformed));
             continue;

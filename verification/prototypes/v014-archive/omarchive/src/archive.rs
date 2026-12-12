@@ -6,7 +6,7 @@ use crate::zip::{self, Limits, ZipError};
 use std::collections::BTreeSet;
 
 pub const FORMAT_VERSION: &str = "om-archive-v1";
-pub const ENC_PROFILE: &str = "OMA-ENC-1-candidate";
+pub const ENC_PROFILE: &str = "OMA-ENC-1";
 pub const FORMAT_ENTRY: &str = "om-archive-v1/format";
 pub const FORMAT_CONTENT: &[u8] = b"om-archive-v1\n";
 pub const MANIFEST_ENTRY: &str = "om-archive-v1/manifest.cbor";
@@ -500,6 +500,7 @@ fn open_header(bytes: &[u8], opt: &ReadOptions) -> Result<Header, ArchiveError> 
     }
     let aad = wrap_aad(&aid);
     let mut found: Option<[u8; 32]> = None;
+    let mut unknown = 0usize;
     for r in recips {
         match text(r, "type")? {
             "passphrase-argon2id" => {
@@ -539,8 +540,18 @@ fn open_header(bytes: &[u8], opt: &ReadOptions) -> Result<Header, ArchiveError> 
                     }
                 }
             }
-            other => return Err(ArchiveError::UnknownCritical(format!("recipient type {other}"))),
+            // ADR-0310 rule 4: a recipient type this reader does not know is skipped; the header MAC still binds it.
+            // Only an archive whose every recipient is unknown is refused as needing a newer reader.
+            _ => {
+                if !matches!(r, Value::Map(_)) {
+                    return Err(schema("recipient must be a map"));
+                }
+                unknown += 1;
+            }
         }
+    }
+    if unknown == recips.len() {
+        return Err(ArchiveError::UnknownCritical("no known recipient type".into()));
     }
     let key = found.ok_or(ArchiveError::NoMatchingKey)?;
     let core = match &v {

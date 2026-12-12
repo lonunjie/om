@@ -26,7 +26,7 @@ Regenerate the vectors with `omarchive-corpus --vectors vectors/om-archive-v1-ve
 
 ## Results (`verification/results/v014-archive-latest.json`)
 
-- **Hostile cases: 67, all rejected with the expected class.**
+- **Hostile cases: 68, all rejected with the expected class.**
   - Path attacks: `..`, absolute, backslash, drive letter, U+2024/U+FF0F look-alikes, case variant, NUL, directory,
     over-long name.
   - Entry types: symlink, directory mode, DOS directory bit.
@@ -42,11 +42,12 @@ Regenerate the vectors with `omarchive-corpus --vectors vectors/om-archive-v1-ve
     removed entry, unlisted entry, manifest too large, inventory path traversal.
   - Secret key material, in plain and encrypted archives.
   - Keys and KDF: wrong passphrase, wrong raw key, no key, KDF below the floor, KDF-parameter DoS, KDF-parameter
-    tamper, chunk-size tamper, header-MAC tamper, unknown recipient type.
+    tamper, chunk-size tamper, header-MAC tamper, all recipients of an unknown type, a future-type recipient
+    stripped (`HeaderMac`).
   - Ciphertext: truncated at a chunk boundary, truncated mid-chunk, corrupted byte, swapped entries, replayed chunk,
     manifest spliced from a foreign archive.
-- **Positive cases: 6 accepted.** Plain, passphrase, raw key, multi-chunk, ZIP64 records, and a partial archive whose
-  missing blob is reported.
+- **Positive cases: 7 accepted.** Plain, passphrase, raw key, multi-chunk, ZIP64 records, a partial archive whose
+  missing blob is reported, and an encrypted archive with an extra future-type recipient that the reader skips.
 - **Import checks: 9 pass.**
   - Stale archived Room control state is classified `StaleControl` and never applied.
   - A newer archived control state is flagged for live validation, and live state is untouched.
@@ -55,7 +56,7 @@ Regenerate the vectors with `omarchive-corpus --vectors vectors/om-archive-v1-ve
   - Fabricated native authorship (`author_principal`, `signature`) is quarantined.
   - Canonical objects verify exactly.
   - Plain and encrypted round trips are byte-identical.
-- **Mutation sweep: 20,000 deterministic mutants of the vectors.** 0 panics, 0 silent corruptions. The 33 accepted
+- **Mutation sweep: 20,000 deterministic mutants of the vectors.** 0 panics, 0 silent corruptions. The 45 accepted
   mutants changed only header bytes the reader is specified to ignore.
 - **Determinism:** two consecutive runs produce byte-identical results JSON.
 

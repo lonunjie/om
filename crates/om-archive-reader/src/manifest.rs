@@ -51,16 +51,16 @@ const SECRETS: &[&str] = &[
     "om.service_controller.private",
     "om.bridge_controller.private",
 ];
-fn req<'a, 'b>(v: &'b Node<'a>, key: &str) -> Result<&'b Node<'a>, ArchiveError> {
+pub(crate) fn req<'a, 'b>(v: &'b Node<'a>, key: &str) -> Result<&'b Node<'a>, ArchiveError> {
     v.get(key).ok_or(ArchiveError::Schema)
 }
-fn text<'a>(v: &Node<'a>) -> Result<&'a str, ArchiveError> {
+pub(crate) fn text<'a>(v: &Node<'a>) -> Result<&'a str, ArchiveError> {
     v.text().ok_or(ArchiveError::Schema)
 }
-fn unsigned(v: &Node<'_>) -> Result<u64, ArchiveError> {
+pub(crate) fn unsigned(v: &Node<'_>) -> Result<u64, ArchiveError> {
     v.uint().ok_or(ArchiveError::Schema)
 }
-fn fixed<const N: usize>(v: &Node<'_>) -> Result<[u8; N], ArchiveError> {
+pub(crate) fn fixed<const N: usize>(v: &Node<'_>) -> Result<[u8; N], ArchiveError> {
     let src = v.bytes().ok_or(ArchiveError::Schema)?;
     if src.len() != N {
         return Err(ArchiveError::Schema);
@@ -75,7 +75,11 @@ fn array_text(v: &Node<'_>) -> Result<(), ArchiveError> {
     }
     Ok(())
 }
-fn exact(v: &Node<'_>, required: &[&str], optional: &[&str]) -> Result<(), ArchiveError> {
+pub(crate) fn exact(
+    v: &Node<'_>,
+    required: &[&str],
+    optional: &[&str],
+) -> Result<(), ArchiveError> {
     let map = v.map().ok_or(ArchiveError::Schema)?;
     if map.len() < required.len() || map.len() > required.len() + optional.len() {
         return Err(ArchiveError::Schema);
@@ -174,7 +178,11 @@ fn inventory<'a>(node: &Node<'a>, kind: EntryKind) -> Result<Vec<InventoryItem<'
     Ok(out)
 }
 
-pub(crate) fn parse(bytes: &[u8]) -> Result<Manifest<'_>, ArchiveError> {
+/// `header_archive_id` is `Some` for an encrypted archive: its manifest names the profile and repeats the header's ID.
+pub(crate) fn parse(
+    bytes: &[u8],
+    header_archive_id: Option<[u8; 16]>,
+) -> Result<Manifest<'_>, ArchiveError> {
     let v = cbor::decode(bytes)?;
     // §5: format version is checked first (after syntactically valid CBOR).
     if text(req(&v, "format_version")?)? != "om-archive-v1" {
@@ -185,7 +193,15 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Manifest<'_>, ArchiveError> {
     req(&v, "export_scope")?.map().ok_or(ArchiveError::Schema)?;
     unsigned(req(&v, "generated_at_hint")?)?;
     array_text(req(&v, "provenance_profiles")?)?;
-    if !matches!(&req(&v, "encryption_profile")?.value, Value::Null) {
+    if header_archive_id.is_some_and(|h| h != archive_id) {
+        return Err(ArchiveError::Schema);
+    }
+    let profile = &req(&v, "encryption_profile")?.value;
+    let mode_ok = match header_archive_id {
+        None => matches!(profile, Value::Null),
+        Some(_) => matches!(profile, Value::Text(p) if *p == crate::enc::PROFILE),
+    };
+    if !mode_ok {
         return Err(ArchiveError::Schema);
     }
     req(&v, "extensions")?.map().ok_or(ArchiveError::Schema)?;

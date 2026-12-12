@@ -61,7 +61,7 @@ fn archive<'a>(objects: &'a [(&str, &str, Vec<u8>)], records: &'a [Vec<u8>]) -> 
         entries.push(ArchiveEntry {
             path: (*path).to_owned(),
             kind: EntryKind::CanonicalObject,
-            bytes,
+            bytes: bytes.as_slice().into(),
             declared_type: Some((*ty).to_owned()),
         });
     }
@@ -69,7 +69,7 @@ fn archive<'a>(objects: &'a [(&str, &str, Vec<u8>)], records: &'a [Vec<u8>]) -> 
         entries.push(ArchiveEntry {
             path: format!("records/{i:04}.cbor"),
             kind: EntryKind::Record,
-            bytes: r,
+            bytes: r.as_slice().into(),
             declared_type: Some("imported_history".into()),
         });
     }
@@ -77,6 +77,7 @@ fn archive<'a>(objects: &'a [(&str, &str, Vec<u8>)], records: &'a [Vec<u8>]) -> 
         archive_id: [0; 16],
         entries,
         missing_blobs: vec!["blobs/aa".into()],
+        encrypted: false,
     }
 }
 

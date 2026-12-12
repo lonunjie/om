@@ -321,7 +321,8 @@ export type {
   PortabilitySelection, PortabilityManifestMeta, PortabilityExportInput, PortabilityExclusion,
   PortabilityReport, PortabilityExportPlan, PortabilityExport, PortabilityReadableConversation,
   PortabilityReadableExport, PortabilityRehydrateItem, PortabilityRehydrateContext,
-  PortabilityRehydratePlan, PortabilityEngine,
+  PortabilityRehydratePlan, PortabilityEngine, PortabilityKdf, PortabilityProtection, PortabilityKey,
+  PortabilityProtectPlan, PortabilityProtect,
 } from "./portability";
 
 export { createCommunitiesEngines } from "./communities";

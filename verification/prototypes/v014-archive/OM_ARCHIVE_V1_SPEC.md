@@ -1,7 +1,8 @@
 # OM Portable Archive v1 (`om-archive-v1`): frozen-candidate specification
 
 - **Status:** frozen *candidate* for gate V-014. It is not frozen until reviewed (independent_reviewer) and adopted
-  by ADR. The encryption profile `OMA-ENC-1-candidate` additionally needs OM cryptographic profile review
+  by ADR. ADR-0263 adopted plain mode; ADR-0310 adopted the encryption profile as `OMA-ENC-1` (§6) under the
+  operator's delegation, with independent cryptographic review still required and not claimed
   ([`IMPORT_EXPORT_AND_USER_ESCAPE.md`](../../../docs/architecture/ecosystem/IMPORT_EXPORT_AND_USER_ESCAPE.md) §8).
 - **Author:** written by a Claude agent. The design package was authored by a ChatGPT design agent and Claude agents;
   ADR-0117 (proposed) decides whether an AI reviewer counts as independent.
@@ -139,7 +140,7 @@ only the item count and the ciphertext sizes.
 | `generated_at_hint` | uint | yes | wall-clock hint, never ordering or authority |
 | `exporter_implementation` | text | no | |
 | `provenance_profiles` | [text] | yes | |
-| `encryption_profile` | null (plain) / `"OMA-ENC-1-candidate"` | yes | MUST match the container mode |
+| `encryption_profile` | null (plain) / `"OMA-ENC-1"` | yes | MUST match the container mode |
 | `canonical_object_inventory` | [ {`path`, `object_type`: text, `size`: uint, `sha256`: bytes(32)} ] | yes | `path` MUST be `canonical/objects/` + hex(`sha256`) |
 | `blob_inventory` | [ {`path`, `blob_id`: bytes(32), `media_type`: text, `present`: bool, `size`, `sha256`} ] | yes | `present=false` = deliberately omitted (partial export) |
 | `record_inventory` | [ {`path`, `record_type`: text, `size`, `sha256`} ] | yes | |
@@ -186,7 +187,10 @@ registry is: `om.account_root.private`, `om.device_identity.private`, `om.device
 `om.mls.private_state`, `om.session.private_state`, `om.service_controller.private`, `om.bridge_controller.private`.
 Writers MUST NOT emit them. A sealed recovery artifact is a separate format (§7 of the source doc).
 
-## 6. Encryption profile `OMA-ENC-1-candidate`
+## 6. Encryption profile `OMA-ENC-1`
+
+Adopted by ADR-0310. Archives written while this was `OMA-ENC-1-candidate` are not readable; the construction is
+unchanged and only the profile string differs.
 
 The profile uses only reviewed constructions: HKDF-SHA256, Argon2id (RFC 9106), HMAC-SHA256, ChaCha20-Poly1305
 (RFC 8439), and the STREAM chunking construction as profiled by the age format.
@@ -194,7 +198,7 @@ The profile uses only reviewed constructions: HKDF-SHA256, Argon2id (RFC 9106), 
 ### 6.1 Header
 
 `header.cbor` is a canonical CBOR map with exactly these keys: `format_version` (`"om-archive-v1"`), `profile`
-(`"OMA-ENC-1-candidate"`), `archive_id` (bytes 16), `chunk_size` (uint, MUST be 65536), `recipients` (array of 1–16
+(`"OMA-ENC-1"`), `archive_id` (bytes 16), `chunk_size` (uint, MUST be 65536), `recipients` (array of 1–16
 recipients) and `header_mac` (bytes 32).
 
 ### 6.2 Recipients
@@ -212,8 +216,15 @@ The archive key `K` is 32 random bytes. It is wrapped as
 - `{type: "raw-key", key_id: bytes(8), wrapped_key}`, where `KEK = HKDF(raw32, archive_id, "OM-ARCHIVE-v1 raw-kek")`
   and `key_id = first 8 bytes of H("OM-ARCHIVE-v1 raw-key-id" || 0x00 || raw32)`. This is meant for a
   high-entropy recovery code.
-- An unknown recipient `type` → `UnknownCritical`. No matching key → `NoMatchingKey`. A wrong passphrase and a wrong
-  key are indistinguishable by design.
+- The passphrase is normalized to Unicode NFKC before the KDF, as for OM's vault and backup files, so the same
+  passphrase typed on two keyboards opens the archive.
+- An unknown recipient `type` (a map with any other `type`, for example a future post-quantum key-encapsulation
+  recipient) is skipped when at least one recipient has a known type; the header MAC still binds it, so it can be
+  neither stripped nor altered. Only a header whose recipients are all unknown → `UnknownCritical`. No match among
+  the known recipients → `NoMatchingKey`. A wrong passphrase and a wrong key are indistinguishable by design.
+- Post-quantum note: every key here is 256-bit symmetric, so a quantum attacker gains only Grover's square-root
+  speed-up (about 128-bit security). A public-key recipient, when one is added, MUST be post-quantum or hybrid
+  (for example X-Wing) and is a new recipient `type`.
 
 ### 6.3 Header MAC
 
@@ -283,7 +294,8 @@ An importer holds live protocol state and an object verifier. It MUST NOT let an
   strings.
 - Minor, backward-compatible additions go only in `extensions`, which old readers ignore, or in
   `critical_extensions`, which old readers reject.
-- New recipient types are critical by construction, as are new `record_type` values that carry authority semantics.
+- New `record_type` values that carry authority semantics are critical by construction. A new recipient type is
+  additive: old readers skip it when another recipient is known (§6.2), and the header MAC binds it.
 - A reader MUST NOT guess the meaning of an unknown critical item.
 
 ## 10. Vectors and corpus
@@ -292,7 +304,7 @@ An importer holds live protocol state and an object verifier. It MUST NOT let an
   to open them: plain, passphrase, raw key, forced ZIP64 and partial. All keys are insecure test values derived from
   public labels.
 - The prototype's `omarchive-corpus` regenerates them byte-for-byte and generates the hostile corpus
-  deterministically (67 cases; the README table gives the expected error class of each).
+  deterministically (68 cases; the README table gives the expected error class of each).
 
 ## 11. Known limitations of this candidate
 

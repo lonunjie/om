@@ -72,13 +72,19 @@ fn put32(b: &mut [u8], p: usize, n: u32) {
 }
 
 pub fn entries_from_plain() -> Vec<(String, Vec<u8>)> {
-    let base = plain();
+    let entries = entries_of(&plain());
+    assert_eq!(entries.len(), 7);
+    entries
+}
+
+/// The stored entries of any archive these tests wrote (no ZIP64 local extras).
+pub fn entries_of(base: &[u8]) -> Vec<(String, Vec<u8>)> {
     let mut pos = 0usize;
     let mut entries = Vec::new();
     while pos + 30 < base.len() && &base[pos..pos + 4] == b"PK\x03\x04" {
-        let length = get32(&base, pos + 18);
-        let name = get16(&base, pos + 26);
-        let extra = get16(&base, pos + 28);
+        let length = get32(base, pos + 18);
+        let name = get16(base, pos + 26);
+        let extra = get16(base, pos + 28);
         let start = pos + 30 + name + extra;
         entries.push((
             String::from_utf8(base[pos + 30..pos + 30 + name].to_vec()).unwrap(),
@@ -86,7 +92,6 @@ pub fn entries_from_plain() -> Vec<(String, Vec<u8>)> {
         ));
         pos = start + length;
     }
-    assert_eq!(entries.len(), 7);
     entries
 }
 

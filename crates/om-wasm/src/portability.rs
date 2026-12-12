@@ -5,8 +5,10 @@
 use om_archive_reader::import::{self, Evidence, ImportView, ObjectStatus, Quarantine, Verified};
 use om_archive_reader::writer::{self, ExportError, ExportJob, WriteError};
 use om_archive_reader::{
-    Archive, ArchiveError, EntryKind, Limits, ZipError, read_archive, readable, rehydrate,
+    Archive, ArchiveError, ArchiveKey, Argon2Params, EntryKind, KdfPolicy, Limits, RecipientInfo,
+    ZipError, inspect_protection, read_archive, read_archive_keyed, readable, rehydrate,
 };
+use om_core::crypto::rng::{RngCore, system_rng};
 use om_core::crypto::{hex, sha256, unhex};
 use serde::{Deserialize, de::IgnoredAny};
 use serde_json::{Value, json};
@@ -46,13 +48,15 @@ macro_rules! error_codes {
 error_codes! {
     MalformedRequest => "malformed_request", 1;
     NotAnArchive => "not_an_archive", 2;
-    EncryptedUnsupported => "encrypted_unsupported", 3;
+    KeyRequired => "key_required", 3;
     InvalidArchive => "invalid_archive", 4;
     IntegrityFailure => "integrity_failure", 5;
     TooLarge => "too_large", 6;
     InvalidScope => "invalid_scope", 7;
     UnauthorizedDevice => "unauthorized_device", 8;
     WrongAccount => "wrong_account", 9;
+    WrongKey => "wrong_key", 10;
+    WeakProtection => "weak_protection", 11;
 }
 
 use Refusal::*;
@@ -67,8 +71,11 @@ impl Refusal {
     fn archive_class(error: ArchiveError) -> Self {
         match error {
             ArchiveError::NotOmArchive => NotAnArchive,
-            ArchiveError::EncryptedUnsupported => EncryptedUnsupported,
-            ArchiveError::IntegrityRoot
+            ArchiveError::EncryptedUnsupported => KeyRequired,
+            ArchiveError::NoMatchingKey => WrongKey,
+            ArchiveError::HeaderMac
+            | ArchiveError::Decrypt
+            | ArchiveError::IntegrityRoot
             | ArchiveError::EntrySize
             | ArchiveError::EntryHash
             | ArchiveError::Zip(ZipError::Crc) => IntegrityFailure,
@@ -84,6 +91,7 @@ impl Refusal {
             | ArchiveError::UnknownCritical
             | ArchiveError::SecretMaterial
             | ArchiveError::MissingEntry
+            | ArchiveError::KdfParams
             | ArchiveError::UnexpectedEntry => InvalidArchive,
         }
     }
@@ -143,13 +151,23 @@ impl Uint {
 )]
 enum Op {
     Registry,
+    /// The public header of an encrypted archive (ADR-0310): what the host derives a key with. Never a secret.
+    Protection {
+        archive_hex: String,
+    },
+    /// A fresh salt and the cost for protecting the next export with a passphrase.
+    ProtectPlan,
     Inspect {
         archive_hex: String,
+        #[serde(default)]
+        keys: Vec<Key>,
     },
     ImportReadonly {
         archive_hex: String,
         live_control: Vec<ControlVersion>,
         verdicts: Vec<Verdict>,
+        #[serde(default)]
+        keys: Vec<Key>,
     },
     ExportPlan {
         candidates: Vec<Candidate>,
@@ -160,6 +178,7 @@ enum Op {
         candidates: Vec<Candidate>,
         selection: Selection,
         meta: ManifestMeta,
+        protect: Option<Protect>,
     },
     ReadableExport {
         conversations: Vec<Conversation>,
@@ -182,17 +201,27 @@ pub(crate) fn portability(request: Value) -> Value {
 fn execute(op: Op, limits: &Limits) -> Reply {
     match op {
         Op::Registry => Ok(json!({ "errorCodes": error_registry() })),
-        Op::Inspect { archive_hex } => {
+        Op::Protection { archive_hex } => {
             let bytes = bytes(&archive_hex, limits.max_total_size)?;
-            Ok(inspect(&read_archive(&bytes, limits)?))
+            Ok(protection(inspect_protection(&bytes, limits, &policy())?))
+        }
+        Op::ProtectPlan => {
+            let mut salt = [0u8; 16];
+            system_rng().fill_bytes(&mut salt);
+            Ok(json!({ "saltHex": hex(&salt), "kdf": kdf_json(export_params()) }))
+        }
+        Op::Inspect { archive_hex, keys } => {
+            let bytes = bytes(&archive_hex, limits.max_total_size)?;
+            Ok(inspect(&open(&bytes, limits, keys)?))
         }
         Op::ImportReadonly {
             archive_hex,
             live_control,
             verdicts,
+            keys,
         } => {
             let bytes = bytes(&archive_hex, limits.max_total_size)?;
-            let archive = read_archive(&bytes, limits)?;
+            let archive = open(&bytes, limits, keys)?;
             let live = Live::new(live_control, limits)?;
             let verifier = Verifier::new(verdicts, limits)?;
             Ok(import_view(import::import_readonly(
@@ -211,9 +240,10 @@ fn execute(op: Op, limits: &Limits) -> Reply {
             candidates,
             selection,
             meta,
+            protect,
         } => {
             let job = export_job(candidates, selection, meta, limits)?;
-            export(job, limits)
+            export(job, limits, protect.map(Protect::into_writer).transpose()?)
         }
         Op::ReadableExport {
             conversations,
@@ -225,6 +255,165 @@ fn execute(op: Op, limits: &Limits) -> Reply {
             context,
         } => rehydrate_plan(view, items, context, limits),
     }
+}
+
+// ---- the encrypted profile (ADR-0310): the host derives every passphrase key; Core never sees a passphrase ----
+
+/// The reader's policy. A test build (token backup cost) also accepts the committed vectors' token cost.
+fn policy() -> KdfPolicy {
+    KdfPolicy {
+        insecure_test_kdf: test_cost(),
+        ..KdfPolicy::default()
+    }
+}
+
+fn test_cost() -> bool {
+    om_core::backup::default_kdf().m_kib < om_archive_reader::enc::DEFAULT_PARAMS.m_kib
+}
+
+/// The cost of a new export: 64 MiB and 3 passes, the backup file's and the app lock's. Test builds use their token cost.
+fn export_params() -> Argon2Params {
+    let k = om_core::backup::default_kdf();
+    Argon2Params {
+        m_kib: k.m_kib,
+        t: k.t,
+        p: k.p,
+    }
+}
+
+fn kdf_json(a: Argon2Params) -> Value {
+    json!({ "mKib": a.m_kib, "t": a.t, "p": a.p })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Kdf {
+    m_kib: u32,
+    t: u32,
+    p: u32,
+}
+
+impl From<Kdf> for Argon2Params {
+    fn from(k: Kdf) -> Self {
+        Self {
+            m_kib: k.m_kib,
+            t: k.t,
+            p: k.p,
+        }
+    }
+}
+
+/// A key the host offers: a passphrase key it derived with one recipient's salt and cost, or a raw 32-byte key.
+#[derive(Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+enum Key {
+    PassphraseKek {
+        salt_hex: String,
+        kdf: Kdf,
+        kek_hex: String,
+    },
+    RawKey {
+        key_hex: String,
+    },
+}
+
+impl Key {
+    fn into_reader(self) -> Result<ArchiveKey, Refusal> {
+        Ok(match self {
+            Self::PassphraseKek {
+                salt_hex,
+                kdf,
+                kek_hex,
+            } => ArchiveKey::PassphraseKek {
+                salt: fixed(&salt_hex)?,
+                params: kdf.into(),
+                kek: fixed(&kek_hex)?,
+            },
+            Self::RawKey { key_hex } => ArchiveKey::RawKey(fixed(&key_hex)?),
+        })
+    }
+}
+
+/// Protection for an export: the salt from `protect_plan` and the key the host derived from the passphrase with it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Protect {
+    salt_hex: String,
+    kdf: Kdf,
+    kek_hex: String,
+}
+
+impl Protect {
+    fn into_writer(self) -> Result<writer::Protect, Refusal> {
+        let params: Argon2Params = self.kdf.into();
+        if !policy().accepts(params) {
+            return Err(WeakProtection);
+        }
+        let mut archive_key = [0u8; 32];
+        system_rng().fill_bytes(&mut archive_key);
+        Ok(writer::Protect {
+            archive_key,
+            recipients: vec![writer::Recipient::Passphrase {
+                salt: fixed(&self.salt_hex)?,
+                params,
+                kek: fixed(&self.kek_hex)?,
+            }],
+            insecure_test_kdf: test_cost(),
+        })
+    }
+
+    /// The same key, offered back to the reader that checks the finished archive.
+    fn reader_key(p: &writer::Protect) -> Vec<ArchiveKey> {
+        p.recipients
+            .iter()
+            .filter_map(|r| match r {
+                writer::Recipient::Passphrase { salt, params, kek } => {
+                    Some(ArchiveKey::PassphraseKek {
+                        salt: *salt,
+                        params: *params,
+                        kek: *kek,
+                    })
+                }
+                writer::Recipient::RawKey(_) => None,
+            })
+            .collect()
+    }
+}
+
+fn open<'a>(bytes: &'a [u8], limits: &Limits, keys: Vec<Key>) -> Result<Archive<'a>, Refusal> {
+    if keys.is_empty() {
+        return Ok(read_archive(bytes, limits)?);
+    }
+    bound(keys.len(), 16)?;
+    let keys = keys
+        .into_iter()
+        .map(Key::into_reader)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(read_archive_keyed(bytes, limits, &keys, &policy())?)
+}
+
+fn protection(p: Option<om_archive_reader::Protection>) -> Value {
+    let Some(p) = p else {
+        return json!({ "protected": false });
+    };
+    let recipients: Vec<Value> = p
+        .recipients
+        .iter()
+        .map(|r| match r {
+            RecipientInfo::Passphrase { salt, params } => {
+                json!({ "type": "passphrase", "saltHex": hex(salt), "kdf": kdf_json(*params) })
+            }
+            RecipientInfo::RawKey { key_id } => {
+                json!({ "type": "raw_key", "keyIdHex": hex(key_id) })
+            }
+            RecipientInfo::Unknown => json!({ "type": "unknown" }),
+        })
+        .collect();
+    json!({ "protected": true, "archiveId": hex(&p.archive_id), "recipients": recipients })
 }
 
 fn inspect(archive: &Archive<'_>) -> Value {
@@ -241,7 +430,8 @@ fn inspect(archive: &Archive<'_>) -> Value {
     json!({
         "manifest": {
             "formatVersion": "om-archive-v1", "archiveId": hex(&archive.archive_id),
-            "encryptionProfile": null, "objects": objects, "blobs": blobs + archive.missing_blobs.len(),
+            "encryptionProfile": if archive.encrypted { json!(om_archive_reader::enc::PROFILE) } else { Value::Null },
+            "objects": objects, "blobs": blobs + archive.missing_blobs.len(),
             "records": records, "missingBlobs": archive.missing_blobs,
         },
         "modes": { "read_only": "available", "same_account": "requires_live_validation" },
@@ -596,6 +786,8 @@ struct MemoryStage<'a> {
     limits: &'a Limits,
     archive_hex: Option<String>,
     expected_items: usize,
+    /// For a protected export, the key that must open the finished archive.
+    keys: Vec<ArchiveKey>,
 }
 
 impl writer::Staging for MemoryStage<'_> {
@@ -613,7 +805,11 @@ impl writer::Staging for MemoryStage<'_> {
     fn publish(&mut self, archive: &[u8]) -> Result<(), Self::Error> {
         // The writer accepts opaque metadata and record bytes. Verify the complete result before returning it.
         bound(archive.len(), self.limits.max_total_size)?;
-        let verified = read_archive(archive, self.limits)?;
+        let verified = if self.keys.is_empty() {
+            read_archive(archive, self.limits)?
+        } else {
+            read_archive_keyed(archive, self.limits, &self.keys, &policy())?
+        };
         // The writer coalesces duplicate paths. Refuse ambiguous input instead of returning inaccurate counts.
         if verified.entries.len() + verified.missing_blobs.len() != self.expected_items {
             return Err(InvalidScope);
@@ -633,20 +829,28 @@ impl From<ExportError<Refusal>> for Refusal {
         match error {
             ExportError::Staging(e) => e,
             ExportError::Write(WriteError::TooManyItems) => TooLarge,
+            ExportError::Write(WriteError::KdfParams | WriteError::Recipients) => WeakProtection,
             ExportError::Write(_) | ExportError::NotDurable(_) => InvalidArchive,
         }
     }
 }
 
-fn export(job: ExportJob, limits: &Limits) -> Reply {
+fn export(job: ExportJob, limits: &Limits, protect: Option<writer::Protect>) -> Reply {
     let mut stage = MemoryStage {
         paths: BTreeSet::new(),
         limits,
         archive_hex: None,
         expected_items: job.report.objects + job.report.blobs + job.report.records,
+        keys: protect
+            .as_ref()
+            .map(Protect::reader_key)
+            .unwrap_or_default(),
     };
     job.stage_all(&mut stage)?;
-    let report = job.finish(&mut stage)?;
+    let report = match &protect {
+        None => job.finish(&mut stage)?,
+        Some(p) => job.finish_protected(&mut stage, p)?,
+    };
     Ok(
         json!({ "archiveHex": stage.archive_hex.ok_or(InvalidArchive)?, "report": self::report(&report) }),
     )

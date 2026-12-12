@@ -268,7 +268,13 @@ export interface PortabilityServiceOptions {
 
 const cancelled = { status: "cancelled" } as const;
 const rejected = (reason: PortabilityFailure) => ({ status: "rejected", reason } as const);
-const failure = ({ refused }: PortabilityRefusal) => rejected(refused === "malformed_request" ? "invalid_scope" : refused);
+// This host offers no keys or protection yet (ADR-0310 passphrase screens come next), so a key or cost refusal reads
+// as the archive needing a key, and a weak-protection refusal as a failed write.
+const failure = ({ refused }: PortabilityRefusal) => rejected(
+  refused === "malformed_request" ? "invalid_scope"
+    : refused === "wrong_key" ? "key_required"
+    : refused === "weak_protection" ? "write_failed"
+    : refused);
 function commandFailure(error: unknown, fallback: PortabilityFailure) {
   if (error instanceof HistorySourceError) return rejected(error.reason);
   return rejected(error instanceof CoreCallError && error.code === "size_limit" ? "too_large" : fallback);

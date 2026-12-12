@@ -2,13 +2,13 @@ mod support;
 use om_archive_reader::{EntryKind, Limits, read_archive};
 
 #[test]
-fn byte_exact_public_vectors_plain_and_encrypted_skip() {
+fn byte_exact_public_vectors_plain_and_encrypted_unkeyed() {
     let mut accepted = 0;
     let mut skipped = 0;
     for vector in support::vectors() {
         if vector.name.starts_with("encrypted-") {
+            // the unkeyed reader is plain-only; tests/encrypted.rs opens these with their keys
             skipped += 1;
-            eprintln!("SKIPPED encrypted positive vector: {}", vector.name);
             assert_eq!(
                 read_archive(&vector.bytes, &Limits::default())
                     .unwrap_err()

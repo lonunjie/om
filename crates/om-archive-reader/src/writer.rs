@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Plain-mode OM-ZIP-v1 writer and selective, staged export (portability slice 3; OM_ARCHIVE_V1_SPEC.md sections 3 to 5,
-//! ADR-0263). Written from the specification: the strict ZIP subset (every entry stored, flag 0x0800, fixed DOS date, ZIP64
+//! OM-ZIP-v1 writer, plain and encrypted, and selective, staged export (portability slice 3; OM_ARCHIVE_V1_SPEC.md
+//! sections 3 to 6, ADR-0263, ADR-0310). Written from the specification: the strict ZIP subset (every entry stored, flag 0x0800, fixed DOS date, ZIP64
 //! only when required), the canonical-CBOR manifest and the integrity root.
 //!
 //! * [`write_archive`] lays out exactly one valid byte sequence for a set of payload items; it never writes a secret object
@@ -32,6 +32,44 @@ pub enum WriteError {
     /// A segment, a stem or a path outside the section 3.3 grammar.
     BadName,
     TooManyItems,
+    /// An encrypted archive needs 1 to 16 recipients.
+    Recipients,
+    /// A passphrase cost below the format floor or above its ceiling.
+    KdfParams,
+}
+
+/// How an encrypted archive is protected. The caller supplies all randomness (the archive key and each salt) and, for a
+/// passphrase, the Argon2id output it derived itself: this crate never sees the passphrase.
+pub struct Protect {
+    pub archive_key: [u8; 32],
+    pub recipients: Vec<Recipient>,
+    /// Allow the test vectors' token cost. Never set outside tests and test builds.
+    pub insecure_test_kdf: bool,
+}
+
+impl Drop for Protect {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.archive_key);
+    }
+}
+
+pub enum Recipient {
+    /// `kek` is Argon2id(passphrase, salt, params), 32 bytes.
+    Passphrase {
+        salt: [u8; 16],
+        params: crate::Argon2Params,
+        kek: [u8; 32],
+    },
+    RawKey([u8; 32]),
+}
+
+impl Drop for Recipient {
+    fn drop(&mut self) {
+        match self {
+            Self::Passphrase { kek, .. } => zeroize::Zeroize::zeroize(kek),
+            Self::RawKey(k) => zeroize::Zeroize::zeroize(k),
+        }
+    }
 }
 
 // ---- canonical CBOR (text keys, definite lengths, shortest form) ----
@@ -266,9 +304,100 @@ fn build_inventory(items: &[Item]) -> Result<Inventory, WriteError> {
 /// Writes a complete plain archive (format entry, manifest, payload in the specified order).
 pub fn write_archive(meta: &ManifestMeta, items: &[Item]) -> Result<Vec<u8>, WriteError> {
     let inv = build_inventory(items)?;
-    let objects = c_array(inv.objects);
-    let blobs = c_array(inv.blobs);
-    let records = c_array(inv.records);
+    let manifest = manifest(meta, &inv, None);
+    let mut entries: Vec<(String, Vec<u8>)> = vec![
+        ("om-archive-v1/format".into(), b"om-archive-v1\n".to_vec()),
+        ("om-archive-v1/manifest.cbor".into(), manifest),
+    ];
+    for p in inv.payload {
+        entries.push((format!("om-archive-v1/{}", p.path), p.bytes));
+    }
+    Ok(zip(&entries))
+}
+
+/// Writes a complete `OMA-ENC-1` archive (section 6): the header with its recipients and MAC, the encrypted manifest as
+/// entry 0 and each payload item as entry N, every entry under its own key.
+pub fn write_archive_protected(
+    meta: &ManifestMeta,
+    items: &[Item],
+    protect: &Protect,
+) -> Result<Vec<u8>, WriteError> {
+    use crate::enc;
+    if protect.recipients.is_empty() || protect.recipients.len() > 16 {
+        return Err(WriteError::Recipients);
+    }
+    let policy = crate::KdfPolicy {
+        max_m_kib: 4 * 1024 * 1024,
+        max_p: 8,
+        max_passphrase_recipients: 16,
+        insecure_test_kdf: protect.insecure_test_kdf,
+    };
+    let inv = build_inventory(items)?;
+    let aid = &meta.archive_id;
+    let k = &protect.archive_key;
+    let mut recipients = Vec::new();
+    for r in &protect.recipients {
+        recipients.push(match r {
+            Recipient::Passphrase { salt, params, kek } => {
+                if !policy.accepts(*params) {
+                    return Err(WriteError::KdfParams);
+                }
+                c_map(vec![
+                    ("type", c_text("passphrase-argon2id")),
+                    ("salt", c_bytes(salt)),
+                    ("m_kib", c_uint(u64::from(params.m_kib))),
+                    ("t", c_uint(u64::from(params.t))),
+                    ("p", c_uint(u64::from(params.p))),
+                    ("wrapped_key", c_bytes(&enc::wrap(kek, aid, k))),
+                ])
+            }
+            Recipient::RawKey(raw) => {
+                let mut kek = enc::raw_kek(raw, aid);
+                let wrapped = enc::wrap(&kek, aid, k);
+                zeroize::Zeroize::zeroize(&mut kek);
+                c_map(vec![
+                    ("type", c_text("raw-key")),
+                    ("key_id", c_bytes(&enc::raw_key_id(raw))),
+                    ("wrapped_key", c_bytes(&wrapped)),
+                ])
+            }
+        });
+    }
+    let core = vec![
+        ("format_version", c_text("om-archive-v1")),
+        ("profile", c_text(enc::PROFILE)),
+        ("archive_id", c_bytes(aid)),
+        ("chunk_size", c_uint(enc::CHUNK_SIZE as u64)),
+        ("recipients", c_array(recipients)),
+    ];
+    let mut mk = enc::header_mac_key(k, aid);
+    let mac = enc::hmac(&mk, &c_map(core.clone()));
+    zeroize::Zeroize::zeroize(&mut mk);
+    let mut header = core;
+    header.push(("header_mac", c_bytes(&mac)));
+    let manifest = manifest(meta, &inv, Some(enc::PROFILE));
+    let seal = |index: u64, pt: &[u8]| {
+        let mut ek = enc::entry_key(k, aid, index);
+        let ct = enc::stream_encrypt(&ek, pt);
+        zeroize::Zeroize::zeroize(&mut ek);
+        ct
+    };
+    let mut entries: Vec<(String, Vec<u8>)> = vec![
+        ("om-archive-v1/format".into(), b"om-archive-v1\n".to_vec()),
+        ("om-archive-v1/header.cbor".into(), c_map(header)),
+        (enc::entry_name(0), seal(0, &manifest)),
+    ];
+    for (i, p) in inv.payload.into_iter().enumerate() {
+        let index = i as u64 + 1;
+        entries.push((enc::entry_name(index), seal(index, &p.bytes)));
+    }
+    Ok(zip(&entries))
+}
+
+fn manifest(meta: &ManifestMeta, inv: &Inventory, profile: Option<&str>) -> Vec<u8> {
+    let objects = c_array(inv.objects.clone());
+    let blobs = c_array(inv.blobs.clone());
+    let records = c_array(inv.records.clone());
     let mut root = Sha256::new();
     root.update(b"OM-ARCHIVE-v1/integrity-root");
     root.update([0u8]);
@@ -288,7 +417,10 @@ pub fn write_archive(meta: &ManifestMeta, items: &[Item]) -> Result<Vec<u8>, Wri
             "provenance_profiles",
             c_array(meta.provenance_profiles.iter().map(|p| c_text(p)).collect()),
         ),
-        ("encryption_profile", C_NULL.to_vec()),
+        (
+            "encryption_profile",
+            profile.map_or(C_NULL.to_vec(), c_text),
+        ),
         ("canonical_object_inventory", objects),
         ("blob_inventory", blobs),
         ("record_inventory", records),
@@ -311,15 +443,7 @@ pub fn write_archive(meta: &ManifestMeta, items: &[Item]) -> Result<Vec<u8>, Wri
     if let Some(e) = &meta.exporter_implementation {
         m.push(("exporter_implementation", c_text(e)));
     }
-    let manifest = c_map(m);
-    let mut entries: Vec<(String, Vec<u8>)> = vec![
-        ("om-archive-v1/format".into(), b"om-archive-v1\n".to_vec()),
-        ("om-archive-v1/manifest.cbor".into(), manifest),
-    ];
-    for p in inv.payload {
-        entries.push((format!("om-archive-v1/{}", p.path), p.bytes));
-    }
-    Ok(zip(&entries))
+    c_map(m)
 }
 
 // ---- strict ZIP ----
@@ -615,6 +739,23 @@ impl ExportJob {
         &self,
         s: &mut S,
     ) -> Result<PortabilityReport, ExportError<S::Error>> {
+        self.finish_with(s, None)
+    }
+
+    /// As [`ExportJob::finish`], but the published archive is encrypted (`OMA-ENC-1`).
+    pub fn finish_protected<S: Staging>(
+        &self,
+        s: &mut S,
+        protect: &Protect,
+    ) -> Result<PortabilityReport, ExportError<S::Error>> {
+        self.finish_with(s, Some(protect))
+    }
+
+    fn finish_with<S: Staging>(
+        &self,
+        s: &mut S,
+        protect: Option<&Protect>,
+    ) -> Result<PortabilityReport, ExportError<S::Error>> {
         for it in &self.items {
             if let Some(path) = item_path(it)
                 && !s.is_durable(&path)
@@ -622,7 +763,11 @@ impl ExportJob {
                 return Err(ExportError::NotDurable(path));
             }
         }
-        let archive = write_archive(&self.meta, &self.items).map_err(ExportError::Write)?;
+        let archive = match protect {
+            None => write_archive(&self.meta, &self.items),
+            Some(p) => write_archive_protected(&self.meta, &self.items, p),
+        }
+        .map_err(ExportError::Write)?;
         s.publish(&archive).map_err(ExportError::Staging)?;
         Ok(self.report.clone())
     }

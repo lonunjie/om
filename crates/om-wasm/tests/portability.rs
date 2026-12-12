@@ -57,15 +57,15 @@ fn exports_the_plain_vector_byte_for_byte_and_reports_exclusions() {
     let archive = read_archive(&bytes, &Limits::default()).unwrap();
     let mut candidates: Vec<_> = archive.entries.iter().map(|entry| candidate(match entry.kind {
         EntryKind::CanonicalObject => json!({
-            "kind": "object", "objectType": entry.declared_type, "bytesHex": hex(entry.bytes),
+            "kind": "object", "objectType": entry.declared_type, "bytesHex": hex(&entry.bytes),
         }),
         EntryKind::Blob => json!({
             "kind": "blob", "blobId": entry.path.strip_prefix("blobs/").unwrap(),
-            "mediaType": "image/webp", "bytesHex": hex(entry.bytes),
+            "mediaType": "image/webp", "bytesHex": hex(&entry.bytes),
         }),
         EntryKind::Record => json!({
             "kind": "record", "recordType": entry.declared_type, "stem": "imported-history",
-            "bytesHex": hex(entry.bytes),
+            "bytesHex": hex(&entry.bytes),
         }),
     })).collect();
     candidates.push(candidate(
@@ -129,7 +129,7 @@ fn matches_reader_refusals_and_imports_partial_and_zip64() {
         let reason = read_archive(&unhex(&archive_hex).unwrap(), &Limits::default()).unwrap_err();
         assert_eq!(reason, ArchiveError::EncryptedUnsupported);
         let expected = json!({
-            "refused": "encrypted_unsupported", "code": codes["encrypted_unsupported"],
+            "refused": "key_required", "code": codes["key_required"],
             "reason": reason.class_name(),
         });
         assert_eq!(
@@ -271,5 +271,134 @@ fn archived_native_authorship_claim_is_quarantined() {
             "objects": [], "records": [], "missingBlobs": [],
             "quarantined": [{"path": "records/claim.cbor", "index": 0, "reason": "native_authorship_claim"}],
         })
+    );
+}
+
+/// The host's half of a passphrase recipient: Argon2id with exactly the salt and cost the archive names.
+fn derive(pass: &[u8], salt_hex: &str, kdf: &Value) -> String {
+    let n = |k: &str| u32::try_from(kdf[k].as_u64().unwrap()).unwrap();
+    let params = argon2::Params::new(n("mKib"), n("t"), n("p"), Some(32)).unwrap();
+    let mut kek = [0u8; 32];
+    argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
+        .hash_password_into(pass, &unhex(salt_hex).unwrap(), &mut kek)
+        .unwrap();
+    hex(&kek)
+}
+
+#[test]
+fn opens_the_encrypted_vectors_with_the_hosts_derived_key_and_never_takes_a_passphrase() {
+    let mut call = session();
+    let codes = call(json!({"op": "registry"}))["errorCodes"].clone();
+    let archive_hex = fixture("encrypted-passphrase");
+    let p = call(json!({"op": "protection", "archiveHex": archive_hex}));
+    assert_eq!(p["protected"], true);
+    let r = &p["recipients"][0];
+    assert_eq!(r["type"], "passphrase");
+    assert_eq!(r["kdf"], json!({"mKib": 8, "t": 1, "p": 1}));
+    let key = json!({"passphraseKek": {
+        "saltHex": r["saltHex"], "kdf": r["kdf"],
+        "kekHex": derive(b"insecure test passphrase", r["saltHex"].as_str().unwrap(), &r["kdf"]),
+    }});
+    let inspected = call(json!({"op": "inspect", "archiveHex": archive_hex, "keys": [key]}));
+    assert_eq!(inspected["manifest"]["encryptionProfile"], "OMA-ENC-1");
+    let plain = call(json!({"op": "inspect", "archiveHex": fixture("plain")}));
+    assert_eq!(
+        inspected["manifest"]["objects"],
+        plain["manifest"]["objects"]
+    );
+    let view = call(json!({
+        "op": "import_readonly", "archiveHex": archive_hex, "liveControl": [], "verdicts": [], "keys": [key],
+    }));
+    assert!(view.get("refused").is_none(), "{view}");
+    let wrong = json!({"passphraseKek": {
+        "saltHex": r["saltHex"], "kdf": r["kdf"],
+        "kekHex": derive(b"wrong", r["saltHex"].as_str().unwrap(), &r["kdf"]),
+    }});
+    assert_eq!(
+        call(json!({"op": "inspect", "archiveHex": archive_hex, "keys": [wrong]})),
+        json!({"refused": "wrong_key", "code": codes["wrong_key"], "reason": "NoMatchingKey"})
+    );
+    let raw = json!({"rawKey": {"keyHex": hex(&insecure_raw_key())}});
+    let raw_hex = fixture("encrypted-raw-key");
+    assert_eq!(
+        call(json!({"op": "protection", "archiveHex": raw_hex}))["recipients"][0]["type"],
+        "raw_key"
+    );
+    assert!(
+        call(json!({"op": "inspect", "archiveHex": raw_hex, "keys": [raw]}))
+            .get("manifest")
+            .is_some()
+    );
+    // a passphrase field does not exist: the request is malformed, not read
+    assert_eq!(
+        call(
+            json!({"op": "inspect", "archiveHex": archive_hex, "keys": [{"passphrase": "insecure test passphrase"}]})
+        )["refused"],
+        "malformed_request"
+    );
+    assert_eq!(
+        call(json!({"op": "protection", "archiveHex": fixture("plain")})),
+        json!({"protected": false})
+    );
+}
+
+/// The vectors' raw key: the prototype's deterministic test bytes for "raw-recovery-key".
+fn insecure_raw_key() -> [u8; 32] {
+    om_core::crypto::sha256(&[b"raw-recovery-key".as_slice(), &0u64.to_be_bytes()])
+}
+
+#[test]
+fn a_protected_export_opens_only_with_its_key_and_refuses_a_weak_cost() {
+    let mut call = session();
+    let plain = unhex(&fixture("plain")).unwrap();
+    let archive = read_archive(&plain, &Limits::default()).unwrap();
+    let candidates: Vec<_> = archive
+        .entries
+        .iter()
+        .filter(|e| e.kind == EntryKind::CanonicalObject)
+        .map(|e| {
+            candidate(
+                json!({"kind": "object", "objectType": e.declared_type, "bytesHex": hex(&e.bytes)}),
+            )
+        })
+        .collect();
+    let meta = json!({
+        "archiveId": hex(&archive.archive_id), "exportScopeHex": "a0", "generatedAtHint": 1,
+        "provenanceProfiles": ["om-native"],
+    });
+    let plan = call(json!({"op": "protect_plan"}));
+    let salt = plan["saltHex"].as_str().unwrap().to_owned();
+    assert_eq!(salt.len(), 32);
+    assert_ne!(
+        call(json!({"op": "protect_plan"}))["saltHex"],
+        plan["saltHex"],
+        "a fresh salt each time"
+    );
+    let kek = derive(b"correct horse battery staple", &salt, &plan["kdf"]);
+    let exported = call(json!({
+        "op": "export", "candidates": candidates, "selection": {"includeBlobs": false}, "meta": meta,
+        "protect": {"saltHex": salt, "kdf": plan["kdf"], "kekHex": kek},
+    }));
+    let archive_hex = exported["archiveHex"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{exported}"));
+    let codes = call(json!({"op": "registry"}))["errorCodes"].clone();
+    assert_eq!(
+        call(json!({"op": "inspect", "archiveHex": archive_hex}))["refused"],
+        "key_required"
+    );
+    let p = call(json!({"op": "protection", "archiveHex": archive_hex}));
+    let r = &p["recipients"][0];
+    assert_eq!(r["saltHex"], json!(salt));
+    let key = json!({"passphraseKek": {"saltHex": salt, "kdf": r["kdf"], "kekHex": kek}});
+    let inspected = call(json!({"op": "inspect", "archiveHex": archive_hex, "keys": [key]}));
+    assert_eq!(inspected["manifest"]["objects"], 3);
+    let weak = call(json!({
+        "op": "export", "candidates": [], "selection": {"includeBlobs": false}, "meta": meta,
+        "protect": {"saltHex": salt, "kdf": {"mKib": 4, "t": 1, "p": 1}, "kekHex": kek},
+    }));
+    assert_eq!(
+        weak,
+        json!({"refused": "weak_protection", "code": codes["weak_protection"]})
     );
 }

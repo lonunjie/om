@@ -3,9 +3,9 @@
 import type { WasmCore } from "./wasm";
 
 export type PortabilityRefusalClass =
-  | "malformed_request" | "not_an_archive" | "encrypted_unsupported"
+  | "malformed_request" | "not_an_archive" | "key_required"
   | "invalid_archive" | "integrity_failure" | "too_large" | "invalid_scope"
-  | "unauthorized_device" | "wrong_account";
+  | "unauthorized_device" | "wrong_account" | "wrong_key" | "weak_protection";
 
 export type PortabilityErrorCodes = Readonly<Record<PortabilityRefusalClass, number>>;
 export interface PortabilityRefusal {
@@ -22,7 +22,8 @@ export interface PortabilityInspection {
   readonly manifest: {
     readonly formatVersion: "om-archive-v1";
     readonly archiveId: string;
-    readonly encryptionProfile: null;
+    /** `"OMA-ENC-1"` for an encrypted archive (ADR-0310). */
+    readonly encryptionProfile: "OMA-ENC-1" | null;
     readonly objects: number;
     readonly blobs: number;
     readonly records: number;
@@ -32,6 +33,45 @@ export interface PortabilityInspection {
     readonly read_only: "available";
     readonly same_account: "requires_live_validation";
   };
+}
+
+/** Argon2id settings named by an archive (ADR-0310). The host derives the key with exactly these. */
+export interface PortabilityKdf {
+  readonly mKib: number;
+  readonly t: number;
+  readonly p: number;
+}
+
+/** The public header of an archive: how to derive a key for it, never a secret. */
+export type PortabilityProtection =
+  | { readonly protected: false }
+  | {
+    readonly protected: true;
+    readonly archiveId: string;
+    readonly recipients: readonly (
+      | { readonly type: "passphrase"; readonly saltHex: string; readonly kdf: PortabilityKdf }
+      | { readonly type: "raw_key"; readonly keyIdHex: string }
+      | { readonly type: "unknown" }
+    )[];
+  };
+
+/** A key the host offers. A passphrase never reaches Core: the host normalizes it (NFKC, as for the vault and backup
+ * files), derives 32 bytes with Argon2id over the recipient's salt and cost, passes them here and wipes them. */
+export type PortabilityKey =
+  | { readonly passphraseKek: { readonly saltHex: string; readonly kdf: PortabilityKdf; readonly kekHex: string } }
+  | { readonly rawKey: { readonly keyHex: string } };
+
+/** A fresh salt and the cost for protecting the next export. */
+export interface PortabilityProtectPlan {
+  readonly saltHex: string;
+  readonly kdf: PortabilityKdf;
+}
+
+/** Protection for an export: the plan's salt and cost, and the key the host derived from the passphrase with them. */
+export interface PortabilityProtect {
+  readonly saltHex: string;
+  readonly kdf: PortabilityKdf;
+  readonly kekHex: string;
 }
 
 export interface PortabilityControlVersion {
@@ -197,12 +237,16 @@ export interface PortabilityRehydratePlan {
 
 export interface PortabilityEngine {
   registry(): { readonly errorCodes: PortabilityErrorCodes };
-  inspect(archiveHex: string): PortabilityAnswer<PortabilityInspection>;
+  /** Whether an archive is encrypted, and what each recipient needs (ADR-0310). */
+  protection(archiveHex: string): PortabilityAnswer<PortabilityProtection>;
+  protectPlan(): PortabilityAnswer<PortabilityProtectPlan>;
+  inspect(archiveHex: string, keys?: readonly PortabilityKey[]): PortabilityAnswer<PortabilityInspection>;
   importReadonly(archiveHex: string, liveControl: readonly PortabilityControlVersion[],
-    verdicts: readonly PortabilityVerdict[]): PortabilityAnswer<PortabilityImportView>;
+    verdicts: readonly PortabilityVerdict[], keys?: readonly PortabilityKey[]): PortabilityAnswer<PortabilityImportView>;
   /** Preview selection and exclusions. Export validates the final archive. */
   exportPlan(input: PortabilityExportInput): PortabilityAnswer<PortabilityExportPlan>;
-  export(input: PortabilityExportInput): PortabilityAnswer<PortabilityExport>;
+  /** With `protect`, the archive is encrypted under the passphrase key the host derived. */
+  export(input: PortabilityExportInput, protect?: PortabilityProtect): PortabilityAnswer<PortabilityExport>;
   /** Pass true only after the person explicitly chose to keep disappearing items in plaintext. */
   readableExport(conversations: readonly PortabilityReadableConversation[],
     includeDisappearing?: boolean): PortabilityAnswer<PortabilityReadableExport>;
@@ -243,9 +287,11 @@ export function createPortabilityEngine(core: Pick<WasmCore, "call">): Portabili
   const q = (request: Record<string, unknown>): never => core.call({ cmd: "portability", request }) as never;
   return {
     registry: () => q({ op: "registry" }),
-    inspect: (archiveHex) => q({ op: "inspect", archiveHex }),
-    importReadonly: (archiveHex, liveControl, verdicts) => q({
-      op: "import_readonly", archiveHex, liveControl: liveControl.map(controlVersion),
+    protection: (archiveHex) => q({ op: "protection", archiveHex }),
+    protectPlan: () => q({ op: "protect_plan" }),
+    inspect: (archiveHex, keys = []) => q({ op: "inspect", archiveHex, keys }),
+    importReadonly: (archiveHex, liveControl, verdicts, keys = []) => q({
+      op: "import_readonly", archiveHex, keys, liveControl: liveControl.map(controlVersion),
       verdicts: verdicts.map(({ verified, ...verdict }) => ({
         ...verdict,
         verified: verified === null ? null : {
@@ -255,7 +301,7 @@ export function createPortabilityEngine(core: Pick<WasmCore, "call">): Portabili
       })),
     }),
     exportPlan: (input) => q({ op: "export_plan", ...exportInput(input) }),
-    export: (input) => q({ op: "export", ...exportInput(input) }),
+    export: (input, protect) => q({ op: "export", ...exportInput(input), protect }),
     readableExport: (conversations, includeDisappearing) => q({
       op: "readable_export", conversations, includeDisappearing,
     }),

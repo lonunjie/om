@@ -23,7 +23,7 @@ implementation-independent export and import that never becomes a source of auth
 2. **Per-object entries.** Canonical protocol objects are carried as opaque exact bytes with a declared `object_type` from
    [`om-object-types.json`](../spec/registries/om-object-types.json). The archive defines no per-object CDDL and never re-encodes an object; an importer verifies each
    object with its own live verifier. This is why no wire change is needed: the objects keep the frozen forms they already have.
-3. **Encryption is not adopted.** `OMA-ENC-1-candidate` (section 6) stays a candidate until a reviewed profile exists. A reader
+3. **Encryption is not adopted.** *(Superseded in part by [ADR-0310](ADR-0310-adopt-oma-enc-1-encrypted-portable-archive.md), which adopts the profile as `OMA-ENC-1`; the rest of this item describes the state before it.)* `OMA-ENC-1-candidate` (section 6) stays a candidate until a reviewed profile exists. A reader
    returns `encrypted_unsupported`; a writer does not offer an encrypted portable export. `OMB-1` stays the only encrypted
    history format and is unchanged (plan Q2: kept as a separate lightweight backup).
 4. **Versioning** follows section 9: a major change is a new format string and new labels; minor additions go in

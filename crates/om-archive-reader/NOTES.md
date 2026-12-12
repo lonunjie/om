@@ -1,6 +1,6 @@
 # Reader decisions and ambiguities
 
-- The attached materials are the complete contract. The spec calls the ZIP failure class `Zip(<class>)` without defining its sub-class registry; `ZipError::class_name()` defines stable, explicit sub-classes. The locally introduced manifest-size class is `ManifestSizeLimit`. Encryption-mode `header.cbor` returns exactly `encrypted_unsupported`; ZIP flag encryption still fails the §3 container gate as `Zip(Flags)`.
+- The attached materials are the complete contract. The spec calls the ZIP failure class `Zip(<class>)` without defining its sub-class registry; `ZipError::class_name()` defines stable, explicit sub-classes. The locally introduced manifest-size class is `ManifestSizeLimit`. Encryption-mode `header.cbor` returns exactly `encrypted_unsupported` from `read_archive`; `read_archive_keyed` opens `OMA-ENC-1` (ADR-0310); ZIP flag encryption still fails the §3 container gate as `Zip(Flags)`.
 - The manifest's prose says "exactly the listed keys" while marking three keys optional. The implementation demands the twelve required keys and permits only the three named optional keys. Neither unknown manifest fields nor duplicate keys are accepted.
 - §3.5 permits unneeded ZIP64 end records, but ZIP64 **extra fields** remain strictly tied to `0xFFFFFFFF` sentinels as §3.1 requires. Central and local ZIP64 extra fields must have no unused or unknown bytes.
 - `present=false` blobs are included in the integrity root and `missing_blobs` but have no ZIP entry. Their declared hashes and sizes remain manifest metadata.

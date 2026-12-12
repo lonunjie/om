@@ -48,13 +48,13 @@
   "all_ok": true,
   "mutation_sweep": {
    "mutants": 20000,
-   "rejected": 19967,
-   "accepted_identical": 33,
+   "rejected": 19955,
+   "accepted_identical": 45,
    "silent_corruptions": 0,
    "panics": 0
   },
-  "hostile_cases": 67,
-  "positive_cases": 6,
+  "hostile_cases": 68,
+  "positive_cases": 7,
   "import_checks": 9,
   "vectors_match": true,
   "vectors": [
@@ -64,11 +64,11 @@
    },
    {
     "name": "encrypted-passphrase",
-    "sha256": "d2bb2bff18dfb7cb3e91a4795412fdefbfec08ec979d9e0ab7f44b2ce62b7983"
+    "sha256": "0763e80a143f8b6e5556a5a4f4b1014bfbaa0e546391ca6ad3d54dfa21678214"
    },
    {
     "name": "encrypted-raw-key",
-    "sha256": "67950ec1090564370b6b0588c45bf1d7bae786b63ef6a410e5c8cb09bd26cbb9"
+    "sha256": "dbf4cd82d1114fde60b7c00c858c804bf44f9bc5945cfef8ab4a152e347eafe2"
    },
    {
     "name": "plain-zip64-records",
@@ -478,7 +478,7 @@
     "expect": "SecretMaterial",
     "actual": "SecretMaterial(\"om.account_root.private\")",
     "ok": true,
-    "sha256": "b399bce904556a296ea67a7529b4dedd9a379d9372e58c9ba0b1d0b4b855513c"
+    "sha256": "69bd6c5fe2a749d2e6d7e5eb43342a51d7c1692dc2368e476d8e67fd2c97d97b"
    },
    {
     "id": "manifest_too_large",
@@ -502,7 +502,7 @@
     "expect": "NoMatchingKey",
     "actual": "NoMatchingKey",
     "ok": true,
-    "sha256": "d2bb2bff18dfb7cb3e91a4795412fdefbfec08ec979d9e0ab7f44b2ce62b7983"
+    "sha256": "0763e80a143f8b6e5556a5a4f4b1014bfbaa0e546391ca6ad3d54dfa21678214"
    },
    {
     "id": "wrong_raw_key",
@@ -510,7 +510,7 @@
     "expect": "NoMatchingKey",
     "actual": "NoMatchingKey",
     "ok": true,
-    "sha256": "67950ec1090564370b6b0588c45bf1d7bae786b63ef6a410e5c8cb09bd26cbb9"
+    "sha256": "dbf4cd82d1114fde60b7c00c858c804bf44f9bc5945cfef8ab4a152e347eafe2"
    },
    {
     "id": "no_key_supplied",
@@ -518,7 +518,7 @@
     "expect": "NoMatchingKey",
     "actual": "NoMatchingKey",
     "ok": true,
-    "sha256": "d2bb2bff18dfb7cb3e91a4795412fdefbfec08ec979d9e0ab7f44b2ce62b7983"
+    "sha256": "0763e80a143f8b6e5556a5a4f4b1014bfbaa0e546391ca6ad3d54dfa21678214"
    },
    {
     "id": "kdf_below_floor",
@@ -526,7 +526,7 @@
     "expect": "KdfParams",
     "actual": "KdfParams",
     "ok": true,
-    "sha256": "d2bb2bff18dfb7cb3e91a4795412fdefbfec08ec979d9e0ab7f44b2ce62b7983"
+    "sha256": "0763e80a143f8b6e5556a5a4f4b1014bfbaa0e546391ca6ad3d54dfa21678214"
    },
    {
     "id": "kdf_param_dos",
@@ -534,7 +534,7 @@
     "expect": "KdfParams",
     "actual": "KdfParams",
     "ok": true,
-    "sha256": "d8487dd185b5079359b6e2d88cf4f456e61e65f997a305d6e87bc23037182784"
+    "sha256": "74231256a0ad6ef648f49204bbc5b34ce9b2602aeb03495a703c285a2b88ebb4"
    },
    {
     "id": "kdf_param_tamper",
@@ -542,7 +542,7 @@
     "expect": "NoMatchingKey",
     "actual": "NoMatchingKey",
     "ok": true,
-    "sha256": "5512666aa6a7407566d235ffc7cd51a70740e18a9cee13bdecbf477687e2f060"
+    "sha256": "c69b80eaad275cc8861cbbf0caa03db891ddf8e07a5a31c40199e5ab558295c3"
    },
    {
     "id": "chunk_size_tamper",
@@ -550,7 +550,7 @@
     "expect": "Schema",
     "actual": "Schema(\"chunk_size must be 65536\")",
     "ok": true,
-    "sha256": "5c234b5e7ad24b9fe0836744c1c208ac839a72bccc0795495ade52649877676b"
+    "sha256": "5e4686cdf322cf47739ff698176c816153a0fe623da7593161983e4a43d01426"
    },
    {
     "id": "header_mac_tamper",
@@ -558,15 +558,15 @@
     "expect": "HeaderMac",
     "actual": "HeaderMac",
     "ok": true,
-    "sha256": "9cac8ea3a0f75d20fa5a9cb60b1af79d2a8add35e279821dcb75b219ff0553a1"
+    "sha256": "eca6c473cecff8f908df4d602e2196df1bb53a3ddd13f764ffc0453f78fab149"
    },
    {
     "id": "unknown_recipient_type",
     "category": "version",
     "expect": "UnknownCritical",
-    "actual": "UnknownCritical(\"recipient type pq-kem-future\")",
+    "actual": "UnknownCritical(\"no known recipient type\")",
     "ok": true,
-    "sha256": "310c3d5c156bfc14342a4c82f2083f2f727d090190d6d4deb2b343dc5dac57ba"
+    "sha256": "0ea6990fc002abf7d54cfe51a297d6bba7c760187cd20025b30b731944d6cc8e"
    },
    {
     "id": "truncated_ciphertext_chunk_boundary",
@@ -574,7 +574,7 @@
     "expect": "Decrypt",
     "actual": "Decrypt(\"blobs/8bfab16126ee38b84917b229f7ac67be2aed3b43de40bbc17b6e6131388a3571: authentication failed\")",
     "ok": true,
-    "sha256": "f7e2b14f12ab5d236ccada033c5a4056a7803d6ef9a25078030a37b7641d2ee4"
+    "sha256": "494e19faef3290e07c75b53f23807694269fd537fdf55dfd146466f3a14bd838"
    },
    {
     "id": "truncated_ciphertext_mid_chunk",
@@ -582,7 +582,7 @@
     "expect": "Decrypt",
     "actual": "Decrypt(\"blobs/8bfab16126ee38b84917b229f7ac67be2aed3b43de40bbc17b6e6131388a3571: authentication failed\")",
     "ok": true,
-    "sha256": "e44ae604509aa9e5641e008ccacf2e0ef9b73d8d4c3d4360e3de2ffc3af96551"
+    "sha256": "82ba02b72807ec58b8769d3487d905e514190bae9b6d0a46a41d4278ec6889a7"
    },
    {
     "id": "corrupted_ciphertext_byte",
@@ -590,7 +590,7 @@
     "expect": "Decrypt",
     "actual": "Decrypt(\"blobs/8bfab16126ee38b84917b229f7ac67be2aed3b43de40bbc17b6e6131388a3571: authentication failed\")",
     "ok": true,
-    "sha256": "6c3d9846df81bf62a84aeb53b9cf57597ad615eae9aa8fcdcb5ba77022096c26"
+    "sha256": "a5a5c30a6e8bc87ec72ad82adc45cb6415fbdb4510a47323613592fcc4e29863"
    },
    {
     "id": "swapped_encrypted_entries",
@@ -598,7 +598,7 @@
     "expect": "Decrypt",
     "actual": "Decrypt(\"canonical/objects/675d6c80230dd4be57c9ed615d602067b41e9d17f88f0c26109b6bbd917eb9e5: authentication failed\")",
     "ok": true,
-    "sha256": "ffe63e93aef42ae0fc84270592a8e8a974cdf97041950eb247bd5321cf78bdc9"
+    "sha256": "78588c00088dd23d1d99d0e063830c86a42aebf56d71da492b5a416c4528caf5"
    },
    {
     "id": "reordered_or_replayed_chunk",
@@ -606,7 +606,7 @@
     "expect": "Decrypt",
     "actual": "Decrypt(\"blobs/8bfab16126ee38b84917b229f7ac67be2aed3b43de40bbc17b6e6131388a3571: authentication failed\")",
     "ok": true,
-    "sha256": "6c2322629af4509d88af693ce3470d87121682c4eaebfbe73eba63d69e2ee890"
+    "sha256": "cc7c4abf219f7e4041ec3109f1a9a54313541af2340306814ca7b0e0075f2213"
    },
    {
     "id": "foreign_manifest_splice",
@@ -614,7 +614,15 @@
     "expect": "Decrypt",
     "actual": "Decrypt(\"manifest: Auth\")",
     "ok": true,
-    "sha256": "417597739300237ab3f07060e3b6abbc601ea503f883e20b714d89693e7d0f48"
+    "sha256": "4ebd4c13c356a2c7662f91779292c7110f454d803ccdea6739863a6b1afc2e59"
+   },
+   {
+    "id": "future_recipient_stripped",
+    "category": "encryption",
+    "expect": "HeaderMac",
+    "actual": "HeaderMac",
+    "ok": true,
+    "sha256": "da4d264d05b3b5436ccccf21a4b337ef57d7cd2758aedb4067edf1adf207c947"
    },
    {
     "id": "positive_plain",
@@ -630,7 +638,7 @@
     "expect": "accept",
     "actual": "accepted (missing_blobs=0)",
     "ok": true,
-    "sha256": "d2bb2bff18dfb7cb3e91a4795412fdefbfec08ec979d9e0ab7f44b2ce62b7983"
+    "sha256": "0763e80a143f8b6e5556a5a4f4b1014bfbaa0e546391ca6ad3d54dfa21678214"
    },
    {
     "id": "positive_encrypted_raw_key",
@@ -638,7 +646,15 @@
     "expect": "accept",
     "actual": "accepted (missing_blobs=0)",
     "ok": true,
-    "sha256": "67950ec1090564370b6b0588c45bf1d7bae786b63ef6a410e5c8cb09bd26cbb9"
+    "sha256": "dbf4cd82d1114fde60b7c00c858c804bf44f9bc5945cfef8ab4a152e347eafe2"
+   },
+   {
+    "id": "positive_encrypted_future_recipient_skipped",
+    "category": "positive",
+    "expect": "accept (unknown recipient beside a known one)",
+    "actual": "accepted (missing_blobs=0)",
+    "ok": true,
+    "sha256": "71b2edec73a25ea9837b35b5c76023fe750541b7b99c302d55e9bec8175ea805"
    },
    {
     "id": "positive_encrypted_multi_chunk",
@@ -646,7 +662,7 @@
     "expect": "accept",
     "actual": "accepted (missing_blobs=0)",
     "ok": true,
-    "sha256": "7fbf0dac1cef57472952adc537a9e2626c29c45617773df65b42a061da034c4a"
+    "sha256": "e4ae31b41f18d1b843214bfdaaa44cdf3fef2df242bce25ce0b73da3591d4596"
    },
    {
     "id": "positive_zip64_records",
@@ -709,20 +725,20 @@
    {
     "id": "roundtrip_encrypted_byte_identical",
     "ok": true,
-    "note": "4814 bytes; canonical objects preserved exactly"
+    "note": "4794 bytes; canonical objects preserved exactly"
    }
   ]
  },
  "summary": {
   "all_ok": true,
-  "hostile_cases": 67,
-  "positive_cases": 6,
+  "hostile_cases": 68,
+  "positive_cases": 7,
   "import_checks": 9,
   "vectors_match": true,
   "mutation_sweep": {
    "mutants": 20000,
-   "rejected": 19967,
-   "accepted_identical": 33,
+   "rejected": 19955,
+   "accepted_identical": 45,
    "silent_corruptions": 0,
    "panics": 0
   },
