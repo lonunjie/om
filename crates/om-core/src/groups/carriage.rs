@@ -1321,7 +1321,7 @@ pub enum LaneBody {
         invite_id: [u8; 16],
         room_name: String,
         member_count: Option<u64>,
-        /// The Room's crypto profile (key 3); absent means the classical profile 2, which is never written (ADR-0306).
+        /// The Room's crypto profile (key 5; keys 3 and 4 stay unknown, as the frozen vectors pin); absent means the classical profile 2, which is never written (ADR-0306).
         group_profile: Option<u64>,
     },
     Accept {
@@ -1360,7 +1360,7 @@ impl LaneBody {
                     m.push((2, V::U(*n)));
                 }
                 if let Some(p) = group_profile {
-                    m.push((3, V::U(*p)));
+                    m.push((5, V::U(*p)));
                 }
                 V::M(m)
             }
@@ -1449,7 +1449,7 @@ pub fn parse_lane_event(bytes: &[u8]) -> R<(events::Event, LaneBody)> {
                 None => None,
                 Some(n) => Some(c(n.u())?),
             },
-            group_profile: match ev.body.opt(3) {
+            group_profile: match ev.body.opt(5) {
                 None => None,
                 // the classical profile is stated by absence only
                 Some(p) => match c(p.u())? {

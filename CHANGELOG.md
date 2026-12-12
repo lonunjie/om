@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Groups: the invitation's profile moves to GroupInviteBody key 5 (ADR-0306)
+
+- The Room's profile on an invitation was written as key 3, which the frozen group carriage vectors pin as an unknown key; it is now key 5 (keys 3 and 4 stay unknown). Nothing was released with key 3 (Rooms are hidden in signed releases). Found by `make verify`.
+
 # 2026-12-12 PHT — Mute a chat on this device (ADR-0311)
 
 - **Web:** a 1:1 chat's details can mute it for 8 hours, a week or until turned back on. The mute lives only on this device, sealed with its other local settings. While OM is closed the delivery service stops waking this device for that chat's mailboxes, and the chat list shows a quiet mark and counts new messages quietly. Messages still arrive. Rooms and syncing a mute to your other devices come later. Not independently audited; no security claims.
