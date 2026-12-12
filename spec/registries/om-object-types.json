@@ -644,7 +644,7 @@
       "signed": null,
       "hash": null,
       "max_bytes": 32768,
-      "source": "ADR-0218 (CDDL: spec/cddl/call.cddl); unsigned: it travels only as the plaintext of a message sealed in an established one-to-one session, so the session authenticates the sender (ADR-0132 rule 2, CALLS_AND_REALTIME_MEDIA.md signalling)",
+      "source": "ADR-0218 (CDDL: spec/cddl/call.cddl); unsigned: it travels only as the plaintext of a message sealed in an established one-to-one session, so the session authenticates the sender (ADR-0132 rule 2, CALLS_AND_REALTIME_MEDIA.md signalling); the group kinds 7 and 8 travel only as Room MLS application messages, so MLS authenticates the sender (ADR-0293)",
       "logical_schema": "spec/protocol/call-session.logical.schema.json"
     },
     {

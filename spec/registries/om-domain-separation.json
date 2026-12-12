@@ -834,8 +834,64 @@
     {
       "label": "OM-CALL-MEDIA-BASE-KDF-v1",
       "use": "kdf",
-      "construction": "HKDF-SHA256; salt = call_session_id (16 bytes), IKM = call_secret (32 bytes), info = OM-CBOR [this label, sender_device_id bstr, recipient_device_id bstr, key_generation uint]; output 32 bytes = the SFrame base_key of the sender's media toward that recipient (ADR-0218 rule 3)",
+      "construction": "HKDF-SHA256; salt = call_session_id (16 bytes), IKM = call_secret (32 bytes), info = OM-CBOR [this label, sender_device_id bstr, recipient_device_id bstr, key_generation uint]; output 32 bytes = the SFrame base_key of the sender's media toward that recipient (ADR-0218 rule 3). A group call (ADR-0293 rule 6) uses the same construction with IKM = the sender_base_key of generation key_generation and recipient_device_id = the empty byte string, meaning every joined device",
       "object": "one-to-one call SFrame base key",
+      "wave": "W2",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-CALL-GROUP-JOIN-KEY-HASH-v1",
+      "use": "hash",
+      "construction": "DS-HASH over the join_key bytes of a participant_update (ADR-0293 rule 3)",
+      "object": "group-call join key (CallSignal.join_key)",
+      "wave": "W2",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-CALL-GROUP-PAIR-HPKE-INFO-v1",
+      "use": "kdf",
+      "construction": "HPKE base-mode info = OM-CBOR [this label, crypto_profile, call_session_id, conversation_id, sender_device_id, sender_join_number, recipient_device_id, recipient_join_number, join_key_digest]; suite is profile-defined and OM-Crypto-v1 pins draft-ietf-hpke-pq-05 MLKEM768-X25519/HKDF-SHA256/ChaCha20Poly1305; the context is used only for its exporter (ADR-0293 rule 3)",
+      "object": "group-call pairwise channel (CallWrap.enc)",
+      "wave": "W2",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-CALL-GROUP-PAIR-EXPORT-KDF-v1",
+      "use": "kdf",
+      "construction": "HPKE exporter_context = OM-CBOR [this label]; length 32; output = chain_0 of the ordered pair (ADR-0293 rule 3)",
+      "object": "group-call pairwise chain start",
+      "wave": "W2",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-CALL-GROUP-CHAIN-KDF-v1",
+      "use": "kdf",
+      "construction": "HKDF-SHA256; salt = 32 zero bytes, IKM = chain_{g-1}, info = OM-CBOR [this label, g uint]; output 32 bytes = chain_g; the older link is wiped (ADR-0293 rule 3, finding F5)",
+      "object": "group-call pairwise chain",
+      "wave": "W2",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-CALL-GROUP-WRAP-KDF-v1",
+      "use": "kdf",
+      "construction": "HKDF-SHA256; salt = epoch_salt (32 bytes), IKM = chain_g, info = OM-CBOR [this label, crypto_profile, call_session_id, mls_epoch, g, participant_set_digest, sender_device_id, sender_join_number, recipient_device_id, recipient_join_number, kid]; output 32 bytes = the ChaCha20-Poly1305 wrap key; the same info is the AEAD associated data and the nonce is zero (ADR-0293 rule 4)",
+      "object": "group-call sender-key wrap (CallWrap.wrapped_key)",
+      "wave": "W2",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-CALL-GROUP-SET-HASH-v1",
+      "use": "hash",
+      "construction": "DS-HASH over the canonical encoding of CallKeyEpoch.members; Digest with hash_alg 1 = participant_set_digest (ADR-0293 rule 4)",
+      "object": "group-call participant set (CallKeyEpoch.members)",
+      "wave": "W2",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-CALL-GROUP-KID-MAC-v1",
+      "use": "mac",
+      "construction": "HMAC-SHA256; key = call_session_id (16 bytes), message = OM-CBOR [this label, sender_device_id]; the first 40 bits are the key-id prefix: kid = prefix << 24 | (join_number mod 256) << 16 | (g mod 65536) (ADR-0293 rule 6, finding F6)",
+      "object": "group-call SFrame key id",
       "wave": "W2",
       "status": "frozen"
     },

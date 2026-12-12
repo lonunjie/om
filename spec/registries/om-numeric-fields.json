@@ -449,6 +449,10 @@
     "call_media_suite": {
       "1": "sframe_rfc9605_aes128gcm_sha256"
     },
+    "call_participation": {
+      "1": "joined",
+      "2": "left"
+    },
     "expressive_kind": {
       "1": "sticker",
       "2": "custom_emoji",
@@ -8434,6 +8438,128 @@
         }
       ]
     },
+    "CallKeyEpoch": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "epoch_salt",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "fresh random per generation; the HKDF salt of every wrap key in it (ADR-0293 rule 4, finding F4)"
+        },
+        {
+          "key": 1,
+          "name": "members",
+          "type": {
+            "set": {
+              "ref": "CallMember"
+            },
+            "n": [
+              2,
+              64
+            ]
+          },
+          "req": true,
+          "note": "every joined participation the sender wraps for, the sender included; the same in every part of one generation; its DS-HASH under OM-CALL-GROUP-SET-HASH-v1 is participant_set_digest"
+        },
+        {
+          "key": 2,
+          "name": "wraps",
+          "type": {
+            "array": {
+              "ref": "CallWrap"
+            },
+            "n": [
+              1,
+              24
+            ]
+          },
+          "req": true,
+          "note": "one generation may be split over several key_epoch signals with the same generation, salt and members; at most 24 wraps per signal so it stays under 32,768 bytes (ADR-0293 rule 4)"
+        }
+      ]
+    },
+    "CallMember": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "device_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 1,
+          "name": "join_number",
+          "type": {
+            "uint": [
+              1,
+              255
+            ]
+          },
+          "req": true
+        }
+      ]
+    },
+    "CallWrap": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "recipient_device_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 1,
+          "name": "recipient_join_number",
+          "type": {
+            "uint": [
+              1,
+              255
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 2,
+          "name": "wrapped_key",
+          "type": {
+            "bstr": [
+              48,
+              48
+            ]
+          },
+          "req": true,
+          "note": "ChaCha20-Poly1305 of the 32-byte sender_base_key under the wrap key, zero nonce, aad = the wrap info (OM-CALL-GROUP-WRAP-KDF-v1)"
+        },
+        {
+          "key": 3,
+          "name": "enc",
+          "type": {
+            "bstr": [
+              32,
+              2048
+            ]
+          },
+          "req": false,
+          "note": "the HPKE encapsulation to the recipient's join key; present only in the first wrap of this ordered pair of participations (OM-Crypto-v1: 1,120 bytes)"
+        }
+      ]
+    },
     "CallSignal": {
       "top_level": true,
       "fields": [
@@ -8444,7 +8570,7 @@
             "enum": "call_signal_kind"
           },
           "req": true,
-          "note": "kinds 7 and 8 are reserved for group calls: a one-to-one receiver refuses them and their bodies are not frozen (ADR-0218 rule 5)"
+          "note": "kinds 7 (participant_update) and 8 (key_epoch) are group-call kinds: they travel only as Room MLS application messages (ADR-0293) and a one-to-one receiver refuses them"
         },
         {
           "key": 3,
@@ -8520,6 +8646,72 @@
           },
           "req": false,
           "note": "answer and media_update; bit 0 audio, bit 1 video; 0 = nothing sent"
+        },
+        {
+          "key": 10,
+          "name": "join_number",
+          "type": {
+            "uint": [
+              1,
+              255
+            ]
+          },
+          "req": false,
+          "note": "participant_update and key_epoch: the sender's participation in this call, 1 for its first join and one more for each rejoin (ADR-0293 rule 2)"
+        },
+        {
+          "key": 11,
+          "name": "join_key",
+          "type": {
+            "bstr": [
+              32,
+              2048
+            ]
+          },
+          "req": false,
+          "note": "participant_update with participation joined: the public key of the call's crypto profile KEM for this participation (OM-Crypto-v1: MLKEM768-X25519, 1,216 bytes); fresh per participation, never reused (ADR-0293 rule 2)"
+        },
+        {
+          "key": 12,
+          "name": "participation",
+          "type": {
+            "enum": "call_participation"
+          },
+          "req": false,
+          "note": "participant_update only"
+        },
+        {
+          "key": 13,
+          "name": "generation",
+          "type": {
+            "uint": [
+              1,
+              4294967295
+            ]
+          },
+          "req": false,
+          "note": "key_epoch only: the sender's generation g, strictly increasing within one participation (ADR-0293 rule 5)"
+        },
+        {
+          "key": 14,
+          "name": "key_epoch",
+          "type": {
+            "ref": "CallKeyEpoch"
+          },
+          "req": false,
+          "note": "key_epoch only"
+        },
+        {
+          "key": 15,
+          "name": "mls_epoch",
+          "type": {
+            "uint": [
+              0,
+              null
+            ]
+          },
+          "req": false,
+          "note": "participant_update and key_epoch: the Room MLS epoch of the message that carries the signal; a receiver refuses a mismatch (ADR-0293 rule 5)"
         }
       ]
     },

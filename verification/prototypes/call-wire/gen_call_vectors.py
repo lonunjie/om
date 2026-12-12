@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ADR-0218 call-signal wire vectors. Feasibility evidence, not product code.
+"""ADR-0218 call-signal wire vectors, with the ADR-0293 group kinds 7 and 8 (frozen 2026-12-12). Feasibility evidence, not product code.
 
 Positive and negative vectors for CallSignal (object type 44, W2) and, in a separate "structs" list, for the nested
 CallKeyPackage. It reuses the V-005 generator as a module (positive bytes from the unmodified canonical encoder, negatives
@@ -66,6 +66,59 @@ POSITIVES = {
 }
 MIN = END
 
+# Group kinds (ADR-0293). The sender is device "a"; its identity comes from the Room MLS message, not the signal.
+DEV = {d: det(f"call-device-{d}", 16) for d in "abcdefghijklmnopqrstuvwxyz"}
+DEV.update({f"x{i}": det(f"call-device-x{i}", 16) for i in range(64)})
+EPOCH = 7
+JOIN_KEY = B(det("join-key", 1216))  # OM-Crypto-v1 MLKEM768-X25519 public key length
+SALT = B(det("epoch-salt", 32))
+
+
+def member(d, j=1):
+    return M([0, B(DEV[d])], [1, j])
+
+
+def wrap(d, j=1, enc=False, wk=None):
+    pairs = [[0, B(DEV[d])], [1, j], [2, B(wk if wk is not None else det(f"wrap-{d}", 48))]]
+    if enc:
+        pairs.append([3, B(enc if isinstance(enc, bytes) else det(f"enc-{d}", 1120))])
+    return M(*pairs)
+
+
+def members(*ds):
+    return g.setof([member(d) for d in ds])
+
+
+MEMBERS = g.setof([member("a"), member("b"), member("c", 2)])
+KEYEP = M([0, SALT], [1, MEMBERS], [2, [wrap("b", 1, True), wrap("c", 2)]])
+JOIN = base(7, 1, [10, 1], [11, JOIN_KEY], [12, 1], [15, EPOCH])
+LEAVE = base(7, 5, [10, 1], [12, 2], [15, EPOCH])
+KEY = base(8, 2, [10, 1], [13, 1], [14, KEYEP], [15, EPOCH])
+BIG_IDS = ["a"] + [f"x{i}" for i in range(24)]
+BIG = base(8, 3, [10, 1], [13, 2], [14, M([0, SALT], [1, g.setof([member(d) for d in BIG_IDS])],
+                                          [2, [wrap(d, 1, True) for d in BIG_IDS[1:]]])], [15, 2**64 - 1])
+# The same 24 wraps with the largest enc the schema allows pass the field checks but not the 32,768-byte limit:
+# a sender splits a key_epoch by encoded size, not only by wrap count (ADR-0293 wire freeze).
+OVERSIZE = base(8, 3, [10, 1], [13, 2], [14, M([0, SALT], [1, g.setof([member(d) for d in BIG_IDS])],
+                                               [2, [wrap(d, 1, det(f"enc-{d}", 2048)) for d in BIG_IDS[1:]]])], [15, EPOCH])
+FULL_IDS = ["a"] + [f"x{i}" for i in range(63)]
+FULL = base(8, 4, [10, 1], [13, 3], [14, M([0, SALT], [1, g.setof([member(d) for d in FULL_IDS])],
+                                           [2, [wrap(d) for d in FULL_IDS[1:25]]])], [15, EPOCH])
+POSITIVES.update({
+    "participant-update-joined": JOIN,
+    "participant-update-joined-with-media": base(7, 1, [9, 3], [10, 1], [11, JOIN_KEY], [12, 1], [15, EPOCH]),
+    "participant-update-left": LEAVE,
+    "participant-update-rejoin-255": base(7, 9, [10, 255], [11, JOIN_KEY], [12, 1], [15, 0]),
+    "participant-update-join-key-32-bytes": base(7, 1, [10, 1], [11, B(det("k", 32))], [12, 1], [15, EPOCH]),
+    "participant-update-join-key-2048-bytes": base(7, 1, [10, 1], [11, B(det("k", 2048))], [12, 1], [15, EPOCH]),
+    "key-epoch": KEY,
+    "key-epoch-no-enc": base(8, 3, [10, 1], [13, 2], [14, M([0, SALT], [1, MEMBERS], [2, [wrap("b"), wrap("c", 2)]])], [15, EPOCH]),
+    "key-epoch-generation-max": base(8, 3, [10, 1], [13, 4294967295], [14, KEYEP], [15, EPOCH]),
+    "key-epoch-24-wraps-largest-enc-near-size-limit": BIG,
+    "key-epoch-64-members": FULL,
+    "key-epoch-two-members": base(8, 2, [10, 1], [13, 1], [14, M([0, SALT], [1, members("a", "b")], [2, [wrap("b", 1, True)]])], [15, EPOCH]),
+})
+
 # wire-valid, refused by a one-to-one receiver
 SEMANTIC = {
     "offer-without-sdp": (base(1, 0, [5, 1], [7, KEYPKG]), "an offer needs sdp, call_kind and key_package: drop"),
@@ -82,8 +135,25 @@ SEMANTIC = {
     "end-with-sdp": (base(4, 1, [8, 6], [6, SDP]), "an end carries no sdp: drop"),
     "ice-update-without-sdp": (base(5, 2), "an ICE restart needs sdp: drop"),
     "media-update-without-flags": (base(6, 2), "a media_update needs media_flags: drop"),
-    "participant-update-reserved": (base(7, 2), "kind 7 is reserved for group calls: a one-to-one receiver refuses it"),
-    "key-epoch-reserved": (base(8, 2), "kind 8 is reserved for group calls: a one-to-one receiver refuses it"),
+    "participant-update-in-one-to-one-session": (JOIN, "kinds 7 and 8 travel only as Room MLS application messages: a one-to-one receiver refuses them"),
+    "key-epoch-in-one-to-one-session": (KEY, "kinds 7 and 8 travel only as Room MLS application messages: a one-to-one receiver refuses them"),
+    "participant-update-without-fields": (base(7, 2), "a participant_update needs join_number, participation and mls_epoch: drop"),
+    "key-epoch-without-fields": (base(8, 2), "a key_epoch needs join_number, generation, key_epoch and mls_epoch: drop"),
+    "joined-without-join-key": (base(7, 1, [10, 1], [12, 1], [15, EPOCH]), "a participant_update that joins needs join_key: drop"),
+    "left-with-join-key": (base(7, 5, [10, 1], [11, JOIN_KEY], [12, 2], [15, EPOCH]), "a participant_update that leaves carries no join_key: drop"),
+    "participant-update-with-generation": (base(7, 1, [10, 1], [11, JOIN_KEY], [12, 1], [13, 1], [15, EPOCH]), "a participant_update carries no generation or key_epoch: drop"),
+    "participant-update-with-sdp": (base(7, 1, [6, SDP], [10, 1], [11, JOIN_KEY], [12, 1], [15, EPOCH]), "a participant_update carries no sdp: drop"),
+    "key-epoch-without-mls-epoch": (base(8, 2, [10, 1], [13, 1], [14, KEYEP]), "a key_epoch needs mls_epoch: drop"),
+    "key-epoch-with-participation": (base(8, 2, [10, 1], [12, 1], [13, 1], [14, KEYEP], [15, EPOCH]), "a key_epoch carries no participation or join_key: drop"),
+    "key-epoch-mls-epoch-mismatch": (base(8, 2, [10, 1], [13, 1], [14, KEYEP], [15, EPOCH + 1]), "mls_epoch differs from the epoch of the Room message that carried it (epoch 7): drop"),
+    "key-epoch-sender-not-in-members": (base(8, 2, [10, 1], [13, 1], [14, M([0, SALT], [1, members("b", "c")], [2, [wrap("b"), wrap("c")]])], [15, EPOCH]), "the sender (device a, join 1) is not in members: drop"),
+    "key-epoch-wrap-to-sender": (base(8, 2, [10, 1], [13, 1], [14, M([0, SALT], [1, MEMBERS], [2, [wrap("a"), wrap("b")]])], [15, EPOCH]), "a wrap is addressed to the sender itself: drop"),
+    "key-epoch-wrap-recipient-not-member": (base(8, 2, [10, 1], [13, 1], [14, M([0, SALT], [1, MEMBERS], [2, [wrap("b"), wrap("d")]])], [15, EPOCH]), "a wrap's recipient is not in members: drop"),
+    "key-epoch-wrap-join-number-not-member": (base(8, 2, [10, 1], [13, 1], [14, M([0, SALT], [1, MEMBERS], [2, [wrap("b"), wrap("c", 1)]])], [15, EPOCH]), "a wrap names a participation (device c, join 1) that is not in members (c is there with join 2): drop"),
+    "key-epoch-two-wraps-one-recipient": (base(8, 2, [10, 1], [13, 1], [14, M([0, SALT], [1, MEMBERS], [2, [wrap("b"), wrap("b", 1, False, det("other", 48))]])], [15, EPOCH]), "two wraps share a recipient: drop"),
+    "key-epoch-generation-not-higher": (base(8, 6, [10, 1], [13, 1], [14, KEYEP], [15, EPOCH]), "a generation equal to or below the last accepted from this participation (1): drop, no effect"),
+    "key-epoch-names-unknown-join": (base(8, 2, [10, 1], [13, 1], [14, M([0, SALT], [1, members("a", "b", "e")], [2, [wrap("b"), wrap("e")]])], [15, EPOCH]), "members name a participation (device e) whose participant_update has not arrived: hold for up to 5 seconds, then drop"),
+    "kind-1-to-6-with-group-field": (base(6, 2, [9, 1], [15, EPOCH]), "kinds 1 to 6 forbid keys 10 to 15: drop"),
     "offer-seq-not-zero": (base(1, 5, [5, 1], [6, SDP], [7, KEYPKG]), "the first signal of a call has seq 0: drop"),
     "replayed-seq": (base(4, 0, [8, 6]), "a seq equal to or below the highest accepted seq of that sender in that call: drop, no effect"),
     "unknown-call-session": (sig([2, 2], [3, B(det("other-call", 16))], [4, 1], [6, SDP], [9, 1]), "no call with this id and the signal is not an offer: drop"),
@@ -131,10 +201,9 @@ def gen():
     def neg(suffix, err, mutated, cddl="invalid"):
         g.emit_negative(NAME, suffix, err, raw(mutated), cddl)
 
-    for k, label in ((10, "group-reserved-10"), (15, "group-reserved-15"), (16, "unassigned-16"), (22, "unassigned-22"),
-                     (24, "above-the-extension-key")):
+    for k, label in ((16, "unassigned-16"), (22, "unassigned-22"), (24, "above-the-extension-key")):
         neg(f"unknown-key-{k}-{label}", "unknown_field", mset(OFFER, k, 1))
-    neg("unknown-key-time-field", "unknown_field", mset(OFFER, 11, g.T0))
+    neg("unknown-key-time-field", "unknown_field", mset(OFFER, 17, g.T0))
     neg("object-type-is-request", "wrong_object_type", mset(MIN, 0, 4))
     for key, name in ((2, "kind"), (3, "call-session-id"), (4, "seq")):
         neg(f"{name}-missing", "missing_field", mdel(MIN, key))
@@ -169,6 +238,46 @@ def gen():
     neg("media-flags-negative", "wrong_type", mset(MEDIA, 9, -1))
     neg("media-flags-null", "null_forbidden", mset(MEDIA, 9, None))
     neg("extensions-key-23-not-a-map", "wrong_type", mset(MIN, 23, [1]))
+
+    # Group kinds (ADR-0293)
+    neg("join-number-0", "value_range", mset(JOIN, 10, 0))
+    neg("join-number-256", "value_range", mset(JOIN, 10, 256))
+    neg("join-number-null", "null_forbidden", mset(JOIN, 10, None))
+    neg("join-key-31-bytes", "value_range", mset(JOIN, 11, B(det("k", 31))))
+    neg("join-key-2049-bytes", "value_range", mset(JOIN, 11, B(det("k", 2049))))
+    neg("join-key-text", "wrong_type", mset(JOIN, 11, "key"))
+    neg("participation-0", "value_range", mset(JOIN, 12, 0))
+    neg("participation-3", "value_range", mset(JOIN, 12, 3))
+    neg("generation-0", "value_range", mset(KEY, 13, 0))
+    neg("generation-4294967296", "value_range", mset(KEY, 13, 4294967296))
+    neg("mls-epoch-negative", "wrong_type", mset(KEY, 15, -1))
+    neg("mls-epoch-null", "null_forbidden", mset(KEY, 15, None))
+    neg("key-epoch-not-a-map", "wrong_type", mset(KEY, 14, [1]))
+    neg("key-epoch-null", "null_forbidden", mset(KEY, 14, None))
+    for key, name in ((0, "salt"), (1, "members"), (2, "wraps")):
+        neg(f"key-epoch-{name}-missing", "missing_field", mset(KEY, 14, mdel(KEYEP, key)))
+    neg("key-epoch-salt-31-bytes", "value_range", mset(KEY, 14, mset(KEYEP, 0, B(det("s", 31)))))
+    neg("key-epoch-salt-33-bytes", "value_range", mset(KEY, 14, mset(KEYEP, 0, B(det("s", 33)))))
+    neg("key-epoch-unknown-key-3", "unknown_field", mset(KEY, 14, mset(KEYEP, 3, 1)))
+    neg("key-epoch-one-member", "value_range", mset(KEY, 14, mset(KEYEP, 1, [member("a")])))
+    neg("key-epoch-65-members", "value_range", mset(KEY, 14, mset(KEYEP, 1, g.setof([member(d) for d in ["a", "b"] + [f"x{i}" for i in range(63)]]))))
+    unsorted = list(reversed(MEMBERS))
+    neg("key-epoch-members-unsorted", "set_order", mset(KEY, 14, mset(KEYEP, 1, unsorted)), "valid")
+    neg("key-epoch-members-duplicate", "set_order", mset(KEY, 14, mset(KEYEP, 1, g.setof([member("a"), member("b")]) + [member("b")])), "valid")
+    neg("key-epoch-no-wraps", "value_range", mset(KEY, 14, mset(KEYEP, 2, [])))
+    neg("key-epoch-25-wraps", "value_range", mset(KEY, 14, mset(KEYEP, 2, [wrap(f"x{i}") for i in range(25)])))
+    neg("member-device-15-bytes", "value_range", mset(KEY, 14, mset(KEYEP, 1, g.setof([member("a"), M([0, B(DEV["b"][:15])], [1, 1])]))))
+    neg("member-join-number-0", "value_range", mset(KEY, 14, mset(KEYEP, 1, g.setof([member("a"), member("b", 0)]))))
+    neg("member-unknown-key", "unknown_field", mset(KEY, 14, mset(KEYEP, 1, g.setof([member("a"), mset(member("b"), 2, 1)]))))
+    neg("wrap-recipient-17-bytes", "value_range", mset(KEY, 14, mset(KEYEP, 2, [M([0, B(det("r", 17))], [1, 1], [2, B(det("w", 48))])])))
+    neg("wrap-key-47-bytes", "value_range", mset(KEY, 14, mset(KEYEP, 2, [wrap("b", 1, False, det("w", 47))])))
+    neg("wrap-key-49-bytes", "value_range", mset(KEY, 14, mset(KEYEP, 2, [wrap("b", 1, False, det("w", 49))])))
+    neg("wrap-key-missing", "missing_field", mset(KEY, 14, mset(KEYEP, 2, [mdel(wrap("b"), 2)])))
+    neg("wrap-enc-31-bytes", "value_range", mset(KEY, 14, mset(KEYEP, 2, [wrap("b", 1, det("e", 31))])))
+    neg("wrap-enc-2049-bytes", "value_range", mset(KEY, 14, mset(KEYEP, 2, [wrap("b", 1, det("e", 2049))])))
+    neg("wrap-unknown-key-4", "unknown_field", mset(KEY, 14, mset(KEYEP, 2, [mset(wrap("b"), 4, 1)])))
+    g.emit_negative(NAME, "key-epoch-24-wraps-largest-enc-over-size-limit", "size_limit", raw(OVERSIZE))
+    neg("wrap-recipient-join-number-256", "value_range", mset(KEY, 14, mset(KEYEP, 2, [wrap("b", 256)])))
 
     for key, (obj, rule) in SEMANTIC.items():
         before = len(g.VECTORS)
