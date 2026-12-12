@@ -3462,6 +3462,15 @@
       "path": "decisions/ADR-0302-device-link-response-sealed-to-new-device-keys.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0303",
+      "title": "Room-scope data travels in the Room: how services, bridges and communities learn real Room state (delegated; additive)",
+      "status": "Accepted for engineering (delegated design decision; additive). Engineering only behind `scope-engines` (ADR-0268); nothing here reaches a r",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0303-room-scope-data-travels-in-the-room.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

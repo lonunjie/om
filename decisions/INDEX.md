@@ -309,3 +309,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0300 — Group-call media routes: direct connections for small calls first, then a self-hosted SFU (delegated; additive)](ADR-0300-group-call-media-routes-direct-first-then-self-hosted-sfu.md)
 - [ADR-0301 — Rooms stay out of signed releases until their release gates pass (delegated; additive)](ADR-0301-rooms-hidden-in-signed-releases.md)
 - [ADR-0302 — Device link: what follows the approval is sealed to one-time keys of the new device (delegated; wire)](ADR-0302-device-link-response-sealed-to-new-device-keys.md)
+- [ADR-0303 — Room-scope data travels in the Room: how services, bridges and communities learn real Room state (delegated; additive)](ADR-0303-room-scope-data-travels-in-the-room.md)

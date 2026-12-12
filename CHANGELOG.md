@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Design: Room-scope data travels in the Room (ADR-0303)
+
+- **Decision:** topics, moderation, Room services and bridges get their state only from the Room's own encrypted messages and membership commits, checked against the sender's rights at that moment. Topics and redaction use bodies already frozen; service and bridge control heads and installation records get two new event kinds, frozen with vectors before any code sends them. Engineering only; no security claim.
+
 # 2026-12-12 PHT — Plugins acting as their own service: the registry is reachable from the app (ADR-0287)
 
 - **Engineering only:** the `local_component` registry (create with its notice that cannot be hidden, revoke from any device, restore from stored state) is now a Core command and a TypeScript binding. The Settings section waits for the vault signer and the plugin's own service state. Core and module tests pass.
