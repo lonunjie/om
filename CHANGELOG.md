@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Mute a chat on this device (ADR-0311)
+
+- **Web:** a 1:1 chat's details can mute it for 8 hours, a week or until turned back on. The mute lives only on this device, sealed with its other local settings. While OM is closed the delivery service stops waking this device for that chat's mailboxes, and the chat list shows a quiet mark and counts new messages quietly. Messages still arrive. Rooms and syncing a mute to your other devices come later. Not independently audited; no security claims.
+
 # 2026-12-12 PHT — Portable archives can be encrypted (ADR-0310, engineering only)
 
 - **Engineering only:** the archive used to move an account can now be protected with a passphrase or a recovery key (`OMA-ENC-1`). The passphrase is turned into a key outside Core, so Core never sees it. A recipient type the app does not know yet, such as a future post-quantum key, is skipped but still protected against removal. The reader refuses archives that ask for an outsized key-derivation cost. The reference prototype and the app reader agree on all 75 shared cases. No screen offers it yet; the passphrase screens are next. Report: [`docs/reports/2026-12-12-encrypted-portable-archive.md`](docs/reports/2026-12-12-encrypted-portable-archive.md).

@@ -3,13 +3,16 @@
 // by the identity's vault, in the same encrypted store as the chats, under a key Core ignores (it reads only "core/").
 // Locked vault = nothing can be read or written, so drafts stay in memory until the next unlock; nothing reaches the network.
 import type { ConversationId, EncryptedKv, ProfileId } from "@om/platform-api";
-import { MAX_SCHEDULED, MAX_SCHEDULED_CHARS, MAX_SCHEDULED_ID_CHARS, type ScheduledItem } from "@om/ui";
+import { MAX_SCHEDULED, MAX_SCHEDULED_CHARS, MAX_SCHEDULED_ID_CHARS, MUTE_ALWAYS, type MutedUntil, type ScheduledItem } from "@om/ui";
 
 const PREFIX = "ui/draft/";
 /** When this device last showed each chat, so the list can count what arrived since. It is presentation only: never sent anywhere, never a read receipt. */
 const SEEN_PREFIX = "ui/seen/";
 /** The device-local scheduled-send queue (ADR-0224): compose intent only (words, chat, time), sealed with the rest of this identity's private state. */
 const SCHEDULED_KEY = "ui/scheduled";
+/** Chats muted on this device (ADR-0311): one sealed JSON object of chat id to end time (ms; `MUTE_ALWAYS` for until turned back on). */
+const MUTED_KEY = "ui/muted";
+const MAX_MUTED = 2048;
 const SAVE_AFTER_MS = 600;
 /** A draft this long is a pasted document, not a message; keeping it would only slow every save. */
 const MAX_DRAFT_CHARS = 20_000;
@@ -35,6 +38,22 @@ export interface DraftStore {
   /** The messages waiting to be sent at a time this identity chose; waits for the vault. Device-local: never synced to another device. */
   loadScheduled(profileId: ProfileId): Promise<readonly ScheduledItem[]>;
   setScheduled(profileId: ProfileId, items: readonly ScheduledItem[]): void;
+  /** Chats muted on this device and until when; ended mutes are left out. Waits for the vault. Device-local: never synced or backed up. */
+  loadMuted(profileId: ProfileId): Promise<MutedUntil>;
+  /** Mutes a chat until `until` (ms, or `MUTE_ALWAYS`), or unmutes it (`null`). Written at once. */
+  setMuted(profileId: ProfileId, conversationId: ConversationId, until: number | null): void;
+}
+
+/** A stored mute list, checked on the way in: anything malformed or ended is dropped. */
+export function readMuted(raw: unknown, now: number): Map<ConversationId, number> {
+  const out = new Map<ConversationId, number>();
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return out;
+  for (const [id, until] of Object.entries(raw as Record<string, unknown>)) {
+    if (out.size >= MAX_MUTED) break;
+    if (id === "" || id.length > 256 || typeof until !== "number" || !Number.isSafeInteger(until) || until > MUTE_ALWAYS || until <= now) continue;
+    out.set(id as ConversationId, until);
+  }
+  return out;
 }
 
 /** A stored queue, checked on the way in: anything malformed is dropped, never trusted. */
@@ -52,7 +71,7 @@ export function readScheduled(raw: unknown): readonly ScheduledItem[] {
   return out;
 }
 
-interface Entry { drafts: Map<ConversationId, string>; dirty: Set<ConversationId>; seen: Map<ConversationId, number>; seenDirty: Set<ConversationId>; scheduled: readonly ScheduledItem[]; scheduledDirty: boolean; loaded: Promise<void> | null }
+interface Entry { drafts: Map<ConversationId, string>; dirty: Set<ConversationId>; seen: Map<ConversationId, number>; seenDirty: Set<ConversationId>; scheduled: readonly ScheduledItem[]; scheduledDirty: boolean; muted: Map<ConversationId, number>; mutedDirty: boolean; loaded: Promise<void> | null }
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -64,7 +83,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): 
 
   const entry = (profileId: ProfileId): Entry => {
     let e = entries.get(profileId);
-    if (e === undefined) { e = { drafts: new Map(), dirty: new Set(), seen: new Map(), seenDirty: new Set(), scheduled: [], scheduledDirty: false, loaded: null }; entries.set(profileId, e); }
+    if (e === undefined) { e = { drafts: new Map(), dirty: new Set(), seen: new Map(), seenDirty: new Set(), scheduled: [], scheduledDirty: false, muted: new Map(), mutedDirty: false, loaded: null }; entries.set(profileId, e); }
     return e;
   };
 
@@ -76,6 +95,10 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): 
       if (!e.scheduledDirty && listed.keys.includes(SCHEDULED_KEY)) {
         const got = await kv.get(SCHEDULED_KEY);
         if (got.ok && got.value !== undefined) { try { e.scheduled = readScheduled(JSON.parse(decoder.decode(got.value))); } catch { /* not a queue: start empty */ } }
+      }
+      if (!e.mutedDirty && listed.keys.includes(MUTED_KEY)) {
+        const got = await kv.get(MUTED_KEY);
+        if (got.ok && got.value !== undefined) { try { e.muted = readMuted(JSON.parse(decoder.decode(got.value)), Date.now()); } catch { /* not a list: none muted */ } }
       }
       for (const key of listed.keys.filter((k) => k.startsWith(SEEN_PREFIX))) {
         const id = key.slice(SEEN_PREFIX.length) as ConversationId;
@@ -96,8 +119,14 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): 
 
   const writePending = async (): Promise<void> => {
     for (const [profileId, e] of entries) {
-      if (e.dirty.size === 0 && e.seenDirty.size === 0 && !e.scheduledDirty) continue;
+      if (e.dirty.size === 0 && e.seenDirty.size === 0 && !e.scheduledDirty && !e.mutedDirty) continue;
       const kv = kvFor(profileId);
+      if (e.mutedDirty) {
+        try {
+          const r = e.muted.size === 0 ? await kv.delete(MUTED_KEY) : await kv.put(MUTED_KEY, encoder.encode(JSON.stringify(Object.fromEntries(e.muted))));
+          if (r.ok || r.reason === "not_found") e.mutedDirty = false;
+        } catch { /* try again on the next change */ }
+      }
       if (e.scheduledDirty) {
         try {
           const r = e.scheduled.length === 0 ? await kv.delete(SCHEDULED_KEY) : await kv.put(SCHEDULED_KEY, encoder.encode(JSON.stringify(e.scheduled)));
@@ -141,7 +170,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): 
     },
     flush,
     hasPending() {
-      for (const e of entries.values()) if (e.dirty.size > 0 || e.scheduledDirty) return true;
+      for (const e of entries.values()) if (e.dirty.size > 0 || e.scheduledDirty || e.mutedDirty) return true;
       return false;
     },
     forget(profileId) { entries.delete(profileId); },
@@ -160,6 +189,19 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): 
       e.scheduled = items;
       e.scheduledDirty = true;
       void flush(); // a queued message is written at once: it must survive closing the page
+    },
+    loadMuted(profileId) {
+      const e = entry(profileId);
+      e.loaded ??= readAll(profileId, e);
+      return e.loaded.then(() => readMuted(Object.fromEntries(e.muted), Date.now()));
+    },
+    setMuted(profileId, conversationId, until) {
+      const e = entry(profileId);
+      for (const [id, t] of e.muted) if (t <= Date.now()) e.muted.delete(id); // ended mutes leave the list
+      if (until === null) e.muted.delete(conversationId);
+      else if (Number.isSafeInteger(until) && until > Date.now() && until <= MUTE_ALWAYS && (e.muted.has(conversationId) || e.muted.size < MAX_MUTED)) e.muted.set(conversationId, until);
+      e.mutedDirty = true;
+      void flush(); // a mute is a deliberate choice: write it at once
     },
     setSeen(profileId, conversationId, at) {
       const e = entry(profileId);

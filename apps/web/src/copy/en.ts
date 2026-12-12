@@ -72,6 +72,7 @@ export const conversationCopy: ConversationCopy = {
     you: "You:",
     draft: "Draft:",
     securityNotice: "Security notice",
+    muted: "Muted",
   },
   view: {
     label: "Messages",
@@ -134,6 +135,16 @@ export const conversationCopy: ConversationCopy = {
       platformUnavailable: "This device can’t do this.",
       partial: "This device may not find them every time.",
       failed: "Couldn’t change this setting.",
+    },
+    mute: {
+      heading: "Mute this chat",
+      hint: "On this device only. You won’t get alerts for this chat while OM is closed, and its new messages are counted quietly. Messages still arrive.",
+      hours: "For 8 hours",
+      week: "For a week",
+      always: "Until I turn it back on",
+      mutedUntil: (until) => `Muted until ${new Date(until).toLocaleString("en", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`,
+      mutedAlways: "Muted until you turn it back on.",
+      unmute: "Unmute",
     },
     typing: {
       heading: "Typing",

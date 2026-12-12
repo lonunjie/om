@@ -26,15 +26,22 @@ export interface PushClient {
   pause(): void;
   /** Removes `endpoint` from every mailbox held here. Never throws; a Home that is unreachable forgets it when the registration lapses. */
   unregister(endpoint: string): Promise<void>;
-  /** A mailbox was just opened: registers the kept endpoint for it, if any. Never throws. */
-  opened(receiveCap: Uint8Array): void;
+  /** A mailbox was just opened: registers the kept endpoint for it, if any and not quiet. Never throws. */
+  opened(mailbox: string, receiveCap: Uint8Array): void;
+  /**
+   * The mailboxes of muted chats (ADR-0311, lowercase hex): the kept endpoint is removed from each newly quiet one held here and put back
+   * on each one that is no longer quiet; later registrations skip them. Never throws.
+   */
+  quiet(mailboxes: ReadonlySet<string>): Promise<void>;
 }
+
+export interface MailboxCap { readonly mailbox: string; readonly cap: Uint8Array }
 
 export interface PushClientOptions {
   readonly base: string;
   readonly http: HttpOptions;
-  /** The receive capability of every mailbox held at this Home. */
-  readonly receiveCaps: () => Promise<readonly Uint8Array[]>;
+  /** Every mailbox held at this Home (lowercase hex) with its receive capability. */
+  readonly receiveCaps: () => Promise<readonly MailboxCap[]>;
   /** The Home's advertised features, or `undefined` when its capabilities cannot be read. */
   readonly features: () => Promise<readonly unknown[] | undefined>;
 }
@@ -44,9 +51,13 @@ const JSON_HEADERS = { "content-type": "application/json" } as const;
 export function createPushClient(opts: PushClientOptions): PushClient {
   let kept: { endpoint: string; allowed: () => boolean } | undefined;
   let revision = 0;
+  let quieted: ReadonlySet<string> = new Set();
   const pause = (): void => { revision++; kept = undefined; };
   const supported = async (): Promise<boolean> => (await opts.features())?.includes(FEATURES.relayPush) === true;
   const bodyOf = (endpoint: string): Uint8Array => new TextEncoder().encode(JSON.stringify({ endpoint }));
+
+  const remove = (endpoint: string, cap: Uint8Array): Promise<unknown> =>
+    exchange(opts.http, `${opts.base}${PUSH_PATHS.subscription}`, { method: "DELETE", body: bodyOf(endpoint), bearer: cap, headers: JSON_HEADERS }).catch(() => undefined);
 
   async function put(endpoint: string, cap: Uint8Array): Promise<PushRefusal | undefined> {
     const r = await exchange(opts.http, `${opts.base}${PUSH_PATHS.subscription}`, { method: "PUT", body: bodyOf(endpoint), bearer: cap, headers: JSON_HEADERS });
@@ -75,8 +86,9 @@ export function createPushClient(opts: PushClientOptions): PushClient {
       kept = { endpoint, allowed };
       let registered = 0, failed = 0;
       let reason: PushRefusal | undefined;
-      for (const cap of await opts.receiveCaps()) {
+      for (const { mailbox, cap } of await opts.receiveCaps()) {
         if (revision !== current || !allowed()) break;
+        if (quieted.has(mailbox)) continue;
         const r = await put(endpoint, cap);
         if (r === undefined) registered++; else { failed++; reason ??= r; }
       }
@@ -86,13 +98,26 @@ export function createPushClient(opts: PushClientOptions): PushClient {
     async unregister(endpoint) {
       pause();
       if (!(await supported())) return;
-      for (const cap of await opts.receiveCaps()) {
-        await exchange(opts.http, `${opts.base}${PUSH_PATHS.subscription}`, { method: "DELETE", body: bodyOf(endpoint), bearer: cap, headers: JSON_HEADERS }).catch(() => undefined);
-      }
+      for (const { cap } of await opts.receiveCaps()) await remove(endpoint, cap);
     },
-    opened(cap) {
+    opened(mailbox, cap) {
       const e = kept;
-      if (e?.allowed()) void put(e.endpoint, cap).catch(() => undefined);
+      if (e?.allowed() && !quieted.has(mailbox)) void put(e.endpoint, cap).catch(() => undefined);
+    },
+    async quiet(mailboxes) {
+      const before = quieted;
+      quieted = new Set(mailboxes);
+      const e = kept;
+      if (e === undefined || !e.allowed()) return;
+      try {
+        if (!(await supported())) return;
+        for (const { mailbox, cap } of await opts.receiveCaps()) {
+          if (kept !== e) return; // paused or registered again meanwhile: that pass decides
+          const now = quieted.has(mailbox);
+          if (now && !before.has(mailbox)) await remove(e.endpoint, cap);
+          else if (!now && before.has(mailbox) && e.allowed()) await put(e.endpoint, cap).catch(() => undefined);
+        }
+      } catch { /* the next start registers again with the quiet set */ }
     },
   };
 }

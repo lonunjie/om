@@ -14,6 +14,8 @@ export interface ConversationCopy {
     /** Marks unsent text kept for this chat in place of the preview: "Draft:". */
     readonly draft: string;
     readonly securityNotice: string;
+    /** Spoken after the name of a muted chat. */
+    readonly muted: string;
   };
   readonly view: {
     readonly label: string;
@@ -117,6 +119,19 @@ export interface ConversationCopy {
       readonly maximumConfirm: string;
       readonly keepOff: string;
       readonly failed: string;
+    };
+    /** Mute this chat on this device (ADR-0311): no alerts for it while OM is closed; messages still arrive. */
+    readonly mute: {
+      readonly heading: string;
+      /** What it does, on this device only. */
+      readonly hint: string;
+      readonly hours: string;
+      readonly week: string;
+      readonly always: string;
+      /** Shown while muted; `until` in ms since the epoch. */
+      readonly mutedUntil: (until: number) => string;
+      readonly mutedAlways: string;
+      readonly unmute: string;
     };
     readonly nicknamePlaceholder: string;
     /** One plain sentence: only you see it, it is kept on this device and backup, never sent. */

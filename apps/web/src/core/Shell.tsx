@@ -11,6 +11,7 @@ import {
 } from "@om/ui";
 import { useScheduledSender } from "@om/ui";
 import { PluginSettings, Portability } from "@om/ui";
+import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
 import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, protectionCopy, alertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
@@ -59,6 +60,11 @@ export interface DraftSync {
   /** Device-local scheduled send (ADR-0224). Without it no scheduling is offered. */
   readonly loadScheduled?: () => Promise<readonly ScheduledItem[]>;
   readonly saveScheduled?: (items: readonly ScheduledItem[]) => void;
+  /** Chats muted on this device (ADR-0311): until when, in ms (`MUTE_ALWAYS` for until turned back on). Without them no mute is offered. */
+  readonly loadMuted?: () => Promise<MutedUntil>;
+  readonly saveMuted?: (conversationId: ConversationId, until: number | null) => void;
+  /** Told the chats muted now, at load, on each change and when a mute ends by itself (the host stops closed-app alerts for them). */
+  readonly onMutedNow?: (muted: ReadonlySet<ConversationId>) => void;
 }
 
 const NO_STAGED: readonly StagedItem[] = [];
@@ -201,6 +207,37 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     draftSync.loadSeen().then((saved) => { if (live) setSeenTimes(saved); }, () => { if (live) setSeenTimes(new Map()); });
     return () => { live = false; };
   }, [draftSync]);
+  // Mute (ADR-0311): device-local, one-to-one chats only. A mute that ends by itself wakes this once, at its end.
+  const [mutedUntil, setMutedUntil] = useState<MutedUntil | null>(null);
+  const [muteTick, setMuteTick] = useState(0);
+  useEffect(() => {
+    if (draftSync?.loadMuted === undefined) return;
+    let live = true;
+    draftSync.loadMuted().then((saved) => { if (live) setMutedUntil(saved); }, () => { if (live) setMutedUntil(new Map()); });
+    return () => { live = false; };
+  }, [draftSync]);
+  // muteTick changes when a mute ends by itself, so the set is counted again then.
+  const mutedNow = useMemo(() => (mutedUntil === null ? new Set<ConversationId>() : mutedAt(mutedUntil, Date.now())), [mutedUntil, muteTick]);
+  useEffect(() => {
+    if (mutedUntil === null) return;
+    const end = nextMuteEnd(mutedUntil, Date.now());
+    if (end === undefined) return;
+    const t = setTimeout(() => { setMuteTick((n) => n + 1); }, Math.min(end - Date.now() + 50, 2_147_000_000));
+    return () => { clearTimeout(t); };
+  }, [mutedUntil, muteTick]);
+  const onMutedNow = draftSync?.onMutedNow;
+  useEffect(() => { if (mutedUntil !== null) onMutedNow?.(mutedNow); }, [mutedNow, mutedUntil, onMutedNow]);
+  const muteFor = (id: ConversationId): MuteControl | undefined => {
+    const save = draftSync?.saveMuted;
+    if (save === undefined || mutedUntil === null || groupRows.marks.has(id)) return undefined;
+    return {
+      until: mutedUntil.get(id),
+      set: (until) => {
+        save(id, until);
+        setMutedUntil((prev) => { const next = new Map(prev ?? []); if (until === null) next.delete(id); else next.set(id, until); return next; });
+      },
+    };
+  };
   const chatsBeforeAccept = useRef<readonly string[]>([]);
   // A search hit names a message too; it is kept in memory only (never in the address) and dropped when the chat changes.
   const [hitFocus, setHitFocus] = useState<{ readonly chat: string; readonly messageId: MessageId; readonly ctx: unknown } | null>(null);
@@ -595,7 +632,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
                 <Button variant="quiet" onClick={() => { select(contact.id); }}>{callCopy.missedFrom(shownName(contact))}</Button>
               </div>;
             }) : null}
-            {chatRows !== null && !emptyInviteFirst ? <ConversationList conversations={chatRows} selectedId={selected} onSelect={select} copy={conversationCopy} digests={digests} drafts={drafts} unread={unread} marks={groupRows.marks} sameNameCopy={groupsCopy.sameName} /> : null}
+            {chatRows !== null && !emptyInviteFirst ? <ConversationList conversations={chatRows} selectedId={selected} onSelect={select} copy={conversationCopy} digests={digests} drafts={drafts} unread={unread} marks={groupRows.marks} sameNameCopy={groupsCopy.sameName} muted={mutedNow} /> : null}
           </>
         }
         detail={
@@ -610,7 +647,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
               focusMessageId={hitFocus !== null && hitFocus.chat === selected && hitFocus.ctx === services.ctx ? hitFocus.messageId : undefined}
             />
           ) : (
-            <ConversationView key={selected} sameName={contactNames.of(selected)} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} {...(richTextFor === undefined ? {} : { richTextFor })}
+            <ConversationView key={selected} sameName={contactNames.of(selected)} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
               callActions={calls === undefined ? undefined : (contact) => contact.allowCalls === undefined ? null : (
                 <div className="om-call__controls">
                   <IconButton label={callCopy.audio} icon={<Icon name="phone" />} onClick={() => { calls.start(contact, "audio"); }} />

@@ -6,6 +6,8 @@ import { Sheet } from "../shell/layout/Sheet";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import type { ConversationCopy } from "./copy";
+import type { MuteControl } from "./mute";
+import { MuteRow } from "./MuteRow";
 import { NearbyRow } from "./NearbyRow";
 import { TypingSettings } from "./TypingSettings";
 import type { ConversationServices } from "./services";
@@ -17,11 +19,13 @@ export interface ContactDetailProps {
   readonly ownAccount?: string | undefined;
   readonly copy: ConversationCopy["contact"];
   readonly onClose: () => void;
+  /** Mute this chat on this device (ADR-0311); without it nothing is offered. */
+  readonly mute?: MuteControl | undefined;
 }
 
 const ACCOUNT_ID = /^[0-9a-f]{64}$/u;
 
-export function ContactDetail({ services, summary, ownAccount, copy, onClose }: ContactDetailProps) {
+export function ContactDetail({ services, summary, ownAccount, copy, onClose, mute }: ContactDetailProps) {
   const op = useOperation(services);
   const [text, setText] = useState(summary.nickname ?? "");
   const [said, setSaid] = useState<"saved" | "cleared" | null>(null);
@@ -61,6 +65,7 @@ export function ContactDetail({ services, summary, ownAccount, copy, onClose }: 
           </div>
           <p className="om-settings__status" role={status === copy.invalid || status === copy.failed ? "alert" : "status"}>{status}</p>
         </form>
+        {mute === undefined ? null : <MuteRow mute={mute} copy={copy.mute} />}
         {summary.allowCalls === undefined ? null : <AllowCalls services={services} summary={summary} allowed={summary.allowCalls} copy={copy} />}
         {services.nearby === undefined ? null : <NearbyRow service={services.nearby} conversationId={summary.id} copy={copy.nearby} />}
         {services.typing === undefined ? null : <TypingSettings service={services.typing} copy={copy.typing} />}

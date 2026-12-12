@@ -13,6 +13,6 @@ export type { WakeSocketFactory, WakeStats } from "./wake";
 export { UNKNOWN_USAGE, parseUsageState, zeroCostSafe, type ProviderUsageState } from "@om/home-wire";
 export { createRecoveryStoreClient, fanOutToAll, recordLocator, recoveryEtag, recoveryInboxId, recoveryStoreFor } from "./recovery";
 export type { DrainPage, InboxAuth, RecordWrite, RecoveryFailure, RecoveryResult, RecoveryStoreClient, RecoveryStoreInfo, RecoveryStoreOptions } from "./recovery";
-export { createPushClient, type PushClient, type PushRegistration, type PushRefusal } from "./push";
+export { createPushClient, type MailboxCap, type PushClient, type PushRegistration, type PushRefusal } from "./push";
 export { createMediaSettingsClient, type MediaSettingsClient, type MediaSettingsResult } from "./media-settings";
 export { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX } from "@om/home-wire";

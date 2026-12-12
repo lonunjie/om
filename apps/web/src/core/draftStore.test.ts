@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversationId, EncryptedKv, ProfileId } from "@om/platform-api";
-import { createDraftStore, readScheduled } from "./draftStore";
+import { MUTE_ALWAYS } from "@om/ui";
+import { createDraftStore, readMuted, readScheduled } from "./draftStore";
 
 const alice = "p-alice" as ProfileId;
 const bob = "p-bob" as ProfileId;
@@ -104,6 +105,29 @@ describe("seen markers", () => {
     const again = createDraftStore(() => kv);
     expect((await again.loadSeen(alice)).get(chat("c1"))).toBe(50);
     expect((await again.load(alice)).size).toBe(0); // a marker is not a draft
+  });
+
+  it("keeps muted chats sealed under one key, written at once, and drops ended or malformed mutes (ADR-0311)", async () => {
+    vi.setSystemTime(1_800_000_000_000);
+    const { kv, data } = fakeKv();
+    const first = createDraftStore(() => kv);
+    expect((await first.loadMuted(alice)).size).toBe(0);
+    first.setMuted(alice, chat("c1"), Date.now() + 60_000);
+    first.setMuted(alice, chat("c2"), MUTE_ALWAYS);
+    first.setMuted(alice, chat("c3"), Date.now() - 1); // already ended: not kept
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...data.keys()]).toEqual(["ui/muted"]);
+    const second = createDraftStore(() => kv);
+    expect([...(await second.loadMuted(alice))]).toEqual([[chat("c1"), Date.now() + 60_000], [chat("c2"), MUTE_ALWAYS]]);
+    vi.setSystemTime(Date.now() + 120_000);
+    const third = createDraftStore(() => kv);
+    expect([...(await third.loadMuted(alice))]).toEqual([[chat("c2"), MUTE_ALWAYS]]); // the 1-minute mute has ended
+    third.setMuted(alice, chat("c2"), null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(data.size).toBe(0);
+    expect([...readMuted({ a: 5, b: "x", c: 1.5, d: Number.MAX_VALUE, "": MUTE_ALWAYS, e: MUTE_ALWAYS }, 0)]).toEqual([["a", 5], ["e", MUTE_ALWAYS]]);
+    expect(readMuted([1], 0).size).toBe(0);
+    expect(readMuted(null, 0).size).toBe(0);
   });
 
   it("keeps the scheduled queue sealed under its own key, restores it for a new session, and drops a malformed entry", async () => {

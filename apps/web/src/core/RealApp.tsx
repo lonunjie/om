@@ -2,7 +2,7 @@
 // unlock, the connected shell and an identity switcher. The provider is injected: production passes none and the
 // shell says so; the e2e build passes a clearly-named loopback. Nothing here knows what the provider is.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { asOperationId, asProfileId, webInviteLink, type CoreClient, type DeviceVault, type EncryptedKv, type ProfileExecutionContext, type ProfileId, type PlatformAdapter } from "@om/platform-api";
+import { asOperationId, asProfileId, webInviteLink, type ConversationId, type CoreClient, type DeviceVault, type EncryptedKv, type ProfileExecutionContext, type ProfileId, type PlatformAdapter } from "@om/platform-api";
 import { browserVaultEnv, createEncryptedKv, createWebDeviceVault, createWebPlatform } from "@om/web-platform";
 import {
   DeviceNotices, OnboardingFlow, OnboardingFrame, ProfileProvider, RelaySetup, Text, ThemeProvider, UnlockVault, createActionRegistry, createMemoryKeyValue, createProfileScopedState, createSearchStore,
@@ -23,7 +23,7 @@ import { ROOMS_OFFERED } from "./roomsRelease";
 import { relayJustConnected } from "./relaySetup";
 import type { HomeHost } from "./homeSettings";
 import type { CallMediaProvider } from "@om/provider-http";
-import { unavailableProvider, type ConfiguredProvider } from "./provider";
+import { pushQuieter, unavailableProvider, type ConfiguredProvider } from "./provider";
 import { createDraftStore, type DraftStore } from "./draftStore";
 import { browserPollPace } from "./pollPace";
 import { createProfileRegistry, type ProfileRegistry } from "./registry";
@@ -133,7 +133,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
       {boot.k === "no_vault" ? <Notice heading={t.vaultUnavailable.heading} body={t.vaultUnavailable.body} /> : null}
       {boot.k === "failed" ? <Notice heading={t.coreFailed.heading} body={t.coreFailed.body} /> : null}
       {boot.k === "ready" ? (
-        <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} {...(boot.scopeFor === undefined ? {} : { scopeFor: boot.scopeFor })} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} />
+        <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} {...(boot.scopeFor === undefined ? {} : { scopeFor: boot.scopeFor })} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} quietAlerts={pushQuieter(provider)} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} />
       ) : null}
       </div>
     </ThemeProvider>
@@ -155,10 +155,10 @@ function Notice({ heading, body }: { readonly heading: string; readonly body: st
   return <main className="om-dev-fail"><Text as="h1">{heading}</Text><Text as="p">{body}</Text></main>;
 }
 
-interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices; readonly scopeFor?: ScopeFor }
+interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices; readonly scopeFor?: ScopeFor }
 
 /** Which identities exist, which are unlocked, and which one is being created. */
-function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, home, alerts, relaySetup, scopeFor }: ProfilesProps) {
+function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, quietAlerts, home, alerts, relaySetup, scopeFor }: ProfilesProps) {
   const [known, setKnown] = useState<readonly ProfileId[]>(initial);
   const [open, setOpen] = useState<ReadonlySet<ProfileId>>(() => new Set());
   const [pending, setPending] = useState<{ readonly id: ProfileId; readonly ctx: ProfileExecutionContext } | null>(null);
@@ -275,13 +275,15 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
   return (
     <ProfileProvider client={rt} contexts={rt} store={store} {...(known[0] === undefined ? {} : { initialProfileId: known[0] })}>
       {connected ? null : <p role="status" className="om-notice-bar">{t.providerStatus.none}</p>}
-      <Connected rt={rt} vault={vault} drafts={drafts} searchKv={searchKv} platform={platform} capture={capture} callMedia={callMedia} onAddProfile={begin} forgetIdentity={forgetIdentity} {...(boundAlerts === undefined ? {} : { alerts: boundAlerts })} lockOpen={lockOpen} idle={idle} setIdle={setIdle} {...(boundHome === undefined ? {} : { home: boundHome })} {...(scopeFor === undefined ? {} : { scopeFor })} />
+      <Connected rt={rt} vault={vault} drafts={drafts} searchKv={searchKv} platform={platform} capture={capture} callMedia={callMedia} quietAlerts={quietAlerts} onAddProfile={begin} forgetIdentity={forgetIdentity} {...(boundAlerts === undefined ? {} : { alerts: boundAlerts })} lockOpen={lockOpen} idle={idle} setIdle={setIdle} {...(boundHome === undefined ? {} : { home: boundHome })} {...(scopeFor === undefined ? {} : { scopeFor })} />
     </ProfileProvider>
   );
 }
 
 interface ConnectedProps {
   readonly callMedia: CallMediaProvider | undefined;
+  /** Stops closed-app alerts for these mailboxes (ADR-0311); `undefined` where alerts can't be quieted. */
+  readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined;
   readonly alerts?: AlertsServices;
   readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly onAddProfile: () => void; readonly home?: HomeSettingsServices;
   readonly forgetIdentity: (id: ProfileId) => Promise<void>;
@@ -289,7 +291,13 @@ interface ConnectedProps {
   readonly scopeFor?: ScopeFor;
 }
 
-function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: composerTools, onAddProfile, forgetIdentity, home, alerts, lockOpen, idle, setIdle, scopeFor }: ConnectedProps) {
+/** The mailboxes of the chats muted now go to the push client, which stops closed-app alerts for them (ADR-0311). An empty set puts every one back. */
+function quietMuted(rt: WebCoreClient, ctx: ProfileExecutionContext, muted: ReadonlySet<ConversationId>, quiet: (mailboxes: ReadonlySet<string>) => void): void {
+  if (muted.size === 0) { quiet(new Set()); return; }
+  rt.query({ kind: "GetConversationMailboxes", ctx, conversationIds: [...muted] }).then((boxes) => { quiet(new Set(boxes)); }, () => undefined);
+}
+
+function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platform, capture: composerTools, onAddProfile, forgetIdentity, home, alerts, lockOpen, idle, setIdle, scopeFor }: ConnectedProps) {
   const registry = useMemo(() => createActionRegistry(), []);
   const expressiveHost = useMemo(() => {
     if (rt.describeExpressive === undefined) return undefined;
@@ -330,8 +338,10 @@ function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: 
   );
   const backup = useMemo<BackupServices | null>(() => (ctx === null ? null : createBackupServices({ rt, ctx })), [rt, ctx]);
   const draftSync = useMemo<DraftSync | null>(
-    () => (activeId === null ? null : { load: () => drafts.load(activeId), save: (conversation, text) => { drafts.set(activeId, conversation, text); }, loadSeen: () => drafts.loadSeen(activeId), saveSeen: (conversation, at) => { drafts.setSeen(activeId, conversation, at); }, loadScheduled: () => drafts.loadScheduled(activeId), saveScheduled: (items) => { drafts.setScheduled(activeId, items); } }),
-    [drafts, activeId],
+    () => (activeId === null ? null : { load: () => drafts.load(activeId), save: (conversation, text) => { drafts.set(activeId, conversation, text); }, loadSeen: () => drafts.loadSeen(activeId), saveSeen: (conversation, at) => { drafts.setSeen(activeId, conversation, at); }, loadScheduled: () => drafts.loadScheduled(activeId), saveScheduled: (items) => { drafts.setScheduled(activeId, items); },
+      loadMuted: () => drafts.loadMuted(activeId), saveMuted: (conversation, until) => { drafts.setMuted(activeId, conversation, until); },
+      ...(quietAlerts === undefined || ctx === null ? {} : { onMutedNow: (muted: ReadonlySet<ConversationId>) => { quietMuted(rt, ctx, muted, quietAlerts); } }) }),
+    [drafts, activeId, quietAlerts, rt, ctx],
   );
   // The search index at rest, sealed by this identity's vault (ADR-0208); gone with the identity.
   const searchStore = useMemo(() => (activeId === null ? null : createSearchStore(searchKv(activeId))), [searchKv, activeId]);

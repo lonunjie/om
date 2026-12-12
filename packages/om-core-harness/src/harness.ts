@@ -269,6 +269,9 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         case "GetAddresses":
           stateFor(q.ctx);
           return [];
+        case "GetConversationMailboxes":
+          stateFor(q.ctx);
+          return []; // the harness has no mailboxes
         case "GetAddressLookup":
           stateFor(q.ctx);
           return null;

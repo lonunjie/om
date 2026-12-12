@@ -4195,6 +4195,9 @@ impl<R: RngCore + CryptoRng> Core<R> {
                         Ok(to(&v))
                     }
                     Query::GetAddresses { .. } => Ok(to(&crate::flows::address_views(st))),
+                    Query::GetConversationMailboxes {
+                        conversation_ids, ..
+                    } => Ok(to(&conversation_mailboxes(st, conversation_ids))),
                     Query::GetAddressLookup { operation_id, .. } => {
                         Ok(to(&crate::flows::lookup_view(st, operation_id)))
                     }
@@ -4579,6 +4582,23 @@ fn conversation_list(st: &ProfileState) -> Vec<ConversationSummary> {
     );
     v.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
     v.into_iter().map(|(_, s)| s).collect()
+}
+
+/// ADR-0311: every mailbox this install still polls for the given one-to-one chats, sorted and without repeats.
+fn conversation_mailboxes(st: &ProfileState, ids: &[ConversationId]) -> Vec<Hex> {
+    let mut out = std::collections::BTreeSet::new();
+    for id in ids.iter().take(1024) {
+        let Some(r) = st.app.relationships.get(id) else {
+            continue;
+        };
+        if !r.my_mailbox.is_empty() {
+            out.insert(r.my_mailbox.clone());
+        }
+        for b in r.my_boxes.iter().filter(|b| !b.closed) {
+            out.insert(b.mailbox.clone());
+        }
+    }
+    out.into_iter().collect()
 }
 
 fn devices_view(st: &ProfileState, now_ms: u64) -> DevicesView {

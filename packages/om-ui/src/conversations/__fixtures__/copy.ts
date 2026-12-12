@@ -7,7 +7,7 @@ const ACTIONS: readonly UserActionCode[] = ["authorize_with_device", "confirm_se
 const rec = <K extends string>(keys: readonly K[], f: (k: K) => string): Readonly<Record<K, string>> => Object.fromEntries(keys.map((k) => [k, f(k)])) as Record<K, string>;
 
 export const testCopy: ConversationCopy = {
-  list: { label: "Conversations", empty: "No conversations", noActivity: "No activity", unread: (n) => `${String(n)} unread`, you: "You:", draft: "Draft:", securityNotice: "Security notice" },
+  list: { label: "Conversations", empty: "No conversations", noActivity: "No activity", unread: (n) => `${String(n)} unread`, you: "You:", draft: "Draft:", securityNotice: "Security notice", muted: "Muted" },
   view: { label: "Messages", empty: "No messages", loadFailed: "Could not load", incoming: "Received:", outgoing: "Sent:", retry: "Retry sending", back: "Back to conversations", formatTime: (ms) => `t${String(ms)}` },
   reply: {
     action: "Reply", replyingTo: (n) => `Replying to ${n}`, replyingToSelf: "Replying to yourself", cancel: "Cancel reply",
@@ -26,6 +26,7 @@ export const testCopy: ConversationCopy = {
     report: "Report this person", reportHint: "Nothing from your chat is sent.",
     open: (n) => `About ${n}`, title: (n) => `About ${n}`, close: "Close", theirName: "Their name", nicknameLabel: "Your name for them", allowCalls: "Allow calls", allowCallsFailed: "Couldn’t change this setting.",
     nearby: { label: "Find each other on the same Wi-Fi", hint: "When you are both on the same Wi-Fi, your devices can find each other and send straight across. They can tell when you are nearby. Off unless you turn it on, and only for this person.", on: "On for this person.", off: "Off.", notNow: "Not available right now.", platformUnavailable: "This device can’t do this.", partial: "This device may not find them every time.", failed: "Couldn’t change this setting." },
+    mute: { heading: "Mute", hint: "On this device only.", hours: "For 8 hours", week: "For a week", always: "Until I turn it back on", mutedUntil: (t) => `Muted until ${new Date(t).toISOString()}`, mutedAlways: "Muted until you turn it back on", unmute: "Unmute" },
     typing: { heading: "Typing", scope: "For all chats. Only on a direct connection.", sendLabel: "Let them see when I'm typing", sendHint: "They can see when you write.", showLabel: "Show when they're typing", showHint: "Shows a short hint.", maximumWarning: "This shares when you are active.", maximumConfirm: "Turn on anyway", keepOff: "Keep off", failed: "Couldn't change this." },
     nicknamePlaceholder: "A nickname only you see",
     nicknameHint: "Only you see this.", save: "Save", clear: "Remove nickname", saved: "Saved.", cleared: "Removed.", invalid: "That nickname could not be used.", failed: "Could not save.",

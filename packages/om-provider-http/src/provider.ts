@@ -344,7 +344,7 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
 
   const push = createPushClient({
     base, http, features: advertisedFeatures,
-    receiveCaps: async () => Promise.all([...ensured].filter((m) => /^[0-9a-f]{32}$/.test(m)).map(async (m) => (await mailboxCaps(await secret(), fromHex(m))).receive)),
+    receiveCaps: async () => Promise.all([...ensured].filter((m) => /^[0-9a-f]{32}$/.test(m)).map(async (m) => ({ mailbox: m, cap: (await mailboxCaps(await secret(), fromHex(m))).receive }))),
   });
 
   // ------------------------------------------------------------------------------------------ queues
@@ -361,7 +361,7 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
       body: encodeQueueCreate({ requestId: await requestId("create", mailbox, caps.receive), receiveCap: caps.receive, depositCap: caps.deposit, adminCap: caps.admin }),
     });
     if (isResult(r)) return "later";
-    if (r.kind === "ok") { ensured.add(mailboxHex); push.opened(caps.receive); return "ok"; }
+    if (r.kind === "ok") { ensured.add(mailboxHex); push.opened(mailboxHex, caps.receive); return "ok"; }
     if (r.error.name === "unauthorized") {
       // A Home that asks for the owner's admission refuses a client without it for a reason that has nothing to do with another
       // party holding the queue: say so (reported by `admissionRefused`) and keep the mailbox, instead of calling it squatted.

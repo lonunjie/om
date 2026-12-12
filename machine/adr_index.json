@@ -3534,6 +3534,15 @@
       "path": "decisions/ADR-0310-adopt-oma-enc-1-encrypted-portable-archive.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0311",
+      "title": "Mute a chat on this device, and stop closed-app alerts for it (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). It makes no security claim: the beta keeps saying \"not independently audited; no security cl",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0311-mute-a-chat-on-this-device.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

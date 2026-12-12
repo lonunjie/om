@@ -13,3 +13,11 @@ export const unavailableProvider: Provider = {
   perform: () => Promise.resolve({ result: "err", error: { kind: "unavailable" } }),
   poll: () => Promise.resolve([]),
 };
+
+/** Stops closed-app alerts for the mailboxes of muted chats (ADR-0311), where the provider has a push client that can; `undefined` otherwise. */
+export function pushQuieter(p: ConfiguredProvider): ((mailboxes: ReadonlySet<string>) => void) | undefined {
+  const push = (p as { readonly push?: { readonly quiet?: unknown } } | null)?.push;
+  if (push === undefined || typeof push.quiet !== "function") return undefined;
+  const quiet = push.quiet as (mailboxes: ReadonlySet<string>) => Promise<void>;
+  return (mailboxes) => { void quiet.call(push, mailboxes).catch(() => undefined); };
+}

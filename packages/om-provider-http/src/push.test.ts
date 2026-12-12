@@ -10,12 +10,13 @@ import { parseProviderUrl } from "./config";
 const ENDPOINT = "https://web.push.apple.com/abc";
 const admission = new Uint8Array(32).fill(7);
 const caps = [new Uint8Array(32).fill(1), new Uint8Array(32).fill(2)];
+const boxes = caps.map((cap, i) => ({ mailbox: String(i + 1).repeat(32), cap }));
 
 interface Rec { method: string; path: string; headers: Headers; body: string }
 function client(answer: (r: Rec) => Response, opts: { features?: string[]; admission?: Uint8Array | undefined } = {}) {
   const seen: Rec[] = [];
   const c = createPushClient({
-    base: "https://home.example", receiveCaps: () => Promise.resolve(caps),
+    base: "https://home.example", receiveCaps: () => Promise.resolve(boxes),
     http: { timeoutMs: 1000, ...(opts.admission === undefined && "admission" in opts ? {} : { admission }), fetch: async (i, init) => { const req = new Request(i, init); const r = { method: req.method, path: new URL(req.url).pathname, headers: req.headers, body: await req.text() }; seen.push(r); return answer(r); } },
     features: () => Promise.resolve(opts.features ?? [FEATURES.relayPush]),
   });
@@ -72,6 +73,31 @@ describe("push client", () => {
 describe("provider.push", () => {
   const parsed = parseProviderUrl("http://127.0.0.1:1", { allowLoopbackHttp: true });
   if (!parsed) throw new Error("url");
+  it("skips the mailboxes of muted chats, removes this endpoint from a newly quiet one and puts it back when unmuted (ADR-0311)", async () => {
+    const { c, seen } = client(keyResponse);
+    const quiet = new Set([boxes[1]?.mailbox ?? ""]);
+    await c.quiet(quiet); // nothing kept yet: only remembered
+    expect(seen.filter((r) => r.path === PUSH_PATHS.subscription)).toEqual([]);
+    expect(await c.register(ENDPOINT)).toEqual({ registered: 1, failed: 0, reason: undefined });
+    const subs = (): Rec[] => seen.filter((r) => r.path === PUSH_PATHS.subscription);
+    expect(subs().map((r) => [r.method, r.headers.get("authorization")])).toEqual([["PUT", `Bearer ${toBase64Url(caps[0] as Uint8Array)}`]]);
+    seen.length = 0;
+    c.opened(boxes[1]?.mailbox ?? "", caps[1] as Uint8Array);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(subs()).toEqual([]); // a quiet mailbox opened again is not registered
+    await c.quiet(new Set([boxes[0]?.mailbox ?? ""]));
+    expect(subs().map((r) => [r.method, r.headers.get("authorization"), JSON.parse(r.body) as unknown])).toEqual([
+      ["DELETE", `Bearer ${toBase64Url(caps[0] as Uint8Array)}`, { endpoint: ENDPOINT }],
+      ["PUT", `Bearer ${toBase64Url(caps[1] as Uint8Array)}`, { endpoint: ENDPOINT }],
+    ]);
+    seen.length = 0;
+    await c.quiet(new Set([boxes[0]?.mailbox ?? ""]));
+    expect(subs()).toEqual([]); // nothing changed, nothing sent
+    c.pause();
+    await c.quiet(new Set());
+    expect(subs()).toEqual([]); // alerts off: nothing is put back
+  });
+
   it("registers the mailboxes it has opened, and each one opened afterwards", async () => {
     const puts: string[] = [];
     const p = createHttpProvider({

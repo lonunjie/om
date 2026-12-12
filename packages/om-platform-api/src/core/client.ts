@@ -16,6 +16,8 @@ export interface GetRecoveryKey { readonly kind: "GetRecoveryKey"; readonly ctx:
 export interface GetInvite { readonly kind: "GetInvite"; readonly ctx: ProfileExecutionContext; readonly operationId: OperationId }
 /** This profile's published addresses (ADR-0290). */
 export interface GetAddresses { readonly kind: "GetAddresses"; readonly ctx: ProfileExecutionContext }
+/** The mailboxes this install polls for these one-to-one chats (ADR-0311): lowercase hex, sorted. Only the host's push quieting uses them; never shown. */
+export interface GetConversationMailboxes { readonly kind: "GetConversationMailboxes"; readonly ctx: ProfileExecutionContext; readonly conversationIds: readonly ConversationId[] }
 /** The result of a FindAddress operation (`null` until it finished, or once used or expired). */
 export interface GetAddressLookup { readonly kind: "GetAddressLookup"; readonly ctx: ProfileExecutionContext; readonly operationId: OperationId }
 /** Check an address as typed, locally. */
@@ -47,7 +49,7 @@ export interface GetPrivacyLevel { readonly kind: "GetPrivacyLevel"; readonly ct
 export type CoreQuery =
   | GetConversationView | GetConversationList | GetProfileList | GetIntroductions | GetRecoveryKey | GetInvite | GetHomeSummary
   | GetDevices | GetLinkRequest | GetLinkOffer | GetHistoryTransfer | GetRecoveryStatus | GetRelationshipRestore | GetRecoveryApprovalOffer | GetConfirmation | GetIntroductionLoad
-  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetCallView | GetCallNotices | GetAddresses | GetAddressLookup | CheckAddress;
+  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetCallView | GetCallNotices | GetAddresses | GetAddressLookup | CheckAddress | GetConversationMailboxes;
 
 export interface QueryResultMap {
   GetConversationView: ConversationView;
@@ -58,6 +60,7 @@ export interface QueryResultMap {
   GetRecoveryKey: RecoveryKeyView | null;
   GetInvite: InviteView | null;
   GetAddresses: readonly AddressView[];
+  GetConversationMailboxes: readonly string[];
   GetAddressLookup: AddressLookupView | null;
   CheckAddress: AddressCheckView;
   GetHomeSummary: HomeSummary;

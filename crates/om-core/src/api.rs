@@ -743,6 +743,12 @@ pub enum Query {
     GetAddresses {
         ctx: ProfileExecutionContext,
     },
+    /// The mailboxes this install polls for these one-to-one chats (ADR-0311), so the host can stop closed-app alerts
+    /// for a muted chat. Unknown ids and Rooms give nothing.
+    GetConversationMailboxes {
+        ctx: ProfileExecutionContext,
+        conversation_ids: Vec<ConversationId>,
+    },
     /// A finished address lookup, or nothing (still running, failed, or older than an hour).
     GetAddressLookup {
         ctx: ProfileExecutionContext,
@@ -822,6 +828,7 @@ impl Query {
             | Query::GetRecoveryKey { ctx, .. }
             | Query::GetInvite { ctx, .. }
             | Query::GetAddresses { ctx }
+            | Query::GetConversationMailboxes { ctx, .. }
             | Query::GetAddressLookup { ctx, .. }
             | Query::CheckAddress { ctx, .. }
             | Query::GetHomeSummary { ctx }

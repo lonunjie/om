@@ -17,7 +17,7 @@ function rig(over: Partial<{ permission: string; ask: string; ios: boolean; stan
     provider: o.hasHome ? { push: over.push ?? {
       supported: () => Promise.resolve(o.supported), publicKey: () => Promise.resolve(o.key),
       register: (e: string) => { log.push(`register ${e}`); return Promise.resolve(o.register as never); },
-      unregister: (e: string) => { log.push(`unregister ${e}`); return Promise.resolve(); }, opened: () => undefined, pause: () => undefined,
+      unregister: (e: string) => { log.push(`unregister ${e}`); return Promise.resolve(); }, opened: () => undefined, pause: () => undefined, quiet: () => Promise.resolve(),
     } } : null,
     serviceWorker: o.browser ? { ready: Promise.resolve({ pushManager: {
       getSubscription: () => Promise.resolve(sub),
@@ -100,7 +100,7 @@ describe("disable and refresh", () => {
     const unregister = vi.fn<PushClient["unregister"]>(() => Promise.resolve());
     const push: PushClient = {
       unregister, publicKey: () => Promise.resolve(KEY), supported: () => Promise.resolve(true),
-      pause: () => undefined, opened: () => undefined,
+      pause: () => undefined, opened: () => undefined, quiet: () => Promise.resolve(),
       register: () => Promise.resolve({ registered: 0, failed: 0, reason: undefined }),
     };
     let bound = new Uint8Array(65).fill(6);
@@ -131,12 +131,12 @@ describe("disable and refresh", () => {
       : new Response(null, { status: 204 })));
     const cap = new Uint8Array(32).fill(1);
     const push = createPushClient({ base: "https://home.example", http: { fetch, timeoutMs: 1000 },
-      features: () => Promise.resolve(["om.relay.push.v1"]), receiveCaps: () => Promise.resolve([cap]),
+      features: () => Promise.resolve(["om.relay.push.v1"]), receiveCaps: () => Promise.resolve([{ mailbox: "aa".repeat(32), cap }]),
     });
     const r = rig({ push, existing: true, permission: "granted" });
     expect(await r.svc.enable({ confirmedMaximum: false })).toBe("enabled");
     await r.svc.refresh({ maximum: true });
-    push.opened(new Uint8Array(32).fill(2));
+    push.opened("bb".repeat(32), new Uint8Array(32).fill(2));
     expect(fetch.mock.calls.map(([, init]) => init?.method).filter((m) => m !== "GET")).toEqual(["PUT"]);
     await r.svc.disable();
     expect(fetch.mock.calls.map(([, init]) => init?.method).filter((m) => m !== "GET")).toEqual(["PUT", "DELETE"]);
@@ -146,7 +146,7 @@ describe("disable and refresh", () => {
     const fetch = vi.fn<typeof globalThis.fetch>((_, init) => Promise.resolve(init?.method === "GET"
       ? Response.json({ key: toBase64Url(KEY) })
       : new Response(null, { status: 204 })));
-    const caps = [new Uint8Array(32).fill(1), new Uint8Array(32).fill(2)];
+    const caps = [{ mailbox: "aa".repeat(32), cap: new Uint8Array(32).fill(1) }, { mailbox: "bb".repeat(32), cap: new Uint8Array(32).fill(2) }];
     const push = createPushClient({ base: "https://home.example", http: { fetch, timeoutMs: 1000 },
       features: () => Promise.resolve(["om.relay.push.v1"]), receiveCaps: () => Promise.resolve(caps),
     });
