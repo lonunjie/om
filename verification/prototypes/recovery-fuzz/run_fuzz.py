@@ -6,8 +6,8 @@
     expressive  the existing expressive-media targets of ../expressive-fuzz, built sanitized (AddressSanitizer plus debug
                 assertions and overflow checks, the Rust counterpart of UBSan, which rustc does not offer). Default budget 12 CPU-hours.
     scope       the six scopes' decoders, the plugin confirmation and local-component state machines, the archive reader and
-                the Matrix bridge parsers (9 targets, verification/prototypes/scope-fuzz). Default budget 9 CPU-hours, an
-                engineering run: no release budget is agreed for these targets yet.
+                the Matrix bridge parsers (9 targets, verification/prototypes/scope-fuzz). Default budget 216 CPU-hours
+                (ADR-0292: 24 per target per release candidate; AFL++ runs the same budget separately).
 
 Hours are CPU-hours: wall-clock seconds times `--jobs` (libFuzzer fork workers), an upper bound on the CPU used. The budget
 is split evenly over a suite's targets. State lives in a ledger (work/ledger-<suite>.json, never committed) written after
@@ -60,12 +60,12 @@ SUITES = {
         "schema": "om-expressive-fuzz-sanitized-summary-v1",
         "extra": [],
     },
-    # The six scopes' decoders and two host state machines. No release budget is agreed for these yet; 1 CPU-hour per
-    # target is an engineering run, not release evidence.
+    # The six scopes' decoders and two host state machines. ADR-0292: 24 CPU-hours per target per release candidate with
+    # two tools (libFuzzer here, AFL++ separately).
     "scope": {
         "fuzz_dir": SCOPE,
         "targets": ["services", "bridges", "plugins", "spaces", "lan", "plugin_confirm", "components", "archive", "matrix"],
-        "budget": 9.0,
+        "budget": 216.0,
         "max_len": {},
         "seed_cmd": [sys.executable, str(SCOPE / "gen_seed_corpus.py"), "--unpack"],
         "summary": ROOT / "verification/results/scope-fuzz-latest.json",

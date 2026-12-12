@@ -91,9 +91,11 @@ pub fn broker_request(
     tainted: bool,
     policy: EgressPolicyIn,
     name: &str,
+    url: Option<&str>,
+    network: &[String],
 ) -> Value {
     let tools: Vec<Tool> = granted.iter().filter_map(|g| Tool::parse(g)).collect();
-    let ins = Installation::new(tools);
+    let ins = Installation::new(tools).with_network(network);
     let mut flow = Flow::default();
     if tainted {
         flow.read_plaintext();
@@ -102,8 +104,12 @@ pub fn broker_request(
         EgressPolicyIn::Room { allowed } => EgressPolicy::Room { allowed },
         EgressPolicyIn::OneToOne { me, peer } => EgressPolicy::OneToOne { me, peer },
     };
-    match flow.request(&ins, name, policy) {
-        Ok(_) => json!({ "allowed": true }),
+    let decided = match (Tool::parse(name), url) {
+        (Some(t), Some(url)) if t.is_egress() => flow.fetch(&ins, url, policy).map(|_| ()),
+        _ => flow.request(&ins, name, policy).map(|_| ()),
+    };
+    match decided {
+        Ok(()) => json!({ "allowed": true }),
         Err(r) => json!({
             "allowed": false,
             "refusal": match r {
@@ -111,6 +117,9 @@ pub fn broker_request(
                 Refusal::UnknownTool => "unknown_tool",
                 Refusal::NotGranted => "not_granted",
                 Refusal::TaintedEgress => "tainted_egress",
+                Refusal::TargetRequired => "target_required",
+                Refusal::OutOfRoomScope => "out_of_room_scope",
+                Refusal::OutOfNetworkScope => "out_of_network_scope",
             }
         }),
     }
@@ -183,6 +192,8 @@ pub fn service_invocation_review(disclosure: ServiceDisclosure, now_ms: u64) -> 
         true,
         EgressPolicyIn::Room { allowed: false },
         &disclosure.command,
+        None,
+        &[],
     );
     json!({
         "target": target,

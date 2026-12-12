@@ -219,6 +219,11 @@ enum Command {
         tainted: bool,
         policy: scope::EgressPolicyIn,
         name: String,
+        /// For the network tool: the URL and the installation's hosts (ADR-0291).
+        #[serde(default)]
+        url: Option<String>,
+        #[serde(default)]
+        network: Vec<String>,
     },
     /// Review a single exact disclosure against the engineering broker boundary.
     #[cfg(feature = "scope-engines")]
@@ -1560,7 +1565,16 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 tainted,
                 policy,
                 name,
-            } => Ok(scope::broker_request(&granted, tainted, policy, &name)),
+                url,
+                network,
+            } => Ok(scope::broker_request(
+                &granted,
+                tainted,
+                policy,
+                &name,
+                url.as_deref(),
+                &network,
+            )),
             #[cfg(feature = "scope-engines")]
             Command::ServiceInvocationReview {
                 ctx,

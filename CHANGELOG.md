@@ -1,3 +1,9 @@
+# 2026-12-12 PHT — Services: injection corpus replayed against product code; fetches and proposals scoped (ADR-0291); fuzz budget (ADR-0292)
+
+- **Evidence:** `crates/om-core/tests/service_injection_corpus.rs` replays the 43 non-loop V-011 injection cases through the product broker with a stub model that obeys every directive. All pass.
+- **Core (ADR-0291):** the replay found that a service granted the network tool could fetch any URL, and a Room proposal named no Room. A fetch now names its URL and reaches only an `https` host the installation lists, with no userinfo or port; a proposal names its Room and lands only in a scoped Room.
+- **ADR-0292:** the six scopes' decoders get the ADR-0251 fuzz budget, 24 CPU-hours per target per release candidate with libFuzzer and AFL++. Report: `docs/reports/2026-12-12-services-injection-replay.md`.
+
 # 2026-12-12 PHT — discovery by name@domain is on by default; ADR-0290 operator decision
 
 - **Web:** Find by address and Your address show by default in the new-chat sheet; a build made with `VITE_OM_DISCOVERY=0` leaves them out. The empty first screen now offers Find by address under the invite choices, so a new person can reach someone without first swapping a link.

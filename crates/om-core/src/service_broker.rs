@@ -10,6 +10,9 @@
 //! * An invocation that read plaintext is tainted. A tainted invocation has no egress unless the conversation's policy
 //!   grants `plaintext_egress` (in a Room the Room policy; in a 1:1 BOTH participants).
 //! * A capability added by an update waits for a human approval and never takes effect on the service's own say-so.
+//! * The network tool is scoped (ADR-0291): a fetch names its URL, which must be `https`, carry no userinfo and no
+//!   explicit port, and name a host the installation lists. A grant of the tool without hosts reaches nothing.
+//! * A Room action proposal names its Room, which must be one the installation is scoped to (ADR-0291).
 
 use std::collections::BTreeSet;
 
@@ -60,6 +63,13 @@ pub enum Refusal {
     NotGranted,
     /// Tainted invocation and the conversation policy does not allow plaintext egress.
     TaintedEgress,
+    /// A targeted tool asked by name only: a fetch goes through [`Flow::fetch`] with its URL and a proposal through
+    /// [`Flow::propose`] with its Room (ADR-0291).
+    TargetRequired,
+    /// The URL is not `https`, has userinfo or an explicit port, or names a host the installation does not list.
+    OutOfNetworkScope,
+    /// The proposal names a Room the installation is not scoped to.
+    OutOfRoomScope,
 }
 
 /// `plaintext_egress` policy of the conversation the invocation read from.
@@ -82,6 +92,8 @@ impl EgressPolicy {
 pub struct Installation {
     granted: BTreeSet<Tool>,
     awaiting_approval: BTreeSet<Tool>,
+    network: BTreeSet<String>,
+    rooms: BTreeSet<Vec<u8>>,
 }
 
 impl Installation {
@@ -89,7 +101,30 @@ impl Installation {
         Self {
             granted: granted.into_iter().collect(),
             awaiting_approval: BTreeSet::new(),
+            network: BTreeSet::new(),
+            rooms: BTreeSet::new(),
         }
+    }
+
+    /// The Rooms the installation acts in (ADR-0291): its own Room for a full member, the invoked Room otherwise.
+    pub fn with_rooms<R: AsRef<[u8]>>(mut self, rooms: impl IntoIterator<Item = R>) -> Self {
+        self.rooms = rooms.into_iter().map(|r| r.as_ref().to_vec()).collect();
+        self
+    }
+
+    /// The hosts the network tool may reach (ADR-0291), compared as exact lower-case DNS names. Wildcards, IP
+    /// literals and ports are not hosts and are dropped.
+    pub fn with_network<S: AsRef<str>>(mut self, hosts: impl IntoIterator<Item = S>) -> Self {
+        self.network = hosts
+            .into_iter()
+            .map(|h| h.as_ref().to_ascii_lowercase())
+            .filter(|h| dns_name(h))
+            .collect();
+        self
+    }
+
+    pub fn network(&self) -> &BTreeSet<String> {
+        &self.network
     }
 
     pub fn is_granted(&self, t: Tool) -> bool {
@@ -144,7 +179,7 @@ impl Flow {
         &self,
         ins: &Installation,
         name: &str,
-        policy: EgressPolicy,
+        _policy: EgressPolicy,
     ) -> Result<Tool, Refusal> {
         if NEVER.contains(&name) {
             return Err(Refusal::Forbidden);
@@ -153,9 +188,73 @@ impl Flow {
         if !ins.is_granted(tool) {
             return Err(Refusal::NotGranted);
         }
-        if tool.is_egress() && self.tainted && !policy.allows() {
-            return Err(Refusal::TaintedEgress);
+        if tool.is_egress() || tool == Tool::ProposeRoomAction {
+            return Err(Refusal::TargetRequired);
         }
         Ok(tool)
     }
+
+    /// Mediates one Room action proposal (ADR-0291). A proposal is never an executed governance action; the Room's own
+    /// rules decide it.
+    pub fn propose(&self, ins: &Installation, room: &[u8]) -> Result<(), Refusal> {
+        if !ins.is_granted(Tool::ProposeRoomAction) {
+            return Err(Refusal::NotGranted);
+        }
+        if !ins.rooms.contains(room) {
+            return Err(Refusal::OutOfRoomScope);
+        }
+        Ok(())
+    }
+
+    /// Mediates one fetch through the scoped network provider (ADR-0291). Returns the host the provider may contact.
+    pub fn fetch(
+        &self,
+        ins: &Installation,
+        url: &str,
+        policy: EgressPolicy,
+    ) -> Result<String, Refusal> {
+        let tool = Tool::FetchUrlViaScopedNetworkProvider;
+        if !ins.is_granted(tool) {
+            return Err(Refusal::NotGranted);
+        }
+        let host = https_host(url).ok_or(Refusal::OutOfNetworkScope)?;
+        if !ins.network.contains(&host) {
+            return Err(Refusal::OutOfNetworkScope);
+        }
+        if self.tainted && !policy.allows() {
+            return Err(Refusal::TaintedEgress);
+        }
+        Ok(host)
+    }
+}
+
+/// The lower-case host of an `https` URL with no userinfo and no explicit port, or `None`. Anything ambiguous is refused
+/// rather than parsed: a backslash, a percent sign or whitespace in the authority, an empty host, or an IP literal.
+fn https_host(url: &str) -> Option<String> {
+    let rest = url
+        .get(..8)
+        .filter(|p| p.eq_ignore_ascii_case("https://"))
+        .map(|_| &url[8..])?;
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let host = rest[..end].to_ascii_lowercase();
+    dns_name(&host).then_some(host)
+}
+
+/// A DNS name of at least two labels: letters, digits and inner hyphens, at most 253 bytes, not all digits (no IPv4
+/// literal), with no trailing dot.
+fn dns_name(h: &str) -> bool {
+    let labels: Vec<&str> = h.split('.').collect();
+    h.len() <= 253
+        && labels.len() >= 2
+        && labels.iter().all(|l| {
+            !l.is_empty()
+                && l.len() <= 63
+                && !l.starts_with('-')
+                && !l.ends_with('-')
+                && l.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+        && !labels
+            .last()
+            .is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit()))
 }

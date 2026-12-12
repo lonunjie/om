@@ -26,6 +26,6 @@ Date: 2026-12-11. Scopes: the six authorized on 2026-11-23 (ADR-0268). Engineeri
 
 ## Not done here
 
-A release budget for these targets is not agreed: ADR-0251 set 24 CPU-hours per target with two tools for expressive media only. The runner's default for this suite, 9 CPU-hours, is an engineering run. AFL++ is not wired for these targets.
+A release budget for these targets was not agreed when this ran. Update 2026-12-12: ADR-0292 applies the ADR-0251 budget (24 CPU-hours per target per release candidate, libFuzzer and AFL++), and the runner's default for this suite is now 216 CPU-hours. The 90-second runs above are engineering runs. AFL++ is not wired for these targets yet.
 
 Two seed labels were wrong in the draft and are corrected: a replayed perform is refused inside the model, so that script now counts as an accepted run, and the spaces vectors' `$set` values are now encoded as arrays.

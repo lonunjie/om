@@ -3354,6 +3354,24 @@
       "path": "decisions/ADR-0290-domain-address-discovery-engineering.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0291",
+      "title": "A service's network fetch and Room proposal are bounded by targets the installation lists (delegated; additive)",
+      "status": "Delegated design decision (additive). Independent review remains required.",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0291-service-tool-targets-are-scoped.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0292",
+      "title": "Fuzz CPU-hour budget for the six scopes authorized on 2026-11-23 (delegated; additive)",
+      "status": "Delegated design decision (additive). This ADR never amends audited text: it adds a figure where the build plans name an \"agreed budget\" and",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0292-six-scopes-fuzz-budget.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

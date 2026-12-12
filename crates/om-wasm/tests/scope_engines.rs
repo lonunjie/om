@@ -40,7 +40,7 @@ fn fidelity_plans_round_trip_through_json() {
 #[test]
 fn broker_requests_follow_grants_taint_and_policy() {
     let ask = |tainted: bool, policy: Value, name: &str| {
-        call(json!({"cmd":"service_broker_request","granted":["fetch_url_via_scoped_network_provider"],"tainted":tainted,"policy":policy,"name":name}))["ok"].clone()
+        call(json!({"cmd":"service_broker_request","granted":["fetch_url_via_scoped_network_provider"],"tainted":tainted,"policy":policy,"name":name,"url":"https://api.example.org/x","network":["api.example.org"]}))["ok"].clone()
     };
     let room_no = json!({"kind":"room","allowed":false});
     assert_eq!(
@@ -72,7 +72,23 @@ fn broker_requests_follow_grants_taint_and_policy() {
         ask(false, room_no.clone(), "create_draft")["refusal"],
         "not_granted"
     );
-    assert_eq!(ask(false, room_no, "rm -rf")["refusal"], "unknown_tool");
+    assert_eq!(
+        ask(false, room_no.clone(), "rm -rf")["refusal"],
+        "unknown_tool"
+    );
+    // ADR-0291: the network tool needs a URL on a listed https host.
+    let fetch = |extra: Value| {
+        let mut c = json!({"cmd":"service_broker_request","granted":["fetch_url_via_scoped_network_provider"],"tainted":false,"policy":room_no,"name":"fetch_url_via_scoped_network_provider"});
+        c.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        call(c)["ok"]["refusal"].clone()
+    };
+    assert_eq!(fetch(json!({})), "target_required");
+    assert_eq!(
+        fetch(json!({"url":"https://evil.example/x","network":["api.example.org"]})),
+        "out_of_network_scope"
+    );
 }
 
 #[test]

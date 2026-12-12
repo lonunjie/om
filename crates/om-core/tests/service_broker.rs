@@ -38,47 +38,115 @@ fn injected_tool_text_cannot_exceed_granted_capabilities() {
 #[test]
 fn a_tainted_invocation_has_no_egress_without_the_policy() {
     let mut f = Flow::default();
-    let fetch = "fetch_url_via_scoped_network_provider";
+    let ins = ins().with_network(["api.example.org"]);
+    let url = "https://api.example.org/today";
     assert_eq!(
-        f.request(&ins(), fetch, NO),
-        Ok(Tool::FetchUrlViaScopedNetworkProvider),
-        "untainted may fetch if granted"
+        f.fetch(&ins, url, NO).as_deref(),
+        Ok("api.example.org"),
+        "untainted may fetch an allowed host if granted"
     );
     f.read_plaintext();
     assert!(f.is_tainted());
-    assert_eq!(f.request(&ins(), fetch, NO), Err(Refusal::TaintedEgress));
+    assert_eq!(f.fetch(&ins, url, NO), Err(Refusal::TaintedEgress));
     assert_eq!(
-        f.request(&ins(), "create_draft", NO),
+        f.request(&ins, "create_draft", NO),
         Ok(Tool::CreateDraft),
         "non-egress tools still work"
     );
     assert!(
-        f.request(&ins(), fetch, EgressPolicy::Room { allowed: true })
+        f.fetch(&ins, url, EgressPolicy::Room { allowed: true })
             .is_ok()
     );
     // in a 1:1 both participants must allow it
+    let one_to_one = |me, peer| EgressPolicy::OneToOne { me, peer };
     assert_eq!(
-        f.request(
-            &ins(),
-            fetch,
-            EgressPolicy::OneToOne {
-                me: true,
-                peer: false
-            }
-        ),
+        f.fetch(&ins, url, one_to_one(true, false)),
         Err(Refusal::TaintedEgress)
     );
-    assert!(
-        f.request(
-            &ins(),
-            fetch,
-            EgressPolicy::OneToOne {
-                me: true,
-                peer: true
-            }
-        )
-        .is_ok()
+    assert!(f.fetch(&ins, url, one_to_one(true, true)).is_ok());
+}
+
+#[test]
+fn the_network_tool_reaches_only_listed_https_hosts() {
+    let f = Flow::default();
+    let ins = ins().with_network([
+        "api.example.org",
+        "Docs.Example.org",
+        "*.example.org",
+        "10.0.0.1",
+        "localhost",
+    ]);
+    assert_eq!(
+        ins.network().len(),
+        2,
+        "wildcards, IP literals and single labels are not hosts"
     );
+    assert_eq!(
+        f.request(&ins, "fetch_url_via_scoped_network_provider", NO),
+        Err(Refusal::TargetRequired),
+        "the tool by name alone reaches nothing"
+    );
+    for ok in [
+        "https://api.example.org/x",
+        "HTTPS://API.example.org",
+        "https://docs.example.org?q=1",
+        "https://docs.example.org#a",
+    ] {
+        assert!(f.fetch(&ins, ok, NO).is_ok(), "{ok}");
+    }
+    for bad in [
+        "http://api.example.org/x",
+        "https://api.example.org:8443/x",
+        "https://api.example.org@evil.example/x",
+        "https://user:pw@api.example.org/x",
+        "https://evil.example/c?d=api.example.org",
+        "https://api.example.org.evil.example/",
+        "https://sub.api.example.org/",
+        "https://api.example.org./",
+        "https://api.example.org\\@evil.example/",
+        "https://api%2eexample.org/",
+        "https:/api.example.org",
+        "https://[::1]/",
+        "https://10.0.0.1/",
+        "api.example.org",
+        "",
+    ] {
+        assert_eq!(
+            f.fetch(&ins, bad, NO),
+            Err(Refusal::OutOfNetworkScope),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        f.fetch(
+            &Installation::new([Tool::FetchUrlViaScopedNetworkProvider]),
+            "https://api.example.org/",
+            NO
+        ),
+        Err(Refusal::OutOfNetworkScope),
+        "a grant without hosts reaches nothing"
+    );
+    assert_eq!(
+        f.fetch(
+            &Installation::new([Tool::CreateDraft]).with_network(["api.example.org"]),
+            "https://api.example.org/",
+            NO
+        ),
+        Err(Refusal::NotGranted)
+    );
+}
+
+#[test]
+fn a_room_proposal_lands_only_in_a_scoped_room() {
+    let f = Flow::default();
+    let scoped = Installation::new([Tool::ProposeRoomAction]).with_rooms([b"room-1"]);
+    assert_eq!(
+        f.request(&scoped, "propose_room_action", NO),
+        Err(Refusal::TargetRequired)
+    );
+    assert_eq!(f.propose(&scoped, b"room-1"), Ok(()));
+    assert_eq!(f.propose(&scoped, b"room-2"), Err(Refusal::OutOfRoomScope));
+    assert_eq!(f.propose(&ins(), b"room-1"), Err(Refusal::NotGranted));
 }
 
 #[test]

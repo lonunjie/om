@@ -51,6 +51,7 @@ The plain-language version is [`SUPPORT_MATRIX_AND_FAQ.md`](docs/process/SUPPORT
 | Last audit of drift from the design | [`2026-11-03-return-to-the-audited-design.md`](docs/reports/2026-11-03-return-to-the-audited-design.md) |
 | Plugins: account actions and `local_component` services | [`2026-12-11-plugins-slice5.md`](docs/reports/2026-12-11-plugins-slice5.md) (ADR-0287) |
 | Six scopes: fuzz harness and cached decoder registries | [`2026-12-11-scope-fuzz-harness.md`](docs/reports/2026-12-11-scope-fuzz-harness.md) |
+| Services: injection corpus replay; scoped fetch and proposals; six-scope fuzz budget | [`2026-12-12-services-injection-replay.md`](docs/reports/2026-12-12-services-injection-replay.md) (ADR-0291, ADR-0292) |
 | Last re-review of the scoped engineering | [`2026-12-11-scoped-engineering-rereview.md`](docs/reports/2026-12-11-scoped-engineering-rereview.md) (ADR-0283) |
 
 ## Next work
