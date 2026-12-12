@@ -1837,42 +1837,9 @@ impl<R: RngCore + CryptoRng> Core<R> {
         &self,
         ctx: &ProfileExecutionContext,
     ) -> Result<Vec<crate::room_control::ControllerAccount>, CoreError> {
-        use crate::crypto::{binding::Acs, unhex};
-        let app = &self.slot(ctx)?.state.app;
-        let mut accounts = Vec::new();
-        let own_head = app.acs_chain.last().and_then(|s| {
-            let v = crate::crypto::cbor::decode(&unhex(s).ok()?).ok()?;
-            Acs::from_body(v.get(1).ok()?.b().ok()?).ok()
-        });
-        if let Some(head) = own_head {
-            accounts.push(crate::room_control::ControllerAccount {
-                head,
-                credentials: app
-                    .acs_credentials
-                    .iter()
-                    .filter_map(|c| unhex(c).ok())
-                    .collect(),
-            });
-        }
-        for rel in app.relationships.values() {
-            if rel.state != RelState::Active || rel.blocked {
-                continue;
-            }
-            let head = unhex(&rel.peer_acs_body)
-                .ok()
-                .and_then(|b| Acs::from_body(&b).ok());
-            if let Some(head) = head {
-                accounts.push(crate::room_control::ControllerAccount {
-                    head,
-                    credentials: rel
-                        .peer_credentials
-                        .iter()
-                        .filter_map(|c| unhex(c).ok())
-                        .collect(),
-                });
-            }
-        }
-        Ok(accounts)
+        Ok(crate::room_control::known_accounts(
+            &self.slot(ctx)?.state.app,
+        ))
     }
 
     /// `local_delivery` (ADR-0158 section 3): the peer device's identity key for `conversation_id`, with the profile's

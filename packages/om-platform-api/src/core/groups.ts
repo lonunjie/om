@@ -59,6 +59,12 @@ export type GroupIntent =
   | { readonly kind: "send_in_topic"; readonly conversationId: GroupId; readonly topicId: string; readonly text: string }
   | { readonly kind: "move_to_topic"; readonly conversationId: GroupId; readonly messageId: string; readonly topicId?: string }
   | { readonly kind: "redact"; readonly conversationId: GroupId; readonly messageId: string }
+  /**
+   * Room services and bridges (ADR-0303 slice 3, wire ADR-0307), engineering builds only. `object` 1 is a service, 2 a
+   * bridge; byte strings are hex. Core checks each exactly as every member will and refuses with a reason before sending.
+   */
+  | { readonly kind: "publish_scope_head"; readonly conversationId: GroupId; readonly object: 1 | 2; readonly signed: string }
+  | { readonly kind: "announce_scope_record"; readonly conversationId: GroupId; readonly object: 1 | 2; readonly record: string; readonly head?: string }
   /** The host reports that the prepared Commit was published to its group (progress only: Core accepts its own Commit itself, ADR-0189 section 2). */
   | { readonly kind: "commit_published"; readonly intentId: string }
   /** Create a Room from a protection level (1 Recommended, 2 Hardened, 3 Maximum Privacy). `create` is Recommended. */
@@ -117,6 +123,8 @@ export type GroupEvent =
   | { readonly kind: "dropped"; readonly reason: string }
   /** A topic of the Room was created, renamed or changed status (ADR-0303, engineering builds only). */
   | { readonly kind: "topics_changed"; readonly conversationId: GroupId }
+  /** A service or bridge head or record of the Room was accepted (ADR-0303 slice 3, engineering builds only). */
+  | { readonly kind: "scope_changed"; readonly conversationId: GroupId }
   /** A frame names a device whose account head is missing or stale: it is kept (bounded, expiring) and retried; nothing was accepted. */
   | { readonly kind: "held"; readonly reason: string }
   /** A Room setting changed (on this device too): who and what; every loosening is marked. Never silent. */
@@ -306,6 +314,19 @@ export interface GroupTopicView {
   readonly createdBy: string;
   /** The person using this device may rename it or change its status. */
   readonly canManage: boolean;
+}
+/** A service or bridge as a Room carries it (ADR-0303 slice 3, engineering builds only). */
+export interface GroupScopeView {
+  readonly object: "service" | "bridge";
+  readonly id: string;
+  /** Absent while two competing control heads freeze it. */
+  readonly headVersion: number | null;
+  readonly frozen: boolean;
+  readonly usableEndpoints: number;
+  /** Runtime time of the last accepted head. */
+  readonly observedAtMs: number;
+  /** Live installations (a service) or mappings (a bridge) of this Room: [id, latest version]. */
+  readonly records: readonly (readonly [string, number])[];
 }
 export interface GroupReactionView { readonly key: string; readonly count: number; readonly mine: boolean }
 

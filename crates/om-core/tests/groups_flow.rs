@@ -3130,3 +3130,477 @@ fn a_forged_topic_or_removal_from_a_member_without_the_capability_is_dropped() {
         assert!(!kept.redacted && kept.text == "hello");
     }
 }
+
+// ---- ADR-0303 slice 3: service and bridge heads and records carried in the Room (kinds 19 and 20) ----
+
+#[cfg(feature = "scope-engines")]
+mod scope_fx {
+    use super::*;
+    use om_core::crypto::sig::{self, ROLE_CONTROLLER, ROLE_DEVICE};
+    use om_core::crypto::{PROFILE_V1, cbor, hex};
+
+    pub const CTL: [u8; 32] = [0x51; 32];
+    pub const SVC_SIG: &str = "OM-SERVICE-CONTROL-SIG-v1";
+    pub const SVC_HASH: &str = "OM-SERVICE-CONTROL-HASH-v1";
+    pub const INS_SIG: &str = "OM-SERVICE-INSTALLATION-SIG-v1";
+    pub const BRIDGE_SIG: &str = "OM-BRIDGE-CONTROL-SIG-v1";
+    pub const BRIDGE_HASH: &str = "OM-BRIDGE-CONTROL-HASH-v1";
+    pub const MAPPING_SIG: &str = "OM-BRIDGE-MAPPING-SIG-v1";
+
+    /// A controller account that is a contact of every member but not in the Room, with one control device.
+    pub struct Ctl {
+        pub signer: DeviceSigner,
+        pub device: [u8; 16],
+        pub account: [u8; 32],
+    }
+
+    pub fn controller(tag: u8, account: [u8; 32]) -> Ctl {
+        let mut rng = InsecureTestRng::from_label(&[b'c', tag]);
+        Ctl {
+            signer: DeviceSigner::generate(&mut rng),
+            device: [tag; 16],
+            account,
+        }
+    }
+
+    /// Every device gets `c` as an active contact whose control head it holds.
+    pub fn know(devs: &mut [Dev], c: &Ctl) {
+        let head = group_heads::head_with(
+            &c.account,
+            &[(c.device.to_vec(), c.signer.public())],
+            &[],
+            &[],
+            &[],
+        );
+        for d in devs.iter_mut() {
+            let (_, mut r) = rel(c.account[0], RelState::Active);
+            r.id = format!("ctl-{}", c.account[0]);
+            r.peer_acs_body = hex(&head.acs.body());
+            r.peer_credentials = head.creds.iter().map(|x| hex(&x.body())).collect();
+            d.app.relationships.insert(r.id.clone(), r);
+        }
+    }
+
+    fn vector(file: &str, id: &str) -> V {
+        let doc: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../verification/prototypes")
+                    .join(file),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let v = doc["positive"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["id"] == id)
+            .unwrap();
+        let env = cbor::decode(&om_codec::cbor::unhex(v["wire_hex"].as_str().unwrap())).unwrap();
+        cbor::decode(env.get(1).unwrap().b().unwrap()).unwrap()
+    }
+
+    pub fn set(m: &mut V, key: u64, val: Option<V>) {
+        let V::M(fields) = m else { panic!("map") };
+        fields.retain(|(k, _)| *k != key);
+        if let Some(v) = val {
+            fields.push((key, v));
+        }
+        fields.sort_by_key(|(k, _)| *k);
+    }
+
+    pub fn digest(h: [u8; 32]) -> V {
+        V::M(vec![(0, V::U(1)), (1, V::B(h.to_vec()))])
+    }
+
+    fn acct(a: &[u8]) -> V {
+        V::M(vec![(0, V::U(1)), (1, V::B(a.to_vec()))])
+    }
+
+    /// The frozen genesis body of a service (or a bridge, `bridge`) re-controlled by `controllers`, at `version`.
+    pub fn head_body(
+        bridge: bool,
+        controllers: &[[u8; 32]],
+        version: u64,
+        prev: Option<[u8; 32]>,
+    ) -> Vec<u8> {
+        let mut v = if bridge {
+            vector("bridges-wire/vectors.json", "ok-bridgecontrolstate")
+        } else {
+            vector("services-wire/vectors.json", "p02-service-control-genesis")
+        };
+        set(&mut v, 3, Some(V::U(version)));
+        set(&mut v, 4, prev.map(digest));
+        set(
+            &mut v,
+            5,
+            Some(V::A(controllers.iter().map(|c| acct(c)).collect())),
+        );
+        set(&mut v, 6, Some(V::U(1)));
+        cbor::encode(&v)
+    }
+
+    pub fn id_of(body: &[u8]) -> Vec<u8> {
+        cbor::decode(body)
+            .unwrap()
+            .get(2)
+            .unwrap()
+            .b()
+            .unwrap()
+            .to_vec()
+    }
+
+    pub fn hash(label: &str, body: &[u8]) -> [u8; 32] {
+        sig::ds_hash(label, body)
+    }
+
+    pub fn sign(
+        label: &str,
+        role: u64,
+        signer: &DeviceSigner,
+        device: &[u8],
+        body: &[u8],
+    ) -> Vec<u8> {
+        let device: [u8; 16] = device.try_into().unwrap();
+        let sg = signer.sign_with(
+            &sig::ds_sig(label, PROFILE_V1, role, &device, body),
+            [5; 32],
+        );
+        sig::envelope(
+            body.to_vec(),
+            vec![sig::signature_entry(&device, PROFILE_V1, role, sg)],
+        )
+    }
+
+    pub fn ctl_sign(c: &Ctl, label: &str, body: &[u8]) -> Vec<u8> {
+        sign(label, ROLE_CONTROLLER, &c.signer, &c.device, body)
+    }
+
+    pub fn dev_sign(d: &Dev, body: &[u8]) -> Vec<u8> {
+        sign(INS_SIG, ROLE_DEVICE, &d.signer, &d.id(), body)
+    }
+
+    /// A Room installation of `service` with `mode` (1 selected context, 3 full member), created and approved by
+    /// `creator`, citing `head` (version, hash).
+    pub fn install_body(
+        conv: &[u8],
+        incarnation: u8,
+        service: &[u8],
+        mode: u64,
+        creator: &[u8],
+        head: (u64, [u8; 32]),
+    ) -> Vec<u8> {
+        let mut v = vector("services-wire/vectors.json", "p07-install-selected");
+        set(&mut v, 2, Some(V::B(vec![incarnation; 16])));
+        set(&mut v, 3, Some(V::B(service.to_vec())));
+        set(
+            &mut v,
+            4,
+            Some(V::M(vec![(0, V::U(2)), (1, V::B(conv.to_vec()))])),
+        );
+        set(&mut v, 6, Some(V::U(mode)));
+        set(
+            &mut v,
+            9,
+            Some(V::M(vec![(0, acct(creator)), (1, digest([4; 32]))])),
+        );
+        set(&mut v, 10, Some(acct(creator)));
+        set(&mut v, 11, Some(V::U(1)));
+        set(
+            &mut v,
+            13,
+            Some(V::M(vec![(0, V::U(head.0)), (1, digest(head.1))])),
+        );
+        set(&mut v, 14, Some(V::U(1)));
+        set(&mut v, 15, None);
+        cbor::encode(&v)
+    }
+
+    /// A Room mapping of `bridge`, citing its head (version, hash).
+    pub fn mapping_body(conv: &[u8], bridge: &[u8], head: (u64, [u8; 32])) -> Vec<u8> {
+        let mut v = vector("bridges-wire/vectors.json", "ok-bridgemapping");
+        set(&mut v, 3, Some(V::B(bridge.to_vec())));
+        set(
+            &mut v,
+            4,
+            Some(V::M(vec![(0, V::U(2)), (1, V::B(conv.to_vec()))])),
+        );
+        set(&mut v, 10, Some(V::U(1)));
+        set(&mut v, 11, None);
+        set(&mut v, 13, Some(V::U(1)));
+        set(
+            &mut v,
+            14,
+            Some(V::M(vec![(0, V::U(head.0)), (1, digest(head.1))])),
+        );
+        cbor::encode(&v)
+    }
+
+    pub fn head_event(object: u64, signed: &[u8]) -> V {
+        V::M(vec![(0, V::U(object)), (1, V::B(signed.to_vec()))])
+    }
+
+    pub fn record_event(object: u64, record: &[u8]) -> V {
+        V::M(vec![(0, V::U(object)), (1, V::B(record.to_vec()))])
+    }
+
+    /// A kind 19 or 20 event as member `from` would send it, with the scope capability.
+    pub fn carriage(
+        devs: &mut [Dev],
+        from: usize,
+        conv: &[u8],
+        n: u8,
+        kind: u64,
+        body: V,
+    ) -> GroupWire {
+        let plain = events::Header {
+            event_id: [n; 16],
+            conversation_id: conv.try_into().unwrap(),
+            author_account: devs[from].account.as_slice().try_into().unwrap(),
+            author_device: devs[from].id().try_into().unwrap(),
+            clock: events::Hlc {
+                physical_ms: NOW,
+                logical: u32::from(n),
+            },
+            kind,
+            body,
+        }
+        .encode_full(None, Some(V::A(vec![V::T("om.room.scope.v1".into())])));
+        craft_plain(devs, from, conv, &plain)
+    }
+
+    pub fn scope_of(app: &AppState, conv: &[u8]) -> Vec<GroupScopeView> {
+        match app
+            .group_query(GroupQuery::Scope {
+                conversation_id: conv.to_vec(),
+            })
+            .unwrap()
+        {
+            GroupView::Scope(s) => s,
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn publish(
+        devs: &mut [Dev],
+        i: usize,
+        conv: &[u8],
+        object: u8,
+        signed: &[u8],
+    ) -> Result<(), GroupError> {
+        try_do(
+            devs,
+            i,
+            GroupIntent::PublishScopeHead {
+                conversation_id: conv.to_vec(),
+                object,
+                signed: signed.to_vec(),
+            },
+        )
+    }
+
+    pub fn announce(
+        devs: &mut [Dev],
+        i: usize,
+        conv: &[u8],
+        object: u8,
+        record: &[u8],
+        head: Option<&[u8]>,
+    ) -> Result<(), GroupError> {
+        try_do(
+            devs,
+            i,
+            GroupIntent::AnnounceScopeRecord {
+                conversation_id: conv.to_vec(),
+                object,
+                record: record.to_vec(),
+                head: head.map(<[u8]>::to_vec),
+            },
+        )
+    }
+
+    /// Every other member drops `wire` from `from` with `why`.
+    pub fn all_drop(devs: &mut [Dev], from: usize, wire: &GroupWire, why: &str) {
+        for (i, r) in deliver(devs, from, wire) {
+            assert!(dropped(&r, why), "device {i} expected {why}: {r:?}");
+        }
+    }
+}
+
+#[cfg(feature = "scope-engines")]
+#[test]
+fn a_service_head_travels_in_the_room_and_rollback_forks_and_strangers_are_refused() {
+    use scope_fx::*;
+    let (mut devs, conv) = room();
+    let ctl = controller(0x52, CTL);
+    know(&mut devs, &ctl);
+    let v1 = head_body(false, &[CTL], 1, None);
+    let s1 = ctl_sign(&ctl, SVC_SIG, &v1);
+    // any member may relay a head: the controller's signatures carry the trust, not the relaying member
+    publish(&mut devs, 1, &conv, 1, &s1).unwrap();
+    for d in &devs {
+        let s = scope_of(&d.app, &conv);
+        assert_eq!(s.len(), 1);
+        assert_eq!(
+            (s[0].object, s[0].head_version, s[0].frozen),
+            ("service", Some(1), false)
+        );
+        assert_eq!(s[0].usable_endpoints, 1);
+    }
+    let v2 = head_body(false, &[CTL], 2, Some(hash(SVC_HASH, &v1)));
+    publish(&mut devs, 0, &conv, 1, &ctl_sign(&ctl, SVC_SIG, &v2)).unwrap();
+    assert!(
+        devs.iter()
+            .all(|d| scope_of(&d.app, &conv)[0].head_version == Some(2))
+    );
+
+    // a rolled-back head: refused before sending, and by every member when someone sends it anyway
+    assert_eq!(
+        publish(&mut devs, 3, &conv, 1, &s1),
+        Err(GroupError("head_rolled_back"))
+    );
+    let w = carriage(&mut devs, 3, &conv, 1, 19, head_event(1, &s1));
+    all_drop(&mut devs, 3, &w, "head_rolled_back");
+
+    // a head signed by an account nobody here holds
+    let stranger = controller(0x62, [0x61; 32]);
+    let sx = ctl_sign(
+        &stranger,
+        SVC_SIG,
+        &head_body(false, &[[0x61; 32]], 1, None),
+    );
+    assert_eq!(
+        publish(&mut devs, 0, &conv, 1, &sx),
+        Err(GroupError("head_unknown_controller"))
+    );
+    let w = carriage(&mut devs, 3, &conv, 2, 19, head_event(1, &sx));
+    all_drop(&mut devs, 3, &w, "head_unknown_controller");
+
+    // a competing authority change off version 1 forks the service: kept as evidence, no head trusted any more
+    let v2b = head_body(false, &[CTL, [0x53; 32]], 2, Some(hash(SVC_HASH, &v1)));
+    let w = carriage(
+        &mut devs,
+        3,
+        &conv,
+        3,
+        19,
+        head_event(1, &ctl_sign(&ctl, SVC_SIG, &v2b)),
+    );
+    all_drop(&mut devs, 3, &w, "head_forked");
+    for d in &devs[..3] {
+        let s = scope_of(&d.app, &conv);
+        assert_eq!(
+            (s[0].head_version, s[0].frozen, s[0].usable_endpoints),
+            (None, true, 0)
+        );
+    }
+    // and a further authority change is refused while frozen
+    let v3 = head_body(false, &[CTL, [0x54; 32]], 3, Some(hash(SVC_HASH, &v2)));
+    let w = carriage(
+        &mut devs,
+        3,
+        &conv,
+        4,
+        19,
+        head_event(1, &ctl_sign(&ctl, SVC_SIG, &v3)),
+    );
+    all_drop(&mut devs, 3, &w, "head_forked_frozen");
+
+    // what was learned survives a save and reload
+    let back: AppState =
+        serde_json::from_str(&serde_json::to_string(&devs[2].app).unwrap()).unwrap();
+    assert_eq!(scope_of(&back, &conv), scope_of(&devs[2].app, &conv));
+}
+
+#[cfg(feature = "scope-engines")]
+#[test]
+fn a_room_installation_needs_its_head_its_creators_device_the_capability_and_a_member_admit() {
+    use scope_fx::*;
+    let (mut devs, conv) = room();
+    let ctl = controller(0x52, CTL);
+    know(&mut devs, &ctl);
+    let v1 = head_body(false, &[CTL], 1, None);
+    let s1 = ctl_sign(&ctl, SVC_SIG, &v1);
+    let svc = id_of(&v1);
+    let at_v1 = (1, hash(SVC_HASH, &v1));
+    let a = devs[0].account.clone();
+
+    // A (the creator, who holds room.install_service) installs a selected-context service, the head travelling along
+    let ins = install_body(&conv, 1, &svc, 1, &a, at_v1);
+    let signed = dev_sign(&devs[0], &ins);
+    announce(&mut devs, 0, &conv, 1, &signed, Some(&s1)).unwrap();
+    for d in &devs {
+        let s = scope_of(&d.app, &conv);
+        assert_eq!(
+            (s[0].head_version, s[0].records.len()),
+            (Some(1), 1),
+            "{s:?}"
+        );
+    }
+
+    // a full-member service needs its member admit in the Room's control state first
+    let full = dev_sign(&devs[0], &install_body(&conv, 2, &svc, 3, &a, at_v1));
+    assert_eq!(
+        announce(&mut devs, 0, &conv, 1, &full, None),
+        Err(GroupError("installation_without_member_admit"))
+    );
+    let w = carriage(&mut devs, 0, &conv, 1, 20, record_event(1, &full));
+    all_drop(&mut devs, 0, &w, "installation_without_member_admit");
+
+    // B does not hold room.install_service
+    let b = devs[1].account.clone();
+    let by_b = dev_sign(&devs[1], &install_body(&conv, 3, &svc, 1, &b, at_v1));
+    let w = carriage(&mut devs, 1, &conv, 2, 20, record_event(1, &by_b));
+    all_drop(&mut devs, 1, &w, "installation_not_authorized");
+
+    // naming A as creator does not help B: the creator's own Room device must sign
+    let as_a = dev_sign(&devs[1], &install_body(&conv, 4, &svc, 1, &a, at_v1));
+    let w = carriage(&mut devs, 1, &conv, 3, 20, record_event(1, &as_a));
+    all_drop(&mut devs, 1, &w, "installation_not_signed_by_creator");
+
+    // another Room's installation, and one citing a head that has moved on
+    let elsewhere = dev_sign(&devs[0], &install_body(&[9; 32], 5, &svc, 1, &a, at_v1));
+    let w = carriage(&mut devs, 0, &conv, 4, 20, record_event(1, &elsewhere));
+    all_drop(&mut devs, 0, &w, "installation_wrong_room");
+    let v2 = head_body(false, &[CTL], 2, Some(at_v1.1));
+    publish(&mut devs, 0, &conv, 1, &ctl_sign(&ctl, SVC_SIG, &v2)).unwrap();
+    let stale = dev_sign(&devs[0], &install_body(&conv, 6, &svc, 1, &a, at_v1));
+    let w = carriage(&mut devs, 0, &conv, 5, 20, record_event(1, &stale));
+    all_drop(&mut devs, 0, &w, "installation_stale_head");
+    assert!(
+        devs.iter()
+            .all(|d| scope_of(&d.app, &conv)[0].records.len() == 1)
+    );
+}
+
+#[cfg(feature = "scope-engines")]
+#[test]
+fn a_bridge_mapping_is_refused_without_its_gateways_member_admit_and_floods_are_cut() {
+    use scope_fx::*;
+    let (mut devs, conv) = room();
+    // the bridge vector already uses 0x51 bytes for an endpoint, so its controller is another account
+    const BCTL: [u8; 32] = [0x71; 32];
+    let ctl = controller(0x72, BCTL);
+    know(&mut devs, &ctl);
+    let b1 = head_body(true, &[BCTL], 1, None);
+    let sb1 = ctl_sign(&ctl, BRIDGE_SIG, &b1);
+    publish(&mut devs, 0, &conv, 2, &sb1).unwrap();
+    assert_eq!(scope_of(&devs[3].app, &conv)[0].object, "bridge");
+    let mapping = mapping_body(&conv, &id_of(&b1), (1, hash(BRIDGE_HASH, &b1)));
+    let signed = ctl_sign(&ctl, MAPPING_SIG, &mapping);
+    assert_eq!(
+        announce(&mut devs, 0, &conv, 2, &signed, None),
+        Err(GroupError("mapping_without_member_admit"))
+    );
+
+    // more than 8 scope events a second from one device: the rest are cut, with a notice
+    let mut last = vec![];
+    for n in 0..9 {
+        let w = carriage(&mut devs, 3, &conv, 10 + n, 19, head_event(2, &sb1));
+        last = deliver(&mut devs, 3, &w);
+    }
+    for (i, r) in &last {
+        assert!(dropped(r, "scope_rate_limited"), "device {i}: {r:?}");
+    }
+}

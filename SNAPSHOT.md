@@ -56,6 +56,7 @@ The plain-language version is [`SUPPORT_MATRIX_AND_FAQ.md`](docs/process/SUPPORT
 | Plugins: settings host over Core | [`2026-12-12-plugin-settings-host.md`](docs/reports/2026-12-12-plugin-settings-host.md) (ADR-0298) |
 | Engineering build: scoped services over the engineering Core | [`2026-12-12-engineering-entry.md`](docs/reports/2026-12-12-engineering-entry.md) (ADR-0299) |
 | Room topics and moderator removal carried in the Room | [`2026-12-12-room-topics-carriage.md`](docs/reports/2026-12-12-room-topics-carriage.md) (ADR-0303) |
+| Room services and bridges: heads and records received in the Room | [`2026-12-12-room-scope-receive.md`](docs/reports/2026-12-12-room-scope-receive.md) (ADR-0303, ADR-0307) |
 | Last re-review of the scoped engineering | [`2026-12-11-scoped-engineering-rereview.md`](docs/reports/2026-12-11-scoped-engineering-rereview.md) (ADR-0283) |
 
 ## Next work

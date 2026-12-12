@@ -39,6 +39,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(feature = "scope-engines")]
+mod scope;
+#[cfg(feature = "scope-engines")]
 mod topics;
 #[cfg(feature = "scope-engines")]
 pub(crate) use topics::ADMIN_EXTRA as SCOPE_ADMIN_CAPS;
@@ -268,6 +270,41 @@ pub struct GroupTopicRec {
     pub status: Option<u8>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub top_level: bool,
+}
+
+/// One accepted control head (kind 19) or installation record (kind 20) of a Room (ADR-0303 slice 3), as exact signed
+/// bytes. Signatures were verified when it was accepted; the reducers are rebuilt from these records.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupScopeRec {
+    pub kind: u64,
+    /// 1 service, 2 bridge.
+    pub object: u64,
+    pub signed: String,
+    /// Controller accounts (hex) whose signatures verified, for a head.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub approvers: Vec<String>,
+    /// The device that relayed it (no trust; kept for the notices).
+    pub device: String,
+    pub at_ms: u64,
+}
+
+/// What one Room shows of a service or bridge it carries (ADR-0303 slice 3; the pages are slice 4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupScopeView {
+    /// `service` or `bridge`.
+    pub object: &'static str,
+    pub id: String,
+    /// `None` while the chain is forked.
+    pub head_version: Option<u64>,
+    pub frozen: bool,
+    /// Endpoints active in every tip and revoked in none.
+    pub usable_endpoints: usize,
+    /// Runtime time of the last accepted head.
+    pub observed_at_ms: u64,
+    /// The live installations (a service) or mappings (a bridge) of this Room: (id, latest version).
+    pub records: Vec<(String, u64)>,
 }
 
 /// A Room topic as a member sees it.
@@ -545,6 +582,21 @@ pub enum GroupIntent {
         conversation_id: Vec<u8>,
         message_id: String,
     },
+    /// `scope.control_head` (ADR-0307): relay one signed service (object 1) or bridge (2) control head into the Room.
+    /// Checked here first exactly as every member checks it.
+    PublishScopeHead {
+        conversation_id: Vec<u8>,
+        object: u8,
+        signed: Vec<u8>,
+    },
+    /// `scope.installation`: announce one signed service installation (object 1) or bridge mapping (2) of this Room,
+    /// with the control head it cites when the Room may not hold it yet.
+    AnnounceScopeRecord {
+        conversation_id: Vec<u8>,
+        object: u8,
+        record: Vec<u8>,
+        head: Option<Vec<u8>>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -560,6 +612,10 @@ pub enum GroupQuery {
     },
     /// The Room's topics (ADR-0303); empty outside engineering builds.
     Topics {
+        conversation_id: Vec<u8>,
+    },
+    /// The Room's services and bridges (ADR-0303 slice 3); empty outside engineering builds.
+    Scope {
         conversation_id: Vec<u8>,
     },
     Invites,
@@ -636,6 +692,7 @@ pub enum GroupView {
     Invites(Vec<GroupInviteRec>),
     Messages(Vec<GroupMsg>),
     Topics(Vec<GroupTopicView>),
+    Scope(Vec<GroupScopeView>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -701,6 +758,10 @@ pub enum GroupEvent {
     Dropped(&'static str),
     /// A topic of this Room was created, renamed or changed status (ADR-0303).
     TopicsChanged {
+        conversation_id: Vec<u8>,
+    },
+    /// The Room's services or bridges changed (ADR-0303 slice 3).
+    ScopeChanged {
         conversation_id: Vec<u8>,
     },
     /// Who is in a group call in this Room changed, or this device joined or left it (ADR-0293).
@@ -961,6 +1022,28 @@ struct Author {
     caps: BTreeSet<String>,
 }
 
+/// A Room plaintext of kind 19 or 20 (ADR-0307), which only an engineering build decodes; `None` elsewhere.
+fn carriage_event(plain: &[u8]) -> Option<events::Event> {
+    #[cfg(feature = "scope-engines")]
+    return scope::parse_carriage(plain);
+    #[cfg(not(feature = "scope-engines"))]
+    {
+        let _ = plain;
+        None
+    }
+}
+
+/// The `required_capabilities` an outgoing event of `kind` carries: only the two carriage kinds have one.
+fn carriage_capabilities(kind: u64) -> Option<V> {
+    #[cfg(feature = "scope-engines")]
+    return scope::is_carriage_kind(kind).then(scope::required_capabilities);
+    #[cfg(not(feature = "scope-engines"))]
+    {
+        let _ = kind;
+        None
+    }
+}
+
 /// What an event did to the Room's message log.
 enum Applied {
     Created(String),
@@ -968,6 +1051,9 @@ enum Applied {
     /// The Room's topics changed (ADR-0303).
     #[cfg_attr(not(feature = "scope-engines"), allow(dead_code))]
     Topics,
+    /// The Room's services or bridges changed (ADR-0303 slice 3).
+    #[cfg_attr(not(feature = "scope-engines"), allow(dead_code))]
+    Scope,
     Nothing,
     Refused(&'static str),
 }
@@ -1221,7 +1307,11 @@ impl AppState {
             | GroupIntent::SetTopicStatus { .. }
             | GroupIntent::SendInTopic { .. }
             | GroupIntent::MoveToTopic { .. }
-            | GroupIntent::Redact { .. } => self.group_scope_intent(ctx, intent, &mut rep)?,
+            | GroupIntent::Redact { .. }
+            | GroupIntent::PublishScopeHead { .. }
+            | GroupIntent::AnnounceScopeRecord { .. } => {
+                self.group_scope_intent(ctx, intent, &mut rep)?
+            }
             GroupIntent::SendText {
                 conversation_id,
                 text,
@@ -2075,6 +2165,24 @@ impl AppState {
                 conversation_id,
                 message_id,
             } => self.group_redact(ctx, &conversation_id, &message_id, rep),
+            GroupIntent::PublishScopeHead {
+                conversation_id,
+                object,
+                signed,
+            } => self.group_publish_head(ctx, &conversation_id, object, &signed, rep),
+            GroupIntent::AnnounceScopeRecord {
+                conversation_id,
+                object,
+                record,
+                head,
+            } => self.group_announce_record(
+                ctx,
+                &conversation_id,
+                object,
+                &record,
+                head.as_deref(),
+                rep,
+            ),
             _ => err("bad_event"),
         }
     }
@@ -2439,14 +2547,18 @@ impl AppState {
             kind,
             body,
         }
-        .encode_full(extension, None);
-        if crate::flows::registry()
-            .check("ConversationEvent", &plain, false)
-            .is_err()
-        {
-            return err("bad_event");
-        }
-        let ev = events::parse(&plain).ok_or(GroupError("bad_event"))?;
+        .encode_full(extension, carriage_capabilities(kind));
+        let ev = if carriage_capabilities(kind).is_some() {
+            carriage_event(&plain).ok_or(GroupError("bad_event"))?
+        } else {
+            if crate::flows::registry()
+                .check("ConversationEvent", &plain, false)
+                .is_err()
+            {
+                return err("bad_event");
+            }
+            events::parse(&plain).ok_or(GroupError("bad_event"))?
+        };
         let ct = mls(ctx.engine.encrypt_application(env!(ctx), &gid, &plain))?;
         let epoch = mls(ctx.engine.epoch(&gid))?;
         self.group_crypto_save(&*ctx.engine);
@@ -2487,6 +2599,9 @@ impl AppState {
             Applied::Topics => rep.events.push(GroupEvent::TopicsChanged {
                 conversation_id: conv.to_vec(),
             }),
+            Applied::Scope => rep.events.push(GroupEvent::ScopeChanged {
+                conversation_id: conv.to_vec(),
+            }),
             Applied::Nothing | Applied::Refused(_) => {}
         }
         Ok(())
@@ -2496,6 +2611,10 @@ impl AppState {
     /// say, never what the event claims. Every register takes an event only if it is ordered after what it holds, so replay,
     /// reordering and repetition converge.
     fn group_apply_event(&mut self, conv: &[u8], author: &Author, ev: &events::Event) -> Applied {
+        #[cfg(feature = "scope-engines")]
+        if scope::is_carriage_kind(ev.kind) {
+            return self.group_apply_carriage(conv, author, ev);
+        }
         #[cfg(feature = "scope-engines")]
         if topics::is_scope_kind(ev.kind) {
             return self.group_apply_scope(conv, author, ev);
@@ -3372,6 +3491,7 @@ impl AppState {
                 .check("ConversationEvent", &d.plaintext, false)
                 .ok()
                 .and_then(|_| events::parse(&d.plaintext))
+                .or_else(|| carriage_event(&d.plaintext))
             else {
                 rep.events.push(GroupEvent::Dropped("unsupported_event"));
                 return Ok(());
@@ -3404,6 +3524,9 @@ impl AppState {
                     id,
                 }),
                 Applied::Topics => rep.events.push(GroupEvent::TopicsChanged {
+                    conversation_id: conv.to_vec(),
+                }),
+                Applied::Scope => rep.events.push(GroupEvent::ScopeChanged {
                     conversation_id: conv.to_vec(),
                 }),
                 Applied::Nothing => {}
@@ -3603,6 +3726,16 @@ impl AppState {
                     Vec::new()
                 };
                 Ok(GroupView::Topics(topics))
+            }
+            GroupQuery::Scope { conversation_id } => {
+                #[cfg(feature = "scope-engines")]
+                let scope = self.group_scope(&conversation_id);
+                #[cfg(not(feature = "scope-engines"))]
+                let scope = {
+                    let _ = conversation_id;
+                    Vec::new()
+                };
+                Ok(GroupView::Scope(scope))
             }
             GroupQuery::Invites => Ok(GroupView::Invites(
                 self.group_invites

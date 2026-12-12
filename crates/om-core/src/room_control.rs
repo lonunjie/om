@@ -134,3 +134,43 @@ pub fn open_signed_state(
         approvers: approvers.into_iter().collect(),
     })
 }
+
+/// Our own account and every active, unblocked contact's account, each with the control head Core already holds
+/// (ADR-0269 rule 2): the only accounts whose controller signatures a Room can verify.
+pub fn known_accounts(app: &crate::state::AppState) -> Vec<ControllerAccount> {
+    use crate::crypto::{binding::Acs, unhex};
+    let mut accounts = Vec::new();
+    let own_head = app.acs_chain.last().and_then(|s| {
+        let v = crate::crypto::cbor::decode(&unhex(s).ok()?).ok()?;
+        Acs::from_body(v.get(1).ok()?.b().ok()?).ok()
+    });
+    if let Some(head) = own_head {
+        accounts.push(crate::room_control::ControllerAccount {
+            head,
+            credentials: app
+                .acs_credentials
+                .iter()
+                .filter_map(|c| unhex(c).ok())
+                .collect(),
+        });
+    }
+    for rel in app.relationships.values() {
+        if rel.state != crate::state::RelState::Active || rel.blocked {
+            continue;
+        }
+        let head = unhex(&rel.peer_acs_body)
+            .ok()
+            .and_then(|b| Acs::from_body(&b).ok());
+        if let Some(head) = head {
+            accounts.push(crate::room_control::ControllerAccount {
+                head,
+                credentials: rel
+                    .peer_credentials
+                    .iter()
+                    .filter_map(|c| unhex(c).ok())
+                    .collect(),
+            });
+        }
+    }
+    accounts
+}

@@ -906,6 +906,19 @@ enum GroupIntentJson {
         conversation_id: String,
         message_id: String,
     },
+    /// Relay a signed service (`object` 1) or bridge (2) control head into the Room, hex bytes (ADR-0307).
+    PublishScopeHead {
+        conversation_id: String,
+        object: u8,
+        signed: String,
+    },
+    /// Announce a signed service installation (1) or bridge mapping (2) of the Room, with the head it cites.
+    AnnounceScopeRecord {
+        conversation_id: String,
+        object: u8,
+        record: String,
+        head: Option<String>,
+    },
     CommitPublished {
         intent_id: String,
     },
@@ -1155,6 +1168,26 @@ impl GroupIntentJson {
                 conversation_id: unhex(&conversation_id)?,
                 message_id,
             },
+            Self::PublishScopeHead {
+                conversation_id,
+                object,
+                signed,
+            } => GroupIntent::PublishScopeHead {
+                conversation_id: unhex(&conversation_id)?,
+                object,
+                signed: unhex(&signed)?,
+            },
+            Self::AnnounceScopeRecord {
+                conversation_id,
+                object,
+                record,
+                head,
+            } => GroupIntent::AnnounceScopeRecord {
+                conversation_id: unhex(&conversation_id)?,
+                object,
+                record: unhex(&record)?,
+                head: head.as_deref().map(unhex).transpose()?,
+            },
             Self::CommitPublished { intent_id } => GroupIntent::CommitPublished { intent_id },
             Self::JoinCall {
                 conversation_id,
@@ -1235,6 +1268,10 @@ enum GroupQueryJson {
     Topics {
         conversation_id: String,
     },
+    /// The Room's services and bridges (ADR-0303 slice 3); empty outside engineering builds.
+    Scope {
+        conversation_id: String,
+    },
     /// The Room's group calls as this device sees them (ADR-0293). Never a key.
     Calls {
         conversation_id: String,
@@ -1306,6 +1343,9 @@ fn group_event_json(e: &GroupEvent) -> Value {
         GroupEvent::Dropped(reason) => json!({ "kind": "dropped", "reason": reason }),
         GroupEvent::TopicsChanged { conversation_id } => {
             json!({ "kind": "topics_changed", "conversationId": hex(conversation_id) })
+        }
+        GroupEvent::ScopeChanged { conversation_id } => {
+            json!({ "kind": "scope_changed", "conversationId": hex(conversation_id) })
         }
         GroupEvent::CallChanged {
             conversation_id,
@@ -1453,6 +1493,7 @@ fn group_view_json(v: &GroupView) -> Value {
         }
         GroupView::Notices(n) => json!({ "kind": "notices", "notices": n }),
         GroupView::Topics(t) => json!({ "kind": "topics", "topics": t }),
+        GroupView::Scope(s) => json!({ "kind": "scope", "scope": s }),
     }
 }
 
@@ -2901,6 +2942,9 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                         conversation_id: unhex(&conversation_id)?,
                     },
                     GroupQueryJson::Topics { conversation_id } => GroupQuery::Topics {
+                        conversation_id: unhex(&conversation_id)?,
+                    },
+                    GroupQueryJson::Scope { conversation_id } => GroupQuery::Scope {
                         conversation_id: unhex(&conversation_id)?,
                     },
                     GroupQueryJson::Calls { .. } => unreachable!("answered above"),

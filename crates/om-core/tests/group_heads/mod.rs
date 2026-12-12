@@ -88,6 +88,10 @@ pub fn install(app: &mut AppState, own: &Head, peers: &[&Head]) {
     ])))];
     app.acs_credentials = own.creds.iter().map(|c| hex(&c.body())).collect();
     for r in app.relationships.values_mut() {
+        // a contact that is not a Room member (a service or bridge controller in the scope tests) keeps its own head
+        if r.id.starts_with("ctl-") {
+            continue;
+        }
         if let Some(p) = peers.iter().find(|p| hex(&p.account) == r.peer_account_id) {
             r.peer_acs_body = hex(&p.acs.body());
             r.peer_credentials = p.creds.iter().map(|c| hex(&c.body())).collect();

@@ -1295,6 +1295,13 @@ pub struct AppState {
     /// (ADR-0303 slice 1). Engineering builds only write it; at most 4096 per Room. Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_topic_log: BTreeMap<Hex, Vec<crate::groups::flow::GroupTopicRec>>,
+    /// Accepted service and bridge heads and records per Room (ADR-0303 slice 3). Engineering builds only write it;
+    /// at most 512 per Room. Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_scope_log: BTreeMap<Hex, Vec<crate::groups::flow::GroupScopeRec>>,
+    /// Scope events taken this second per (Room, sending device). Memory only.
+    #[serde(skip)]
+    pub group_scope_rate: BTreeMap<(Hex, Hex), (u64, u32)>,
     /// Group-call id (hex) -> this device's highest join number and next seq in that call, so a restart cannot reuse a
     /// key id or look like a replay (ADR-0293 rules 1 and 6). Nothing secret; at most `GROUP_CALL_COUNTERS` calls.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

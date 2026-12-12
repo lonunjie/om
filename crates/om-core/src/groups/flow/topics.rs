@@ -29,9 +29,10 @@ pub(super) fn is_scope_kind(kind: u64) -> bool {
 
 /// The capabilities a W1 creator holds in an engineering build: topics are W3 capabilities, granted to the Room's Admin
 /// role only where the topic carriage exists (ADR-0303 slice 1).
-pub(crate) const ADMIN_EXTRA: [&str; 2] = [
+pub(crate) const ADMIN_EXTRA: [&str; 3] = [
     crate::room_topics::CREATE_TOPIC,
     crate::room_topics::MANAGE_TOPICS,
+    crate::service_room_member::INSTALL,
 ];
 
 fn clock(ev: &events::Event) -> u64 {
