@@ -9,6 +9,7 @@ export * from "./sealed";
 export * from "./bundle";
 export * from "./blob";
 export * from "./usage";
+export * from "./media-settings";
 export * from "./recovery";
 export * from "./push";
 export * from "./media";

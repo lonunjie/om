@@ -27,6 +27,7 @@ ADR-0304 lets a Home forward large group calls, and hand out TURN leases for dir
 1. **Forwarding:** create a Realtime SFU app. Set the Worker variables `OM_REALTIME_API_BASE` to `https://rtc.live.cloudflare.com/v1` and `OM_REALTIME_APP_ID` to the app's ID, and the app's token as the secret `OM_REALTIME_APP_TOKEN` (`wrangler secret put OM_REALTIME_APP_TOKEN`).
 2. **TURN:** create a TURN key. Set `OM_REALTIME_TURN_KEY_ID` to its ID and its API token as the secret `OM_REALTIME_TURN_KEY_TOKEN`, with the same `OM_REALTIME_API_BASE`.
 3. **Budget (optional):** `OM_MEDIA_BUDGET_GB` sets the month's media budget, shared by forwarding and TURN (default 900, below Cloudflare's free 1,000 GB). Forwarded tracks are charged at their layer's ceiling for each started minute; each TURN lease reserves 414 MB, its most for 10 minutes. When the budget is spent the Home refuses new pulls and leases until the next UTC month.
+4. **Past the budget:** large calls end by default. The owner can choose instead, in OM's settings (`PUT /v1/media/settings`), to keep going billed up to a monthly limit in whole US dollars; each dollar adds 20 GB at Cloudflare's listed $0.05 per GB, and the bill goes to the owner's own Cloudflare account.
 
 Secrets never go in `wrangler.jsonc`, the repository or a release. Cloudflare's pages do not say whether an account needs a payment method before Realtime works; the owner learns that when setting it up.
 

@@ -292,4 +292,24 @@ describe("Cloudflare TURN leases", () => {
     expect(decodeHomeError(new Uint8Array(await (await issue(home, "33".repeat(16))).arrayBuffer())).name).toBe("quota");
     expect(n).toBe(2);
   });
+
+  it("lets only the owner choose to pay past the free budget, up to a limit, and shows the month's use (ADR-0304 rule 4)", async () => {
+    const settings = (init: RequestInit = {}, auth = true) => home.fetch("/v1/media/settings", {
+      ...init, headers: { "content-type": "application/json", ...(auth ? { "om-admission": toBase64Url(owner) } : {}) },
+    });
+    expect((await settings({}, false)).status).toBe(401);
+    const before = await (await settings()).json() as Record<string, number | string>;
+    expect(before).toMatchObject({ past_allowance: "end", used_bytes: 828_000_000, budget_bytes: 900_000_000 });
+    expect(Number(before["resets_at"])).toBeGreaterThan(Date.now() / 1000);
+    for (const bad of ['{"past_allowance":"pay"}', '{"past_allowance":"pay","monthly_limit_usd":0.5}', '{"past_allowance":"end","card":"4242"}', "not json"]) {
+      expect(decodeHomeError(new Uint8Array(await (await settings({ method: "PUT", body: bad })).arrayBuffer())).name).toBe("invalid_request");
+    }
+    const paying = await (await settings({ method: "PUT", body: JSON.stringify({ past_allowance: "pay", monthly_limit_usd: 1 }) })).json() as Record<string, unknown>;
+    expect(paying).toMatchObject({ past_allowance: "pay", monthly_limit_usd: 1, budget_bytes: 20_900_000_000 });
+    const now = Math.floor(Date.now() / 1000);
+    expect(decodeTurnLease(new Uint8Array(await (await issue(home, "44".repeat(16))).arrayBuffer()), now)?.username).toBe("u3");
+    // Back to the default: the free budget is spent again, so the next lease is refused.
+    await settings({ method: "PUT", body: JSON.stringify({ past_allowance: "end" }) });
+    expect(decodeHomeError(new Uint8Array(await (await issue(home, "55".repeat(16))).arrayBuffer())).name).toBe("quota");
+  });
 });

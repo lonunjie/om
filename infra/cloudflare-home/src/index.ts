@@ -7,6 +7,7 @@ import {
   ADMISSION_HEADER, BLOB_DIGEST_HEADER, RECOVERY_CAP_BYTES, RECOVERY_RECORD_MAX_BYTES, RECOVERY_SIGNED_OBJECT_MAX_BYTES, REQUEST_ID_HEADER, checkRecordEnvelope, checkSignedRequest, checkSignedVeto, decodeFanout, decodeInboxAck, decodeInboxDrain, decodeInboxRegister, decodeRecordPut, toBase64Url, USAGE_PATH, quotaDetail, type UsageStateName, admissionHash, blobLocatorPattern, decodeBlobPutRequest, parseBlobDigestHeader, fromBase64Url, decodeKeyPublish, decodeMintRequest, decodeQueueCreate, decodeQueueRetireRequest, decodeRotateRequest, parseWakeProtocols, encodeKeyFetchResponse, decodeKeyFetchResponse, PUSH_PATHS, parsePushRequest, fromHex, decode, Obj, type HomeErrorName,
   MEDIA_SFU_PATHS, MEDIA_SFU_ROOM_HEADER, decodeSfuAdd, decodeSfuClose, decodeSfuPull, decodeSfuRenegotiate, decodeSfuRevoke, decodeSfuRoomRef,
   decodeSfuRoomRequest, decodeSfuSession, sha256,
+  MEDIA_SETTINGS_PATH, mediaSettingsStateBody, parseMediaSettings, type MediaSettings,
 } from "@om/home-wire";
 import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, mediaCapabilities, pushOn, recoveryOn, sfuOn, wakeOn } from "./capabilities";
 import type { Env } from "./env";
@@ -21,7 +22,7 @@ import { KeyPool } from "./keys";
 import { MailboxQueue } from "./queue";
 import { PushHub } from "./push";
 import { RecoveryStore } from "./recovery";
-import { SfuRoom } from "./sfu";
+import { SfuRoom, mediaBudgetBytes } from "./sfu";
 import { turnBackendOf } from "./turn-backend";
 
 export { BlobSpool, DescriptorStore, IntroGate, KeyPool, MailboxQueue, PushHub, RecoveryStore, SfuRoom, UsageMeter };
@@ -230,6 +231,21 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
       await record("issued", result.expires_at);
       return ok(encodeTurnLease(result));
     } catch { return fail("retryable"); } finally { await chargeCalls(env, made); }
+  }
+  if (path === MEDIA_SETTINGS_PATH) {
+    // Owner-only (ADR-0304 rule 4): the choice past the free media allowance, and this month's media use.
+    const usage = env.USAGE;
+    if (usage === undefined || !usageOn(env) || admissionHashes(env).length === 0 || (!sfuOn(env) && mediaCapabilities(env) === undefined)) return fail("not_found");
+    if (m !== "GET" && m !== "PUT") return fail("invalid_request");
+    if (!(await admitted(request, env))) return fail("unauthorized");
+    const meter = usage.get(usage.idFromName("meter"));
+    if (m === "PUT") {
+      let wanted: MediaSettings | undefined;
+      try { wanted = parseMediaSettings(JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(await body(request, 256)))); } catch { wanted = undefined; }
+      if (wanted === undefined) return fail("invalid_request");
+      await meter.setMediaSettings(wanted);
+    }
+    return privateJson(mediaSettingsStateBody(await meter.mediaState(mediaBudgetBytes(env))));
   }
   if (path === USAGE_PATH) {
     // Owner-only: the admin capability of any queue this Home holds. Never public, never in a URL.

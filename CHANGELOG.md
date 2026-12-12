@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Calls: a Home owner can choose to end large calls or pay up to a limit past the free budget (ADR-0304)
+
+- **Home:** the owner can now choose what happens when the month's free media budget is spent: end large calls (the default) or keep going, billed to their own Cloudflare account up to a monthly limit in whole dollars. The Home shows the month's use against the budget and when it resets. It never sees a card. The settings screen in the app comes later. No security claim.
+
 # 2026-12-12 PHT — Calls: a Home can hand out TURN leases from its owner's Cloudflare account (ADR-0304)
 
 - **Home:** with a Cloudflare Realtime TURN key in its settings, the Home gives calling devices short TURN credentials from Cloudflare for networks where devices cannot reach each other directly. Each lease is counted against the same monthly media budget as call forwarding before Cloudflare is asked, and leases stop when the budget is spent. Cloudflare learns nothing about who asked. Off unless the owner adds the key; setup is in the Home README. No security claim.

@@ -10,6 +10,7 @@
 // Public GET /healthz and OPTIONS preflights are counted on purpose: the plan bills them, and the meter reports the plan's own accounting (operator ruling 2026-11-18, Q-R2-1). Probing to push a Home to soft is a separate concern for a separate rate limit.
 // Not counted: WebSocket messages after the upgrade. (Decision D3 of the limits report charged a fixed two calls per request and
 // so undercounted batched key fetches; superseded by the above, see the limits report.)
+import { mediaBudgetWith, parseMediaSettings, type MediaSettings, type MediaSettingsState } from "@om/home-wire";
 import { DurableObject } from "cloudflare:workers";
 import type { UsageMetric, UsageStateName } from "@om/home-wire";
 import type { Env } from "./env";
@@ -58,7 +59,8 @@ export interface LeaseRecord { readonly outcome: LeaseOutcome; readonly expires_
 
 /**
  * The one object that counts. Named "meter" by the Worker; it holds counts and, for exact media-lease retries, a bounded table of random
- * attempt identifiers with their determined outcome (never a credential, never a call or account identifier). It learns nothing about who asked.
+ * attempt identifiers with their determined outcome, plus the Cloudflare TURN credential issued for a reserved attempt until its 10-minute
+ * window passes (never a call or account identifier). It also holds the owner's media setting. It learns nothing about who asked.
  */
 export class UsageMeter extends DurableObject<Env> {
   private readonly sql: SqlStorage;
@@ -70,6 +72,25 @@ export class UsageMeter extends DurableObject<Env> {
     this.sql.exec("CREATE TABLE IF NOT EXISTS media_month (month INTEGER PRIMARY KEY, bytes INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS media_lease (id TEXT PRIMARY KEY, outcome TEXT NOT NULL, expires_at INTEGER NOT NULL, at INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS media_turn_charge (id TEXT PRIMARY KEY, at INTEGER NOT NULL, lease TEXT)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS media_setting (k INTEGER PRIMARY KEY CHECK (k = 0), choice TEXT NOT NULL, limit_usd INTEGER NOT NULL)");
+  }
+
+  /** The owner's choice past the free allowance (ADR-0304 rule 4); `end` until the owner changes it. */
+  mediaSettings(): MediaSettings {
+    const row = one<{ choice: string; limit_usd: number }>(this.sql, "SELECT choice, limit_usd FROM media_setting WHERE k = 0");
+    return parseMediaSettings(row === undefined ? { past_allowance: "end" } : row.choice === "pay" ? { past_allowance: "pay", monthly_limit_usd: row.limit_usd } : { past_allowance: "end" })
+      ?? { pastAllowance: "end", monthlyLimitUsd: 0 };
+  }
+
+  setMediaSettings(s: MediaSettings): void {
+    run(this.sql, "INSERT INTO media_setting (k, choice, limit_usd) VALUES (0, ?, ?) ON CONFLICT(k) DO UPDATE SET choice = excluded.choice, limit_usd = excluded.limit_usd", s.pastAllowance, s.monthlyLimitUsd);
+  }
+
+  /** The setting with this month's charge and budget, for the owner's settings page. */
+  mediaState(baseBytes: number): MediaSettingsState {
+    const s = this.mediaSettings();
+    const d = new Date(nowSeconds() * 1000);
+    return { ...s, usedBytes: this.mediaUsed(), budgetBytes: mediaBudgetWith(baseBytes, s), resetsAt: Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / 1000 };
   }
 
   /**
@@ -131,15 +152,15 @@ export class UsageMeter extends DurableObject<Env> {
   }
 
   /**
-   * Charges group-call media sent through the forwarder against this UTC month's budget (ADR-0304 rule 3, ADR-0305 rule 8). All or nothing: a charge that
-   * would pass `budgetBytes` is refused and adds nothing. Returns whether it was charged. Months a year old or more are dropped.
+   * Charges group-call media sent through the forwarder against this UTC month's budget (ADR-0304 rule 3, ADR-0305 rule 8). `budgetBytes` is the free
+   * budget; the owner's paid limit (rule 4) is added here. All or nothing: a charge that would pass the budget is refused and adds nothing. Returns whether it was charged. Months a year old or more are dropped.
    */
   mediaCharge(bytes: number, budgetBytes: number): boolean {
     if (!Number.isSafeInteger(bytes) || bytes <= 0) return true;
     const d = new Date(nowSeconds() * 1000);
     const month = d.getUTCFullYear() * 100 + d.getUTCMonth() + 1;
     const used = one<{ bytes: number }>(this.sql, "SELECT bytes FROM media_month WHERE month = ?", month)?.bytes ?? 0;
-    if (used + bytes > budgetBytes) return false;
+    if (used + bytes > mediaBudgetWith(budgetBytes, this.mediaSettings())) return false;
     run(this.sql, "INSERT INTO media_month (month, bytes) VALUES (?, ?) ON CONFLICT(month) DO UPDATE SET bytes = bytes + excluded.bytes", month, bytes);
     run(this.sql, "DELETE FROM media_month WHERE month < ?", month - 100);
     return true;
