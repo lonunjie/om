@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Groups: the engine refuses an MLS external commit
+
+- **Fix (groups, not in releases):** the real group engine accepted an MLS external commit, which brings a new leaf into a Room through the update path with no Add, so it read as "adds nothing" under any intent. With a GroupInfo exported by a current member, a device receivers still knew (for example a removed member's) could rejoin as a reader the roster does not list. A received Commit is now refused when it is an external commit or carries any proposal other than Add or Remove; settings changes stay refused. Found in the second pass on post-quantum groups stage 2 of the AI crypto review (an AI review at the owner's direction, not an independent audit). Report: [`docs/reports/2026-12-12-ai-crypto-review-pq-groups-stage-2.md`](docs/reports/2026-12-12-ai-crypto-review-pq-groups-stage-2.md). No wire change. No security claim.
+
 # 2026-12-12 PHT — Calls: a Home owner can choose to end large calls or pay up to a limit past the free budget (ADR-0304)
 
 - **Home:** the owner can now choose what happens when the month's free media budget is spent: end large calls (the default) or keep going, billed to their own Cloudflare account up to a monthly limit in whole dollars. The Home shows the month's use against the budget and when it resets. It never sees a card. The settings screen in the app comes later. No security claim.

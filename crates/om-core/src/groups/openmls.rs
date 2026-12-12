@@ -255,6 +255,32 @@ impl OpenMlsGroupCrypto {
         })
     }
 
+    /// Why a received Commit is outside what OM ever sends, if it is. OM adds a leaf only by an Add that the
+    /// Commit's intent names, and removes one only by a Remove. An external commit (a `NewMemberCommit` with
+    /// `ExternalInit`) brings its sender's leaf in through the update path with no Add, so it would read as adding
+    /// nothing under any intent and leave a leaf the roster does not list; any other proposal type (pre-shared keys,
+    /// self-removal, custom or application-data proposals) is never sent by OM and is refused too. Settings changes
+    /// keep their own refusal ([`Self::changes_settings`]).
+    fn refused_shape(sender: &Sender, sc: &StagedCommit) -> Option<&'static str> {
+        if matches!(sender, Sender::NewMemberCommit)
+            || sc
+                .queued_proposals()
+                .any(|q| matches!(q.proposal(), Proposal::ExternalInit(_)))
+        {
+            return Some("external_commit_refused");
+        }
+        if Self::changes_settings(sc) {
+            return Some("settings_change_refused");
+        }
+        if sc
+            .queued_proposals()
+            .any(|q| !matches!(q.proposal(), Proposal::Add(_) | Proposal::Remove(_)))
+        {
+            return Some("proposal_refused");
+        }
+        None
+    }
+
     /// Parse a received handshake or application message, check it is for `g`'s current epoch.
     fn protocol_message(g: &MlsGroup, bytes: &[u8]) -> MlsResult<ProtocolMessage> {
         let m = MlsMessageIn::tls_deserialize_exact(bytes).map_err(|_| E("message_invalid"))?;
@@ -514,9 +540,12 @@ impl GroupCrypto for OpenMlsGroupCrypto {
             .process_message(&scratch, pm)
             .map_err(|_| E("not_a_commit"))?;
         let committer = Self::ident(processed.credential());
+        let sender = processed.sender().clone();
         match processed.into_content() {
-            ProcessedMessageContent::StagedCommitMessage(sc) if Self::changes_settings(&sc) => {
-                Err(E("settings_change_refused"))
+            ProcessedMessageContent::StagedCommitMessage(sc)
+                if let Some(why) = Self::refused_shape(&sender, &sc) =>
+            {
+                Err(E(why))
             }
             ProcessedMessageContent::StagedCommitMessage(sc) => Ok(CommitInfo {
                 from_epoch,
@@ -561,10 +590,11 @@ impl GroupCrypto for OpenMlsGroupCrypto {
         let processed = g
             .process_message(&self.provider, pm)
             .map_err(|_| E("commit_rejected"))?;
+        let sender = processed.sender().clone();
         match processed.into_content() {
             ProcessedMessageContent::StagedCommitMessage(sc) => {
-                if Self::changes_settings(&sc) {
-                    return Err(E("settings_change_refused"));
+                if let Some(why) = Self::refused_shape(&sender, &sc) {
+                    return Err(E(why));
                 }
                 g.merge_staged_commit(&self.provider, *sc)
                     .map_err(|_| E("merge_failed"))?;
