@@ -2618,6 +2618,11 @@ fn room_members_who_join_open_each_others_keys_and_one_who_does_not_opens_none()
     assert_eq!(view.len(), 1);
     assert!(view[0].joined);
     assert_eq!(view[0].others.len(), 2);
+    // Who is in the call, for the call screen: each other device's account from this device's directory.
+    let accounts = devs[0].app.group_call_accounts(&conv, &view[0].others);
+    assert_eq!(accounts.len(), 2);
+    assert!(accounts.iter().all(Option::is_some));
+    assert!(devs[0].app.group_call_accounts(&conv, &[[0xee; 16]])[0].is_none());
     // The counters survive in the profile: a rejoin after a restart takes a higher join number.
     assert_eq!(devs[0].app.group_call_counters.len(), 1);
 }

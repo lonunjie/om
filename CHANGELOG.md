@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Calls: Rooms get a call line in engineering web builds (ADR-0300)
+
+- **Web (engineering builds only):** a Room can start or join a direct call of up to 4 devices from a line under its header, with each person shown by the name in your contacts, their connection state, and mute, camera and leave. People who aren't your contacts are reached only through your delivery service's private relay, or shown as unreachable. Core's call view now names each device's account for this. Group calls stay off in signed releases. Not independently audited; no security claims.
+
 # 2026-12-12 PHT — Services and bridges as Room members (ADR-0309 slice 1)
 
 - **Engineering only:** a Room admin can add a service or bridge whose signed head the Room already holds, one MLS leaf per endpoint, and remove it again. Every device proves each endpoint's leaf against that head and lists services and bridges apart from the people. A revoked endpoint stops all sending until it is removed, and people cannot be added while a service is in the Room. Release builds refuse both steps. Report: [`docs/reports/2026-12-12-room-service-members.md`](docs/reports/2026-12-12-room-service-members.md).

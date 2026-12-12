@@ -1260,6 +1260,16 @@ impl AppState {
             .unwrap_or_default()
     }
 
+    /// The account (hex) this device's directory holds for each device of a group call, in order, or `None` for a device
+    /// it holds none for. Only for showing who is in a call: the call's keys and admission never read it (ADR-0293).
+    pub fn group_call_accounts(&self, conv: &[u8], devices: &[[u8; 16]]) -> Vec<Option<String>> {
+        let dir = self.group_dir(conv);
+        devices
+            .iter()
+            .map(|d| dir.get(&h(&d[..])).map(|r| r.account.clone()))
+            .collect()
+    }
+
     /// Devices (hex ids) the directory holds for an account in a group.
     pub(super) fn group_devices_of(&self, conv: &[u8], account: &[u8]) -> Vec<Vec<u8>> {
         self.group_dir(conv)

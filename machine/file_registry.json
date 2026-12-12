@@ -1180,6 +1180,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/RoomCallHost.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/Shell.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1237,6 +1244,13 @@
     },
     {
       "path": "apps/web/src/core/draftStore.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/groupCallTransport.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -1407,6 +1421,20 @@
       "path": "apps/web/src/core/useCalls.ts",
       "class": "product_code",
       "domain": "calls_media",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/useGroupCall.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/useGroupCall.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
@@ -13783,6 +13811,20 @@
       "path": "packages/om-ui/src/calls/CallView.tsx",
       "class": "product_code",
       "domain": "calls_media",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/calls/GroupCallBar.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/calls/GroupCallBar.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },

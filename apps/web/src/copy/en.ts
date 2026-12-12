@@ -2,7 +2,7 @@
 // missing code is a compile error. Wording rules: plain language, no provider names, honest about limits.
 import type { AddressErrorCode, ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { createElement, Fragment } from "react";
-import type { BridgeCopy, CommunitiesCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
+import type { BridgeCopy, CommunitiesCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
 
 const REJECT: Readonly<Record<RejectReason, string>> = {
   invalid: "That was not valid.",
@@ -1911,6 +1911,42 @@ export const lockCopy = {
     now: "Lock now",
   },
 } as const;
+
+/** A Room's call line (ADR-0300), engineering builds only. */
+export const groupCallCopy: GroupCallCopy = {
+  region: "Room call",
+  start: "Start a call",
+  startVideo: "Start a video call",
+  join: "Join the call",
+  joinVideo: "Join with video",
+  inCall: (n: number) => n === 1 ? "1 person is in a call here" : `${String(n)} people are in a call here`,
+  joinedTitle: (n: number) => `In the call, ${String(n)} people`,
+  alone: "You’re in the call. Waiting for others to join.",
+  leave: "Leave call",
+  mute: "Mute microphone",
+  unmute: "Unmute microphone",
+  cameraOn: "Turn camera on",
+  cameraOff: "Turn camera off",
+  someone: "Someone",
+  preparing: "Getting your call ready…",
+  tooMany: "More people are here than a direct call can connect. You’re connected to the first 3.",
+  peer: {
+    connecting: "Connecting…",
+    active: "Connected",
+    interrupted: "Reconnecting…",
+    failed: "Couldn’t connect",
+    unreachable: "Can’t be reached privately",
+  },
+  errors: {
+    unsupported: "This browser can’t make protected calls.",
+    permission: "Your browser didn’t allow access to the microphone or camera.",
+    device: "The microphone or camera isn’t available.",
+    connection: "This call couldn’t connect.",
+    refused: "This Room doesn’t allow you to start or join a call.",
+    noRelay: "Your delivery service doesn’t offer a private route for people who aren’t your contacts.",
+  },
+  notAudited: "Room calls are a test feature. Not independently audited; no security claims.",
+};
 
 export const callCopy = {
   audio: "Audio call",

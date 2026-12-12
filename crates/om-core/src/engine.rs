@@ -3283,10 +3283,20 @@ impl<R: RngCore + CryptoRng> Core<R> {
         ctx: &ProfileExecutionContext,
         conversation_id: &[u8],
     ) -> Vec<crate::calls::group_call::CallView> {
-        self.room_calls
+        let mut views = self
+            .room_calls
             .get(&ctx.profile_id)
             .map(|c| c.view(conversation_id))
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if let Ok(slot) = self.slot(ctx) {
+            for v in &mut views {
+                v.accounts = slot
+                    .state
+                    .app
+                    .group_call_accounts(conversation_id, &v.others);
+            }
+        }
+        views
     }
 
     pub fn call_tick(&mut self, ctx: &ProfileExecutionContext) -> Result<Step, CoreError> {

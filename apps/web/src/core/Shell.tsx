@@ -28,15 +28,18 @@ import { GroupsGate, type GroupsSetup } from "./GroupsGate";
 import { ROOMS_OFFERED } from "./roomsRelease";
 import { takeOpenNewGroup } from "./loadCore";
 import type { LockServices } from "./lockServices";
-import type { CallDriver } from "@om/core-wasm";
+import type { CallDriver, GroupCallDriver } from "@om/core-wasm";
 import { useCalls } from "./useCalls";
 import { addBusyProbe } from "../sw/busy";
 import { CallHost } from "./CallHost";
+import { RoomCallHost } from "./RoomCallHost";
+import { useGroupCall } from "./useGroupCall";
 
 /** Finding people by name@domain (ADR-0290): on by the operator's decision of 2026-12-12; a build made with VITE_OM_DISCOVERY=0 leaves it out. */
 const DISCOVERY = import.meta.env.VITE_OM_DISCOVERY !== "0";
 
 const useCallSurface = import.meta.env.VITE_OM_CALLS === "1" ? useCalls : () => undefined;
+const useGroupCallSurface = import.meta.env.VITE_OM_GROUP_CALLS === "1" ? useGroupCall : () => undefined;
 
 /** The display-once safety code Core still holds: setup did not ask for it (ADR-0111), so the shell offers it on the user's time. */
 export interface SafetyCodeOffer {
@@ -63,6 +66,8 @@ const NO_STAGED: readonly StagedItem[] = [];
 export interface ShellProps {
   readonly services: ConversationServices;
   readonly callDriver?: CallDriver | undefined;
+  /** Room calls (ADR-0300), present only in engineering builds that turned group calls on. */
+  readonly groupCallDriver?: GroupCallDriver | undefined;
   readonly callMedia?: CallMediaProvider | undefined;
   /** Present while this device has not loaded the groups module: groups are then offered, and the first use fetches it (ADR-0187). */
   readonly groupsSetup?: GroupsSetup;
@@ -107,7 +112,7 @@ export interface ShellProps {
   };
 }
 
-export function Shell({ services, callDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming }: ShellProps) {
+export function Shell({ services, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming }: ShellProps) {
   useAlertsRefresh(services, alerts); // renews the Home's registration at start when alerts are on (ADR-0210)
   const inviteScan = useQrScanner(scannerCopy);
   const { place, raw, go, back } = usePlace();
@@ -116,6 +121,7 @@ export function Shell({ services, callDriver, callMedia, groupsSetup, capture, d
   const expressive = expressiveHost !== undefined && services.client.expressive?.available() === true
     ? { ...expressiveHost, ...(capture?.files === undefined ? {} : { files: capture.files }), copy: expressiveCopy } : undefined;
   const calls = useCallSurface(services, callDriver, callMedia);
+  const groupCall = useGroupCallSurface(services, groupCallDriver, callMedia);
   const mode = useLayoutMode();
   // A replacement safety code (ADR-0205) being shown from Settings > Recovery; nothing changes until the person confirms it is saved.
   const [replacingKey, setReplacingKey] = useState<OperationId | null>(null);
@@ -597,6 +603,7 @@ export function Shell({ services, callDriver, callMedia, groupsSetup, capture, d
             <GroupChat
               key={selected} services={services} copy={groupsCopy} groupId={asGroupId(selected)} chats={list.status === "ready" ? list.value : []}
               expressive={expressive} attachmentCopy={conversationCopy.attachments}
+              callBar={groupCall === undefined ? undefined : <RoomCallHost call={groupCall} groupId={asGroupId(selected)} services={services} />}
               onBack={toChats} onLeft={() => { groups.refresh(); toChats(); }} refreshKey={groupTick} onChanged={groups.refresh} events={groupEvents}
               rejoinReviews={groups.rejoin.reviews.filter((r) => r.conversationId === asGroupId(selected))}
               onReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }} replyingTo={replies.get(selected)?.messageId ?? null}

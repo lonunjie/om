@@ -15,6 +15,7 @@ describe("production CSP (UW-0)", () => {
     expect(CSP["require-trusted-types-for"]).toBe("'script'");
     expect(cspHeader()).toContain("trusted-types om-bundle");
     expect(CSP["trusted-types"]?.split(" ")).toContain("om-expressive-worker");
+    expect(CSP["trusted-types"]?.split(" ")).toContain("om-group-call-worker");
     expect(CSP["worker-src"]).toBe("'self'");
   });
   it("the Pages _headers file carries the same policy", () => {

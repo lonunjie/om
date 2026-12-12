@@ -163,8 +163,16 @@ export type GroupEvent =
   /** A group call in the Room changed (someone joined or left, or a key changed): read `calls` again and take the keys. */
   | { readonly kind: "call_changed"; readonly conversationId: GroupId; readonly callId: string };
 
-/** One group call as this device sees it. `others` are the DeviceIDs (hex) in the call besides this one. Never a key. */
-export interface GroupCallView { readonly callId: string; readonly joined: boolean; readonly others: readonly string[] }
+/**
+ * One group call as this device sees it. `others` are the DeviceIDs (hex) in the call besides this one; `accounts` holds, in the
+ * same order, the account (hex) this device's Room directory holds for each, or `null`. For showing who is there only. Never a key.
+ */
+export interface GroupCallView {
+  readonly callId: string;
+  readonly joined: boolean;
+  readonly others: readonly string[];
+  readonly accounts: readonly (string | null)[];
+}
 
 /**
  * One change to the SFrame keys the media layer holds for a group call (ADR-0293). `base` is a one-shot writable copy: import it and

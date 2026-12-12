@@ -37,6 +37,19 @@ describe("Action Registry", () => {
     expect(registry.resolve({ actionId: "react-message", params: { ...base, reaction: "x", present: "yes" }, ctx, origin: "direct" })).toEqual({ status: "rejected", code: "invalid_params" });
   });
 
+  it("joining and leaving a Room call are group steps from a person's own tap only (ADR-0300)", () => {
+    const call = "ab".repeat(16);
+    const run = (actionId: string, params: Record<string, unknown>, origin: "direct" | "suggestion" = "direct") => registry.resolve({ actionId, params, ctx, origin });
+    expect(run("group-join-call", { conversationId: "g1" })).toEqual({ status: "group", intent: { kind: "join_call", conversationId: "g1", mediaFlags: 1 } });
+    expect(run("group-join-call", { conversationId: "g1", callId: call, video: true })).toEqual({ status: "group", intent: { kind: "join_call", conversationId: "g1", callId: call, mediaFlags: 3 } });
+    expect(run("group-leave-call", { conversationId: "g1", callId: call })).toEqual({ status: "group", intent: { kind: "leave_call", conversationId: "g1", callId: call } });
+    expect(run("group-join-call", { conversationId: "g1" }, "suggestion")).toEqual({ status: "rejected", code: "suggestion_cannot_confirm" });
+    for (const params of [{ conversationId: "g1", callId: "short" }, { conversationId: "g1", video: "yes" }, { conversationId: "g1", mediaFlags: 7 }]) {
+      expect(run("group-join-call", params)).toEqual({ status: "rejected", code: "invalid_params" });
+    }
+    expect(run("group-leave-call", { conversationId: "g1" })).toEqual({ status: "rejected", code: "invalid_params" });
+  });
+
   it("group reply, reaction, edit and delete are typed group steps from a person's own tap only, and refuse what Core would refuse", () => {
     const group = (actionId: string, params: Record<string, unknown>, origin: "direct" | "suggestion" = "direct") => registry.resolve({ actionId, params, ctx, origin });
     expect(group("group-send-mentions", { conversationId: "g1", text: "hi @Bo", mentions: [{ start: 3, end: 6, account: "acct-bo" }] })).toEqual({ status: "group", intent: { kind: "send_mentions", conversationId: "g1", text: "hi @Bo", mentions: [{ start: 3, end: 6, account: "acct-bo" }] } });

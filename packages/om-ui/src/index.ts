@@ -14,6 +14,7 @@ export * from "./alerts/index";
 export * from "./home/index";
 export * from "./search/index";
 export { CallView, CallTimelineNotice, type CallCopy } from "./calls/CallView";
+export { GroupCallBar, type GroupCallBarProps, type GroupCallCopy, type GroupCallError, type GroupCallPeer, type GroupCallPeerState } from "./calls/GroupCallBar";
 export * from "./expressive/index";
 
 export { BridgeRoom, type BridgeRoomProps } from "./bridges/BridgeRoom";

@@ -44,6 +44,8 @@ export interface GroupChatProps {
   readonly chats: readonly ConversationSummary[];
   /** Slot below the messages, normally the GroupComposer. */
   readonly footer?: ReactNode;
+  /** Slot under the header for the Room's call line (`GroupCallBar`), where the host offers group calls. */
+  readonly callBar?: ReactNode;
   readonly onBack?: () => void;
   /** A search hit: the message to bring into view and mark for a moment, once (it opens where the person found it, as a chat does). */
   readonly focusMessageId?: string | undefined;
@@ -73,7 +75,7 @@ function timeline(messages: readonly GroupMessageView[], notices: readonly Group
 }
 
 /** A group is an ordinary conversation with more people: the same header, bubbles and rhythm as a chat, plus who said it and a people sheet. */
-export function GroupChat({ services, copy, groupId, chats, footer, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, focusMessageId, expressive, attachmentCopy }: GroupChatProps) {
+export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, focusMessageId, expressive, attachmentCopy }: GroupChatProps) {
   const c = copy.chat;
   const api = groupApiOf(services);
   const [bump, setBump] = useState(0);
@@ -145,6 +147,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, onBack, onLe
           <Icon name="users" size={20} />{c.people(detail.summary.members)}
         </Button>
       </header>
+      {callBar}
       {rejoinReviews.map((review) => (
         <GroupRejoinReview key={review.id} services={services} copy={copy} chats={chats} review={review} onChanged={() => { onChanged?.(); }} />
       ))}

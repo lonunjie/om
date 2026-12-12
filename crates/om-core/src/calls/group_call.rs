@@ -1358,6 +1358,9 @@ pub struct CallView {
     pub joined: bool,
     /// Devices in the call besides this one.
     pub others: Vec<[u8; 16]>,
+    /// The account (hex) of each of `others`, in order, where this device's Room directory holds one. Filled by the
+    /// engine; empty from [`RoomCalls::view`] alone.
+    pub accounts: Vec<Option<String>>,
 }
 
 /// Every group call this device observes, per Room, and the key changes waiting for the host. Held in memory beside
@@ -1424,6 +1427,7 @@ impl RoomCalls {
                 call_id: *id,
                 joined: call.joined(),
                 others: call.devices().copied().collect(),
+                accounts: Vec::new(),
             })
             .collect()
     }

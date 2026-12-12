@@ -274,6 +274,19 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (setting === null) return null;
     return { group: { kind: "room_setting", conversationId: asGroupId(g), setting, ...(c === true ? { confirmed: true } : {}) } };
   } },
+  // Group calls (ADR-0293, ADR-0300), engineering builds only: Core refuses them `unsupported` unless the host turned them on. Joining
+  // shows this device to the Room's joined devices, so only a person's own tap joins; `video` asks for the camera too (media flag 2).
+  "group-join-call": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const c = p["callId"]; const v = p["video"];
+    const keys = ["conversationId", ...(c === undefined ? [] : ["callId"]), ...(v === undefined ? [] : ["video"])];
+    if (g === null || !exactly(p, keys) || (c !== undefined && callId(c) === null) || (v !== undefined && typeof v !== "boolean")) return null;
+    return { group: { kind: "join_call", conversationId: asGroupId(g), ...(typeof c === "string" ? { callId: c } : {}), mediaFlags: v === true ? 3 : 1 } };
+  } },
+  "group-leave-call": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const c = callId(p["callId"]);
+    if (g === null || c === null || !exactly(p, ["conversationId", "callId"])) return null;
+    return { group: { kind: "leave_call", conversationId: asGroupId(g), callId: c } };
+  } },
   "group-invite": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]); const r = id(p["relationshipId"]);
     if (!exactly(p, ["conversationId", "relationshipId"]) || g === null || r === null) return null;

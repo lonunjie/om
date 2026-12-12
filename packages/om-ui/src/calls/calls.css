@@ -46,3 +46,25 @@
   max-inline-size: 100%;
   max-block-size: 25dvh;
 }
+
+.om-group-call__peers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--om-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.om-group-call__peer {
+  display: grid;
+  gap: var(--om-space-1);
+  padding: var(--om-space-2);
+  border-radius: var(--om-radius-md);
+  background: var(--om-color-bg-raised);
+}
+
+.om-group-call__peer video {
+  width: 100%;
+  border-radius: var(--om-radius-sm);
+}
