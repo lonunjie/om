@@ -243,6 +243,18 @@ impl OpenMlsGroupCrypto {
         );
     }
 
+    /// OM never sends a Commit that changes the group's settings (its GroupContext extensions, which carry the profile,
+    /// or a ReInit to another suite): moving a group to other settings is migration (ADR-0286), which is not built.
+    /// Refusing these keeps a group from being moved to a weaker suite or profile by any member (ADR-0306).
+    fn changes_settings(sc: &StagedCommit) -> bool {
+        sc.queued_proposals().any(|q| {
+            matches!(
+                q.proposal(),
+                Proposal::GroupContextExtensions(_) | Proposal::ReInit(_)
+            )
+        })
+    }
+
     /// Parse a received handshake or application message, check it is for `g`'s current epoch.
     fn protocol_message(g: &MlsGroup, bytes: &[u8]) -> MlsResult<ProtocolMessage> {
         let m = MlsMessageIn::tls_deserialize_exact(bytes).map_err(|_| E("message_invalid"))?;
@@ -503,6 +515,9 @@ impl GroupCrypto for OpenMlsGroupCrypto {
             .map_err(|_| E("not_a_commit"))?;
         let committer = Self::ident(processed.credential());
         match processed.into_content() {
+            ProcessedMessageContent::StagedCommitMessage(sc) if Self::changes_settings(&sc) => {
+                Err(E("settings_change_refused"))
+            }
             ProcessedMessageContent::StagedCommitMessage(sc) => Ok(CommitInfo {
                 from_epoch,
                 resulting_epoch: from_epoch + 1,
@@ -548,6 +563,9 @@ impl GroupCrypto for OpenMlsGroupCrypto {
             .map_err(|_| E("commit_rejected"))?;
         match processed.into_content() {
             ProcessedMessageContent::StagedCommitMessage(sc) => {
+                if Self::changes_settings(&sc) {
+                    return Err(E("settings_change_refused"));
+                }
                 g.merge_staged_commit(&self.provider, *sc)
                     .map_err(|_| E("merge_failed"))?;
                 let info = EpochInfo {

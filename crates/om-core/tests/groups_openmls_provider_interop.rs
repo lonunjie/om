@@ -248,3 +248,95 @@ fn the_om_engine_joins_a_profile_3_group_a_libcrux_client_made() {
         _ => panic!("not an application message"),
     }
 }
+
+/// A profile-3 group with the OM engine `a` and the libcrux client `b`, both at epoch 1.
+fn pq_pair(label: &[u8]) -> (OpenMlsGroupCrypto, Other, MlsGroup) {
+    let mut rng = InsecureTestRng::from_label(label);
+    let mut env = CryptoEnv {
+        rng: &mut rng,
+        now_ms: 0,
+    };
+    let mut a = OpenMlsGroupCrypto::new(&[0xa3; 16]).unwrap();
+    a.create_group_for(&mut env, GID, CTX, PQ).unwrap();
+    let b = Other::new(b"libcrux-b");
+    let p = a.add_commit(&mut env, GID, &[b.key_package()]).unwrap();
+    a.merge_pending(GID).unwrap();
+    let g = b.join(&p.welcome.unwrap());
+    (a, b, g)
+}
+
+/// The OM engine refuses `commit` both when reading it and when applying it, and its group stays as it was.
+fn refused(a: &mut OpenMlsGroupCrypto, commit: &[u8], label: &[u8]) {
+    let mut rng = InsecureTestRng::from_label(label);
+    let mut env = CryptoEnv {
+        rng: &mut rng,
+        now_ms: 0,
+    };
+    assert_eq!(
+        a.inspect_commit(GID, commit).unwrap_err().0,
+        "settings_change_refused"
+    );
+    assert_eq!(
+        a.process_commit(&mut env, GID, commit).unwrap_err().0,
+        "settings_change_refused"
+    );
+    assert_eq!(a.epoch(GID).unwrap(), 1);
+    assert_eq!(a.group_profile(GID).unwrap(), PQ);
+}
+
+#[test]
+fn a_member_cannot_move_a_profile_3_group_to_other_settings() {
+    // ADR-0306: a GroupContextExtensions Commit could drop the profile statement (the group would read as classical)
+    // or state another profile; a ReInit could restart the group on the classical suite. OM sends neither, and
+    // migration (ADR-0286) is not built, so the engine refuses both from any member.
+    let (mut a, b, mut g) = pq_pair(b"interop-3");
+    // OpenMLS only proposes an unknown extension that the group requires, so the attacker states that too
+    let only_context = Extensions::from_vec(vec![
+        Extension::RequiredCapabilities(RequiredCapabilitiesExtension::new(
+            &[ExtensionType::Unknown(OM_CONTEXT_EXT)],
+            &[],
+            &[],
+        )),
+        Extension::Unknown(OM_CONTEXT_EXT, UnknownExtension(CTX.to_vec())),
+    ])
+    .unwrap();
+    let (commit, _, _) = g
+        .update_group_context_extensions(&b.provider, only_context, &b.signer)
+        .unwrap();
+    refused(
+        &mut a,
+        &commit.tls_serialize_detached().unwrap(),
+        b"interop-3a",
+    );
+
+    let (mut a, b, mut g) = pq_pair(b"interop-4");
+    let classical = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+    let reinit = ReInitProposal::new(
+        GroupId::from_slice(&[0x52; 24]),
+        ProtocolVersion::Mls10,
+        classical,
+        Extensions::empty(),
+    );
+    let bundle = g
+        .commit_builder()
+        .add_proposal(Proposal::ReInit(Box::new(reinit)))
+        .load_psks(b.provider.storage())
+        .unwrap()
+        .build(b.provider.rand(), b.provider.crypto(), &b.signer, |_| true)
+        .unwrap()
+        .stage_commit(&b.provider)
+        .unwrap();
+    refused(
+        &mut a,
+        &bundle.into_commit().tls_serialize_detached().unwrap(),
+        b"interop-4a",
+    );
+
+    // the refused member's ordinary messages still open: the group itself is unharmed
+    let (mut a, b, mut g) = pq_pair(b"interop-5");
+    let ct = b.send(&mut g, b"still here");
+    assert_eq!(
+        a.decrypt_application(GID, &ct).unwrap().plaintext,
+        b"still here"
+    );
+}
