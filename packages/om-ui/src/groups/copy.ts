@@ -258,6 +258,34 @@ export interface GroupsCopy {
     readonly reason: (code: string, kind: "admit" | "setting") => string;
     readonly label: string;
   };
+  /** A Room's topics, services and bridges (ADR-0303). Shown only in the engineering build, whose client exposes them. */
+  readonly scope: {
+    readonly title: string;
+    /** Says once that this is a test-build section and that everyone's changes show here. */
+    readonly note: string;
+    readonly topics: string;
+    readonly noTopics: string;
+    /** 1 open, 2 resolved, 3 archived. */
+    readonly status: (status: 1 | 2 | 3) => string;
+    readonly newTopic: string;
+    readonly create: string;
+    readonly titleTooLong: string;
+    readonly resolve: string;
+    readonly reopen: string;
+    readonly archive: string;
+    /** Said for screen readers after a topic change went through. */
+    readonly changed: string;
+    readonly services: string;
+    readonly noServices: string;
+    readonly bridges: string;
+    readonly noBridges: string;
+    readonly version: (n: number) => string;
+    /** Two different updates of one service or bridge arrived: it is paused until its owner publishes a new one. */
+    readonly frozen: string;
+    readonly endpoints: (n: number) => string;
+    readonly installs: (n: number) => string;
+    readonly mappings: (n: number) => string;
+  };
   /** Plain words for what Core refused; `code` is its machine code. */
   readonly refused: (code: string) => string;
   /** Said once a step went through, for screen readers. */

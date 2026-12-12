@@ -49,6 +49,10 @@ describe("Action Registry", () => {
     expect(group("group-react-message", { conversationId: "g1", messageId: "m1", reaction: "\u{1F44D}", present: true })).toMatchObject({ status: "group", intent: { kind: "set_reaction", key: "\u{1F44D}", present: true } });
     expect(group("group-edit-message", { conversationId: "g1", messageId: "m1", text: "fixed" })).toMatchObject({ status: "group", intent: { kind: "edit_message", text: "fixed" } });
     expect(group("group-delete-message", { conversationId: "g1", messageId: "m1" })).toMatchObject({ status: "group", intent: { kind: "delete_message", messageId: "m1" } });
+    expect(group("group-create-topic", { conversationId: "g1", title: "Trip" })).toEqual({ status: "group", intent: { kind: "create_topic", conversationId: "g1", title: "Trip" } });
+    expect(group("group-set-topic-status", { conversationId: "g1", topicId: "ab".repeat(16), status: 3 })).toMatchObject({ status: "group", intent: { kind: "set_topic_status", status: 3 } });
+    for (const title of ["", "  ", "\u00e9".repeat(129), 5]) expect(group("group-create-topic", { conversationId: "g1", title }).status).not.toBe("group");
+    for (const status of [0, 4, "1"]) expect(group("group-set-topic-status", { conversationId: "g1", topicId: "t", status }).status).not.toBe("group");
     const bad = { status: "rejected", code: "invalid_params" };
     expect(group("group-send-reply", { conversationId: "g1", text: "yes" })).toEqual(bad);
     expect(group("group-send-reply", { conversationId: "g1", text: "  ", replyTo: "m1" })).toEqual(bad);

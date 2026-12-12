@@ -71,6 +71,8 @@ interface Spec { readonly destructive: boolean; readonly parse: (p: Rec, ctx: Pr
 
 const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 const MAX_TEXT = 65536;
+/** Core's bound on a Room topic title (UTF-8 bytes). */
+export const MAX_TOPIC_TITLE_BYTES = 256;
 /** The reference client's Room cap allows 31 invitees and the creator. */
 export const MAX_NEW_GROUP_INVITEES = 31;
 /** The recovery approval link (ADR-0203): its own prefix, never an enrollment link. */
@@ -359,6 +361,17 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const g = id(p["conversationId"]); const m = id(p["messageId"]);
     if (!exactly(p, ["conversationId", "messageId"]) || g === null || m === null) return null;
     return { group: { kind: "delete_message", conversationId: asGroupId(g), messageId: m } };
+  } },
+  // Room topics (ADR-0303), engineering builds only: Core refuses `not_in_this_build` elsewhere and checks the capability itself.
+  "group-create-topic": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const t = p["title"];
+    if (!exactly(p, ["conversationId", "title"]) || g === null || typeof t !== "string" || t.trim() === "" || new TextEncoder().encode(t).length > MAX_TOPIC_TITLE_BYTES) return null;
+    return { group: { kind: "create_topic", conversationId: asGroupId(g), title: t } };
+  } },
+  "group-set-topic-status": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const t = id(p["topicId"]); const st = p["status"];
+    if (!exactly(p, ["conversationId", "topicId", "status"]) || g === null || t === null || (st !== 1 && st !== 2 && st !== 3)) return null;
+    return { group: { kind: "set_topic_status", conversationId: asGroupId(g), topicId: t, status: st } };
   } },
   "send-attachments": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]); const t = p["text"]; const a = p["attachments"]; const r = replyOf(p);

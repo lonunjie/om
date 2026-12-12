@@ -4,7 +4,7 @@
 import { captureProfileContext, isTerminalOutcome, PACK_FILE_MAX_BYTES } from "@om/platform-api";
 import type {
   CallRoute, CallView, AttachmentApi, AttachmentLimits, AttachmentMeta, AttachmentOpenResult, AttachmentPrepareResult, AttachmentRefusal,
-  CoreClient, CoreIntent, CoreQuery, DecodedExpressive, ExpressiveApi, ExpressivePackInput, ExpressivePackIntent, ExpressivePackQuery, ExpressiveQueryResult, ExpressiveSource, OpenedExpressive, ValidatedExpressiveAsset, EncryptedKv, GroupApi, GroupCallKeyChange, GroupCallView, GroupDetailView, GroupId, GroupEvent, GroupOutbound, GroupInviteView, GroupMessageView, GroupNoticeView, GroupRejoinView, GroupStep, GroupSummaryView, HomeSummary, OperationHandle, OperationId, OutcomeClass, PendingOperationView,
+  CoreClient, CoreIntent, CoreQuery, DecodedExpressive, ExpressiveApi, ExpressivePackInput, ExpressivePackIntent, ExpressivePackQuery, ExpressiveQueryResult, ExpressiveSource, OpenedExpressive, ValidatedExpressiveAsset, EncryptedKv, GroupApi, GroupCallKeyChange, GroupCallView, GroupDetailView, GroupId, GroupEvent, GroupOutbound, GroupInviteView, GroupMessageView, GroupNoticeView, GroupRejoinView, GroupScopeView, GroupTopicView, GroupStep, GroupSummaryView, HomeSummary, OperationHandle, OperationId, OutcomeClass, PendingOperationView,
   ProfileExecutionContext, ProfileId, QueryResult, RecoveryStatusView, Unsubscribe,
 } from "@om/platform-api";
 import { asConversationId, asProfileGeneration, asProfileId } from "@om/platform-api";
@@ -43,6 +43,8 @@ export interface CoreRuntimeOptions {
   readonly calls?: boolean;
   /** Engineering opt-in for group calls (ADR-0293, ADR-0300). Public builds leave this off until the feature is complete. */
   readonly groupCalls?: boolean;
+  /** ENGINEERING ONLY (ADR-0299, ADR-0303): expose the Room's topics, services and bridges as `groups.topics` and `groups.scope`. Release builds never pass it. */
+  readonly roomScope?: boolean;
   /** Engineering opt-in, paired with the expressive-media Wasm artifact. Public builds omit it. */
   readonly expressiveMedia?: boolean;
   /** Hosts sharing one vault between sessions serialize pack writes and cleanup per profile. */
@@ -539,6 +541,15 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       }),
     messages: (ctx, conversationId) => (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "messages", conversationId } }) as { messages?: GroupMessageView[] }).messages ?? [],
     notices: (ctx, conversationId) => (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "notices", conversationId } }) as { notices?: GroupNoticeView[] }).notices ?? [],
+    ...(opts.roomScope !== true ? {} : {
+      // A module without these queries (an older or release groups module) reads as empty rather than failing the screen.
+      topics: (ctx: ProfileExecutionContext, conversationId: GroupId) => {
+        try { return (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "topics", conversationId } }) as { topics?: GroupTopicView[] }).topics ?? []; } catch { return []; }
+      },
+      scope: (ctx: ProfileExecutionContext, conversationId: GroupId) => {
+        try { return (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "scope", conversationId } }) as { scope?: GroupScopeView[] }).scope ?? []; } catch { return []; }
+      },
+    }),
     settle: (ctx) => exclusive(async () => groupStep(await groupCall({ cmd: "group_settle", ctx: ctxOf(ctx) }), ctx)),
     held: (ctx) => {
       const r = core.call({ cmd: "group_held_invitations", ctx: ctxOf(ctx) }) as { invitations?: { relationshipId: string; inviteId: string; groupName: string; receivedS: number }[]; overflow?: { invites: number; replies: number } };

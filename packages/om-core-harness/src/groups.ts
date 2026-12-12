@@ -124,6 +124,9 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
       switch (intent.kind) {
         case "ask_to_rejoin": case "resolve_rejoin": return Promise.resolve(refuse("unsupported"));
         case "join_call": case "leave_call": case "call_tick": case "describe_call": return Promise.resolve(refuse("unsupported")); // group calls are engineering-only (ADR-0300)
+        // Room topics, moderator removal, services and bridges are engineering-only (ADR-0303), as in a release Core.
+        case "create_topic": case "rename_topic": case "set_topic_status": case "send_in_topic": case "move_to_topic": case "redact":
+        case "publish_scope_head": case "announce_scope_record": return Promise.resolve(refuse("not_in_this_build"));
         case "create": case "create_with_protection": {
           for (const r of intent.relationshipIds) if (!opts.hasRelationship(ctx, r)) return Promise.resolve(refuse("unknown_relationship"));
           if (intent.name.trim() === "") return Promise.resolve(refuse("invalid_name"));

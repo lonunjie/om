@@ -9,4 +9,5 @@ export * from "./GroupMembers";
 export * from "./GroupChat";
 export * from "./GroupStatus";
 export * from "./RoomSettings";
+export * from "./RoomScope";
 export * from "./protection";

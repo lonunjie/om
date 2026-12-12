@@ -911,6 +911,18 @@ export const groupsCopy: GroupsCopy = {
       return code === "not_authorized" ? "You can no longer change this group's settings. Nothing changed." : "Nothing changed. You can try again from the group's settings.";
     },
   },
+  scope: {
+    title: "Topics, services and bridges", note: "Test build only. Changes anyone in the group makes show here.",
+    topics: "Topics", noTopics: "No topics yet.", status: (st) => (st === 1 ? "Open" : st === 2 ? "Resolved" : "Archived"),
+    newTopic: "New topic", create: "Create topic", titleTooLong: "That title is too long. Use a shorter one.",
+    resolve: "Mark resolved", reopen: "Reopen", archive: "Archive", changed: "Topic updated.",
+    services: "Connected services", noServices: "No services in this group.", bridges: "Bridges", noBridges: "No bridges in this group.",
+    version: (n) => `Version ${String(n)}`,
+    frozen: "Paused. Two different updates arrived, so OM uses neither until its owner publishes a new one.",
+    endpoints: (n) => (n === 1 ? "1 address in use" : `${String(n)} addresses in use`),
+    installs: (n) => (n === 1 ? "Added to this group once" : `${String(n)} additions to this group`),
+    mappings: (n) => (n === 1 ? "1 linked chat" : `${String(n)} linked chats`),
+  },
   refused: (code) => GROUP_REFUSED[code] ?? "That did not work. Try again in a moment.",
   done: { created: (g) => `Group ${g} created.`, invited: "Invitation sent.", removed: "Removed from the group.", left: "You left the group." },
 };

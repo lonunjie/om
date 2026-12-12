@@ -27,6 +27,7 @@ import type { GroupsCopy } from "./copy";
 import { GroupMembers } from "./GroupMembers";
 import { GroupRejoinReview } from "./GroupRejoin";
 import { GroupStatus } from "./GroupStatus";
+import { RoomScope } from "./RoomScope";
 import { RoomSettings } from "./RoomSettings";
 import { useGroupChat, usePeopleNames, type GroupEventsState } from "./hooks";
 import { groupApiOf, runGroupAction } from "./services";
@@ -241,6 +242,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, onBack, onLe
         <Sheet title={copy.settings.title(group)} closeLabel={copy.settings.close} onClose={() => { setSheet(null); }}>
           <Button variant="quiet" onClick={() => { setSheet("people"); }}>{copy.settings.back}</Button>
           <RoomSettings services={services} copy={copy} detail={detail} onChanged={() => { setBump((n) => n + 1); onChanged?.(); }} />
+          <RoomScope services={services} copy={copy} detail={detail} />
         </Sheet>
       ) : null}
     </section>

@@ -89,6 +89,18 @@ export const groupsTestCopy: GroupsCopy = {
     admitBlocked: { title: (w) => `${w} not added yet`, dismiss: "OK" },
     reason: (code, kind) => `${kind}: ${code}`,
   },
+  scope: {
+    title: "Topics, services and bridges", note: "Test build only. Changes anyone in the group makes show here.",
+    topics: "Topics", noTopics: "No topics yet.", status: (st) => (st === 1 ? "Open" : st === 2 ? "Resolved" : "Archived"),
+    newTopic: "New topic", create: "Create topic", titleTooLong: "That title is too long. Use a shorter one.",
+    resolve: "Mark resolved", reopen: "Reopen", archive: "Archive", changed: "Topic updated.",
+    services: "Connected services", noServices: "No services in this group.", bridges: "Bridges", noBridges: "No bridges in this group.",
+    version: (n) => `Version ${String(n)}`,
+    frozen: "Paused. Two different updates arrived, so OM uses neither until its owner publishes a new one.",
+    endpoints: (n) => (n === 1 ? "1 address in use" : `${String(n)} addresses in use`),
+    installs: (n) => (n === 1 ? "Added to this group once" : `${String(n)} additions to this group`),
+    mappings: (n) => (n === 1 ? "1 linked chat" : `${String(n)} linked chats`),
+  },
   refused: (code) => `Refused: ${code}`,
   done: { created: (g) => `Created ${g}`, invited: "Invited", removed: "Removed", left: "Left" },
 };

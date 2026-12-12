@@ -16,7 +16,7 @@ const POLL_MS = 2500;
  * only where the host has no feed, on the fallback interval. The reads are local (Core's state in this page): no network request is
  * made or caused, and nothing about the feed leaves the device.
  */
-function useChangeFeed(api: { readonly onChange?: GroupApi["onChange"] } | undefined, profileId: ProfileId, enabled: boolean, reread: () => void, visibility = true): void {
+export function useChangeFeed(api: { readonly onChange?: GroupApi["onChange"] } | undefined, profileId: ProfileId, enabled: boolean, reread: () => void, visibility = true): void {
   const latest = useRef(reread);
   latest.current = reread;
   useEffect(() => {

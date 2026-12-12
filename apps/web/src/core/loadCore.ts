@@ -102,6 +102,8 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
     calls: import.meta.env.VITE_OM_CALLS === "1",
     // Group calls need the groups module, so the flag counts only with it (ADR-0300). A release build refuses the flag.
     groupCalls: groups && import.meta.env.VITE_OM_GROUP_CALLS === "1",
+    // Only the engineering entry passes the engineering module (ADR-0299), so only it shows Room topics, services and bridges (ADR-0303).
+    ...(opts.engineeringModule === undefined ? {} : { roomScope: true }),
     expressiveMedia,
     ...(expressiveMedia ? {
       lockPackCache: (id, work) => globalThis.navigator.locks.request(`om-pack-cache:${id}`, work),

@@ -359,6 +359,12 @@ export interface GroupApi {
   invites(ctx: ProfileExecutionContext): readonly GroupInviteView[];
   rejoin?(ctx: ProfileExecutionContext): GroupRejoinView;
   messages(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupMessageView[];
+  /**
+   * The Room's topics, and the services and bridges it carries (ADR-0303). Present only on a client over the engineering module
+   * (ADR-0299); a release client has neither, so no screen shows them.
+   */
+  topics?(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupTopicView[];
+  scope?(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupScopeView[];
   /** The announced changes of a Room's settings, oldest first. */
   notices(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupNoticeView[];
   /**
