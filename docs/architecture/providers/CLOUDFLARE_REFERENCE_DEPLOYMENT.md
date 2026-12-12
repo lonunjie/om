@@ -46,7 +46,7 @@ The FQDN is a replaceable alias/locator, not AccountID. Cloudflare recommends cu
 | encrypted large/offline blobs | R2 | optional expansion |
 | richer organizational/search directory | D1 | optional |
 | richer landing/site content | Pages | optional |
-| STUN/TURN/SFU | Realtime | optional media provider |
+| STUN/TURN/SFU | Realtime | default forwarding provider for group calls above the direct-connection limit, on the owner's own account, behind OM's own hard stop (ADR-0304); optional otherwise |
 
 SQLite Durable Objects are available on Workers Free. Cloudflare documents that exceeding a Workers Free DO limit causes further operations of that type to fail until reset, so OM monitors and sheds/fails over before the hard edge.
 
@@ -76,7 +76,7 @@ Cloudflare product behavior differs:
 
 - Free SQLite DO: hard failure after documented Free limits;
 - R2: subscription/usage-based product with included free allowance;
-- Realtime TURN/SFU: provider-specific allowance/overage behavior that must be rechecked before deployment.
+- Realtime TURN/SFU: one shared 1,000 GB monthly egress allowance, then $0.05 per GB, with no documented spending cap (read 2026-12-12), so the Home meters TURN and forwarding itself and stops at its budget, 900 GB by default, unless the owner chose a paid limit (ADR-0304). Whether a payment method is needed before Realtime can be used is rechecked at setup.
 
 OM never assumes "free tier" means one universal billing model.
 

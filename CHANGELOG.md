@@ -1,3 +1,8 @@
+# 2026-12-12 PHT — Group calls: Cloudflare Realtime by default for larger calls, inside the free allowance (ADR-0304)
+
+- **Owner decision:** calls that outgrow direct connections will use Cloudflare Realtime through a participant's own Home, on their own Cloudflare account, the way the relay already works. OM stops forwarding itself at 900 GB a month (below Cloudflare's free 1,000 GB, which TURN shares), because Cloudflare documents no spending cap. Each owner can instead allow paid use up to a monthly limit they set. Self-hosted LiveKit stays for advanced owners and organisations.
+- **Not yet built:** the message shapes, the Cloudflare adapter (tested against a local stand-in), the setting and the usage display. No Cloudflare account, app or key was created.
+
 # 2026-12-12 PHT — Group calls: sealed connection details between two devices, frozen (ADR-0300)
 
 - **Wire:** a new group-call signal carries one device's offer, answer or network update for one other device in the call, sealed so only that device can open it; other Room members never see either device's addresses. Format, registered fields and one new label frozen, with test vectors two codecs and two schema tools agree on.

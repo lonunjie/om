@@ -3471,6 +3471,15 @@
       "path": "decisions/ADR-0303-room-scope-data-travels-in-the-room.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0304",
+      "title": "Group-call forwarding: Cloudflare Realtime by default, inside the free allowance unless the owner chooses otherwise (owner decision; departure)",
+      "status": "Accepted (owner decision). Departs from ADR-0300 rules 4 to 6 and from [`CLOUDFLARE_REFERENCE_DEPLOYMENT.md`](../docs/architecture/providers",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0304-group-call-forwarding-cloudflare-realtime-by-default-within-the-free-allowance.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
