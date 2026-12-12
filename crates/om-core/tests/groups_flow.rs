@@ -294,8 +294,21 @@ fn invited_and_accepted() -> (Vec<Dev>, Vec<u8>, String) {
     (devs, conv, inv)
 }
 
+/// The device's Commit still in flight. Accepted entries stay in the journal, and ids are random, so the first key is
+/// not always the open one.
 fn commit_id(d: &Dev) -> String {
-    d.app.group_journal.keys().next().unwrap().clone()
+    use om_core::groups::journal::JournalState;
+    d.app
+        .group_journal
+        .iter()
+        .find(|(_, e)| {
+            matches!(
+                e.state,
+                JournalState::CandidatePrepared | JournalState::PublishedUnconfirmed
+            )
+        })
+        .map(|(k, _)| k.clone())
+        .unwrap_or_else(|| d.app.group_journal.keys().next().unwrap().clone())
 }
 
 #[test]

@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Tests: the group-call removal test passes on the real group engine
+
+- **Tests:** `removing_a_member_from_the_room_takes_it_out_of_the_call` picked the first entry of the device's change journal, which on the real engine could be an older, finished change. It now picks the change still in flight, as every test using that helper meant. All 34 group flow tests pass on both engines. No product code changed. No security claim.
+
 # 2026-12-12 PHT — An address's request key changes with each ticket (ADR-0308)
 
 - **Change:** when Core renews a published address's ticket it also makes a new request key; the previous key opens only requests on the previous ticket and is wiped when that ticket ends, so a key taken from the device opens at most about two weeks of requests, not the address's whole life. A pending request records the key it was sealed to and accepting binds that key. From note N7-1 of the AI crypto review (an AI review at the owner's direction, not an independent audit). No wire change.
