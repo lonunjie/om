@@ -1318,6 +1318,7 @@ mod controller_probes {
         let mono = MonotonicSample {
             boot_session: vec![1; 8],
             elapsed_ms: 0,
+            process_only: false,
         };
         let tick = |rt: &mut Runtime, ctx: &ProfileExecutionContext| {
             rt.tick(61_000);
@@ -1402,6 +1403,7 @@ mod controller_probes {
             &MonotonicSample {
                 boot_session: vec![1],
                 elapsed_ms: 0,
+                process_only: false,
             },
         );
         w.phone.flush_net(&w.n);
@@ -1559,6 +1561,7 @@ mod controller_probes {
             let mono = MonotonicSample {
                 boot_session: vec![1; 8],
                 elapsed_ms: 0,
+                process_only: false,
             };
             w.alice.recovery_tick(&w.a, &mono);
             w.alice.flush_net(&w.a);

@@ -28,6 +28,7 @@ fn mono(session: u8, ms: u64) -> MonotonicSample {
     MonotonicSample {
         boot_session: vec![session; 8],
         elapsed_ms: ms,
+        process_only: false,
     }
 }
 
@@ -1498,4 +1499,270 @@ fn a_restored_backup_carries_no_recovery_record_and_credits_nothing() {
     assert!(fresh.core.poll_targets(&f).unwrap().is_empty());
     // The original profile is untouched by the restore elsewhere.
     assert_eq!(w.contacts[0].state(), "waiting");
+}
+
+// ---- Wall-assisted wait with the veto-board final check (ADR-0154 section 2, ADR-0313) ----
+
+/// A reading from a clock that lasts only as long as the page (a browser's `performance.now`).
+fn pmono(session: u8, ms: u64) -> MonotonicSample {
+    MonotonicSample {
+        process_only: true,
+        ..mono(session, ms)
+    }
+}
+
+impl Contact {
+    fn wall(&self) -> serde_json::Value {
+        self.recs()[0]["wall"].clone()
+    }
+    fn wall_credited(&self) -> u64 {
+        self.wall()["creditedMs"].as_u64().unwrap_or(0)
+    }
+    /// Move this contact's wall clock forward (the page is closed or running; the monotonic clock is the test's).
+    fn pass(&self, ms: u64) {
+        self.rt.tick(ms);
+    }
+    /// A reading, then the board reads it queued.
+    fn step(&mut self, m: &MonotonicSample) {
+        self.tick(m);
+        self.rt.flush_net(&self.ctx);
+    }
+}
+
+/// Bob's recovery noticed by contact 0, with the successor; the contact has taken its first web reading.
+fn web_wait() -> (World, String, Vec<u8>) {
+    let mut w = world(1);
+    let req = w.request();
+    let bundle = w.bundle();
+    let digest = w.digest(&req);
+    let n = w.notice(&req, Some(&bundle));
+    w.deliver(0, &n);
+    w.contacts[0].step(&pmono(1, 0));
+    (w, digest, req)
+}
+
+/// Three short runs of the page with long closed gaps between them: 2 hours of monotonic credit and 70 of wall time.
+fn three_runs(c: &mut Contact) {
+    c.pass(H);
+    c.step(&pmono(1, H));
+    c.pass(40 * H);
+    c.step(&pmono(2, 0));
+    c.pass(H);
+    c.step(&pmono(2, H));
+    c.pass(30 * H);
+}
+
+#[test]
+fn a_web_contact_on_recommended_counts_the_closed_time_and_accepts_only_after_a_clean_board_read() {
+    let (mut w, _, _) = web_wait();
+    let c = &mut w.contacts[0];
+    assert_eq!(
+        c.wall()["homes"],
+        serde_json::json!([["loopback.test", null]]),
+        "the Homes come from the contact's own relationship"
+    );
+    three_runs(c);
+    assert_eq!(c.credited(), 2 * H);
+    assert_eq!(
+        c.wall_credited(),
+        40 * H,
+        "only the gap between runs is wall credit"
+    );
+    c.step(&pmono(3, 0));
+    assert_eq!(c.wall_credited(), 70 * H);
+    assert_eq!(
+        c.state(),
+        "waiting",
+        "the wait has run, but the board was read only now"
+    );
+    assert_eq!(c.view().unwrap().days_left, 0);
+    assert_eq!(c.wall()["check"]["pending"], 0);
+    assert_eq!(c.wall()["check"]["clean"], true);
+    assert_eq!(c.head_gen(), 1);
+    c.step(&pmono(3, 1000));
+    assert_eq!(c.state(), "accepted");
+    assert_eq!(c.recs()[0]["timerBasis"], "wall_assisted");
+    assert_eq!(c.head_gen(), 2);
+    assert_eq!(
+        c.rel()["peerLinks"][0]["elapsedSeconds"].as_u64().unwrap(),
+        72 * 3600 + 1,
+        "this verifier's own seconds: 2 hours of runs, 70 of wall time and the 1 second before acceptance"
+    );
+}
+
+#[test]
+fn wall_time_only_moves_forward_and_a_range_is_never_credited_twice() {
+    let (mut w, _, _) = web_wait();
+    let c = &mut w.contacts[0];
+    let start = c.rt.clock.get();
+    c.pass(10 * H);
+    c.step(&pmono(2, 0));
+    assert_eq!(c.wall_credited(), 10 * H);
+    // The clock is set back 6 hours: the next run earns nothing and the high-water mark stays.
+    c.rt.clock.set(start + 4 * H);
+    c.step(&pmono(3, 0));
+    assert_eq!(c.wall_credited(), 10 * H);
+    assert_eq!(c.wall()["highWaterMs"].as_u64().unwrap(), start + 10 * H);
+    // Forward again to 12 hours: only the 2 hours past the mark count.
+    c.rt.clock.set(start + 12 * H);
+    c.step(&pmono(4, 0));
+    assert_eq!(c.wall_credited(), 12 * H);
+    // Wall time inside one run is never wall credit (the monotonic clock covers it).
+    c.pass(H);
+    c.step(&pmono(4, H));
+    assert_eq!(c.wall_credited(), 12 * H);
+    assert_eq!(c.credited(), H);
+}
+
+#[test]
+fn no_wall_credit_without_a_process_only_clock_on_hardened_or_maximum_or_without_a_home() {
+    // A native boot clock: restarts never earn wall time.
+    let (mut w, _, _) = web_wait();
+    let c = &mut w.contacts[0];
+    c.pass(80 * H);
+    c.step(&mono(2, 0));
+    c.step(&mono(2, 1000));
+    assert_eq!(c.wall_credited(), 0);
+    assert_eq!(c.state(), "waiting");
+    // Hardened and Maximum keep the strict timer.
+    for level in ["hardened", "maximum"] {
+        let (mut w, _, _) = web_wait();
+        let c = &mut w.contacts[0];
+        c.rewrite(|app| app["privacyLevel"] = serde_json::json!(level));
+        c.pass(80 * H);
+        c.step(&pmono(2, 0));
+        c.step(&pmono(2, 1000));
+        assert_eq!(c.wall_credited(), 0, "{level}");
+        assert_eq!(c.state(), "waiting", "{level}");
+    }
+    // A record from before ADR-0313 knows no Homes: it stays strict.
+    let (mut w, _, _) = web_wait();
+    let c = &mut w.contacts[0];
+    c.rewrite(|app| {
+        for r in app["relationships"].as_object_mut().unwrap().values_mut() {
+            r["peerRecovery"][0]["wall"]["homes"] = serde_json::json!([]);
+        }
+    });
+    c.pass(80 * H);
+    c.step(&pmono(2, 0));
+    c.step(&pmono(2, 1000));
+    assert_eq!(c.wall_credited(), 0);
+    assert_eq!(c.state(), "waiting");
+    assert!(c.view().unwrap().days_left > 0);
+}
+
+#[test]
+fn a_veto_found_on_the_board_ends_the_recovery() {
+    let (mut w, digest, req) = web_wait();
+    three_runs(&mut w.contacts[0]);
+    // Bob's live device vetoes; the contact never polls its mailbox, so only the board can tell it.
+    w.bob.recovery_observe_request(&w.b, &req, &mono(1, 0));
+    let tok = nonce(&mut w.bob, &w.b, "VetoRecovery", &digest);
+    w.bob.dispatch(
+        &w.b,
+        "veto-1",
+        IntentBody::VetoRecovery {
+            request_id: digest.clone(),
+            confirmation: tok,
+        },
+    );
+    assert_eq!(w.bob.outcome(&w.b, "veto-1"), Some(OutcomeClass::Committed));
+    // Bob's world has no Home of its own to post to, so its signed veto is put on the board here, as a Home would keep it.
+    let bob = w.bob_state();
+    let signed = unhex(
+        bob["recoveryRequests"]
+            .as_object()
+            .unwrap()
+            .values()
+            .find_map(|r| r["vetoes"][0].as_str())
+            .expect("Bob's own veto"),
+    )
+    .unwrap();
+    let r = w.net.perform(&NetCall::RecoveryVetoPost {
+        host: "loopback.test".into(),
+        port: None,
+        cap: None,
+        bytes: signed,
+    });
+    assert!(matches!(r, NetResult::Ok));
+    let c = &mut w.contacts[0];
+    c.step(&pmono(3, 0));
+    assert_eq!(c.state(), "vetoed");
+    c.step(&pmono(3, 1000));
+    assert_eq!(c.state(), "vetoed");
+    assert_eq!(c.head_gen(), 1);
+}
+
+#[test]
+fn a_refused_home_or_a_full_board_page_blocks_acceptance() {
+    // A Home that refuses the read.
+    let (mut w, _, _) = web_wait();
+    three_runs(&mut w.contacts[0]);
+    w.net.block_home("https://loopback.test/");
+    let c = &mut w.contacts[0];
+    c.step(&pmono(3, 0));
+    assert_eq!(c.wall()["check"]["pending"], 0);
+    assert_eq!(c.wall()["check"]["clean"], false);
+    c.step(&pmono(3, 1000));
+    assert_eq!(c.state(), "waiting");
+    // After the retry pause a new round runs; once the Home answers again, the next reading accepts.
+    w.net.unblock_home("https://loopback.test/");
+    let c = &mut w.contacts[0];
+    c.step(&pmono(3, 11 * 60_000));
+    assert_eq!(c.wall()["check"]["clean"], true);
+    c.step(&pmono(3, 11 * 60_000 + 1));
+    assert_eq!(c.state(), "accepted");
+
+    // A full page (8 items, here vetoes by non-controllers) may hide a valid veto: never clean.
+    let (mut w, digest, _) = web_wait();
+    three_runs(&mut w.contacts[0]);
+    let head = w.head();
+    for i in 0..8u8 {
+        let mut rng = InsecureTestRng::from_label(&[b's', i]);
+        let d = Device::new(&mut rng);
+        let v = recovery::sign_veto(
+            &recovery::RecoveryVeto {
+                account_id: head.account_id,
+                recovery_epoch: 0,
+                request_digest: unhex(&digest).unwrap().try_into().unwrap(),
+            },
+            &d.device_id,
+            &d.signer,
+            &mut rng,
+        );
+        let r = w.net.perform(&NetCall::RecoveryVetoPost {
+            host: "loopback.test".into(),
+            port: None,
+            cap: None,
+            bytes: v,
+        });
+        assert!(matches!(r, NetResult::Ok));
+    }
+    let c = &mut w.contacts[0];
+    c.step(&pmono(3, 0));
+    assert_eq!(c.wall()["check"]["clean"], false);
+    c.step(&pmono(3, 11 * 60_000));
+    c.step(&pmono(3, 11 * 60_000 + 1));
+    assert_eq!(
+        c.state(),
+        "waiting",
+        "a stranger's vetoes end nothing, but they block"
+    );
+    assert_eq!(c.head_gen(), 1);
+}
+
+#[test]
+fn a_board_round_counts_only_in_the_runtime_segment_it_was_started_in() {
+    let (mut w, _, _) = web_wait();
+    let c = &mut w.contacts[0];
+    three_runs(c);
+    c.step(&pmono(3, 0));
+    let first = c.wall()["check"]["round"].as_u64().unwrap();
+    assert_eq!(c.wall()["check"]["clean"], true);
+    // The page closes before the next reading: the clean round is from another segment and counts for nothing.
+    c.step(&pmono(4, 0));
+    assert_eq!(c.state(), "waiting");
+    assert_eq!(c.wall()["check"]["round"].as_u64().unwrap(), first + 1);
+    c.step(&pmono(4, 1000));
+    assert_eq!(c.state(), "accepted");
 }

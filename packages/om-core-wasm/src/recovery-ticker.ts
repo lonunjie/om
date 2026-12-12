@@ -2,11 +2,16 @@
 // while the app runs and the profile is open, and nothing else: no wall-clock difference, no time a contact, a sender, a Home or any
 // other device supplies. A boot session id names one unbroken run of the clock; Core credits only growth inside one id, so a new id
 // (a restart, a lock, a long gap, a clock that went backwards) starts again from zero. Pure scheduling logic: no Core, no DOM.
+// Every sample says `processOnly: true`: this clock lives only as long as the page, so Core may let a contact on Recommended also
+// count the wall time between runs, and only after a clean read of the veto board at the account's Homes (ADR-0154 section 2,
+// ADR-0313). The ticker itself still sends nothing but the monotonic reading; the wall time is Core's own.
 
 /** The reading Core takes: the id of one boot of the monotonic clock, and the milliseconds that clock has run in it. */
 export interface MonotonicSample {
   readonly bootSession: string;
   readonly elapsedMs: number;
+  /** This clock lasts only as long as the process (a page's `performance.now`), so each run is a new boot session (ADR-0154). */
+  readonly processOnly: true;
 }
 
 export interface RecoveryTickerOptions {
@@ -73,7 +78,7 @@ export function createRecoveryTicker(o: RecoveryTickerOptions): RecoveryTicker {
       if (t < last) { r.session = fresh(); return null; }
       if (t - last > maxGap) r.session = fresh();
     }
-    return { bootSession: r.session, elapsedMs: t };
+    return { bootSession: r.session, elapsedMs: t, processOnly: true };
   }
 
   async function run(p: string, r: Run): Promise<void> {

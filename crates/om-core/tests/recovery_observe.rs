@@ -28,6 +28,7 @@ fn mono(session: u8, ms: u64) -> MonotonicSample {
     MonotonicSample {
         boot_session: vec![session; 8],
         elapsed_ms: ms,
+        process_only: false,
     }
 }
 
@@ -562,6 +563,7 @@ impl EmptySession for MonotonicSample {
         MonotonicSample {
             boot_session: vec![],
             elapsed_ms: self.elapsed_ms,
+            process_only: false,
         }
     }
 }

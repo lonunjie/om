@@ -126,8 +126,9 @@ export interface WasmCoreClient extends CoreClient {
   /**
    * Credit the host's durable monotonic reading (`bootSession` identifies one boot, `elapsedMs` its clock) to every recovery this
    * device is waiting on. Call it at start and regularly; downtime and backwards readings credit nothing (ADR-0190 section 6).
+   * `processOnly` says the clock lasts only as long as the page (ADR-0154 section 2, ADR-0313).
    */
-  recoveryTick(ctx: ProfileExecutionContext, sample: { readonly bootSession: string; readonly elapsedMs: number }): Promise<void>;
+  recoveryTick(ctx: ProfileExecutionContext, sample: { readonly bootSession: string; readonly elapsedMs: number; readonly processOnly?: boolean }): Promise<void>;
   /** Release timers. */
   dispose(): void;
   /** Chat-history backup file (ADR-0184). The host derives the key from the person's password; Core never sees the password. */

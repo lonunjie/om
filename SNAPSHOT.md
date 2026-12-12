@@ -61,6 +61,7 @@ The plain-language version is [`SUPPORT_MATRIX_AND_FAQ.md`](docs/process/SUPPORT
 | Services and bridges as Room members | [`2026-12-12-room-service-members.md`](docs/reports/2026-12-12-room-service-members.md) (ADR-0309) |
 | Encrypted portable archive | [`2026-12-12-encrypted-portable-archive.md`](docs/reports/2026-12-12-encrypted-portable-archive.md) (ADR-0310) |
 | LAN async-key reply sealed to the requester | [`2026-12-12-lan-async-key-sealing.md`](docs/reports/2026-12-12-lan-async-key-sealing.md) (ADR-0312) |
+| Recovery wait: wall-assisted with a veto-board final check | [`2026-12-12-recovery-wait-gap-credit-question.md`](docs/reports/2026-12-12-recovery-wait-gap-credit-question.md) (ADR-0313) |
 | Last re-review of the scoped engineering | [`2026-12-11-scoped-engineering-rereview.md`](docs/reports/2026-12-11-scoped-engineering-rereview.md) (ADR-0283) |
 
 ## Next work

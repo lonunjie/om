@@ -1,3 +1,7 @@
+# 2026-12-14 PHT — Recovery: a web contact's wait counts the time the app was closed, with a veto-board check (ADR-0313)
+
+- **Recovery:** when someone recovers after losing every device, a contact using OM on the web with Recommended privacy now counts the time its app was closed too, so the wait takes about 3 days instead of weeks. Before accepting the new device it reads the veto board at the person's Homes it already knew, and accepts only when every Home answered and none showed a veto. Hardened, Maximum and native apps keep the strict timer. Owner decision of 2026-12-12. Not independently audited; no security claims.
+
 # 2026-12-14 PHT — Settings > Display: light or dark, text size, spacing and motion
 
 - **Web:** Settings has a Display page. Each choice applies at once and stays in this browser only (never synced, sent or backed up), so it also applies before unlock: light, dark or match this device; text size in four steps (Standard, Large, Larger, Largest) that scale every rem-based size; Comfortable or Compact spacing, where Compact tightens the gaps between things but never the text or the 44px touch targets; and motion that follows the device or is always less. Stored values the app did not write fall back to the defaults field by field. Follows THEMES_FONTS_AND_PERSONALIZATION (density separate from theme, local presentation state) and MOTION_AND_PERFORMANCE (the user's reduced-motion choice wins).

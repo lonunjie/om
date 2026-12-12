@@ -1696,7 +1696,8 @@
         "ADR-0147"
       ],
       "amended_by": [
-        "ADR-0190"
+        "ADR-0190",
+        "ADR-0313"
       ]
     },
     {
@@ -2160,7 +2161,8 @@
       "index_title": "How a contact verifies a recovery-only successor: evidence travels, time never does (accepted by operator delegation 2026-11-14)",
       "amended_by": [
         "ADR-0199",
-        "ADR-0201"
+        "ADR-0201",
+        "ADR-0313"
       ]
     },
     {
@@ -3551,6 +3553,18 @@
       "date": "2026-12-12",
       "path": "decisions/ADR-0312-lan-async-key-reply-sealed-to-the-requesters-delivery-key.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0313",
+      "title": "A web contact's wall-assisted recovery wait may finish its final check by reading the veto board (operator decision)",
+      "status": "Accepted (operator decision of 2026-12-12 05:01Z, \"Yes, build it\", to option 2 of [`2026-12-12-recovery-wait-gap-credit-question.md`](../doc",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0313-recovery-wait-final-check-by-the-veto-board.md",
+      "amends": [
+        "ADR-0154",
+        "ADR-0190"
+      ],
       "amended_by": []
     }
   ]
