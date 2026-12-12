@@ -352,6 +352,36 @@ describe.skipIf(!existsSync(wasm))("plugin host and control through scope-engine
     expect(plugins.chain.view("never-opened")).toEqual(refusal("host_policy_denied"));
   });
 
+  it("keeps plugins acting as their own service as account state with a notice that cannot be hidden", () => {
+    const hex = (byte: string, n: number) => byte.repeat(n);
+    const component = {
+      pluginId, installationId: hex("55", 16), serviceId: hex("41", 32), endpoint: hex("10", 16), createdBy: hex("d1", 16),
+      createdAt: 1_900_000_000n,
+    };
+    const c = plugins.components;
+    expect(c.open("acct")).toEqual({ done: true });
+    expect(c.create("acct", component, "messaging_device")).toEqual(refusal("host_policy_denied", "Issuer"));
+    const made = c.create("acct", component, "control_device");
+    if ("refused" in made) throw new Error("expected a notice");
+    expect(made.notice).toEqual({
+      kind: "created", pluginId, serviceId: component.serviceId, device: component.createdBy, at: "1900000000", suppressible: false,
+    });
+    expect(c.create("acct", { ...component, installationId: hex("56", 16) }, "control_device")).toEqual(refusal("host_policy_denied", "Reused"));
+    const gone = c.revoke("acct", component.installationId, hex("d2", 16), "messaging_device", 1_900_000_001);
+    if ("refused" in gone) throw new Error("expected a notice");
+    expect(gone.notice).toMatchObject({ kind: "revoked", device: hex("d2", 16), suppressible: false });
+    const view = c.view("acct");
+    if ("refused" in view) throw new Error("expected a view");
+    expect(view.components).toEqual([{ ...component, createdAt: "1900000000", revoked: true }]);
+    expect(c.restore("again", view.components)).toEqual({ done: true });
+    expect(c.view("again")).toEqual(view);
+    expect(c.restore("bad", [component, { ...component, installationId: hex("57", 16), serviceId: hex("42", 32) }]))
+      .toEqual(refusal("host_policy_denied", "Reused"));
+    expect(c.view("bad")).toEqual(refusal("host_policy_denied"));
+    expect(c.close("acct")).toEqual({ done: true });
+    expect(c.close("again")).toEqual({ done: true });
+  });
+
   it.each(corpus.negative.filter(
     (v) => v.object === "PluginControlState" && ["stale_chain", "forked_chain", "capability_escalation"].includes(v.error_class ?? ""),
   ))("refuses $id", (v) => {

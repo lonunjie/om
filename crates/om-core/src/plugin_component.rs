@@ -188,6 +188,33 @@ impl Components {
         })
     }
 
+    /// Rebuilds the registry from the host's stored account state, revoked tombstones included. It applies the same
+    /// reuse and size rules as [`Self::create`] and yields no notice: a stored component was announced when it was made.
+    pub fn restore(stored: Vec<Component>) -> Result<Self, ComponentError> {
+        if stored.len() > MAX_COMPONENTS {
+            return Err(ComponentError::TooMany);
+        }
+        let mut out = Self::new();
+        for c in stored {
+            if c.created_by.is_empty() {
+                return Err(ComponentError::Issuer);
+            }
+            if out.by_install.contains_key(&c.installation_id)
+                || !out.services.insert(c.service_id)
+                || !out.endpoints.insert(c.endpoint.clone())
+            {
+                return Err(ComponentError::Reused);
+            }
+            out.by_install.insert(c.installation_id, c);
+        }
+        Ok(out)
+    }
+
+    /// Every component, revoked tombstones included, in installation order: what the host stores.
+    pub fn all(&self) -> impl Iterator<Item = &Component> {
+        self.by_install.values()
+    }
+
     pub fn get(&self, installation_id: &[u8; 16]) -> Option<&Component> {
         self.by_install.get(installation_id)
     }

@@ -310,7 +310,7 @@ export function createScopeEngines(core: Pick<WasmCore, "call">, inputCtx?: Prof
 export { createPluginEngines } from "./plugins";
 export type {
   PluginAccountAction, PluginCapability, PluginEgressFacts, PluginEngines, PluginErrorCodes, PluginHostConfig, PluginRefusal, PluginRegistry,
-  PluginUiNode, PluginUint,
+  PluginUiNode, PluginUint, PluginComponentInput, PluginComponentNotice, PluginComponentRecord, PluginSignerRole,
 } from "./plugins";
 
 export { createPortabilityEngine } from "./portability";

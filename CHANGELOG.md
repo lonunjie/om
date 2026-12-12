@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Plugins acting as their own service: the registry is reachable from the app (ADR-0287)
+
+- **Engineering only:** the `local_component` registry (create with its notice that cannot be hidden, revoke from any device, restore from stored state) is now a Core command and a TypeScript binding. The Settings section waits for the vault signer and the plugin's own service state. Core and module tests pass.
+
 # 2026-12-12 PHT — Device link: copied chats sealed to the new device (ADR-0302, AI review F3-1)
 
 - **Fix:** what the existing device sends after you approve a new device (the older chats, the conversations handed over and the account's device list) is now sealed under a key that also needs fresh one-time X25519 and ML-KEM-768 keys of the new device. Before, anyone who saw the link code during its five minutes could read it. The link format and the comparison code are unchanged.

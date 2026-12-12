@@ -956,3 +956,49 @@ fn the_vault_purpose_is_per_plugin_and_private() {
     );
     assert_ne!(vault_purpose(&PLUGIN), vault_purpose(&[0x45; 32]));
 }
+
+#[test]
+fn a_restored_registry_keeps_tombstones_and_refuses_reuse() {
+    let mut cs = created();
+    cs.revoke(&INSTALL, &[0xd2; 16], SignerRole::MessagingDevice, NOW + 1)
+        .unwrap();
+    let stored: Vec<Component> = cs.all().cloned().collect();
+    let mut back = Components::restore(stored.clone()).unwrap();
+    assert_eq!(back.live().count(), 0);
+    assert!(back.get(&INSTALL).unwrap().revoked);
+    // A revoked component's ServiceID never comes back, after a restore as before.
+    let mut again = component();
+    again.installation_id = [0x56; 16];
+    again.endpoint = vec![0x11; 16];
+    assert_eq!(
+        back.create(again, SignerRole::ControlDevice),
+        Err(ComponentError::Reused)
+    );
+    // Stored state that reuses an endpoint, or lacks its creator, is refused whole.
+    let mut twin = component();
+    twin.installation_id = [0x57; 16];
+    twin.service_id = [0x42; 32];
+    assert_eq!(
+        Components::restore(vec![component(), twin]).err(),
+        Some(ComponentError::Reused)
+    );
+    let mut orphan = component();
+    orphan.created_by.clear();
+    assert_eq!(
+        Components::restore(vec![orphan]).err(),
+        Some(ComponentError::Issuer)
+    );
+    let many: Vec<Component> = (0..=MAX_COMPONENTS)
+        .map(|i| {
+            let mut c = component();
+            c.installation_id = [i as u8; 16];
+            c.service_id = [i as u8; 32];
+            c.endpoint = vec![i as u8; 16];
+            c
+        })
+        .collect();
+    assert_eq!(
+        Components::restore(many).err(),
+        Some(ComponentError::TooMany)
+    );
+}

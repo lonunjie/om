@@ -27,3 +27,15 @@ The dev harness (never a release build) shows the same screen over this host at 
 - The plugin frame runtime, which is what would render plugin trees, ask for send confirmations and offer grants (V-010).
 - Signed grant records for capabilities beyond the ceiling.
 - Syncing a plugin installation as account state, with the notice on the account's other devices that ENDPOINT_COERCION_AND_PLATFORM_LEAKAGE.md §2 requires for plaintext read with egress. Each of these blocks any release of plugins.
+
+## Plugins acting as their own service: the account registry reachable from the app
+
+A plugin that acts without a per-send confirmation runs as a `local_component` service (ADR-0287). Core's registry of them was not reachable from the app; it now is, engineering only.
+
+- `om_core::plugin_component::Components::restore` rebuilds the registry from the host's stored account state, revoked tombstones included, with the same reuse and size rules as `create` and no new notice. `all()` lists what the host stores.
+- `plugins_do` gains the `components` engine: `open`, `restore`, `create` (answers the notice), `revoke` (answers the notice), `view`, `close`. Each notice carries `suppressible: false` and no field that could hide it. A refusal names Core's reason (`Issuer`, `RevokeSigner`, `Reused`, `Unknown`, `TooMany`).
+- `createPluginEngines(...).components` binds it in TypeScript.
+- Tests: `crates/om-core/tests/plugin_component.rs` adds the restore case (21 pass with `--features scope-engines`); `packages/om-core-wasm/src/plugins.test.ts` adds the create, refusal, revoke, view and restore round trip on the rebuilt module (54 pass).
+
+Not built here, and why: the Settings section for it. Creating a component for real needs the plugin's own ServiceID and signed service control state, and an endpoint credential sealed in the DeviceVault under the plugin's purpose label; the PWA vault signer does not exist yet, and the sample plugin asks for no autonomy. A screen that could only show an empty list or create an entry that can never act would mislead, so it waits for that work. Showing the notice on the account's other devices needs the account-state sync that device links use, also not wired in the engineering host.
+

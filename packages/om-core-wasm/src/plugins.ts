@@ -78,6 +78,32 @@ export interface PluginControlFacts {
   readonly hash: string;
   readonly releases: readonly PluginReleaseFacts[];
 }
+/** One `local_component` (a plugin acting as its own labelled service), as stored account state. Bytes are hex;
+ * `createdAt` is a decimal string in answers. */
+export interface PluginComponentRecord {
+  readonly pluginId: string;
+  readonly installationId: string;
+  readonly serviceId: string;
+  readonly endpoint: string;
+  readonly createdBy: string;
+  readonly createdAt: string;
+  readonly revoked: boolean;
+}
+export type PluginComponentInput = Omit<PluginComponentRecord, "createdAt" | "revoked"> & {
+  readonly createdAt: PluginUint | string;
+  readonly revoked?: boolean;
+};
+/** What the host verified about the device that signed the account-state change. */
+export type PluginSignerRole = "control_device" | "messaging_device" | "other";
+/** Every other device of the account shows this; `suppressible` is always false. */
+export interface PluginComponentNotice {
+  readonly kind: "created" | "revoked";
+  readonly pluginId: string;
+  readonly serviceId: string;
+  readonly device: string;
+  readonly at: string;
+  readonly suppressible: false;
+}
 type Closed = { readonly done: boolean };
 type Approval = { readonly outcome: "accepted" | "duplicate" | "forked" };
 
@@ -136,6 +162,16 @@ export interface PluginEngines {
       scope: readonly [kind: PluginUint, id: string], now: PluginUint): Answer<{ readonly enabled: boolean }>;
     close(handle: string): Answer<Closed>;
   };
+  readonly components: {
+    open(handle: string): Answer;
+    /** Rebuild from stored account state, revoked tombstones included. */
+    restore(handle: string, stored: readonly PluginComponentInput[]): Answer;
+    create(handle: string, component: PluginComponentInput, signer: PluginSignerRole): Answer<{ readonly notice: PluginComponentNotice }>;
+    revoke(handle: string, installationId: string, device: string, signer: PluginSignerRole, at: PluginUint):
+      Answer<{ readonly notice: PluginComponentNotice }>;
+    view(handle: string): Answer<{ readonly components: readonly PluginComponentRecord[] }>;
+    close(handle: string): Answer<Closed>;
+  };
 }
 
 /** JSON decimal strings preserve the full u64 range. An unsafe JS number cannot be carried without rounding. */
@@ -151,6 +187,10 @@ export function createPluginEngines(core: Pick<WasmCore, "call">, inputCtx?: Pro
   const host = (handle: string, op: Record<string, unknown>) => q({ engine: "host", handle, op });
   const chain = (handle: string, op: Record<string, unknown>) => q({ engine: "chain", handle, op });
   const grants = (handle: string, op: Record<string, unknown>) => q({ engine: "grants", handle, op });
+  const components = (handle: string, op: Record<string, unknown>) => q({ engine: "components", handle, op });
+  const component = (c: PluginComponentInput) => ({
+    ...c, createdAt: typeof c.createdAt === "string" ? c.createdAt : uint(c.createdAt), revoked: c.revoked ?? false,
+  });
   return {
     registry: () => q({ engine: "registry" }),
     describe: (body) => q({ engine: "describe", body }),
@@ -198,6 +238,14 @@ export function createPluginEngines(core: Pick<WasmCore, "call">, inputCtx?: Pro
         kind: "capability_enabled", chain, seq: uint(seq), cap, scope: [uint(kind), id], now: uint(now),
       }),
       close: (h) => grants(h, { kind: "close" }),
+    },
+    components: {
+      open: (h) => components(h, { kind: "open" }),
+      restore: (h, stored) => components(h, { kind: "restore", stored: stored.map(component) }),
+      create: (h, c, signer) => components(h, { kind: "create", component: component(c), signer }),
+      revoke: (h, installationId, device, signer, at) => components(h, { kind: "revoke", installationId, device, signer, at: uint(at) }),
+      view: (h) => components(h, { kind: "view" }),
+      close: (h) => components(h, { kind: "close" }),
     },
   };
 }
