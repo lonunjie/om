@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — AI crypto review, area 7: finding people by name@domain
+
+- **Report:** [`2026-12-12-ai-crypto-review-area-7-address-discovery.md`](docs/reports/2026-12-12-ai-crypto-review-area-7-address-discovery.md), an AI review at the owner's direction, not an independent audit. No security flaw found and no code changed. Recommended later: a fresh request key with each address ticket, so a stolen device cannot open past contact requests to a published address. Notes on first-lookup trust (accepted by ADR-0290), linkable addresses of one person, and the directory a hostile domain names.
+
 # 2026-12-12 PHT — AI crypto review, area 6: groups (report)
 
 - **Report:** [`2026-12-12-ai-crypto-review-area-6-groups.md`](docs/reports/2026-12-12-ai-crypto-review-area-6-groups.md), an AI review at the owner's direction, not an independent audit. One high finding, fixed in the commit before this one: a group change's MLS adds and removes were not compared with what it stated, so a member able to commit could plant a hidden reader. Notes: the post-quantum group stages need a second pass when they land, and one group-call test fails on OpenMLS.
