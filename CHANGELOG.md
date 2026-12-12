@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Group calls: how a forwarded call is shared (ADR-0305)
+
+- **Design:** the host's device makes a forwarding room on its own Home and hands each participant its own access, sealed so only that device can open it. The Home and the forwarder see only numbered seats, never who is in the call, and media stays end-to-end encrypted. The Home charges its spending meter when someone receives a stream and stops at the month's budget. Formats are frozen with test vectors next. Nothing reaches people yet.
+
 # 2026-12-12 PHT — Group calls: Cloudflare Realtime by default for larger calls, inside the free allowance (ADR-0304)
 
 - **Owner decision:** calls that outgrow direct connections will use Cloudflare Realtime through a participant's own Home, on their own Cloudflare account, the way the relay already works. OM stops forwarding itself at 900 GB a month (below Cloudflare's free 1,000 GB, which TURN shares), because Cloudflare documents no spending cap. Each owner can instead allow paid use up to a monthly limit they set. Self-hosted LiveKit stays for advanced owners and organisations.

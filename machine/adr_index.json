@@ -3480,6 +3480,15 @@
       "path": "decisions/ADR-0304-group-call-forwarding-cloudflare-realtime-by-default-within-the-free-allowance.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0305",
+      "title": "Group-call forwarding: the Home feature `om.media.sfu.v1` and the sealed forwarding grant (delegated; additive)",
+      "status": "Delegated design decision (additive). Independent review remains required. No security claim: the beta keeps saying \"not independently audit",
+      "date": "2026-12-12",
+      "path": "decisions/ADR-0305-group-call-forwarding-message-shapes.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
