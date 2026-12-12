@@ -73,3 +73,27 @@ or key fetch from reachability alone) match their stated rules.
 ## Summary
 
 One medium flaw, in code not yet in releases, fixed. The decoding layer under all six scopes is strict and sound.
+
+## Follow-up: N9-1 and N9-3 closed before services and bridges ship (2026-12-12)
+
+Done at the owner's direction as part of this AI review; it is not an independent audit and makes no security claim.
+
+- **N9-1.** A Room's scope log no longer lets the first control state it sees win. A head carried by a member who
+  holds the object's protected capability (`room.install_service` for a service, `room.add_bridge` for a bridge)
+  binds the id to that head's chain, even when another member carried a different first state before it, and even
+  when the head was already held (the record is kept so every device replays the same binding). ADR-0309 rule 3
+  already has the admitter publish the head before the admit, so the normal path binds with no extra step. The first
+  installation or mapping the Room accepts also binds an unbound id. Before binding, a member without the capability
+  can carry a first state only while the id has none; after binding, only the bound chain takes heads and records
+  (`head_other_origin`). A squatter therefore cannot block the real service, cannot hang a record or an endpoint admit
+  on their own chain, and cannot later stop the Room's sends by starting a competing chain. A member who holds the
+  capability can still choose the wrong service, as they always could. No wire change; the local record gains a
+  `binds` flag. Tests `a_squatted_first_state_does_not_block_the_real_service_and_an_admins_head_binds_its_chain` and
+  `an_admin_carrying_a_head_a_member_already_carried_still_binds_it`. The engine-level control observer used by the
+  older Room page path still keeps the first state it sees; it shows, never installs, and can follow the same rule
+  when that page moves to the scope log.
+- **N9-3.** `clean_text` now also removes zero-width space, word joiner and the invisible operators, byte-order mark,
+  line and paragraph separators, soft hyphen, the Mongolian vowel separator and the Hangul fillers. The zero-width
+  joiner and non-joiner stay only between two visible non-ASCII characters, where emoji sequences and scripts such as
+  Persian need them, so Latin names cannot hide one. Cleaning a cleaned text changes nothing, which the offer checks
+  rely on. Test `display_names_lose_invisible_characters_but_keep_emoji_sequences`.

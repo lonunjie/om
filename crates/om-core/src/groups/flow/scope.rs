@@ -10,6 +10,14 @@
 //! `GroupControlState`. Everything accepted is logged per Room (`group_scope_log`) and the reducers are rebuilt from that
 //! log, so a restart or a second device lands on the same state. Signatures are checked once, at acceptance; a replay
 //! trusts the log, which only this device writes.
+//!
+//! A ServiceID or BridgeID is random, not derived from its first control state, so two different first states can
+//! claim one id. The first one seen does not simply win (AI crypto review note N9-1, 2026-12-12). A head carried by a
+//! member who holds the object's protected capability (`room.install_service`, `room.add_bridge`), which ADR-0309
+//! rule 3 already has the admitter publish before the admit, binds the id to that head's chain, even when another
+//! member carried a different first state before it; so does the first installation or mapping the Room accepts.
+//! Before the id is bound, a member without that capability can carry a first state only while the id has none.
+//! Once bound, only the bound chain takes heads and records.
 
 use super::*;
 use crate::crypto::PROFILE_V1;
@@ -28,6 +36,8 @@ pub(crate) const CAPABILITY: &str = "om.room.scope.v1";
 pub(super) const MAX_HEADS: usize = 64;
 /// Accepted heads and records kept per Room; past it new ones are refused.
 pub(super) const MAX_SCOPE_RECORDS: usize = 512;
+/// Chains with different first states kept for one id: an unbound one and the chain a binding head starts.
+pub(super) const MAX_ORIGINS: usize = 2;
 /// Scope events taken from one sending device per second (ADR-0303 rule 7).
 pub(super) const RATE_PER_SECOND: u32 = 8;
 const OBJECT_SERVICE: u64 = 1;
@@ -130,16 +140,152 @@ struct Mapping {
     bridge: [u8; 32],
 }
 
+/// One chain of control states for an id, with the runtime time of its last accepted head.
+type Origin = (ServiceChain, u64);
+
+/// Why no chain fits a record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pick {
+    /// No chain for the id.
+    Unknown,
+    /// The record cites a head that is not any chain's current head.
+    Stale,
+    /// Chains with different first states exist and the record cites none.
+    NeedsHead,
+}
+
 /// A Room's service and bridge state, rebuilt from its log.
 #[derive(Default)]
 struct RoomScope {
-    /// (object, id) -> (chain, runtime time of the last accepted head)
-    chains: BTreeMap<(u64, [u8; 32]), (ServiceChain, u64)>,
+    /// (object, id) -> the chains grown from each distinct first state, in the order they were first seen
+    chains: BTreeMap<(u64, [u8; 32]), Vec<Origin>>,
+    /// (object, id) -> the first state the Room's first accepted record bound the id to
+    bound: BTreeMap<(u64, [u8; 32]), [u8; 32]>,
     installs: InstallationTable,
     mappings: BTreeMap<Vec<u8>, Vec<Mapping>>,
 }
 
 impl RoomScope {
+    /// Accept a control head into the chain it belongs to: a first state starts its own chain, a later state joins
+    /// the chain that holds its predecessor. `binder`: the carrier holds the object's protected capability. Before the
+    /// id is bound, only a binder may start a second chain; once bound, only the bound chain takes heads. A binder's
+    /// head binds an unbound id, even when it is already held (`Ok(true)` then: worth recording).
+    fn accept_head(
+        &mut self,
+        object: u64,
+        st: ServiceState,
+        approvers: &[(u64, Vec<u8>)],
+        at_ms: u64,
+        binder: bool,
+    ) -> Result<(ControlOutcome, bool), &'static str> {
+        let key = (object, st.service_id);
+        let bound = self.bound.get(&key).copied();
+        let hash = st.hash;
+        let origins = self.chains.entry(key).or_default();
+        let found = match st.prev {
+            None => origins.iter().position(|o| o.0.holds(&st.hash)),
+            Some(p) => origins.iter().position(|o| o.0.holds(&p)),
+        };
+        let at = match (found, st.prev) {
+            (Some(i), _) => i,
+            (None, Some(_)) => {
+                if origins.is_empty() {
+                    self.chains.remove(&key);
+                }
+                return Err(control_reason(ControlError::UnknownPrev));
+            }
+            (None, None) if bound.is_some() => return Err("head_other_origin"),
+            (None, None) if !origins.is_empty() && !binder => return Err("head_other_origin"),
+            (None, None) if origins.len() >= MAX_ORIGINS => return Err("head_too_many_origins"),
+            (None, None) => {
+                origins.push((ServiceChain::new(st.service_id), at_ms));
+                origins.len() - 1
+            }
+        };
+        if bound.is_some_and(|g| origins[at].0.genesis().is_some_and(|og| og != g)) {
+            return Err("head_other_origin");
+        }
+        let o = &mut origins[at];
+        let out = match o.0.accept(st, approvers) {
+            Ok(out) => out,
+            Err(e) => {
+                if o.0.genesis().is_none() {
+                    origins.remove(at);
+                    if origins.is_empty() {
+                        self.chains.remove(&key);
+                    }
+                }
+                return Err(control_reason(e));
+            }
+        };
+        o.1 = at_ms;
+        let binds = binder && bound.is_none();
+        if binds {
+            let g = o.0.genesis();
+            debug_assert!(o.0.holds(&hash));
+            if let Some(g) = g {
+                self.bound.insert(key, g);
+            }
+        }
+        Ok((out, binds))
+    }
+
+    /// The chain a record for `(object, id)` must use: the bound one once a record has bound the id; before that, the
+    /// one whose current head the record cites, or the only one when it cites none.
+    fn select(
+        &self,
+        object: u64,
+        id: &[u8; 32],
+        cited: Option<(u64, [u8; 32])>,
+    ) -> Result<&Origin, Pick> {
+        let origins = self
+            .chains
+            .get(&(object, *id))
+            .filter(|o| !o.is_empty())
+            .ok_or(Pick::Unknown)?;
+        if let Some(g) = self.bound.get(&(object, *id)) {
+            return origins
+                .iter()
+                .find(|o| o.0.genesis() == Some(*g))
+                .ok_or(Pick::Unknown);
+        }
+        match cited {
+            Some(c) => origins
+                .iter()
+                .find(|o| o.0.head().is_some_and(|h| (h.version, h.hash) == c))
+                .ok_or(Pick::Stale),
+            None if origins.len() == 1 => Ok(&origins[0]),
+            None => Err(Pick::NeedsHead),
+        }
+    }
+
+    /// Bind `(object, id)` to the chain a just-accepted record used, if it is not bound yet.
+    fn bind(&mut self, object: u64, id: [u8; 32], cited: Option<(u64, [u8; 32])>) {
+        if self.bound.contains_key(&(object, id)) {
+            return;
+        }
+        if let Some(g) = self
+            .select(object, &id, cited)
+            .ok()
+            .and_then(|o| o.0.genesis())
+        {
+            self.bound.insert((object, id), g);
+        }
+    }
+
+    /// The chain shown for `(object, id)`: the bound one, else the first seen. `contested` when the id has chains
+    /// with different first states and no record has chosen one yet.
+    fn shown(&self, object: u64, id: &[u8; 32]) -> Option<(&Origin, bool)> {
+        let origins = self.chains.get(&(object, *id))?;
+        match self.bound.get(&(object, *id)) {
+            Some(g) => origins
+                .iter()
+                .find(|o| o.0.genesis() == Some(*g))
+                .map(|o| (o, false)),
+            None => origins.first().map(|o| (o, origins.len() > 1)),
+        }
+    }
+
     fn take(&mut self, r: &GroupScopeRec) -> Option<()> {
         let signed = unhex(&r.signed).ok()?;
         let (body, _) = envelope(&signed)?;
@@ -151,21 +297,22 @@ impl RoomScope {
                     .iter()
                     .filter_map(|a| Some((room_control::KIND_ACCOUNT, unhex(a).ok()?)))
                     .collect();
-                let entry = self
-                    .chains
-                    .entry((r.object, st.service_id))
-                    .or_insert_with(|| (ServiceChain::new(st.service_id), r.at_ms));
-                entry.0.accept(st, &approvers).ok()?;
-                entry.1 = r.at_ms;
+                self.accept_head(r.object, st, &approvers, r.at_ms, r.binds)
+                    .ok()?;
             }
             _ if r.object == OBJECT_SERVICE => {
-                self.installs
-                    .accept(Installation::from_body(&body).ok()?)
-                    .ok()?;
+                let ins = Installation::from_body(&body).ok()?;
+                let id = ins.service_id;
+                self.installs.accept(ins).ok()?;
+                let v = cbor::decode(&body).ok()?;
+                self.bind(OBJECT_SERVICE, id, cited_head(v.opt(13)));
             }
             _ => {
                 let m = mapping_of(&body)?;
+                let bridge = m.1.bridge;
                 self.mappings.entry(m.0).or_default().push(m.1);
+                let v = cbor::decode(&body).ok()?;
+                self.bind(OBJECT_BRIDGE, bridge, cited_head(v.opt(14)));
             }
         }
         Some(())
@@ -257,7 +404,10 @@ impl AppState {
             .map(Vec::as_slice)
             .unwrap_or_default();
         let rs = rebuild(log);
-        let (chain, _) = rs.chains.get(&(object, id)).ok_or("scope_head_missing")?;
+        let ((chain, _), contested) = rs.shown(object, &id).ok_or("scope_head_missing")?;
+        if contested {
+            return Err("head_contested");
+        }
         if chain.is_frozen() {
             return Err("head_forked");
         }
@@ -282,6 +432,8 @@ impl AppState {
 
 impl AppState {
     /// A control head, checked without changing anything: `Ok(None)` for one already held.
+    /// `binder`: the carrying member holds the object's protected capability, so the head can bind the id.
+    #[allow(clippy::too_many_arguments)]
     fn scope_check_head(
         &self,
         conv: &[u8],
@@ -290,6 +442,7 @@ impl AppState {
         accounts: &[ControllerAccount],
         at_ms: u64,
         device: &str,
+        binder: bool,
     ) -> Result<Option<(GroupScopeRec, ControlOutcome)>, &'static str> {
         let kind = object_kind(object).ok_or("head_malformed")?;
         let opened =
@@ -304,15 +457,9 @@ impl AppState {
         if !rs.chains.contains_key(&key) && rs.chains.len() >= MAX_HEADS {
             return Err("room_head_limit");
         }
-        let chain = &mut rs
-            .chains
-            .entry(key)
-            .or_insert_with(|| (ServiceChain::new(key.1), at_ms))
-            .0;
-        let outcome = chain
-            .accept(opened.state, &opened.approvers)
-            .map_err(control_reason)?;
-        if outcome == ControlOutcome::Duplicate {
+        let (outcome, binds) =
+            rs.accept_head(object, opened.state, &opened.approvers, at_ms, binder)?;
+        if outcome == ControlOutcome::Duplicate && !binds {
             return Ok(None);
         }
         if log.len() >= MAX_SCOPE_RECORDS {
@@ -325,6 +472,7 @@ impl AppState {
             approvers: opened.approvers.iter().map(|a| hex(&a.1)).collect(),
             device: device.to_string(),
             at_ms,
+            binds,
         };
         Ok(Some((rec, outcome)))
     }
@@ -411,10 +559,11 @@ impl AppState {
         accounts: &[ControllerAccount],
         at_ms: u64,
         device: &str,
+        binder: bool,
     ) -> Result<Vec<GroupScopeRec>, &'static str> {
         let mut out = Vec::new();
         if let Some(signed) = head {
-            match self.scope_check_head(conv, object, signed, accounts, at_ms, device)? {
+            match self.scope_check_head(conv, object, signed, accounts, at_ms, device, binder)? {
                 Some((_, ControlOutcome::Forked)) => return Err("head_forked"),
                 Some((rec, _)) => out.push(rec),
                 None => {}
@@ -453,13 +602,19 @@ impl AppState {
             if ins.scope != (SCOPE_ROOM, conv.to_vec()) {
                 return Err("installation_wrong_room");
             }
-            let (chain, _) = rs
-                .chains
-                .get(&(OBJECT_SERVICE, ins.service_id))
-                .ok_or("installation_unknown_service")?;
+            let cited = cited_head(v.opt(13));
+            if cited.is_none() && ins.mode == MODE_FULL_MEMBER {
+                return Err("installation_needs_head");
+            }
+            let (chain, _) =
+                rs.select(OBJECT_SERVICE, &ins.service_id, cited)
+                    .map_err(|e| match e {
+                        Pick::Unknown => "installation_unknown_service",
+                        Pick::Stale => "installation_stale_head",
+                        Pick::NeedsHead => "installation_needs_head",
+                    })?;
             let current = chain.head().ok_or("head_forked")?;
-            match cited_head(v.opt(13)) {
-                None if ins.mode == MODE_FULL_MEMBER => return Err("installation_needs_head"),
+            match cited {
                 Some(c) if c != (current.version, current.hash) => {
                     return Err("installation_stale_head");
                 }
@@ -495,12 +650,15 @@ impl AppState {
             {
                 return Err("mapping_wrong_room");
             }
-            let (chain, _) = rs
-                .chains
-                .get(&(OBJECT_BRIDGE, m.bridge))
-                .ok_or("mapping_unknown_bridge")?;
+            let cited = cited_head(v.opt(14)).ok_or("mapping_stale_head")?;
+            let (chain, _) =
+                rs.select(OBJECT_BRIDGE, &m.bridge, Some(cited))
+                    .map_err(|e| match e {
+                        Pick::Stale | Pick::NeedsHead => "mapping_stale_head",
+                        Pick::Unknown => "mapping_unknown_bridge",
+                    })?;
             let current = chain.head().ok_or("head_forked")?;
-            if cited_head(v.opt(14)) != Some((current.version, current.hash)) {
+            if cited != (current.version, current.hash) {
                 return Err("mapping_stale_head");
             }
             let (_, controllers) = self.scope_signers(
@@ -541,6 +699,7 @@ impl AppState {
             approvers: vec![],
             device: device.to_string(),
             at_ms,
+            binds: false,
         });
         Ok(out)
     }
@@ -553,19 +712,34 @@ impl AppState {
         body: &V,
         at_ms: u64,
         device: &str,
+        caps: &BTreeSet<String>,
     ) -> Result<(Vec<GroupScopeRec>, bool), &'static str> {
         let accounts = room_control::known_accounts(self);
         let object = uint(body.opt(0)).ok_or("unsupported_event")?;
         let bytes = |k| body.opt(k).and_then(|b| b.b().ok());
         let signed = bytes(1).ok_or("unsupported_event")?;
+        let binder = caps.contains(match object {
+            OBJECT_SERVICE => crate::service_room_member::INSTALL,
+            _ => crate::bridge_room::ADD_BRIDGE,
+        });
         if kind == K_CONTROL_HEAD {
-            return match self.scope_check_head(conv, object, signed, &accounts, at_ms, device)? {
+            return match self
+                .scope_check_head(conv, object, signed, &accounts, at_ms, device, binder)?
+            {
                 None => Ok((vec![], false)),
                 Some((rec, outcome)) => Ok((vec![rec], outcome == ControlOutcome::Forked)),
             };
         }
-        let recs =
-            self.scope_check_record(conv, object, signed, bytes(2), &accounts, at_ms, device)?;
+        let recs = self.scope_check_record(
+            conv,
+            object,
+            signed,
+            bytes(2),
+            &accounts,
+            at_ms,
+            device,
+            binder,
+        )?;
         Ok((recs, false))
     }
 
@@ -588,7 +762,14 @@ impl AppState {
         if slot.1 > RATE_PER_SECOND {
             return Applied::Refused("scope_rate_limited");
         }
-        match self.scope_check(conv, ev.kind, &ev.body, author.at_ms, &author.device) {
+        match self.scope_check(
+            conv,
+            ev.kind,
+            &ev.body,
+            author.at_ms,
+            &author.device,
+            &author.caps,
+        ) {
             Err(why) => Applied::Refused(why),
             Ok((recs, forked)) => {
                 if recs.is_empty() {
@@ -651,7 +832,11 @@ impl AppState {
     ) -> R<()> {
         // refused here, before anything leaves: the other members would refuse it the same way
         let me = h(ctx.engine.device_id());
-        match self.scope_check(conv, kind, &body, ctx.now_ms, &me) {
+        let caps = self
+            .group_state(conv)
+            .map(|g| g.capabilities_of(&Principal::account(ctx.my_account.to_vec())))
+            .unwrap_or_default();
+        match self.scope_check(conv, kind, &body, ctx.now_ms, &me, &caps) {
             Err(why) => return err(why),
             Ok((recs, _)) if recs.is_empty() => return err("already_known"),
             Ok(_) => {}
@@ -667,8 +852,12 @@ impl AppState {
         };
         let rs = rebuild(log);
         rs.chains
-            .iter()
-            .map(|((object, id), (chain, at))| {
+            .keys()
+            .filter_map(|(object, id)| {
+                let ((chain, at), contested) = rs.shown(*object, id)?;
+                Some((object, id, chain, at, contested))
+            })
+            .map(|(object, id, chain, at, contested)| {
                 let usable = chain
                     .head()
                     .map(|hd| {
@@ -700,8 +889,9 @@ impl AppState {
                     },
                     id: hex(id),
                     head_version: chain.head().map(|hd| hd.version),
-                    frozen: chain.is_frozen(),
-                    usable_endpoints: usable,
+                    // two different first states and no record chose one: show it as unusable until one does
+                    frozen: chain.is_frozen() || contested,
+                    usable_endpoints: if contested { 0 } else { usable },
                     observed_at_ms: *at,
                     records,
                 }

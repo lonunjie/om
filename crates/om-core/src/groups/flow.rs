@@ -330,6 +330,10 @@ pub struct GroupScopeRec {
     /// The device that relayed it (no trust; kept for the notices).
     pub device: String,
     pub at_ms: u64,
+    /// A head carried by a member holding `room.install_service` (service) or `room.add_bridge` (bridge) while the id
+    /// was not yet bound: it binds the id to this head's chain (review note N9-1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub binds: bool,
 }
 
 /// What one Room shows of a service or bridge it carries (ADR-0303 slice 3; the pages are slice 4).

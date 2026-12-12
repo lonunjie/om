@@ -1,3 +1,7 @@
+# 2026-12-12 PHT — Services and bridges: a squatted first control state no longer wins, and names lose invisible characters
+
+- **Fix (services and bridges, not in releases):** a Room member could offer a competing first control state for a service or bridge id before the real one arrived, and the real one was then refused. Now a head carried by a member who holds the install or add-bridge right binds the id to that chain, as does the first accepted installation or mapping; other members can carry a first state only while the id has none, and once bound only that chain takes heads and records. Displayed names and offers also lose zero-width, filler and line-separator characters (joiners stay only inside emoji and non-Latin words). Notes N9-1 and N9-3 of the AI crypto review (an AI review at the owner's direction, not an independent audit). No wire change. No security claim.
+
 # 2026-12-12 PHT — Settings: choose what happens to calls past the free allowance (ADR-0304 rule 4)
 
 - **Web:** the person who set up their delivery service sees "Calls past the free allowance" under Settings > Message delivery: this month's use, when it starts again, and a choice between "End large calls" (the default) and "Keep going, billed up to my limit" with a whole-dollar monthly limit. Other devices and services set up by someone else see nothing and are never asked. Not independently audited; no security claims.

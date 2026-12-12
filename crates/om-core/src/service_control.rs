@@ -239,6 +239,19 @@ impl ServiceChain {
         self.frozen
     }
 
+    /// The hash of the first control state (version 1) this chain grew from, once it holds one.
+    pub fn genesis(&self) -> Option<[u8; 32]> {
+        self.known
+            .values()
+            .find(|s| s.prev.is_none())
+            .map(|s| s.hash)
+    }
+
+    /// Whether this chain holds the state with hash `h`.
+    pub fn holds(&self, h: &[u8; 32]) -> bool {
+        self.known.contains_key(h)
+    }
+
     /// The single head, or `None` before genesis or while forked.
     pub fn head(&self) -> Option<&ServiceState> {
         if self.tips.len() == 1 {

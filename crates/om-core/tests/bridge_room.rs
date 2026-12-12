@@ -314,3 +314,41 @@ fn voided_bridge_targets_stay_within_the_snapshot_limit() {
     );
     assert!(room.export_snapshot().is_ok());
 }
+
+#[test]
+fn display_names_lose_invisible_characters_but_keep_emoji_sequences() {
+    // zero-width space, byte-order mark, line and paragraph separators, word joiner, soft hyphen, Hangul filler
+    assert_eq!(
+        clean_text(
+            "Pa\u{200B}y\u{FEFF}Pal\u{2028}\u{2029}\u{2060}\u{00AD}\u{3164}",
+            64
+        ),
+        "PayPal"
+    );
+    // a name made only of fillers is empty, so it cannot pass for a blank-looking name
+    assert_eq!(clean_text("\u{3164}\u{115F}\u{200B}", 64), "");
+    // joiners stay between two visible non-ASCII characters (an emoji family, a Persian word); in Latin text, at the
+    // ends or doubled they go
+    let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+    assert_eq!(clean_text(family, 64), family);
+    assert_eq!(
+        clean_text("\u{0645}\u{06CC}\u{200C}\u{062E}", 64),
+        "\u{0645}\u{06CC}\u{200C}\u{062E}"
+    );
+    assert_eq!(
+        clean_text("\u{200D}Bob\u{200C}\u{200D}by\u{200D}", 64),
+        "Bobby"
+    );
+    // cut at the limit leaves no trailing joiner, and cleaning twice changes nothing
+    let cut = clean_text("\u{3B1}\u{3B2}\u{200D}\u{3B3}\u{3B4}", 3);
+    assert_eq!(cut, "\u{3B1}\u{3B2}");
+    for s in [
+        "Pa\u{200B}yPal",
+        family,
+        "\u{200D}\u{3B1}\u{200D}\u{200D}\u{3B2}",
+        "\u{3B1}\u{3B2}\u{200D}\u{3B3}\u{3B4}",
+    ] {
+        let once = clean_text(s, 3);
+        assert_eq!(clean_text(&once, 3), once);
+    }
+}

@@ -3618,6 +3618,110 @@ fn a_service_head_travels_in_the_room_and_rollback_forks_and_strangers_are_refus
 
 #[cfg(feature = "scope-engines")]
 #[test]
+fn a_squatted_first_state_does_not_block_the_real_service_and_an_admins_head_binds_its_chain() {
+    use scope_fx::*;
+    let (mut devs, conv) = room();
+    let ctl = controller(0x52, CTL);
+    let squat = controller(0x53, [0x61; 32]);
+    know(&mut devs, &ctl);
+    know(&mut devs, &squat);
+    let real = head_body(false, &[CTL], 1, None);
+    let fake = head_body(false, &[[0x61; 32]], 1, None);
+    let svc = id_of(&real);
+    assert_eq!(
+        svc,
+        id_of(&fake),
+        "ServiceIDs are random, so a first state can claim any of them"
+    );
+    let at_real = (1, hash(SVC_HASH, &real));
+    let at_fake = (1, hash(SVC_HASH, &fake));
+    let a = devs[0].account.clone();
+
+    // B, who does not hold room.install_service, carries a first state for the id under a controller it chose
+    publish(&mut devs, 1, &conv, 1, &ctl_sign(&squat, SVC_SIG, &fake)).unwrap();
+    // another member without the capability cannot add a competing first state beside it
+    let other = head_body(false, &[CTL, [0x61; 32]], 1, None);
+    assert_eq!(
+        publish(&mut devs, 2, &conv, 1, &ctl_sign(&squat, SVC_SIG, &other)),
+        Err(GroupError("head_other_origin"))
+    );
+    // A, who holds it, publishes the real first state, as the admitter does before an admit: it is taken beside the
+    // squat and binds the id to the real chain on every device
+    publish(&mut devs, 0, &conv, 1, &ctl_sign(&ctl, SVC_SIG, &real)).unwrap();
+    for d in &devs {
+        let s = scope_of(&d.app, &conv);
+        assert_eq!(s.len(), 1, "{s:?}");
+        assert_eq!((s[0].head_version, s[0].frozen), (Some(1), false), "{s:?}");
+    }
+
+    // after binding, the squatter's chain takes no more heads and no records, and no new first state is taken
+    let fake2 = head_body(false, &[[0x61; 32]], 2, Some(at_fake.1));
+    let fake2 = ctl_sign(&squat, SVC_SIG, &fake2);
+    assert_eq!(
+        publish(&mut devs, 1, &conv, 1, &fake2),
+        Err(GroupError("head_other_origin"))
+    );
+    let w = carriage(&mut devs, 1, &conv, 7, 19, head_event(1, &fake2));
+    all_drop(&mut devs, 1, &w, "head_other_origin");
+    assert_eq!(
+        publish(&mut devs, 0, &conv, 1, &ctl_sign(&squat, SVC_SIG, &other)),
+        Err(GroupError("head_other_origin"))
+    );
+    let on_fake = dev_sign(&devs[0], &install_body(&conv, 3, &svc, 1, &a, at_fake));
+    assert_eq!(
+        announce(&mut devs, 0, &conv, 1, &on_fake, None),
+        Err(GroupError("installation_stale_head"))
+    );
+
+    // the real service installs and moves on as usual
+    let ins = dev_sign(&devs[0], &install_body(&conv, 2, &svc, 1, &a, at_real));
+    announce(&mut devs, 0, &conv, 1, &ins, None).unwrap();
+    let real2 = head_body(false, &[CTL], 2, Some(at_real.1));
+    publish(&mut devs, 0, &conv, 1, &ctl_sign(&ctl, SVC_SIG, &real2)).unwrap();
+    for d in &devs {
+        let s = scope_of(&d.app, &conv);
+        assert_eq!(
+            (s[0].head_version, s[0].records.len()),
+            (Some(2), 1),
+            "{s:?}"
+        );
+    }
+}
+
+#[cfg(feature = "scope-engines")]
+#[test]
+fn an_admin_carrying_a_head_a_member_already_carried_still_binds_it() {
+    use scope_fx::*;
+    let (mut devs, conv) = room();
+    const BCTL: [u8; 32] = [0x71; 32];
+    let ctl = controller(0x72, BCTL);
+    let squat = controller(0x73, [0x62; 32]);
+    know(&mut devs, &ctl);
+    know(&mut devs, &squat);
+    let b1 = ctl_sign(&ctl, BRIDGE_SIG, &head_body(true, &[BCTL], 1, None));
+    // B carries the real bridge head first; A, holding room.add_bridge, carrying it again is not a no-op: it binds
+    publish(&mut devs, 1, &conv, 2, &b1).unwrap();
+    publish(&mut devs, 0, &conv, 2, &b1).unwrap();
+    assert_eq!(
+        publish(&mut devs, 0, &conv, 2, &b1),
+        Err(GroupError("already_known"))
+    );
+    // so even an admin cannot later start a competing chain for the id
+    let fake = ctl_sign(&squat, BRIDGE_SIG, &head_body(true, &[[0x62; 32]], 1, None));
+    for i in [0, 1] {
+        assert_eq!(
+            publish(&mut devs, i, &conv, 2, &fake),
+            Err(GroupError("head_other_origin"))
+        );
+    }
+    assert!(devs.iter().all(|d| {
+        let s = scope_of(&d.app, &conv);
+        s.len() == 1 && s[0].head_version == Some(1) && !s[0].frozen
+    }));
+}
+
+#[cfg(feature = "scope-engines")]
+#[test]
 fn a_room_installation_needs_its_head_its_creators_device_the_capability_and_a_member_admit() {
     use scope_fx::*;
     let (mut devs, conv) = room();

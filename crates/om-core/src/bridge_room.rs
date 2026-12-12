@@ -134,15 +134,61 @@ pub const MAX_OFFERS: usize = 32;
 const NAME_MAX: usize = 64;
 const CLAIM_MAX: usize = 160;
 
-/// Bounded display text: no control characters or bidirectional overrides, at most `max` characters.
+/// Characters that draw nothing and can make two names look alike: bidirectional overrides and marks, zero-width space,
+/// word joiner and invisible operators, byte-order mark, line and paragraph separators, soft hyphen, Mongolian vowel
+/// separator and the Hangul fillers (AI crypto review note N9-3, 2026-12-12).
+fn invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{115F}'
+            | '\u{1160}'
+            | '\u{180E}'
+            | '\u{200B}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{3164}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+    )
+}
+
+fn joiner(c: char) -> bool {
+    matches!(c, '\u{200C}' | '\u{200D}')
+}
+
+/// Bounded display text: no control or invisible characters, at most `max` characters. The zero-width joiner and
+/// non-joiner stay only between two visible non-ASCII characters, where emoji sequences and some scripts need them;
+/// any other, and repeated ones, go. Cleaning a cleaned text changes nothing.
 pub fn clean_text(s: &str, max: usize) -> String {
-    s.chars()
-        .filter(|c| {
-            !c.is_control()
-                && !matches!(*c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
-        })
-        .take(max)
-        .collect()
+    let kept: Vec<char> = s
+        .chars()
+        .filter(|c| !c.is_control() && !invisible(*c))
+        .collect();
+    let mut out: Vec<char> = Vec::with_capacity(kept.len().min(max));
+    for (i, c) in kept.iter().enumerate() {
+        if out.len() >= max {
+            break;
+        }
+        if joiner(*c) {
+            let after_visible = out.last().is_some_and(|p| !joiner(*p) && !p.is_ascii());
+            let before_visible = kept
+                .get(i + 1)
+                .is_some_and(|n| !joiner(*n) && !n.is_ascii());
+            if !(after_visible && before_visible) {
+                continue;
+            }
+        }
+        out.push(*c);
+    }
+    while out.last().is_some_and(|c| joiner(*c)) {
+        out.pop();
+    }
+    out.into_iter().collect()
 }
 
 /// The opaque review target of one exact bridge, mapping incarnation and mapping content.
