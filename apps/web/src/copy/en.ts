@@ -680,9 +680,9 @@ export interface AppStrings {
   readonly appName: string;
   readonly settingsHeading: string;
   readonly settingsSearch: { readonly label: string; readonly none: (query: string) => string };
-  readonly settingsRows: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
+  readonly settingsRows: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
   /** Words a person might type for a row that its title does not contain. */
-  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
+  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
   readonly settingsLock: string;
   readonly settingsNeedsAttention: string;
   readonly settingsDevices: string;
@@ -692,6 +692,7 @@ export interface AppStrings {
   readonly settingsAlerts: string;
   readonly settingsHome: string;
   readonly settingsHelp: string;
+  readonly settingsDisplay: string;
   readonly settingsDeleteIdentity: string;
   readonly settingsPlugins: string;
   readonly settingsHistory: string;
@@ -980,6 +981,7 @@ export const appStrings: AppStrings = {
     alerts: "A notice on this device when a message arrives and OM is closed.",
     delivery: "The service that carries your messages between devices.",
     lock: "Whether OM asks before it opens on this device.",
+    display: "Light or dark, text size, spacing and motion.",
     help: "Report a problem or suggest an idea.",
     addProfile: "Set up a second identity on this device.",
     deleteIdentity: "Close this identity for good and remove it from this device.",
@@ -994,6 +996,7 @@ export const appStrings: AppStrings = {
     alerts: "notifications push notice wake closed background badge sound",
     delivery: "relay server network connection messages",
     lock: "password passcode pin passkey fingerprint face biometric privacy security",
+    display: "dark mode light theme appearance text size font bigger larger zoom spacing compact density motion animation accessibility",
     help: "bug problem issue report feedback idea suggestion feature request support github version",
     addProfile: "account second identity profile new",
     deleteIdentity: "delete remove close account identity erase leave deregister",
@@ -1009,6 +1012,7 @@ export const appStrings: AppStrings = {
   settingsAlerts: "Alerts",
   settingsHome: "Message delivery",
   settingsHelp: "Help and feedback",
+  settingsDisplay: "Display",
   settingsDeleteIdentity: "Delete this identity",
   settingsPlugins: "Plugins",
   settingsHistory: "Import and export",
@@ -1942,6 +1946,16 @@ export const lockCopy = {
     needsLock: "Add a password or use this device's prompt first. A device that opens by itself has nothing to lock.",
     now: "Lock now",
   },
+} as const;
+
+/** Settings > Display: how OM looks on this device. */
+export const displayCopy = {
+  heading: "Display",
+  hint: "These choices apply to OM in this browser only.",
+  appearance: { heading: "Light or dark", auto: "Match this device", light: "Light", dark: "Dark" },
+  textSize: { heading: "Text size", hint: "Bigger text also makes the space around it bigger.", default: "Standard", large: "Large", larger: "Larger", largest: "Largest" },
+  density: { heading: "Spacing", hint: "Compact fits more on the screen. Buttons stay easy to tap.", comfortable: "Comfortable", compact: "Compact" },
+  motion: { heading: "Motion", system: "Match this device", reduced: "Less motion" },
 } as const;
 
 /** A Room's call line (ADR-0300), engineering builds only. */

@@ -33,6 +33,8 @@ import { composerCapture } from "./capture";
 import { createBackupServices, type BackupServices } from "./backupServices";
 import { createLockServices, type LockServices } from "./lockServices";
 import { readIdleMinutes, writeIdleMinutes, type IdleMinutes } from "./lockPrefs";
+import { readDisplay, writeDisplay, type DisplayPrefs } from "./displayPrefs";
+import { DisplayContext, type DisplayServices } from "./DisplayScreen";
 import { useIdleLock } from "./useIdleLock";
 import { addBusyProbe } from "../sw/busy";
 
@@ -91,6 +93,8 @@ const newProfileId = (): ProfileId => asProfileId("p-" + Array.from(globalThis.c
 
 export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, directDriver, onCore, engineering }: RealAppProps) {
   const [boot, setBoot] = useState<Boot>({ k: "loading" });
+  const [display, setDisplayState] = useState<DisplayPrefs>(readDisplay);
+  const displayServices = useMemo<DisplayServices>(() => ({ value: display, set: (next) => { writeDisplay(next); setDisplayState(next); } }), [display]);
   useEffect(() => {
     const life = { live: true };
     let rt: WebCoreClient | undefined;
@@ -126,7 +130,8 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
   }, [provider, pollMs, directDriver, onCore, engineering]);
 
   return (
-    <ThemeProvider>
+    <ThemeProvider appearance={display.appearance} textSize={display.textSize} density={display.density} motion={display.motion}>
+      <DisplayContext.Provider value={displayServices}>
       <div className="om-app">
       {banner}
       {boot.k === "loading" ? <Starting /> : null}
@@ -136,6 +141,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
         <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} {...(boot.scopeFor === undefined ? {} : { scopeFor: boot.scopeFor })} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} quietAlerts={pushQuieter(provider)} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} />
       ) : null}
       </div>
+      </DisplayContext.Provider>
     </ThemeProvider>
   );
 }

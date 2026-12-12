@@ -8,15 +8,21 @@ import { useMediaQuery } from "./useMediaQuery";
 
 export type Appearance = "auto" | "light" | "dark";
 export type MotionPreference = "system" | "reduced" | "full";
+/** Text size on top of the browser's own setting: "default" leaves it alone; the others scale every rem-based size. */
+export type TextSize = "default" | "large" | "larger" | "largest";
+/** Comfortable is the default; Compact tightens spacing only (text and touch targets keep their size). */
+export type Density = "comfortable" | "compact";
 
 interface ThemeState {
   readonly theme: Theme;
   readonly appearance: Appearance;
   readonly resolvedAppearance: "light" | "dark";
   readonly motion: MotionPreference;
+  readonly textSize: TextSize;
+  readonly density: Density;
 }
 
-const DEFAULT_STATE: ThemeState = { theme: OM_CALM, appearance: "auto", resolvedAppearance: "light", motion: "system" };
+const DEFAULT_STATE: ThemeState = { theme: OM_CALM, appearance: "auto", resolvedAppearance: "light", motion: "system", textSize: "default", density: "comfortable" };
 export const ThemeContext = createContext<ThemeState>(DEFAULT_STATE);
 export const useTheme = (): ThemeState => useContext(ThemeContext);
 
@@ -24,6 +30,8 @@ export interface ThemeProviderProps {
   readonly theme?: Theme;
   readonly appearance?: Appearance;
   readonly motion?: MotionPreference;
+  readonly textSize?: TextSize;
+  readonly density?: Density;
   readonly children: ReactNode;
 }
 
@@ -31,7 +39,7 @@ const isBuiltIn = (t: Theme): boolean => BUILT_IN_THEMES.some((b) => b === t);
 
 // Applies a theme by toggling root attributes (built-in themes ship static CSS) and, for validated custom themes,
 // CSSOM custom properties on the root. Never injects style elements. Reserved security tokens are never written here.
-export const ThemeProvider = ({ theme = OM_CALM, appearance = "auto", motion = "system", children }: ThemeProviderProps) => {
+export const ThemeProvider = ({ theme = OM_CALM, appearance = "auto", motion = "system", textSize = "default", density = "comfortable", children }: ThemeProviderProps) => {
   const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
   const resolvedAppearance = appearance === "auto" ? (systemDark ? "dark" : "light") : appearance;
   const active = useMemo<Theme>(() => {
@@ -46,6 +54,10 @@ export const ThemeProvider = ({ theme = OM_CALM, appearance = "auto", motion = "
     root.setAttribute("data-appearance", appearance);
     if (motion === "system") root.removeAttribute("data-motion");
     else root.setAttribute("data-motion", motion);
+    if (textSize === "default") root.removeAttribute("data-text");
+    else root.setAttribute("data-text", textSize);
+    if (density === "comfortable") root.removeAttribute("data-density");
+    else root.setAttribute("data-density", density);
     const custom = !isBuiltIn(active);
     if (custom) {
       const palette = active[resolvedAppearance];
@@ -54,11 +66,11 @@ export const ThemeProvider = ({ theme = OM_CALM, appearance = "auto", motion = "
     return () => {
       if (custom) for (const role of THEME_COLOR_ROLES) root.style.removeProperty(`--om-color-${role}`);
     };
-  }, [active, appearance, resolvedAppearance, motion]);
+  }, [active, appearance, resolvedAppearance, motion, textSize, density]);
 
   const value = useMemo<ThemeState>(
-    () => ({ theme: active, appearance, resolvedAppearance, motion }),
-    [active, appearance, resolvedAppearance, motion],
+    () => ({ theme: active, appearance, resolvedAppearance, motion, textSize, density }),
+    [active, appearance, resolvedAppearance, motion, textSize, density],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 };
