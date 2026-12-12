@@ -76,6 +76,9 @@ export interface ConversationCopy {
   };
   /** The contact detail sheet and the nickname (ADR-0196). */
   readonly contact: {
+    /** Opens the private report form; nothing from the chat goes with it. */
+    readonly report: string;
+    readonly reportHint: string;
     /** Accessible name of the header control that opens the sheet. */
     readonly open: (name: string) => string;
     readonly title: (name: string) => string;
@@ -176,6 +179,13 @@ export interface ConversationCopy {
     readonly blockConfirm: string;
     readonly blockCancel: string;
     readonly blockPrompt: string;
+    /** Report beside Block: it blocks the sender, then offers the private report form. */
+    readonly report: string;
+    readonly reportPrompt: string;
+    readonly reportConfirm: string;
+    /** Shown once blocked, with the link to the form. */
+    readonly reportDone: string;
+    readonly reportLink: string;
     readonly pending: string;
     readonly done: string;
     readonly rejected: Readonly<Record<RejectReason, string>>;

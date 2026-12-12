@@ -1182,6 +1182,10 @@ pub struct AppState {
     /// and the host only purges its Homes and wipes the device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retirement: Option<Hex>,
+    /// Intro keys of requesters blocked while their message request was pending (ADR-0295). A later request signed by
+    /// the same intro key, at a reusable address, is dropped without a trace.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub blocked_requesters: BTreeSet<Hex>,
     /// Local display data for devices (never authority).
     #[serde(default)]
     pub device_meta: BTreeMap<Hex, DeviceMeta>,

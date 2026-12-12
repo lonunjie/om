@@ -1,3 +1,8 @@
+# 2026-12-12 PHT — Report beside Block; blocking a pending request works (ADR-0295)
+
+- **Fix:** Block on a message request returned "not found" in Core, because a pending sender has no contact record yet. Core now drops the request and remembers the requester's intro key, so they can't ask again at a reusable address.
+- **Report:** beside Block on a message request. It asks once, blocks, then links the private report form; OM fills in nothing from the chat. A contact's details link the same form without blocking, since an established contact can't be unblocked yet.
+
 # 2026-12-12 PHT — Group calls, Core part 1: the key schedule (ADR-0293)
 
 - **Core:** `calls/group_keys.rs` implements ADR-0293's key handling as pure functions and small state types: the per-participation hybrid join key, the per-pair one-way chain (forward only, older links wiped), per-generation sender keys wrapped for each recipient under a fresh salt, the participant-set digest, the SFrame key id and base key, the receiver's "only a higher generation" rule with a two-second grace for the previous key, the `key_epoch` membership rules and the hold-or-drop check for joins not yet seen. Nothing sends yet; signalling is the next slice.

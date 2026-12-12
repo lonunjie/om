@@ -1021,7 +1021,23 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         }
                         OutcomeClass::Committed
                     }
-                    None => rejected(RejectReason::NotFound),
+                    // A sender whose message request is still pending has no relationship yet: blocking drops the
+                    // request and remembers its intro key, so the same requester can't ask again (ADR-0295).
+                    None => match self
+                        .st
+                        .app
+                        .intros
+                        .values()
+                        .find(|i| &i.person_id == person_id)
+                        .map(|i| (i.request_id.clone(), i.peer_intro_pk.clone()))
+                    {
+                        Some((request_id, key)) => {
+                            self.st.app.intros.remove(&request_id);
+                            self.st.app.blocked_requesters.insert(key);
+                            OutcomeClass::Committed
+                        }
+                        None => rejected(RejectReason::NotFound),
+                    },
                 },
             },
             // Presentation-only: Core holds no navigation state, so these are vacuously committed (ACTION_TO_CORE_INTENT_MAP.md).
@@ -3781,6 +3797,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             || reply_key.expires_at <= now_s
             || reply_key.expires_at > now_s + BOOTSTRAP_TTL_S + BOOTSTRAP_CLOCK_SKEW_S
             || reply_key.expires_at > route_exp
+        {
+            return;
+        }
+        // A requester blocked while their request was pending stays blocked (ADR-0295).
+        if self
+            .st
+            .app
+            .blocked_requesters
+            .contains(&hex(&peer_intro_pk))
         {
             return;
         }

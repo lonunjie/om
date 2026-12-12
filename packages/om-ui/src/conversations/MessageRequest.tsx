@@ -26,17 +26,19 @@ export interface MessageRequestProps {
   readonly onResolved?: (action: "accept" | "block", outcome: OutcomeClass) => void;
 }
 
-type Phase = "idle" | "confirm_block" | "busy" | "done";
+type Phase = "idle" | "confirm_block" | "confirm_report" | "busy" | "done";
 
 export function MessageRequest({ services, request, copy, contacts, sameName, sameNameCopy, onIgnore, onResolved }: MessageRequestProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [status, setStatus] = useState<string | null>(null);
+  const [reported, setReported] = useState(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const c = copy.request;
   const same = sameName ?? (contacts === undefined ? null : requestCollision(request.id, request.displayName, contacts));
 
-  const run = async (action: "accept" | "block"): Promise<void> => {
+  const report = services.reportForm;
+  const run = async (action: "accept" | "block", andReport = false): Promise<void> => {
     setPhase("busy");
     setStatus(null);
     try {
@@ -55,7 +57,7 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
       if (!mounted.current) return;
       onResolved?.(action, outcome);
       switch (outcome.kind) {
-        case "Committed": setPhase("done"); setStatus(c.done); break;
+        case "Committed": setPhase("done"); if (andReport) setReported(true); else setStatus(c.done); break;
         case "Rejected": setPhase("idle"); setStatus(c.rejected[outcome.reason]); break;
         case "NeedsUserAction": setPhase("idle"); setStatus(c.failed); break;
         default: setPhase("done"); setStatus(c.pending); break;
@@ -73,7 +75,19 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
       <Text as="p" className="om-request__sender"><bdi>{same === null || sameNameCopy === undefined ? request.displayName : sameNameCopy.of(request.displayName, same.index, same.of)}</bdi> <span className="om-request__unknown">{c.unknownSender}</span>{request.verification === "unverified" ? <> <span className="om-request__unverified" data-verification="unverified">{c.unverified}</span></> : null}</Text>
       {same === null || sameNameCopy === undefined ? null : <Text as="p" size="sm" tone="secondary" className="om-group-samename" data-samename={same.kind}><bdi>{requestLine(sameNameCopy, same)}</bdi></Text>}
       <Text as="p" size="sm" tone="secondary">{c.hint}</Text>
-      {phase === "confirm_block" ? (
+      {phase === "confirm_report" && report !== undefined ? (
+        <div role="group" aria-label={c.reportPrompt} className="om-request__confirm">
+          <Text as="p">{c.reportPrompt}</Text>
+          <Button variant="primary" onClick={() => { setPhase("idle"); }}>{c.blockCancel}</Button>
+          <Button variant="danger" onClick={() => { void run("block", true); }}>{c.reportConfirm}</Button>
+        </div>
+      ) : reported && report !== undefined ? (
+        <div role="status" className="om-request__confirm">
+          <Text as="p">{c.reportDone}</Text>
+          {/* A plain link the person opens: no chat content, no prefilled fields (ADR-0017). */}
+          <a href={report} target="_blank" rel="noopener noreferrer">{c.reportLink}</a>
+        </div>
+      ) : phase === "confirm_block" ? (
         <div role="group" aria-label={c.blockPrompt} className="om-request__confirm">
           <Text as="p">{c.blockPrompt}</Text>
           <Button variant="primary" onClick={() => { setPhase("idle"); }}>{c.blockCancel}</Button>
@@ -84,6 +98,7 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
           <Button variant="primary" disabled={!idle} onClick={() => { void run("accept"); }}>{c.accept}</Button>
           <Button disabled={!idle} onClick={() => { onIgnore(request.id); }}>{c.ignore}</Button>
           <Button variant="quiet" disabled={!idle} onClick={() => { setPhase("confirm_block"); }}>{c.block}</Button>
+          {report === undefined ? null : <Button variant="quiet" disabled={!idle} onClick={() => { setPhase("confirm_report"); }}>{c.report}</Button>}
         </div>
       )}
       {status === null ? null : <p className="om-request__status" role="status">{status}</p>}

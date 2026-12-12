@@ -12,7 +12,7 @@ import type { AlertsServices, ComposerCapture } from "@om/ui";
 import { InstallAffordance } from "../install/InstallAffordance";
 import { clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, deviceScannerCopy, devicesCopy, onboardingCopy, recoveryScannerCopy, scannerCopy, unlockCopy } from "../copy/en";
+import { appStrings as t, deviceScannerCopy, devicesCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, scannerCopy, unlockCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
@@ -311,7 +311,7 @@ function Connected({ rt, callMedia, vault, drafts, searchKv, platform, capture: 
   // The search index at rest, sealed by this identity's vault (ADR-0208); gone with the identity.
   const searchStore = useMemo(() => (activeId === null ? null : createSearchStore(searchKv(activeId))), [searchKv, activeId]);
   const settingsServices = useMemo(() => (ctx === null ? null : {
-    client: rt, registry, ctx,
+    client: rt, registry, ctx, reportForm: privateReportForm,
     // Only a client built with a direct-transfer driver (a transport exists, D120) offers files straight to a device and "Send again" (D112); the web app passes none today.
     ...(rt.directDriver === undefined ? {} : { directChannel: true, sendAgain: rt.directDriver.sendAgainFor(ctx) }),
   }), [rt, registry, ctx]);

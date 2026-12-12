@@ -301,3 +301,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0292 — Fuzz CPU-hour budget for the six scopes authorized on 2026-11-23 (delegated; additive)](ADR-0292-six-scopes-fuzz-budget.md)
 - [ADR-0293 — Group calls: the sender-key delivery channel, reviewed by AI at the owner's direction (delegated; additive)](ADR-0293-group-call-key-delivery-reviewed-by-ai.md)
 - [ADR-0294 — "Delete this identity": engineering build of AccountRetirement `user_closed` (delegated; additive)](ADR-0294-delete-this-identity-engineering.md)
+- [ADR-0295 — "Report" beside Block, and blocking a pending message request (delegated; additive)](ADR-0295-report-beside-block.md)

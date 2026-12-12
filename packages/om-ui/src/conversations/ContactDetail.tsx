@@ -64,6 +64,12 @@ export function ContactDetail({ services, summary, ownAccount, copy, onClose }: 
         {summary.allowCalls === undefined ? null : <AllowCalls services={services} summary={summary} allowed={summary.allowCalls} copy={copy} />}
         {services.nearby === undefined ? null : <NearbyRow service={services.nearby} conversationId={summary.id} copy={copy.nearby} />}
         {services.typing === undefined ? null : <TypingSettings service={services.typing} copy={copy.typing} />}
+        {services.reportForm === undefined ? null : (
+          <div className="om-contact__report">
+            <a href={services.reportForm} target="_blank" rel="noopener noreferrer">{copy.report}</a>
+            <Text as="p" size="sm" tone="secondary">{copy.reportHint}</Text>
+          </div>
+        )}
         {canVerify ? <AccountCheck key={`${ownAccount}:${peer}`} own={ownAccount} peer={peer} copy={copy.verification} /> : null}
       </div>
     </Sheet>

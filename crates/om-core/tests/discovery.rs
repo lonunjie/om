@@ -366,3 +366,40 @@ fn a_profile_cannot_take_the_same_address_twice_or_find_its_own() {
         })
     );
 }
+
+#[test]
+fn blocking_a_pending_request_drops_it_and_remembers_the_requester() {
+    let mut w = world();
+    publish(&mut w.alice, &w.a, "pub", "alice", None);
+    assert_eq!(
+        find(&mut w.bob, &w.b, "find", "alice@loopback.test"),
+        Some(OutcomeClass::Committed)
+    );
+    assert_eq!(
+        request(&mut w.bob, &w.b, "req", "find"),
+        Some(OutcomeClass::Committed)
+    );
+    w.alice.poll(&w.a);
+    let req = intros(&w.alice, &w.a);
+    assert_eq!(req.len(), 1);
+    let nonce = common::confirmation(&mut w.alice, &w.a, "BlockPerson", &req[0].from);
+    w.alice.dispatch(
+        &w.a,
+        "block",
+        IntentBody::BlockPerson {
+            person_id: req[0].from.clone(),
+            scope: BlockScope::Local,
+            confirmation: nonce,
+        },
+    );
+    // Before ADR-0295 this was NotFound: a pending sender has no relationship yet.
+    assert_eq!(
+        w.alice.outcome(&w.a, "block"),
+        Some(OutcomeClass::Committed)
+    );
+    assert!(intros(&w.alice, &w.a).is_empty());
+    let st = app_state(&w.alice, &w.a);
+    assert_eq!(st["blockedRequesters"].as_array().map(Vec::len), Some(1));
+    // The address itself stays published for everyone else.
+    assert_eq!(addresses(&w.alice, &w.a).len(), 1);
+}

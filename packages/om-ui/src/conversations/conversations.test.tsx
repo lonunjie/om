@@ -262,6 +262,26 @@ describe("MessageRequest", () => {
     await waitFor(async () => { expect((await h.pendingOperations(services.ctx)).map((o: PendingOperationView) => o.intentKind)).toEqual(["IssueConfirmation", "BlockPerson"]); });
   });
 
+  it("Report shows beside Block only with a report form, blocks first, then offers the form with nothing filled in", async () => {
+    const { h, services } = setup(["op-ic", "op-block"]);
+    // The harness keeps a person record only for seeded conversations, so the sender here is one it can block.
+    const req = { id: "req-1", from: asPersonId("bob-person"), displayName: "Stranger", verification: "unverified" as const };
+    render(<MessageRequest services={services} request={req} copy={testCopy} onIgnore={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "Report" })).toBeNull();
+    cleanup();
+    const form = "https://example.org/report";
+    const { container } = render(<MessageRequest services={{ ...services, reportForm: form }} request={req} copy={testCopy} onIgnore={() => undefined} />);
+    await userEvent.click(screen.getByRole("button", { name: "Report" }));
+    expect((await h.pendingOperations(services.ctx)).length).toBe(0);
+    const group = screen.getByRole("group", { name: "Report and block this sender?" });
+    expect(await axeViolations(container)).toEqual([]);
+    await userEvent.click(within(group).getByRole("button", { name: "Report and block" }));
+    const link = await screen.findByRole<HTMLAnchorElement>("link", { name: "Open the private report form" });
+    expect(link.getAttribute("href")).toBe(form);
+    expect(link.rel).toContain("noopener");
+    expect((await h.pendingOperations(services.ctx)).map((o: PendingOperationView) => o.intentKind)).toEqual(["IssueConfirmation", "BlockPerson"]);
+  });
+
   it("accept dispatches AcceptIntroduction; ignore is local", async () => {
     const { h, services } = setup(["op-acc"]);
     const ignored: string[] = [];

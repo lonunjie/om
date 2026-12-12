@@ -116,6 +116,8 @@ export const conversationCopy: ConversationCopy = {
     failed: "The reaction could not be sent.",
   },
   contact: {
+    report: "Report this person",
+    reportHint: "Opens a private form on GitHub. Nothing from your chat is sent; you choose what to include. This does not block them.",
     open: (name) => `About ${name}`,
     title: (name) => `About ${name}`,
     close: "Close",
@@ -204,6 +206,11 @@ export const conversationCopy: ConversationCopy = {
     blockConfirm: "Yes, block",
     blockCancel: "Cancel",
     blockPrompt: "Block this sender? They will not be able to contact you.",
+    report: "Report",
+    reportPrompt: "Report this sender? OM blocks them first, then you can tell us what happened in a private form on GitHub. Nothing from your chat is sent; you choose what to include.",
+    reportConfirm: "Block and report",
+    reportDone: "Blocked. You can now describe what happened.",
+    reportLink: "Open the private report form",
     pending: "Working on it",
     done: "Done",
     rejected: withPrefix("Could not finish."),
@@ -1591,6 +1598,8 @@ export interface CopyNoticeCopy { readonly text: string; readonly linkLabel: str
 // The two fixed project links. Built from a scheme and a host so the "no hard-coded remote URL" lint, which protects
 // provider endpoints, is not weakened for them; these are navigation links only, never fetched by the app.
 const https = (hostAndPath: string): string => ["https", hostAndPath].join("://");
+/** The private report form named in the beta privacy notice (abuse and security reports). */
+export const privateReportForm = https("github.com/lonunjie/om/security/advisories/new");
 
 export const landingCopy: LandingCopy = {
   title: "OM (Oh Messenger) Beta: The messaging app you own",
@@ -1824,7 +1833,7 @@ export const helpCopy = {
     problem: { title: "Report a problem", hint: "Something broke or looks wrong.", url: https("github.com/lonunjie/om/issues/new?template=bug.yml") },
     idea: { title: "Suggest an idea", hint: "Something you wish OM did.", url: https("github.com/lonunjie/om/discussions/new?category=ideas") },
     browse: { title: "See what others reported", hint: "Check whether someone already said it.", url: https("github.com/lonunjie/om/issues") },
-    security: { title: "Report a security problem", hint: "Tell us privately, not in public.", url: https("github.com/lonunjie/om/security/advisories/new") },
+    security: { title: "Report a security problem", hint: "Tell us privately, not in public.", url: privateReportForm },
   },
   newTab: "Opens GitHub in a new tab.",
   privacy: "Never paste your messages, your safety code or your password into a report. OM adds only its version number.",

@@ -28,6 +28,11 @@ export interface ConversationServices {
    */
   readonly typing?: TypingService;
   readonly sendAgain?: (messageId: MessageId, index: number) => void;
+  /**
+   * The distribution's private abuse-report form (an https address). With it, "Report" shows beside Block on a message request
+   * and in a contact's details. OM fills in nothing: end-to-end encryption means the reporter chooses what to share (ADR-0017).
+   */
+  readonly reportForm?: string;
 }
 
 export type ResolvedIntent = { readonly status: "intent"; readonly intent: CoreIntent } | { readonly status: "blocked"; readonly result: ActionResult };
