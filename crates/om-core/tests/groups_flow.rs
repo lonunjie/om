@@ -473,6 +473,25 @@ fn only_an_active_unblocked_relationship_counts_as_a_call_contact() {
     assert!(a.app.is_call_contact(&acct(3)));
 }
 
+/// Finding C-5 (call-code review, 2026-12-14): one's own other devices in a call count as contacts for direct
+/// candidates; a device with no known account, or an empty own account, never does.
+#[test]
+fn own_other_devices_count_as_call_contacts() {
+    let mut a = Dev::new(0xa1, 1);
+    with_rel(&mut a, 2, RelState::Active);
+    let acct = |n: u8| om_core::crypto::hex(&[n; 32]);
+    let accounts = vec![Some(acct(1)), Some(acct(2)), Some(acct(3)), None];
+    assert_eq!(
+        a.app.call_contacts(&acct(1), &accounts),
+        vec![true, true, false, false]
+    );
+    assert_eq!(
+        a.app
+            .call_contacts("", &[Some(String::new()), Some(acct(1))]),
+        vec![false, false]
+    );
+}
+
 #[test]
 fn only_an_active_relationship_may_be_invited() {
     let mut a = Dev::new(0xa1, 1);

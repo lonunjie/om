@@ -82,13 +82,24 @@ describe("SfuRoom upkeep", () => {
     expect(charges).toEqual([300_000 + 5_250_000]);
     at(30); body(await room.tracks(guest)); body(await room.tracks(host)); await room.alarm();
     expect(charges).toHaveLength(1); // the paid minute has not run out
-    body(await room.pull(guest, [{ track: video, layer: 2 }])); // a layer change costs nothing now
+    body(await room.pull(guest, [{ track: video, layer: 2 }])); // a dearer layer pays the rest of this minute now (C-4)
+    expect(charges[1]).toBe(13_500_000 - 5_250_000);
+    body(await room.pull(guest, [{ track: video, layer: 1 }])); // a cheaper one is not refunded
+    expect(charges).toHaveLength(2);
+    body(await room.pull(guest, [{ track: video, layer: 2 }]));
+    expect(charges[2]).toBe(13_500_000 - 5_250_000);
+    charges.splice(1, 2);
     at(60); body(await room.tracks(guest)); body(await room.tracks(host)); await room.alarm();
     expect(charges[1]).toBe(300_000 + 13_500_000); // the next minute at the new layer
     at(119); body(await room.tracks(guest)); body(await room.tracks(host)); await room.alarm();
     expect(charges).toHaveLength(2);
     at(120); body(await room.tracks(guest)); body(await room.tracks(host)); await room.alarm();
     expect(charges).toHaveLength(3);
+  });
+
+  it("refuses a pull that lists the same track twice, and charges nothing for it", async () => {
+    expect(errorOf(await room.pull(guest, [{ track: audio }, { track: audio }]))).toBe("invalid_request");
+    expect(charges).toEqual([]);
   });
 
   it("closes a seat that stops checking in, and charges nothing more for it", async () => {

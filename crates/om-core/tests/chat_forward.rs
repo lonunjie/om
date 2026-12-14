@@ -119,7 +119,7 @@ fn a_forward_carries_the_text_alone_into_the_other_chat() {
     let alice_account = {
         let v: ConversationView = alice.query(Query::GetConversationView {
             ctx: a.clone(),
-            conversation_id: ab.clone().into(),
+            conversation_id: ab.clone(),
         });
         v.own_account.unwrap()
     };
@@ -152,9 +152,9 @@ fn a_forward_carries_the_text_alone_into_the_other_chat() {
         &a,
         "fw",
         IntentBody::ForwardMessage {
-            source_conversation_id: ab.clone().into(),
+            source_conversation_id: ab.clone(),
             message_id: src.clone(),
-            conversation_id: ac.clone().into(),
+            conversation_id: ac.clone(),
         },
     );
     settle(&mut alice, &mut bob, &mut carol);
@@ -189,7 +189,7 @@ fn an_unknown_message_or_chat_is_refused_and_nothing_is_sent() {
         &a,
         "m",
         IntentBody::SendMessage {
-            conversation_id: ab.clone().into(),
+            conversation_id: ab.clone(),
             draft: Draft {
                 text: "hello".into(),
                 reply_to: None,
@@ -202,16 +202,16 @@ fn an_unknown_message_or_chat_is_refused_and_nothing_is_sent() {
         &a,
         "f1",
         IntentBody::ForwardMessage {
-            source_conversation_id: ab.clone().into(),
+            source_conversation_id: ab.clone(),
             message_id: "msg-00".into(),
-            conversation_id: ab.clone().into(),
+            conversation_id: ab.clone(),
         },
     );
     alice.dispatch(
         &a,
         "f2",
         IntentBody::ForwardMessage {
-            source_conversation_id: ab.clone().into(),
+            source_conversation_id: ab.clone(),
             message_id: src,
             conversation_id: "conv-nope".into(),
         },

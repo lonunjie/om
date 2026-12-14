@@ -140,7 +140,11 @@ describe("group-call forwarding (om.media.sfu.v1)", () => {
     const refused = await call(b, MEDIA_SFU_PATHS.pull, "POST", encodeSfuPull([{ track: video, layer: 1 }]));
     expect(refused.status).toBe(429);
     expect(await errorName(refused)).toBe("quota");
-    // A layer change of a track already paid for is not a new charge.
-    expect((await call(a, MEDIA_SFU_PATHS.pull, "POST", encodeSfuPull([{ track: video, layer: 2 }]))).status).toBe(200);
+    // Asking again for a layer already paid for is not a new charge; a switch to 720p pays the rest of the minute at the
+    // dearer ceiling now (call review C-4), which this budget no longer covers.
+    expect((await call(a, MEDIA_SFU_PATHS.pull, "POST", encodeSfuPull([{ track: video, layer: 1 }]))).status).toBe(200);
+    const dearer = await call(a, MEDIA_SFU_PATHS.pull, "POST", encodeSfuPull([{ track: video, layer: 2 }]));
+    expect(dearer.status).toBe(429);
+    expect(await errorName(dearer)).toBe("quota");
   });
 });

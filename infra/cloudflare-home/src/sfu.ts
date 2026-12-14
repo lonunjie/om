@@ -209,7 +209,12 @@ export class SfuRoom extends DurableObject<Env> {
       if (metaNumber(this.sql, "quota_month") === month(now)) fail("quota", quotaDetail(2, true));
       const forwarder = this.forwarder();
       const known: { item: SfuPullItem; kind: number; owner: string }[] = [];
+      const listed = new Set<string>();
       for (const item of items) {
+        // a track listed twice is refused rather than charged twice (call review C-4)
+        const name = trackName(item.track.index, item.track.serial);
+        if (listed.has(name)) fail("invalid_request");
+        listed.add(name);
         const t = one<TrackRow>(this.sql, "SELECT idx, serial, kind, mid FROM tracks WHERE idx = ? AND serial = ?", item.track.index, item.track.serial) ?? fail("not_found");
         if (t.idx === idx || !pullMatchesKind(item, t.kind as MediaKind)) fail("invalid_request");
         known.push({ item, kind: t.kind, owner: this.sessionOf(t.idx) });
@@ -217,7 +222,14 @@ export class SfuRoom extends DurableObject<Env> {
       const existing = (t: TrackId): PullRow | undefined =>
         one<PullRow>(this.sql, "SELECT * FROM pulls WHERE idx = ? AND t_idx = ? AND t_serial = ?", idx, t.index, t.serial);
       const fresh = known.filter((k) => existing(k.item.track) === undefined);
-      const cost = fresh.reduce((n, k) => n + bytesPerMinute(k.kind, k.item.layer ?? 0), 0);
+      // A switch to a dearer layer pays the rest of the current minute at the new ceiling now, not from the next minute
+      // (call review C-4); a switch to a cheaper layer is not refunded.
+      const upgrade = known.reduce((n, k) => {
+        const row = existing(k.item.track);
+        if (row === undefined || k.item.layer === undefined || k.item.layer === row.layer) return n;
+        return n + Math.max(0, bytesPerMinute(k.kind, k.item.layer) - bytesPerMinute(k.kind, row.layer));
+      }, 0);
+      const cost = fresh.reduce((n, k) => n + bytesPerMinute(k.kind, k.item.layer ?? 0), 0) + upgrade;
       if (cost > 0 && !(await this.charge(cost))) fail("quota", quotaDetail(2, true));
       const mids = new Map<string, string>();
       let offer: string | undefined;

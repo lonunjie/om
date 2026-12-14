@@ -1283,6 +1283,21 @@ impl AppState {
             .any(|r| r.peer_account_id == account && r.state == RelState::Active && !r.blocked)
     }
 
+    /// For each device of a group call (its account from [`Self::group_call_accounts`]), whether this device may offer
+    /// it direct candidates: the device belongs to this device's own account (one's own other devices are not
+    /// strangers, finding C-5 of the 2026-12-14 call review) or to an accepted contact ([`Self::is_call_contact`]).
+    /// A device with no known account never counts. `own_account` is this device's account (hex); empty matches none.
+    pub fn call_contacts(&self, own_account: &str, accounts: &[Option<String>]) -> Vec<bool> {
+        accounts
+            .iter()
+            .map(|a| {
+                a.as_deref().is_some_and(|a| {
+                    (!own_account.is_empty() && a == own_account) || self.is_call_contact(a)
+                })
+            })
+            .collect()
+    }
+
     /// Devices (hex ids) the directory holds for an account in a group.
     pub(super) fn group_devices_of(&self, conv: &[u8], account: &[u8]) -> Vec<Vec<u8>> {
         self.group_dir(conv)
