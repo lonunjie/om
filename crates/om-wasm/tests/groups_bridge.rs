@@ -280,6 +280,32 @@ fn carriage_commands_answer_typed_shapes_and_protection_intents_work() {
     // drops and unknowns are typed refusals that change nothing
     let r = s[0].step(json!({ "cmd": "group_frame_receive", "ctx": s[0].ctx, "wrapper": "00ff" }));
     assert!(r["refused"].is_string(), "{r}");
+    // ADR-0317 large frames: nothing held, an unknown wrapper is no pointer, and nothing is prepared for a wire that
+    // is not a large Welcome or Commit; a receipt Core cannot read or a blob it never prepared is refused
+    let pl = s[0].step(json!({ "cmd": "group_pending_large", "ctx": s[0].ctx }));
+    assert!(pl["wrappers"].as_array().unwrap().is_empty(), "{pl}");
+    let lr =
+        s[0].step(json!({ "cmd": "group_frame_large_ref", "ctx": s[0].ctx, "wrapper": "00ff" }));
+    assert!(lr["ref"].is_null(), "{lr}");
+    let r = s[0].step(json!({ "cmd": "group_frame_receive_large", "ctx": s[0].ctx, "wrapper": "00ff", "blob": "00" }));
+    assert!(r["refused"].is_string(), "{r}");
+    let r = s[0].step(
+        json!({ "cmd": "group_large_prepare", "ctx": s[0].ctx, "to": { "relationship": rel },
+        "wire": { "t": "decline", "invite_id": "00" } }),
+    );
+    assert!(
+        r["refused"].is_string() && r.get("ciphertext").is_none(),
+        "{r}"
+    );
+    let r = s[0].step(
+        json!({ "cmd": "group_large_receipt", "ctx": s[0].ctx, "blobId": "00", "receipt": "a0" }),
+    );
+    assert_eq!(r["refused"], "large_receipt_invalid", "{r}");
+    let r = s[0].step(
+        json!({ "cmd": "group_large_send", "ctx": s[0].ctx, "to": { "relationship": rel },
+        "wire": { "t": "decline", "invite_id": "00" } }),
+    );
+    assert!(r["refused"].is_string(), "{r}");
     let r =
         s[0].step(json!({ "cmd": "group_route_update", "ctx": s[0].ctx, "conversationId": "00" }));
     assert!(r["refused"].is_string(), "{r}");

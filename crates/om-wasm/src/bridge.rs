@@ -732,6 +732,46 @@ enum Command {
         ctx: ProfileExecutionContext,
         wrapper: String,
     },
+    /// ADR-0317: seal, once, a Welcome or Commit that `group_frame_send` refused as `large_frame`. Answers `{blobId,
+    /// commit}` when this body is already stored, or `{blobId, ciphertext, digest, length, commit}` for the host to
+    /// put with its blob transport; or `{refused}`.
+    GroupLargePrepare {
+        ctx: ProfileExecutionContext,
+        to: GroupToJson,
+        wire: GroupWire,
+    },
+    /// ADR-0317: the BlobStore receipt (hex canonical CBOR, as `put_blob` answers it) of a prepared large body.
+    /// Answers `{commit}` or `{refused}`.
+    GroupLargeReceipt {
+        ctx: ProfileExecutionContext,
+        blob_id: String,
+        receipt: String,
+    },
+    /// ADR-0317: seal the pointer to an uploaded large body. Answers `{sealed, commit}` or `{refused}`, as
+    /// `group_frame_send`.
+    GroupLargeSend {
+        ctx: ProfileExecutionContext,
+        to: GroupToJson,
+        wire: GroupWire,
+    },
+    /// ADR-0317: where to fetch the blob of a wrapper `group_frame_receive` refused as `large_frame_fetch`:
+    /// `{ref: {locations, readCap, digest, length}}`, or `{ref: null}` when it is not a large frame for this device.
+    /// The content key stays in Core.
+    GroupFrameLargeRef {
+        ctx: ProfileExecutionContext,
+        wrapper: String,
+    },
+    /// ADR-0317: apply a large frame with the fetched blob (hex). Core checks length and digest before decrypting;
+    /// a mismatch is a refusal that changed nothing. Answers as `group_frame_receive`.
+    GroupFrameReceiveLarge {
+        ctx: ProfileExecutionContext,
+        wrapper: String,
+        blob: String,
+    },
+    /// ADR-0317: held large frames (hex wrappers) whose blob the host fetches again: `{wrappers}`.
+    GroupPendingLarge {
+        ctx: ProfileExecutionContext,
+    },
     /// Retired routes whose overlap ended are dropped: `{revoke: [relay entries], commit}`.
     GroupRoutesExpire {
         ctx: ProfileExecutionContext,
@@ -1332,6 +1372,16 @@ impl GroupIntentJson {
 enum GroupToJson {
     Relationship { relationship: String },
     Device { device: String, account: String },
+}
+
+fn group_target(to: GroupToJson) -> Result<Target, CoreError> {
+    Ok(match to {
+        GroupToJson::Relationship { relationship } => Target::Relationship(relationship),
+        GroupToJson::Device { device, account } => Target::Device {
+            account: unhex(&account)?,
+            device: unhex(&device)?,
+        },
+    })
 }
 
 #[derive(Deserialize)]
@@ -2974,15 +3024,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 }))
             }
             Command::GroupFrameSend { ctx, to, wire } => {
-                let to = match to {
-                    GroupToJson::Relationship { relationship } => {
-                        Target::Relationship(relationship)
-                    }
-                    GroupToJson::Device { device, account } => Target::Device {
-                        account: unhex(&account)?,
-                        device: unhex(&device)?,
-                    },
-                };
+                let to = group_target(to)?;
                 let (r, step) = self
                     .core()?
                     .group_frame_send(&ctx, &Outbound { to, wire })?;
@@ -2996,6 +3038,79 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             Command::GroupFrameReceive { ctx, wrapper } => {
                 let wrapper = unhex(&wrapper)?;
                 self.group_result(|c| c.group_frame_receive(&ctx, &wrapper))
+            }
+            Command::GroupLargePrepare { ctx, to, wire } => {
+                use om_core::crypto::hex;
+                let out = Outbound {
+                    to: group_target(to)?,
+                    wire,
+                };
+                let (r, step) = self.core()?.group_large_prepare(&ctx, &out)?;
+                let commit = serde_json::to_value(&step.commit).unwrap_or(Value::Null);
+                Ok(match r {
+                    Ok((blob_id, None)) => json!({ "blobId": hex(&blob_id), "commit": commit }),
+                    Ok((blob_id, Some(ct))) => json!({
+                        "blobId": hex(&blob_id),
+                        "digest": hex(&om_core::attach::ciphertext_digest(&ct)),
+                        "length": ct.len(),
+                        "ciphertext": hex(&ct),
+                        "commit": commit,
+                    }),
+                    Err(e) => json!({ "refused": e.0 }),
+                })
+            }
+            Command::GroupLargeReceipt {
+                ctx,
+                blob_id,
+                receipt,
+            } => {
+                let blob_id = unhex(&blob_id)?;
+                let Some(receipt) = om_core::host::BlobReceipt::from_bytes(&unhex(&receipt)?)
+                else {
+                    return Ok(json!({ "refused": "large_receipt_invalid" }));
+                };
+                let (r, step) = self.core()?.group_large_receipt(&ctx, &blob_id, &receipt)?;
+                Ok(match r {
+                    Ok(()) => {
+                        json!({ "commit": serde_json::to_value(&step.commit).unwrap_or(Value::Null) })
+                    }
+                    Err(e) => json!({ "refused": e.0 }),
+                })
+            }
+            Command::GroupLargeSend { ctx, to, wire } => {
+                let out = Outbound {
+                    to: group_target(to)?,
+                    wire,
+                };
+                let (r, step) = self.core()?.group_large_send(&ctx, &out)?;
+                Ok(match r {
+                    Ok(sealed) => {
+                        json!({ "sealed": sealed_json(&sealed), "commit": serde_json::to_value(&step.commit).unwrap_or(Value::Null) })
+                    }
+                    Err(e) => json!({ "refused": e.0 }),
+                })
+            }
+            Command::GroupFrameLargeRef { ctx, wrapper } => {
+                use om_core::crypto::hex;
+                let wrapper = unhex(&wrapper)?;
+                let r = self.core()?.group_frame_large_ref(&ctx, &wrapper)?;
+                // The single-use content key is never handed to the host: Core keeps it and opens the blob itself.
+                Ok(json!({ "ref": r.map(|r| json!({
+                    "locations": r.locations,
+                    "readCap": hex(&r.read_cap),
+                    "digest": hex(&r.digest),
+                    "length": r.size.saturating_add(om_core::attach::TAG_LEN),
+                })) }))
+            }
+            Command::GroupFrameReceiveLarge { ctx, wrapper, blob } => {
+                let wrapper = unhex(&wrapper)?;
+                let blob = unhex(&blob)?;
+                self.group_result(|c| c.group_frame_receive_large(&ctx, &wrapper, &blob))
+            }
+            Command::GroupPendingLarge { ctx } => {
+                use om_core::crypto::hex;
+                let w = self.core()?.group_pending_large(&ctx)?;
+                Ok(json!({ "wrappers": w.iter().map(|x| hex(x)).collect::<Vec<_>>() }))
             }
             Command::GroupRoutesExpire { ctx } => {
                 let (revoke, step) = self.core()?.group_routes_expire(&ctx)?;

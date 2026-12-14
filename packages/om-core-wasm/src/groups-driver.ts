@@ -10,7 +10,10 @@
 //     takes them (`group_lane_flush`); this driver only asks Core to move them and keeps nothing of its own;
 //   * it polls each per-Room mailbox Core names, hands each wrapper to Core, and acknowledges it after the step is durable;
 //   * after a poll it retries held frames and asks for missing account heads; after a removal it asks Core for a fresh route
-//     (Core queues the `route_update` frames in its own outbox, drained like any other item); it tops up the route offers Core needs to mint a route.
+//     (Core queues the `route_update` frames in its own outbox, drained like any other item); it tops up the route offers Core needs to mint a route;
+//   * a Welcome or Commit too large for one frame (ADR-0317) is put once in the person's Home BlobStore with the blob transport
+//     the provider already offers, and each device gets Core's small sealed pointer; a received pointer's blob is fetched with
+//     the same transport and handed to Core, which checks its length and digest before it opens anything.
 //
 // It never reads a wire, never decides anything about a group and never builds one. Nothing here is a transport of its own:
 // the carriage is the sealed delivery the provider already offers (deposit, poll, acknowledge).
@@ -18,6 +21,7 @@ import type {
   EncryptedKv, GroupApi, GroupEvent, GroupId, GroupIntent, GroupSender, GroupStep, GroupTarget, GroupWire, HeldGroupInvitations, ProfileExecutionContext, ProfileId,
 } from "@om/platform-api";
 import type { DepositRevocation, Provider, QueueRetirement } from "./types";
+import { fromHex } from "./types";
 
 /** One sealed frame for one destination device: deposit `wrapper` (hex) at `entry`. */
 export interface SealedFrame {
@@ -40,6 +44,12 @@ export interface GroupCarriageStatus {
   readonly laneLost: number;
 }
 export type FrameSend = { readonly ok: true; readonly sealed: readonly SealedFrame[] } | { readonly ok: false; readonly refused: string };
+/** ADR-0317: a large body Core sealed once; `upload` is absent when this body is already stored (another device of the same Commit). */
+export type LargePrepared =
+  | { readonly ok: true; readonly blobId: string; readonly upload?: { readonly ciphertext: string; readonly digest: string; readonly length: number } }
+  | { readonly ok: false; readonly refused: string };
+/** ADR-0317: where a received large frame's blob is (the content key stays in Core). `length` is the ciphertext length. */
+export interface LargeFrameRef { readonly locations: readonly string[]; readonly readCap: string; readonly digest: string; readonly length: number }
 
 /** The low-level Core calls the driver needs; `createCoreRuntime` implements them over the wasm module (each one durable before it resolves). */
 export interface GroupCore extends GroupApi {
@@ -55,6 +65,15 @@ export interface GroupCore extends GroupApi {
   laneFlush(ctx: ProfileExecutionContext): Promise<{ readonly ok: true; readonly moved: boolean } | { readonly ok: false; readonly refused: string }>;
   lanePump(ctx: ProfileExecutionContext): Promise<GroupStep>;
   frameReceive(ctx: ProfileExecutionContext, wrapper: string): Promise<GroupStep>;
+  /** ADR-0317 send: after `frameSend` refused `large_frame`, seal the body once; then the receipt of its upload; then the pointers. */
+  largePrepare(ctx: ProfileExecutionContext, to: GroupTarget, wire: GroupWire): Promise<LargePrepared>;
+  largeReceipt(ctx: ProfileExecutionContext, blobId: string, receipt: string): Promise<{ readonly ok: true } | { readonly ok: false; readonly refused: string }>;
+  largeSend(ctx: ProfileExecutionContext, to: GroupTarget, wire: GroupWire): Promise<FrameSend>;
+  /** ADR-0317 receive: where to fetch the blob of a wrapper `frameReceive` refused as `large_frame_fetch`; null when it is no pointer. */
+  largeRef(ctx: ProfileExecutionContext, wrapper: string): LargeFrameRef | null;
+  frameReceiveLarge(ctx: ProfileExecutionContext, wrapper: string, blob: string): Promise<GroupStep>;
+  /** Held large frames (waiting for a head) whose blob is fetched again before a retry. */
+  pendingLarge(ctx: ProfileExecutionContext): readonly string[];
   pendingRefresh(ctx: ProfileExecutionContext): Promise<void>;
   pendingRetry(ctx: ProfileExecutionContext): Promise<GroupStep>;
   /** Mint this device's fresh route and queue the `route_update` frames in Core's outbox (`queued` of them). */
@@ -132,6 +151,60 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     return { ...step, events };
   }
 
+  // ------------------------------------------------------------------------------------------ large frames (ADR-0317)
+
+  /** A 32-byte owner capability and a 16-byte request id for one BlobStore put, from the platform's CSPRNG (fails closed). */
+  function putIds(): { ownerCap: string; requestId: string } {
+    const fill = (globalThis as { crypto?: { getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto?.getRandomValues?.bind(globalThis.crypto);
+    if (fill === undefined) throw new Error("no secure random source");
+    const hex = (n: number): string => Array.from(fill(new Uint8Array(n)), (x) => x.toString(16).padStart(2, "0")).join("");
+    return { ownerCap: hex(32), requestId: hex(16) };
+  }
+
+  /**
+   * Seal a body too large for one frame once, put it in the BlobStore unless it is already there, then seal the pointers.
+   * An outage or a store that refuses the object answers a refusal, so the item waits and is tried again like any other.
+   */
+  async function sendLarge(ctx: ProfileExecutionContext, to: GroupTarget, wire: GroupWire): Promise<FrameSend> {
+    const p = await core.largePrepare(ctx, to, wire);
+    if (!p.ok) return { ok: false, refused: p.refused };
+    if (p.upload !== undefined) {
+      const ids = putIds();
+      let r;
+      try {
+        r = await provider.perform(
+          { call: "put_blob", blobId: p.blobId, ownerCap: ids.ownerCap, requestId: ids.requestId, digest: p.upload.digest, length: p.upload.length },
+          { ciphertext: fromHex(p.upload.ciphertext) },
+        );
+      } catch { return { ok: false, refused: "large_upload_unavailable" }; }
+      if (r.result !== "bytes") return { ok: false, refused: r.result === "err" && (r.error.kind === "unavailable" || r.error.kind === "timeout") ? "large_upload_unavailable" : "large_upload_refused" };
+      const k = await core.largeReceipt(ctx, p.blobId, r.bytes);
+      if (!k.ok) return { ok: false, refused: k.refused };
+    }
+    return core.largeSend(ctx, to, wire);
+  }
+
+  type Fetched = { readonly blob: string } | "retry" | "gone";
+  /** Fetch a pointer's blob from the first location that answers; an outage is retried, a missing or wrong object is not. */
+  async function fetchLarge(ref: LargeFrameRef): Promise<Fetched> {
+    let r;
+    try { r = await provider.perform({ call: "get_blob", locations: ref.locations, readCap: ref.readCap, digest: ref.digest, length: ref.length }); } catch { return "retry"; }
+    if (r.result === "bytes") return { blob: r.bytes };
+    return r.result === "err" && (r.error.kind === "unavailable" || r.error.kind === "timeout") ? "retry" : "gone";
+  }
+
+  /** Hand Core one received wrapper; a large pointer is applied with its fetched blob. "retry" leaves the wrapper unacknowledged. */
+  async function receiveOne(ctx: ProfileExecutionContext, wrapper: string): Promise<GroupStep | "retry"> {
+    const s = await core.frameReceive(ctx, wrapper);
+    if (s.ok || s.refused !== "large_frame_fetch") return s;
+    const ref = core.largeRef(ctx, wrapper);
+    if (ref === null) return s;
+    const f = await fetchLarge(ref);
+    if (f === "retry") return "retry";
+    if (f === "gone") return s; // the object is gone or not what the pointer committed to: a drop, as for any bad frame
+    return core.frameReceiveLarge(ctx, wrapper, f.blob);
+  }
+
   // ------------------------------------------------------------------------------------------ deposit
 
   type Deposited = "done" | "retry" | "refused";
@@ -154,6 +227,10 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
       if (blocked.has(key)) continue; // nothing later goes ahead of an earlier frame for the same destination
       let sealed = await core.frameSend(ctx, item.to, item.wire);
       if (!sealed.ok && sealed.refused === "no_route_offer") { await opts.topUp(ctx); sealed = await core.frameSend(ctx, item.to, item.wire); }
+      if (!sealed.ok && sealed.refused === "large_frame") {
+        sealed = await sendLarge(ctx, item.to, item.wire);
+        if (!sealed.ok && sealed.refused === "no_route_offer") { await opts.topUp(ctx); sealed = await core.largeSend(ctx, item.to, item.wire); }
+      }
       if (!sealed.ok) {
         // A route that is missing or stale waits for the member's route update (ADR-0142 section 9: queue, never fall back).
         blocked.add(key);
@@ -202,7 +279,8 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
       try { items = await provider.poll(m.mailbox, after, "relay", m.relayUri); } catch { continue; }
       for (const it of [...items].sort((a, b) => a.seq - b.seq)) {
         if (it.seq <= after) continue;
-        const s = await core.frameReceive(ctx, it.bytes); // a refusal is a drop that changed nothing: the frame is not repeated
+        const s = await receiveOne(ctx, it.bytes); // a refusal is a drop that changed nothing: the frame is not repeated
+        if (s === "retry") break; // a large frame's blob could not be fetched now: keep it (and what follows) for the next poll
         if (s.ok) { emit(ctx.profileId, (await settled(ctx, s)).events); moved = true; }
         after = it.seq;
         await kv.put(ck, enc.encode(String(after)));
@@ -244,6 +322,16 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
       opts.wake?.(ctx.profileId);
       const r = await core.pendingRetry(ctx);
       if (r.ok && (r.events.length > 0 || r.out.length > 0)) { emit(ctx.profileId, (await settled(ctx, r)).events); moved = true; }
+      // A held large frame needs its blob again for each retry (Core keeps only the pointer).
+      for (const w of core.pendingLarge(ctx)) {
+        const ref = core.largeRef(ctx, w);
+        if (ref === null) continue;
+        const f = await fetchLarge(ref);
+        if (f === "retry") { retry = true; continue; }
+        if (f === "gone") continue;
+        const l = await core.frameReceiveLarge(ctx, w, f.blob);
+        if (l.ok && (l.events.length > 0 || l.out.length > 0)) { emit(ctx.profileId, (await settled(ctx, l)).events); moved = true; }
+      }
     }
     // After a removal each remaining device mints a fresh route and tells the new roster (ADR-0189 section 1.3).
     for (const room of core.status(ctx).routeOwed) {

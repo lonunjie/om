@@ -9,7 +9,7 @@ import type { ConversationId, GroupEvent, GroupStep, GroupTarget, GroupWire, Hom
 import { createCoreRuntime, instantiateCore } from "./index";
 import type { WasmCoreClient } from "./index";
 import { createGroupDriver } from "./groups-driver";
-import type { FrameSend, GroupCarriageStatus, GroupCore, GroupOutItem } from "./groups-driver";
+import type { FrameSend, GroupCarriageStatus, GroupCore, GroupOutItem, LargeFrameRef, LargePrepared } from "./groups-driver";
 import { createGroupFaults } from "./groups-loopback";
 import type { GroupFaults } from "./groups-loopback";
 import { createMemoryKv, createMemoryProvider, TEST_RELAY_URI } from "./test-support";
@@ -64,6 +64,12 @@ function scripted(over: { steps?: GroupStep[]; lane?: (rel: string, wire: GroupW
     routesExpire: () => { c.calls.push("expire"); return Promise.resolve([] as { relayUri: string; mailbox: string; id: string }[]); },
     queueRetires: () => { c.calls.push("retires"); return Promise.resolve([] as QueueRetirement[]); },
     queueRetired: (_c: ProfileExecutionContext, q: QueueRetirement) => { c.calls.push(`retired:${q.requestId}`); return Promise.resolve(); },
+    largePrepare: (): Promise<LargePrepared> => Promise.resolve({ ok: false, refused: "frame_not_large" }),
+    largeReceipt: () => Promise.resolve({ ok: false as const, refused: "large_unknown" }),
+    largeSend: (): Promise<FrameSend> => Promise.resolve({ ok: false, refused: "large_not_uploaded" }),
+    largeRef: (): LargeFrameRef | null => null,
+    frameReceiveLarge: () => Promise.resolve<GroupStep>({ ok: false, refused: "large_frame_integrity" }),
+    pendingLarge: (): readonly string[] => [],
   };
   return c;
 }
@@ -546,5 +552,93 @@ describe.skipIf(!existsSync(WITH_GROUPS))("the driver over two real wasm Cores w
     const bare = await boot(relayStore, asProfileId("bare"), createMemoryKv(), false);
     expect(bare.rt.groups.available()).toBe(true);
     expect("onEvents" in bare.rt.groups).toBe(false);
+  });
+});
+
+describe("group driver: large Welcomes and Commits (ADR-0317, scripted Core)", () => {
+  const ref: LargeFrameRef = { locations: ["https://home.example/v1/blobs/" + "ab".repeat(16)], readCap: "cd".repeat(32), digest: "ef".repeat(32), length: 3 };
+  /** A relay that also plays the BlobStore: it records puts, serves one object, and fails either on demand. */
+  function store(): ReturnType<typeof relay> & { puts: { blobId: string; length: number; bytes: number }[]; gets: number; putDown: boolean; getAnswer: NetResult } {
+    const base = relay();
+    const found: NetResult = { result: "bytes", bytes: "010203" };
+    const s = Object.assign(base, { puts: [] as { blobId: string; length: number; bytes: number }[], gets: 0, putDown: false, getAnswer: found });
+    const inner = base.perform.bind(base);
+    s.perform = (call: NetCall, extra?: { ciphertext?: Uint8Array }): Promise<NetResult> => {
+      if (call.call === "put_blob") {
+        if (s.putDown) return Promise.resolve({ result: "err", error: { kind: "unavailable" } });
+        expect(call.ownerCap).toMatch(/^[0-9a-f]{64}$/);
+        expect(call.requestId).toMatch(/^[0-9a-f]{32}$/);
+        s.puts.push({ blobId: call.blobId, length: call.length, bytes: extra?.ciphertext?.length ?? -1 });
+        return Promise.resolve({ result: "bytes", bytes: "a0" });
+      }
+      if (call.call === "get_blob") { s.gets++; expect(call).toMatchObject({ locations: ref.locations, readCap: ref.readCap, digest: ref.digest, length: ref.length }); return Promise.resolve(s.getAnswer); }
+      return inner(call);
+    };
+    return s;
+  }
+
+  it("a body too large for one frame is uploaded once, receipted, and each device gets a pointer; an upload outage waits", async () => {
+    const core = scripted({ seal: () => ({ ok: false, refused: "large_frame" }) });
+    core.box = [item(1, dev(1), "commit"), item(2, dev(2), "commit")];
+    let stored = false;
+    core.largePrepare = (_c, to) => { core.calls.push(`prepare:${"device" in to ? to.device : ""}`); return Promise.resolve(stored ? { ok: true, blobId: "b1" } : { ok: true, blobId: "b1", upload: { ciphertext: "aabbcc", digest: "ef".repeat(32), length: 3 } }); };
+    core.largeReceipt = (_c, blobId, receipt) => { core.calls.push(`receipt:${blobId}:${receipt}`); stored = true; return Promise.resolve({ ok: true as const }); };
+    core.largeSend = (_c, to) => Promise.resolve({ ok: true, sealed: [{ device: "device" in to ? to.device : "", wrapper: `L${"device" in to ? to.device : ""}`, entry }] });
+    const r = store();
+    r.putDown = true;
+    const d = mk(core, r, createMemoryKv());
+    await d.flush(ctx);
+    expect(r.deposits).toEqual([]); // the store was down: nothing points at an object that is not there
+    expect(core.box.map((i) => i.id)).toEqual([1, 2]);
+    r.putDown = false;
+    await d.flush(ctx);
+    expect(r.puts).toEqual([{ blobId: "b1", length: 3, bytes: 3 }]); // one upload for both devices of the Commit
+    expect(core.calls.filter((c) => c.startsWith("receipt"))).toEqual(["receipt:b1:a0"]);
+    expect(r.deposits).toEqual(["Ld1", "Ld2"]);
+    expect(core.box).toEqual([]);
+  });
+
+  it("a received pointer is applied with the blob fetched for it; an outage keeps it, a wrong or missing blob is a drop", async () => {
+    const core = scripted();
+    core.mailboxes = [{ mailbox: "m1", relayUri: TEST_RELAY_URI }];
+    core.frameAnswers.set("L", { ok: false, refused: "large_frame_fetch" });
+    core.largeRef = (_c, w) => (w === "L" || w === "L2" ? ref : null);
+    core.frameAnswers.set("L2", { ok: false, refused: "large_frame_fetch" });
+    const opened: [string, string][] = [];
+    const joined: GroupEvent = { kind: "joined" } as never;
+    core.frameReceiveLarge = (_c, w, blob) => { opened.push([w, blob]); return Promise.resolve({ ok: true, events: [joined], out: [] }); };
+    const r = store();
+    r.boxes.set("m1", [{ seq: 1, bytes: "L" }, { seq: 2, bytes: "x" }] as never);
+    r.getAnswer = { result: "err", error: { kind: "unavailable" } };
+    const d = mk(core, r, createMemoryKv());
+    const seen: GroupEvent[] = [];
+    d.onEvents?.((_p, ev) => { seen.push(...ev); });
+    await d.flush(ctx);
+    expect(r.acks).toEqual([]); // not fetched: the pointer and what follows it wait for the next poll
+    expect(core.received).toEqual(["L"]);
+    r.getAnswer = { result: "bytes", bytes: "010203" };
+    await d.flush(ctx);
+    expect(opened).toEqual([["L", "010203"]]);
+    expect(seen).toContainEqual(joined);
+    expect(r.acks).toEqual([1, 2]);
+    // a blob the store no longer has, or not the committed bytes, is a drop: acknowledged and never opened
+    r.boxes.set("m1", [{ seq: 3, bytes: "L2" }] as never);
+    r.getAnswer = { result: "err", error: { kind: "rejected", reason: "integrity_failure" } };
+    await d.flush(ctx);
+    expect(opened).toEqual([["L", "010203"]]);
+    expect(r.acks).toEqual([1, 2, 3]);
+  });
+
+  it("a held large frame fetches its blob again when held frames are retried", async () => {
+    const core = scripted();
+    core.pendingFrames = 1;
+    core.pendingLarge = () => ["H"];
+    core.largeRef = () => ref;
+    const opened: string[] = [];
+    core.frameReceiveLarge = (_c, w) => { opened.push(w); return Promise.resolve(empty); };
+    const r = store();
+    await mk(core, r, createMemoryKv()).flush(ctx);
+    expect(r.gets).toBe(1);
+    expect(opened).toEqual(["H"]);
   });
 });
