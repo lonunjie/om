@@ -12,9 +12,15 @@
 //! * [`check_set_aside_effect`] and [`check_reinit_proposal`], the parts of rules 4 and 5 that read what the MLS
 //!   engine reports about the two Commits.
 //!
-//! Sending a migration, the join check of rule 5.7 and the three frames wait for the OpenMLS 0.10.0 final move.
+//! The in-place limit-only move of ADR-0328 (profile 3 to 4: one MLS group, one settings Commit) is sent by
+//! [`prepare_limit_move`] and applied by [`apply_limit_move`]. Sending a ReInit migration, the join check of rule 5.7
+//! and the welcome and profile-ready frames wait for the OpenMLS 0.10.0 final move.
 
-use super::binding::{KIND_MIGRATION, VerifiedBinding, claimed_signer, mls_commit_hash};
+use super::binding::{
+    BindingParams, KIND_MIGRATION, VerifiedBinding, binding_body, claimed_signer, mls_commit_hash,
+    sign_binding, verify_binding,
+};
+use super::mls::{CryptoEnv, EpochInfo, GroupCrypto};
 use super::{
     GroupError, R, a, b, digest_of, digest_value, err, map, opt, registry, req, u, unique,
 };
@@ -121,7 +127,9 @@ impl Migration {
             old_group_retention: u(req(&v, 12)?)?,
             set_aside_devices: opt(&v, 13, |s| a(s)?.iter().map(b).collect())?.unwrap_or_default(),
         };
-        if x.new_mls_group_id == x.old_mls_group_id {
+        // The same group id is the in-place limit-only move (ADR-0328), which never sets a device aside; whether the
+        // two profiles really differ only in their limit is checked against the registry in `check_migration`.
+        if x.in_place() && !x.set_aside_devices.is_empty() {
             return err("group_id_reused");
         }
         if x.from_profile == x.to_profile {
@@ -134,6 +142,11 @@ impl Migration {
             return err("set_aside_duplicate");
         }
         Ok(x)
+    }
+
+    /// ADR-0328: the record moves the group in place (one MLS group, one settings Commit), not by ReInit.
+    pub fn in_place(&self) -> bool {
+        self.new_mls_group_id == self.old_mls_group_id
     }
 
     /// `DS-HASH("OM-GROUP-MIGRATION-HASH-v1", body)`.
@@ -421,6 +434,11 @@ pub fn check_migration(
     if limit_only == Some(false) {
         return err("migration_limit_lowered");
     }
+    // ADR-0328: only a limit-only move to a higher limit may keep the group id (move in place); every other move is
+    // a ReInit to a new group.
+    if m.in_place() && limit_only != Some(true) {
+        return err("group_id_reused");
+    }
     let generation = match policy.registry.migration_allowed(
         ConversationType::Group,
         m.from_profile,
@@ -521,6 +539,178 @@ pub fn check_reinit_proposal(
         return err("reinit_extensions_changed");
     }
     Ok(())
+}
+
+// ------------------------------------------------------------------ in-place limit-only move (ADR-0328)
+
+fn mls<T>(r: Result<T, super::mls::MlsError>) -> R<T> {
+    r.map_err(|e| GroupError(e.0))
+}
+
+/// The GroupContext extensions after an in-place move: the old ones unchanged, with `om.group_profile` replaced by
+/// `{to_profile, migration_id}`. The old ones must state `from_profile`.
+pub fn in_place_extensions(m: &Migration, old: &[(u16, Vec<u8>)]) -> R<Vec<(u16, Vec<u8>)>> {
+    let types: Vec<u16> = old.iter().map(|(t, _)| *t).collect();
+    if !unique(&types) {
+        return err("context_extension_invalid");
+    }
+    let stated = old
+        .iter()
+        .find(|(t, _)| *t == EXT_GROUP_PROFILE)
+        .map(|(_, c)| c.as_slice());
+    if group_profile_of(stated)? != m.from_profile {
+        return err("migration_from_mismatch");
+    }
+    let profile = GroupProfileExt {
+        profile_id: m.to_profile,
+        migration_id: Some(m.migration_id),
+    }
+    .encode();
+    let mut out: Vec<(u16, Vec<u8>)> = old
+        .iter()
+        .filter(|(t, _)| *t != EXT_GROUP_PROFILE)
+        .cloned()
+        .collect();
+    out.push((EXT_GROUP_PROFILE, profile));
+    Ok(out)
+}
+
+/// One in-place move as it travels in a `migration` frame (kind 7): the signed record, the signed binding and the
+/// settings Commit. Large Rooms send it through a `large` frame (ADR-0322) like any migration Commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LimitMove {
+    pub signed_record: Vec<u8>,
+    pub signed_binding: Vec<u8>,
+    pub commit: Vec<u8>,
+}
+
+/// The sender of ADR-0328: prepare the in-place limit-only move of `old` to `to_profile` as `device_id`. The engine
+/// holds the Commit pending; the caller merges it once the Commit is canonical, or discards it. Every check a
+/// receiver runs ([`check_migration`]) runs here first, so a move this device could not apply is never sent.
+#[allow(clippy::too_many_arguments)]
+pub fn prepare_limit_move(
+    engine: &mut dyn GroupCrypto,
+    env: &mut CryptoEnv<'_>,
+    signer: &DeviceSigner,
+    old: &OldGroup<'_>,
+    policy: &Policy<'_>,
+    to_profile: u64,
+    migration_id: [u8; 16],
+) -> R<LimitMove> {
+    let device_id = engine.device_id().to_vec();
+    if limit_only_move(policy.pins, old.profile, to_profile) != Some(true) {
+        return err("not_a_limit_raise");
+    }
+    if mls(engine.epoch(old.mls_group_id))? != old.mls_epoch
+        || mls(engine.group_profile(old.mls_group_id))? != old.profile
+    {
+        return err("stale_parent");
+    }
+    let pins = (policy.pins)(to_profile).ok_or(GroupError("suite_not_pinned"))?;
+    let record = Migration {
+        conversation_id: old.conversation_id.to_vec(),
+        migration_id,
+        previous_state_hash: old.state_hash,
+        previous_state_version: old.state_version,
+        previous_mls_epoch: old.mls_epoch,
+        old_mls_group_id: old.mls_group_id.to_vec(),
+        from_profile: old.profile,
+        to_profile,
+        to_ciphersuite: pins.ciphersuite,
+        new_mls_group_id: old.mls_group_id.to_vec(),
+        old_group_retention: RETENTION_MIN,
+        set_aside_devices: vec![],
+    };
+    let mut rnd = || {
+        let mut r = [0u8; 32];
+        env.rng.fill_bytes(&mut r);
+        r
+    };
+    let (r1, r2) = (rnd(), rnd());
+    let signed_record = sign_migration(signer, &device_id, &record.body()?, r1);
+    let rec = verify_migration(&signed_record, &signer.public())?;
+    let extensions =
+        in_place_extensions(&record, &mls(engine.group_extensions(old.mls_group_id))?)?;
+    let prepared = mls(engine.settings_commit(env, old.mls_group_id, &extensions))?;
+    let built = (|| -> R<LimitMove> {
+        let body = binding_body(&BindingParams {
+            conversation_id: record.conversation_id.clone(),
+            binding_kind: KIND_MIGRATION,
+            reducing: false,
+            previous_state_hash: old.state_hash,
+            previous_state_version: old.state_version,
+            previous_mls_epoch: old.mls_epoch,
+            resulting_mls_epoch: prepared.resulting_epoch,
+            intent_hash: Some(rec.hash),
+            mls_commit_hash: mls_commit_hash(&prepared.commit),
+            resulting_state_hash: old.state_hash,
+            committer_device: device_id.clone(),
+            readded_devices: vec![],
+        })?;
+        let signed_binding = sign_binding(signer, &device_id, &body, r2);
+        let binding = verify_binding(&signed_binding, &signer.public())?;
+        let commit = [MigrationCommit {
+            binding: &binding,
+            commit: &prepared.commit,
+        }];
+        check_migration(&rec, &commit, old, policy)?;
+        Ok(LimitMove {
+            signed_record,
+            signed_binding,
+            commit: prepared.commit.clone(),
+        })
+    })();
+    if built.is_err() {
+        let _ = engine.discard_pending(old.mls_group_id);
+    }
+    built
+}
+
+/// The receiver of ADR-0328: verify and apply an in-place limit-only move. `key_of` is the committer's device key
+/// at a validated ACS head (never a key carried in the frame). Nothing changes unless every check passes: the
+/// record and binding signatures, ADR-0286 section 5 rules 1 to 6 with ADR-0314 decision 4, and then, in the engine,
+/// a Commit whose only proposal sets exactly the old extensions with the new `om.group_profile`, committed by the
+/// record's signer. Returns the target's group generation (the floor the device moves to) and the new epoch.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_limit_move(
+    engine: &mut dyn GroupCrypto,
+    env: &mut CryptoEnv<'_>,
+    key_of: &dyn Fn(&[u8]) -> Option<Vec<u8>>,
+    signed_record: &[u8],
+    signed_binding: &[u8],
+    commit: &[u8],
+    old: &OldGroup<'_>,
+    policy: &Policy<'_>,
+) -> R<(u64, EpochInfo)> {
+    let signer = migration_signer(signed_record).ok_or(GroupError("malformed"))?;
+    let pk = key_of(&signer).ok_or(GroupError("non_roster_sender"))?;
+    let rec = verify_migration(signed_record, &pk)?;
+    let binding = verify_binding(signed_binding, &pk)?;
+    if !rec.record.in_place() {
+        // A ReInit to a new group (another suite) is ADR-0286's path, which is not built.
+        return err("frame_kind_not_wired");
+    }
+    if mls(engine.group_profile(old.mls_group_id))? != old.profile
+        || mls(engine.epoch(old.mls_group_id))? != old.mls_epoch
+    {
+        return err("stale_parent");
+    }
+    let generation = check_migration(
+        &rec,
+        &[MigrationCommit {
+            binding: &binding,
+            commit,
+        }],
+        old,
+        policy,
+    )?;
+    let expected = in_place_extensions(
+        &rec.record,
+        &mls(engine.group_extensions(old.mls_group_id))?,
+    )?;
+    let info =
+        mls(engine.process_settings_commit(env, old.mls_group_id, commit, &rec.signer, &expected))?;
+    Ok((generation, info))
 }
 
 #[cfg(test)]
@@ -714,11 +904,32 @@ mod tests {
 
     #[test]
     fn a_malformed_record_is_refused() {
+        // The same group id is only the in-place limit-only move (ADR-0328), which never sets a device aside ...
         let reuse = Migration {
             new_mls_group_id: OLD_GID.to_vec(),
-            ..record(&[])
+            ..record(&[LATE])
         };
         assert_eq!(reuse.body(), Err(GroupError("group_id_reused")));
+        // ... and never moves to another suite or generation: here 2 to the post-quantum profile.
+        let mut f = Fixture::new();
+        let rec = f.sign(&Migration {
+            new_mls_group_id: OLD_GID.to_vec(),
+            ..record(&[])
+        });
+        let bd = f.bind(&rec, 40, b"commit");
+        let l = leaves(&[COORD, LATE]);
+        assert_eq!(
+            check_migration(
+                &rec,
+                &[MigrationCommit {
+                    binding: &bd,
+                    commit: b"commit"
+                }],
+                &old(&l),
+                &policy(1, &[])
+            ),
+            Err(GroupError("group_id_reused"))
+        );
         let same = Migration {
             to_profile: 2,
             ..record(&[])

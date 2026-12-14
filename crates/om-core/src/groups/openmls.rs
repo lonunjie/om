@@ -72,6 +72,56 @@ const MAGIC: &[u8; 8] = b"OMMLSv01";
 
 const E: fn(&'static str) -> MlsError = MlsError;
 
+/// GroupContext extensions as `(type, content)`. OM puts only private-use (unknown-to-the-library) extensions in a
+/// GroupContext, plus, after a settings Commit, the `required_capabilities` the library demands for them (see
+/// [`settings_extensions`]), which is engine detail and is checked, not reported. Any other kind is refused.
+fn ext_pairs(exts: &Extensions<GroupContext>) -> MlsResult<Vec<(u16, Vec<u8>)>> {
+    let pairs: Vec<(u16, Vec<u8>)> = exts
+        .iter()
+        .filter(|e| !matches!(e, Extension::RequiredCapabilities(_)))
+        .map(|e| match e {
+            Extension::Unknown(t, UnknownExtension(b)) => Ok((*t, b.clone())),
+            _ => Err(E("context_extension_invalid")),
+        })
+        .collect::<MlsResult<_>>()?;
+    if let Some(rc) = exts.required_capabilities()
+        && *rc != required_for(&pairs)
+    {
+        return Err(E("context_extension_invalid"));
+    }
+    Ok(pairs)
+}
+
+/// The `required_capabilities` a settings Commit carries: exactly OM's private-use extension types, no proposal or
+/// credential types. OpenMLS accepts a GroupContextExtensions proposal only when every non-default extension in it is
+/// required this way. Every KeyPackage and leaf this engine makes lists these types ([`caps`]), so nobody OM would admit
+/// is shut out by it.
+fn required_for(pairs: &[(u16, Vec<u8>)]) -> RequiredCapabilitiesExtension {
+    let mut types: Vec<u16> = pairs.iter().map(|(t, _)| *t).collect();
+    types.sort_unstable();
+    let types: Vec<ExtensionType> = types.into_iter().map(ExtensionType::Unknown).collect();
+    RequiredCapabilitiesExtension::new(&types, &[], &[])
+}
+
+/// The full GroupContext extensions of a settings Commit setting `pairs`.
+fn settings_extensions(pairs: &[(u16, Vec<u8>)]) -> MlsResult<Extensions<GroupContext>> {
+    let mut v: Vec<Extension> = pairs
+        .iter()
+        .map(|(t, c)| Extension::Unknown(*t, UnknownExtension(c.clone())))
+        .collect();
+    v.push(Extension::RequiredCapabilities(required_for(pairs)));
+    Extensions::from_vec(v).map_err(|_| E("context_extension_invalid"))
+}
+
+/// The group profile a set of GroupContext extensions states (absent: the classical profile).
+fn profile_in(exts: &[(u16, Vec<u8>)]) -> MlsResult<u64> {
+    let stated = exts
+        .iter()
+        .find(|(t, _)| *t == EXT_GROUP_PROFILE)
+        .map(|(_, c)| c.as_slice());
+    group_profile_of(stated).map_err(|_| E("group_profile_invalid"))
+}
+
 /// The BasicCredential identity: one length byte, the DeviceID, then the device-signed attestation of the leaf key
 /// (the rest). The attestation is empty only for an engine-level test client.
 fn identity(device: &[u8], attestation: &[u8]) -> Vec<u8> {
@@ -243,9 +293,11 @@ impl OpenMlsGroupCrypto {
         );
     }
 
-    /// OM never sends a Commit that changes the group's settings (its GroupContext extensions, which carry the profile,
-    /// or a ReInit to another suite): moving a group to other settings is migration (ADR-0286), which is not built.
-    /// Refusing these keeps a group from being moved to a weaker suite or profile by any member (ADR-0306).
+    /// An ordinary Commit never changes the group's settings (its GroupContext extensions, which carry the profile, or
+    /// a ReInit to another suite): moving a group to other settings is migration (ADR-0286). The one settings change OM
+    /// sends, the in-place limit-only move (ADR-0328), goes only through `process_settings_commit`, which Core calls
+    /// with the exact extensions a checked migration record allows. Refusing these here keeps a group from being moved
+    /// to a weaker suite or profile by any member (ADR-0306).
     fn changes_settings(sc: &StagedCommit) -> bool {
         sc.queued_proposals().any(|q| {
             matches!(
@@ -473,6 +525,94 @@ impl GroupCrypto for OpenMlsGroupCrypto {
         let p = self.prepared(group_id, &commit, None, &g)?;
         self.hold(group_id, &p);
         Ok(p)
+    }
+
+    fn group_extensions(&self, group_id: &[u8]) -> MlsResult<Vec<(u16, Vec<u8>)>> {
+        ext_pairs(self.load(group_id)?.extensions())
+    }
+
+    fn settings_commit(
+        &mut self,
+        _env: &mut CryptoEnv<'_>,
+        group_id: &[u8],
+        extensions: &[(u16, Vec<u8>)],
+    ) -> MlsResult<PreparedCommit> {
+        let mut g = self.load(group_id)?;
+        if self.pending.contains_key(group_id) || g.pending_commit().is_some() {
+            return Err(E("commit_pending"));
+        }
+        // The new profile must run on this group's suite: an in-place move never changes the suite.
+        let profile = profile_in(extensions)?;
+        if suite_of(profile).ok() != Some(g.ciphersuite()) {
+            return Err(E("profile_suite_mismatch"));
+        }
+        let exts = settings_extensions(extensions)?;
+        let (commit, welcome, _) = g
+            .update_group_context_extensions(&self.provider, exts, &self.signer)
+            .map_err(|_| E("settings_commit_failed"))?;
+        if welcome.is_some() {
+            g.clear_pending_commit(self.provider.storage())
+                .map_err(|_| E("storage_failed"))?;
+            return Err(E("settings_commit_failed"));
+        }
+        let p = self.prepared(group_id, &commit, None, &g)?;
+        self.hold(group_id, &p);
+        Ok(p)
+    }
+
+    fn process_settings_commit(
+        &mut self,
+        _env: &mut CryptoEnv<'_>,
+        group_id: &[u8],
+        commit: &[u8],
+        committer: &[u8],
+        expected: &[(u16, Vec<u8>)],
+    ) -> MlsResult<EpochInfo> {
+        let mut g = self.load(group_id)?;
+        if self.pending.contains_key(group_id) || g.pending_commit().is_some() {
+            return Err(E("commit_pending"));
+        }
+        let profile = profile_in(expected)?;
+        if suite_of(profile).ok() != Some(g.ciphersuite()) {
+            return Err(E("profile_suite_mismatch"));
+        }
+        let pm = Self::protocol_message(&g, commit)?;
+        let processed = g
+            .process_message(&self.provider, pm)
+            .map_err(|_| E("commit_rejected"))?;
+        if Self::ident(processed.credential()) != committer {
+            return Err(E("committer_mismatch"));
+        }
+        let external = matches!(processed.sender(), Sender::NewMemberCommit);
+        let ProcessedMessageContent::StagedCommitMessage(sc) = processed.into_content() else {
+            return Err(E("not_a_commit"));
+        };
+        // Exactly one proposal, a GroupContextExtensions one, setting exactly the expected extensions.
+        let proposed = {
+            let mut proposals = sc.queued_proposals();
+            match (proposals.next().map(|q| q.proposal()), proposals.next()) {
+                (Some(Proposal::GroupContextExtensions(p)), None)
+                    if !external && p.extensions().required_capabilities().is_some() =>
+                {
+                    ext_pairs(p.extensions()).map_err(|_| E("settings_change_refused"))?
+                }
+                _ => return Err(E("settings_change_refused")),
+            }
+        };
+        let sorted = |x: &[(u16, Vec<u8>)]| {
+            let mut v = x.to_vec();
+            v.sort();
+            v
+        };
+        if sorted(&proposed) != sorted(expected) {
+            return Err(E("settings_change_refused"));
+        }
+        g.merge_staged_commit(&self.provider, *sc)
+            .map_err(|_| E("merge_failed"))?;
+        Ok(EpochInfo {
+            epoch: g.epoch().as_u64(),
+            still_member: g.is_active(),
+        })
     }
 
     fn pending(&self, group_id: &[u8]) -> MlsResult<Option<PreparedCommit>> {

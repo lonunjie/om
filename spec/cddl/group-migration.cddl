@@ -28,7 +28,8 @@ GroupMigration = {
   8: 1..65535,                             ; from_profile (CryptoProfile with security_generation.group)
   9: 1..65535,                             ; to_profile
   10: 1..65535,                            ; to_ciphersuite: the MLS code point the registry pins for to_profile
-  11: bstr .size (16..64),                 ; new_mls_group_id (differs from old_mls_group_id)
+  11: bstr .size (16..64),                 ; new_mls_group_id (differs from old_mls_group_id, except in an
+                                           ; in-place limit-only move with no set-aside devices, ADR-0328)
   12: 3600..604800,                        ; old_group_retention, seconds
   ? 13: [1*255 group-device-id],           ; set_aside_devices (set): old leaves without a KeyPackage for to_profile
   ? 23: extensions,

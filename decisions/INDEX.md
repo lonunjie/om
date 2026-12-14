@@ -334,3 +334,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0325 — "Connect now": two people on the same Wi-Fi pass two codes between their screens to open the LAN channel (delegated; additive)](ADR-0325-connect-now-by-passing-two-codes.md)
 - [ADR-0326 — The forwarding host's side: who hosts, who is seated, and when seats are revoked (delegated; additive)](ADR-0326-forwarding-host-seats-only-contacts.md)
 - [ADR-0327 — Link previews sent from the web without a fetcher: a pasted page title or a typed one (delegated; additive)](ADR-0327-link-previews-sent-from-the-web-without-a-fetcher.md)
+- [ADR-0328 — The limit-only move from profile 3 to profile 4 happens in place, with one settings Commit (delegated; additive)](ADR-0328-limit-only-move-in-place.md)

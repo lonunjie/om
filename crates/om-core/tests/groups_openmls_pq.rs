@@ -126,7 +126,8 @@ fn a_classical_group_states_nothing_and_reads_as_profile_2() {
 #[test]
 fn profiles_without_a_group_suite_are_refused() {
     let mut a = D::new(0xa1);
-    for p in [0, 1, 4, 65535] {
+    // 4 is profile 3 with a higher limit (ADR-0324) and runs; 99 has no registry entry
+    for p in [0, 1, 99, 65535] {
         assert_eq!(
             a.e.key_package_for(env!(a), p).unwrap_err(),
             MlsError("profile_unsupported"),

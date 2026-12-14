@@ -3854,6 +3854,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/tests/groups_openmls_limit_move.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/tests/groups_openmls_pq.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -6704,6 +6711,13 @@
     },
     {
       "path": "decisions/ADR-0327-link-previews-sent-from-the-web-without-a-fetcher.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0328-limit-only-move-in-place.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

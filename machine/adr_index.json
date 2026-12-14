@@ -3692,6 +3692,15 @@
       "path": "decisions/ADR-0327-link-previews-sent-from-the-web-without-a-fetcher.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0328",
+      "title": "The limit-only move from profile 3 to profile 4 happens in place, with one settings Commit (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). Built in `om-core` (`groups/migration.rs`, the OpenMLS engine) behind the hidden Rooms surfa",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0328-limit-only-move-in-place.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

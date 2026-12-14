@@ -206,6 +206,41 @@ pub trait GroupCrypto {
         group_id: &[u8],
     ) -> MlsResult<PreparedCommit>;
 
+    /// The group's GroupContext extensions as `(type, content)`, in the group's order.
+    fn group_extensions(&self, group_id: &[u8]) -> MlsResult<Vec<(u16, Vec<u8>)>> {
+        let _ = group_id;
+        Err(MlsError("settings_commit_unsupported"))
+    }
+
+    /// Create a pending Commit whose only proposal sets the GroupContext extensions to exactly `extensions` (with an
+    /// update path, no membership change). Only the in-place limit-only move of ADR-0328 sends one; Core checks the
+    /// move before it asks. Refused while another Commit is pending, and by engines that do not support it.
+    fn settings_commit(
+        &mut self,
+        env: &mut CryptoEnv<'_>,
+        group_id: &[u8],
+        extensions: &[(u16, Vec<u8>)],
+    ) -> MlsResult<PreparedCommit> {
+        let _ = (env, group_id, extensions);
+        Err(MlsError("settings_commit_unsupported"))
+    }
+
+    /// Apply a received settings Commit (never one this client made), only if its one proposal sets the GroupContext
+    /// extensions to exactly `expected` (as a set), it adds and removes nobody and its committing leaf is `committer`;
+    /// anything else is refused (`settings_change_refused`, `committer_mismatch`) before anything merges.
+    /// [`Self::process_commit`] keeps refusing every settings change.
+    fn process_settings_commit(
+        &mut self,
+        env: &mut CryptoEnv<'_>,
+        group_id: &[u8],
+        commit: &[u8],
+        committer: &[u8],
+        expected: &[(u16, Vec<u8>)],
+    ) -> MlsResult<EpochInfo> {
+        let _ = (env, group_id, commit, committer, expected);
+        Err(MlsError("settings_commit_unsupported"))
+    }
+
     /// The pending Commit, byte for byte, if one exists (also after a snapshot restore).
     fn pending(&self, group_id: &[u8]) -> MlsResult<Option<PreparedCommit>>;
 
