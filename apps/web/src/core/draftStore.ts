@@ -3,7 +3,7 @@
 // by the identity's vault, in the same encrypted store as the chats, under a key Core ignores (it reads only "core/").
 // Locked vault = nothing can be read or written, so drafts stay in memory until the next unlock; nothing reaches the network.
 import type { ConversationId, EncryptedKv, ProfileId } from "@om/platform-api";
-import { MAX_SCHEDULED, MAX_SCHEDULED_CHARS, MAX_SCHEDULED_ID_CHARS, MUTE_ALWAYS, type MutedUntil, type ScheduledItem } from "@om/ui";
+import { ARCHIVED_EMPTY, MAX_SCHEDULED, MAX_SCHEDULED_CHARS, MAX_SCHEDULED_ID_CHARS, MUTE_ALWAYS, type ArchivedMarks, type MutedUntil, type ScheduledItem } from "@om/ui";
 
 const PREFIX = "ui/draft/";
 /** When this device last showed each chat, so the list can count what arrived since. It is presentation only: never sent anywhere, never a read receipt. */
@@ -13,6 +13,9 @@ const SCHEDULED_KEY = "ui/scheduled";
 /** Chats muted on this device (ADR-0311): one sealed JSON object of chat id to end time (ms; `MUTE_ALWAYS` for until turned back on). */
 const MUTED_KEY = "ui/muted";
 const MAX_MUTED = 2048;
+/** Chats archived on this device (ADR-0316): one sealed JSON object of chat id to the time of its latest message when archived. */
+const ARCHIVED_KEY = "ui/archived";
+const MAX_ARCHIVED = 4096;
 const SAVE_AFTER_MS = 600;
 /** A draft this long is a pasted document, not a message; keeping it would only slow every save. */
 const MAX_DRAFT_CHARS = 20_000;
@@ -42,6 +45,22 @@ export interface DraftStore {
   loadMuted(profileId: ProfileId): Promise<MutedUntil>;
   /** Mutes a chat until `until` (ms, or `MUTE_ALWAYS`), or unmutes it (`null`). Written at once. */
   setMuted(profileId: ProfileId, conversationId: ConversationId, until: number | null): void;
+  /** Chats archived on this device and their marks. Waits for the vault. Device-local: never synced or backed up. */
+  loadArchived(profileId: ProfileId): Promise<ArchivedMarks>;
+  /** Archives a chat with `mark` (see `archiveMark`), or brings it back (`null`). Written at once. */
+  setArchived(profileId: ProfileId, conversationId: ConversationId, mark: number | null): void;
+}
+
+/** A stored archive list, checked on the way in: anything malformed is dropped. */
+export function readArchived(raw: unknown): Map<ConversationId, number> {
+  const out = new Map<ConversationId, number>();
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return out;
+  for (const [id, mark] of Object.entries(raw as Record<string, unknown>)) {
+    if (out.size >= MAX_ARCHIVED) break;
+    if (id === "" || id.length > 256 || typeof mark !== "number" || !Number.isSafeInteger(mark) || mark < ARCHIVED_EMPTY) continue;
+    out.set(id as ConversationId, mark);
+  }
+  return out;
 }
 
 /** A stored mute list, checked on the way in: anything malformed or ended is dropped. */
@@ -71,7 +90,7 @@ export function readScheduled(raw: unknown): readonly ScheduledItem[] {
   return out;
 }
 
-interface Entry { drafts: Map<ConversationId, string>; dirty: Set<ConversationId>; seen: Map<ConversationId, number>; seenDirty: Set<ConversationId>; scheduled: readonly ScheduledItem[]; scheduledDirty: boolean; muted: Map<ConversationId, number>; mutedDirty: boolean; loaded: Promise<void> | null }
+interface Entry { drafts: Map<ConversationId, string>; dirty: Set<ConversationId>; seen: Map<ConversationId, number>; seenDirty: Set<ConversationId>; scheduled: readonly ScheduledItem[]; scheduledDirty: boolean; muted: Map<ConversationId, number>; mutedDirty: boolean; archived: Map<ConversationId, number>; archivedDirty: boolean; loaded: Promise<void> | null }
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -83,7 +102,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): 
 
   const entry = (profileId: ProfileId): Entry => {
     let e = entries.get(profileId);
-    if (e === undefined) { e = { drafts: new Map(), dirty: new Set(), seen: new Map(), seenDirty: new Set(), scheduled: [], scheduledDirty: false, muted: new Map(), mutedDirty: false, loaded: null }; entries.set(profileId, e); }
+    if (e === undefined) { e = { drafts: new Map(), dirty: new Set(), seen: new Map(), seenDirty: new Set(), scheduled: [], scheduledDirty: false, muted: new Map(), mutedDirty: false, archived: new Map(), archivedDirty: false, loaded: null }; entries.set(profileId, e); }
     return e;
   };
 
@@ -99,6 +118,10 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): 
       if (!e.mutedDirty && listed.keys.includes(MUTED_KEY)) {
         const got = await kv.get(MUTED_KEY);
         if (got.ok && got.value !== undefined) { try { e.muted = readMuted(JSON.parse(decoder.decode(got.value)), Date.now()); } catch { /* not a list: none muted */ } }
+      }
+      if (!e.archivedDirty && listed.keys.includes(ARCHIVED_KEY)) {
+        const got = await kv.get(ARCHIVED_KEY);
+        if (got.ok && got.value !== undefined) { try { e.archived = readArchived(JSON.parse(decoder.decode(got.value))); } catch { /* not a list: none archived */ } }
       }
       for (const key of listed.keys.filter((k) => k.startsWith(SEEN_PREFIX))) {
         const id = key.slice(SEEN_PREFIX.length) as ConversationId;
@@ -119,8 +142,14 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): 
 
   const writePending = async (): Promise<void> => {
     for (const [profileId, e] of entries) {
-      if (e.dirty.size === 0 && e.seenDirty.size === 0 && !e.scheduledDirty && !e.mutedDirty) continue;
+      if (e.dirty.size === 0 && e.seenDirty.size === 0 && !e.scheduledDirty && !e.mutedDirty && !e.archivedDirty) continue;
       const kv = kvFor(profileId);
+      if (e.archivedDirty) {
+        try {
+          const r = e.archived.size === 0 ? await kv.delete(ARCHIVED_KEY) : await kv.put(ARCHIVED_KEY, encoder.encode(JSON.stringify(Object.fromEntries(e.archived))));
+          if (r.ok || r.reason === "not_found") e.archivedDirty = false;
+        } catch { /* try again on the next change */ }
+      }
       if (e.mutedDirty) {
         try {
           const r = e.muted.size === 0 ? await kv.delete(MUTED_KEY) : await kv.put(MUTED_KEY, encoder.encode(JSON.stringify(Object.fromEntries(e.muted))));
@@ -170,7 +199,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): 
     },
     flush,
     hasPending() {
-      for (const e of entries.values()) if (e.dirty.size > 0 || e.scheduledDirty || e.mutedDirty) return true;
+      for (const e of entries.values()) if (e.dirty.size > 0 || e.scheduledDirty || e.mutedDirty || e.archivedDirty) return true;
       return false;
     },
     forget(profileId) { entries.delete(profileId); },
@@ -202,6 +231,19 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): 
       else if (Number.isSafeInteger(until) && until > Date.now() && until <= MUTE_ALWAYS && (e.muted.has(conversationId) || e.muted.size < MAX_MUTED)) e.muted.set(conversationId, until);
       e.mutedDirty = true;
       void flush(); // a mute is a deliberate choice: write it at once
+    },
+    loadArchived(profileId) {
+      const e = entry(profileId);
+      e.loaded ??= readAll(profileId, e);
+      return e.loaded.then(() => new Map(e.archived));
+    },
+    setArchived(profileId, conversationId, mark) {
+      const e = entry(profileId);
+      if (mark === null) { if (!e.archived.delete(conversationId)) return; }
+      else if (!Number.isSafeInteger(mark) || mark < ARCHIVED_EMPTY || (!e.archived.has(conversationId) && e.archived.size >= MAX_ARCHIVED) || e.archived.get(conversationId) === mark) return;
+      else e.archived.set(conversationId, mark);
+      e.archivedDirty = true;
+      void flush(); // archiving is a deliberate choice: write it at once
     },
     setSeen(profileId, conversationId, at) {
       const e = entry(profileId);

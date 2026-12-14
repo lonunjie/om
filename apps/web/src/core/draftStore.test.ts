@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversationId, EncryptedKv, ProfileId } from "@om/platform-api";
 import { MUTE_ALWAYS } from "@om/ui";
-import { createDraftStore, readMuted, readScheduled } from "./draftStore";
+import { createDraftStore, readArchived, readMuted, readScheduled } from "./draftStore";
 
 const alice = "p-alice" as ProfileId;
 const bob = "p-bob" as ProfileId;
@@ -128,6 +128,24 @@ describe("seen markers", () => {
     expect([...readMuted({ a: 5, b: "x", c: 1.5, d: Number.MAX_VALUE, "": MUTE_ALWAYS, e: MUTE_ALWAYS }, 0)]).toEqual([["a", 5], ["e", MUTE_ALWAYS]]);
     expect(readMuted([1], 0).size).toBe(0);
     expect(readMuted(null, 0).size).toBe(0);
+  });
+
+  it("keeps archived chats sealed under one key, written at once, and drops malformed marks (ADR-0316)", async () => {
+    const { kv, data } = fakeKv();
+    const first = createDraftStore(() => kv);
+    expect((await first.loadArchived(alice)).size).toBe(0);
+    first.setArchived(alice, chat("c1"), 50);
+    first.setArchived(alice, chat("c2"), -1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...data.keys()]).toEqual(["ui/archived"]);
+    const second = createDraftStore(() => kv);
+    expect([...(await second.loadArchived(alice))]).toEqual([[chat("c1"), 50], [chat("c2"), -1]]);
+    second.setArchived(alice, chat("c1"), null);
+    second.setArchived(alice, chat("c2"), null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(data.size).toBe(0);
+    expect([...readArchived({ a: 5, b: "x", c: 1.5, d: -2, "": 3, e: -1 })]).toEqual([["a", 5], ["e", -1]]);
+    expect(readArchived([1]).size).toBe(0);
   });
 
   it("keeps the scheduled queue sealed under its own key, restores it for a new session, and drops a malformed entry", async () => {

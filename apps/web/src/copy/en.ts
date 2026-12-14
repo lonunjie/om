@@ -73,6 +73,9 @@ export const conversationCopy: ConversationCopy = {
     draft: "Draft:",
     securityNotice: "Security notice",
     muted: "Muted",
+    showArchived: (count) => `Archived (${String(count)})`,
+    archivedLabel: "Archived chats",
+    hideArchived: "Back to chats",
   },
   view: {
     label: "Messages",
@@ -154,6 +157,13 @@ export const conversationCopy: ConversationCopy = {
       mutedUntil: (until) => `Muted until ${new Date(until).toLocaleString("en", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`,
       mutedAlways: "Muted until you turn it back on.",
       unmute: "Unmute",
+    },
+    archive: {
+      heading: "Archive this chat",
+      hint: "On this device only. The chat moves out of your list, and a new message brings it back, unless the chat is muted. Nothing is deleted and nobody is told.",
+      archive: "Archive",
+      unarchive: "Move back to chats",
+      archivedNow: "This chat is archived on this device.",
     },
     typing: {
       heading: "Typing",

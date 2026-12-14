@@ -136,3 +136,31 @@ describe("Settings pages from the engineering entry only (ADR-0299)", () => {
     expect(await screen.findByRole("heading", { name: "Display", level: 1 })).toBeTruthy();
   });
 });
+
+describe("archive (ADR-0316)", () => {
+  it("lists archived chats apart, brings back a chat with a newer message, and archives from the contact sheet", async () => {
+    const profileId = asProfileId("me");
+    const client = createHarness({ env: {}, clock: () => 1000 });
+    client.seedProfile({ profileId, label: "Me", conversations: [contact("bob", "Bob"), contact("ann", "Ann", "hello"), contact("cy", "Cy")] });
+    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+    const saved: [string, number | null][] = [];
+    const draftSync = {
+      load: () => Promise.resolve(new Map()), save: () => undefined, loadSeen: () => Promise.resolve(new Map()), saveSeen: () => undefined,
+      // Bob was archived with no messages; Ann was archived before her latest message.
+      loadArchived: () => Promise.resolve(new Map([[asConversationId("bob"), -1], [asConversationId("ann"), -1]])),
+      saveArchived: (id: string, mark: number | null) => { saved.push([id, mark]); },
+    };
+    const store = createProfileScopedState(createMemoryKeyValue());
+    window.history.replaceState(null, "", "/");
+    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} draftSync={draftSync} /></ProfileProvider>);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Archived (1)" }));
+    const archivedList = screen.getByRole("listbox", { name: "Archived chats" });
+    expect(within(archivedList).getAllByRole("option").map((o) => o.textContent)).toEqual([expect.stringContaining("Bob")]);
+    expect(saved).toEqual([["ann", null]]); // a newer message brought Ann back
+    await user.click(screen.getByRole("button", { name: "Back to chats" }));
+    const chats = screen.getByRole("listbox", { name: "Conversations" });
+    expect(within(chats).queryByRole("option", { name: /Bob/ })).toBeNull();
+    expect(within(chats).getByRole("option", { name: /Ann/ })).toBeTruthy();
+  });
+});

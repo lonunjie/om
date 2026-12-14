@@ -3566,6 +3566,33 @@
         "ADR-0190"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0314",
+      "title": "Rooms past 256 devices: one hybrid tree with a higher limit, not the amortized combiner (delegated; additive)",
+      "status": "Accepted for design (delegated design decision; additive). Design and estimates only: nothing is built, no registry entry is allocated, no w",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0314-rooms-past-256-devices-one-hybrid-tree-not-the-combiner.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0315",
+      "title": "Forward a message: the text alone, sent on the tap that picks the chat (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). It makes no security claim: the beta keeps saying \"not independently audited; no security cl",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0315-forward-a-message-text-alone-sent-on-tap.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0316",
+      "title": "Archive a chat on this device; a new message brings it back unless the chat is muted (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). It makes no security claim: the beta keeps saying \"not independently audited; no security cl",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0316-archive-a-chat-on-this-device.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

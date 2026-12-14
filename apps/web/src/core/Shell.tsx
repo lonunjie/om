@@ -12,6 +12,7 @@ import {
 import { useScheduledSender } from "@om/ui";
 import { PluginSettings, Portability } from "@om/ui";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
+import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
 import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, protectionCopy, alertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
@@ -66,6 +67,9 @@ export interface DraftSync {
   readonly saveMuted?: (conversationId: ConversationId, until: number | null) => void;
   /** Told the chats muted now, at load, on each change and when a mute ends by itself (the host stops closed-app alerts for them). */
   readonly onMutedNow?: (muted: ReadonlySet<ConversationId>) => void;
+  /** Chats archived on this device (ADR-0316) and their marks. Without them no archive is offered. */
+  readonly loadArchived?: () => Promise<ArchivedMarks>;
+  readonly saveArchived?: (conversationId: ConversationId, mark: number | null) => void;
 }
 
 const NO_STAGED: readonly StagedItem[] = [];
@@ -238,6 +242,33 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
         setMutedUntil((prev) => { const next = new Map(prev ?? []); if (until === null) next.delete(id); else next.set(id, until); return next; });
       },
     };
+  };
+  // Archive (ADR-0316): device-local view state, one-to-one chats only. A new message brings a chat back unless it is muted.
+  const [archived, setArchived] = useState<ArchivedMarks | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+  useEffect(() => {
+    if (draftSync?.loadArchived === undefined) return;
+    let live = true;
+    draftSync.loadArchived().then((saved) => { if (live) setArchived(saved); }, () => { if (live) setArchived(new Map()); });
+    return () => { live = false; };
+  }, [draftSync]);
+  const saveArchived = draftSync?.saveArchived;
+  const markArchived = useCallback((id: ConversationId, mark: number | null): void => {
+    saveArchived?.(id, mark);
+    setArchived((prev) => { const next = new Map(prev ?? []); if (mark === null) next.delete(id); else next.set(id, mark); return next; });
+  }, [saveArchived]);
+  const split = useMemo(() => (chatRows === null ? null : splitArchived(chatRows, archived ?? new Map(), mutedNow)), [chatRows, archived, mutedNow]);
+  // A chat a new message brought back loses its mark; a muted archived chat's mark follows its latest message.
+  useEffect(() => {
+    if (archived === null || chatRows === null || saveArchived === undefined) return;
+    for (const [id, mark] of archiveChanges(chatRows, archived, mutedNow)) markArchived(id, mark);
+  }, [chatRows, archived, mutedNow, saveArchived, markArchived]);
+  useEffect(() => { if (showArchived && split !== null && split.archived.length === 0) setShowArchived(false); }, [showArchived, split]);
+  const archiveFor = (id: ConversationId): ArchiveControl | undefined => {
+    if (saveArchived === undefined || archived === null || groupRows.marks.has(id)) return undefined;
+    const row = chatRows?.find((c) => c.id === id);
+    if (row === undefined) return undefined;
+    return { archived: split?.archived.some((c) => c.id === id) === true, set: (on) => { markArchived(id, on ? archiveMark(row) : null); } };
   };
   const chatsBeforeAccept = useRef<readonly string[]>([]);
   // A search hit names a message too; it is kept in memory only (never in the address) and dropped when the chat changes.
@@ -636,7 +667,20 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
                 <Button variant="quiet" onClick={() => { select(contact.id); }}>{callCopy.missedFrom(shownName(contact))}</Button>
               </div>;
             }) : null}
-            {chatRows !== null && !emptyInviteFirst ? <ConversationList conversations={chatRows} selectedId={selected} onSelect={select} copy={conversationCopy} digests={digests} drafts={drafts} unread={unread} marks={groupRows.marks} sameNameCopy={groupsCopy.sameName} muted={mutedNow} /> : null}
+            {split !== null && !emptyInviteFirst ? (showArchived ? (
+              <section className="om-conv-archived" aria-labelledby="om-conv-archived-h">
+                <div className="om-page om-conv-archived__head">
+                  <Button variant="quiet" onClick={() => { setShowArchived(false); }}>{conversationCopy.list.hideArchived}</Button>
+                  <Text as="h2" size="md" weight="bold" id="om-conv-archived-h">{conversationCopy.list.archivedLabel}</Text>
+                </div>
+                <ConversationList key="archived" conversations={split.archived} selectedId={selected} onSelect={select} copy={{ ...conversationCopy, list: { ...conversationCopy.list, label: conversationCopy.list.archivedLabel } }} digests={digests} drafts={drafts} unread={unread} marks={groupRows.marks} sameNameCopy={groupsCopy.sameName} muted={mutedNow} />
+              </section>
+            ) : (
+              <>
+                <ConversationList key="chats" conversations={split.shown} selectedId={selected} onSelect={select} copy={conversationCopy} digests={digests} drafts={drafts} unread={unread} marks={groupRows.marks} sameNameCopy={groupsCopy.sameName} muted={mutedNow} />
+                {split.archived.length === 0 ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowArchived(true); }}>{conversationCopy.list.showArchived(split.archived.length)}</Button></div>}
+              </>
+            )) : null}
           </>
         }
         detail={
@@ -651,7 +695,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
               focusMessageId={hitFocus !== null && hitFocus.chat === selected && hitFocus.ctx === services.ctx ? hitFocus.messageId : undefined}
             />
           ) : (
-            <ConversationView key={selected} sameName={contactNames.of(selected)} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
+            <ConversationView key={selected} sameName={contactNames.of(selected)} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
               callActions={calls === undefined ? undefined : (contact) => contact.allowCalls === undefined ? null : (
                 <div className="om-call__controls">
                   <IconButton label={callCopy.audio} icon={<Icon name="phone" />} onClick={() => { calls.start(contact, "audio"); }} />

@@ -346,6 +346,7 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
   const draftSync = useMemo<DraftSync | null>(
     () => (activeId === null ? null : { load: () => drafts.load(activeId), save: (conversation, text) => { drafts.set(activeId, conversation, text); }, loadSeen: () => drafts.loadSeen(activeId), saveSeen: (conversation, at) => { drafts.setSeen(activeId, conversation, at); }, loadScheduled: () => drafts.loadScheduled(activeId), saveScheduled: (items) => { drafts.setScheduled(activeId, items); },
       loadMuted: () => drafts.loadMuted(activeId), saveMuted: (conversation, until) => { drafts.setMuted(activeId, conversation, until); },
+      loadArchived: () => drafts.loadArchived(activeId), saveArchived: (conversation, mark) => { drafts.setArchived(activeId, conversation, mark); },
       ...(quietAlerts === undefined || ctx === null ? {} : { onMutedNow: (muted: ReadonlySet<ConversationId>) => { quietMuted(rt, ctx, muted, quietAlerts); } }) }),
     [drafts, activeId, quietAlerts, rt, ctx],
   );

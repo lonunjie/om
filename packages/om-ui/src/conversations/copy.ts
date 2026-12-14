@@ -16,6 +16,12 @@ export interface ConversationCopy {
     readonly securityNotice: string;
     /** Spoken after the name of a muted chat. */
     readonly muted: string;
+    /** Below the chat list: opens the archived chats (ADR-0316), with how many there are. */
+    readonly showArchived: (count: number) => string;
+    /** Heading and accessible name of the archived list. */
+    readonly archivedLabel: string;
+    /** Leaves the archived list for the chat list. */
+    readonly hideArchived: string;
   };
   readonly view: {
     readonly label: string;
@@ -146,6 +152,16 @@ export interface ConversationCopy {
       readonly mutedUntil: (until: number) => string;
       readonly mutedAlways: string;
       readonly unmute: string;
+    };
+    /** Archive this chat on this device (ADR-0316): out of the chat list until a new message, unless muted. */
+    readonly archive: {
+      readonly heading: string;
+      /** What it does, on this device only. */
+      readonly hint: string;
+      readonly archive: string;
+      readonly unarchive: string;
+      /** Shown while archived. */
+      readonly archivedNow: string;
     };
     readonly nicknamePlaceholder: string;
     /** One plain sentence: only you see it, it is kept on this device and backup, never sent. */

@@ -11,6 +11,7 @@ import type { ConversationCopy } from "./copy";
 import { Avatar } from "./Avatar";
 import { ContactDetail } from "./ContactDetail";
 import type { MuteControl } from "./mute";
+import type { ArchiveControl } from "./archive";
 import { shownName } from "./shownName";
 import { TypingIndicator } from "./TypingIndicator";
 import { PatternAvatar } from "../groups/PatternAvatar";
@@ -68,6 +69,8 @@ export interface ConversationViewProps {
   readonly replyingTo?: MessageId | null;
   /** Mute this chat on this device (ADR-0311), offered in the contact sheet; a muted chat shows a quiet mark in the header. */
   readonly mute?: MuteControl | undefined;
+  /** Archive this chat on this device (ADR-0316), offered in the contact sheet. */
+  readonly archive?: ArchiveControl | undefined;
 }
 
 /** Messages from one person within this gap read as one run: the time (and the tail of the bubble) is shown once. */
@@ -86,7 +89,7 @@ const scrollerOf = (el: HTMLElement): HTMLElement | null => {
 /** A short spoken name for a message, so "Reply" says which one. */
 const messageGist = (item: ConversationTimelineItem, copy: ConversationCopy): string => gistOf(item.text, copy.reply.attachment);
 
-export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, callNotices, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, mute }: ConversationViewProps) {
+export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, callNotices, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, mute, archive }: ConversationViewProps) {
   const state = useConversationView(services, conversationId);
   const expressive = services.client.expressive?.available() === true ? surface : undefined;
   const retrying = useRef(new Set<MessageId>());
@@ -302,7 +305,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       </div>
       {services.typing === undefined ? null : <TypingIndicator service={services.typing} conversationId={conversationId} name={shownName(view.summary)} words={copy.typingNow} />}
       {footer}
-      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} onClose={() => { setContactOpen(false); }} mute={mute} /> : null}
+      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} /> : null}
       {expressive !== undefined && receivedPack !== null && view.timeline.some((item) => item.messageId === receivedPack.messageId && item.direction === "incoming")
         ? <ExpressivePickerSheet services={services} surface={expressive} conversationId={conversationId} receivedPack={receivedPack}
             onClose={() => { setReceivedPack(null); }} /> : null}

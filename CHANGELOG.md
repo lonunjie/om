@@ -1,3 +1,7 @@
+# 2026-12-14 PHT — Archive a chat on this device (ADR-0316)
+
+- **Web:** a 1:1 chat's details can archive it. It leaves the chat list and waits under "Archived (n)" below it, and a new message, received or sent, brings it back, unless the chat is muted, which keeps it archived and counted quietly. The choice lives only on this device, sealed with its other local settings; nothing is deleted and nobody is told. Search still finds archived chats. Rooms and syncing archive to your other devices come later.
+
 # 2026-12-14 PHT — Recovery: a web contact's wait counts the time the app was closed, with a veto-board check (ADR-0313)
 
 - **Recovery:** when someone recovers after losing every device, a contact using OM on the web with Recommended privacy now counts the time its app was closed too, so the wait takes about 3 days instead of weeks. Before accepting the new device it reads the veto board at the person's Homes it already knew, and accepts only when every Home answered and none showed a veto. Hardened, Maximum and native apps keep the strict timer. Owner decision of 2026-12-12. Not independently audited; no security claims.

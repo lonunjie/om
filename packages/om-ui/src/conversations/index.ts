@@ -27,3 +27,5 @@ export * from "./TypingIndicator";
 export * from "./TypingSettings";
 export * from "./mute";
 export * from "./MuteRow";
+export * from "./archive";
+export * from "./ArchiveRow";
