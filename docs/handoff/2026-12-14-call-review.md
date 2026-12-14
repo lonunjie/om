@@ -21,23 +21,17 @@ open never throws, relay-only SDP and raddr stripping, transforms attach before 
 
 | Id | Severity | Status | Finding |
 |---|---|---|---|
-| C-1 | medium | fix written, not on main | The web treated anyone this device had a name for as a contact, but Core names pending, closed and blocked relationships too, so direct candidates (IP addresses) could go to people who are not accepted contacts (ADR-0300 rule 2). Core's call view now gives a per-device `contacts` flag (an Active, unblocked relationship with that account, `is_call_contact`); the web uses only that flag. Tests: `groups_flow` `only_an_active_unblocked_relationship_counts_as_a_call_contact`; `useGroupCall.test.tsx` (a named non-contact stays relay-only). |
-| C-2 | medium (design question, owner) | open | ADR-0300 rule 5 sends a call with a stranger through forwarding at one participant's Home, and the forwarding grant lets the host choose that Home's origin. When the host is a stranger, every participant's HTTPS requests and media reach a server the stranger runs (or names), so the stranger learns their network addresses. That contradicts rule 2 ("co-members who are strangers never learn each other's addresses"); ADR-0305 rule 3 accepts that the forwarder sees addresses but does not say whose forwarder. Nothing sends this today: the forwarding transport is not built (the mesh wipes `forward` keys). Before it is built, the owner should choose, for example: follow a grant only when the host is a contact (else stay on the direct mesh with relay candidates, or show the call as needing the person's own Home); or prefer the participant's own Home as the forwarder. The same transport must also refuse an origin that resolves to a loopback or private address unless the host is a contact, so a grant cannot make a browser probe the local network. |
+| C-1 | medium | fixed on main 2026-12-14 | The web treated anyone this device had a name for as a contact, but Core names pending, closed and blocked relationships too, so direct candidates (IP addresses) could go to people who are not accepted contacts (ADR-0300 rule 2). Core's call view now gives a per-device `contacts` flag (an Active, unblocked relationship with that account, `is_call_contact`); the web uses only that flag. Tests: `groups_flow` `only_an_active_unblocked_relationship_counts_as_a_call_contact`; `useGroupCall.test.tsx` (a named non-contact stays relay-only). |
+| C-2 | medium | decided 2026-12-14, not built | ADR-0300 rule 5 sends a call with a stranger through forwarding at one participant's Home, and the forwarding grant lets the host choose that Home's origin. When the host is a stranger, every participant's HTTPS requests and media reach a server the stranger runs (or names), so the stranger learns their network addresses. That contradicts rule 2 ("co-members who are strangers never learn each other's addresses"); ADR-0305 rule 3 accepts that the forwarder sees addresses but does not say whose forwarder. Nothing sends this today: the forwarding transport is not built (the mesh wipes `forward` keys). Before it is built, the owner should choose, for example: follow a grant only when the host is a contact (else stay on the direct mesh with relay candidates, or show the call as needing the person's own Home); or prefer the participant's own Home as the forwarder. The same transport must also refuse an origin that resolves to a loopback or private address unless the host is a contact, so a grant cannot make a browser probe the local network. **Decision (2026-12-14, the coordinating session under the owner's standing word):** a device follows a forwarding grant only when the host is an accepted contact of that device (Active, not blocked; Core's `is_call_contact`); otherwise the call stays on the direct mesh with relay-only candidates toward non-contacts, or ends for that device. Recorded in ADR-0305, "Whose forwarder". The private-origin refusal above is still advised as a second guard. |
 | C-3 | low | open | `GET`/`PUT /v1/media/settings` is gated by the queue-creation admission secret. ADR-0305 says only the person who set up the service holds it, but `OM_ADMISSION` accepts several hashes; anyone else given one could raise the paid limit (up to $10,000 a month). A separate owner-settings secret would close it. |
 | C-4 | low | open | In a forwarding room, a pull that switches an existing track from the low to the high layer is charged at the high rate only from its next paid minute (at most one minute under-charged). A pull that lists the same track twice is charged twice. |
 | C-5 | low | open | A device's own other devices in the call are not "contacts" (no relationship with oneself), so they get relay-only candidates too. Safe; costs TURN bytes. |
 | C-6 | low | open | In the group media worker any pipe error, including one peer's connection failing, closes every key and ends the call for this device (`fail`). Availability only; check when the transport is exercised in a browser. |
 
-## Why the C-1 fix is not on main
+## How the C-1 fix landed
 
-The commit hook requires `Design-Read` to list every domain the touched paths map to: eight here (`crypto_1to1`,
-`discovery_first_contact`, `identity_control_recovery`, `metadata_privacy`, `relay_reachability`,
-`time_ordering_events`, `client_endpoint_distribution`, `ux_accessibility_personalization`), about 550 KB of documents.
-This job read only the call ADRs above, and the trailer is an attestation of reading, so it was not written. The fix is
-saved as a patch outside the repository, in the project's shared files at
-`om-patches/2026-12-14-c1-call-contact-flag.patch`; it applies cleanly on main `b1768d7` and its tests pass there. A
-later session that has read those domains (or a batch job that reads them once for several fixes) applies it, reruns
-the checks below and commits it with the trailers.
+The patch was applied on main on 2026-12-14 by a later job; its commit message says which design domains were read
+and which were checked only in outline.
 
 ## Deferred checks
 
@@ -48,6 +42,6 @@ eslint on the touched files, and `useGroupCall.test.tsx`.
 
 ## Next
 
-1. Land the C-1 patch after the design reading above.
-2. Owner decision on C-2 before the forwarding transport is built.
-3. Then the forwarding transport, with the C-2 rule and its V-007 evidence.
+1. C-1 landed on main (2026-12-14).
+2. C-2 decided (ADR-0305, "Whose forwarder").
+3. Then the forwarding transport, with the C-2 rule, a test for it and its V-007 evidence.
