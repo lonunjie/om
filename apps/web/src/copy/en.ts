@@ -108,6 +108,15 @@ export const conversationCopy: ConversationCopy = {
     deleteConfirm: "Delete for everyone",
     deleteFailed: "The message could not be deleted.",
   },
+  forward: {
+    action: "Forward",
+    title: "Forward to",
+    to: (n) => `Forward to ${n}`,
+    none: "There is no other chat to forward to yet.",
+    cancel: "Cancel",
+    done: (n) => `Forwarded to ${n}`,
+    failed: "The message could not be forwarded.",
+  },
   react: {
     action: "React",
     picker: "Choose a reaction",

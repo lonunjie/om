@@ -246,6 +246,16 @@ pub enum IntentBody {
         draft: Draft,
         mentions: Vec<MentionInput>,
     },
+    /// Forward a shown message of one chat into another (MESSENGER_BASELINE_V1 "Forwarding and provenance"): a new
+    /// `message.create` authored by us in `conversation_id`, carrying only the message's text. Nothing of the source
+    /// travels: no ConversationID, EventID, author, reply link or mention set (a mention's label stays as plain text).
+    /// A message with files, a place or a sticker is refused for now (`Invalid`): its media would have to be fetched
+    /// and sealed again for the destination.
+    ForwardMessage {
+        source_conversation_id: ConversationId,
+        message_id: MessageId,
+        conversation_id: ConversationId,
+    },
     RetryDelivery {
         message_id: MessageId,
     },
@@ -561,6 +571,7 @@ impl IntentBody {
         match self {
             IntentBody::SendMessage { .. } => "SendMessage",
             IntentBody::SendMessageMentioning { .. } => "SendMessage",
+            IntentBody::ForwardMessage { .. } => "ForwardMessage",
             IntentBody::RetryDelivery { .. } => "RetryDelivery",
             IntentBody::SetReaction { .. } => "SetReaction",
             IntentBody::EditMessage { .. } => "EditMessage",

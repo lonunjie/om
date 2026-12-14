@@ -63,6 +63,20 @@ export interface ConversationCopy {
     readonly deleteConfirm: string;
     readonly deleteFailed: string;
   };
+  /** Forward a message into another chat: the control beside it and the short list of chats to pick from. */
+  readonly forward: {
+    /** Accessible name of the per-message control. */
+    readonly action: string;
+    /** Name of the list of chats to pick from. */
+    readonly title: string;
+    /** One chat in the list: "Forward to Maria". */
+    readonly to: (name: string) => string;
+    readonly none: string;
+    readonly cancel: string;
+    /** Said once it went: "Forwarded to Maria". */
+    readonly done: (name: string) => string;
+    readonly failed: string;
+  };
   /** Reactions (`reaction.set`): the picker beside a message and the chips under it. */
   readonly react: {
     /** Accessible name of the per-message control that opens the picker. */

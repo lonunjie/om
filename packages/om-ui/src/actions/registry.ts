@@ -455,6 +455,13 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (!exactly(p, ["conversationId", "messageId"]) || !c || !m) return null;
     return { intent: (ctx, op) => ({ kind: "DeleteMessage", ctx, operationId: op, conversationId: asConversationId(c), messageId: asMessageId(m) }) };
   } },
+  // Forward one shown message into another chat (MESSENGER_BASELINE_V1 "Forwarding and provenance"). Core sends a new message
+  // of ours with the text alone; nothing naming the source chat, message or author goes with it.
+  "forward-message": { destructive: false, parse: (p) => {
+    const s = id(p["sourceConversationId"]); const m = id(p["messageId"]); const c = id(p["conversationId"]);
+    if (!exactly(p, ["sourceConversationId", "messageId", "conversationId"]) || !s || !m || !c) return null;
+    return { intent: (ctx, op) => ({ kind: "ForwardMessage", ctx, operationId: op, sourceConversationId: asConversationId(s), messageId: asMessageId(m), conversationId: asConversationId(c) }) };
+  } },
   "retry-message": { destructive: false, parse: (p) => {
     const m = id(p["messageId"]);
     if (m === null) return null;

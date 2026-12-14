@@ -23,6 +23,7 @@ import { MessageAttachments } from "./Attachments";
 import { DeliveryIndicator, RETRYABLE_REASONS, deliveryOf } from "./delivery";
 import { useConversationView } from "./hooks";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, gistOf } from "./chatContext";
+import { ForwardPicker, forwardable } from "./Forward";
 import { PeerRecovery } from "./PeerRecovery";
 import { SecurityNotices } from "./notices";
 import type { RecoveryContactCopy } from "../recovery/copy";
@@ -98,6 +99,9 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   const [editing, setEditing] = useState<{ readonly id: MessageId; readonly text: string } | null>(null);
   const [deleting, setDeleting] = useState<MessageId | null>(null);
   const [changeFailed, setChangeFailed] = useState<string | null>(null);
+  // Forward: the message whose chat list is open, and the one line said after (sent, or not).
+  const [forwarding, setForwarding] = useState<MessageId | null>(null);
+  const [forwardSaid, setForwardSaid] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const seen = useRef<{ readonly count: number } | null>(null);
   const timeline = state.status === "loading" || state.status === "failed" ? null : state.value.view.timeline;
@@ -207,6 +211,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
         </div>
       )}
       {changeFailed === null ? null : <p className="om-conv-view__relationship" role="status">{changeFailed}</p>}
+      {forwardSaid === null ? null : <p className="om-conv-view__relationship" role="status">{forwardSaid}</p>}
       {reactFailed ? <p className="om-conv-view__relationship" role="status">{copy.react.failed}</p> : null}
       <div role="log" aria-label={copy.view.label} className="om-conv-view__log">
         {view.timeline.length === 0 ? <p className="om-conv-view__empty">{copy.view.empty}</p> : (
@@ -261,7 +266,15 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                       onClick={() => { onReply({ messageId: item.messageId, preview: Array.from(item.text).slice(0, 140).join(""), hasAttachment: (item.attachments?.length ?? 0) > 0, outgoing: outgoing }); }}
                     />
                   )}
+                  {!forwardable(item) || (item.direction === "outgoing" && delivery !== null && delivery.kind !== "sent" && delivery.kind !== "delivered") ? null : (
+                    <IconButton
+                      className="om-conv-view__reply" label={`${copy.forward.action}: ${messageGist(item, copy)}`} icon={<Icon name="forward" size={18} />}
+                      aria-expanded={forwarding === item.messageId}
+                      onClick={() => { setForwardSaid(null); setForwarding((f) => (f === item.messageId ? null : item.messageId)); }}
+                    />
+                  )}
                   </div>
+                  {forwarding === item.messageId ? <ForwardPicker services={services} sourceConversationId={conversationId} messageId={item.messageId} copy={copy.forward} onClose={(said) => { setForwarding(null); setForwardSaid(said); }} /> : null}
                   {editable && deleting === item.messageId ? <DeleteConfirm copy={copy.change} onConfirm={() => { change("delete-message", item.messageId, null, copy.change.deleteFailed); }} onCancel={() => { setDeleting(null); }} /> : null}
                   <ReactionChips copy={copy.react} reactions={item.reactions ?? []} expressive={expressive === undefined ? undefined : (reaction) => (
                     <>

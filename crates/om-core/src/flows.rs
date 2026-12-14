@@ -929,6 +929,18 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     mentions,
                 );
             }
+            IntentBody::ForwardMessage {
+                source_conversation_id,
+                message_id,
+                conversation_id,
+            } => {
+                return self.forward_message(
+                    op,
+                    source_conversation_id,
+                    message_id,
+                    conversation_id,
+                );
+            }
             IntentBody::SendExpressive {
                 conversation_id,
                 target,
@@ -1738,6 +1750,62 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             reply_to,
             &[],
         )
+    }
+
+    /// Forward a shown message into another chat (MESSENGER_BASELINE_V1 "Forwarding and provenance"; EVENT_MODEL
+    /// "Forwarding is new authorship"). The new message is composed exactly like a typed one, from the source's text
+    /// alone: no reply link, no mention set (labels stay as plain text) and nothing that names the source chat, message
+    /// or author. A message with attachments or presentation extensions is refused (`Invalid`) until its media can be
+    /// sealed again for the destination, and so is a disappearing or view-once one; a deleted, hidden or unknown one is
+    /// `NotFound`.
+    fn forward_message(
+        &mut self,
+        op: &OperationId,
+        source_conv: &str,
+        message_id: &str,
+        conv: &str,
+    ) -> Result<(), CoreError> {
+        let kind = "ForwardMessage";
+        let source = self.st.app.relationships.get(source_conv).and_then(|r| {
+            r.messages
+                .iter()
+                .find(|m| m.id == message_id && !m.lane && !m.deleted)
+        });
+        let text = match source {
+            None => {
+                self.record(
+                    op,
+                    kind,
+                    OutcomeClass::Rejected {
+                        reason: RejectReason::NotFound,
+                    },
+                    None,
+                );
+                return Ok(());
+            }
+            // A disappearing or view-once message never outlives its own terms in another chat.
+            Some(m)
+                if !m.attachments.is_empty()
+                    || m.ext.is_some()
+                    || m.text.trim().is_empty()
+                    || matches!(
+                        m.social.retention,
+                        Some(HistoryRetention::Disappearing | HistoryRetention::ViewOnce)
+                    ) =>
+            {
+                self.record(
+                    op,
+                    kind,
+                    OutcomeClass::Rejected {
+                        reason: RejectReason::Invalid,
+                    },
+                    None,
+                );
+                return Ok(());
+            }
+            Some(m) => m.text.clone(),
+        };
+        self.compose(op, kind, conv, Some(&text), vec![], None, None, &[])
     }
 
     /// A text message with mentions (ADR-0199). In a one-to-one chat the only person who can be mentioned is the other one;

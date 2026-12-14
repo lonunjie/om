@@ -1,0 +1,66 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { afterEach, describe, expect, it } from "vitest";
+import { asConversationId, asMessageId, asPersonId, asProfileId, type ConversationTimelineItem } from "@om/platform-api";
+import { createHarness } from "@om/core-harness";
+import { createActionRegistry } from "../actions/registry";
+import { testCopy } from "./__fixtures__/copy";
+import { forwardable } from "./Forward";
+import { ConversationView, type ConversationServices } from "./index";
+
+afterEach(cleanup);
+
+const ME = asProfileId("me");
+const MARIA = asConversationId("conv-maria");
+const SAM = asConversationId("conv-sam");
+
+function setup() {
+  const h = createHarness({ env: {}, clock: () => 1000 });
+  h.seedProfile({
+    profileId: ME, label: "Me",
+    conversations: [
+      { id: MARIA, personId: asPersonId("maria"), displayName: "Maria", messages: [{ text: "Dinner at seven?", direction: "incoming" }] },
+      { id: SAM, personId: asPersonId("sam"), displayName: "Sam", messages: [] },
+    ],
+  });
+  const services: ConversationServices = { client: h, registry: createActionRegistry({}), ctx: h.contextFor(ME) };
+  return { h, services };
+}
+
+describe("forward", () => {
+  it("picks another chat and sends the text there as a new message of ours", async () => {
+    const { h, services } = setup();
+    const { container } = render(<ConversationView services={services} conversationId={MARIA} copy={testCopy} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Forward: Dinner at seven?" }));
+    const list = await screen.findByRole("group", { name: "Forward to" });
+    expect(screen.queryByRole("button", { name: "Forward to Maria" })).toBeNull();
+    const r = await axe.run(list, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
+    expect(r.violations.map((v) => v.id)).toEqual([]);
+    await userEvent.click(await screen.findByRole("button", { name: "Forward to Sam" }));
+    expect(await screen.findByText("Forwarded to Sam")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Forward to" })).toBeNull();
+    await waitFor(async () => {
+      const sam = await h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: SAM });
+      expect(sam.timeline.map((i) => [i.direction, i.text])).toEqual([["outgoing", "Dinner at seven?"]]);
+    });
+    expect(container.querySelector("[aria-expanded='true']")).toBeNull();
+  });
+
+  it("offers Forward for text alone, not for files, places or disappearing messages", () => {
+    const base = { messageId: asMessageId("m1"), direction: "incoming", text: "hi", sentAt: 1 } as unknown as ConversationTimelineItem;
+    expect(forwardable(base)).toBe(true);
+    expect(forwardable({ ...base, text: " " })).toBe(false);
+    expect(forwardable({ ...base, attachments: [{}] } as unknown as ConversationTimelineItem)).toBe(false);
+    expect(forwardable({ ...base, presentation: {} })).toBe(false);
+    expect(forwardable({ ...base, retention: "view_once" })).toBe(false);
+  });
+
+  it("the registry takes exactly a source chat, a message and a destination", () => {
+    const { services } = setup();
+    const ok = services.registry.resolve({ actionId: "forward-message", params: { sourceConversationId: "a", messageId: "m1", conversationId: "b" }, ctx: services.ctx, origin: "direct" });
+    expect(ok).toMatchObject({ status: "intent", intent: { kind: "ForwardMessage", sourceConversationId: "a", messageId: "m1", conversationId: "b" } });
+    expect(services.registry.resolve({ actionId: "forward-message", params: { messageId: "m1", conversationId: "b" }, ctx: services.ctx, origin: "direct" })).toEqual({ status: "rejected", code: "invalid_params" });
+  });
+});

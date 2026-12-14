@@ -519,6 +519,18 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         messageOwner.set(messageId, intent.ctx.profileId);
         return record(intent, held ? { kind: "PendingNetwork" } : armed ? { kind: "PendingReconciliation" } : { kind: "Committed" }, messageId);
       }
+      case "ForwardMessage": {
+        // As Core: a new message of ours with the source's text alone; a message with files, a place or a sticker is refused.
+        const from = conversationFor(intent.ctx, st, intent.sourceConversationId);
+        const to = conversationFor(intent.ctx, st, intent.conversationId);
+        const src = from?.messages.find((m) => m.messageId === intent.messageId);
+        if (!to || src === undefined) return rejected("not_found");
+        if ((src.attachments?.length ?? 0) > 0 || src.presentation !== undefined || src.expressive !== undefined || src.text.trim() === "") return rejected("invalid");
+        const messageId = asMessageId(`msg-${String(++messageSeq)}`);
+        to.messages.push({ messageId, operationId: intent.operationId, direction: "outgoing", text: src.text, sentAt: clock(), delivery: { state: "sent" } });
+        messageOwner.set(messageId, intent.ctx.profileId);
+        return record(intent, { kind: "Committed" }, messageId);
+      }
       case "EditMessage":
       case "DeleteMessage": {
         const conv = conversationFor(intent.ctx, st, intent.conversationId);
