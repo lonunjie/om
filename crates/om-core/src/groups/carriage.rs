@@ -90,6 +90,8 @@ pub const FK_MIGRATION_WELCOME: u64 = 8;
 pub const TREE_MEDIA_TYPE: &str = "application/octet-stream";
 /// A commit or welcome body too large for one bucket, carried in a BlobStore (ADR-0317).
 pub const FK_LARGE: u64 = 10;
+/// A device's refresh of its own leaf (ADR-0331): a kind-5 binding and a Commit with no proposals. Never large.
+pub const FK_KEY_UPDATE: u64 = 11;
 /// The largest body a large frame carries: the attachment scheme's one-piece bound (ADR-0317).
 pub const MAX_LARGE_BODY: usize = crate::attach::HARD_MAX_PLAINTEXT as usize;
 
@@ -496,6 +498,11 @@ pub enum FrameBody {
         welcome: Vec<u8>,
         tree: MigrationTree,
     },
+    /// `frame-body-key-update` (kind 11, ADR-0331): the signed kind-5 binding and the own-leaf update Commit.
+    KeyUpdate {
+        binding: Vec<u8>,
+        commit: Vec<u8>,
+    },
 }
 
 /// Where a migration Welcome's successor ratchet tree is (ADR-0286, exactly one of fields 2 and 3; ADR-0322).
@@ -621,6 +628,7 @@ impl FrameBody {
             FrameBody::Large(_) => FK_LARGE,
             FrameBody::Migration { .. } => FK_MIGRATION,
             FrameBody::MigrationWelcome { .. } => FK_MIGRATION_WELCOME,
+            FrameBody::KeyUpdate { .. } => FK_KEY_UPDATE,
         }
     }
 
@@ -834,6 +842,10 @@ fn encode_body(body: &FrameBody) -> Vec<u8> {
             (1, V::B(binding.clone())),
             (2, V::B(commit.clone())),
         ])),
+        FrameBody::KeyUpdate { binding, commit } => cbor::encode(&V::M(vec![
+            (0, V::B(binding.clone())),
+            (1, V::B(commit.clone())),
+        ])),
         FrameBody::MigrationWelcome {
             migration_id,
             welcome,
@@ -899,6 +911,8 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
         // A pointer is never inside a blob: only a direct frame may carry one.
         FK_LARGE if max == MAX_FRAME_BODY => "FrameBodyLarge",
         FK_MIGRATION => "FrameBodyMigration",
+        // A key update is never inside a blob: it fits one frame at every Room size (ADR-0331).
+        FK_KEY_UPDATE if max == MAX_FRAME_BODY => "FrameBodyKeyUpdate",
         // A migration Welcome is never inside a blob: its tree goes as a blob of its own (ADR-0322).
         FK_MIGRATION_WELCOME if max == MAX_FRAME_BODY => "FrameBodyMigrationWelcome",
         _ => return drop_("frame_invalid"),
@@ -980,6 +994,10 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
             record: c(c(b.get(0))?.b())?.to_vec(),
             binding: c(c(b.get(1))?.b())?.to_vec(),
             commit: nonempty(c(c(b.get(2))?.b())?)?,
+        },
+        FK_KEY_UPDATE => FrameBody::KeyUpdate {
+            binding: c(c(b.get(0))?.b())?.to_vec(),
+            commit: nonempty(c(c(b.get(1))?.b())?)?,
         },
         FK_MIGRATION_WELCOME => {
             let migration_id = bytes16(c(b.get(0))?)?;
@@ -2023,5 +2041,31 @@ mod queue_retire_tests {
         assert!(rec.due_queue_retires(future + 1, &mut rng).is_empty());
         rec.queue_retired(&due[0]);
         assert!(rec.queue_retire.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod key_update_frame_tests {
+    //! ADR-0331: a `key_update` body (kind 11) is never carried inside a large frame's blob.
+    use super::*;
+
+    #[test]
+    fn a_key_update_never_goes_large() {
+        let body = FrameBody::KeyUpdate {
+            binding: vec![1],
+            commit: vec![2],
+        };
+        assert_eq!(body.kind(), FK_KEY_UPDATE);
+        assert!(!large_kind(FK_KEY_UPDATE));
+        let inner = encode_body(&body);
+        assert_eq!(
+            decode_body(FK_KEY_UPDATE, &inner, MAX_LARGE_BODY).unwrap_err(),
+            GroupError("frame_invalid")
+        );
+        // a direct frame is checked against the registry struct: a binding that is no signed envelope is refused
+        assert_eq!(
+            decode_body(FK_KEY_UPDATE, &inner, MAX_FRAME_BODY).unwrap_err(),
+            GroupError("frame_body_invalid")
+        );
     }
 }

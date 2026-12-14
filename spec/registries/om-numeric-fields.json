@@ -376,7 +376,8 @@
       "1": "coordinator_sequenced",
       "2": "direct_reduction",
       "3": "recovery",
-      "4": "migration"
+      "4": "migration",
+      "5": "key_update"
     },
     "group_authorization_kind": {
       "1": "capability_at_parent",
@@ -426,7 +427,8 @@
       "7": "migration",
       "8": "migration_welcome",
       "9": "profile_ready",
-      "10": "large"
+      "10": "large",
+      "11": "key_update"
     },
     "call_signal_kind": {
       "1": "offer",
@@ -6539,7 +6541,7 @@
             "ref": "Digest"
           },
           "req": false,
-          "note": "absent only for binding_kind recovery"
+          "note": "absent only for binding_kind recovery and key_update (ADR-0331)"
         },
         {
           "key": 10,
@@ -6995,7 +6997,7 @@
             ]
           },
           "req": true,
-          "note": "per frame_kind: commit/leave_request/welcome/admit_request/route_update/migration/migration_welcome/profile_ready/large carry the canonical encoding of the FrameBody* struct below; app carries one MLS PrivateMessage; the typed body is checked by a semantic pass (the codec schema has no cbor-in-bstr type)"
+          "note": "per frame_kind: commit/leave_request/welcome/admit_request/route_update/migration/migration_welcome/profile_ready/large/key_update carry the canonical encoding of the FrameBody* struct below; app carries one MLS PrivateMessage; the typed body is checked by a semantic pass (the codec schema has no cbor-in-bstr type)"
         }
       ]
     },
@@ -13387,6 +13389,31 @@
           },
           "req": false,
           "note": "old leaves removed before the ReInit because they have no KeyPackage for to_profile; never the committer (ADR-0286 section 6)"
+        }
+      ]
+    },
+    "FrameBodyKeyUpdate": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "binding",
+          "type": {
+            "signed": "GroupCommitBinding"
+          },
+          "req": true,
+          "note": "binding_kind 5 (ADR-0331)"
+        },
+        {
+          "key": 1,
+          "name": "mls_commit",
+          "type": {
+            "bstr": [
+              1,
+              131000
+            ]
+          },
+          "req": true,
+          "note": "a Commit with no proposals and an update path of the committer's own leaf; never inside a large frame"
         }
       ]
     },

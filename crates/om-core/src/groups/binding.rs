@@ -27,6 +27,9 @@ pub const KIND_DIRECT_REDUCTION: u64 = 2;
 pub const KIND_RECOVERY: u64 = 3;
 /// A group migration Commit (ADR-0286 section 3): the set-aside Removes or the ReInit.
 pub const KIND_MIGRATION: u64 = 4;
+/// A Commit that only refreshes the committer's own leaf (ADR-0331, ADR-0314 rules 3.2 and 3.3): no intent, no state
+/// change, no Add or Remove.
+pub const KIND_KEY_UPDATE: u64 = 5;
 
 /// `mls_commit_hash` of a Commit.
 pub fn mls_commit_hash(commit: &[u8]) -> [u8; 32] {

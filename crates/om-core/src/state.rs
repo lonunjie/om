@@ -1349,6 +1349,10 @@ pub struct AppState {
     /// ConversationID (hex) -> the last accepted Commit's `mls_commit_hash` (hex): the idempotency marker.
     #[serde(default)]
     pub group_accepted: BTreeMap<Hex, Hex>,
+    /// ConversationID (hex) -> when this device's own leaf falls due for a refresh (ms, ADR-0331). Absent: this device
+    /// joined the Room and has not refreshed its leaf yet (ADR-0314 rule 3.2). Read only for profile-4 Rooms.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_key_due: BTreeMap<Hex, u64>,
     /// Group invitations in both directions by invite id (hex) (slice 3). Additive.
     #[serde(default)]
     pub group_invites: BTreeMap<Hex, crate::groups::flow::GroupInviteRec>,

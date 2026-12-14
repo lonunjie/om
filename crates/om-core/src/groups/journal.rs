@@ -30,8 +30,8 @@
 //! [`accept`]: crate::state::AppState::group_journal_accept
 
 use super::binding::{
-    BindingParams, KIND_COORDINATOR_SEQUENCED, KIND_MIGRATION, KIND_RECOVERY, binding_body,
-    mls_commit_hash, sign_binding, verify_binding,
+    BindingParams, KIND_COORDINATOR_SEQUENCED, KIND_KEY_UPDATE, KIND_MIGRATION, KIND_RECOVERY,
+    binding_body, mls_commit_hash, sign_binding, verify_binding,
 };
 use super::migration::{
     LimitMove, OldGroup, Policy, apply_limit_move, migration_signer, prepare_limit_move,
@@ -119,6 +119,10 @@ pub struct JournalEntry {
     /// intent (`intent_body` and `actor_account` are empty); its candidate is the move's settings Commit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub migration: Option<String>,
+    /// ADR-0331: a refresh of this device's own leaf. Like a move it carries no intent; its candidate is an update
+    /// Commit bound by a kind-5 binding.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub key_update: bool,
 }
 
 /// What Core must do to publish: the exact prepared bytes.
@@ -290,6 +294,7 @@ impl crate::state::AppState {
             signed_intent: None,
             queued: None,
             migration: None,
+            key_update: false,
         };
         self.group_journal.insert(id, e.clone());
         Ok(e)
@@ -316,6 +321,10 @@ impl crate::state::AppState {
         if binding_kind == KIND_MIGRATION {
             // A migration carries no intent; it goes through groups::migration (ADR-0286).
             return err("migration_not_intent");
+        }
+        if binding_kind == KIND_KEY_UPDATE {
+            // A key update carries no intent; it goes through `group_journal_prepare_key_update` (ADR-0331).
+            return err("key_update_not_intent");
         }
         if !self.parent_is_canonical(&e)? {
             return err("stale_parent");
@@ -532,10 +541,16 @@ impl crate::state::AppState {
             _ => return err("candidate_unrecoverable"),
         }
         let head = self.group(&conv)?.ok_or(GroupError("unknown_group"))?;
-        if e.migration.is_some() {
-            // ADR-0330: an in-place move changes no ACS field; the head's epoch reference follows the merged epoch.
+        if e.migration.is_some() || e.key_update {
+            // ADR-0330, ADR-0331: an in-place move or a key update changes no ACS field; the head's epoch reference
+            // follows the merged epoch.
+            let kind = if e.key_update {
+                KIND_KEY_UPDATE
+            } else {
+                KIND_MIGRATION
+            };
             let vb = verify_own_binding(c)?;
-            if vb.binding_kind != KIND_MIGRATION || vb.resulting_mls_epoch != c.resulting_epoch {
+            if vb.binding_kind != kind || vb.resulting_mls_epoch != c.resulting_epoch {
                 return err("record_corrupt");
             }
             let info = mls(engine.merge_pending(&gid))?;
@@ -634,6 +649,9 @@ impl crate::state::AppState {
         }
         if bd.binding_kind == KIND_MIGRATION {
             return err("migration_not_intent");
+        }
+        if bd.binding_kind == KIND_KEY_UPDATE {
+            return err("key_update_not_intent");
         }
         let chash = mls_commit_hash(commit);
         if bd.mls_commit_hash != chash {
@@ -854,6 +872,7 @@ impl crate::state::AppState {
                 signed_intent: None,
                 queued: None,
                 migration: Some(h(&mv.signed_record)),
+                key_update: false,
             },
         );
         self.group_crypto_save(engine);
@@ -930,6 +949,183 @@ impl crate::state::AppState {
             &move_policy(),
         )?;
         if info.epoch != vb.binding.resulting_mls_epoch {
+            return err("epoch_integrity");
+        }
+        let next = reanchor(&head, info.epoch);
+        self.groups
+            .insert(conv_hex.clone(), super::GroupRec::of(&next));
+        self.group_accepted.insert(conv_hex, h(&chash));
+        self.group_crypto_save(engine);
+        Ok(ReceiveOutcome::Applied {
+            epoch: info.epoch,
+            still_member: info.still_member,
+            superseded,
+        })
+    }
+}
+
+impl crate::state::AppState {
+    /// ADR-0331, the sender: prepare a refresh of this device's own leaf (an MLS Commit with no proposals, so with an
+    /// update path) as one journal candidate bound by a kind-5 binding, published, retried, superseded and accepted
+    /// like any Commit (ADR-0163). No ACS field changes; the head is re-anchored to the new epoch on acceptance, as
+    /// for an in-place move (ADR-0330 decision 3). Refused while another entry of the Room is open (`journal_busy`).
+    pub fn group_journal_prepare_key_update(
+        &mut self,
+        conv: &[u8],
+        update_id: [u8; 16],
+        engine: &mut dyn GroupCrypto,
+        env: &mut CryptoEnv<'_>,
+        signer: &DeviceSigner,
+    ) -> R<(String, Publication)> {
+        let conv_hex = h(conv);
+        if self.open_entry_for(&conv_hex).is_some() {
+            return err("journal_busy");
+        }
+        let id = format!("keys-{}", h(&update_id));
+        if self.group_journal.contains_key(&id) {
+            return err("intent_id_reused");
+        }
+        let head = self.group(conv)?.ok_or(GroupError("unknown_group"))?;
+        let gid = self.group_mls_id(conv)?;
+        if mls(engine.epoch(&gid))? != head.mls_epoch_ref {
+            return err("epoch_mismatch");
+        }
+        let prepared = mls(engine.update_commit(env, &gid))?;
+        let built = (|| -> R<Vec<u8>> {
+            if prepared.resulting_epoch != head.mls_epoch_ref + 1 || prepared.welcome.is_some() {
+                return err("epoch_step");
+            }
+            let body = binding_body(&BindingParams {
+                conversation_id: conv.to_vec(),
+                binding_kind: KIND_KEY_UPDATE,
+                reducing: false,
+                previous_state_hash: head.hash(),
+                previous_state_version: head.state_version,
+                previous_mls_epoch: head.mls_epoch_ref,
+                resulting_mls_epoch: prepared.resulting_epoch,
+                intent_hash: None,
+                mls_commit_hash: mls_commit_hash(&prepared.commit),
+                resulting_state_hash: head.hash(),
+                committer_device: engine.device_id().to_vec(),
+                readded_devices: Vec::new(),
+            })?;
+            let rnd = crate::crypto::rng::arr32(env.rng);
+            Ok(sign_binding(signer, engine.device_id(), &body, rnd))
+        })();
+        let signed = match built {
+            Ok(x) => x,
+            Err(x) => {
+                let _ = engine.discard_pending(&gid);
+                return Err(x);
+            }
+        };
+        self.group_journal.insert(
+            id.clone(),
+            JournalEntry {
+                intent_id: id.clone(),
+                conversation_id: conv_hex,
+                state: JournalState::CandidatePrepared,
+                intent_body: String::new(),
+                actor_account: String::new(),
+                parent_state_hash: h(&head.hash()),
+                parent_epoch: head.mls_epoch_ref,
+                candidate: Some(Candidate {
+                    commit: h(&prepared.commit),
+                    welcome: None,
+                    signed_binding: h(&signed),
+                    commit_hash: h(&mls_commit_hash(&prepared.commit)),
+                    resulting_epoch: prepared.resulting_epoch,
+                }),
+                publish_attempts: 0,
+                reason: None,
+                signed_intent: None,
+                queued: None,
+                migration: None,
+                key_update: true,
+            },
+        );
+        self.group_crypto_save(engine);
+        Ok((
+            id,
+            Publication {
+                commit: prepared.commit,
+                welcome: None,
+                signed_binding: signed,
+            },
+        ))
+    }
+
+    /// ADR-0331, the receiver: observe another device's refresh of its own leaf. `committer_pk` comes from this
+    /// device's own directory. The binding must be kind 5 on the canonical head, and the Commit must add and remove
+    /// nobody and be made by the device the binding names (an MLS Commit with no proposals carries an update path, RFC
+    /// 9420 section 12.4, so the committer's leaf is refreshed). A same-parent race is resolved by the ADR-0173 key, in
+    /// which a key update sorts as direct and so yields to every other change. The head is re-anchored, never bumped.
+    pub fn group_receive_key_update(
+        &mut self,
+        signed_binding: &[u8],
+        committer_pk: &[u8],
+        commit: &[u8],
+        engine: &mut dyn GroupCrypto,
+        env: &mut CryptoEnv<'_>,
+    ) -> R<ReceiveOutcome> {
+        let vb = verify_binding(signed_binding, committer_pk)?;
+        let bd = &vb.binding;
+        if bd.binding_kind != KIND_KEY_UPDATE {
+            return err("binding_kind_mismatch");
+        }
+        let chash = mls_commit_hash(commit);
+        if bd.mls_commit_hash != chash {
+            return err("commit_hash_mismatch");
+        }
+        let conv_hex = h(&bd.conversation_id);
+        if self.group_accepted.get(&conv_hex) == Some(&h(&chash)) {
+            return Ok(ReceiveOutcome::Duplicate);
+        }
+        let head = self
+            .group(&bd.conversation_id)?
+            .ok_or(GroupError("unknown_group"))?;
+        if bd.previous_state_hash != head.hash()
+            || bd.previous_state_version != head.state_version
+            || bd.previous_mls_epoch != head.mls_epoch_ref
+        {
+            return err("stale_parent");
+        }
+        let gid = self.group_mls_id(&bd.conversation_id)?;
+        let own = self
+            .open_entry_for(&conv_hex)
+            .filter(|e| e.candidate.is_some())
+            .cloned();
+        let mut race = None;
+        if let Some(own) = own {
+            let oc = own.candidate.as_ref().expect("filtered");
+            let obody = verify_own_body(&un(&oc.signed_binding)?)?;
+            let theirs = bd.ordering_key(&vb.body);
+            let ours = Binding::decode(&obody)?.ordering_key(&obody);
+            if theirs == ours {
+                return Ok(ReceiveOutcome::OwnCandidate(own.intent_id));
+            }
+            race = Some((own, ours < theirs));
+        }
+        let ci = mls(engine.inspect_commit(&gid, commit))?;
+        if ci.from_epoch != bd.previous_mls_epoch
+            || ci.resulting_epoch != bd.resulting_mls_epoch
+            || ci.committer != bd.committer_device
+        {
+            return err("commit_binding_mismatch");
+        }
+        if !ci.added.is_empty() || !ci.removed.is_empty() {
+            return err("key_update_changes_membership");
+        }
+        let mut superseded = None;
+        if let Some((own, ours_wins)) = race {
+            if ours_wins {
+                return Ok(ReceiveOutcome::Loses);
+            }
+            self.group_journal_supersede(&own.intent_id, engine, "lost_same_parent")?;
+            superseded = Some(own.intent_id);
+        }
+        let info = mls(engine.process_commit(env, &gid, commit))?;
+        if info.epoch != bd.resulting_mls_epoch {
             return err("epoch_integrity");
         }
         let next = reanchor(&head, info.epoch);

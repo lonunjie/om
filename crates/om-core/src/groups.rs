@@ -964,11 +964,12 @@ impl Binding {
     /// The ADR-0173 rule 1 same-parent ordering key, computable from the binding alone: a reduction sorts before a
     /// non-reduction, a coordinator-sequenced Commit before a direct one, then committer DeviceID, then the binding
     /// hash. The minimum is canonical. A migration counts as coordinator-sequenced (ADR-0286 section 3), so only a
-    /// direct reduction or a recovery sorts as direct. (Used by the ordering slice; here so the key is defined once.)
+    /// direct reduction, a recovery or a key update (ADR-0331: it yields to every other change) sorts as direct. (Used
+    /// by the ordering slice; here so the key is defined once.)
     pub fn ordering_key(&self, binding_body: &[u8]) -> (bool, bool, Vec<u8>, [u8; 32]) {
         (
             !self.reducing,
-            matches!(self.binding_kind, 2 | 3),
+            matches!(self.binding_kind, 2 | 3 | 5),
             self.committer_device.clone(),
             ds_hash(LBL_BINDING_HASH, binding_body),
         )
@@ -987,6 +988,20 @@ pub fn validate_binding(x: &Binding) -> R<()> {
         }
         if x.reducing {
             return err("migration_reducing");
+        }
+        if x.has_readded {
+            return err("readded_outside_recovery");
+        }
+    } else if x.binding_kind == 5 {
+        // A key update (ADR-0331) refreshes the committer's own leaf: no intent, no state change, never reducing.
+        if x.intent_hash.is_some() {
+            return err("key_update_has_intent");
+        }
+        if x.previous_state_hash != x.resulting_state_hash {
+            return err("key_update_state_changed");
+        }
+        if x.reducing {
+            return err("key_update_reducing");
         }
         if x.has_readded {
             return err("readded_outside_recovery");

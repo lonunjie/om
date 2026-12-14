@@ -489,6 +489,31 @@ impl<R: RngCore + CryptoRng> Core<R> {
         })
     }
 
+    /// Larger Rooms (ADR-0331, ADR-0314 rules 3.2 and 3.3): send this device's due key updates, one per Room whose
+    /// update is due (`AppState::group_key_updates_due`), each a Commit published and accepted like any other. Does
+    /// nothing unless the host turned larger Rooms on. The host calls it when the device is online, for example after
+    /// [`Core::group_settle`] at start-up and about hourly; a Room it cannot update now is left for the next call.
+    pub fn group_key_updates(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+    ) -> Result<(Result<Vec<GroupReply>, GroupError>, Step), CoreError> {
+        if !self.large_rooms_enabled {
+            return Ok((Ok(vec![]), Step::default()));
+        }
+        self.group_step(ctx, |app, gctx| {
+            let due = app.group_key_updates_due(&*gctx.engine, gctx.now_ms, gctx.large_rooms);
+            let mut reps = vec![];
+            for conversation_id in due {
+                // A Room that refuses now (another Commit raced in, the parent moved) is retried on the next call.
+                if let Ok(r) = app.group_do(gctx, GroupIntent::UpdateKeys { conversation_id }) {
+                    app.carry_outbox_add(&r, gctx.now_ms / 1000)?;
+                    reps.push(r);
+                }
+            }
+            Ok(reps)
+        })
+    }
+
     /// G10: after the host made a step's `Step.commit` durable, accept every own Commit whose three conditions hold
     /// (ADR-0189 section 2) and release its Welcome. The host calls this after each group step and at start-up (it also
     /// finishes a Commit whose step committed just before a crash). Returns one reply per Commit finished.

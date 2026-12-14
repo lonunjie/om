@@ -3140,6 +3140,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/groups/flow/keys.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/groups/flow/members.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -6732,6 +6739,13 @@
     },
     {
       "path": "decisions/ADR-0330-limit-move-wired-into-core.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0331-key-updates-in-larger-rooms.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

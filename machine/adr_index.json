@@ -3719,6 +3719,15 @@
       "path": "decisions/ADR-0330-limit-move-wired-into-core.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0331",
+      "title": "Regular key updates in larger Rooms: an own-leaf Commit with a kind-5 binding, carried as a kind-11 frame (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). Built in `om-core` (`groups/journal.rs`, `groups/flow/keys.rs`, `groups/flow.rs`, `groups/ca",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0331-key-updates-in-larger-rooms.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

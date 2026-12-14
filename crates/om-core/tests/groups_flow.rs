@@ -4463,3 +4463,137 @@ fn the_coordinator_raises_a_room_to_profile_4_in_place() {
         assert!(texts(d, &conv).contains(&"and back".to_string()));
     }
 }
+
+/// ADR-0331 (ADR-0314 rules 3.2 and 3.3): in a profile-4 Room a device that joined refreshes its own leaf with an
+/// update Commit; every device applies it with no ACS change and the same head, the sender is no longer due, talking
+/// continues, a replay does nothing, and a Room on any other profile drops a key update.
+#[test]
+fn a_member_refreshes_its_own_leaf_in_a_profile_4_room() {
+    let head = |d: &Dev, conv: &[u8]| d.app.group(conv).unwrap().unwrap();
+    let due = |d: &Dev, now: u64| d.app.group_key_updates_due(&d.eng, now, d.large_rooms);
+    let (mut devs, conv, _) = invited_and_accepted_with(true);
+    let id = commit_id(&devs[0]);
+    go(&mut devs, 0, GroupIntent::CommitAccepted { intent_id: id });
+    let update = || GroupIntent::UpdateKeys {
+        conversation_id: conv.clone(),
+    };
+    // the creator's leaf is fresh; the joiners are due only with the switch on (rule 3.2)
+    assert!(due(&devs[0], NOW).is_empty());
+    assert!(due(&devs[1], NOW).is_empty(), "switch off: nothing due");
+    let d = &mut devs[1];
+    let e = d.app.group_do(ctx!(d), update()).unwrap_err();
+    assert_eq!(e.0, "large_rooms_off");
+    devs[1].large_rooms = true;
+    assert_eq!(due(&devs[1], NOW), vec![conv.clone()]);
+    let before = head(&devs[1], &conv);
+    let d = &mut devs[1];
+    let rep = d.app.group_do(ctx!(d), update()).unwrap();
+    let wire = rep
+        .out
+        .iter()
+        .find(|o| matches!(o.wire, GroupWire::KeyUpdate { .. }))
+        .expect("a key update to each other device")
+        .wire
+        .clone();
+    assert_eq!(rep.out.len(), 2);
+    assert!(
+        due(&devs[1], NOW).is_empty(),
+        "an open entry is not due again"
+    );
+    let ev = pump(&mut devs, 1, rep);
+    let upd_id = ev
+        .iter()
+        .find_map(|(i, e)| match e {
+            GroupEvent::CommitPrepared { intent_id } if *i == 1 => Some(intent_id.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert!(
+        !detail(&devs[1], &conv).can_send,
+        "no sending on a candidate"
+    );
+    go(
+        &mut devs,
+        1,
+        GroupIntent::CommitAccepted { intent_id: upd_id },
+    );
+    let after = head(&devs[1], &conv);
+    assert_eq!(after.state_version, before.state_version, "no ACS change");
+    assert_eq!(after.membership, before.membership);
+    assert_eq!(after.mls_epoch_ref, before.mls_epoch_ref + 1);
+    for d in &devs {
+        assert_eq!(head(d, &conv).hash(), after.hash(), "one head everywhere");
+        assert_eq!(
+            d.eng.epoch(&d.app.group_mls_id(&conv).unwrap()).unwrap(),
+            after.mls_epoch_ref
+        );
+    }
+    // refreshed: not due again, and at two leaves the 30-day rule (above 256) does not apply
+    assert!(due(&devs[1], NOW).is_empty());
+    assert!(due(&devs[1], NOW + 31 * 24 * 3_600_000).is_empty());
+    // a replay changes nothing
+    let from = devs[1].id();
+    let d = &mut devs[0];
+    d.app
+        .group_receive(ctx!(d), Sender::Device(from), wire)
+        .unwrap();
+    assert_eq!(head(&devs[0], &conv).hash(), after.hash());
+    say(&mut devs, 0, &conv, "after the update", None);
+    say(&mut devs, 1, &conv, "and back", None);
+    for d in &devs {
+        assert!(texts(d, &conv).contains(&"after the update".to_string()));
+        assert!(texts(d, &conv).contains(&"and back".to_string()));
+    }
+
+    // a profile-3 Room takes no key updates: the sender is refused, a forged one is dropped by the others
+    let (mut devs, conv, _) = invited_and_accepted();
+    let id = commit_id(&devs[0]);
+    go(&mut devs, 0, GroupIntent::CommitAccepted { intent_id: id });
+    devs[1].large_rooms = true;
+    let d = &mut devs[1];
+    let e = d
+        .app
+        .group_do(
+            ctx!(d),
+            GroupIntent::UpdateKeys {
+                conversation_id: conv.clone(),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(e.0, "key_update_not_allowed");
+    let (fid, p) = d
+        .app
+        .group_journal_prepare_key_update(
+            &conv,
+            [5; 16],
+            &mut d.eng,
+            &mut CryptoEnv {
+                rng: &mut d.rng,
+                now_ms: NOW,
+            },
+            &d.signer,
+        )
+        .unwrap();
+    d.app
+        .group_journal_abandon(&fid, &mut d.eng, "test")
+        .unwrap();
+    let forged = GroupWire::KeyUpdate {
+        conversation_id: om_core::crypto::hex(&conv),
+        signed_binding: om_core::crypto::hex(&p.signed_binding),
+        commit: om_core::crypto::hex(&p.commit),
+    };
+    let untouched = head(&devs[0], &conv);
+    let from = devs[1].id();
+    let d = &mut devs[0];
+    let rep = d
+        .app
+        .group_receive(ctx!(d), Sender::Device(from), forged)
+        .unwrap();
+    assert!(
+        rep.events
+            .contains(&GroupEvent::Dropped("key_update_not_allowed")),
+        "{:?}",
+        rep.events
+    );
+    assert_eq!(head(&devs[0], &conv), untouched);
+}

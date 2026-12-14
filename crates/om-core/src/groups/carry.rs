@@ -687,6 +687,21 @@ impl AppState {
                 let frame = cg::encode_frame(&migration_body(&out.wire)?).map_err(large)?;
                 self.carry_seal_to(env, conversation_id, device, &frame)
             }
+            (
+                Target::Device { device, .. },
+                GroupWire::KeyUpdate {
+                    conversation_id,
+                    signed_binding,
+                    commit,
+                },
+            ) => {
+                // ADR-0331: an own-leaf refresh (kind 11) always fits one frame; it never goes large.
+                let frame = cg::encode_frame(&FrameBody::KeyUpdate {
+                    binding: un(signed_binding)?,
+                    commit: un(commit)?,
+                })?;
+                self.carry_seal_to(env, conversation_id, device, &frame)
+            }
             _ => err("frame_kind_not_wired"),
         }
     }
@@ -1351,7 +1366,9 @@ impl AppState {
         for o in &rep.out {
             let is_commit = matches!(
                 o.wire,
-                GroupWire::Commit { .. } | GroupWire::Migration { .. }
+                GroupWire::Commit { .. }
+                    | GroupWire::Migration { .. }
+                    | GroupWire::KeyUpdate { .. }
             );
             if let (
                 Target::Relationship(rel),
@@ -1386,6 +1403,7 @@ impl AppState {
                 o.wire,
                 GroupWire::Commit { .. }
                     | GroupWire::Migration { .. }
+                    | GroupWire::KeyUpdate { .. }
                     | GroupWire::LeaveRequest { .. }
                     | GroupWire::App { .. }
                     | GroupWire::Welcome { .. }
@@ -1941,6 +1959,9 @@ impl AppState {
                 binding,
                 commit,
             } => self.carry_migration_in(gctx, &held, &room, record, binding, commit),
+            FrameBody::KeyUpdate { binding, commit } => {
+                self.carry_key_update_in(gctx, &held, &room, binding, commit)
+            }
             _ => err("frame_kind_not_wired"),
         }
     }
@@ -1984,6 +2005,41 @@ impl AppState {
         let wire = GroupWire::Migration {
             conversation_id: hex(&conv),
             signed_record: hex(&record),
+            signed_binding: hex(&binding),
+            commit: hex(&commit),
+        };
+        self.group_receive(gctx, Sender::Device(signer), wire)
+    }
+
+    /// `key_update` (kind 11, ADR-0331). The committer is the binding's signer, verified under the key this device's
+    /// own directory holds; an update whose parent epoch this device has not reached yet is held, like a Commit.
+    fn carry_key_update_in(
+        &mut self,
+        gctx: &mut GroupCtx<'_>,
+        held: &Held<'_>,
+        room: &str,
+        binding: Vec<u8>,
+        commit: Vec<u8>,
+    ) -> R<GroupReply> {
+        if room.starts_with("invite:") {
+            return err("welcome_missing");
+        }
+        let conv = un(room)?;
+        let signer = super::binding::claimed_signer(&binding).ok_or(GroupError("malformed"))?;
+        let dir = self.group_devices.get(room).cloned().unwrap_or_default();
+        let pk = dir
+            .get(&hex(&signer))
+            .and_then(|r| unhex(&r.pk).ok())
+            .ok_or(GroupError("non_roster_sender"))?;
+        let bound = super::binding::verify_binding(&binding, &pk)?.binding;
+        if bound.conversation_id != conv {
+            return err("route_for_another_room");
+        }
+        if bound.previous_mls_epoch > self.group_state(&conv)?.mls_epoch_ref {
+            return self.carry_hold(held, "commit_parent_missing", vec![], vec![]);
+        }
+        let wire = GroupWire::KeyUpdate {
+            conversation_id: hex(&conv),
             signed_binding: hex(&binding),
             commit: hex(&commit),
         };

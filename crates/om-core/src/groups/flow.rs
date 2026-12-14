@@ -38,6 +38,7 @@ use om_codec::{Value, encode};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod keys;
 #[cfg(feature = "scope-engines")]
 mod members;
 #[cfg(feature = "scope-engines")]
@@ -540,6 +541,11 @@ pub enum GroupIntent {
     RaiseLimit {
         conversation_id: Vec<u8>,
     },
+    /// Refresh this device's own leaf in a profile-4 Room (ADR-0331; ADR-0314 rules 3.2 and 3.3). Refused
+    /// `large_rooms_off` unless the host turned larger Rooms on. When to send one: `AppState::group_key_updates_due`.
+    UpdateKeys {
+        conversation_id: Vec<u8>,
+    },
     Remove {
         conversation_id: Vec<u8>,
         account: Vec<u8>,
@@ -994,6 +1000,13 @@ pub enum GroupWire {
     Migration {
         conversation_id: String,
         signed_record: String,
+        signed_binding: String,
+        commit: String,
+    },
+    /// To the group's devices: a refresh of the sender's own leaf (ADR-0331) as the `key_update` frame (kind 11)
+    /// carries it: the signed kind-5 binding and the update Commit.
+    KeyUpdate {
+        conversation_id: String,
         signed_binding: String,
         commit: String,
     },
@@ -1550,6 +1563,9 @@ impl AppState {
             GroupIntent::RaiseLimit { conversation_id } => {
                 self.group_raise_limit(ctx, &conversation_id, &mut rep)?
             }
+            GroupIntent::UpdateKeys { conversation_id } => {
+                self.group_update_keys(ctx, &conversation_id, &mut rep)?
+            }
             GroupIntent::Remove {
                 conversation_id,
                 account,
@@ -1731,6 +1747,8 @@ impl AppState {
         mls(ctx.engine.create_group_for(env!(ctx), &gid, &conv, profile))?;
         self.group_install_genesis(&g)?;
         self.group_bind_mls_id(&conv, &gid)?;
+        // The creator's leaf is fresh; it is not a newly joined device (ADR-0331).
+        self.group_key_refreshed(&conv, ctx.now_ms, &mut *ctx.rng);
         let (dev, acct, pk) = (
             ctx.engine.device_id().to_vec(),
             ctx.my_account.clone(),
@@ -2168,6 +2186,8 @@ impl AppState {
                 if let Some(intent_id) = superseded {
                     rep.events.push(GroupEvent::CommitSuperseded { intent_id });
                 }
+                // ADR-0331: a member that was in the Room before the move keeps its leaf; it is not newly joined.
+                self.group_key_known(conv, ctx.now_ms, &mut *ctx.rng);
             }
             ReceiveOutcome::OwnCandidate(id) => self.group_commit_accepted(ctx, &id, rep)?,
             ReceiveOutcome::Duplicate | ReceiveOutcome::Loses => {}
@@ -2175,7 +2195,7 @@ impl AppState {
         Ok(())
     }
 
-    fn group_commit_accepted(
+    pub(super) fn group_commit_accepted(
         &mut self,
         ctx: &mut GroupCtx<'_>,
         intent_id: &str,
@@ -2186,9 +2206,11 @@ impl AppState {
             .get(intent_id)
             .cloned()
             .ok_or(GroupError("unknown_intent"))?;
-        if e.migration.is_some() {
-            // ADR-0330: an accepted in-place move changes no roster, policy or invite; only the epoch moves.
+        if e.migration.is_some() || e.key_update {
+            // ADR-0330, ADR-0331: an accepted in-place move or key update changes no roster, policy or invite; only
+            // the epoch moves. Either refreshed this device's own leaf.
             self.group_journal_accept(intent_id, &mut *ctx.engine)?;
+            self.group_key_refreshed(&un(&e.conversation_id)?, ctx.now_ms, &mut *ctx.rng);
             return Ok(());
         }
         let conv = un(&e.conversation_id)?;
@@ -3681,6 +3703,20 @@ impl AppState {
                 ctx,
                 &un(&conversation_id)?,
                 &un(&signed_record)?,
+                &un(&signed_binding)?,
+                &un(&commit)?,
+                &mut rep,
+            )?,
+            (
+                GroupWire::KeyUpdate {
+                    conversation_id,
+                    signed_binding,
+                    commit,
+                },
+                Sender::Device(_),
+            ) => self.group_key_update_in(
+                ctx,
+                &un(&conversation_id)?,
                 &un(&signed_binding)?,
                 &un(&commit)?,
                 &mut rep,

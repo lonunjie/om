@@ -2178,3 +2178,54 @@ fn a_coordinator_raises_a_room_in_place_over_migration_frames() {
         assert_eq!(t, vec!["from 0", "from 1", "from 2"]);
     }
 }
+
+/// ADR-0331: in a profile-4 Room the devices that joined refresh their own leaves through real Cores as `key_update`
+/// frames (kind 11). `Core::group_key_updates` does nothing with larger Rooms off; with them on it sends one update per
+/// due Room, Core accepts it by itself (G10), the others apply it, a second call finds nothing due, and all still talk.
+#[test]
+fn joined_devices_refresh_their_leaves_over_key_update_frames() {
+    let mut ps = trio();
+    ps[0].rt.core.enable_large_rooms();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let mut epoch = ps[0].detail(&conv).summary.epoch;
+    let refresh = |p: &mut P| -> Vec<GroupReply> {
+        let (r, step) = p.rt.core.group_key_updates(&p.ctx).unwrap();
+        assert!(p.rt.settle(&step));
+        let mut reps = r.unwrap();
+        reps.extend(p.settle_commits());
+        reps
+    };
+    assert!(refresh(&mut ps[1]).is_empty(), "switch off: nothing sent");
+    assert!(
+        refresh(&mut ps[0]).is_empty(),
+        "the creator's leaf is fresh"
+    );
+    for i in [1, 2] {
+        ps[i].rt.core.enable_large_rooms();
+        let reps = refresh(&mut ps[i]);
+        assert!(
+            events(&reps)
+                .iter()
+                .any(|e| matches!(e, GroupEvent::CommitPrepared { .. }))
+        );
+        let queued = ps[i]
+            .outbox()
+            .into_iter()
+            .filter(|o| matches!(o.wire, GroupWire::KeyUpdate { .. }))
+            .count();
+        assert_eq!(queued, 2, "one frame per other device");
+        drain(&mut ps, i);
+        epoch += 1;
+        for p in &ps {
+            assert_eq!(p.detail(&conv).summary.epoch, epoch);
+        }
+        assert!(refresh(&mut ps[i]).is_empty(), "refreshed: nothing due");
+    }
+    all_talk(&mut ps, &conv);
+    for p in &ps {
+        let mut t = p.texts(&conv);
+        t.retain(|x| x.starts_with("from "));
+        t.sort();
+        assert_eq!(t, vec!["from 0", "from 1", "from 2"]);
+    }
+}
