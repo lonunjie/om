@@ -23,6 +23,13 @@ export interface SendMessage extends IntentBase { readonly kind: "SendMessage"; 
 /** A mention in `draft.text`: the code-point range `[start, end)` that is the label (with its `@`) and the person's AccountID (hex). */
 export interface MentionInput { readonly start: number; readonly end: number; readonly accountId: string }
 /** A text message with mentions (ADR-0222). Otherwise as `SendMessage`. */
+/** The preview the sender's own device built for a link in the draft (ADR-0320); Core checks and bounds every field. */
+export interface LinkPreviewInput { readonly url: string; readonly title: string; readonly description?: string }
+/** A text message carrying a sender-built link preview, sealed inside it (ADR-0320). Refused in a disappearing chat or when the text lacks the URL. */
+export interface SendMessageWithLinkPreview extends IntentBase {
+  readonly kind: "SendMessageWithLinkPreview"; readonly conversationId: ConversationId; readonly draft: Draft; readonly mentions?: readonly MentionInput[];
+  readonly linkPreview: LinkPreviewInput;
+}
 export interface SendMessageMentioning extends IntentBase { readonly kind: "SendMessageMentioning"; readonly conversationId: ConversationId; readonly draft: Draft; readonly mentions: readonly MentionInput[] }
 /**
  * Forward a shown message into another chat (MESSENGER_BASELINE_V1 "Forwarding and provenance"): Core sends a new message of
@@ -176,7 +183,7 @@ export interface SendExpressive extends IntentBase {
 
 export type CoreIntent =
   | OfferControllerChange | JoinControllerChange | ConfirmControllerChange | CancelControllerChange
-  | SendExpressive | SendMessage | SendMessageMentioning | ForwardMessage | SendAttachments | SendAttachmentsDirect | WithdrawDirectOffer | SendLocation | SetReaction | EditMessage | DeleteMessage | RetryDelivery | SwitchIdentityProfile | AcceptIntroduction | BlockPerson | UnblockPerson | ShareContact
+  | SendExpressive | SendMessage | SendMessageMentioning | SendMessageWithLinkPreview | ForwardMessage | SendAttachments | SendAttachmentsDirect | WithdrawDirectOffer | SendLocation | SetReaction | EditMessage | DeleteMessage | RetryDelivery | SwitchIdentityProfile | AcceptIntroduction | BlockPerson | UnblockPerson | ShareContact
   | SuspendDevice | ChangePrivacyPolicy | ClearAdaptiveNavigation | OpenOmnibarResult | ShareStaticLocation
   | RevokeInvite | StartCall | AcceptCall | DeclineCall | EndCall | UpdateCallIce | SetCallMedia | SetContactAllowCalls | SetDisappearingTimer | PinNavigationTarget | RestoreHistory
   | CreateIdentityProfile | ConfirmRecoveryKeyStored | IssueConfirmation | CreateInvite | ReconnectContact | AcceptInvitation
@@ -187,7 +194,7 @@ export type CoreIntentKind = CoreIntent["kind"];
 
 export const INTENT_KINDS: readonly CoreIntentKind[] = [
   "OfferControllerChange", "JoinControllerChange", "ConfirmControllerChange", "CancelControllerChange",
-  "SendExpressive", "SendMessage", "SendMessageMentioning", "ForwardMessage", "SendAttachments", "SendAttachmentsDirect", "WithdrawDirectOffer", "SendLocation", "SetReaction", "EditMessage", "DeleteMessage", "RetryDelivery", "SwitchIdentityProfile", "AcceptIntroduction", "BlockPerson", "UnblockPerson", "ShareContact",
+  "SendExpressive", "SendMessage", "SendMessageMentioning", "SendMessageWithLinkPreview", "ForwardMessage", "SendAttachments", "SendAttachmentsDirect", "WithdrawDirectOffer", "SendLocation", "SetReaction", "EditMessage", "DeleteMessage", "RetryDelivery", "SwitchIdentityProfile", "AcceptIntroduction", "BlockPerson", "UnblockPerson", "ShareContact",
   "SuspendDevice", "ChangePrivacyPolicy", "ClearAdaptiveNavigation", "OpenOmnibarResult", "ShareStaticLocation",
   "RevokeInvite", "StartCall", "AcceptCall", "DeclineCall", "EndCall", "UpdateCallIce", "SetCallMedia", "SetContactAllowCalls", "SetDisappearingTimer", "PinNavigationTarget", "RestoreHistory",
   "CreateIdentityProfile", "ConfirmRecoveryKeyStored", "IssueConfirmation", "CreateInvite", "ReconnectContact", "AcceptInvitation",

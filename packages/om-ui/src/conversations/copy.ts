@@ -355,6 +355,11 @@ export interface AttachmentCopy {
     readonly nothing: string;
     readonly duration: (ms: number) => string;
   };
+  /** A sender-built link card (ADR-0320). */
+  readonly linkPreview: {
+    /** Accessible name of the card, naming the site the link goes to. */
+    readonly card: (host: string) => string;
+  };
   readonly location: {
     readonly heading: string;
     readonly asking: string;

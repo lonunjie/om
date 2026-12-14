@@ -4078,6 +4078,58 @@
         }
       ]
     },
+    "LinkPreviewV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "url",
+          "type": {
+            "tstr": [
+              1,
+              2048
+            ]
+          },
+          "req": true,
+          "note": "http or https URL with a host; must appear as a whole whitespace-separated word of the message's current RichText text, else the card is not shown (ADR-0320)"
+        },
+        {
+          "key": 1,
+          "name": "title",
+          "type": {
+            "tstr": [
+              1,
+              256
+            ]
+          },
+          "req": true,
+          "note": "sender-authored, untrusted, rendered as inert text"
+        },
+        {
+          "key": 2,
+          "name": "description",
+          "type": {
+            "tstr": [
+              1,
+              512
+            ]
+          },
+          "req": false,
+          "note": "sender-authored, untrusted, rendered as inert text"
+        },
+        {
+          "key": 3,
+          "name": "image_attachment_index",
+          "type": {
+            "uint": [
+              0,
+              31
+            ]
+          },
+          "req": false,
+          "note": "an image/* attachment of the same message.create that is the preview picture; out of range or not an image: no picture"
+        }
+      ]
+    },
     "LocationCardV1Extension": {
       "fields": [
         {
@@ -13559,6 +13611,17 @@
       "wave": "W0",
       "adr": "ADR-0150; ADR-0151",
       "note": "non-critical V1 list presentation over existing paragraph blocks; a wire-criticality mismatch rejects the containing object, while registered-schema violations and reference/nesting/fallback semantic failures ignore the whole enhancement (ADR-0155); annotations bind only to the carrying event's RichText; no W0 RichText block-type change"
+    },
+    {
+      "name": "om.link-preview.v1",
+      "object": "ConversationEvent",
+      "critical": false,
+      "value": {
+        "ref": "LinkPreviewV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0320",
+      "note": "non-critical sender-built link card sealed inside the message; receivers never fetch the URL; meaningful only on message.create; shown only while the current text carries the URL as a word; schema failure ignores the extension, never the event (ADR-0155); senders attach none in a disappearing chat"
     },
     {
       "name": "om.expressive.asset.v1",

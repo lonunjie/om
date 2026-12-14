@@ -131,6 +131,9 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 /* ---- files, voice notes and location cards (on a message) ---- */
 .om-attachments { display: grid; gap: var(--om-space-2); margin-block-start: var(--om-space-2); }
 .om-attachments:first-child { margin-block-start: 0; }
+.om-link { display: grid; gap: 2px; box-sizing: border-box; min-inline-size: 0; padding: var(--om-space-2); border: 1px solid var(--om-hairline); border-inline-start: 3px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); color: var(--om-color-text-primary); }
+.om-link__host, .om-link__description { font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); color: var(--om-color-text-secondary); overflow-wrap: anywhere; }
+.om-link__title { font-weight: var(--om-weight-medium); overflow-wrap: anywhere; }
 .om-file, .om-voice, .om-loc { display: flex; flex-wrap: wrap; align-items: center; gap: var(--om-space-2); box-sizing: border-box; min-inline-size: 0; padding: var(--om-space-2); border: 1px solid var(--om-hairline); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); color: var(--om-color-text-primary); }
 .om-file__icon, .om-loc__icon { flex: none; display: inline-grid; place-items: center; color: var(--om-color-text-secondary); }
 .om-file__meta, .om-loc__meta { flex: 1 1 8rem; min-inline-size: 0; display: grid; gap: 2px; }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! V1 presentation extensions of a `message.create` (ADR-0148, ADR-0149, ADR-0155): `om.voice-note.v1` and
-//! `om.location-card.v1`. Both are non-critical key-23 entries: they only change how an ordinary W0 message is drawn.
+//! V1 presentation extensions of a `message.create` (ADR-0148, ADR-0149, ADR-0155): `om.voice-note.v1`,
+//! `om.location-card.v1` and `om.link-preview.v1` (ADR-0320). All are non-critical key-23 entries: they only change how an ordinary W0 message is drawn.
 //! A value that fails its schema, or whose binding to the message fails, is *ignored* and the plain W0 message renders
 //! unchanged; it never rejects the event and never reinterprets the attachment or the text (ADR-0155 section 1).
 //!
@@ -11,6 +11,12 @@ use crate::crypto::cbor::V;
 
 pub const EXT_VOICE: &str = "om.voice-note.v1";
 pub const EXT_LOCATION: &str = "om.location-card.v1";
+pub const EXT_LINK: &str = "om.link-preview.v1";
+
+/// Bounds of `LinkPreviewV1Extension` (om-numeric-fields.json, ADR-0320).
+pub const LINK_URL_MAX_BYTES: usize = 2048;
+pub const LINK_TITLE_MAX_BYTES: usize = 256;
+pub const LINK_DESCRIPTION_MAX_BYTES: usize = 512;
 
 pub const WAVEFORM_MIN: usize = 16;
 pub const WAVEFORM_MAX: usize = 256;
@@ -33,11 +39,23 @@ pub struct Location {
     pub label: Option<String>,
 }
 
+/// A sender-built link preview (ADR-0320): built on the sender's device, sealed inside the message, never fetched by a
+/// receiver. Every field is untrusted sender text; the card is shown only while the message text carries `url` itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkPreview {
+    pub url: String,
+    pub title: String,
+    pub description: Option<String>,
+    /// An image attachment of the same create that is the preview's picture (registered now; no client sets it yet).
+    pub image_index: Option<u8>,
+}
+
 /// The presentation extensions a create carried and that passed their schema (binding checks happen at view time).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Extensions {
     pub voice: Option<Voice>,
     pub location: Option<Location>,
+    pub link: Option<LinkPreview>,
 }
 
 // ---------------------------------------------------------------------------------------------- encoding
@@ -52,6 +70,19 @@ impl Voice {
         let mut m = vec![(0, V::U(self.attachment_index as u64))];
         if let Some(w) = &self.waveform {
             m.push((1, V::B(w.clone())));
+        }
+        V::M(m)
+    }
+}
+
+impl LinkPreview {
+    pub fn value(&self) -> V {
+        let mut m = vec![(0, V::T(self.url.clone())), (1, V::T(self.title.clone()))];
+        if let Some(d) = &self.description {
+            m.push((2, V::T(d.clone())));
+        }
+        if let Some(i) = self.image_index {
+            m.push((3, V::U(i as u64)));
         }
         V::M(m)
     }
@@ -79,6 +110,9 @@ pub fn extensions_value(ext: &Extensions) -> Option<V> {
     if let Some(l) = &ext.location {
         m.push((EXT_LOCATION.to_string(), entry(l.value())));
     }
+    if let Some(l) = &ext.link {
+        m.push((EXT_LINK.to_string(), entry(l.value())));
+    }
     if let Some(v) = &ext.voice {
         m.push((EXT_VOICE.to_string(), entry(v.value())));
     }
@@ -103,6 +137,72 @@ fn parse_voice(v: &V) -> Option<Voice> {
     Some(Voice {
         attachment_index: idx as u8,
         waveform,
+    })
+}
+
+/// Sender text for a card: no control characters, trimmed, within `max` bytes; `None` when nothing is left.
+pub fn card_text(s: &str, max: usize) -> Option<String> {
+    let t: String = s.chars().filter(|c| !c.is_control()).collect();
+    let t = t.trim();
+    (!t.is_empty() && t.len() <= max).then(|| t.to_string())
+}
+
+/// An `http`/`https` URL of bounded length with a host and no whitespace or control characters; the host, lowercased.
+pub fn link_host(url: &str) -> Option<String> {
+    if url.len() > LINK_URL_MAX_BYTES || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let lower = url.to_ascii_lowercase();
+    let rest = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host_port = authority.rsplit('@').next()?;
+    let host = if host_port.starts_with('[') {
+        host_port.split(']').next().map(|h| format!("{h}]"))?
+    } else {
+        host_port.split(':').next()?.to_string()
+    };
+    (!host.is_empty() && host != "[]").then_some(host)
+}
+
+/// Whether `text` carries `url` as a whole whitespace-separated word (ADR-0320: the card follows the text).
+pub fn text_carries_url(text: &str, url: &str) -> bool {
+    text.split_whitespace().any(|w| w == url)
+}
+
+fn parse_link(v: &V) -> Option<LinkPreview> {
+    let url = v.get(0).ok()?.t().ok()?;
+    link_host(url)?;
+    let title = v.get(1).ok()?.t().ok()?;
+    if title.is_empty() || title.len() > LINK_TITLE_MAX_BYTES {
+        return None;
+    }
+    let description = match v.opt(2) {
+        None => None,
+        Some(d) => {
+            let d = d.t().ok()?;
+            if d.is_empty() || d.len() > LINK_DESCRIPTION_MAX_BYTES {
+                return None;
+            }
+            Some(d)
+        }
+    };
+    let image_index = match v.opt(3) {
+        None => None,
+        Some(i) => {
+            let i = i.u().ok()?;
+            if i > 31 {
+                return None;
+            }
+            Some(i as u8)
+        }
+    };
+    Some(LinkPreview {
+        url: url.to_string(),
+        title: card_text(title, LINK_TITLE_MAX_BYTES)?,
+        description: description.and_then(|d| card_text(d, LINK_DESCRIPTION_MAX_BYTES)),
+        image_index,
     })
 }
 
@@ -155,9 +255,10 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
         };
         let value = e.get(1).ok()?;
         match id.as_str() {
-            EXT_VOICE | EXT_LOCATION if critical => return None,
+            EXT_VOICE | EXT_LOCATION | EXT_LINK if critical => return None,
             EXT_VOICE => out.voice = parse_voice(value),
             EXT_LOCATION => out.location = parse_location(value),
+            EXT_LINK => out.link = parse_link(value),
             _ if critical => return None, // an unknown critical extension is never half-applied
             _ => {}
         }
@@ -273,6 +374,62 @@ mod tests {
     use super::*;
 
     #[test]
+    fn link_previews_follow_adr_0320() {
+        assert_eq!(
+            link_host("https://Example.org/a?b#c").as_deref(),
+            Some("example.org")
+        );
+        assert_eq!(
+            link_host("http://u:p@host.test:8080/x").as_deref(),
+            Some("host.test")
+        );
+        assert_eq!(link_host("https://[::1]:443/").as_deref(), Some("[::1]"));
+        for bad in [
+            "javascript:alert(1)",
+            "ftp://x",
+            "https://",
+            "https://a b",
+            "data:text/html,x",
+        ] {
+            assert_eq!(link_host(bad), None, "{bad}");
+        }
+        assert!(text_carries_url(
+            "see https://a.test/x now",
+            "https://a.test/x"
+        ));
+        assert!(!text_carries_url(
+            "see https://a.test/xy",
+            "https://a.test/x"
+        ));
+        let l = LinkPreview {
+            url: "https://a.test/x".into(),
+            title: "A title".into(),
+            description: Some("More".into()),
+            image_index: None,
+        };
+        let ext = Extensions {
+            link: Some(l.clone()),
+            ..Default::default()
+        };
+        let v = extensions_value(&ext).unwrap();
+        assert_eq!(parse_extensions(Some(&v)).unwrap().link, Some(l.clone()));
+        // a bad value is ignored, never the event; a critical entry is never half-applied
+        let bad = V::TM(vec![(
+            EXT_LINK.into(),
+            entry(V::M(vec![
+                (0, V::T("javascript:x".into())),
+                (1, V::T("t".into())),
+            ])),
+        )]);
+        assert_eq!(parse_extensions(Some(&bad)).unwrap().link, None);
+        let crit = V::TM(vec![(
+            EXT_LINK.into(),
+            V::M(vec![(0, V::Bool(true)), (1, l.value())]),
+        )]);
+        assert_eq!(parse_extensions(Some(&crit)), None);
+    }
+
+    #[test]
     fn token_rendering_and_parsing_follow_adr_0149() {
         assert_eq!(geo_token(0, 0), "geo:0.0000000,0.0000000");
         assert_eq!(
@@ -333,6 +490,7 @@ mod tests {
                 accuracy_m: Some(25),
                 label: Some("Harbour".into()),
             }),
+            link: None,
         };
         let v = extensions_value(&ext).unwrap();
         let bytes = crate::crypto::cbor::encode(&v);

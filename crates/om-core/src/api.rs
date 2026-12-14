@@ -98,6 +98,16 @@ pub struct Draft {
     pub reply_to: Option<MessageId>,
 }
 
+/// The preview the composer offers to send (ADR-0320). Every field is checked and bounded by Core.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkPreviewInput {
+    pub url: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
 /// A mention the composer wrote: the half-open character range `[start, end)` of `Draft::text` that is the label
 /// (including its `@`), and the hex AccountID of the person.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,6 +255,17 @@ pub enum IntentBody {
         conversation_id: ConversationId,
         draft: Draft,
         mentions: Vec<MentionInput>,
+    },
+    /// A text message with a preview the sender's own device built for a link in it (ADR-0320). The preview travels
+    /// sealed inside the message as `om.link-preview.v1`; no receiver fetches the link. Refused (`Invalid`) in a
+    /// disappearing chat, and when `draft.text` does not carry `link_preview.url` as a word. Otherwise as for
+    /// `SendMessageMentioning` (an empty `mentions` is a plain message).
+    SendMessageWithLinkPreview {
+        conversation_id: ConversationId,
+        draft: Draft,
+        #[serde(default)]
+        mentions: Vec<MentionInput>,
+        link_preview: LinkPreviewInput,
     },
     /// Forward a shown message of one chat into another (MESSENGER_BASELINE_V1 "Forwarding and provenance"): a new
     /// `message.create` authored by us in `conversation_id`, carrying only the message's text. Nothing of the source
@@ -583,6 +604,7 @@ impl IntentBody {
         match self {
             IntentBody::SendMessage { .. } => "SendMessage",
             IntentBody::SendMessageMentioning { .. } => "SendMessage",
+            IntentBody::SendMessageWithLinkPreview { .. } => "SendMessage",
             IntentBody::ForwardMessage { .. } => "ForwardMessage",
             IntentBody::RetryDelivery { .. } => "RetryDelivery",
             IntentBody::SetReaction { .. } => "SetReaction",
@@ -1216,6 +1238,21 @@ pub struct PresentationView {
     pub voice_note: Option<VoiceNoteView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub location_card: Option<LocationCardView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_preview: Option<LinkPreviewView>,
+}
+
+/// A sender-built link card (ADR-0320). Nothing here was fetched by this device; `host` is read from `url` itself.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkPreviewView {
+    pub url: String,
+    pub host: String,
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_attachment_index: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -332,6 +332,7 @@ export const conversationCopy: ConversationCopy = {
       nothing: "Nothing was recorded.",
       duration: clock,
     },
+    linkPreview: { card: (host: string) => `Link preview from ${host}` },
     location: {
       heading: "Share your location?",
       asking: "Finding where you are",

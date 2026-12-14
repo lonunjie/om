@@ -3497,6 +3497,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/tests/chat_link_preview.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/tests/chat_mentions.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -6571,6 +6578,13 @@
     },
     {
       "path": "decisions/ADR-0319-unblock-an-established-contact.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0320-link-previews-built-by-the-sender-sealed-in-the-message.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -14355,6 +14369,13 @@
     },
     {
       "path": "packages/om-ui/src/conversations/forward.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/linkPreview.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

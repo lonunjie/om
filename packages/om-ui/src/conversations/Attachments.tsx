@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { PACK_FILE_MEDIA_TYPE } from "@om/platform-api";
-import type { AttachmentRefusal, AttachmentView, ConversationTimelineItem, LocationCardView, MessageId } from "@om/platform-api";
+import type { AttachmentRefusal, AttachmentView, ConversationTimelineItem, LinkPreviewView, LocationCardView, MessageId } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
 import type { AttachmentCopy } from "./copy";
@@ -167,6 +167,20 @@ export function LocationCard({ card, copy }: { readonly card: LocationCardView; 
   );
 }
 
+/**
+ * A sender-built link card (ADR-0320): inert text only, nothing is fetched to draw it. The real destination is the host read from the URL, shown
+ * apart from the sender's title so a misleading title cannot pass for the site. The message text keeps the link itself.
+ */
+export function LinkPreviewCard({ card, copy }: { readonly card: LinkPreviewView; readonly copy: AttachmentCopy }) {
+  return (
+    <div className="om-link" role="group" aria-label={copy.linkPreview.card(card.host)}>
+      <span className="om-link__host"><bdi>{card.host}</bdi></span>
+      <bdi className="om-link__title">{card.title}</bdi>
+      {card.description === undefined ? null : <bdi className="om-link__description">{card.description}</bdi>}
+    </div>
+  );
+}
+
 /** Everything a message carries besides its text. The text is always shown too (a card never replaces it). */
 export function MessageAttachments({ services, item, copy, renderWebp, reviewPack }: {
   readonly services: ConversationServices; readonly item: Pick<ConversationTimelineItem, "attachments" | "messageId" | "presentation">; readonly copy: AttachmentCopy;
@@ -176,7 +190,8 @@ export function MessageAttachments({ services, item, copy, renderWebp, reviewPac
   const files = item.attachments ?? [];
   const voice = item.presentation?.voiceNote;
   const card = item.presentation?.locationCard;
-  if (files.length === 0 && card === undefined) return null;
+  const link = item.presentation?.linkPreview;
+  if (files.length === 0 && card === undefined && link === undefined) return null;
   return (
     <div className="om-attachments">
       {files.map((a) => {
@@ -193,6 +208,7 @@ export function MessageAttachments({ services, item, copy, renderWebp, reviewPac
         return file;
       })}
       {card === undefined ? null : <LocationCard card={card} copy={copy} />}
+      {link === undefined ? null : <LinkPreviewCard card={link} copy={copy} />}
     </div>
   );
 }

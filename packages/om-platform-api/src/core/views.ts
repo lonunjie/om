@@ -141,8 +141,19 @@ export interface LocationCardView {
   readonly accuracyM?: number;
   readonly label?: string;
 }
+/**
+ * A sender-built link card (ADR-0320). Nothing in it was fetched by this device. Every text field is the sender's and untrusted; `host` is read
+ * from `url` itself, never from the title.
+ */
+export interface LinkPreviewView {
+  readonly url: string;
+  readonly host: string;
+  readonly title: string;
+  readonly description?: string;
+  readonly imageAttachmentIndex?: number;
+}
 /** Present only while the message's extensions are valid for the message as it currently reads. */
-export interface PresentationView { readonly voiceNote?: VoiceNoteView; readonly locationCard?: LocationCardView }
+export interface PresentationView { readonly voiceNote?: VoiceNoteView; readonly locationCard?: LocationCardView; readonly linkPreview?: LinkPreviewView }
 /**
  * The message a reply answers, as this device can show it. The quoted text is read from the local copy when the timeline is built and is never
  * carried in the reply itself (only the EventID is). When the original is missing, deleted or expired, `available` is false and nothing else is set.

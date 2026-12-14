@@ -326,3 +326,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0317 — Large Room Welcomes and Commits travel through a BlobStore (delegated; additive)](ADR-0317-large-room-welcomes-and-commits-through-a-blobstore.md)
 - [ADR-0318 — Disappearing messages in 1:1 chats: the timer follows the newest message, backups leave them out (delegated; additive)](ADR-0318-disappearing-messages-in-one-to-one-chats.md)
 - [ADR-0319 — Block and unblock an established contact from their details (delegated; additive)](ADR-0319-unblock-an-established-contact.md)
+- [ADR-0320 — Link previews: built by the sender, sealed in the message, never fetched by a receiver (delegated; additive)](ADR-0320-link-previews-built-by-the-sender-sealed-in-the-message.md)

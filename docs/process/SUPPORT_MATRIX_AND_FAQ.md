@@ -36,7 +36,7 @@ Where this page and a normative design document disagree, the design document wi
 | Typing indicators | Built for testing only | Off unless you turn them on; sent only over a direct local connection that is already open, never through a delivery service. Not in any release: an independent privacy review and real-device checks come first. |
 | Finding people by an address like name@example.org | Ready for the next release | A person chooses to publish an address on a domain they control; looking it up asks that domain, not a central directory. Lookups warn about look-alike names and about a key that changed. Ready for the next release; not in a published version yet. An independent privacy review is still wanted. |
 | Finding people by phone number or a central username | Not built, by design | A central directory is something OM refuses to depend on. |
-| Link previews | Not built | OM does not fetch pages for you; links the app judges unsafe are not made clickable. |
+| Link previews | Shown, not yet made | A preview is made only on the sender's device and travels encrypted in the message (ADR-0320); OM never fetches a link for a reader. The web app shows previews others send but cannot make one yet. Links the app judges unsafe are not made clickable. |
 | Local network mode, bridges, plugins, communities and publications, the portable archive | Not built | These parts of the design are not yet authorized for engineering. |
 | Native iPhone, Android or desktop apps | Not built | The web app is the reference client and installs from the browser. |
 

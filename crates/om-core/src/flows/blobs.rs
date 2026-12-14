@@ -130,6 +130,29 @@ pub(crate) fn presentation(m: &Msg) -> Option<PresentationView> {
             label: l.label,
         });
     }
+    // A link card (ADR-0320) is shown only while the message's current text carries its URL as a word, and never for a
+    // deleted message. Its fields are sender text; the host comes from the URL itself, never from the title.
+    if let Some(l) = parsed.link
+        && !m.deleted
+        && present::text_carries_url(&m.text, &l.url)
+        && let Some(host) = present::link_host(&l.url)
+    {
+        out.link_preview = Some(LinkPreviewView {
+            url: l.url,
+            host,
+            title: l.title,
+            description: l.description,
+            image_attachment_index: l
+                .image_index
+                .filter(|i| {
+                    refs.len() == m.attachments.len()
+                        && refs
+                            .get(*i as usize)
+                            .is_some_and(|a| a.media_type.starts_with("image/"))
+                })
+                .map(u32::from),
+        });
+    }
     (out != PresentationView::default()).then_some(out)
 }
 
@@ -648,7 +671,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let ids: Vec<Hex> = recs.iter().map(|r| r.blob_id.clone()).collect();
         let ext = Extensions {
             voice,
-            location: None,
+            ..Default::default()
         };
         self.compose(
             op,
@@ -718,13 +741,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return Ok(());
         }
         let ext = Extensions {
-            voice: None,
             location: Some(Location {
                 lat_e7,
                 lon_e7,
                 accuracy_m,
                 label,
             }),
+            ..Default::default()
         };
         self.compose(op, kind, conv, Some(&text), vec![], Some(ext), None, &[])
     }

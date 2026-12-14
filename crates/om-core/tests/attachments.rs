@@ -992,6 +992,7 @@ fn a_card_whose_fallback_does_not_match_its_point_is_not_drawn() {
     let ext = present::extensions_value(&present::Extensions {
         voice: None,
         location: Some(loc),
+        link: None,
     })
     .unwrap();
     // no token at all; a different point; the right point plus a second one

@@ -914,6 +914,7 @@ mod tests {
                 waveform: Some(vec![3; 20]),
             }),
             location: Some(loc.clone()),
+            link: None,
         };
         let text = format!("here {}", geo_token(loc.lat_e7, loc.lon_e7));
         let h = Header {

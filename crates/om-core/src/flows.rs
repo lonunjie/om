@@ -928,6 +928,21 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     &draft.text,
                     draft.reply_to.as_deref(),
                     mentions,
+                    None,
+                );
+            }
+            IntentBody::SendMessageWithLinkPreview {
+                conversation_id,
+                draft,
+                mentions,
+                link_preview,
+            } => {
+                return self.send_message_with_link_preview(
+                    op,
+                    conversation_id,
+                    draft,
+                    mentions,
+                    link_preview,
                 );
             }
             IntentBody::ForwardMessage {
@@ -1890,6 +1905,63 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// A text message with mentions (ADR-0199). In a one-to-one chat the only person who can be mentioned is the other one;
     /// ranges must lie inside the text, not overlap, and cover at least a character. Anything else is refused before an
     /// EventID or clock is spent.
+    /// A message with a link preview the sender's own device built (ADR-0320). The preview is bound to the text (its URL
+    /// must be a word of it) and bounded; a disappearing chat sends no previews, so it is refused there (`Invalid`).
+    fn send_message_with_link_preview(
+        &mut self,
+        op: &OperationId,
+        conv: &str,
+        draft: &Draft,
+        mentions: &[MentionInput],
+        input: &LinkPreviewInput,
+    ) -> Result<(), CoreError> {
+        let disappearing = self
+            .st
+            .app
+            .relationships
+            .get(conv)
+            .is_some_and(|r| r.disappear.secs > 0);
+        let url = input.url.trim();
+        let link = (!disappearing
+            && present::link_host(url).is_some()
+            && present::text_carries_url(&draft.text, url))
+        .then(|| {
+            Some(present::LinkPreview {
+                url: url.to_string(),
+                title: present::card_text(&input.title, present::LINK_TITLE_MAX_BYTES)?,
+                description: input
+                    .description
+                    .as_deref()
+                    .and_then(|d| present::card_text(d, present::LINK_DESCRIPTION_MAX_BYTES)),
+                image_index: None,
+            })
+        })
+        .flatten();
+        let Some(link) = link else {
+            self.record(
+                op,
+                "SendMessage",
+                OutcomeClass::Rejected {
+                    reason: RejectReason::Invalid,
+                },
+                None,
+            );
+            return Ok(());
+        };
+        let ext = present::Extensions {
+            link: Some(link),
+            ..Default::default()
+        };
+        self.send_message_mentioning(
+            op,
+            conv,
+            &draft.text,
+            draft.reply_to.as_deref(),
+            mentions,
+            Some(ext),
+        )
+    }
+
     fn send_message_mentioning(
         &mut self,
         op: &OperationId,
@@ -1897,6 +1969,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         text: &str,
         reply_to: Option<&str>,
         mentions: &[MentionInput],
+        ext: Option<present::Extensions>,
     ) -> Result<(), CoreError> {
         let peer = self
             .st
@@ -1921,7 +1994,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 conv,
                 Some(text),
                 vec![],
-                None,
+                ext,
                 reply_to,
                 &spans,
             ),
