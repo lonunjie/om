@@ -94,8 +94,8 @@
  "v014_archive_evidence": {
   "all_ok": true,
   "vectors_match": true,
-  "positive_cases": 6,
-  "hostile_cases": 67
+  "positive_cases": 7,
+  "hostile_cases": 68
  },
  "finding_1to1_new_kinds": "W0 validators close event kinds at 1..14 (events.cddl 8: 6..14), so a later 1:1 kind is rejected, not shown as the unsupported-content placeholder; EVENT_MODEL.md's 'or under a new event kind' route therefore needs recipient capability gating, like reserved body encodings. Not needed by any gate here.",
  "passed": true,

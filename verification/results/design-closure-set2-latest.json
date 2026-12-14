@@ -28,7 +28,7 @@
     {
       "name": "decision_adr_index",
       "decisions": 240,
-      "indexed_adrs": 288,
+      "indexed_adrs": 330,
       "problems": 0
     },
     {
@@ -40,7 +40,7 @@
     {
       "name": "canonical_ambiguity_markers",
       "selected_stale_problems": 0,
-      "canonical_files_scanned": 203,
+      "canonical_files_scanned": 208,
       "whole_tree_hits": []
     },
     {

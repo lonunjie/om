@@ -1,8 +1,8 @@
 // Generates the static CSS custom-property files from the token data. `pnpm exec vitest run packages/om-design`
 // fails if src/css/*.css drift from these; regenerate with OM_WRITE_CSS=1.
 import {
-  ELEVATION, FONT_STACK, FONT_WEIGHT, MIN_TARGET_PX, MOTION_DURATION, MOTION_EASING, OM_CALM, RADIUS, REDUCED_MOTION_DURATION,
-  RESERVED_COLOR_ROLES, RESERVED_DARK, RESERVED_LIGHT, SPACE, THEME_COLOR_ROLES, TYPE_SCALE, Z_LAYER,
+  COMPACT_SPACE, ELEVATION, FONT_STACK, FONT_WEIGHT, MIN_TARGET_PX, MOTION_DURATION, MOTION_EASING, OM_CALM, RADIUS, REDUCED_MOTION_DURATION,
+  RESERVED_COLOR_ROLES, RESERVED_DARK, RESERVED_LIGHT, SPACE, TEXT_SIZE_STEPS, THEME_COLOR_ROLES, TYPE_SCALE, Z_LAYER,
   type ReservedPalette, type Theme,
 } from "./tokens";
 
@@ -29,6 +29,9 @@ export const generateTokensCss = (): string => {
     block(":root", base),
     "@media (prefers-reduced-motion: reduce) {\n" + block(":root:not([data-motion=\"full\"])", reduced, "  ") + "\n}",
     block(":root[data-motion=\"reduced\"]", reduced),
+    ...Object.entries(TEXT_SIZE_STEPS).map(([k, v]) => `:root[data-text="${k}"] { font-size: ${v}; }`),
+    "/* Compact density tightens the space between things, never the text or the 44px minimum touch target. */",
+    block(":root[data-density=\"compact\"]", Object.entries(COMPACT_SPACE).map(([k, v]) => decl(`space-${k}`, v))),
   ].join("\n") + "\n";
 };
 

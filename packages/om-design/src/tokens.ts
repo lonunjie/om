@@ -129,6 +129,10 @@ export const TYPE_SCALE = {
 export const FONT_WEIGHT = { regular: "400", medium: "500", bold: "700" } as const;
 
 export const SPACE = { 0: "0", 1: "0.25rem", 2: "0.5rem", 3: "0.75rem", 4: "1rem", 5: "1.5rem", 6: "2rem", 7: "3rem" } as const;
+// Settings > Display (this device): text size steps scale the root font size; compact density tightens the
+// space between things, never the text or the 44px minimum touch target.
+export const TEXT_SIZE_STEPS = { large: "112.5%", larger: "125%", largest: "150%" } as const;
+export const COMPACT_SPACE = { 3: "0.5rem", 4: "0.75rem", 5: "1rem", 6: "1.5rem", 7: "2rem" } as const;
 export const RADIUS = { sm: "0.25rem", md: "0.5rem", lg: "1rem", pill: "999px" } as const;
 export const ELEVATION = {
   0: "none",
