@@ -324,3 +324,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0315 — Forward a message: the text alone, sent on the tap that picks the chat (delegated; additive)](ADR-0315-forward-a-message-text-alone-sent-on-tap.md)
 - [ADR-0316 — Archive a chat on this device; a new message brings it back unless the chat is muted (delegated; additive)](ADR-0316-archive-a-chat-on-this-device.md)
 - [ADR-0317 — Large Room Welcomes and Commits travel through a BlobStore (delegated; additive)](ADR-0317-large-room-welcomes-and-commits-through-a-blobstore.md)
+- [ADR-0318 — Disappearing messages in 1:1 chats: the timer follows the newest message, backups leave them out (delegated; additive)](ADR-0318-disappearing-messages-in-one-to-one-chats.md)

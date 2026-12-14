@@ -153,6 +153,20 @@ export interface ConversationCopy {
       readonly mutedAlways: string;
       readonly unmute: string;
     };
+    /** The disappearing-messages timer of this chat (ADR-0318), for both people. */
+    readonly disappearing: {
+      readonly heading: string;
+      /** What it does, and that it is no guarantee against copies. */
+      readonly hint: string;
+      /** Accessible name of the timer choice. */
+      readonly label: string;
+      readonly off: string;
+      /** A timer's name from its length in seconds. */
+      readonly after: (seconds: number) => string;
+      /** Shown at the top of the chat while a timer is on. */
+      readonly on: (seconds: number) => string;
+      readonly failed: string;
+    };
     /** Archive this chat on this device (ADR-0316): out of the chat list until a new message, unless muted. */
     readonly archive: {
       readonly heading: string;

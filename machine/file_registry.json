@@ -3483,6 +3483,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/tests/chat_disappearing.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/tests/chat_forward.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -6550,6 +6557,13 @@
     },
     {
       "path": "decisions/ADR-0317-large-room-welcomes-and-commits-through-a-blobstore.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0318-disappearing-messages-in-one-to-one-chats.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -14158,6 +14172,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/conversations/DisappearingRow.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/conversations/Forward.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -14285,6 +14306,20 @@
     },
     {
       "path": "packages/om-ui/src/conversations/delivery.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/disappearing.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/disappearing.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

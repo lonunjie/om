@@ -4,6 +4,9 @@ import type { AddressErrorCode, ClientOriginChoiceCode, HomeObserverCode, LimitC
 import { createElement, Fragment } from "react";
 import type { BridgeCopy, CommunitiesCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
 
+/** Names of the offered disappearing timers (ADR-0318), by seconds. */
+const DISAPPEAR_NAMES: Readonly<Record<number, string>> = { 300: "5 minutes", 3600: "1 hour", 28800: "8 hours", 86400: "1 day", 604800: "1 week", 2419200: "4 weeks" };
+
 const REJECT: Readonly<Record<RejectReason, string>> = {
   invalid: "That was not valid.",
   unsupported: "This version of OM cannot do that yet.",
@@ -157,6 +160,15 @@ export const conversationCopy: ConversationCopy = {
       mutedUntil: (until) => `Muted until ${new Date(until).toLocaleString("en", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`,
       mutedAlways: "Muted until you turn it back on.",
       unmute: "Unmute",
+    },
+    disappearing: {
+      heading: "Disappearing messages",
+      hint: "New messages in this chat are deleted from both of your devices after this time, and they are never put in a backup. They see your choice with your next message. Anyone can still copy or photograph a message before it goes.",
+      label: "Delete new messages after",
+      off: "Off",
+      after: (s: number) => DISAPPEAR_NAMES[s] ?? `${String(Math.round(s / 60))} minutes`,
+      on: (s: number) => `Messages disappear after ${DISAPPEAR_NAMES[s] ?? `${String(Math.round(s / 60))} minutes`}.`,
+      failed: "Couldn’t change the timer.",
     },
     archive: {
       heading: "Archive this chat",

@@ -132,7 +132,10 @@ interface MutableMessage {
   mine?: Set<string>;
   theirs?: Set<string>;
 }
-interface ConversationState { id: ConversationId; personId: PersonId; displayName: string; nickname?: string; allowCalls?: boolean; messages: MutableMessage[]; peerRecovery?: PeerRecoveryView }
+/** Core's offered disappearing timers (ADR-0318). */
+const DISAPPEAR_TIMERS_S: readonly number[] = [300, 3_600, 28_800, 86_400, 604_800, 2_419_200];
+
+interface ConversationState { id: ConversationId; personId: PersonId; displayName: string; nickname?: string; allowCalls?: boolean; disappearAfterS?: number; messages: MutableMessage[]; peerRecovery?: PeerRecoveryView }
 const peerLive = (c: ConversationState): boolean => c.peerRecovery?.state === "waiting" || c.peerRecovery?.state === "ready";
 interface ProfileState {
   label: string;
@@ -240,7 +243,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
       : { direction: "incoming", messageId: m.messageId, text: m.text, sentAt: m.sentAt, ...extras };
   }
   function summary(c: ConversationState): ConversationSummary {
-    return { id: c.id, personId: c.personId, displayName: c.displayName, ...(c.nickname === undefined ? {} : { nickname: c.nickname }), allowCalls: c.allowCalls ?? true, lastMessageAt: c.messages.at(-1)?.sentAt ?? null, notices: [], relationship: "active", peerAccount: `acct-${c.id}`, ...(c.peerRecovery === undefined ? {} : { peerRecovery: c.peerRecovery }) };
+    return { id: c.id, personId: c.personId, displayName: c.displayName, ...(c.nickname === undefined ? {} : { nickname: c.nickname }), allowCalls: c.allowCalls ?? true, disappearAfterS: c.disappearAfterS ?? 0, lastMessageAt: c.messages.at(-1)?.sentAt ?? null, notices: [], relationship: "active", peerAccount: `acct-${c.id}`, ...(c.peerRecovery === undefined ? {} : { peerRecovery: c.peerRecovery }) };
   }
 
   function runQuery<Q extends CoreQuery>(q: Q): QueryResult<Q> {
@@ -604,6 +607,13 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         const conv = conversationFor(intent.ctx, st, intent.conversationId);
         if (!conv) return rejected("not_found");
         conv.allowCalls = intent.allowed;
+        return record(intent, { kind: "Committed" });
+      }
+      case "SetDisappearingTimer": {
+        const conv = conversationFor(intent.ctx, st, intent.conversationId);
+        if (!conv) return rejected("not_found");
+        if (intent.seconds !== 0 && !DISAPPEAR_TIMERS_S.includes(intent.seconds)) return rejected("invalid");
+        conv.disappearAfterS = intent.seconds;
         return record(intent, { kind: "Committed" });
       }
       case "SetContactNickname": {

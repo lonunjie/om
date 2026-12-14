@@ -10,6 +10,7 @@ import type { MuteControl } from "./mute";
 import { MuteRow } from "./MuteRow";
 import type { ArchiveControl } from "./archive";
 import { ArchiveRow } from "./ArchiveRow";
+import { DisappearingRow } from "./DisappearingRow";
 import { NearbyRow } from "./NearbyRow";
 import { TypingSettings } from "./TypingSettings";
 import type { ConversationServices } from "./services";
@@ -69,6 +70,7 @@ export function ContactDetail({ services, summary, ownAccount, copy, onClose, mu
           </div>
           <p className="om-settings__status" role={status === copy.invalid || status === copy.failed ? "alert" : "status"}>{status}</p>
         </form>
+        {summary.disappearAfterS === undefined ? null : <DisappearingRow services={services} summary={summary} seconds={summary.disappearAfterS} copy={copy.disappearing} />}
         {mute === undefined ? null : <MuteRow mute={mute} copy={copy.mute} />}
         {archive === undefined ? null : <ArchiveRow archive={archive} copy={copy.archive} />}
         {summary.allowCalls === undefined ? null : <AllowCalls services={services} summary={summary} allowed={summary.allowCalls} copy={copy} />}

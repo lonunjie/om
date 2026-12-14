@@ -29,3 +29,5 @@ export * from "./mute";
 export * from "./MuteRow";
 export * from "./archive";
 export * from "./ArchiveRow";
+export * from "./disappearing";
+export * from "./DisappearingRow";

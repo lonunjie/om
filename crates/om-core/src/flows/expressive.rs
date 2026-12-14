@@ -409,6 +409,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             body,
             digest: [0; 32],
             has_expiry: false,
+            expiry_s: None,
             extensions: None,
         };
         social::apply_direct_mutation(rel, &ev, true);

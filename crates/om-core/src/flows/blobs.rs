@@ -1034,7 +1034,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 kind,
                 body: body.clone(),
             }
-            .encode_full(ext.clone(), cap.map(|c| V::A(vec![V::T(c.into())])));
+            .encode_expiring(
+                ext.clone(),
+                cap.map(|c| V::A(vec![V::T(c.into())])),
+                (m.social.expires_at_s != 0).then_some(m.social.expires_at_s),
+            );
             crate::expressive::decode_event(&payload, self.expressive_enabled).ok()?;
             Some((payload, kind, body, ext))
         });

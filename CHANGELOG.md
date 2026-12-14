@@ -1,3 +1,7 @@
+# 2026-12-14 PHT — Disappearing messages in 1:1 chats (ADR-0318)
+
+- **Chats:** a 1:1 chat's details can set disappearing messages: off, 5 minutes, 1 hour, 8 hours, 1 day, 1 week or 4 weeks. New messages carry their expiry and are deleted from both people's devices, including their other linked devices, when it passes; the chat says when a timer is on. The other person's app follows the newest message, so they see a change with your next message. Disappearing messages are never put in a history backup and cannot be forwarded. Anyone can still copy a message before it goes. Rooms come later. Not independently audited; no security claims.
+
 # 2026-12-14 PHT — Archive a chat on this device (ADR-0316)
 
 - **Web:** a 1:1 chat's details can archive it. It leaves the chat list and waits under "Archived (n)" below it, and a new message, received or sent, brings it back, unless the chat is muted, which keeps it archived and counted quietly. The choice lives only on this device, sealed with its other local settings; nothing is deleted and nobody is told. Search still finds archived chats. Rooms and syncing archive to your other devices come later.

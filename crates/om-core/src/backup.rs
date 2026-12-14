@@ -31,6 +31,7 @@
 //! `check = Expand(prk, "OM-BACKUP-v1 key check", 16)`.
 
 use crate::api::DeliveryState;
+use crate::api::HistoryRetention;
 use crate::crypto::cbor::{self, V};
 use crate::crypto::kdf::hkdf_expand;
 use crate::state::{AppState, Hex, RelState, RestoredChat, RestoredMsg};
@@ -431,7 +432,17 @@ pub fn collect(app: &AppState, exported_at_ms: u64) -> Result<HistoryArchive, Ba
             .into_iter()
             .flatten()
             .chain(r.messages.iter())
-            .filter(|m| !m.deleted && !m.lane)
+            // Disappearing and view-once content never goes into a backup (ADR-0318; DISAPPEARING_MESSAGES_AND_RETENTION
+            // section 4), so no restore can bring it back past its expiry.
+            .filter(|m| {
+                !m.deleted
+                    && !m.lane
+                    && m.social.expires_at_s == 0
+                    && !matches!(
+                        m.social.retention,
+                        Some(HistoryRetention::Disappearing | HistoryRetention::ViewOnce)
+                    )
+            })
             .map(|m| ArchivedMsg {
                 id: m.id.clone(),
                 outgoing: m.outgoing,

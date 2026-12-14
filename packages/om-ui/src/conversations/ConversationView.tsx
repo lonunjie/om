@@ -26,6 +26,9 @@ import { useConversationView } from "./hooks";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, gistOf } from "./chatContext";
 import { ForwardPicker, forwardable } from "./Forward";
 import { PeerRecovery } from "./PeerRecovery";
+import { useUnexpired } from "./disappearing";
+
+const NO_ITEMS: readonly ConversationTimelineItem[] = [];
 import { SecurityNotices } from "./notices";
 import type { RecoveryContactCopy } from "../recovery/copy";
 import { RichText, plainTextToRichText } from "./richtext";
@@ -107,7 +110,10 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   const [forwardSaid, setForwardSaid] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const seen = useRef<{ readonly count: number } | null>(null);
-  const timeline = state.status === "loading" || state.status === "failed" ? null : state.value.view.timeline;
+  const fullTimeline = state.status === "loading" || state.status === "failed" ? null : state.value.view.timeline;
+  // A disappearing message leaves the screen the moment it expires (ADR-0318), before Core's next batch deletes it.
+  const unexpired = useUnexpired(fullTimeline ?? NO_ITEMS);
+  const timeline = fullTimeline === null ? null : unexpired;
   const count = timeline?.length ?? -1;
   const newest = timeline?.[timeline.length - 1];
   const newestOutgoing = newest?.direction === "outgoing";
@@ -177,7 +183,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
 
   if (state.status === "loading") return <div className="om-conv-view" aria-busy="true" />;
   if (state.status === "failed") return <div className="om-conv-view"><p role="alert">{copy.view.loadFailed}</p></div>;
-  const { view, ops } = state.value;
+  const { view: fullView, ops } = state.value;
+  const view = timeline === null || timeline === fullView.timeline ? fullView : { ...fullView, timeline };
   const cue = sameName ?? null;
 
   const retry = (messageId: MessageId): void => {
@@ -215,6 +222,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       )}
       {changeFailed === null ? null : <p className="om-conv-view__relationship" role="status">{changeFailed}</p>}
       {forwardSaid === null ? null : <p className="om-conv-view__relationship" role="status">{forwardSaid}</p>}
+      {view.summary.disappearAfterS === undefined || view.summary.disappearAfterS === 0 ? null : <p className="om-conv-view__relationship" data-disappearing="">{copy.contact.disappearing.on(view.summary.disappearAfterS)}</p>}
       {reactFailed ? <p className="om-conv-view__relationship" role="status">{copy.react.failed}</p> : null}
       <div role="log" aria-label={copy.view.label} className="om-conv-view__log">
         {view.timeline.length === 0 ? <p className="om-conv-view__empty">{copy.view.empty}</p> : (

@@ -349,12 +349,23 @@ pub struct Msg {
     pub social: Social,
 }
 
+/// A 1:1 chat's disappearing timer and the EventClock time of the message or change that set it (ADR-0318).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisappearRec {
+    pub secs: u64,
+    pub clock_ms: u64,
+}
+
 /// What other events say about a message: the message it replies to and the reactions on it. Never part of the canonical create bytes beyond `reply_to`; a view is derived from it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Social {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) retention: Option<crate::api::HistoryRetention>,
+    /// When this device deletes the content, in wall-clock seconds (ADR-0318); 0 for content that does not disappear.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub(crate) expires_at_s: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) expressive_send: Option<crate::expressive::Pending>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -606,6 +617,10 @@ pub struct Relationship {
     /// Route binding (hex) -> wall time until which a sender treats the route as unhealthy after a failover.
     #[serde(default)]
     pub route_health: BTreeMap<Hex, u64>,
+    /// The disappearing-messages timer of this chat (ADR-0318): seconds, 0 for off. Not shared state (EVENT_MODEL
+    /// "Expiry", W0): it sets `expiry` on our messages and follows the newest message either side writes.
+    #[serde(default)]
+    pub disappear: DisappearRec,
     pub blocked: bool,
     pub integrity_failures: u32,
     pub created_at: u64,
@@ -719,6 +734,10 @@ pub struct ResetState {
     /// A bundle fetch for the first-contact device is in the outbox (other devices keep this on their `PeerDev`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub primary_fetching: bool,
+}
+
+fn is_zero_u64(n: &u64) -> bool {
+    *n == 0
 }
 
 fn is_zero(n: &u32) -> bool {

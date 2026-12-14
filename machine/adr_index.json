@@ -3602,6 +3602,15 @@
       "path": "decisions/ADR-0317-large-room-welcomes-and-commits-through-a-blobstore.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0318",
+      "title": "Disappearing messages in 1:1 chats: the timer follows the newest message, backups leave them out (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). It makes no security claim: the beta keeps saying \"not independently audited; no security cl",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0318-disappearing-messages-in-one-to-one-chats.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

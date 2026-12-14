@@ -552,6 +552,12 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (!exactly(p, ["conversationId", "allowed"]) || c === null || typeof allowed !== "boolean") return null;
     return { intent: (ctx, op) => ({ kind: "SetContactAllowCalls", ctx, operationId: op, conversationId: asConversationId(c), allowed }) };
   } },
+  "set-disappearing-timer": { destructive: false, parse: (p) => {
+    const c = id(p["conversationId"]);
+    const seconds = p["seconds"];
+    if (!exactly(p, ["conversationId", "seconds"]) || c === null || typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds < 0) return null;
+    return { intent: (ctx, op) => ({ kind: "SetDisappearingTimer", ctx, operationId: op, conversationId: asConversationId(c), seconds }) };
+  } },
   "set-contact-nickname": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]);
     const n = p["nickname"];

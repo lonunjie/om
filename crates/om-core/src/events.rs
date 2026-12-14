@@ -419,6 +419,17 @@ impl Header {
     /// As [`Self::encode_with`], with the key-10 `required_capabilities` set (kinds 15 to 17 carry `["om.group.v1"]`,
     /// ADR-0189 section 1.1). Written in key order, so the bytes stay canonical.
     pub fn encode_full(&self, extensions: Option<V>, required_capabilities: Option<V>) -> Vec<u8> {
+        self.encode_expiring(extensions, required_capabilities, None)
+    }
+
+    /// As [`Self::encode_full`], with the key-12 `expiry` (absolute wall-clock seconds, the canonical v1 disappearing
+    /// timer; EVENT_MODEL "Expiry"). Written in key order between the body (11) and the extensions (23).
+    pub fn encode_expiring(
+        &self,
+        extensions: Option<V>,
+        required_capabilities: Option<V>,
+        expiry_s: Option<u64>,
+    ) -> Vec<u8> {
         let mut m = vec![
             (0, V::U(OBJECT_TYPE)),
             (1, V::U(1)),
@@ -448,6 +459,9 @@ impl Header {
             m.push((10, c));
         }
         m.push((11, self.body.clone()));
+        if let Some(e) = expiry_s {
+            m.push((12, V::U(e)));
+        }
         if let Some(x) = extensions {
             m.push((23, x));
         }
@@ -519,6 +533,8 @@ pub struct Event {
     /// Key 23 as received (registered presentation extensions are read from it by [`crate::present`]).
     pub extensions: Option<V>,
     pub(crate) has_expiry: bool,
+    /// Key 12 as received: the sender's absolute expiry in wall-clock seconds.
+    pub(crate) expiry_s: Option<u64>,
 }
 
 impl Event {
@@ -527,6 +543,20 @@ impl Event {
             crate::api::HistoryRetention::Disappearing
         } else {
             crate::api::HistoryRetention::Ordinary
+        }
+    }
+
+    /// When a receiver deletes this event's content, in wall-clock seconds: `min(expiry, receipt + expires_after)`
+    /// (EVENT_MODEL "Expiry"; ADR-0174 rule 3: `expires_after` counts from `receipt_s`). `None` for ordinary content.
+    pub(crate) fn delete_at_s(&self, receipt_s: u64) -> Option<u64> {
+        let after = self
+            .body
+            .opt(4)
+            .and_then(|x| x.u().ok())
+            .map(|d| receipt_s.saturating_add(d));
+        match (self.expiry_s, after) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
         }
     }
 }
@@ -719,6 +749,7 @@ pub(crate) fn parse_value(v: &V, bytes: &[u8], capability: Option<&str>) -> Opti
         digest: sha256(&[bytes]),
         extensions,
         has_expiry: v.opt(12).is_some(),
+        expiry_s: v.opt(12).and_then(|x| x.u().ok()),
     })
 }
 

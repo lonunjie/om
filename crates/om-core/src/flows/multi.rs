@@ -1646,6 +1646,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             r.equivocated.insert(eid);
             return false;
         }
+        // Our other device's message (ADR-0318): the same expiry, and the timer it implies is ours too.
+        let expires_at_s = ev.delete_at_s(now / 1000).unwrap_or(0);
+        super::adopt_timer(&mut r.disappear, ev);
         r.messages.push(Msg {
             id,
             outgoing: true,
@@ -1665,11 +1668,18 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             lane: false,
             social: Social {
                 retention: Some(ev.history_retention()),
+                expires_at_s,
                 reply_to: parts.reply_to,
                 inline_assets: parts.inline_assets,
                 ..Social::default()
             },
         });
+        if expires_at_s != 0
+            && expires_at_s <= now / 1000
+            && let Some(m) = r.messages.last_mut()
+        {
+            super::tombstone_expired(m);
+        }
         self.st.app.resolve_direct_mutations(conv, ev.event_id, now);
         true
     }

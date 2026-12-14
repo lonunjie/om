@@ -483,6 +483,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .retain(|_, i| i.reply_key.expires_at > now_s);
         self.st.app.confirmations.retain(|c| c.expires_at > now_ms);
         self.expire_prepared();
+        self.expire_disappearing();
         self.expire_direct_offers();
         self.expire_ceremonies();
         self.owed_tick();
@@ -1111,6 +1112,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 conversation_id,
                 allowed,
             } => self.set_contact_allow_calls(conversation_id, *allowed),
+            IntentBody::SetDisappearingTimer {
+                conversation_id,
+                seconds,
+            } => self.set_disappearing_timer(conversation_id, *seconds),
             IntentBody::AcceptCall {
                 call_session_id,
                 sdp,
@@ -1676,6 +1681,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 peer_lineage: Lineage::default(),
                 peer_keys: vec![],
                 route_health: Default::default(),
+                disappear: Default::default(),
                 blocked: false,
                 integrity_failures: 0,
                 created_at: self.now_ms,
@@ -1808,6 +1814,64 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.compose(op, kind, conv, Some(&text), vec![], None, None, &[])
     }
 
+    /// Set a 1:1 chat's disappearing timer (ADR-0318). Only an active, unblocked chat has one; any value other than
+    /// off or an offered timer is refused. The change is stamped with the chat's next EventClock time, so a message
+    /// either side wrote before it cannot undo it, and a newer message from either side can.
+    pub(super) fn set_disappearing_timer(&mut self, conv: &str, secs: u64) -> OutcomeClass {
+        if secs != 0 && !DISAPPEAR_TIMERS_S.contains(&secs) {
+            return OutcomeClass::Rejected {
+                reason: RejectReason::Invalid,
+            };
+        }
+        let now = self.now_ms;
+        let Some(rel) = self
+            .st
+            .app
+            .relationships
+            .get_mut(conv)
+            .filter(|r| r.state == RelState::Active && !r.blocked)
+        else {
+            return OutcomeClass::Rejected {
+                reason: RejectReason::NotFound,
+            };
+        };
+        let clock = Hlc::next(
+            Hlc {
+                physical_ms: rel.hlc_ms,
+                logical: rel.hlc_logical,
+            },
+            now,
+        );
+        rel.hlc_ms = clock.physical_ms;
+        rel.hlc_logical = clock.logical;
+        rel.disappear = DisappearRec {
+            secs,
+            clock_ms: clock.physical_ms.max(rel.disappear.clock_ms),
+        };
+        OutcomeClass::Committed
+    }
+
+    /// Delete every disappearing message whose time has come, on this device (ADR-0318; DISAPPEARING_MESSAGES_AND_RETENTION
+    /// section 2). The message stays as a tombstone with no text, files, place, reply or mentions, so its EventID is
+    /// still deduplicated and a late or second copy cannot bring it back (section 5). Runs on every inbound batch and
+    /// intent; a screen also hides an item once its `expires_at` passes, so nothing waits on the next batch to vanish.
+    fn expire_disappearing(&mut self) {
+        let now_s = self.now_s();
+        let app = &mut self.st.app;
+        let lists = app
+            .relationships
+            .values_mut()
+            .map(|r| &mut r.messages)
+            .chain(app.relationship_history.values_mut());
+        for list in lists {
+            for m in list.iter_mut() {
+                if m.social.expires_at_s != 0 && m.social.expires_at_s <= now_s && !m.deleted {
+                    tombstone_expired(m);
+                }
+            }
+        }
+    }
+
     /// A text message with mentions (ADR-0199). In a one-to-one chat the only person who can be mentioned is the other one;
     /// ranges must lie inside the text, not overlap, and cover at least a character. Anything else is refused before an
     /// EventID or clock is spent.
@@ -1931,6 +1995,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         // is never a clear fallback. The conversation id is fixed once the Accept exists, so a queued event is final.
         let (state, has_mailbox, blocked) =
             (rel.state, rel.peer_relays.primary().is_some(), rel.blocked);
+        let timer = rel.disappear.secs;
         let queue_by_state = match (state, has_mailbox, blocked) {
             (RelState::Active, true, false) => false,
             (RelState::Establishing | RelState::AcceptedUnbound, true, false) => true,
@@ -1970,6 +2035,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .map(|a| blobs::rec_ref(a).map(|r| r.to_v()))
             .collect();
         let ext23 = ext.as_ref().and_then(present::extensions_value);
+        // A disappearing chat (ADR-0318): `expiry` is fixed now, at send time, and never extended by a later send.
+        let expiry_s = (timer > 0).then(|| self.now_s().saturating_add(timer));
         let payload = refs.map(|refs| {
             events::Header {
                 event_id: mid,
@@ -1980,7 +2047,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 kind: events::K_CREATE,
                 body: events::message_create_body_mentions(text, refs, reply_id, mentions),
             }
-            .encode_with(ext23.clone())
+            .encode_expiring(ext23.clone(), None, expiry_s)
         });
         let Some(payload) =
             payload.filter(|p| registry().check("ConversationEvent", p, false).is_ok())
@@ -2024,7 +2091,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             ext: ext23.as_ref().map(|x| hex(&cbor::encode(x))),
             lane: false,
             social: Social {
-                retention: Some(HistoryRetention::Ordinary),
+                retention: Some(if expiry_s.is_some() {
+                    HistoryRetention::Disappearing
+                } else {
+                    HistoryRetention::Ordinary
+                }),
+                expires_at_s: expiry_s.unwrap_or(0),
                 reply_to: reply_id.map(|r| hex(&r)),
                 mentions: mentions
                     .iter()
@@ -3535,6 +3607,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 peer_lineage: Lineage::default(),
                 peer_keys: vec![],
                 route_health: Default::default(),
+                disappear: Default::default(),
                 blocked: false,
                 integrity_failures: 0,
                 created_at: self.now_ms,
@@ -4888,6 +4961,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     return false;
                 }
                 // The peer's clock is shown as given but never orders authority; arrival order is the timeline.
+                let expires_at_s = ev.delete_at_s(self.now_ms / 1000).unwrap_or(0);
+                adopt_timer(&mut r.disappear, &ev);
                 r.messages.push(Msg {
                     id,
                     outgoing: false,
@@ -4907,12 +4982,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     lane: false,
                     social: Social {
                         retention: Some(ev.history_retention()),
+                        expires_at_s,
                         reply_to: parts.reply_to,
                         mentions: parts.mentions,
                         inline_assets: parts.inline_assets,
                         ..Social::default()
                     },
                 });
+                // Content received after its expiry is deleted on arrival (EVENT_MODEL "Expiry"); the tombstone stays.
+                if expires_at_s != 0
+                    && expires_at_s <= self.now_ms / 1000
+                    && let Some(m) = r.messages.last_mut()
+                {
+                    tombstone_expired(m);
+                }
                 self.st
                     .app
                     .resolve_direct_mutations(conv, ev.event_id, self.now_ms);
@@ -4983,4 +5066,50 @@ pub fn key_material(p: &PubKey) -> Result<KeyMaterial, CoreError> {
         route_binding: h32(&p.route_binding)?,
         expires_at: p.expires_at,
     })
+}
+
+/// The disappearing timers a person can pick (ADR-0318): 5 minutes, 1 hour, 8 hours, 1 day, 1 week and 4 weeks.
+pub(crate) const DISAPPEAR_TIMERS_S: [u64; 6] = [300, 3_600, 28_800, 86_400, 604_800, 2_419_200];
+
+/// The timer a received `message.create` implies: its `expiry` less its send time, snapped to the nearest offered timer
+/// (a peer may round differently); 0 when it carries no `expiry`. `expires_after` alone is a local bound and sets none.
+pub(crate) fn implied_timer(ev: &events::Event) -> u64 {
+    let Some(expiry) = ev.expiry_s else {
+        return 0;
+    };
+    let span = expiry.saturating_sub(ev.clock.physical_ms / 1000).max(1);
+    DISAPPEAR_TIMERS_S
+        .iter()
+        .copied()
+        .min_by_key(|t| (span.max(*t) as u128 * 1000) / span.min(*t) as u128)
+        .unwrap_or(0)
+}
+
+/// Follow the newest message either side writes (ADR-0318): a `message.create` whose EventClock time is newer than the
+/// chat's last change sets the timer it implies, so the two people converge on the latest choice. Older or concurrent
+/// messages change nothing; this is display and send policy only, never authority over what anyone else keeps.
+pub(crate) fn adopt_timer(d: &mut crate::state::DisappearRec, ev: &events::Event) {
+    if ev.kind == events::K_CREATE && ev.clock.physical_ms > d.clock_ms {
+        *d = crate::state::DisappearRec {
+            secs: implied_timer(ev),
+            clock_ms: ev.clock.physical_ms,
+        };
+    }
+}
+
+/// Erase an expired message's content and keep its tombstone (ADR-0318). Attachment references hold the content keys,
+/// so dropping them forgets the keys (section 6); the canonical bytes go too.
+pub(crate) fn tombstone_expired(m: &mut Msg) {
+    m.deleted = true;
+    m.text.clear();
+    m.attachments.clear();
+    m.ext = None;
+    m.queued_event = None;
+    let expires_at_s = m.social.expires_at_s;
+    let retention = m.social.retention;
+    m.social = Social {
+        retention,
+        expires_at_s,
+        ..Social::default()
+    };
 }

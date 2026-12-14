@@ -24,7 +24,7 @@ use crate::state::*;
 use std::collections::BTreeMap;
 use zeroize::Zeroize;
 
-/// A large body's BlobID and, when it is not stored yet, the ciphertext to upload (ADR-0317).
+/// A large body's BlobID and, when it is not stored yet, the ciphertext to upload (ADR-0318).
 pub type LargePrepared = ([u8; 32], Option<Vec<u8>>);
 
 /// One relationship-lane event handed to the group flow: the relationship and the flow's answer.
@@ -993,7 +993,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
         }
     }
 
-    /// ADR-0317: seal a Welcome or Commit that [`Self::group_frame_send`] refused as `large_frame` once for a
+    /// ADR-0318: seal a Welcome or Commit that [`Self::group_frame_send`] refused as `large_frame` once for a
     /// BlobStore. Returns the BlobID and the ciphertext to upload with the existing blob put, or no ciphertext when this
     /// body is already stored (another destination of the same Commit). Then [`Self::group_large_receipt`] and
     /// [`Self::group_large_send`].
@@ -1005,7 +1005,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
         self.carry_txn(ctx, |app, env| app.carry_large_prepare(env, out))
     }
 
-    /// ADR-0317: the BlobStore receipt of a prepared large body.
+    /// ADR-0318: the BlobStore receipt of a prepared large body.
     pub fn group_large_receipt(
         &mut self,
         ctx: &ProfileExecutionContext,
@@ -1015,7 +1015,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
         self.carry_txn(ctx, |app, _| app.carry_large_receipt(blob_id, receipt))
     }
 
-    /// ADR-0317: seal the pointer to an uploaded large body to `out`'s destination devices. The host deposits each
+    /// ADR-0318: seal the pointer to an uploaded large body to `out`'s destination devices. The host deposits each
     /// `Sealed.wrapper` at `Sealed.entry`, as for [`Self::group_frame_send`].
     pub fn group_large_send(
         &mut self,
@@ -1025,7 +1025,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
         self.carry_txn(ctx, |app, env| app.carry_large_send(env, out))
     }
 
-    /// ADR-0317: read a received wrapper's large-frame pointer (where to fetch the blob) without changing anything.
+    /// ADR-0318: read a received wrapper's large-frame pointer (where to fetch the blob) without changing anything.
     /// `None` when the wrapper is not a large frame on one of this device's routes.
     pub fn group_frame_large_ref(
         &mut self,
@@ -1036,7 +1036,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
         Ok(self.slot(ctx)?.state.app.carry_large_ref(now_s, wrapper))
     }
 
-    /// ADR-0317: apply a received large frame with the blob the host fetched for it. The blob is checked against the
+    /// ADR-0318: apply a received large frame with the blob the host fetched for it. The blob is checked against the
     /// pointer's digest and length before anything is decrypted; a mismatch is a drop.
     pub fn group_frame_receive_large(
         &mut self,
@@ -1053,7 +1053,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
         })
     }
 
-    /// ADR-0317: the held large frames, whose blob the host fetches again before [`Self::group_frame_receive_large`].
+    /// ADR-0318: the held large frames, whose blob the host fetches again before [`Self::group_frame_receive_large`].
     pub fn group_pending_large(
         &mut self,
         ctx: &ProfileExecutionContext,
@@ -4677,6 +4677,7 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
         peer_account: (!r.peer_account_id.is_empty()).then(|| r.peer_account_id.clone()),
         allow_calls: (r.state == RelState::Active && !r.blocked && !r.peer_account_id.is_empty())
             .then(|| !app.calls_disabled.contains(&r.peer_account_id)),
+        disappear_after_s: (r.state == RelState::Active && !r.blocked).then_some(r.disappear.secs),
         last_message_at: r
             .messages
             .iter()
@@ -4804,6 +4805,8 @@ fn timeline_item(
             text: m.text.clone(),
             sent_at: m.sent_at,
             retention: m.social.retention,
+            expires_at: (m.social.expires_at_s > 0)
+                .then(|| m.social.expires_at_s.saturating_mul(1000)),
             delivery: m.delivery.clone(),
             attachments: crate::flows::attachment_views(m, offers),
             presentation: crate::flows::presentation(m),
@@ -4820,6 +4823,8 @@ fn timeline_item(
             text: m.text.clone(),
             sent_at: m.sent_at,
             retention: m.social.retention,
+            expires_at: (m.social.expires_at_s > 0)
+                .then(|| m.social.expires_at_s.saturating_mul(1000)),
             delivery: m.delivery.clone(),
             attachments: crate::flows::attachment_views(m, offers),
             presentation: crate::flows::presentation(m),
@@ -4834,6 +4839,8 @@ fn timeline_item(
             text: m.text.clone(),
             sent_at: m.sent_at,
             retention: m.social.retention,
+            expires_at: (m.social.expires_at_s > 0)
+                .then(|| m.social.expires_at_s.saturating_mul(1000)),
             attachments: crate::flows::attachment_views(m, offers),
             presentation: crate::flows::presentation(m),
             reply,
@@ -4852,6 +4859,7 @@ fn restored_summary(r: &RestoredChat) -> ConversationSummary {
         display_name: r.display_name.clone(),
         nickname: r.nickname.clone(),
         allow_calls: None,
+        disappear_after_s: None,
         last_message_at: r.messages.last().map(|m| m.sent_at),
         notices: vec![],
         peer_account: None,
@@ -4877,6 +4885,7 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
             text: m.text.clone(),
             sent_at: m.sent_at,
             retention: None,
+            expires_at: None,
             delivery: match m.delivery {
                 1 => DeliveryState::Sent,
                 2 => DeliveryState::Delivered,
@@ -4898,6 +4907,7 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
             text: m.text.clone(),
             sent_at: m.sent_at,
             retention: None,
+            expires_at: None,
             attachments: vec![],
             presentation: None,
             reply: None,

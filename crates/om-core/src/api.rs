@@ -382,6 +382,12 @@ pub enum IntentBody {
         conversation_id: ConversationId,
         allowed: bool,
     },
+    /// Set this 1:1 chat's disappearing-messages timer (ADR-0318): `seconds` is 0 (off) or one of the offered timers.
+    /// Our next messages carry `expiry` = send time + timer; the other person's device follows the newest message.
+    SetDisappearingTimer {
+        conversation_id: ConversationId,
+        seconds: u64,
+    },
     PinNavigationTarget {
         target_id: String,
     },
@@ -598,6 +604,7 @@ impl IntentBody {
             IntentBody::UpdateCallIce { .. } => "UpdateCallIce",
             IntentBody::SetCallMedia { .. } => "SetCallMedia",
             IntentBody::SetContactAllowCalls { .. } => "SetContactAllowCalls",
+            IntentBody::SetDisappearingTimer { .. } => "SetDisappearingTimer",
             IntentBody::PinNavigationTarget { .. } => "PinNavigationTarget",
             IntentBody::RestoreHistory { .. } => "RestoreHistory",
             IntentBody::CreateIdentityProfile { .. } => "CreateIdentityProfile",
@@ -921,6 +928,9 @@ pub struct ConversationSummary {
     pub nickname: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_calls: Option<bool>,
+    /// The disappearing-messages timer in seconds, 0 for off (ADR-0318); omitted where it cannot be set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disappear_after_s: Option<u64>,
     pub last_message_at: Option<u64>,
     pub notices: Vec<SecurityNotice>,
     pub relationship: RelationshipStateCode,
@@ -1001,6 +1011,9 @@ pub enum TimelineItem {
         sent_at: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         retention: Option<HistoryRetention>,
+        /// When this device deletes the message (wall-clock ms, ADR-0318); omitted for one that does not disappear.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expires_at: Option<u64>,
         delivery: DeliveryState,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<AttachmentView>,
@@ -1023,6 +1036,9 @@ pub enum TimelineItem {
         sent_at: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         retention: Option<HistoryRetention>,
+        /// When this device deletes the message (wall-clock ms, ADR-0318); omitted for one that does not disappear.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expires_at: Option<u64>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<AttachmentView>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
