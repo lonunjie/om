@@ -72,6 +72,8 @@ export interface PortabilityProtect {
   readonly saltHex: string;
   readonly kdf: PortabilityKdf;
   readonly kekHex: string;
+  /** Also protect it with a fresh 32-byte recovery key that Core draws and returns once (ADR-0333). */
+  readonly recoveryKey?: boolean;
 }
 
 export interface PortabilityControlVersion {
@@ -183,6 +185,8 @@ export interface PortabilityExportPlan {
 
 export interface PortabilityExport extends PortabilityExportPlan {
   readonly archiveHex: string;
+  /** Present only when `recoveryKey` was asked for: show it once and drop it, it is not kept anywhere. */
+  readonly recoveryKeyHex?: string;
 }
 
 export interface PortabilityReadableConversation {

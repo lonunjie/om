@@ -2368,6 +2368,10 @@ export const portabilityCopy: PortabilityCopy = {
       "This archive is protected in a way this version of OM can’t open.",
     wrong_passphrase:
       "That passphrase doesn’t open this archive. Check it and try again.",
+    wrong_recovery_key:
+      "That recovery key doesn’t open this archive. Check it and try again.",
+    recovery_key_format:
+      "That isn’t a whole recovery key. Check for missing or extra letters and try again.",
     invalid_archive: "OM couldn’t read this archive. Try another file.",
     integrity_failure: "The archive didn’t pass its checks. Try another copy.",
     too_large: "This file is too large for this device to handle.",
@@ -2440,6 +2444,12 @@ export const portabilityCopy: PortabilityCopy = {
     saveProtected: "Save protected archive",
     protectedSaved:
       "Keep your passphrase somewhere safe. You’ll need it to open this archive.",
+    recoveryKeyOption: "Also make a recovery key",
+    recoveryKeyOptionHint:
+      "A second way to open the archive if you forget the passphrase. You’ll see the key once, right after saving.",
+    recoveryKeyTitle: "Your recovery key",
+    recoveryKeyKeep:
+      "Write it down, print it or keep it in your password manager. It opens this archive without the passphrase, so keep it as safe as the archive. OM can’t show it to you again.",
     save: "Save unencrypted export",
     saving: "Saving your export…",
     cancelled: "Export cancelled.",
@@ -2458,6 +2468,13 @@ export const portabilityCopy: PortabilityCopy = {
     unlock: "Open archive",
     unlocking: "Checking the passphrase…",
     unlockFailed: "Couldn’t check the passphrase. Try again.",
+    lockedRecoveryKey:
+      "This archive is protected. Enter its recovery key to open it.",
+    recoveryKey: "Recovery key",
+    recoveryKeyHint: (count) =>
+      `${String(count)} letters and numbers. Spaces and capitals don’t matter.`,
+    useRecoveryKey: "Use the recovery key instead",
+    usePassphrase: "Use the passphrase instead",
     mode: "Import as",
     modeHint: {
       read_only:

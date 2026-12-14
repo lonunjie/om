@@ -581,6 +581,175 @@ describe("portability", () => {
     });
   });
 
+  it("offers a recovery key as an extra, off by default, and shows it once after saving", async () => {
+    const key =
+      "ABCD EFGH IJKL MNOP QRST UVWX YZ23 4567 ABCD EFGH IJKL MNOP QRSA";
+    const service = fake({
+      exportHistory: (intent) =>
+        Promise.resolve({
+          status: "saved",
+          report: {
+            source: "local_history",
+            destination: intent.format,
+            details: {},
+          },
+          ...(intent.format === "archive" && intent.recoveryKey === true
+            ? { recoveryKey: key }
+            : {}),
+        }),
+    });
+    const { user, exportView } = await setup(service);
+    await user.click(
+      exportView.getByRole("radio", { name: copy.format.archive }),
+    );
+    await user.click(exportView.getByRole("checkbox", { name: "Alex" }));
+    await user.click(
+      exportView.getByRole("button", { name: copy.export.review }),
+    );
+    const option = exportView.getByRole<HTMLInputElement>("checkbox", {
+      name: copy.export.recoveryKeyOption,
+    });
+    expect(option.checked).toBe(false);
+    expect(
+      exportView.getByText(copy.export.recoveryKeyOptionHint),
+    ).toBeTruthy();
+    await user.click(option);
+    await user.type(
+      exportView.getByLabelText(copy.export.passphrase),
+      "four quiet harbour lamps",
+    );
+    await user.type(
+      exportView.getByLabelText(copy.export.confirmPassphrase),
+      "four quiet harbour lamps",
+    );
+    await user.click(
+      exportView.getByRole("button", { name: copy.export.saveProtected }),
+    );
+    await exportView.findByRole("heading", { name: copy.export.saved });
+    expect(service.exportHistory.mock.calls[0]?.[0]).toMatchObject({
+      format: "archive",
+      passphrase: "four quiet harbour lamps",
+      recoveryKey: true,
+    });
+    const shown = exportView.getByRole("group", {
+      name: copy.export.recoveryKeyTitle,
+    });
+    expect(shown.textContent).toContain(key);
+    expect(shown.textContent).toContain(copy.export.recoveryKeyKeep);
+    expect(
+      await axeViolations(
+        screen.getByRole("region", { name: copy.export.title }),
+      ),
+    ).toEqual([]);
+    await user.click(
+      exportView.getByRole("button", { name: copy.export.again }),
+    );
+    expect(exportView.queryByText(key)).toBeNull();
+    // Turning protection off removes the option: an unprotected archive never asks for a recovery key.
+    await user.click(
+      exportView.getByRole("radio", { name: copy.format.archive }),
+    );
+    await user.click(exportView.getByRole("checkbox", { name: "Alex" }));
+    await user.click(
+      exportView.getByRole("button", { name: copy.export.review }),
+    );
+    expect(
+      exportView.getByRole<HTMLInputElement>("checkbox", {
+        name: copy.export.recoveryKeyOption,
+      }).checked,
+    ).toBe(false);
+    await user.click(
+      exportView.getByRole("checkbox", { name: copy.export.protect }),
+    );
+    expect(
+      exportView.queryByRole("checkbox", {
+        name: copy.export.recoveryKeyOption,
+      }),
+    ).toBeNull();
+    await user.click(
+      exportView.getByRole("button", { name: copy.export.save }),
+    );
+    await exportView.findByRole("heading", { name: copy.export.saved });
+    expect(service.exportHistory.mock.calls[1]?.[0]).toEqual(
+      expect.objectContaining({ passphrase: null }),
+    );
+    expect(service.exportHistory.mock.calls[1]?.[0]).not.toHaveProperty(
+      "recoveryKey",
+    );
+  });
+
+  it("opens a protected archive with its recovery key when the person switches to it", async () => {
+    const locked: ImportSource = {
+      ...source,
+      locked: true,
+      unlockWith: ["passphrase", "recovery_key"],
+      modes: { read_only: "unsupported", same_account: "unsupported" },
+    };
+    const service = fake({
+      chooseImportSource: () =>
+        Promise.resolve({ status: "selected", source: locked }),
+    });
+    service.unlockImportSource.mockResolvedValueOnce({
+      status: "rejected",
+      reason: "wrong_recovery_key",
+    });
+    const { user, importView } = await setup(service);
+    await user.click(
+      importView.getByRole("button", { name: copy.import.chooseFile }),
+    );
+    await importView.findByLabelText(copy.import.passphrase);
+    await user.click(
+      importView.getByRole("button", { name: copy.import.useRecoveryKey }),
+    );
+    expect(importView.queryByLabelText(copy.import.passphrase)).toBeNull();
+    expect(importView.getByText(copy.import.lockedRecoveryKey)).toBeTruthy();
+    const field = importView.getByLabelText<HTMLInputElement>(
+      copy.import.recoveryKey,
+    );
+    expect(field.type).toBe("text");
+    expect(field.autocomplete).toBe("off");
+    expect(importView.getByText(copy.import.recoveryKeyHint(52))).toBeTruthy();
+    await user.type(field, "abcd efgh");
+    await user.click(
+      importView.getByRole("button", { name: copy.import.unlock }),
+    );
+    expect((await importView.findByRole("alert")).textContent).toBe(
+      copy.reasons.wrong_recovery_key,
+    );
+    expect(
+      await axeViolations(
+        screen.getByRole("region", { name: copy.import.title }),
+      ),
+    ).toEqual([]);
+    await user.clear(field);
+    await user.type(field, "abcd-efgh-right{Enter}");
+    await importView.findByRole("radio", { name: copy.mode.read_only });
+    expect(service.unlockImportSource.mock.calls).toEqual([
+      [{ handle: source.handle, recoveryKey: "abcd efgh" }],
+      [{ handle: source.handle, recoveryKey: "abcd-efgh-right" }],
+    ]);
+    expect(importView.queryByLabelText(copy.import.recoveryKey)).toBeNull();
+  });
+
+  it("asks only for the recovery key when that is the only way in, with no switch", async () => {
+    const service = fake({
+      chooseImportSource: () =>
+        Promise.resolve({
+          status: "selected",
+          source: { ...source, locked: true, unlockWith: ["recovery_key"] },
+        }),
+    });
+    const { user, importView } = await setup(service);
+    await user.click(
+      importView.getByRole("button", { name: copy.import.chooseFile }),
+    );
+    await importView.findByLabelText(copy.import.recoveryKey);
+    expect(importView.queryByLabelText(copy.import.passphrase)).toBeNull();
+    expect(
+      importView.queryByRole("button", { name: copy.import.usePassphrase }),
+    ).toBeNull();
+  });
+
   it("says a protected archive can't be opened when the host can't unlock it", async () => {
     const full = fake({
       chooseImportSource: () =>

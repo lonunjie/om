@@ -402,3 +402,130 @@ fn a_protected_export_opens_only_with_its_key_and_refuses_a_weak_cost() {
         json!({"refused": "weak_protection", "code": codes["weak_protection"]})
     );
 }
+
+#[test]
+fn a_recovery_key_opens_the_export_on_its_own_and_a_wrong_key_or_a_changed_byte_does_not() {
+    let mut call = session();
+    let codes = call(json!({"op": "registry"}))["errorCodes"].clone();
+    let plain = unhex(&fixture("plain")).unwrap();
+    let archive = read_archive(&plain, &Limits::default()).unwrap();
+    let candidates: Vec<_> = archive
+        .entries
+        .iter()
+        .filter(|e| e.kind == EntryKind::CanonicalObject)
+        .map(|e| {
+            candidate(
+                json!({"kind": "object", "objectType": e.declared_type, "bytesHex": hex(&e.bytes)}),
+            )
+        })
+        .collect();
+    let meta = json!({
+        "archiveId": hex(&archive.archive_id), "exportScopeHex": "a0", "generatedAtHint": 1,
+        "provenanceProfiles": ["om-native"],
+    });
+    let plan = call(json!({"op": "protect_plan"}));
+    let salt = plan["saltHex"].as_str().unwrap().to_owned();
+    let kek = derive(b"correct horse battery staple", &salt, &plan["kdf"]);
+    let protect = |recovery: bool| json!({"saltHex": salt, "kdf": plan["kdf"], "kekHex": kek, "recoveryKey": recovery});
+    let export = |call: &mut dyn FnMut(Value) -> Value, recovery: bool| {
+        call(json!({
+            "op": "export", "candidates": candidates, "selection": {"includeBlobs": false}, "meta": meta,
+            "protect": protect(recovery),
+        }))
+    };
+
+    // Without the option nothing changes: one passphrase recipient and no key in the reply.
+    let without = export(&mut call, false);
+    assert!(without.get("recoveryKeyHex").is_none(), "{without}");
+    let p = call(json!({"op": "protection", "archiveHex": without["archiveHex"]}));
+    assert_eq!(p["recipients"].as_array().unwrap().len(), 1);
+
+    let exported = export(&mut call, true);
+    let archive_hex = exported["archiveHex"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{exported}"))
+        .to_owned();
+    let key_hex = exported["recoveryKeyHex"].as_str().unwrap().to_owned();
+    assert_eq!(unhex(&key_hex).unwrap().len(), 32);
+    assert_ne!(
+        export(&mut call, true)["recoveryKeyHex"],
+        json!(key_hex),
+        "a fresh recovery key each time"
+    );
+    let p = call(json!({"op": "protection", "archiveHex": archive_hex}));
+    let types: Vec<_> = p["recipients"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["type"].clone())
+        .collect();
+    assert_eq!(types, vec![json!("passphrase"), json!("raw_key")]);
+    assert!(
+        !archive_hex.contains(&key_hex),
+        "the key is not in the archive"
+    );
+
+    // Round trip: the recovery key alone opens it, and so does the passphrase alone.
+    let raw = json!({"rawKey": {"keyHex": key_hex}});
+    let pass = json!({"passphraseKek": {"saltHex": salt, "kdf": plan["kdf"], "kekHex": kek}});
+    for key in [&raw, &pass] {
+        let inspected = call(json!({"op": "inspect", "archiveHex": archive_hex, "keys": [key]}));
+        assert_eq!(inspected["manifest"]["objects"], 3, "{inspected}");
+        let view = call(json!({
+            "op": "import_readonly", "archiveHex": archive_hex, "liveControl": [], "verdicts": [], "keys": [key],
+        }));
+        assert!(view.get("refused").is_none(), "{view}");
+    }
+
+    // A wrong recovery key, one changed bit of the right one, or another export's key is refused.
+    let mut flipped = unhex(&key_hex).unwrap();
+    flipped[0] ^= 1;
+    let other = export(&mut call, true)["recoveryKeyHex"].clone();
+    for wrong in [json!(hex(&[7u8; 32])), json!(hex(&flipped)), other] {
+        assert_eq!(
+            call(
+                json!({"op": "inspect", "archiveHex": archive_hex, "keys": [{"rawKey": {"keyHex": wrong}}]})
+            ),
+            json!({"refused": "wrong_key", "code": codes["wrong_key"], "reason": "NoMatchingKey"})
+        );
+    }
+    assert_eq!(
+        call(
+            json!({"op": "inspect", "archiveHex": archive_hex, "keys": [{"rawKey": {"keyHex": "00"}}]})
+        )["refused"],
+        "malformed_request"
+    );
+
+    // A changed byte in any stored entry's data is refused, never read, with the recovery key. (Unauthenticated zip
+    // header fields such as a timestamp are outside the profile's integrity, so only entry data is changed here.)
+    let bytes = unhex(&archive_hex).unwrap();
+    let mut spans = Vec::new();
+    let mut at = 0;
+    while at + 30 <= bytes.len() && bytes[at..at + 4] == *b"PK\x03\x04" {
+        let u16_at = |i: usize| usize::from(u16::from_le_bytes([bytes[i], bytes[i + 1]]));
+        let size = u32::from_le_bytes(bytes[at + 18..at + 22].try_into().unwrap()) as usize;
+        let start = at + 30 + u16_at(at + 26) + u16_at(at + 28);
+        spans.push(start..start + size);
+        at = start + size;
+    }
+    assert!(
+        spans.len() >= 2,
+        "an encrypted archive has a header and a payload"
+    );
+    let mut integrity = 0;
+    for at in spans.into_iter().flat_map(|s| s.step_by(5)) {
+        let mut tampered = bytes.clone();
+        tampered[at] ^= 0x40;
+        let r = call(json!({"op": "inspect", "archiveHex": hex(&tampered), "keys": [raw]}));
+        let refused = r["refused"]
+            .as_str()
+            .unwrap_or_else(|| panic!("byte {at} changed and it still opened: {r}"));
+        if refused == "integrity_failure" {
+            integrity += 1;
+        }
+    }
+    assert!(
+        integrity > 0,
+        "some changes reach the authenticated content"
+    );
+}

@@ -13,6 +13,7 @@ use om_core::crypto::{hex, sha256, unhex};
 use serde::{Deserialize, de::IgnoredAny};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+use zeroize::Zeroize;
 
 macro_rules! error_codes {
     ($($variant:ident => $name:literal, $code:literal);+ $(;)?) => {
@@ -339,12 +340,16 @@ impl Key {
 }
 
 /// Protection for an export: the salt from `protect_plan` and the key the host derived from the passphrase with it.
+/// With `recovery_key`, Core also draws a fresh 32-byte recovery key, adds it as a second (raw-key) recipient and returns
+/// it once with the archive for the host to show (ADR-0333). It is never stored here.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Protect {
     salt_hex: String,
     kdf: Kdf,
     kek_hex: String,
+    #[serde(default)]
+    recovery_key: bool,
 }
 
 impl Protect {
@@ -353,34 +358,47 @@ impl Protect {
         if !policy().accepts(params) {
             return Err(WeakProtection);
         }
+        let mut recipients = vec![writer::Recipient::Passphrase {
+            salt: fixed(&self.salt_hex)?,
+            params,
+            kek: fixed(&self.kek_hex)?,
+        }];
+        if self.recovery_key {
+            let mut raw = [0u8; 32];
+            system_rng().fill_bytes(&mut raw);
+            recipients.push(writer::Recipient::RawKey(raw));
+            raw.zeroize();
+        }
         let mut archive_key = [0u8; 32];
         system_rng().fill_bytes(&mut archive_key);
         Ok(writer::Protect {
             archive_key,
-            recipients: vec![writer::Recipient::Passphrase {
-                salt: fixed(&self.salt_hex)?,
-                params,
-                kek: fixed(&self.kek_hex)?,
-            }],
+            recipients,
             insecure_test_kdf: test_cost(),
         })
     }
 
-    /// The same key, offered back to the reader that checks the finished archive.
-    fn reader_key(p: &writer::Protect) -> Vec<ArchiveKey> {
+    /// Each recipient's key, offered back to the reader one at a time: the finished archive must open with every one.
+    fn reader_keys(p: &writer::Protect) -> Vec<ArchiveKey> {
         p.recipients
             .iter()
-            .filter_map(|r| match r {
-                writer::Recipient::Passphrase { salt, params, kek } => {
-                    Some(ArchiveKey::PassphraseKek {
-                        salt: *salt,
-                        params: *params,
-                        kek: *kek,
-                    })
-                }
-                writer::Recipient::RawKey(_) => None,
+            .map(|r| match r {
+                writer::Recipient::Passphrase { salt, params, kek } => ArchiveKey::PassphraseKek {
+                    salt: *salt,
+                    params: *params,
+                    kek: *kek,
+                },
+                writer::Recipient::RawKey(raw) => ArchiveKey::RawKey(*raw),
             })
             .collect()
+    }
+
+    /// The recovery key to show the person once, if this export has one.
+    fn recovery_key_hex(p: &writer::Protect) -> Option<String> {
+        p.recipients.iter().find_map(|r| match r {
+            writer::Recipient::RawKey(raw) => Some(hex(raw)),
+            writer::Recipient::Passphrase { .. } => None,
+        })
     }
 }
 
@@ -808,7 +826,12 @@ impl writer::Staging for MemoryStage<'_> {
         let verified = if self.keys.is_empty() {
             read_archive(archive, self.limits)?
         } else {
-            read_archive_keyed(archive, self.limits, &self.keys, &policy())?
+            // Every recipient must open it on its own, so a recovery key that does not work is never shown.
+            let (last, rest) = self.keys.split_last().ok_or(InvalidArchive)?;
+            for key in rest {
+                read_archive_keyed(archive, self.limits, core::slice::from_ref(key), &policy())?;
+            }
+            read_archive_keyed(archive, self.limits, core::slice::from_ref(last), &policy())?
         };
         // The writer coalesces duplicate paths. Refuse ambiguous input instead of returning inaccurate counts.
         if verified.entries.len() + verified.missing_blobs.len() != self.expected_items {
@@ -843,7 +866,7 @@ fn export(job: ExportJob, limits: &Limits, protect: Option<writer::Protect>) -> 
         expected_items: job.report.objects + job.report.blobs + job.report.records,
         keys: protect
             .as_ref()
-            .map(Protect::reader_key)
+            .map(Protect::reader_keys)
             .unwrap_or_default(),
     };
     job.stage_all(&mut stage)?;
@@ -851,9 +874,11 @@ fn export(job: ExportJob, limits: &Limits, protect: Option<writer::Protect>) -> 
         None => job.finish(&mut stage)?,
         Some(p) => job.finish_protected(&mut stage, p)?,
     };
-    Ok(
-        json!({ "archiveHex": stage.archive_hex.ok_or(InvalidArchive)?, "report": self::report(&report) }),
-    )
+    let mut reply = json!({ "archiveHex": stage.archive_hex.take().ok_or(InvalidArchive)?, "report": self::report(&report) });
+    if let Some(key) = protect.as_ref().and_then(Protect::recovery_key_hex) {
+        reply["recoveryKeyHex"] = Value::String(key);
+    }
+    Ok(reply)
 }
 
 #[derive(Deserialize)]

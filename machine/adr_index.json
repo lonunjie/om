@@ -3737,6 +3737,15 @@
       "path": "decisions/ADR-0332-home-fan-out-for-larger-rooms.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0333",
+      "title": "A recovery key for protected portable archives: an extra, off by default, drawn by Core and shown once (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). Engineering only (`scope-engines`, ADR-0268, ADR-0299): release builds do not carry the port",
+      "date": "2026-12-15",
+      "path": "decisions/ADR-0333-archive-recovery-key.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

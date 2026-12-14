@@ -2,6 +2,11 @@
 export { Portability } from "./PortabilityScreen";
 export { PortabilityReportView } from "./PortabilityReportView";
 export type { PortabilityCopy } from "./copy";
+export {
+  formatRecoveryKey,
+  parseRecoveryKey,
+  RECOVERY_KEY_CHARACTERS,
+} from "./recoveryKey";
 export type {
   Availability,
   ExportAnswer,
@@ -27,4 +32,5 @@ export type {
   ReportSection,
   UnavailableReason,
   UnlockIntent,
+  UnlockMethod,
 } from "./portability";

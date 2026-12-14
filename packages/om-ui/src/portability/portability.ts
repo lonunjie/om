@@ -60,6 +60,11 @@ export type ExportIntent = { readonly scope: ExportScope } & (
        * person chose after the warning. The host derives the key from it and never hands the passphrase to Core.
        */
       readonly passphrase: string | null;
+      /**
+       * With a passphrase only: also protect the archive with a fresh recovery key (ADR-0333), returned once in the
+       * saved answer for the screen to show. Off unless the person turns it on.
+       */
+      readonly recoveryKey?: boolean;
     }
   | { readonly format: "readable"; readonly includeDisappearing: boolean }
 );
@@ -70,6 +75,8 @@ export type PortabilityFailure =
   | "not_an_archive"
   | "key_required"
   | "wrong_passphrase"
+  | "wrong_recovery_key"
+  | "recovery_key_format"
   | "invalid_archive"
   | "integrity_failure"
   | "too_large"
@@ -135,7 +142,12 @@ type Cancelled = { readonly status: "cancelled" };
 export type ExportAnswer =
   | Rejected
   | Cancelled
-  | { readonly status: "saved"; readonly report: PortabilityReport };
+  | {
+      readonly status: "saved";
+      readonly report: PortabilityReport;
+      /** The recovery key in its text form (13 groups of 4), when one was asked for. Shown once, never stored. */
+      readonly recoveryKey?: string;
+    };
 
 /** A platform-owned file reference and Core's inspection of the available modes for this file. */
 export interface ImportSource {
@@ -144,13 +156,19 @@ export interface ImportSource {
   readonly modes: Readonly<Record<ImportMode, Availability>>;
   /** True while the archive is protected and not yet opened: ask for its passphrase before offering modes. */
   readonly locked?: boolean;
+  /** How a locked source can be opened, in the order to offer them. Absent means by passphrase only. */
+  readonly unlockWith?: readonly UnlockMethod[];
 }
 
-/** The passphrase for a locked source. The host derives keys from it and keeps them only for this source. */
-export interface UnlockIntent {
-  readonly handle: string;
-  readonly passphrase: string;
-}
+export type UnlockMethod = "passphrase" | "recovery_key";
+
+/**
+ * The passphrase or the recovery key (text form, as typed) for a locked source. The host derives or decodes the key
+ * and keeps it only for this source.
+ */
+export type UnlockIntent =
+  | { readonly handle: string; readonly passphrase: string }
+  | { readonly handle: string; readonly recoveryKey: string };
 
 export type ImportSourceAnswer =
   | Rejected

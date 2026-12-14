@@ -57,6 +57,10 @@ export interface PortabilityCopy {
     readonly protectedNotice: string;
     readonly saveProtected: string;
     readonly protectedSaved: string;
+    readonly recoveryKeyOption: string;
+    readonly recoveryKeyOptionHint: string;
+    readonly recoveryKeyTitle: string;
+    readonly recoveryKeyKeep: string;
     readonly save: string;
     readonly saving: string;
     readonly cancelled: string;
@@ -75,6 +79,12 @@ export interface PortabilityCopy {
     readonly unlock: string;
     readonly unlocking: string;
     readonly unlockFailed: string;
+    readonly lockedRecoveryKey: string;
+    readonly recoveryKey: string;
+    /** Under the recovery key field; `count` is the number of letters and digits in a key. */
+    readonly recoveryKeyHint: (count: number) => string;
+    readonly useRecoveryKey: string;
+    readonly usePassphrase: string;
     readonly mode: string;
     readonly modeHint: Readonly<Record<ImportMode, string>>;
     readonly start: string;

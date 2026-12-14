@@ -80,6 +80,21 @@
   padding-inline-start: var(--om-space-5);
 }
 
+.om-portability__recovery-key {
+  font-family: var(--om-font-mono);
+  font-size: 1.125em;
+  letter-spacing: 0.05em;
+  line-height: 1.8;
+  word-spacing: 0.25em;
+  overflow-wrap: anywhere;
+  user-select: all;
+  padding: var(--om-space-3);
+  border: 1px solid var(--om-color-border);
+  border-radius: var(--om-radius-md);
+  background: var(--om-color-bg-surface);
+  color: var(--om-color-text-primary);
+}
+
 [data-motion="reduced"] .om-portability .om-button {
   transition: none;
   transform: none;

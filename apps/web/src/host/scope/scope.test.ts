@@ -14,6 +14,7 @@ import { createPortabilityEngine, type PortabilityEngine } from "../../../../../
 import type { BridgeListing, RoomControlEntry, RoomMutationResult } from "../../../../../packages/om-core-wasm/src/scope-engines";
 import { connectPair } from "../../../../../packages/om-core-wasm/src/test-support-lan-signal";
 import type { ExportChoices, ExportIntent } from "../../../../../packages/om-ui/src/portability/portability";
+import { formatRecoveryKey } from "../../../../../packages/om-ui/src/portability/recoveryKey";
 import { bridgeRoomHandle, createBridgeService, type PendingBridgeOperation, type PendingStore } from "./bridge";
 import { createScopeServices, DurablePendingStore, RoomSnapshotStore } from "./index";
 import { roomPersistence } from "./room-storage";
@@ -651,6 +652,94 @@ describe("portability host", () => {
     const service = createPortabilityService({ ctx, engine, files: files(), derive });
     expect(await service.chooseImportSource()).toEqual({ status: "rejected", reason: "key_required" });
     expect(derive).not.toHaveBeenCalled();
+  });
+
+  it("asks Core for a recovery key only with a passphrase, shows it once in its text form and saves nothing without it", async () => {
+    const meta = { archiveId: "ab".repeat(16), exportScopeHex: "a0", generatedAtHint: 0, provenanceProfiles: [] };
+    const report = { objects: 0, blobs: 0, records: 0, omittedBlobs: [], excluded: {} };
+    const keyHex = "00".repeat(31) + "ff";
+    const exportArchive = vi.fn<PortabilityEngine["export"]>((_input, protect) => ({
+      archiveHex: "0102", report, ...(protect?.recoveryKey === true ? { recoveryKeyHex: keyHex } : {}),
+    }));
+    const host = files();
+    const service = createPortabilityService({
+      ctx, files: host, derive: deriveFake().derive,
+      engine: { ...testEngine(), export: exportArchive, protectPlan: () => ({ saltHex: "11".repeat(16), kdf }) },
+      history: {
+        choices: () => Promise.resolve({ archive: choices, readable: "unsupported" }),
+        archive: () => Promise.resolve({ meta, candidates: [] }),
+      },
+    });
+    const passphrase = "four quiet harbour lamps";
+    expect(await service.exportHistory({ ...archive, passphrase: null, recoveryKey: true }))
+      .toMatchObject({ reason: "invalid_scope" });
+    expect(exportArchive).not.toHaveBeenCalled();
+    const saved = await service.exportHistory({ ...archive, passphrase, recoveryKey: true });
+    expect(saved).toMatchObject({
+      status: "saved", recoveryKey: "AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA AD7Q",
+    });
+    expect(exportArchive.mock.calls[0]?.[1]).toMatchObject({ recoveryKey: true });
+    const plain = await service.exportHistory({ ...archive, passphrase });
+    expect(plain).toMatchObject({ status: "saved" });
+    expect(plain.status === "saved" && "recoveryKey" in plain).toBe(false);
+    expect(exportArchive.mock.calls[1]?.[1]).not.toHaveProperty("recoveryKey");
+    const saves = host.save.mock.calls.length;
+    exportArchive.mockReturnValueOnce({ archiveHex: "0102", report });
+    expect(await service.exportHistory({ ...archive, passphrase, recoveryKey: true })).toMatchObject({ reason: "write_failed" });
+    expect(host.save.mock.calls.length).toBe(saves);
+  });
+
+  it("opens a protected archive with its recovery key without deriving anything, and tells a malformed key from a wrong one", async () => {
+    const keyHex = "5a".repeat(32);
+    const typed = formatRecoveryKey(keyHex)?.toLowerCase().replaceAll(" ", "-");
+    if (typed === undefined) throw new Error("expected a key");
+    const inspection = {
+      manifest: {
+        formatVersion: "om-archive-v1", archiveId: "aa".repeat(16), encryptionProfile: "OMA-ENC-1",
+        objects: 0, blobs: 0, records: 0, missingBlobs: [],
+      },
+      modes: { read_only: "available", same_account: "requires_live_validation" },
+    } as const;
+    const imported = { objects: [], records: [], quarantined: [], missingBlobs: [] };
+    const engine = {
+      ...testEngine(),
+      // The passphrase recipient is beyond the reader's ceiling, so only the recovery key is offered.
+      protection: () => ({
+        protected: true, archiveId: "aa".repeat(16),
+        recipients: [
+          { type: "passphrase", saltHex: "22".repeat(16), kdf: { mKib: 1 << 20, t: 3, p: 1 } },
+          { type: "raw_key", keyIdHex: "44".repeat(8) },
+        ],
+      } as const),
+      inspect: vi.fn<PortabilityEngine["inspect"]>((_hex, keys) =>
+        keys === undefined || keys.length === 0 ? { refused: "key_required", code: 3 }
+          : keys.some((key) => "rawKey" in key && key.rawKey.keyHex === keyHex) ? inspection
+            : { refused: "wrong_key", code: 10 }),
+      importReadonly: vi.fn<PortabilityEngine["importReadonly"]>(() => imported),
+    };
+    const { derive } = deriveFake();
+    const service = createPortabilityService({
+      ctx, engine, files: files(), derive,
+      history: {
+        choices: () => Promise.resolve({ archive: "unsupported", readable: "unsupported" } as const),
+        readOnly: { facts: () => Promise.resolve({ liveControl: [], verdicts: [] }), stage: () => Promise.resolve() },
+      },
+    });
+    const chosen = await service.chooseImportSource();
+    if (chosen.status !== "selected") throw new Error("expected a locked archive");
+    expect(chosen.source).toMatchObject({ locked: true, unlockWith: ["recovery_key"] });
+    const { handle } = chosen.source;
+    const unlock = service.unlockImportSource?.bind(service);
+    if (unlock === undefined) throw new Error("expected unlock support");
+    expect(await unlock({ handle, passphrase: "four quiet harbour lamps" })).toMatchObject({ reason: "key_required" });
+    expect(await unlock({ handle, recoveryKey: typed.slice(0, -2) })).toEqual({ status: "rejected", reason: "recovery_key_format" });
+    expect(await unlock({ handle, recoveryKey: formatRecoveryKey("5b".repeat(32)) ?? "" }))
+      .toEqual({ status: "rejected", reason: "wrong_recovery_key" });
+    const opened = await unlock({ handle, recoveryKey: typed });
+    expect(opened).toMatchObject({ status: "selected", source: { handle, modes: { read_only: "available" } } });
+    expect(derive).not.toHaveBeenCalled();
+    expect(await service.importHistory({ handle, mode: "read_only" })).toMatchObject({ status: "imported" });
+    expect(engine.importReadonly).toHaveBeenCalledWith("0102", [], [], [{ rawKey: { keyHex } }]);
   });
 });
 

@@ -339,3 +339,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0330 — The in-place limit move is sent by the coordinator through the journal, carried as a kind-7 frame and re-anchors the head's MLS epoch (delegated; additive)](ADR-0330-limit-move-wired-into-core.md)
 - [ADR-0331 — Regular key updates in larger Rooms: an own-leaf Commit with a kind-5 binding, carried as a kind-11 frame (delegated; additive)](ADR-0331-key-updates-in-larger-rooms.md)
 - [ADR-0332 — Home fan-out for larger Rooms: one Room queue on the Home the admin chooses, read by capability, never the default (delegated; additive; design only)](ADR-0332-home-fan-out-for-larger-rooms.md)
+- [ADR-0333 — A recovery key for protected portable archives: an extra, off by default, drawn by Core and shown once (delegated; additive)](ADR-0333-archive-recovery-key.md)

@@ -21,7 +21,10 @@ import {
   type ImportSource,
   type PortabilityService,
   type PortabilityView,
+  type UnlockIntent,
+  type UnlockMethod,
 } from "./portability";
+import { RECOVERY_KEY_CHARACTERS } from "./recoveryKey";
 import "./portability.css";
 
 const formats = ["archive", "readable"] as const;
@@ -176,6 +179,7 @@ function ExportWizard({
   const [protect, setProtect] = useState(true);
   const [passphrase, setPassphrase] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [recoveryKey, setRecoveryKey] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const savedProtected = useRef(false);
   const request =
@@ -191,6 +195,8 @@ function ExportWizard({
   const guidanceId = useId();
   const problemId = useId();
   const statusId = useId();
+  const recoveryKeyTitleId = useId();
+  const recoveryKeyKeepId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const saved = request.answer?.status === "saved" ? request.answer : null;
   const step = saved ? "saved" : review ? "review" : "scope";
@@ -259,7 +265,9 @@ function ExportWizard({
     };
     const intent: ExportIntent =
       format === "archive"
-        ? { format, scope, passphrase: protect ? passphrase : null }
+        ? protect
+          ? { format, scope, passphrase, recoveryKey }
+          : { format, scope, passphrase: null }
         : { format, scope, includeDisappearing };
     savedProtected.current = protecting;
     void request.run(async () => {
@@ -286,6 +294,7 @@ function ExportWizard({
     setTo("");
     setContents([]);
     setProtect(true);
+    setRecoveryKey(false);
   }
 
   function toggleHistory(target: HistoryChoice, checked: boolean) {
@@ -320,6 +329,24 @@ function ExportWizard({
       {saved ? (
         <>
           {savedProtected.current ? <Text>{t.protectedSaved}</Text> : null}
+          {saved.recoveryKey === undefined ? null : (
+            <div
+              className="om-portability__stack"
+              role="group"
+              aria-labelledby={recoveryKeyTitleId}
+            >
+              <Text id={recoveryKeyTitleId} weight="bold">
+                {t.recoveryKeyTitle}
+              </Text>
+              <code
+                className="om-portability__recovery-key"
+                aria-describedby={recoveryKeyKeepId}
+              >
+                {saved.recoveryKey}
+              </code>
+              <Text id={recoveryKeyKeepId}>{t.recoveryKeyKeep}</Text>
+            </div>
+          )}
           <PortabilityReportView report={saved.report} copy={copy} />
           <div className="om-portability__actions">
             <Button onClick={startAnother}>{t.again}</Button>
@@ -395,6 +422,14 @@ function ExportWizard({
                       {problemText}
                     </Text>
                   ) : null}
+                  <Choice
+                    type="checkbox"
+                    checked={recoveryKey}
+                    disabled={request.busy}
+                    label={t.recoveryKeyOption}
+                    description={t.recoveryKeyOptionHint}
+                    onChange={setRecoveryKey}
+                  />
                 </>
               ) : null}
             </div>
@@ -619,6 +654,8 @@ function ImportHistory({
   const [source, setSource] = useState<ImportSource | null>(null);
   const [mode, setMode] = useState<ImportMode>("read_only");
   const [passphrase, setPassphrase] = useState("");
+  const [recoveryKeyText, setRecoveryKeyText] = useState("");
+  const [method, setMethod] = useState<UnlockMethod>("passphrase");
   const unlocker =
     useRequest<Awaited<ReturnType<PortabilityService["chooseImportSource"]>>>();
   const picker =
@@ -630,6 +667,7 @@ function ImportHistory({
   const chooseHintId = useId();
   const importHintId = useId();
   const lockedId = useId();
+  const recoveryKeyHintId = useId();
   const statusId = useId();
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const imported =
@@ -643,6 +681,11 @@ function ImportHistory({
   const busy = request.busy || picker.busy || unlocker.busy;
   const locked = source?.locked === true;
   const canUnlock = service.unlockImportSource !== undefined;
+  const methods = source?.unlockWith ?? ["passphrase"];
+  const usingKey = methods.includes(method)
+    ? method === "recovery_key"
+    : methods[0] === "recovery_key";
+  const secret = usingKey ? recoveryKeyText : passphrase;
   const selectedMode = locked ? undefined : source?.modes[mode];
   const reason =
     unavailable ??
@@ -664,6 +707,8 @@ function ImportHistory({
         setSource(answer.source);
         setMode("read_only");
         setPassphrase("");
+        setRecoveryKeyText("");
+        setMethod(answer.source.unlockWith?.[0] ?? "passphrase");
         unlocker.reset();
         request.reset();
       }
@@ -674,17 +719,28 @@ function ImportHistory({
   function unlock() {
     const open = service.unlockImportSource?.bind(service);
     if (source === null || !locked || open === undefined || busy) return;
-    if (passphrase.length === 0) return;
-    const intent = { handle: source.handle, passphrase };
+    if (secret.trim().length === 0) return;
+    const intent: UnlockIntent = usingKey
+      ? { handle: source.handle, recoveryKey: recoveryKeyText }
+      : { handle: source.handle, passphrase };
     void unlocker.run(async () => {
       const answer = await open(intent);
       if (answer.status === "selected") {
         setSource(answer.source);
         setMode("read_only");
         setPassphrase("");
+        setRecoveryKeyText("");
       }
       return answer;
     });
+  }
+
+  function switchMethod() {
+    if (busy) return;
+    setMethod(usingKey ? "passphrase" : "recovery_key");
+    setPassphrase("");
+    setRecoveryKeyText("");
+    unlocker.reset();
   }
 
   function start() {
@@ -762,23 +818,53 @@ function ImportHistory({
                   unlock();
                 }}
               >
-                <Text id={lockedId}>{t.locked}</Text>
-                <PassphraseField
-                  label={t.passphrase}
-                  value={passphrase}
-                  autoComplete="current-password"
-                  disabled={busy}
-                  describedBy={lockedId}
-                  onChange={setPassphrase}
-                />
+                <Text id={lockedId}>
+                  {usingKey ? t.lockedRecoveryKey : t.locked}
+                </Text>
+                {usingKey ? (
+                  <>
+                    <label className="om-portability__date">
+                      {t.recoveryKey}
+                      <input
+                        type="text"
+                        value={recoveryKeyText}
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        disabled={busy}
+                        aria-describedby={`${lockedId} ${recoveryKeyHintId}`}
+                        onChange={(event) => {
+                          setRecoveryKeyText(event.target.value);
+                        }}
+                      />
+                    </label>
+                    <Text id={recoveryKeyHintId} size="sm" tone="secondary">
+                      {t.recoveryKeyHint(RECOVERY_KEY_CHARACTERS)}
+                    </Text>
+                  </>
+                ) : (
+                  <PassphraseField
+                    label={t.passphrase}
+                    value={passphrase}
+                    autoComplete="current-password"
+                    disabled={busy}
+                    describedBy={lockedId}
+                    onChange={setPassphrase}
+                  />
+                )}
                 <div className="om-portability__actions">
                   <Button
                     type="submit"
-                    disabled={busy || passphrase.length === 0}
+                    disabled={busy || secret.trim().length === 0}
                     aria-describedby={busy ? statusId : undefined}
                   >
                     {t.unlock}
                   </Button>
+                  {methods.length > 1 ? (
+                    <Button disabled={busy} onClick={switchMethod}>
+                      {usingKey ? t.usePassphrase : t.useRecoveryKey}
+                    </Button>
+                  ) : null}
                 </div>
               </form>
             ) : null
