@@ -18,28 +18,28 @@
   }
  },
  "vectors": {
-  "total": 383,
-  "positive": 158,
+  "total": 389,
+  "positive": 164,
   "negative": 225,
   "by_object": {
    "ConversationEvent": 41,
-   "GroupCommitBinding": 57,
+   "GroupCommitBinding": 63,
    "GroupControlIntent": 120,
    "GroupControlState": 90,
    "GroupHistoryBundle": 75
   },
-  "canonical_bytes": 2686073,
-  "canonical_sha256": "60e7d8dd79d577030aece998d010aba4d14119c8fbf2dcbf43c0d544a3897cd3",
+  "canonical_bytes": 2711518,
+  "canonical_sha256": "57a3ba7be42a18165d06a66358ce142094ba03b78ac21b7bec83095627ae8039",
   "file": "verification/vectors/v004-group-wire-object-vectors.json.gz"
  },
  "codec_agreement_w1_overlay": {
   "rust": {
-   "vectors": 383,
+   "vectors": 389,
    "mismatches": 0,
    "first_mismatches": []
   },
   "node": {
-   "vectors": 383,
+   "vectors": 389,
    "mismatches": 0,
    "first_mismatches": []
   }
@@ -70,7 +70,7 @@
   "base": "31e35af",
   "files": {
    "om-numeric-fields": {
-    "additions": 210,
+    "additions": 230,
     "problems": []
    },
    "om-object-types": {
@@ -78,7 +78,7 @@
     "problems": []
    },
    "om-domain-separation": {
-    "additions": 63,
+    "additions": 74,
     "problems": []
    },
    "om-room-capabilities": {
@@ -89,22 +89,22 @@
   "space_delegated_intent_copy_identical": true
  },
  "semantic": {
-  "cases": 105,
+  "cases": 110,
   "by_kind": {
    "state": 19,
    "intent": 46,
-   "binding": 13,
+   "binding": 18,
    "bundle": 8,
    "scenario": 19
   },
   "agreement": {
    "python": {
-    "cases": 105,
+    "cases": 110,
     "mismatches": 0,
     "first": []
    },
    "node": {
-    "cases": 105,
+    "cases": 110,
     "mismatches": 0,
     "first": []
    },
@@ -124,7 +124,7 @@
     ]
    },
    "signed-GroupCommitBinding": {
-    "accepted": 7,
+    "accepted": 6,
     "generated": 12,
     "rejected_classes": [
      "size_limit",
@@ -166,11 +166,11 @@
    "cddl (Rust crate) 0.10.7",
    "cddl (Ruby gem) 0.12.14"
   ],
-  "vector_checks": 456
+  "vector_checks": 468
  },
  "toolchain": {
   "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
-  "node": "v22.23.5",
+  "node": "v24.22.3",
   "ruby": "ruby 3.3.6 (2024-11-05 revision 75015d4c1f) [x86_64-linux]",
   "python": "3.13.18"
  },

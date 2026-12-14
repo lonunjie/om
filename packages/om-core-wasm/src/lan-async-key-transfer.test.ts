@@ -165,6 +165,15 @@ describe.skipIf(!existsSync(SCOPE_WASM))("LAN key fetch with a grant sent inside
     expect(none).toHaveProperty("refused");
   });
 
+  it("says a fetch is not needed while a session exists or the relationship is unknown", async () => {
+    const { alice, bob, carol, aConv, bConv } = await connectPair();
+    // Both sides of an established chat already have a session, so the grant is not needed to start one.
+    expect(bob.engines.lanAsyncKey.needsSession(bob.ctx, bConv)).toEqual({ needsSession: false });
+    expect(alice.engines.lanAsyncKey.needsSession(alice.ctx, aConv)).toEqual({ needsSession: false });
+    // A conversation id this profile does not know never asks for a fetch.
+    expect(carol.engines.lanAsyncKey.needsSession(carol.ctx, aConv)).toEqual({ needsSession: false });
+  });
+
   it("drops a held-grant fetch whose request life ends with no answer", async () => {
     const { alice, bob, aConv, bConv } = await connectPair();
     await alice.rt.runEngineStep(alice.ctx, () => alice.engines.lanAsyncKey.grant(alice.ctx, aConv, Math.floor(Date.now() / 1000) + 600));

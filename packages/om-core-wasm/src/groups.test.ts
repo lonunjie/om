@@ -19,9 +19,9 @@ if (!existsSync(WITH_GROUPS)) console.warn("om_wasm_groups.wasm not built: run `
 
 interface Party { rt: WasmCoreClient; ctx: ProfileExecutionContext; id: ProfileId; rel: ConversationId }
 
-async function boot(file: string, provider: MemoryProvider, id: ProfileId): Promise<Omit<Party, "rel">> {
+async function boot(file: string, provider: MemoryProvider, id: ProfileId, largeRooms = false): Promise<Omit<Party, "rel">> {
   const core = await instantiateCore(readFileSync(file));
-  const rt = await createCoreRuntime({ core, provider, storage: () => createMemoryKv(), home: HOME, autoDrain: false, retryMs: 0 });
+  const rt = await createCoreRuntime({ core, provider, storage: () => createMemoryKv(), home: HOME, autoDrain: false, retryMs: 0, ...(largeRooms ? { largeRooms } : {}) });
   return { rt, ctx: await rt.openProfile(id), id };
 }
 async function settle(...ps: Omit<Party, "rel">[]): Promise<void> {
@@ -30,10 +30,10 @@ async function settle(...ps: Omit<Party, "rel">[]): Promise<void> {
 }
 
 /** Two people with an active 1:1 relationship (the first-contact flow), on the given module. */
-async function connect(file: string, fileB: string = file): Promise<[Party, Party]> {
+async function connect(file: string, fileB: string = file, largeRooms = false): Promise<[Party, Party]> {
   const provider = createMemoryProvider();
-  const a = await boot(file, provider, asProfileId("alice"));
-  const b = await boot(fileB, provider, asProfileId("bob"));
+  const a = await boot(file, provider, asProfileId("alice"), largeRooms);
+  const b = await boot(fileB, provider, asProfileId("bob"), largeRooms);
   await a.rt.dispatch({ kind: "CreateIdentityProfile", ctx: a.ctx, operationId: op("a-create"), label: "Alice" });
   await b.rt.dispatch({ kind: "CreateIdentityProfile", ctx: b.ctx, operationId: op("b-create"), label: "Bob" });
   await settle(a, b);
@@ -206,5 +206,43 @@ describe.skipIf(!existsSync(SHIPPED) || !existsSync(WITH_GROUPS))("an invitation
     // Acknowledging the (empty) overflow is durable and leaves the held invitation alone.
     await bob.rt.groups.ackHeldOverflow?.(bob.ctx);
     expect(bob.rt.groups.held?.(bob.ctx).invitations).toHaveLength(1);
+  });
+});
+
+describe.skipIf(!existsSync(WITH_GROUPS))("a key update in a larger Room through two real wasm Cores (ADR-0331)", () => {
+  it("is refused with the switch off, and with it on refreshes the leaf and both sides keep talking", async () => {
+    const [off] = await connect(WITH_GROUPS);
+    const offRoom = must(await off.rt.groups.do(off.ctx, { kind: "create", name: "Small", relationshipIds: [off.rel] }));
+    expect(offRoom.ok).toBe(true);
+    const offConv = asGroupId(off.rt.groups.list(off.ctx)[0]?.conversationId ?? "");
+    expect(await off.rt.groups.do(off.ctx, { kind: "update_keys", conversationId: offConv })).toEqual({ ok: false, refused: "large_rooms_off" });
+
+    const [alice, bob] = await connect(WITH_GROUPS, WITH_GROUPS, true);
+    const p: [Party, Party] = [alice, bob];
+    const none: readonly [string, string] = ["", ""];
+    await pump(p, none, 0, must(await alice.rt.groups.do(alice.ctx, { kind: "create", name: "Big", relationshipIds: [alice.rel] })));
+    const conv: GroupId = asGroupId(alice.rt.groups.list(alice.ctx)[0]?.conversationId ?? "");
+    const [inv] = bob.rt.groups.invites(bob.ctx);
+    const acc = must(await bob.rt.groups.do(bob.ctx, { kind: "accept", inviteId: inv?.id ?? "" }));
+    const bobDev = String((acc.out[0]?.wire["releases"] as { device: string }[])[0]?.device);
+    await pump(p, none, 1, acc);
+    const welcome = must(await alice.rt.groups.settle(alice.ctx));
+    const dir = welcome.out[0]?.wire["directory"] as [string, string, string][];
+    const devs: readonly [string, string] = [dir.map((d) => d[0]).find((d) => d !== bobDev) ?? "", bobDev];
+    expect(has(await pump(p, devs, 0, welcome), 1, "joined")).toBe(true);
+
+    // Bob refreshes his own leaf: one wire per other device, never over the relationship; Alice takes it.
+    const upd = must(await bob.rt.groups.do(bob.ctx, { kind: "update_keys", conversationId: conv }));
+    expect(upd.events.some((e) => e.kind === "commit_prepared")).toBe(true);
+    expect(upd.out.length).toBeGreaterThan(0);
+    expect(upd.out.every((o) => "device" in o.to)).toBe(true);
+    const ev = await pump(p, devs, 1, upd);
+    expect(ev.some((x) => x.who === 0 && x.e.kind === "dropped")).toBe(false);
+    await pump(p, devs, 1, must(await bob.rt.groups.settle(bob.ctx)));
+
+    // Both sides are on the same epoch: text crosses both ways after the update.
+    await pump(p, devs, 0, must(await alice.rt.groups.do(alice.ctx, { kind: "send_text", conversationId: conv, text: "after update" })));
+    await pump(p, devs, 1, must(await bob.rt.groups.do(bob.ctx, { kind: "send_text", conversationId: conv, text: "ok" })));
+    for (const party of p) expect(party.rt.groups.messages(party.ctx, conv).map((m) => m.text)).toEqual(["after update", "ok"]);
   });
 });
