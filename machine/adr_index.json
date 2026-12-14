@@ -3728,6 +3728,15 @@
       "path": "decisions/ADR-0331-key-updates-in-larger-rooms.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0332",
+      "title": "Home fan-out for larger Rooms: one Room queue on the Home the admin chooses, read by capability, never the default (delegated; additive; design only)",
+      "status": "Accepted for design (delegated design decision; additive). Design and estimates only: nothing is built, no registry entry, exporter label, H",
+      "date": "2026-12-15",
+      "path": "decisions/ADR-0332-home-fan-out-for-larger-rooms.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
