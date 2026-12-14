@@ -9,6 +9,7 @@ import { asConversationId, asOperationId, asPersonId, asProfileId } from "@om/pl
 import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import { testCopy } from "./__fixtures__/copy";
+import { splitCode } from "./nearbyParts";
 import { ConversationView, type ConversationServices, type NearbyLinkService, type NearbyLinkStep, type NearbyService, type NearbyView } from "./index";
 
 afterEach(cleanup);
@@ -184,6 +185,33 @@ describe("connect now on the same Wi-Fi", () => {
     expect(within(sheet).getByText("Connecting…")).toBeTruthy();
     act(() => { a.push({ kind: "connected" }); });
     expect(within(sheet).getByText(/your messages go straight across/)).toBeTruthy();
+  });
+
+  it("shows a long code as several QR codes one at a time, and joins theirs from several scans", async () => {
+    const mine = "CODE-" + "m".repeat(2495);
+    const theirs = "CODE-" + "t".repeat(2495);
+    const parts = splitCode(theirs);
+    let next = 0;
+    const { link, attempts } = fakeLink({ scan: () => Promise.resolve(parts[next++] ?? null) });
+    const on = fake({ enabled: true, available: true });
+    const sheet = await openSheet(setup({ ...on.service, link }));
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Connect now" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Show my code" }));
+    const a = attempts[0];
+    if (a === undefined) throw new Error("no attempt");
+    act(() => { a.push({ kind: "show", code: mine }); });
+    const title = (): string => within(sheet).getByTestId("qr").textContent;
+    expect(within(sheet).getByText("Code 1 of 3. Let them scan each one.")).toBeTruthy();
+    expect(title()).toBe(splitCode(mine)[0]);
+    expect(within(sheet).getByLabelText<HTMLTextAreaElement>("Your code").value).toBe(mine);
+    await userEvent.click(within(sheet).getByRole("button", { name: "Show the next code" }));
+    expect(title()).toBe(splitCode(mine)[1]);
+    expect(await axeViolations(sheet)).toEqual([]);
+    for (let i = 0; i < 2; i++) await userEvent.click(within(sheet).getByRole("button", { name: "Scan their code" }));
+    expect(within(sheet).getByText("Got 2 of 3. Now scan the next code on their screen.")).toBeTruthy();
+    expect(a.given).toEqual([]);
+    await userEvent.click(within(sheet).getByRole("button", { name: "Scan their code" }));
+    await waitFor(() => { expect(a.given).toEqual([theirs]); });
   });
 
   it("scans theirs first by paste, says when the text is not a code, then shows mine back", async () => {

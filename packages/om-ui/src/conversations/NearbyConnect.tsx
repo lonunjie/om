@@ -3,6 +3,7 @@ import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import type { ConversationCopy } from "./copy";
 import type { NearbyLinkAttempt, NearbyLinkService, NearbyLinkStep } from "./nearby";
+import { PartCollector, readPart, splitCode } from "./nearbyParts";
 
 type Copy = ConversationCopy["contact"]["nearby"]["connect"];
 
@@ -95,7 +96,10 @@ export function NearbyConnect({ link, conversationId, copy }: { readonly link: N
 function ShowCode({ link, code, hint, copy }: { readonly link: NearbyLinkService; readonly code: string; readonly hint: string; readonly copy: Copy }) {
   const [copied, setCopied] = useState(false);
   const textId = useId();
-  const qr = link.renderQr?.(code) ?? null;
+  const parts = splitCode(code);
+  const [at, setAt] = useState(0);
+  const i = parts.length === 0 ? 0 : at % parts.length;
+  const qr = parts.length === 0 ? null : link.renderQr?.(parts[i] ?? code) ?? null;
   const copyText = (): void => {
     const clip = typeof navigator === "undefined" ? undefined : navigator.clipboard;
     if (clip === undefined) return;
@@ -105,6 +109,12 @@ function ShowCode({ link, code, hint, copy }: { readonly link: NearbyLinkService
     <div className="om-contact__code">
       <Text as="p" size="sm" weight="bold">{hint}</Text>
       {qr === null ? null : <div className="om-contact__qr">{qr}</div>}
+      {qr === null || parts.length < 2 ? null : (
+        <div className="om-contact__actions">
+          <Text as="span" size="sm" role="status">{copy.part(i + 1, parts.length)}</Text>
+          <Button variant="secondary" onClick={() => { setAt(i + 1); }}>{copy.nextPart}</Button>
+        </div>
+      )}
       <label htmlFor={textId}><Text as="span" size="sm" tone="secondary">{copy.codeLabel}</Text></label>
       <textarea id={textId} readOnly rows={3} value={code} spellCheck={false} onFocus={(e) => { e.currentTarget.select(); }} />
       <Text as="p" size="sm" tone="secondary">{copy.noCamera}</Text>
@@ -120,8 +130,17 @@ function ReadCode({ link, copy, lead, give }: { readonly link: NearbyLinkService
   const [text, setText] = useState("");
   const [bad, setBad] = useState(false);
   const pasteId = useId();
+  const [got, setGot] = useState<{ readonly have: number; readonly total: number } | null>(null);
+  const collector = useRef(new PartCollector());
   const { scanQr } = link;
-  const use = (code: string): void => { setBad(!give(code)); };
+  const use = (text: string): void => {
+    const part = readPart(text);
+    if (part === null) { setGot(null); setBad(!give(text)); return; }
+    const whole = collector.current.add(part);
+    setGot(collector.current.progress());
+    setBad(false);
+    if (whole !== null) setBad(!give(whole));
+  };
   return (
     <div className="om-contact__code">
       {lead === null ? null : <Text as="p" size="sm" weight="bold">{lead}</Text>}
@@ -130,6 +149,7 @@ function ReadCode({ link, copy, lead, give }: { readonly link: NearbyLinkService
           <Button variant="primary" onClick={() => { void scanQr().then((got) => { if (got !== null) use(got); }); }}>{copy.scan}</Button>
         </div>
       )}
+      {got === null ? null : <p className="om-settings__status" role="status">{copy.gotPart(got.have, got.total)}</p>}
       <form className="om-contact__form" onSubmit={(e) => { e.preventDefault(); if (text.trim() !== "") use(text); }}>
         <label htmlFor={pasteId}><Text as="span" size="sm" weight="bold">{copy.pasteLabel}</Text></label>
         <textarea id={pasteId} rows={3} value={text} spellCheck={false} autoComplete="off" aria-invalid={bad} onChange={(e) => { setText(e.target.value); setBad(false); }} />

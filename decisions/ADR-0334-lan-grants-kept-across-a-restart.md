@@ -1,0 +1,27 @@
+# ADR-0334 — LAN key-fetch grants and the issued table are kept across a restart in the encrypted profile record, and a long "Connect now" code is shown as a few QR codes (delegated; additive)
+
+- **Status:** Accepted for engineering (delegated design decision; additive). `scope-engines` Core state and the engineering web host and shared UI behind the same-Wi-Fi host flag, which is off in releases. Two optional fields are added to the profile's app state (absent when empty, ignored by older readers as unknown JSON keys); no frozen wire object, registry row, domain-separation label or audited text changes. No security claim: the beta keeps saying "not independently audited; no security claims".
+- **Date:** 2026-12-15
+- **Decided by:** design agent under the operator's delegation of 2026-12-11 ("install all that's needed and minimize questions. Handle them yourself. Decide well.") and of 2026-12-14 ("You decide each time. If you're confident, no need to ask me."). The storage choice (the existing encrypted local store only, existing expiry, wiped with the identity, never in backups or archive exports) was made by the coordinating session under the same delegation.
+- **Amends:** [ADR-0321](ADR-0321-lan-key-fetch-grant-inside-the-relationship.md) rule 3 ("held grants are memory only in this slice") and its consequence on restarts; [ADR-0279](ADR-0279-lan-async-key-fetch-responder.md) (the issued table was volatile); [ADR-0323](ADR-0323-when-the-app-sends-lan-key-fetch-grants.md) rule 2 (the refresh at start); [ADR-0325](ADR-0325-connect-now-by-passing-two-codes.md) rule 3 (a code over one QR code was text only).
+
+## Context
+
+ADR-0321 and ADR-0323 left both grant tables in memory, so every restart on either side voided every grant and the host re-sent one to each contact at every start. On a phone or a browser tab, restarts are frequent: the contact would rarely hold a grant at the moment the Home is out of reach, which is the only moment it matters. ADR-0325 showed a code that does not fit one QR code (2,048 characters) as text only.
+
+## Decision
+
+1. **Where they are kept.** Both tables live in the profile's existing state record, which the host keeps only in its encrypted local store (the same record that holds the device's session and delivery keys, `SecretHex` fields included). Nothing new is written anywhere else: no new record, no host-visible field, no network object.
+   - The requester's held grants (`lanFetchGrants`): conversation id, the 32-byte capability, its expiry and the canonical id and peer device it was bound to, unchanged from ADR-0321 rule 3 (at most 4 per relationship).
+   - The responder's issued table (`lanIssued`): the issuing device id and, per entry, the SHA-256 **digest** of the capability (never the capability), the relationship reference, the expiry and whether it was used (ADR-0279; at most 64).
+2. **Same lifetime as before, minus the restart.** Each entry keeps its own expiry (7 days at most). Expired entries are dropped when the table is next used or written; a table for another device id is ignored and dropped; on load the responder drops entries for relationships that are no longer active. Block, end, retire, relink and device change drop them exactly as before. A use is kept at the next commit: after a crash between answering a fetch and that commit, the same capability can be answered once more, only to the same relationship and sealed to its delivery key (ADR-0312), so nothing new is learned. Deleting the identity deletes the record and both tables with it.
+3. **One unused grant a day.** Because issued entries now outlive a restart, Core's in-relationship grant (`lan_async_key_grant`) sends nothing while the relationship already has an unused live entry that expires less than a day before the new one would. The host's refresh at start (ADR-0323 rule 2) stays; it is now usually a no-op, and the 64-entry table cannot be filled by reloads.
+4. **Never in a backup or an archive.** The chat-history backup and the device-link history transfer are built from an allow-list of display fields (`backup::collect`), and the portable archive is written from the conversations the host passes in (`readable_export`), so neither table is in any of them; nothing in this decision adds them.
+5. **Long codes.** A "Connect now" code longer than 1,800 characters is shown as up to 8 QR codes of at most 900 characters each, one at a time with "Show the next code" ("Code 1 of 3"). Each part is `OMPART1:<n>/<total>/<tag>:<slice>`, where the tag is an 8-hex FNV-1a of the whole code, only so that parts of two codes are not joined. The text box and "Copy my code" still carry the whole code. Scanning collects parts in any order ("Got 2 of 3"); the joined code goes to Core, which still opens it only for this contact (ADR-0325 rule 5). A longer code is text only, as before. This is presentation, not a wire format.
+
+## Consequences
+
+- Two people who spoke within the last week can start a session over the same Wi-Fi even if either device restarted since.
+- A held capability now rests on disk under the store's encryption, like the session keys already there; it authorizes only one bundle fetch for one relationship, sealed to that relationship's delivery key, and expires within 7 days.
+- Still open: passing other traffic over the local link (typing, direct transfer) and a real two-device try.
+- Independent review remains required and is not claimed.

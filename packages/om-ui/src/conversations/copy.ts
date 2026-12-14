@@ -139,6 +139,11 @@ export interface ConversationCopy {
         readonly copied: string;
         /** No camera: copy the code and send it another way. */
         readonly noCamera: string;
+        /** A long code shown as several QR codes, one at a time (ADR-0334): which one is on screen. */
+        readonly part: (n: number, total: number) => string;
+        readonly nextPart: string;
+        /** After a part was read: how many are in, and to scan the next one. */
+        readonly gotPart: (have: number, total: number) => string;
         readonly readTheirs: string;
         readonly scan: string;
         readonly pasteLabel: string;

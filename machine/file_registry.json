@@ -6766,6 +6766,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0334-lan-grants-kept-across-a-restart.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -14683,6 +14690,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/conversations/nearbyParts.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/nearbyParts.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/conversations/nickname.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -15551,14 +15572,14 @@
       "authority": "product_implementation"
     },
     {
-      "path": "packages/om-ui/src/portability/recoveryKey.ts",
+      "path": "packages/om-ui/src/portability/recoveryKey.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
     {
-      "path": "packages/om-ui/src/portability/recoveryKey.test.ts",
+      "path": "packages/om-ui/src/portability/recoveryKey.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

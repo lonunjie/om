@@ -1161,13 +1161,74 @@ pub enum RecoveryRecordStatus {
 }
 
 /// One capability the peer device issued to this relationship for a LAN key fetch (ADR-0321 rule 3), bound to the
-/// relationship's canonical id and peer device as they were when it arrived.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// relationship's canonical id and peer device as they were when it arrived. Kept in the encrypted profile record
+/// with its own expiry (ADR-0334); never in a backup or an archive, which are built from allow-lists.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LanFetchGrant {
+    #[serde(with = "hex32")]
     pub capability: [u8; 32],
     pub expires_at: u64,
     pub canon_id: Hex,
     pub peer_device_id: Hex,
+}
+
+impl core::fmt::Debug for LanFetchGrant {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("LanFetchGrant")
+            .field("capability", &"<redacted>")
+            .field("expires_at", &self.expires_at)
+            .field("canon_id", &self.canon_id)
+            .field("peer_device_id", &self.peer_device_id)
+            .finish()
+    }
+}
+
+impl Drop for LanFetchGrant {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.capability);
+    }
+}
+
+/// The LAN key-fetch responder's issued table at rest (ADR-0334): the digest of each capability this device issued,
+/// never the capability, for the device that issued it. A table for another device id is ignored on load.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanIssuedTable {
+    pub device_id: Hex,
+    pub entries: Vec<LanIssuedRec>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanIssuedRec {
+    /// SHA-256 of the capability.
+    pub digest: Hex,
+    /// The relationship reference the capability was issued to (ADR-0279).
+    pub relationship: Hex,
+    pub expires_at: u64,
+    pub used: bool,
+}
+
+/// Serde helper: a 32-byte array as lower-case hex.
+mod hex32 {
+    use serde::{Deserialize, Deserializer, Serializer};
+    pub fn serialize<S: Serializer>(b: &[u8; 32], s: S) -> Result<S::Ok, S::Error> {
+        let mut h = crate::crypto::hex(b);
+        let r = s.serialize_str(&h);
+        zeroize::Zeroize::zeroize(&mut h);
+        r
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<[u8; 32], D::Error> {
+        let mut s = String::deserialize(d)?;
+        let b = crate::crypto::unhex(&s);
+        zeroize::Zeroize::zeroize(&mut s);
+        let mut b = b.map_err(|_| serde::de::Error::custom("bad hex"))?;
+        let r =
+            <[u8; 32]>::try_from(b.as_slice()).map_err(|_| serde::de::Error::custom("bad length"));
+        zeroize::Zeroize::zeroize(&mut b);
+        r
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1381,10 +1442,14 @@ pub struct AppState {
     /// Scope events taken this second per (Room, sending device). Memory only.
     #[serde(skip)]
     pub group_scope_rate: BTreeMap<(Hex, Hex), (u64, u32)>,
-    /// Conversation id -> LAN key-fetch grants the peer device sent inside the relationship (ADR-0321). Memory only,
-    /// like the responder's issued table; at most four per relationship.
-    #[serde(skip)]
+    /// Conversation id -> LAN key-fetch grants the peer device sent inside the relationship (ADR-0321); at most four
+    /// per relationship. Kept across a restart with their own expiry (ADR-0334). Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub lan_fetch_grants: BTreeMap<String, Vec<LanFetchGrant>>,
+    /// The LAN key-fetch responder's issued table, digests only (ADR-0279, ADR-0334). Engineering builds only write
+    /// it. Additive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lan_issued: Option<LanIssuedTable>,
     /// Group-call id (hex) -> this device's highest join number and next seq in that call, so a restart cannot reuse a
     /// key id or look like a replay (ADR-0293 rules 1 and 6). Nothing secret; at most `GROUP_CALL_COUNTERS` calls.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

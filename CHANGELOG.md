@@ -1,3 +1,7 @@
+# 2026-12-15 PHT — Local delivery: permissions kept across a restart, and long codes as a few QR codes (ADR-0334, engineering only)
+
+- **Engineering only:** a key-fetch permission sent to a contact for "Find each other on the same Wi-Fi", and the record of it on the device that sent it, now stay after either app restarts, in the device's encrypted storage and with the same expiry (7 days at most). They are deleted with the identity and never go into a backup or an export. The app no longer sends a new permission at every start. A "Connect now" code too long for one QR code is shown as a few QR codes, one at a time, and scanning them in any order joins them. Not independently audited; no security claims.
+
 # 2026-12-14 PHT — Local delivery: "Connect now" in the engineering app (ADR-0323, ADR-0325, engineering only)
 
 - **Engineering only:** the engineering app now shows "Find each other on the same Wi-Fi" and "Connect now" in a contact's sheet, with the camera to read the other person's code. When it starts, it sends a fresh key-fetch permission to each contact with the choice on, because a restart clears them. Before it uses a permission a contact sent, it asks Core whether this device really has no secure session with them. Not independently audited; no security claims.

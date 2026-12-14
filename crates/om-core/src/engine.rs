@@ -115,6 +115,35 @@ fn lan_async_key_contact(rel: &Relationship) -> Option<crate::lan::ContactRef> {
     digest[..16].try_into().ok()
 }
 
+/// The responder for this slot's device, rebuilt from the encrypted profile record on first use (ADR-0334). Entries
+/// for relationships that are no longer active are dropped as it loads.
+#[cfg(feature = "scope-engines")]
+fn lan_responder(slot: &mut Slot, device_id: [u8; 16], now: u64) -> &mut Responder {
+    if slot.lan_async_key.is_none() {
+        let mut responder = Responder::restore(device_id, slot.state.app.lan_issued.as_ref(), now);
+        let active: std::collections::BTreeSet<_> = slot
+            .state
+            .app
+            .relationships
+            .values()
+            .filter(|rel| lan_async_key_active(rel))
+            .filter_map(lan_async_key_contact)
+            .collect();
+        responder.retain_relationships(|contact| active.contains(contact));
+        slot.lan_async_key = Some(responder);
+    }
+    slot.lan_async_key.as_mut().expect("just set")
+}
+
+/// Writes the responder's table back into the profile state, so the next commit keeps it (ADR-0334).
+#[cfg(feature = "scope-engines")]
+fn lan_responder_keep(slot: &mut Slot, now: u64) {
+    if let Some(responder) = &slot.lan_async_key {
+        let table = responder.export(now);
+        slot.state.app.lan_issued = (!table.entries.is_empty()).then_some(table);
+    }
+}
+
 #[cfg(feature = "scope-engines")]
 fn lan_async_key_active(rel: &Relationship) -> bool {
     rel.state == RelState::Active
@@ -2391,16 +2420,15 @@ impl<R: RngCore + CryptoRng> Core<R> {
         let now = self.clock.now_ms() / 1000;
         let mut capability = zeroize::Zeroizing::new([0u8; 32]);
         self.rng.fill_bytes(&mut *capability);
-        let responder = self
+        let slot = self
             .profiles
             .get_mut(&ctx.profile_id)
-            .expect("validated profile")
-            .lan_async_key
-            .get_or_insert_with(|| Responder::new(device_id));
-        Ok(responder
+            .expect("validated profile");
+        let issued = lan_responder(slot, device_id, now)
             .issue(relationship, &*capability, now, expires_at)
-            .ok()
-            .map(|()| *capability))
+            .ok();
+        lan_responder_keep(slot, now);
+        Ok(issued.map(|()| *capability))
     }
 
     /// Answers a LAN fetch (ADR-0279). An authorized fetch gets this device's signed AsyncKeyBundle sealed to the
@@ -2477,12 +2505,14 @@ impl<R: RngCore + CryptoRng> Core<R> {
             }
             (state, _) => state,
         };
-        self.profiles
+        let slot = self
+            .profiles
             .get_mut(&ctx.profile_id)
-            .expect("validated profile")
-            .lan_async_key
-            .get_or_insert_with(|| Responder::new(device_id))
-            .handle(frame, now, state)
+            .expect("validated profile");
+        let reply = lan_responder(slot, device_id, now).handle(frame, now, state);
+        // A use is kept at the next commit (ADR-0334 rule 2).
+        lan_responder_keep(slot, now);
+        reply
     }
 
     /// The requester's side (ADR-0312): a `fetch_async_key` frame for a capability the peer issued to this
@@ -2635,6 +2665,31 @@ impl<R: RngCore + CryptoRng> Core<R> {
         if expires_at > now.saturating_add(crate::flows::lan_grant::MAX_GRANT_TTL_S) {
             return Ok(None);
         }
+        // Issued grants now outlive a restart, so a host that refreshes at every start would fill the table: one that
+        // is still unused and was issued within a day (it outlives the new one by less than a day) is enough (ADR-0334
+        // rule 3).
+        let slot = self.slot(ctx)?;
+        let fresh = match (
+            slot.state.device.as_ref().map(|d| d.device_id),
+            slot.state
+                .app
+                .relationships
+                .get(conversation_id)
+                .and_then(lan_async_key_contact),
+        ) {
+            (Some(device_id), Some(relationship)) => {
+                let slot = self
+                    .profiles
+                    .get_mut(&ctx.profile_id)
+                    .expect("validated profile");
+                lan_responder(slot, device_id, now)
+                    .has_unused_after(&relationship, expires_at.saturating_sub(24 * 60 * 60))
+            }
+            _ => false,
+        };
+        if fresh {
+            return Ok(None);
+        }
         let Some(capability) = self.lan_async_key_issue(ctx, conversation_id, expires_at)? else {
             return Ok(None);
         };
@@ -2740,13 +2795,13 @@ impl<R: RngCore + CryptoRng> Core<R> {
             .relationships
             .get(conversation_id)
             .and_then(lan_async_key_contact);
-        if let (Some(relationship), Some(responder)) = (
-            relationship,
-            self.profiles
-                .get_mut(&ctx.profile_id)
-                .and_then(|slot| slot.lan_async_key.as_mut()),
-        ) {
-            responder.retire(&relationship);
+        let now = self.clock.now_ms() / 1000;
+        if let (Some(relationship), Some(slot)) =
+            (relationship, self.profiles.get_mut(&ctx.profile_id))
+            && let Some(device_id) = slot.state.device.as_ref().map(|d| d.device_id)
+        {
+            lan_responder(slot, device_id, now).retire(&relationship);
+            lan_responder_keep(slot, now);
         }
         if let (Some(relationship), Some(slot)) =
             (relationship, self.profiles.get_mut(&ctx.profile_id))
@@ -3275,6 +3330,8 @@ impl<R: RngCore + CryptoRng> Core<R> {
     /// The host reports whether it made `commit_id` durable. On failure the staged change is discarded, so nothing
     /// derived from it (plaintext, outcomes, network effects) was ever released.
     pub fn finish_commit(&mut self, commit_id: u64, ok: bool) -> Result<Released, CoreError> {
+        #[cfg(feature = "scope-engines")]
+        let now_s = self.clock.now_ms() / 1000;
         match self.staged.take() {
             Some(s) if s.id == commit_id => {
                 if !ok {
@@ -3320,6 +3377,21 @@ impl<R: RngCore + CryptoRng> Core<R> {
                     }
                 }
                 slot.state = s.next;
+                #[cfg(feature = "scope-engines")]
+                {
+                    if slot.lan_async_key.is_some() {
+                        lan_responder_keep(slot, now_s);
+                    } else if slot.state.app.lan_issued.as_ref().is_some_and(|t| {
+                        slot.state
+                            .device
+                            .as_ref()
+                            .map(|d| crate::crypto::hex(&d.device_id))
+                            != Some(t.device_id.clone())
+                    }) {
+                        // Another device's table is void (ADR-0279); it is dropped at the next commit.
+                        slot.state.app.lan_issued = None;
+                    }
+                }
                 slot.committed = s.records;
                 Ok(Released {
                     profile_id: s.profile,

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Device-local, sans-IO `fetch_async_key` responder (ADR-0279). Use one instance per local device.
-//! The table is volatile: a restart drops every grant. The caller supplies the requester's current authenticated
+//! The engine keeps the table in the encrypted profile record (digests only, ADR-0334) with [`Responder::export`] and
+//! [`Responder::restore`]; the requester's pending table stays volatile.
+//! The caller supplies the requester's current authenticated
 //! relationship state and a distinct [`ContactRef`] per relationship, independent of the LAN frame. The caller
 //! applies lifecycle events with [`Responder::retire`] even when no request arrives.
 
@@ -140,6 +142,69 @@ impl Responder {
             used: false,
         });
         Ok(())
+    }
+
+    /// The table at rest (ADR-0334): digests, relationships, expiry and whether each was used, for this device.
+    /// Expired entries are left out.
+    pub(crate) fn export(&self, now: u64) -> crate::state::LanIssuedTable {
+        crate::state::LanIssuedTable {
+            device_id: crate::crypto::hex(&self.device_id),
+            entries: self
+                .issued
+                .iter()
+                .filter(|entry| entry.expires_at > now)
+                .map(|entry| crate::state::LanIssuedRec {
+                    digest: crate::crypto::hex(&entry.digest),
+                    relationship: crate::crypto::hex(&entry.relationship),
+                    expires_at: entry.expires_at,
+                    used: entry.used,
+                })
+                .collect(),
+        }
+    }
+
+    /// Rebuilds the table from what [`Self::export`] kept. A table for another device, a malformed entry, an expired
+    /// one and anything past [`MAX_ISSUED`] are dropped, so a restart never widens what was issued.
+    pub(crate) fn restore(
+        device_id: [u8; 16],
+        table: Option<&crate::state::LanIssuedTable>,
+        now: u64,
+    ) -> Self {
+        let mut responder = Self::new(device_id);
+        let Some(table) = table.filter(|t| t.device_id == crate::crypto::hex(&device_id)) else {
+            return responder;
+        };
+        for rec in &table.entries {
+            let (Ok(digest), Ok(relationship)) = (
+                crate::crypto::unhex(&rec.digest).map(<[u8; 32]>::try_from),
+                crate::crypto::unhex(&rec.relationship).map(<ContactRef>::try_from),
+            ) else {
+                continue;
+            };
+            let (Ok(digest), Ok(relationship)) = (digest, relationship) else {
+                continue;
+            };
+            if rec.expires_at <= now
+                || responder.issued.len() == MAX_ISSUED
+                || responder.find(&digest).is_some()
+            {
+                continue;
+            }
+            responder.issued.push(Issued {
+                digest,
+                relationship,
+                expires_at: rec.expires_at,
+                used: rec.used,
+            });
+        }
+        responder
+    }
+
+    /// Whether `relationship` already has an unused live capability that expires after `after` (ADR-0334 rule 3).
+    pub(crate) fn has_unused_after(&self, relationship: &ContactRef, after: u64) -> bool {
+        self.issued
+            .iter()
+            .any(|e| !e.used && &e.relationship == relationship && e.expires_at > after)
     }
 
     /// Discards all capabilities for a blocked, ended, or retired relationship.
@@ -305,5 +370,40 @@ impl Requester {
     /// Discards a retired relationship's outstanding requests.
     pub fn retire(&mut self, relationship: &ContactRef) {
         self.pending.retain(|p| &p.relationship != relationship);
+    }
+}
+
+#[cfg(test)]
+mod at_rest {
+    use super::*;
+
+    #[test]
+    fn the_table_at_rest_holds_digests_only_and_belongs_to_one_device() {
+        let mut r = Responder::new([1; 16]);
+        r.issue([7; 16], &[9; 32], 100, 500).unwrap();
+        r.issue([8; 16], &[3; 32], 100, 150).unwrap();
+        let table = r.export(200);
+        assert_eq!(table.entries.len(), 1, "an expired entry is left out");
+        let json = serde_json::to_string(&table).unwrap();
+        assert!(
+            !json.contains(&crate::crypto::hex(&[9; 32])),
+            "never the capability"
+        );
+        assert!(json.contains(&crate::crypto::hex(&sha256(&[&[9u8; 32]]))));
+
+        let back = Responder::restore([1; 16], Some(&table), 200);
+        assert_eq!(back.export(200), table);
+        assert!(
+            Responder::restore([2; 16], Some(&table), 200)
+                .issued
+                .is_empty(),
+            "another device's table"
+        );
+        assert!(
+            Responder::restore([1; 16], Some(&table), 500)
+                .issued
+                .is_empty(),
+            "expired on load"
+        );
     }
 }

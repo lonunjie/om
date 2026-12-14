@@ -6,8 +6,8 @@
 //  - Channels: when an `om-lan-v1` channel to that contact is open (or the host opens one with its own signal route), the key
 //    fetch is bound to it, the contact gets a fresh grant, and, when the host says this device has no session with them, the
 //    held grant is used once to start the session from a LAN-fetched bundle. Every other frame goes on to the host's drivers.
-// Authority, sealing, verification and the session start stay in Core. Grants are memory only on both sides (ADR-0321 rule 3):
-// a restart voids them, so after a restart the first refresh sends new ones.
+// Authority, sealing, verification and the session start stay in Core. Grants survive a restart on both sides in the encrypted
+// profile record (ADR-0334); Core sends nothing on a refresh while the contact still has an unused grant issued within a day.
 import { captureProfileContext, type ProfileExecutionContext } from "@om/platform-api";
 import {
   attachLanAsyncKey, type LanAsyncKeyChannel, type LanAsyncKeySessionResult,

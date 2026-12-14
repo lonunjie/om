@@ -265,3 +265,66 @@ fn a_grant_sent_inside_the_relationship_lets_a_lan_fetched_bundle_start_the_sess
             .is_none()
     );
 }
+
+/// ADR-0334: an issued capability and the grant that carries it survive a restart on both sides, with their expiry,
+/// and a use that was committed stays used after a restart.
+#[test]
+fn grants_and_the_issued_table_survive_a_restart() {
+    let mut p = active_pair();
+    assert!(grant(&mut p, START_S + DAY_S));
+
+    p.a = p.alice.restart().remove(0);
+    assert!(
+        !grant(&mut p, START_S + DAY_S),
+        "an unused grant issued today is enough: a refresh at start sends nothing"
+    );
+    p.b = p.bob.restart().remove(0);
+
+    let frame = p
+        .bob
+        .core
+        .lan_async_key_request_held(&p.b, &p.b_conv)
+        .unwrap()
+        .expect("Bob still holds Alice's grant after his restart");
+    assert!(
+        matches!(
+            p.alice.core.lan_async_key_handle(&p.a, &p.a_conv, &frame),
+            Some(Reply::Bundle { .. })
+        ),
+        "Alice still answers the capability she issued before her restart"
+    );
+
+    // Each side commits something, so the use is kept on both sides.
+    p.alice_says("m1", "after restart");
+    p.bob_says("b1", "me too");
+    p.a = p.alice.restart().remove(0);
+    p.b = p.bob.restart().remove(0);
+    assert!(
+        matches!(
+            p.alice.core.lan_async_key_handle(&p.a, &p.a_conv, &frame),
+            Some(Reply::Error(_))
+        ),
+        "a used capability stays used after a restart"
+    );
+    assert!(
+        p.bob
+            .core
+            .lan_async_key_request_held(&p.b, &p.b_conv)
+            .unwrap()
+            .is_none(),
+        "a spent grant does not come back after a restart"
+    );
+
+    // An expired grant is not used after a restart either.
+    assert!(grant(&mut p, START_S + 2 * 60 * 60));
+    p.bob.tick(3 * 60 * 60 * 1000);
+    p.b = p.bob.restart().remove(0);
+    assert!(
+        p.bob
+            .core
+            .lan_async_key_request_held(&p.b, &p.b_conv)
+            .unwrap()
+            .is_none(),
+        "an expired grant is dropped"
+    );
+}

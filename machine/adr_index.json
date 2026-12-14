@@ -3241,7 +3241,9 @@
       "date": "2026-11-28",
       "path": "decisions/ADR-0279-lan-async-key-fetch-responder.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0334"
+      ]
     },
     {
       "id": "ADR-0280",
@@ -3637,7 +3639,9 @@
       "date": "2026-12-14",
       "path": "decisions/ADR-0321-lan-key-fetch-grant-inside-the-relationship.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0334"
+      ]
     },
     {
       "id": "ADR-0322",
@@ -3655,7 +3659,9 @@
       "date": "2026-12-14",
       "path": "decisions/ADR-0323-when-the-app-sends-lan-key-fetch-grants.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0334"
+      ]
     },
     {
       "id": "ADR-0324",
@@ -3673,7 +3679,9 @@
       "date": "2026-12-14",
       "path": "decisions/ADR-0325-connect-now-by-passing-two-codes.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0334"
+      ]
     },
     {
       "id": "ADR-0326",
@@ -3745,6 +3753,20 @@
       "date": "2026-12-15",
       "path": "decisions/ADR-0333-archive-recovery-key.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0334",
+      "title": "LAN key-fetch grants and the issued table are kept across a restart in the encrypted profile record, and a long \"Connect now\" code is shown as a few QR codes (delegated; additive)",
+      "status": "Accepted for engineering (delegated design decision; additive). `scope-engines` Core state and the engineering web host and shared UI behind",
+      "date": "2026-12-15",
+      "path": "decisions/ADR-0334-lan-grants-kept-across-a-restart.md",
+      "amends": [
+        "ADR-0279",
+        "ADR-0321",
+        "ADR-0323",
+        "ADR-0325"
+      ],
       "amended_by": []
     }
   ]

@@ -61,8 +61,8 @@ function composed(core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, cl
       nearby: { platform: lanPlatform, link: { newPeer: () => createLanPeer(lan), renderQr: (code) => <QrCode payload={code} /> } },
     },
   });
-  // A restart voids every grant on both sides (ADR-0321 rule 3), so once per identity on this page the contacts with the
-  // choice on get a fresh one (ADR-0323 rule 2). The set keeps a re-render from sending twice.
+  // Once per identity on this page the contacts with the choice on are offered a fresh grant (ADR-0323 rule 2); Core sends
+  // none while an unused one from the last day is still out (ADR-0334 rule 3). The set keeps a re-render from asking twice.
   const key = `${ctx.profileId}:${String(ctx.generation)}`;
   if (localLink !== undefined && !refreshed.has(key)) {
     refreshed.add(key);
