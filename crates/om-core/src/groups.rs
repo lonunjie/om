@@ -28,6 +28,11 @@ pub const LBL_BINDING_HASH: &str = "OM-GROUP-COMMIT-BINDING-HASH-v1";
 /// Product cap on members for the reference client (G7, ruling 2026-11-13). A policy constant, not wire: the wire
 /// allows 512 (ADR-0176 F-27). Raising it needs no protocol change.
 pub const PRODUCT_MEMBER_CAP: usize = 32;
+/// Product cap on leaves (devices, services and bridges) this device admits into a Room (ADR-0324 rule 3). A policy
+/// constant, not wire: receivers read only the profile's registry limit. Profile 3 allows 256 itself.
+pub const PRODUCT_LEAF_CAP: u64 = 256;
+/// The same cap with larger Rooms turned on: ADR-0314 decision 3.5, until the Room's Home fans out (2.2).
+pub const PRODUCT_LEAF_CAP_LARGE: u64 = 512;
 const WIRE_MEMBER_CAP: usize = 512;
 
 pub const PRINCIPAL_ACCOUNT: u64 = 1;

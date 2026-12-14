@@ -6640,6 +6640,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0324-room-profile-4-larger-limit-behind-a-switch.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",

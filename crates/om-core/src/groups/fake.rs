@@ -23,6 +23,13 @@ fn classical() -> u64 {
     super::migration::CLASSICAL_GROUP_PROFILE
 }
 
+/// Whether a KeyPackage made for profile `a` joins a group on profile `b`: a real KeyPackage is bound to its suite, not
+/// to the profile, so profiles 3 and 4 (one suite, ADR-0324) share KeyPackages.
+fn same_suite(a: u64, b: u64) -> bool {
+    let pins = super::migration::registry_pins;
+    a == b || matches!((pins(a), pins(b)), (Some(x), Some(y)) if x.ciphersuite == y.ciphersuite)
+}
+
 /// A group profile the registry pins a suite for: what the real engine runs.
 fn supported(profile: u64) -> MlsResult<u64> {
     super::migration::registry_pins(profile)
@@ -403,7 +410,7 @@ impl GroupCrypto for FakeGroupCrypto {
             if env.now_ms > kp.not_after {
                 return Err(E("key_package_expired"));
             }
-            if kp.profile != self.g(group_id)?.profile {
+            if !same_suite(kp.profile, self.g(group_id)?.profile) {
                 return Err(E("add_failed"));
             }
             adds.push(kp);
@@ -547,7 +554,7 @@ impl GroupCrypto for FakeGroupCrypto {
             .ok()
             .and_then(|b| unframe("KP", &b).ok())
             .ok_or(E("welcome_rejected"))?;
-        if kp.profile != w.profile {
+        if !same_suite(kp.profile, w.profile) {
             return Err(E("no_matching_key_package"));
         }
         self.key_packages.remove(&used);

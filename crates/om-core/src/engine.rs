@@ -211,6 +211,8 @@ pub struct Core<R: RngCore + CryptoRng> {
     calls_enabled: bool,
     /// Group calls (ADR-0293) stay off until the whole feature is built; nothing in a release turns them on.
     group_calls_enabled: bool,
+    /// Larger Rooms (ADR-0324): profile 4 for new Rooms and a 512-leaf product cap. Off in every release.
+    large_rooms_enabled: bool,
     /// Group calls each profile observes. Memory only: they hold join keys and chains, and a restart leaves the call.
     room_calls: BTreeMap<ProfileId, crate::calls::group_call::RoomCalls>,
     expressive_enabled: bool,
@@ -319,6 +321,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
             blob_limits: None,
             calls_enabled: false,
             group_calls_enabled: false,
+            large_rooms_enabled: false,
             room_calls: BTreeMap::new(),
             expressive_enabled: false,
             recovery_place: None,
@@ -657,6 +660,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
         let mut calls = self
             .group_calls_enabled
             .then(|| self.room_calls.remove(&profile).unwrap_or_default());
+        let large_rooms = self.large_rooms_enabled;
         let res = self.txn(&profile, |tx| {
             let now_ms = tx.now_ms;
             let st = &mut *tx.st;
@@ -671,6 +675,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 signer: &dev.signer,
                 my_account: dev.account_id.to_vec(),
                 calls: calls.as_mut(),
+                large_rooms,
             };
             match f(&mut st.app, &mut gctx) {
                 Ok(r) => Ok(r),
@@ -3700,6 +3705,13 @@ impl<R: RngCore + CryptoRng> Core<R> {
     /// engineering host turns them on (the bridge's `init` option `groupCalls`, ADR-0300).
     pub fn enable_group_calls(&mut self) {
         self.group_calls_enabled = true;
+    }
+
+    /// Larger Rooms (ADR-0324): new Rooms start on profile 4 and this device admits up to 512 leaves instead of 256.
+    /// Off by default and in every release until a phone has been measured at 512 leaves (ADR-0314). Rooms joined on
+    /// profile 4 work either way; only what this device creates and admits changes.
+    pub fn enable_large_rooms(&mut self) {
+        self.large_rooms_enabled = true;
     }
 
     /// Media-key changes for the profile's group calls since the last take. Each key is handed over once.

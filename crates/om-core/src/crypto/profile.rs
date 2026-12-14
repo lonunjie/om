@@ -102,6 +102,13 @@ pub const REGISTRY: &[Profile] = &[
         group: Some(2),
     },
     Profile {
+        id: 4,
+        name: Some("OM-Group-HybridPQ-Draft-Large-v1"),
+        status: Status::Experimental,
+        one_to_one: None,
+        group: Some(2),
+    },
+    Profile {
         id: 65535,
         name: Some("insecure-test-profile"),
         status: Status::TestOnly,
@@ -406,7 +413,17 @@ mod tests {
             None,
             "profile 3 is group-only"
         );
-        assert_eq!(usable_generation(4, Group), None, "unregistered");
+        assert_eq!(
+            usable_generation(4, Group),
+            Some(2),
+            "profile 4 is profile 3 with a higher limit (ADR-0314 decision 3)"
+        );
+        assert_eq!(
+            usable_generation(4, OneToOne),
+            None,
+            "profile 4 is group-only"
+        );
+        assert_eq!(usable_generation(5, Group), None, "unregistered");
     }
 
     #[test]

@@ -38,7 +38,10 @@ pub const EXT_GROUP_PROFILE: u16 = 0xF04E;
 pub const CLASSICAL_GROUP_PROFILE: u64 = 2;
 /// `OM-Group-HybridPQ-Draft-v1`: the hybrid post-quantum group profile on the draft MLS suite 0x0010 (ADR-0306 rule 2).
 pub const HYBRID_PQ_DRAFT_GROUP_PROFILE: u64 = 3;
-/// The profile a new group starts on (ADR-0306 rule 4).
+/// `OM-Group-HybridPQ-Draft-Large-v1`: profile 3 with a higher limit and the rules of ADR-0314 decision 3 (ADR-0324).
+pub const HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE: u64 = 4;
+/// The profile a new group starts on (ADR-0306 rule 4). Profile 4 is used for a new Room only where the host turned
+/// larger Rooms on (ADR-0324 rule 3); until a phone has been measured at 512 leaves this stays profile 3.
 pub const NEW_GROUP_PROFILE: u64 = HYBRID_PQ_DRAFT_GROUP_PROFILE;
 /// `old_group_retention` bounds in seconds (section 7).
 pub const RETENTION_MIN: u64 = 3600;
@@ -257,6 +260,40 @@ pub struct GroupPins {
     pub ciphersuite: u64,
     /// `max_group_members`, counted in leaves (ADR-0284); `None` when the profile sets no limit of its own.
     pub max_group_members: Option<u64>,
+    /// `max_commit_adds`: the most new leaves one Commit may add (ADR-0314 decision 3.1); `None` when unlimited.
+    pub max_commit_adds: Option<u64>,
+    /// Digest of everything that protects the group (hash, generation, suite, commit binding and leaf attestation
+    /// signatures). Two profiles with the same bundle differ only in their limits (ADR-0314 decision 4).
+    pub bundle: [u8; 32],
+}
+
+/// The digest [`GroupPins::bundle`] holds for one registry row.
+fn bundle_of(p: &serde_json::Value) -> [u8; 32] {
+    let parts = serde_json::json!([
+        p["hash_alg"],
+        p["security_generation"]["group"],
+        p["group_mls_ciphersuite"]["code_point"],
+        p["group_commit_binding_signatures"],
+        p["leaf_attestation_signatures"],
+    ]);
+    crate::crypto::sha256(&[b"OM-GROUP-PROFILE-BUNDLE-v1", parts.to_string().as_bytes()])
+}
+
+/// ADR-0314 decision 4: a move from `from` to `to` that changes only the limit. `Some(true)` when the limit rises (the
+/// move is allowed although the two have one generation), `Some(false)` when it falls (always refused), `None` when
+/// the two differ in anything that protects the group, or either is unknown.
+pub fn limit_only_move(
+    pins: &dyn Fn(u64) -> Option<GroupPins>,
+    from: u64,
+    to: u64,
+) -> Option<bool> {
+    let (f, t) = (pins(from)?, pins(to)?);
+    if from == to || f.bundle != t.bundle {
+        return None;
+    }
+    // A profile with no limit of its own is unlimited, so it is the highest.
+    let lim = |p: GroupPins| p.max_group_members.unwrap_or(u64::MAX);
+    (lim(f) != lim(t)).then(|| lim(t) > lim(f))
 }
 
 /// The pins of `id` in `spec/registries/om-crypto-profiles.json`.
@@ -276,6 +313,8 @@ pub fn registry_pins(id: u64) -> Option<GroupPins> {
                     GroupPins {
                         ciphersuite: cs,
                         max_group_members: p["max_group_members"].as_u64(),
+                        max_commit_adds: p["max_commit_adds"].as_u64(),
+                        bundle: bundle_of(p),
                     },
                 ))
             })
@@ -376,16 +415,26 @@ pub fn check_migration(
     if m.from_profile != old.profile {
         return err("migration_from_mismatch");
     }
-    let generation = policy
-        .registry
-        .migration_allowed(
-            ConversationType::Group,
-            m.from_profile,
-            m.to_profile,
-            policy.floor,
-            policy.forbidden,
-        )
-        .map_err(refusal)?;
+    // ADR-0314 decision 4: a limit-only move never goes to a lower limit, and to a higher one it is allowed although
+    // the two profiles share a generation (it is neither an upgrade nor a downgrade).
+    let limit_only = limit_only_move(policy.pins, m.from_profile, m.to_profile);
+    if limit_only == Some(false) {
+        return err("migration_limit_lowered");
+    }
+    let generation = match policy.registry.migration_allowed(
+        ConversationType::Group,
+        m.from_profile,
+        m.to_profile,
+        policy.floor,
+        policy.forbidden,
+    ) {
+        Err(MigrationRefusal::LateralWithoutRetirement) if limit_only == Some(true) => policy
+            .registry
+            .get(m.to_profile)
+            .and_then(|p| p.generation(ConversationType::Group))
+            .ok_or(GroupError("migration_target_not_admissible"))?,
+        r => r.map_err(refusal)?,
+    };
     // Rule 4: the suite is the one the registry pins.
     let pins = (policy.pins)(m.to_profile).ok_or(GroupError("suite_not_pinned"))?;
     if pins.ciphersuite != m.to_ciphersuite {
@@ -515,6 +564,8 @@ mod tests {
             PQ => Some(GroupPins {
                 ciphersuite: PQ_SUITE,
                 max_group_members: Some(3),
+                max_commit_adds: None,
+                bundle: [14; 32],
             }),
             _ => None,
         }
@@ -608,7 +659,9 @@ mod tests {
             registry_pins(2),
             Some(GroupPins {
                 ciphersuite: 1,
-                max_group_members: None
+                max_group_members: None,
+                max_commit_adds: None,
+                bundle: registry_pins(2).unwrap().bundle,
             })
         );
         assert_eq!(registry_pins(1), None, "profile 1 has no group suite");
@@ -692,6 +745,106 @@ mod tests {
             commit: b"reinit",
         }];
         assert_eq!(check_migration(&rec, &c, &old(&l), &policy(1, &[])), Ok(2));
+    }
+
+    /// ADR-0314 decision 4 on the real registry: profile 3 moves to profile 4, never back, and nothing else counts
+    /// as a limit-only move.
+    #[test]
+    fn a_limit_only_move_goes_from_profile_3_to_4_and_never_back() {
+        use crate::crypto::profile::CURRENT;
+        let (p3, p4) = (
+            HYBRID_PQ_DRAFT_GROUP_PROFILE,
+            HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE,
+        );
+        assert_eq!(limit_only_move(&registry_pins, p3, p4), Some(true));
+        assert_eq!(limit_only_move(&registry_pins, p4, p3), Some(false));
+        assert_eq!(limit_only_move(&registry_pins, p3, p3), None);
+        assert_eq!(
+            limit_only_move(&registry_pins, 2, p4),
+            None,
+            "another suite"
+        );
+        assert_eq!(limit_only_move(&registry_pins, p4, 99), None, "unknown");
+        let real = |floor: u64, forbidden: &'static [u64]| Policy {
+            registry: CURRENT,
+            pins: &registry_pins,
+            floor,
+            forbidden,
+        };
+        let mut f = Fixture::new();
+        let l = leaves(&[COORD, LATE, OTHER]);
+        let up = f.sign(&Migration {
+            from_profile: p3,
+            to_profile: p4,
+            to_ciphersuite: PQ_SUITE,
+            ..record(&[])
+        });
+        let b = f.bind(&up, 40, b"reinit");
+        let c = [MigrationCommit {
+            binding: &b,
+            commit: b"reinit",
+        }];
+        let on = |profile| OldGroup { profile, ..old(&l) };
+        assert_eq!(check_migration(&up, &c, &on(p3), &real(2, &[])), Ok(2));
+        assert_eq!(
+            check_migration(&up, &c, &on(p3), &real(2, &[4])),
+            Err(GroupError("migration_target_not_admissible")),
+            "a forbidden target stays refused"
+        );
+        let down = f.sign(&Migration {
+            from_profile: p4,
+            to_profile: p3,
+            to_ciphersuite: PQ_SUITE,
+            ..record(&[])
+        });
+        let b = f.bind(&down, 40, b"reinit");
+        let c = [MigrationCommit {
+            binding: &b,
+            commit: b"reinit",
+        }];
+        assert_eq!(
+            check_migration(&down, &c, &on(p4), &real(2, &[])),
+            Err(GroupError("migration_limit_lowered"))
+        );
+        assert_eq!(
+            check_migration(&down, &c, &on(p4), &real(2, &[4])),
+            Err(GroupError("migration_limit_lowered")),
+            "not even away from a forbidden profile 4"
+        );
+    }
+
+    /// Profile 4 is profile 3 with a higher limit and the add rule: the registry rows differ in nothing else.
+    #[test]
+    fn profile_4_differs_from_profile_3_only_in_its_limits() {
+        let raw = include_str!("../../../../spec/registries/om-crypto-profiles.json");
+        let v: serde_json::Value = serde_json::from_str(raw).unwrap();
+        let row = |id: u64| {
+            let mut r = v["profiles"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["id"] == id)
+                .unwrap()
+                .as_object()
+                .unwrap()
+                .clone();
+            for k in ["id", "name", "note", "max_group_members", "max_commit_adds"] {
+                r.remove(k);
+            }
+            r
+        };
+        assert_eq!(row(3), row(4));
+        let (p3, p4) = (registry_pins(3).unwrap(), registry_pins(4).unwrap());
+        assert_eq!(p3.bundle, p4.bundle);
+        assert_eq!(
+            (p3.max_group_members, p3.max_commit_adds),
+            (Some(256), None)
+        );
+        assert_eq!(
+            (p4.max_group_members, p4.max_commit_adds),
+            (Some(2000), Some(16))
+        );
+        assert_ne!(registry_pins(2).unwrap().bundle, p3.bundle);
     }
 
     #[test]

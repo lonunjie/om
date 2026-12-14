@@ -137,14 +137,40 @@ fn classical_profile() -> u64 {
 /// ADR-0284 rules 1 to 3: whether a group still fits its profile's `max_group_members` after `adding` leaves. The
 /// limit counts MLS leaves (every device of every member). It is read for the admission of a new member only; a current
 /// member's own device is never refused by it. Every member reads the same parent tree, so every member decides alike.
-fn leaves_fit(engine: &dyn GroupCrypto, gid: &[u8], adding: usize) -> R<bool> {
+/// `product_cap` is this device's own lower cap when it admits (ADR-0324 rule 3); a receiver passes `None`, because a
+/// product cap must never make two members decide one Commit differently.
+fn leaves_fit(
+    engine: &dyn GroupCrypto,
+    gid: &[u8],
+    adding: usize,
+    product_cap: Option<u64>,
+) -> R<bool> {
     let profile = mls(engine.group_profile(gid))?;
-    let Some(max) = super::migration::registry_pins(profile).and_then(|p| p.max_group_members)
-    else {
+    let registry = super::migration::registry_pins(profile).and_then(|p| p.max_group_members);
+    let Some(max) = [registry, product_cap].into_iter().flatten().min() else {
         return Ok(true);
     };
     let now = mls(engine.members(gid))?.len();
     Ok(u64::try_from(now + adding).unwrap_or(u64::MAX) <= max)
+}
+
+/// ADR-0314 decision 3.1: whether one Commit may add `adding` new leaves to this group, by its profile's
+/// `max_commit_adds`. Sender and receiver read the same registry value, so they decide alike.
+fn adds_fit(engine: &dyn GroupCrypto, gid: &[u8], adding: usize) -> R<bool> {
+    let profile = mls(engine.group_profile(gid))?;
+    Ok(super::migration::registry_pins(profile)
+        .and_then(|p| p.max_commit_adds)
+        .is_none_or(|k| u64::try_from(adding).unwrap_or(u64::MAX) <= k))
+}
+
+/// The leaf cap this device applies when it admits (ADR-0324 rule 3): 256 by default, 512 where the host turned larger
+/// Rooms on. Never above the profile's own limit, which [`leaves_fit`] also reads.
+fn product_leaf_cap(large_rooms: bool) -> u64 {
+    if large_rooms {
+        super::PRODUCT_LEAF_CAP_LARGE
+    } else {
+        super::PRODUCT_LEAF_CAP
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1010,6 +1036,9 @@ pub struct GroupCtx<'a> {
     /// The group calls this device observes; `None` while group calls are switched off (ADR-0293), and then every
     /// call signal is dropped and every call intent refused.
     pub calls: Option<&'a mut crate::calls::group_call::RoomCalls>,
+    /// Larger Rooms (ADR-0324): new Rooms start on profile 4 and this device admits up to 512 leaves. Off by default
+    /// and in every release until a phone has been measured at that size (ADR-0314); then 256 and profile 3.
+    pub large_rooms: bool,
 }
 
 macro_rules! env {
@@ -1677,12 +1706,12 @@ impl AppState {
             name: name.to_string(),
             protection,
         })?;
-        mls(ctx.engine.create_group_for(
-            env!(ctx),
-            &gid,
-            &conv,
-            super::migration::NEW_GROUP_PROFILE,
-        ))?;
+        let profile = if ctx.large_rooms {
+            super::migration::HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE
+        } else {
+            super::migration::NEW_GROUP_PROFILE
+        };
+        mls(ctx.engine.create_group_for(env!(ctx), &gid, &conv, profile))?;
         self.group_install_genesis(&g)?;
         self.group_bind_mls_id(&conv, &gid)?;
         let (dev, acct, pk) = (
@@ -1901,9 +1930,13 @@ impl AppState {
             .map(|r| un(&r.key_package))
             .collect::<R<Vec<_>>>()?;
         // A returning member's own devices are never refused by the leaf limit (ADR-0284 rule 3).
-        if inv.rejoin.is_none() && !leaves_fit(&*ctx.engine, &self.group_mls_id(&conv)?, kps.len())?
-        {
+        let gid = self.group_mls_id(&conv)?;
+        let cap = product_leaf_cap(ctx.large_rooms);
+        if inv.rejoin.is_none() && !leaves_fit(&*ctx.engine, &gid, kps.len(), Some(cap))? {
             return err("group_full");
+        }
+        if !adds_fit(&*ctx.engine, &gid, kps.len())? {
+            return err("too_many_adds");
         }
         let id = self.group_prepare_intent(
             ctx,
@@ -3692,9 +3725,19 @@ impl AppState {
             return Ok(());
         }
         if intent_body.operation == op::MEMBER_ADMIT
-            && !leaves_fit(&*ctx.engine, &self.group_mls_id(conv)?, ci.added.len())?
+            && !leaves_fit(
+                &*ctx.engine,
+                &self.group_mls_id(conv)?,
+                ci.added.len(),
+                None,
+            )?
         {
             rep.events.push(GroupEvent::Dropped("group_full"));
+            return Ok(());
+        }
+        // ADR-0314 decision 3.1: any Commit, whatever its intent, adds at most the profile's `max_commit_adds` leaves.
+        if !adds_fit(&*ctx.engine, &self.group_mls_id(conv)?, ci.added.len())? {
+            rep.events.push(GroupEvent::Dropped("too_many_adds"));
             return Ok(());
         }
         if matches!(
@@ -4628,10 +4671,12 @@ mod roster_check_tests {
 
 #[cfg(test)]
 mod leaf_limit_tests {
-    use super::leaves_fit;
+    use super::{adds_fit, leaves_fit, product_leaf_cap};
     use crate::crypto::rng::insecure_test_rng::InsecureTestRng;
     use crate::groups::fake::FakeGroupCrypto;
-    use crate::groups::migration::{CLASSICAL_GROUP_PROFILE, HYBRID_PQ_DRAFT_GROUP_PROFILE};
+    use crate::groups::migration::{
+        CLASSICAL_GROUP_PROFILE, HYBRID_PQ_DRAFT_GROUP_PROFILE, HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE,
+    };
     use crate::groups::mls::{CryptoEnv, GroupCrypto};
 
     const GID: &[u8] = &[3; 24];
@@ -4683,16 +4728,54 @@ mod leaf_limit_tests {
     #[test]
     fn a_profile_3_group_admits_up_to_256_leaves_and_no_more() {
         let g = group(HYBRID_PQ_DRAFT_GROUP_PROFILE, 250);
-        assert!(leaves_fit(&g, GID, 6).unwrap(), "exactly 256");
-        assert!(!leaves_fit(&g, GID, 7).unwrap(), "257 is refused");
+        assert!(leaves_fit(&g, GID, 6, None).unwrap(), "exactly 256");
+        assert!(!leaves_fit(&g, GID, 7, None).unwrap(), "257 is refused");
+        assert!(
+            !leaves_fit(&g, GID, 7, Some(512)).unwrap(),
+            "a product cap never lifts the profile's limit"
+        );
         let full = group(HYBRID_PQ_DRAFT_GROUP_PROFILE, 256);
-        assert!(!leaves_fit(&full, GID, 1).unwrap());
-        assert!(leaves_fit(&full, GID, 0).unwrap());
+        assert!(!leaves_fit(&full, GID, 1, None).unwrap());
+        assert!(leaves_fit(&full, GID, 0, None).unwrap());
+    }
+
+    /// ADR-0324: a profile-4 group takes 2,000 leaves by the registry, this device admits only up to its product cap
+    /// (256, or 512 with larger Rooms on), and no Commit adds more than 16.
+    #[test]
+    fn a_profile_4_group_admits_to_the_product_cap_and_16_adds_at_a_time() {
+        assert_eq!(product_leaf_cap(false), 256);
+        assert_eq!(product_leaf_cap(true), 512);
+        let g = group(HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE, 500);
+        assert!(
+            leaves_fit(&g, GID, 12, Some(product_leaf_cap(true))).unwrap(),
+            "exactly 512"
+        );
+        assert!(
+            !leaves_fit(&g, GID, 13, Some(product_leaf_cap(true))).unwrap(),
+            "513 by this device"
+        );
+        assert!(
+            !leaves_fit(&g, GID, 1, Some(product_leaf_cap(false))).unwrap(),
+            "off: 256"
+        );
+        assert!(
+            leaves_fit(&g, GID, 1500, None).unwrap(),
+            "a receiver reads 2,000"
+        );
+        assert!(!leaves_fit(&g, GID, 1501, None).unwrap());
+        assert!(adds_fit(&g, GID, 16).unwrap());
+        assert!(!adds_fit(&g, GID, 17).unwrap());
+        let p3 = group(HYBRID_PQ_DRAFT_GROUP_PROFILE, 2);
+        assert!(
+            adds_fit(&p3, GID, 17).unwrap(),
+            "profile 3 keeps no add limit"
+        );
     }
 
     #[test]
     fn the_classical_profile_sets_no_leaf_limit_of_its_own() {
         let g = group(CLASSICAL_GROUP_PROFILE, 256);
-        assert!(leaves_fit(&g, GID, 100).unwrap());
+        assert!(leaves_fit(&g, GID, 100, None).unwrap());
+        assert!(adds_fit(&g, GID, 100).unwrap());
     }
 }

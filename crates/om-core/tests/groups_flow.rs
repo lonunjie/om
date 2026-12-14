@@ -25,6 +25,8 @@ struct Dev {
     unpinned: Vec<u8>,
     /// Group calls (ADR-0293); `None` is the switch in its default, off position.
     calls: Option<om_core::calls::group_call::RoomCalls>,
+    /// Larger Rooms (ADR-0324); off is the default.
+    large_rooms: bool,
 }
 
 impl Dev {
@@ -42,6 +44,7 @@ impl Dev {
             quarantined: vec![],
             unpinned: vec![],
             calls: None,
+            large_rooms: false,
         }
     }
     fn id(&self) -> Vec<u8> {
@@ -108,6 +111,7 @@ macro_rules! ctx {
             signer: &$d.signer,
             my_account: $d.account.clone(),
             calls: $d.calls.as_mut(),
+            large_rooms: $d.large_rooms,
         }
     };
 }
@@ -242,7 +246,13 @@ fn texts(d: &Dev, conv: &[u8]) -> Vec<String> {
 
 /// A creates a group inviting B; B1 accepts (releasing B1 and B2); the Add is prepared but not yet accepted.
 fn invited_and_accepted() -> (Vec<Dev>, Vec<u8>, String) {
+    invited_and_accepted_with(false)
+}
+
+/// As [`invited_and_accepted`], with the creator's larger-Rooms switch set to `large`.
+fn invited_and_accepted_with(large: bool) -> (Vec<Dev>, Vec<u8>, String) {
     let mut devs = vec![Dev::new(0xa1, 1), Dev::new(0xb1, 2), Dev::new(0xb2, 2)];
+    devs[0].large_rooms = large;
     let ra = with_rel(&mut devs[0], 2, RelState::Active);
     with_rel(&mut devs[1], 1, RelState::Active);
     with_rel(&mut devs[2], 1, RelState::Active);
@@ -289,7 +299,8 @@ fn invited_and_accepted() -> (Vec<Dev>, Vec<u8>, String) {
     let ev = pump(&mut devs, 1, rep);
     assert!(
         ev.iter()
-            .any(|(i, e)| *i == 0 && matches!(e, GroupEvent::CommitPrepared { .. }))
+            .any(|(i, e)| *i == 0 && matches!(e, GroupEvent::CommitPrepared { .. })),
+        "{ev:?}"
     );
     (devs, conv, inv)
 }
@@ -309,6 +320,58 @@ fn commit_id(d: &Dev) -> String {
         })
         .map(|(k, _)| k.clone())
         .unwrap_or_else(|| d.app.group_journal.keys().next().unwrap().clone())
+}
+
+/// ADR-0324: with larger Rooms off a new Room is on profile 3; with them on it is on profile 4, and the invitee, whose
+/// own switch is off, joins it and reads the same profile.
+#[test]
+fn larger_rooms_put_a_new_room_on_profile_4_and_others_join_it() {
+    use om_core::groups::migration::{
+        HYBRID_PQ_DRAFT_GROUP_PROFILE, HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE,
+    };
+    let profile = |d: &Dev, conv: &[u8]| {
+        d.eng
+            .group_profile(&d.app.group_mls_id(conv).unwrap())
+            .unwrap()
+    };
+    let (devs, conv, _) = invited_and_accepted_with(false);
+    assert_eq!(profile(&devs[0], &conv), HYBRID_PQ_DRAFT_GROUP_PROFILE);
+    let (mut devs, conv, _) = invited_and_accepted_with(true);
+    assert_eq!(
+        profile(&devs[0], &conv),
+        HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE
+    );
+    let id = commit_id(&devs[0]);
+    let d = &mut devs[0];
+    d.app
+        .group_do(
+            ctx!(d),
+            GroupIntent::CommitPublished {
+                intent_id: id.clone(),
+            },
+        )
+        .unwrap();
+    let rep = d
+        .app
+        .group_do(ctx!(d), GroupIntent::CommitAccepted { intent_id: id })
+        .unwrap();
+    let ev = pump(&mut devs, 0, rep);
+    for i in [1, 2] {
+        assert!(
+            has(
+                &ev,
+                i,
+                &GroupEvent::Joined {
+                    conversation_id: conv.clone()
+                }
+            ),
+            "{ev:?}"
+        );
+        assert_eq!(
+            profile(&devs[i], &conv),
+            HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE
+        );
+    }
 }
 
 #[test]

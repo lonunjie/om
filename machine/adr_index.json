@@ -3656,6 +3656,15 @@
       "path": "decisions/ADR-0323-when-the-app-sends-lan-key-fetch-grants.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0324",
+      "title": "Room profile 4: profile 3 with a higher limit, off by default until a phone is measured (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). Built in `om-core` behind the hidden Rooms surface (ADR-0301) and behind an engineering swit",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0324-room-profile-4-larger-limit-behind-a-switch.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

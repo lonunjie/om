@@ -330,3 +330,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0321 — The LAN key-fetch capability travels to the contact inside the relationship, and a bundle fetched over the LAN can start a session (delegated; additive)](ADR-0321-lan-key-fetch-grant-inside-the-relationship.md)
 - [ADR-0322 — Large migration frames travel through a BlobStore (delegated; additive)](ADR-0322-large-migration-frames-through-a-blobstore.md)
 - [ADR-0323 — When the app sends LAN key-fetch grants and uses them on an open LAN channel (delegated; additive)](ADR-0323-when-the-app-sends-lan-key-fetch-grants.md)
+- [ADR-0324 — Room profile 4: profile 3 with a higher limit, off by default until a phone is measured (delegated; additive)](ADR-0324-room-profile-4-larger-limit-behind-a-switch.md)
