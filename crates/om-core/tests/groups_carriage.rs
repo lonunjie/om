@@ -1120,3 +1120,255 @@ fn a_commit_frame_from_a_non_roster_device_is_dropped_before_any_mls_state() {
     assert_eq!(group_part(&a), before);
     let _ = &mut b;
 }
+
+// ------------------------------------------------------------------------------------------------ large frames (ADR-0317)
+
+/// A fixture Welcome body with its MLS Welcome replaced by `mls_bytes` of opaque bytes (this layer never reads them).
+fn welcome_with(mls_bytes: usize) -> FrameBody {
+    match decode_frame(&frame_vector("GroupTransportFrame/welcome")).unwrap() {
+        FrameBody::Welcome {
+            invite_id,
+            state,
+            routes,
+            heads,
+            ..
+        } => FrameBody::Welcome {
+            invite_id,
+            welcome: vec![0x5a; mls_bytes],
+            state,
+            routes,
+            heads,
+        },
+        _ => unreachable!(),
+    }
+}
+
+fn pointer(blob: &LargeBlob) -> LargeRef {
+    LargeRef {
+        inner_kind: blob.inner_kind,
+        blob_id: blob.blob_id,
+        size: blob.size,
+        digest: blob.digest,
+        key: blob.key,
+        locations: vec!["https://home.example/v1/blobs/x".into()],
+        read_cap: vec![7; 32],
+    }
+}
+
+/// ADR-0314 step 1: a Welcome for 21 to 512 devices (about 6.05 KB per profile-3 leaf, synthetic MLS bytes) cannot be
+/// one frame, goes once into a blob, and every device gets a pointer frame well inside the smallest bucket. The blob
+/// opens to exactly the body that was sealed.
+#[test]
+fn a_welcome_for_up_to_512_devices_travels_as_one_blob_and_a_small_pointer() {
+    let mut rng = InsecureTestRng::from_label(b"large-welcome");
+    for devices in [22usize, 256, 512] {
+        let body = welcome_with(devices * 6_050);
+        assert_eq!(encode_frame(&body).unwrap_err().0, "room_too_large");
+        let blob = seal_large(&body, &mut rng).unwrap();
+        assert_eq!(blob.inner_kind, FK_WELCOME);
+        assert!(blob.size as usize > devices * 6_050);
+        let frame = encode_frame(&FrameBody::Large(pointer(&blob))).unwrap();
+        assert!(
+            frame.len() < 400,
+            "{devices}: pointer frame is {} bytes",
+            frame.len()
+        );
+        let FrameBody::Large(r) = decode_frame(&frame).unwrap() else {
+            panic!("a pointer")
+        };
+        assert_eq!(r, pointer(&blob));
+        assert_eq!(r.open(&blob.ciphertext).unwrap(), body);
+    }
+}
+
+/// A large Commit (the batch-add worst case of ADR-0314 at 256 leaves, 313 KB) takes the same path.
+#[test]
+fn a_large_commit_travels_as_one_blob() {
+    let mut rng = InsecureTestRng::from_label(b"large-commit");
+    let FrameBody::Commit {
+        intent,
+        binding,
+        added,
+        heads,
+        ..
+    } = decode_frame(&frame_vector("GroupTransportFrame/commit")).unwrap()
+    else {
+        unreachable!()
+    };
+    let body = FrameBody::Commit {
+        intent,
+        binding,
+        commit: vec![0x33; 313_000],
+        added,
+        heads,
+    };
+    assert_eq!(encode_frame(&body).unwrap_err().0, "room_too_large");
+    let blob = seal_large(&body, &mut rng).unwrap();
+    assert_eq!(blob.inner_kind, FK_COMMIT);
+    assert_eq!(pointer(&blob).open(&blob.ciphertext).unwrap(), body);
+}
+
+/// Every way a pointer or its blob can be wrong is a drop before any group state is read.
+#[test]
+fn a_large_frame_is_refused_unless_it_is_needed_and_its_blob_is_exactly_the_committed_bytes() {
+    let mut rng = InsecureTestRng::from_label(b"large-refusals");
+    let body = welcome_with(200_000);
+    let blob = seal_large(&body, &mut rng).unwrap();
+    let r = pointer(&blob);
+    // a changed byte, a truncated blob, another blob: integrity, nothing decrypted
+    let mut bad = blob.ciphertext.clone();
+    bad[10] ^= 1;
+    assert_eq!(r.open(&bad).unwrap_err().0, "large_frame_integrity");
+    assert_eq!(
+        r.open(&blob.ciphertext[..blob.ciphertext.len() - 1])
+            .unwrap_err()
+            .0,
+        "large_frame_integrity"
+    );
+    let other = seal_large(&body, &mut rng).unwrap();
+    assert_eq!(
+        r.open(&other.ciphertext).unwrap_err().0,
+        "large_frame_integrity"
+    );
+    // the right bytes under the wrong kind: the body must decode as the kind the pointer names
+    let mut as_commit = r.clone();
+    as_commit.inner_kind = FK_COMMIT;
+    assert_eq!(
+        as_commit.open(&blob.ciphertext).unwrap_err().0,
+        "frame_body_invalid"
+    );
+    // a body that fits one frame is never sent large, and a pointer that claims one is dropped
+    assert_eq!(
+        seal_large(&welcome_with(100), &mut rng).unwrap_err().0,
+        "frame_not_large"
+    );
+    let mut small = r.clone();
+    small.size = 1_000;
+    assert_eq!(
+        encode_frame(&FrameBody::Large(small)).unwrap_err().0,
+        "frame_body_invalid"
+    );
+    // only a commit or a welcome goes large, and never a pointer to a pointer
+    assert_eq!(
+        seal_large(&FrameBody::App(vec![1; 200_000]), &mut rng)
+            .unwrap_err()
+            .0,
+        "frame_kind_not_large"
+    );
+    assert_eq!(
+        seal_large(&FrameBody::Large(r.clone()), &mut rng)
+            .unwrap_err()
+            .0,
+        "frame_kind_not_large"
+    );
+    for k in [2u64, 3, 5, 6, 10] {
+        let f = reframe(
+            &encode_frame(&FrameBody::Large(r.clone())).unwrap(),
+            |kind, b| {
+                let mut m = match cbor::decode(&b).unwrap() {
+                    V::M(m) => m,
+                    _ => unreachable!(),
+                };
+                m[0].1 = V::U(k);
+                (kind, cbor::encode(&V::M(m)))
+            },
+        );
+        assert_eq!(
+            decode_frame(&f).unwrap_err().0,
+            "frame_body_invalid",
+            "inner kind {k}"
+        );
+    }
+    // above the one-piece bound of the attachment scheme: refused, nothing sealed
+    assert_eq!(
+        seal_large(&welcome_with(MAX_LARGE_BODY), &mut rng)
+            .unwrap_err()
+            .0,
+        "room_too_large"
+    );
+}
+
+/// End to end through Core with a real Room: with the direct limit lowered (tests only), Alice's Welcome is refused
+/// as `large_frame`, sealed once, uploaded, receipted and sent as a pointer; Bob's Core reads the pointer, gets the
+/// blob and joins. A wrong blob changes nothing.
+#[test]
+fn a_large_welcome_joins_through_core_with_the_blob_the_host_fetched() {
+    set_direct_limit_for_test(Some(2_000));
+    let (mut p, _id, _intent) = accepted();
+    let w = p[0]
+        .rt
+        .core
+        .group_outbox(&p[0].ctx)
+        .unwrap()
+        .into_iter()
+        .find(|o| matches!(o.wire, GroupWire::Welcome { .. }))
+        .unwrap()
+        .to_outbound()
+        .unwrap();
+    assert_eq!(p[0].seal(&w).unwrap_err().0, "large_frame");
+    let (a, b) = p.split_at_mut(1);
+    let (a, b) = (&mut a[0], &mut b[0]);
+    let (r, step) = a.rt.core.group_large_prepare(&a.ctx, &w).unwrap();
+    assert!(a.rt.settle(&step));
+    let (blob_id, ct) = r.unwrap();
+    let ct = ct.expect("first time: a blob to upload");
+    // before the receipt there is nothing to point at
+    let (r, _) = a.rt.core.group_large_send(&a.ctx, &w).unwrap();
+    assert_eq!(r.unwrap_err().0, "large_not_uploaded");
+    let receipt = om_core::host::BlobReceipt {
+        read_cap: vec![1; 32],
+        locations: vec!["https://home.example/v1/blobs/b".into()],
+        digest: om_core::attach::ciphertext_digest(&ct),
+        expires_at: None,
+    };
+    let (r, step) =
+        a.rt.core
+            .group_large_receipt(&a.ctx, &blob_id, &receipt)
+            .unwrap();
+    assert!(a.rt.settle(&step));
+    r.unwrap();
+    // a second prepare of the same wire reuses the stored blob: nothing to upload again
+    let (r, step) = a.rt.core.group_large_prepare(&a.ctx, &w).unwrap();
+    assert!(a.rt.settle(&step));
+    assert_eq!(r.unwrap(), (blob_id, None));
+    a.rt.supply_routes(4);
+    let (r, step) = a.rt.core.group_large_send(&a.ctx, &w).unwrap();
+    assert!(a.rt.settle(&step));
+    let sealed = r.unwrap();
+    assert_eq!(sealed.len(), 1);
+    let wrapper = &sealed[0].wrapper;
+    // Bob: without the blob nothing changes; the pointer says what to fetch
+    let before = group_part(b);
+    assert_eq!(b.open(wrapper).unwrap_err().0, "large_frame_fetch");
+    assert_eq!(group_part(b), before);
+    let r =
+        b.rt.core
+            .group_frame_large_ref(&b.ctx, wrapper)
+            .unwrap()
+            .unwrap();
+    assert_eq!(r.blob_id, blob_id);
+    assert_eq!(r.locations, receipt.locations);
+    let mut bad = ct.clone();
+    bad[0] ^= 1;
+    let (res, _) =
+        b.rt.core
+            .group_frame_receive_large(&b.ctx, wrapper, &bad)
+            .unwrap();
+    assert_eq!(res.unwrap_err().0, "large_frame_integrity");
+    assert_eq!(group_part(b), before);
+    let (res, step) =
+        b.rt.core
+            .group_frame_receive_large(&b.ctx, wrapper, &ct)
+            .unwrap();
+    assert!(b.rt.settle(&step));
+    let rep = res.unwrap();
+    set_direct_limit_for_test(None);
+    assert!(
+        rep.events
+            .iter()
+            .any(|e| matches!(e, GroupEvent::Joined { .. })),
+        "{:?}",
+        rep.events
+    );
+    assert_eq!(b.groups(), 1);
+}

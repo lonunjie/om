@@ -425,7 +425,8 @@
       "6": "route_update",
       "7": "migration",
       "8": "migration_welcome",
-      "9": "profile_ready"
+      "9": "profile_ready",
+      "10": "large"
     },
     "call_signal_kind": {
       "1": "offer",
@@ -6942,7 +6943,7 @@
             ]
           },
           "req": true,
-          "note": "per frame_kind: commit/leave_request/welcome/admit_request/route_update/migration/migration_welcome/profile_ready carry the canonical encoding of the FrameBody* struct below; app carries one MLS PrivateMessage; the typed body is checked by a semantic pass (the codec schema has no cbor-in-bstr type)"
+          "note": "per frame_kind: commit/leave_request/welcome/admit_request/route_update/migration/migration_welcome/profile_ready/large carry the canonical encoding of the FrameBody* struct below; app carries one MLS PrivateMessage; the typed body is checked by a semantic pass (the codec schema has no cbor-in-bstr type)"
         }
       ]
     },
@@ -7146,10 +7147,11 @@
           "type": {
             "bstr": [
               0,
-              131000
+              16777200
             ]
           },
-          "req": true
+          "req": true,
+          "note": "above 131000 bytes only inside a large frame's blob (ADR-0317); the GroupTransportFrame body bound still applies to a direct frame"
         },
         {
           "key": 3,
@@ -7214,11 +7216,11 @@
           "type": {
             "bstr": [
               0,
-              131000
+              16777200
             ]
           },
           "req": true,
-          "note": "ratchet tree inside"
+          "note": "ratchet tree inside; above 131000 bytes only inside a large frame's blob (ADR-0317); the GroupTransportFrame body bound still applies to a direct frame"
         },
         {
           "key": 2,
@@ -7308,6 +7310,96 @@
             "n": [
               1,
               512
+            ]
+          },
+          "req": true
+        }
+      ]
+    },
+    "FrameBodyLarge": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "inner_kind",
+          "type": {
+            "uint": [
+              1,
+              4
+            ]
+          },
+          "req": true,
+          "note": "group_frame_kind of the body in the blob: 1 commit or 4 welcome; any other value is dropped (ADR-0317)"
+        },
+        {
+          "key": 1,
+          "name": "blob_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 2,
+          "name": "plaintext_size",
+          "type": {
+            "uint": [
+              1,
+              16777200
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 3,
+          "name": "ciphertext_digest",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "DS-HASH OM-BLOB-CIPHERTEXT-HASH-v1 over the exact blob bytes, checked before decryption"
+        },
+        {
+          "key": 4,
+          "name": "content_key",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "single-use AES-256-GCM-SIV content key of the attachment scheme (ADR-0150); travels only inside the sealed frame"
+        },
+        {
+          "key": 5,
+          "name": "locations",
+          "type": {
+            "array": {
+              "tstr": [
+                1,
+                2048
+              ]
+            },
+            "n": [
+              1,
+              8
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 6,
+          "name": "read_cap",
+          "type": {
+            "bstr": [
+              16,
+              64
             ]
           },
           "req": true

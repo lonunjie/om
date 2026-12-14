@@ -24,6 +24,9 @@ use crate::state::*;
 use std::collections::BTreeMap;
 use zeroize::Zeroize;
 
+/// A large body's BlobID and, when it is not stored yet, the ciphertext to upload (ADR-0317).
+pub type LargePrepared = ([u8; 32], Option<Vec<u8>>);
+
 /// One relationship-lane event handed to the group flow: the relationship and the flow's answer.
 pub type LanePumped = (String, Result<GroupReply, GroupError>);
 
@@ -941,6 +944,121 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 None => Err(e),
             },
         }
+    }
+
+    /// Run one carriage step that may change `AppState` (sealing, receipts) in its own transaction. A refusal changes
+    /// nothing.
+    fn carry_txn<T>(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        f: impl FnOnce(&mut AppState, &mut CarryEnv<'_, R>) -> Result<T, GroupError>,
+    ) -> Result<(Result<T, GroupError>, Step), CoreError> {
+        self.slot(ctx)?;
+        let mut refused: Option<GroupError> = None;
+        let res = self.txn(&ctx.profile_id, |tx| {
+            let now_s = tx.now_ms / 1000;
+            let st = &mut *tx.st;
+            let dev = st
+                .device
+                .as_ref()
+                .ok_or(CoreError::Invalid("no identity"))?;
+            let mut env = CarryEnv {
+                signer: &dev.signer,
+                device_id: dev.device_id,
+                account_id: dev.account_id,
+                rng: &mut *tx.rng,
+                offers: &mut *tx.room_offers,
+                now_s,
+            };
+            match f(&mut st.app, &mut env) {
+                Ok(v) => Ok(v),
+                Err(e) => {
+                    refused = Some(e);
+                    Err(CoreError::Invalid("group_refused"))
+                }
+            }
+        });
+        match res {
+            Ok((v, commit)) => Ok((
+                Ok(v),
+                Step {
+                    commit,
+                    handle: None,
+                },
+            )),
+            Err(e) => match refused {
+                Some(r) => Ok((Err(r), Step::default())),
+                None => Err(e),
+            },
+        }
+    }
+
+    /// ADR-0317: seal a Welcome or Commit that [`Self::group_frame_send`] refused as `large_frame` once for a
+    /// BlobStore. Returns the BlobID and the ciphertext to upload with the existing blob put, or no ciphertext when this
+    /// body is already stored (another destination of the same Commit). Then [`Self::group_large_receipt`] and
+    /// [`Self::group_large_send`].
+    pub fn group_large_prepare(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        out: &crate::groups::flow::Outbound,
+    ) -> Result<(Result<LargePrepared, GroupError>, Step), CoreError> {
+        self.carry_txn(ctx, |app, env| app.carry_large_prepare(env, out))
+    }
+
+    /// ADR-0317: the BlobStore receipt of a prepared large body.
+    pub fn group_large_receipt(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        blob_id: &[u8],
+        receipt: &crate::host::BlobReceipt,
+    ) -> Result<(Result<(), GroupError>, Step), CoreError> {
+        self.carry_txn(ctx, |app, _| app.carry_large_receipt(blob_id, receipt))
+    }
+
+    /// ADR-0317: seal the pointer to an uploaded large body to `out`'s destination devices. The host deposits each
+    /// `Sealed.wrapper` at `Sealed.entry`, as for [`Self::group_frame_send`].
+    pub fn group_large_send(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        out: &crate::groups::flow::Outbound,
+    ) -> Result<(Result<Vec<Sealed>, GroupError>, Step), CoreError> {
+        self.carry_txn(ctx, |app, env| app.carry_large_send(env, out))
+    }
+
+    /// ADR-0317: read a received wrapper's large-frame pointer (where to fetch the blob) without changing anything.
+    /// `None` when the wrapper is not a large frame on one of this device's routes.
+    pub fn group_frame_large_ref(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        wrapper: &[u8],
+    ) -> Result<Option<crate::groups::carriage::LargeRef>, CoreError> {
+        let now_s = self.clock.now_ms() / 1000;
+        Ok(self.slot(ctx)?.state.app.carry_large_ref(now_s, wrapper))
+    }
+
+    /// ADR-0317: apply a received large frame with the blob the host fetched for it. The blob is checked against the
+    /// pointer's digest and length before anything is decrypted; a mismatch is a drop.
+    pub fn group_frame_receive_large(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        wrapper: &[u8],
+        blob: &[u8],
+    ) -> Result<(Result<GroupReply, GroupError>, Step), CoreError> {
+        self.group_step(ctx, |app, gctx| {
+            let now_s = gctx.now_ms / 1000;
+            let r = app.carry_frame_in_large(gctx, now_s, wrapper, blob)?;
+            note_removals(app, &r, gctx.now_ms / 1000);
+            app.carry_outbox_add(&r, gctx.now_ms / 1000)?;
+            Ok(r)
+        })
+    }
+
+    /// ADR-0317: the held large frames, whose blob the host fetches again before [`Self::group_frame_receive_large`].
+    pub fn group_pending_large(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+    ) -> Result<Vec<Vec<u8>>, CoreError> {
+        Ok(self.slot(ctx)?.state.app.carry_pending_large())
     }
 
     /// Open a sealed wrapper that arrived at one of this device's per-Room routes and apply it (Welcome, App, Commit

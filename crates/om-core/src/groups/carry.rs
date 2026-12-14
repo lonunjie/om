@@ -634,47 +634,10 @@ impl AppState {
             (
                 Target::Device { device, .. },
                 GroupWire::Commit {
-                    conversation_id,
-                    signed_binding,
-                    commit,
-                    added,
-                    signed_intent,
-                    ..
+                    conversation_id, ..
                 },
             ) => {
-                let intent = un(signed_intent
-                    .as_deref()
-                    .ok_or(GroupError("intent_unsigned"))?)?;
-                let mut evidence = vec![];
-                for (d, _, _) in added {
-                    let d = un(d)?;
-                    let pr = self
-                        .carry_invite_peer(&d)
-                        .ok_or(GroupError("member_evidence_missing"))?;
-                    evidence.push(DeviceEvidence {
-                        device: d
-                            .as_slice()
-                            .try_into()
-                            .map_err(|_| GroupError("record_corrupt"))?,
-                        credential: un(&pr.credential)?,
-                        route: un(&pr.record)?,
-                    });
-                }
-                // D93: the signed head of each added account this device can evidence goes with the Commit, as it goes
-                // with a Welcome, so a member that never met the new person can still prove the new leaves. The
-                // committer's own account is left out: every receiver already holds a head for it, or it could not
-                // verify the committer at all.
-                let me = hex(&env.account_id);
-                let others: Vec<(String, String, String)> =
-                    added.iter().filter(|(_, a, _)| *a != me).cloned().collect();
-                let heads = self.carry_heads_for(env, &others, true)?;
-                let mut body = FrameBody::Commit {
-                    intent,
-                    binding: un(signed_binding)?,
-                    commit: un(commit)?,
-                    added: evidence,
-                    heads,
-                };
+                let mut body = self.carry_commit_body(env, &out.wire)?;
                 // A Commit whose heads would not fit one frame goes without them: the receiver then holds it for the
                 // missing head (fail closed), exactly as before D93, and nothing is dropped silently on the wire.
                 let frame = match cg::encode_frame(&body) {
@@ -683,7 +646,8 @@ impl AppState {
                         if let FrameBody::Commit { heads, .. } = &mut body {
                             heads.clear();
                         }
-                        cg::encode_frame(&body)?
+                        // Still too large: it goes through a BlobStore (ADR-0317, `Core::group_large_prepare`).
+                        cg::encode_frame(&body).map_err(large)?
                     }
                     Err(e) => return Err(e),
                 };
@@ -714,6 +678,58 @@ impl AppState {
             }
             _ => err("frame_kind_not_wired"),
         }
+    }
+
+    /// The `frame-body-commit` of an outbound Commit, with every added device's evidence and head (D93).
+    fn carry_commit_body<Rg: RngCore + CryptoRng>(
+        &self,
+        env: &mut CarryEnv<'_, Rg>,
+        wire: &GroupWire,
+    ) -> R<FrameBody> {
+        let GroupWire::Commit {
+            signed_binding,
+            commit,
+            added,
+            signed_intent,
+            ..
+        } = wire
+        else {
+            return err("frame_kind_not_wired");
+        };
+        let intent = un(signed_intent
+            .as_deref()
+            .ok_or(GroupError("intent_unsigned"))?)?;
+        let mut evidence = vec![];
+        for (d, _, _) in added {
+            let d = un(d)?;
+            let pr = self
+                .carry_invite_peer(&d)
+                .ok_or(GroupError("member_evidence_missing"))?;
+            evidence.push(DeviceEvidence {
+                device: d
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| GroupError("record_corrupt"))?,
+                credential: un(&pr.credential)?,
+                route: un(&pr.record)?,
+            });
+        }
+        // D93: the signed head of each added account this device can evidence goes with the Commit, as it goes
+        // with a Welcome, so a member that never met the new person can still prove the new leaves. The
+        // committer's own account is left out: every receiver already holds a head for it, or it could not
+        // verify the committer at all.
+        let me = hex(&env.account_id);
+        let others: Vec<(String, String, String)> =
+            added.iter().filter(|(_, a, _)| *a != me).cloned().collect();
+        let heads = self.carry_heads_for(env, &others, true)?;
+        let body = FrameBody::Commit {
+            intent,
+            binding: un(signed_binding)?,
+            commit: un(commit)?,
+            added: evidence,
+            heads,
+        };
+        Ok(body)
     }
 
     /// Seal `frame` to the stored per-Room route of `device`.
@@ -805,6 +821,21 @@ impl AppState {
         state: &str,
         directory: &[(String, String, String)],
     ) -> R<Vec<Sealed>> {
+        let (body, conv) = self.carry_welcome_body(env, invite_id, welcome, state, directory)?;
+        // Too large for one bucket: it goes through a BlobStore (ADR-0317, `Core::group_large_prepare`).
+        let frame = cg::encode_frame(&body).map_err(large)?;
+        self.carry_welcome_deliver(env, invite_id, &conv, &frame)
+    }
+
+    /// The `frame-body-welcome` of an outbound Welcome and its Room, minting this device's route for the Room.
+    fn carry_welcome_body<Rg: RngCore + CryptoRng>(
+        &mut self,
+        env: &mut CarryEnv<'_, Rg>,
+        invite_id: &str,
+        welcome: &str,
+        state: &str,
+        directory: &[(String, String, String)],
+    ) -> R<(FrameBody, String)> {
         let inv = self
             .group_invites
             .get(invite_id)
@@ -853,13 +884,32 @@ impl AppState {
         let mut rnd = [0u8; 32];
         env.rng.fill_bytes(&mut rnd);
         let signed_state = cg::sign_state(env.signer, &env.device_id, &st.encode(), rnd);
-        let frame = cg::encode_frame(&FrameBody::Welcome {
+        let body = FrameBody::Welcome {
             invite_id: un16(invite_id)?,
             welcome: un(welcome)?,
             state: signed_state,
             routes,
             heads,
-        })?;
+        };
+        Ok((body, conv))
+    }
+
+    /// Seal a Welcome frame (direct, or a large frame's pointer) to every device the invitee released, and make those
+    /// devices' routes the Room's.
+    fn carry_welcome_deliver<Rg: RngCore + CryptoRng>(
+        &mut self,
+        env: &mut CarryEnv<'_, Rg>,
+        invite_id: &str,
+        conv: &str,
+        frame: &[u8],
+    ) -> R<Vec<Sealed>> {
+        let inv = self
+            .group_invites
+            .get(invite_id)
+            .filter(|i| i.dir == InviteDir::Outgoing)
+            .cloned()
+            .ok_or(GroupError("unknown_invite"))?;
+        let iroom = invite_room(invite_id);
         let mut sealed = vec![];
         for r in &inv.releases {
             let d = un(&r.device)?;
@@ -869,7 +919,7 @@ impl AppState {
                 .ok_or(GroupError("route_missing"))?
                 .clone();
             let rec = self.carry_open_peer(&iroom, &d, &pr.record, env.now_s)?;
-            let (wrapper, entry) = cg::seal_frame(&frame, &rec, env.now_s, env.rng)?;
+            let (wrapper, entry) = cg::seal_frame(frame, &rec, env.now_s, env.rng)?;
             sealed.push(Sealed {
                 device: d,
                 wrapper,
@@ -878,9 +928,203 @@ impl AppState {
         }
         // the invitee's devices are Room members now: later frames to them use the same routes
         if let Some(m) = self.group_carriage.peers.get(&iroom).cloned() {
-            self.group_carriage.peers.entry(conv).or_default().extend(m);
+            self.group_carriage
+                .peers
+                .entry(conv.to_string())
+                .or_default()
+                .extend(m);
         }
         Ok(sealed)
+    }
+
+    // ------------------------------------------------------------------------------------------ large frames (ADR-0317)
+
+    /// Seal the body of a Welcome or Commit that [`Self::carry_frame_out`] refused as `large_frame`, once, for a
+    /// BlobStore. Returns the BlobID and the ciphertext to upload, or no ciphertext when this body's blob is already
+    /// stored (the receipt is held): every destination of one Commit then reuses that upload. The body is rebuilt only
+    /// when no receipt is held yet; a body sealed earlier and never uploaded is simply replaced.
+    pub fn carry_large_prepare<Rg: RngCore + CryptoRng>(
+        &mut self,
+        env: &mut CarryEnv<'_, Rg>,
+        out: &Outbound,
+    ) -> R<([u8; 32], Option<Vec<u8>>)> {
+        let key = large_wire_key(&out.wire)?;
+        let now_s = env.now_s;
+        self.group_carriage
+            .large_out
+            .retain(|l| l.since_s.saturating_add(cg::FRAME_WRAPPER_TTL_S) > now_s);
+        if let Some(l) = self
+            .group_carriage
+            .large_out
+            .iter()
+            .find(|l| l.wire == key && !l.locations.is_empty())
+        {
+            return Ok((
+                un(&l.blob_id)?
+                    .try_into()
+                    .map_err(|_| GroupError("record_corrupt"))?,
+                None,
+            ));
+        }
+        let body = match (&out.to, &out.wire) {
+            (
+                Target::Relationship(_),
+                GroupWire::Welcome {
+                    invite_id,
+                    welcome,
+                    state,
+                    directory,
+                },
+            ) => {
+                self.carry_welcome_body(env, invite_id, welcome, state, directory)?
+                    .0
+            }
+            (Target::Device { .. }, GroupWire::Commit { .. }) => {
+                self.carry_commit_body(env, &out.wire)?
+            }
+            _ => return err("frame_kind_not_large"),
+        };
+        let blob = cg::seal_large(&body, env.rng)?;
+        self.group_carriage.large_out.retain(|l| l.wire != key);
+        if self.group_carriage.large_out.len() >= cg::MAX_LARGE_OUT {
+            return err("large_out_full");
+        }
+        self.group_carriage.large_out.push(cg::LargeOut {
+            wire: key,
+            inner_kind: blob.inner_kind,
+            blob_id: hex(&blob.blob_id),
+            size: blob.size,
+            digest: hex(&blob.digest),
+            key: hex(&blob.key).into(),
+            locations: vec![],
+            read_cap: String::new(),
+            since_s: now_s,
+        });
+        Ok((blob.blob_id, Some(blob.ciphertext)))
+    }
+
+    /// Record the BlobStore receipt for a prepared large body (the host uploaded it).
+    pub fn carry_large_receipt(
+        &mut self,
+        blob_id: &[u8],
+        receipt: &crate::host::BlobReceipt,
+    ) -> R<()> {
+        if receipt.locations.is_empty()
+            || receipt.locations.len() > 8
+            || receipt
+                .locations
+                .iter()
+                .any(|l| l.is_empty() || l.len() > 2048)
+            || !(16..=64).contains(&receipt.read_cap.len())
+        {
+            return err("large_receipt_invalid");
+        }
+        let id = hex(blob_id);
+        let l = self
+            .group_carriage
+            .large_out
+            .iter_mut()
+            .find(|l| l.blob_id == id)
+            .ok_or(GroupError("large_unknown"))?;
+        if receipt.digest
+            != <[u8; 32]>::try_from(un(&l.digest)?.as_slice())
+                .map_err(|_| GroupError("record_corrupt"))?
+        {
+            return err("large_receipt_invalid");
+        }
+        l.locations = receipt.locations.clone();
+        l.read_cap = hex(&receipt.read_cap);
+        Ok(())
+    }
+
+    /// Seal the pointer to an uploaded large body to `out`'s destinations: every released invitee device for a Welcome,
+    /// the one device for a Commit. Each gets its own sealed frame on its own route, as for any frame.
+    pub fn carry_large_send<Rg: RngCore + CryptoRng>(
+        &mut self,
+        env: &mut CarryEnv<'_, Rg>,
+        out: &Outbound,
+    ) -> R<Vec<Sealed>> {
+        let key = large_wire_key(&out.wire)?;
+        let l = self
+            .group_carriage
+            .large_out
+            .iter()
+            .find(|l| l.wire == key && !l.locations.is_empty())
+            .cloned()
+            .ok_or(GroupError("large_not_uploaded"))?;
+        let b32 = |x: &str| -> R<[u8; 32]> {
+            un(x)?.try_into().map_err(|_| GroupError("record_corrupt"))
+        };
+        let frame = cg::encode_frame(&FrameBody::Large(cg::LargeRef {
+            inner_kind: l.inner_kind,
+            blob_id: b32(&l.blob_id)?,
+            size: l.size,
+            digest: b32(&l.digest)?,
+            key: b32(&l.key)?,
+            locations: l.locations.clone(),
+            read_cap: un(&l.read_cap)?,
+        }))?;
+        match (&out.to, &out.wire) {
+            (
+                Target::Relationship(_),
+                GroupWire::Welcome {
+                    invite_id, state, ..
+                },
+            ) => {
+                let st = GroupState::decode(&un(state)?)?;
+                self.carry_welcome_deliver(env, invite_id, &hex(&st.conversation_id), &frame)
+            }
+            (
+                Target::Device { device, .. },
+                GroupWire::Commit {
+                    conversation_id, ..
+                },
+            ) => self.carry_seal_to(env, conversation_id, device, &frame),
+            _ => err("frame_kind_not_large"),
+        }
+    }
+
+    /// The held large frames' wrappers: a retry needs their blob, so the host fetches it and calls
+    /// [`Self::carry_frame_in_large`] with each.
+    pub fn carry_pending_large(&self) -> Vec<Vec<u8>> {
+        self.group_carriage
+            .pending
+            .iter()
+            .filter(|p| p.large)
+            .filter_map(|p| unhex(&p.wrapper).ok())
+            .collect()
+    }
+
+    /// Read a received large frame's pointer without changing anything, so the host can fetch the blob. `None` for a
+    /// wrapper that is not a large frame on one of this device's routes.
+    pub fn carry_large_ref(&self, now_s: u64, wrapper: &[u8]) -> Option<cg::LargeRef> {
+        match cg::decode_frame(&self.carry_open_wrapper(now_s, wrapper).ok()?.1).ok()? {
+            FrameBody::Large(r) => Some(r),
+            _ => None,
+        }
+    }
+
+    /// Handle a received large frame with the blob the host fetched for it (verified before decryption). A held
+    /// pointer keeps its age; once it is applied it leaves the held list.
+    pub fn carry_frame_in_large(
+        &mut self,
+        gctx: &mut GroupCtx<'_>,
+        now_s: u64,
+        wrapper: &[u8],
+        blob: &[u8],
+    ) -> R<GroupReply> {
+        let w = hex(wrapper);
+        let since = self
+            .group_carriage
+            .pending
+            .iter()
+            .find(|p| p.wrapper == w)
+            .map(|p| p.since_s);
+        let rep = self.carry_frame_in_at(gctx, now_s, wrapper, since, Some(blob))?;
+        if !rep.events.iter().any(|e| matches!(e, GroupEvent::Held(_))) {
+            self.group_carriage.pending.retain(|p| p.wrapper != w);
+        }
+        Ok(rep)
     }
 
     /// Carry evidence for named accounts whose current controller head and ACS lineage are available.
@@ -1486,6 +1730,7 @@ impl AppState {
                     before_welcome,
                     refresh,
                     unanchored,
+                    large: held.large,
                 });
             }
         }
@@ -1536,10 +1781,15 @@ impl AppState {
         let mut out = vec![];
         for p in held {
             let Ok(w) = unhex(&p.wrapper) else { continue };
+            // A held large frame needs its blob again: it stays held until the host refetches it.
+            if p.large {
+                self.group_carriage.pending.push(p);
+                continue;
+            }
             // An invalid frame can fail after MLS stages or installs state. Roll back both stores together.
             let mut trial = self.clone();
             let snapshot = zeroize::Zeroizing::new(gctx.engine.snapshot());
-            match trial.carry_frame_in_at(gctx, now_s, &w, Some(p.since_s)) {
+            match trial.carry_frame_in_at(gctx, now_s, &w, Some(p.since_s), None) {
                 Ok(rep) => {
                     trial.carry_outbox_add(&rep, now_s)?;
                     *self = trial;
@@ -1568,16 +1818,11 @@ impl AppState {
         now_s: u64,
         wrapper: &[u8],
     ) -> R<GroupReply> {
-        self.carry_frame_in_at(gctx, now_s, wrapper, None)
+        self.carry_frame_in_at(gctx, now_s, wrapper, None, None)
     }
 
-    fn carry_frame_in_at(
-        &mut self,
-        gctx: &mut GroupCtx<'_>,
-        now_s: u64,
-        wrapper: &[u8],
-        since: Option<u64>,
-    ) -> R<GroupReply> {
+    /// Open a wrapper with the per-Room route it names: the Room and the inner frame bytes.
+    fn carry_open_wrapper(&self, now_s: u64, wrapper: &[u8]) -> R<(String, Vec<u8>)> {
         let key_id = cg::wrapper_key_id(wrapper).ok_or(GroupError("frame_invalid"))?;
         let (room, route) = self
             .group_carriage
@@ -1599,13 +1844,32 @@ impl AppState {
             now_s,
         )
         .map_err(|_| GroupError("frame_invalid"))?;
+        Ok((room, opened.inner_envelope.clone()))
+    }
+
+    fn carry_frame_in_at(
+        &mut self,
+        gctx: &mut GroupCtx<'_>,
+        now_s: u64,
+        wrapper: &[u8],
+        since: Option<u64>,
+        blob: Option<&[u8]>,
+    ) -> R<GroupReply> {
+        let (room, inner) = self.carry_open_wrapper(now_s, wrapper)?;
+        let mut body = cg::decode_frame(&inner)?;
+        let large = matches!(body, FrameBody::Large(_));
+        if let FrameBody::Large(r) = &body {
+            // The host fetches the blob first (`Core::group_frame_large_ref`); nothing changes without it.
+            body = r.open(blob.ok_or(GroupError("large_frame_fetch"))?)?;
+        }
         let held = Held {
             wrapper,
             since,
             now_s,
             room: &room,
+            large,
         };
-        match cg::decode_frame(&opened.inner_envelope)? {
+        match body {
             FrameBody::Welcome {
                 invite_id,
                 welcome,
@@ -2039,6 +2303,22 @@ struct Held<'a> {
     since: Option<u64>,
     now_s: u64,
     room: &'a str,
+    large: bool,
+}
+
+/// `carry_frame_out` refuses a Welcome or Commit too large for one bucket as `large_frame`: the host then sends it
+/// through a BlobStore (ADR-0317).
+fn large(e: GroupError) -> GroupError {
+    match e {
+        GroupError("room_too_large") => GroupError("large_frame"),
+        e => e,
+    }
+}
+
+/// The index of a large body: a digest of the outbound wire (local only, never on the wire).
+fn large_wire_key(wire: &GroupWire) -> R<String> {
+    let j = serde_json::to_vec(wire).map_err(|_| GroupError("record_corrupt"))?;
+    Ok(hex(&crate::crypto::sha256(&[b"om-large-out", &j])))
 }
 
 #[cfg(test)]

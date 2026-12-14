@@ -3593,6 +3593,15 @@
       "path": "decisions/ADR-0316-archive-a-chat-on-this-device.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0317",
+      "title": "Large Room Welcomes and Commits travel through a BlobStore (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). Built in `om-core` behind the hidden Rooms surface (ADR-0301). No security claim: the beta k",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0317-large-room-welcomes-and-commits-through-a-blobstore.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

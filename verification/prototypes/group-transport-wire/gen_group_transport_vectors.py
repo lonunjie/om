@@ -122,10 +122,14 @@ BODY_WELCOME = M([0, INVITE_ID], [1, B(det("mls-welcome", 2400))], [2, B(py_enc(
                  [3, [M([0, B(v4.DEV[0])], [1, cred_bytes(v4.DEV[0])], [2, route_bytes(route("m0", v4.DEV[0]))])]])
 BODY_ADMIT = M([0, INVITE_ID], [1, [REL1]], [2, HEAD_BYTES])
 BODY_ROUTE_UPDATE = M([0, [route_bytes(ROUTES["typical"])]])
+# ADR-0317: a pointer to a welcome body of about 512 profile-3 leaves stored once in a BlobStore
+BODY_LARGE = M([0, 4], [1, B(det("large-blob-id", 32))], [2, 3_100_000], [3, B(det("large-digest", 32))],
+               [4, B(det("large-content-key", 32))], [5, ["https://home.example/v1/blobs/large"]],
+               [6, B(det("large-read-cap", 32))])
 
-KIND = {"commit": 1, "leave_request": 2, "app": 3, "welcome": 4, "admit_request": 5, "route_update": 6}
+KIND = {"commit": 1, "leave_request": 2, "app": 3, "welcome": 4, "admit_request": 5, "route_update": 6, "large": 10}
 BODIES = {"commit": BODY_COMMIT, "leave_request": BODY_LEAVE, "app": BODY_APP, "welcome": BODY_WELCOME,
-          "admit_request": BODY_ADMIT, "route_update": BODY_ROUTE_UPDATE}
+          "admit_request": BODY_ADMIT, "route_update": BODY_ROUTE_UPDATE, "large": BODY_LARGE}
 
 
 def body_bytes(b):
@@ -284,7 +288,7 @@ def gen():
     F = "GroupTransportFrame"
     base = FRAMES["leave_request"]
     neg(F, "frame-kind-0", "value_range", mset(base, 2, 0))
-    neg(F, "frame-kind-10", "value_range", mset(base, 2, 10))
+    neg(F, "frame-kind-11", "value_range", mset(base, 2, 11))
     neg(F, "frame-kind-missing", "missing_field", mdel(base, 2))
     neg(F, "frame-kind-wrong-type", "wrong_type", mset(base, 2, "commit"))
     neg(F, "body-empty", "value_range", mset(base, 3, B(b"")))

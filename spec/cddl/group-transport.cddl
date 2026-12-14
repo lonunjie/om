@@ -23,15 +23,16 @@ GroupRouteRecord = {
 
 GroupTransportFrame = {
   0: 33, 1: 1,
-  2: 1..9,                                  ; frame_kind: commit, leave_request, app, welcome, admit_request, route_update,
-                                            ; migration, migration_welcome, profile_ready (7 to 9: ADR-0286, group-migration.cddl)
+  2: 1..10,                                 ; frame_kind: commit, leave_request, app, welcome, admit_request, route_update,
+                                            ; migration, migration_welcome, profile_ready (7 to 9: ADR-0286, group-migration.cddl),
+                                            ; large (10: ADR-0317)
   3: bstr .size (1..131000),                ; body, per kind below
   ? 23: extensions,
 }
 frame-body-commit = {
   0: bstr .cbor signed-GroupControlIntent,  ; type 29 envelope
   1: bstr .cbor signed-GroupCommitBinding,  ; type 30 envelope
-  2: bstr,                                  ; MLS Commit
+  2: bstr,                                  ; MLS Commit (above 131000 bytes only inside a large frame's blob, ADR-0317)
   ? 3: [1*64 group-release-evidence],       ; devices this Commit adds
   ? 4: [1*64 group-account-head],           ; signed head of each account those devices belong to (D93)
 }
@@ -39,13 +40,25 @@ frame-body-leave-request = { 0: bstr .cbor signed-GroupControlIntent }
 frame-body-app = bstr                       ; MLS PrivateMessage; nothing else
 frame-body-welcome = {
   0: opaque-id16,                           ; invite_id
-  1: bstr,                                  ; MLS Welcome (ratchet tree inside)
+  1: bstr,                                  ; MLS Welcome (ratchet tree inside; above 131000 bytes only in a large frame's blob)
   2: bstr .cbor signed-GroupControlState,   ; type 28 head
   3: [1*512 group-member-route],
   ? 4: [1*512 group-account-head],          ; signed head of every account the Welcome names
 }
 frame-body-admit-request = { 0: opaque-id16, 1: [1*16 group-release], 2: bstr .cbor signed-AccountControlHead }
 frame-body-route-update = { 0: [1*512 bstr .cbor signed-GroupRouteRecord] }
+; ADR-0317: a commit or welcome body too large for one bucket. The body (the canonical frame-body-commit or
+; frame-body-welcome) is encrypted once with the attachment scheme (ADR-0150) and stored once in a BlobStore; each
+; destination device gets this small frame, sealed to its route like any other.
+frame-body-large = {
+  0: 1 / 4,                                 ; inner_kind: commit or welcome
+  1: bstr .size 32,                         ; blob_id
+  2: 1..16777200,                           ; plaintext_size (the encoded body)
+  3: bstr .size 32,                         ; ciphertext_digest, OM-BLOB-CIPHERTEXT-HASH-v1
+  4: bstr .size 32,                         ; content_key, single use
+  5: [1*8 tstr .size (1..2048)],            ; locations from the BlobStore receipt
+  6: bstr .size (16..64),                   ; read_cap from the BlobStore receipt
+}
 
 group-release = {
   0: device-id,

@@ -323,3 +323,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0314 — Rooms past 256 devices: one hybrid tree with a higher limit, not the amortized combiner (delegated; additive)](ADR-0314-rooms-past-256-devices-one-hybrid-tree-not-the-combiner.md)
 - [ADR-0315 — Forward a message: the text alone, sent on the tap that picks the chat (delegated; additive)](ADR-0315-forward-a-message-text-alone-sent-on-tap.md)
 - [ADR-0316 — Archive a chat on this device; a new message brings it back unless the chat is muted (delegated; additive)](ADR-0316-archive-a-chat-on-this-device.md)
+- [ADR-0317 — Large Room Welcomes and Commits travel through a BlobStore (delegated; additive)](ADR-0317-large-room-welcomes-and-commits-through-a-blobstore.md)

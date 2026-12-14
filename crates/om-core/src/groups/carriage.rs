@@ -80,6 +80,30 @@ pub const FK_APP: u64 = 3;
 pub const FK_WELCOME: u64 = 4;
 pub const FK_ADMIT_REQUEST: u64 = 5;
 pub const FK_ROUTE_UPDATE: u64 = 6;
+/// A commit or welcome body too large for one bucket, carried in a BlobStore (ADR-0317).
+pub const FK_LARGE: u64 = 10;
+/// The largest body a large frame carries: the attachment scheme's one-piece bound (ADR-0317).
+pub const MAX_LARGE_BODY: usize = crate::attach::HARD_MAX_PLAINTEXT as usize;
+
+#[cfg(feature = "test-loopback")]
+thread_local! {
+    static DIRECT_LIMIT: core::cell::Cell<Option<usize>> = const { core::cell::Cell::new(None) };
+}
+
+/// Tests only: lower the largest body sent directly, so a small real Room exercises the large-frame path end to end.
+#[cfg(feature = "test-loopback")]
+pub fn set_direct_limit_for_test(limit: Option<usize>) {
+    DIRECT_LIMIT.with(|c| c.set(limit));
+}
+
+/// The largest body a frame carries directly; anything larger goes as a large frame.
+fn direct_limit() -> usize {
+    #[cfg(feature = "test-loopback")]
+    if let Some(n) = DIRECT_LIMIT.with(|c| c.get()) {
+        return n;
+    }
+    MAX_FRAME_BODY
+}
 
 fn registry() -> &'static om_codec::Registry {
     static R: OnceLock<om_codec::Registry> = OnceLock::new();
@@ -449,6 +473,105 @@ pub enum FrameBody {
     RouteUpdate {
         routes: Vec<Vec<u8>>,
     },
+    /// A pointer to a commit or welcome body stored once in a BlobStore (ADR-0317). Never nested.
+    Large(LargeRef),
+}
+
+/// `frame-body-large` (ADR-0317): where a too-large commit or welcome body is, and the single-use key that opens it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct LargeRef {
+    /// [`FK_COMMIT`] or [`FK_WELCOME`].
+    pub inner_kind: u64,
+    pub blob_id: [u8; 32],
+    pub size: u64,
+    pub digest: [u8; 32],
+    pub key: [u8; 32],
+    pub locations: Vec<String>,
+    pub read_cap: Vec<u8>,
+}
+
+impl core::fmt::Debug for LargeRef {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("LargeRef")
+            .field("inner_kind", &self.inner_kind)
+            .field("size", &self.size)
+            .field("key", &"<redacted>")
+            .finish_non_exhaustive()
+    }
+}
+
+impl core::fmt::Debug for LargeBlob {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("LargeBlob")
+            .field("inner_kind", &self.inner_kind)
+            .field("size", &self.size)
+            .field("key", &"<redacted>")
+            .finish_non_exhaustive()
+    }
+}
+
+/// A large body sealed once for the BlobStore: the host uploads `ciphertext` under `blob_id`.
+pub struct LargeBlob {
+    pub inner_kind: u64,
+    pub blob_id: [u8; 32],
+    pub size: u64,
+    pub digest: [u8; 32],
+    pub key: [u8; 32],
+    pub ciphertext: Vec<u8>,
+}
+
+/// Encrypt the canonical body of a commit or welcome once, with the attachment scheme (fresh random key and BlobID).
+/// Refused when the body would fit one frame (it then goes directly) or exceeds [`MAX_LARGE_BODY`].
+pub fn seal_large<Rg: RngCore + CryptoRng>(body: &FrameBody, rng: &mut Rg) -> R<LargeBlob> {
+    let inner_kind = body.kind();
+    if inner_kind != FK_COMMIT && inner_kind != FK_WELCOME {
+        return drop_("frame_kind_not_large");
+    }
+    let inner = encode_body(body);
+    if inner.len() > MAX_LARGE_BODY {
+        return drop_("room_too_large");
+    }
+    if inner.len() <= direct_limit() {
+        return drop_("frame_not_large");
+    }
+    // The receiver's decoder must accept what goes into the blob.
+    decode_body(inner_kind, &inner, MAX_LARGE_BODY)?;
+    let (mut key, mut blob_id) = ([0u8; 32], [0u8; 32]);
+    rng.fill_bytes(&mut key);
+    rng.fill_bytes(&mut blob_id);
+    let ciphertext = crate::attach::seal(&key, &blob_id, &inner);
+    Ok(LargeBlob {
+        inner_kind,
+        blob_id,
+        size: inner.len() as u64,
+        digest: crate::attach::ciphertext_digest(&ciphertext),
+        key,
+        ciphertext,
+    })
+}
+
+impl LargeRef {
+    /// Verify the fetched bytes (length and digest) before decrypting, then decode the body strictly as its kind.
+    /// Anything else is a drop: a pointer to a pointer, a body of another kind, bytes that are not the committed ones.
+    pub fn open(&self, ciphertext: &[u8]) -> R<FrameBody> {
+        let a = crate::attach::AttachmentRef {
+            blob_id: self.blob_id,
+            media_type: String::new(),
+            plaintext_size: self.size,
+            ciphertext_digest: self.digest,
+            key: self.key,
+            locations: vec![],
+            filename: None,
+            width: None,
+            height: None,
+            duration_ms: None,
+            read_cap: None,
+        };
+        let inner = a
+            .open(ciphertext)
+            .map_err(|_| GroupError("large_frame_integrity"))?;
+        decode_body(self.inner_kind, &inner, MAX_LARGE_BODY)
+    }
 }
 
 impl FrameBody {
@@ -460,6 +583,7 @@ impl FrameBody {
             FrameBody::Welcome { .. } => FK_WELCOME,
             FrameBody::AdmitRequest { .. } => FK_ADMIT_REQUEST,
             FrameBody::RouteUpdate { .. } => FK_ROUTE_UPDATE,
+            FrameBody::Large(_) => FK_LARGE,
         }
     }
 }
@@ -484,7 +608,31 @@ fn release_v(r: &Release) -> V {
 /// The canonical bytes of a `GroupTransportFrame` (type 33) carrying `body`. Refuses a body the receiver would drop
 /// (empty MLS part, size) so a sender never produces a frame its own decoder rejects.
 pub fn encode_frame(body: &FrameBody) -> R<Vec<u8>> {
-    let inner: Vec<u8> = match body {
+    let inner = encode_body(body);
+    if inner.is_empty()
+        || (inner.len() > direct_limit() && body.kind() != FK_LARGE)
+        || inner.len() > MAX_FRAME_BODY
+    {
+        return drop_("room_too_large");
+    }
+    let frame = cbor::encode(&V::M(vec![
+        (0, V::U(33)),
+        (1, V::U(1)),
+        (2, V::U(body.kind())),
+        (3, V::B(inner)),
+    ]));
+    // A sealed frame must fit the largest bucket (131,068 bytes of inner; ADR-0189 1.6).
+    if frame.len() + 4 > *delivery::BUCKETS.last().expect("buckets") {
+        return drop_("room_too_large");
+    }
+    // The sender checks its own work with the receiver's decoder.
+    decode_frame(&frame)?;
+    Ok(frame)
+}
+
+/// The canonical encoding of a frame body (the `GroupTransportFrame.body` bytes, or a large frame's blob plaintext).
+fn encode_body(body: &FrameBody) -> Vec<u8> {
+    match body {
         FrameBody::Commit {
             intent,
             binding,
@@ -538,23 +686,19 @@ pub fn encode_frame(body: &FrameBody) -> R<Vec<u8>> {
             0,
             V::A(routes.iter().map(|r| V::B(r.clone())).collect()),
         )])),
-    };
-    if inner.is_empty() || inner.len() > MAX_FRAME_BODY {
-        return drop_("room_too_large");
+        FrameBody::Large(l) => cbor::encode(&V::M(vec![
+            (0, V::U(l.inner_kind)),
+            (1, V::B(l.blob_id.to_vec())),
+            (2, V::U(l.size)),
+            (3, V::B(l.digest.to_vec())),
+            (4, V::B(l.key.to_vec())),
+            (
+                5,
+                V::A(l.locations.iter().map(|x| V::T(x.clone())).collect()),
+            ),
+            (6, V::B(l.read_cap.clone())),
+        ])),
     }
-    let frame = cbor::encode(&V::M(vec![
-        (0, V::U(33)),
-        (1, V::U(1)),
-        (2, V::U(body.kind())),
-        (3, V::B(inner)),
-    ]));
-    // A sealed frame must fit the largest bucket (131,068 bytes of inner; ADR-0189 1.6).
-    if frame.len() + 4 > *delivery::BUCKETS.last().expect("buckets") {
-        return drop_("room_too_large");
-    }
-    // The sender checks its own work with the receiver's decoder.
-    decode_frame(&frame)?;
-    Ok(frame)
 }
 
 fn bytes16(v: &V) -> R<[u8; 16]> {
@@ -590,6 +734,11 @@ pub fn decode_frame(bytes: &[u8]) -> R<FrameBody> {
     let v = c(cbor::decode(bytes))?;
     let kind = c(c(v.get(2))?.u())?;
     let inner = c(c(v.get(3))?.b())?;
+    decode_body(kind, inner, MAX_FRAME_BODY)
+}
+
+/// Decode one frame body of `kind` strictly, bounded by `max` (a direct frame's body, or a large frame's blob).
+fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
     let name = match kind {
         FK_COMMIT => "FrameBodyCommit",
         FK_LEAVE_REQUEST => "FrameBodyLeaveRequest",
@@ -599,14 +748,13 @@ pub fn decode_frame(bytes: &[u8]) -> R<FrameBody> {
         FK_WELCOME => "FrameBodyWelcome",
         FK_ADMIT_REQUEST => "FrameBodyAdmitRequest",
         FK_ROUTE_UPDATE => "FrameBodyRouteUpdate",
+        // A pointer is never inside a blob: only a direct frame may carry one.
+        FK_LARGE if max == MAX_FRAME_BODY => "FrameBodyLarge",
         _ => return drop_("frame_invalid"),
     };
     // Unknown fields, duplicate or unsorted keys, non-minimal integers and a body that is another kind's struct all
     // fail here as `frame_body_invalid`.
-    if registry()
-        .check_struct(name, inner, MAX_FRAME_BODY)
-        .is_err()
-    {
+    if registry().check_struct(name, inner, max).is_err() {
         return drop_("frame_body_invalid");
     }
     let b = c(cbor::decode(inner))?;
@@ -649,6 +797,34 @@ pub fn decode_frame(bytes: &[u8]) -> R<FrameBody> {
                 .map(|x| Ok(c(x.b())?.to_vec()))
                 .collect::<R<_>>()?,
         },
+        FK_LARGE => {
+            let b32 = |k: u64| -> R<[u8; 32]> {
+                c(c(c(b.get(k))?.b())?
+                    .try_into()
+                    .map_err(|_| crate::crypto::Error::Binding("len")))
+            };
+            let inner_kind = c(c(b.get(0))?.u())?;
+            if inner_kind != FK_COMMIT && inner_kind != FK_WELCOME {
+                return drop_("frame_body_invalid");
+            }
+            let size = c(c(b.get(2))?.u())?;
+            // A body that fits one frame is never sent through a BlobStore.
+            if size <= direct_limit() as u64 {
+                return drop_("frame_body_invalid");
+            }
+            FrameBody::Large(LargeRef {
+                inner_kind,
+                blob_id: b32(1)?,
+                size,
+                digest: b32(3)?,
+                key: b32(4)?,
+                locations: arr(5)?
+                    .iter()
+                    .map(|x| Ok(c(x.t())?.to_string()))
+                    .collect::<R<_>>()?,
+                read_cap: c(c(b.get(6))?.b())?.to_vec(),
+            })
+        }
         _ => unreachable!("matched above"),
     })
 }
@@ -849,6 +1025,32 @@ pub struct PendingFrame {
     pub refresh: Vec<String>,
     /// Accounts (hex) that still need a verified head. A new relationship can provide a refresh path.
     pub unanchored: Vec<String>,
+    /// A large frame's pointer (ADR-0317): a retry needs the blob again, so the host refetches it
+    /// (`Core::group_pending_large`) instead of Core retrying it alone.
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    pub large: bool,
+}
+
+/// Large bodies sealed at once (a bound, not a wire limit).
+pub const MAX_LARGE_OUT: usize = 8;
+
+/// One large body sealed for a BlobStore (ADR-0317). Keyed by a digest of the outbound wire, so every destination
+/// of the same Commit reuses one upload.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LargeOut {
+    pub wire: String,
+    pub inner_kind: u64,
+    pub blob_id: String,
+    pub size: u64,
+    pub digest: String,
+    pub key: SecretHex,
+    /// The BlobStore receipt, once the host has uploaded the blob.
+    #[serde(default)]
+    pub locations: Vec<String>,
+    #[serde(default)]
+    pub read_cap: String,
+    pub since_s: u64,
 }
 
 /// Where an outbox frame goes.
@@ -995,6 +1197,10 @@ pub struct GroupCarriageRec {
     /// Frames held while an account proof or Room transition is missing (ADR-0212).
     #[serde(default)]
     pub pending: Vec<PendingFrame>,
+    /// Large commit and welcome bodies this device sealed for a BlobStore, until every destination has its pointer
+    /// (ADR-0317). Bounded by [`MAX_LARGE_OUT`], expiring after [`FRAME_WRAPPER_TTL_S`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub large_out: Vec<LargeOut>,
     /// Frames this Core owns until the host reports them deposited, oldest first.
     #[serde(default)]
     pub outbox: Vec<OutItem>,
