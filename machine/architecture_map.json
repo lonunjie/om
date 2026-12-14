@@ -1030,5 +1030,12 @@
       ]
     }
   ],
-  "design_gate_since": "7e07724"
+  "design_gate_since": "7e07724",
+  "design_gate_late_trailers": {
+    "7e24ef1b": {
+      "read": ["provider_deployment_supply_chain"],
+      "departures": "none",
+      "note": "kind-5 and kind-11 CDDL additions; domain left out of Design-Read at commit time; recorded 2026-12-15 with the operator's yes after the batch check read the continuity and registry-history passages of SOFTWARE_SUPPLY_CHAIN_AND_UPDATES.md only; the added ids are additive and make registries passes"
+    }
+  }
 }

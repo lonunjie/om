@@ -135,6 +135,10 @@ def cmd_audit() -> int:
     if r.returncode != 0:
         print("design_gate: cannot read history (shallow clone?); audit skipped")
         return 0
+    # A commit already pushed cannot be amended (no force-push), so a missing domain is recorded afterwards in
+    # architecture_map.json "design_gate_late_trailers": {"<sha prefix>": {"read": [...], "departures": ..., "note": ...}}
+    # (operator's yes, 2026-12-15). The audit still names each such commit, so every late record stays visible.
+    late = amap.get("design_gate_late_trailers", {})
     bad = 0
     for rec in r.stdout.split("\x01"):
         if not rec.strip():
@@ -147,6 +151,10 @@ def cmd_audit() -> int:
         read = TRAILER("Design-Read", msg)
         have = {x.strip() for x in read.group(1).split(",")} if read else set()
         dep = TRAILER("Design-Departures", msg)
+        fix = next((v for k, v in late.items() if full.startswith(k)), None)
+        if fix and (set(doms) - have) <= set(fix.get("read", [])) and (dep or fix.get("departures")):
+            print(f"design_gate: commit {short} carries a late Design-Read record: {', '.join(fix['read'])} ({fix.get('note', '')})")
+            continue
         if (set(doms) - have) or not dep:
             print(f"design_gate: commit {short} changed design-bound code without Design-Read/Design-Departures trailers")
             bad += 1
