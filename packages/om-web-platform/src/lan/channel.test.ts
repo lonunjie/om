@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import { describe, expect, it, vi } from "vitest";
-import { HIGH_WATER, LAN_CHANNEL_LABEL, LOW_WATER, LanChannelError, createLanPeer, lanChannelCapability, probeLanChannel } from "./channel";
+import { HIGH_WATER, LAN_CHANNEL_LABEL, LOW_WATER, LanChannelError, createLanPeer, lanChannelCapability, probeLanChannel, sha256Hex } from "./channel";
 
 function must<T>(value: T | null | undefined): T {
   if (value === null || value === undefined) throw new Error("expected a value");
@@ -196,5 +196,12 @@ describe("om-lan-v1 channel", () => {
     await expect(peer.accept("offer-sdp")).rejects.toMatchObject({ reason: "signal" });
     (await peer.opened()).close();
     expect(raw.close).toHaveBeenCalled();
+  });
+});
+
+describe("sha256Hex", () => {
+  it("matches the FIPS 180-2 vectors", () => {
+    expect(sha256Hex(new Uint8Array())).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    expect(sha256Hex(new TextEncoder().encode("abc"))).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   });
 });

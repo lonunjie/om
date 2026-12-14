@@ -5,6 +5,8 @@
 // never sees the seed and holds no identity. A runtime that cannot build the channel reports `unavailable`, and there is no
 // weaker fallback (ADR-0158 section 4). The channel is a transport: it names no peer and grants no authority.
 
+import { sha256 } from "@noble/hashes/sha2.js";
+
 export const LAN_CHANNEL_LABEL = "om-lan-v1";
 /** Sender stops enqueueing above this many buffered bytes and resumes at or below the low mark (ADR-0158 section 1). */
 export const HIGH_WATER = 262_144;
@@ -200,4 +202,9 @@ export function createLanPeer(env: LanChannelEnvironment): LanPeer {
     },
     close() { pc.close(); },
   };
+}
+
+/** Lowercase hex SHA-256 of `bytes`, synchronous: the LAN key-fetch transfer checks each declared digest with it (ADR-0312). */
+export function sha256Hex(bytes: Uint8Array): string {
+  return Array.from(sha256(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 }

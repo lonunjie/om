@@ -1,3 +1,7 @@
+# 2026-12-14 PHT — Local delivery: when the app sends the key-fetch permission (ADR-0323, engineering only)
+
+- **Engineering only:** the app now sends the key-fetch permission only to contacts where you turned on "find each other on the same Wi-Fi", inside your encrypted conversation: when you turn it on, when a local channel to them opens, and once a day while the app runs. There is no new setting. When a local channel to that contact is open and this device has no secure session with them, the app uses a permission they sent to start one. No screen opens a local channel yet. Not independently audited; no security claims.
+
 # 2026-12-14 PHT — Local delivery: the app side of the key fetch with a permission from the conversation (ADR-0321, engineering only)
 
 - **Engineering only:** the app's Core binding can now send a contact the key-fetch permission inside the conversation, and an open local channel can use a permission the contact sent once: it fetches the sealed bundle, Core checks it and starts the secure session when none exists. Both directions run on one channel next to other transfers. Choosing when the app sends a permission, and keeping permissions across a restart, come later. Not independently audited; no security claims.

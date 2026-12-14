@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: MPL-2.0
+// The host side of the LAN key fetch (ADR-0321, host policy in ADR-0323). Two things only:
+//  - Grants: for a contact whose "find each other on the same Wi-Fi" choice is on, Core issues a fetch capability and sends it
+//    inside the encrypted 1:1 conversation (in-session kind 21). At most one per contact per day from this host, 7 days long.
+//    A contact with the choice off gets none; there is no new setting.
+//  - Channels: when an `om-lan-v1` channel to that contact is open (or the host opens one with its own signal route), the key
+//    fetch is bound to it, the contact gets a fresh grant, and, when the host says this device has no session with them, the
+//    held grant is used once to start the session from a LAN-fetched bundle. Every other frame goes on to the host's drivers.
+// Authority, sealing, verification and the session start stay in Core. Grants are memory only on both sides (ADR-0321 rule 3):
+// a restart voids them, so after a restart the first refresh sends new ones.
+import { captureProfileContext, type ProfileExecutionContext } from "@om/platform-api";
+import {
+  attachLanAsyncKey, type LanAsyncKeyChannel, type LanAsyncKeySessionResult,
+} from "../../../../../packages/om-core-wasm/src/lan-async-key-transfer";
+import { lanInitiate, lanRespond, type SessionPeer, type Signaller } from "../../../../../packages/om-core-wasm/src/lan-session";
+import type { ScopeEngines } from "../../../../../packages/om-core-wasm/src/scope-engines";
+import type { WasmCore } from "../../../../../packages/om-core-wasm/src/wasm";
+
+/** The longest grant Core accepts (ADR-0321 rule 2). */
+export const GRANT_DAYS = 7;
+/** A contact gets at most one new grant per this many milliseconds from this host while nothing restarts. */
+export const GRANT_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/** What the service needs of an open channel; `LanDataChannel` of `@om/web-platform/lan` satisfies it. */
+export interface LocalLinkBytes {
+  send(bytes: Uint8Array): void;
+  canSend(): boolean;
+  onDrain(cb: () => void): void;
+  onMessage(cb: (bytes: Uint8Array) => void): void;
+  onClose(cb: () => void): void;
+  close(): void;
+}
+
+export interface LocalLinkServiceOptions {
+  readonly ctx: ProfileExecutionContext;
+  /** The key fetch also moves its reply through `lanTransfer`. */
+  readonly engines: ScopeEngines;
+  readonly core: Pick<WasmCore, "call">;
+  /** The runtime's `runEngineStep` for this profile: the grant and the session start are made durable and sent through it. */
+  readonly runStep: <T>(call: () => T) => Promise<T>;
+  /** Lowercase hex SHA-256, synchronous (`sha256Hex` of `@om/web-platform/lan`). */
+  readonly sha256: (bytes: Uint8Array) => string;
+  /** Milliseconds since the epoch. */
+  readonly now?: () => number;
+  /** Replaceable in tests. */
+  readonly attach?: typeof attachLanAsyncKey;
+}
+
+export interface LocalLink {
+  /** The rest of the channel, for the host's other drivers (`lanDirectChannel`, typing): frames the key fetch did not take. */
+  readonly rest: LocalLinkBytes;
+  /** Uses a held grant once to start the session from the contact's bundle; `null` when none is held or it did not work. */
+  startSession(): Promise<LanAsyncKeySessionResult | null>;
+}
+
+export interface OpenLinkOptions {
+  readonly role: "initiate" | "respond";
+  /** Fresh for each attempt; only the initiator names it. A random 16-byte id when left out. */
+  readonly sessionId?: string;
+  /** The host's route for the sealed offer and answer (copy and paste, QR, a shared screen). */
+  readonly signaller: Signaller;
+  /** A new `om-lan-v1` peer (`createLanPeer` of `@om/web-platform/lan`). */
+  readonly peer: SessionPeer<LocalLinkBytes>;
+  /** This device has no 1:1 session with the contact, so the held grant should be used once the channel opens. */
+  readonly needSession?: boolean;
+}
+
+export interface LocalLinkService {
+  /** Sends a grant inside the conversation when the contact's choice is on and none went out from here in the last day.
+   *  True when one was sent. Never throws: a refusal just means no grant. */
+  offerGrant(conversationId: string): Promise<boolean>;
+  /** `offerGrant` for each conversation the host knows (at start, after a restart voided every grant). */
+  refresh(conversationIds: readonly string[]): Promise<void>;
+  /** A channel to this contact is open: binds the key fetch on it and sends the contact a grant. */
+  attach(conversationId: string, channel: LocalLinkBytes, opts?: { readonly needSession?: boolean }): LocalLink;
+  /** Opens the channel with the host's signal route and attaches it. Refused (`null`) when the contact's choice is off. */
+  open(conversationId: string, o: OpenLinkOptions): Promise<LocalLink | null>;
+  /** The contact's choice was turned off, or they were blocked: no more grants from here. Core drops what it holds itself. */
+  forget(conversationId: string): void;
+}
+
+function freshSessionId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function createLocalLinkService(o: LocalLinkServiceOptions): LocalLinkService {
+  const ctx = captureProfileContext(o.ctx.profileId, o.ctx.generation);
+  const now = o.now ?? Date.now;
+  const attach = o.attach ?? attachLanAsyncKey;
+  const lastGrant = new Map<string, number>();
+  const enabled = (id: string): boolean => {
+    try { return o.engines.lanNearby.state(ctx, id).enabled; } catch { return false; }
+  };
+
+  async function offerGrant(id: string): Promise<boolean> {
+    if (!enabled(id)) return false;
+    const t = now();
+    const last = lastGrant.get(id);
+    if (last !== undefined && t - last < GRANT_EVERY_MS) return false;
+    lastGrant.set(id, t); // claimed before the await, so two callers never send two
+    const expiresAt = Math.floor(t / 1000) + GRANT_DAYS * 24 * 60 * 60;
+    try {
+      const r = await o.runStep(() => o.engines.lanAsyncKey.grant(ctx, id, expiresAt));
+      if ("refused" in r || !r.sent) {
+        lastGrant.delete(id);
+        return false;
+      }
+      return true;
+    } catch {
+      lastGrant.delete(id);
+      return false;
+    }
+  }
+
+  function bind(id: string, channel: LocalLinkBytes, needSession: boolean): LocalLink {
+    let other: ((bytes: Uint8Array) => void) | undefined;
+    const early: Uint8Array[] = [];
+    const keys: LanAsyncKeyChannel = attach({
+      core: o.core, engines: o.engines, ctx, conversationId: id, channel, sha256: o.sha256, runStep: o.runStep,
+      onOtherFrame: (bytes) => { if (other) other(bytes); else early.push(bytes); },
+    });
+    const rest: LocalLinkBytes = {
+      send: (b) => { channel.send(b); },
+      canSend: () => channel.canSend(),
+      onDrain: (cb) => { channel.onDrain(cb); },
+      onMessage: (cb) => { other = cb; for (const b of early.splice(0)) cb(b); },
+      onClose: (cb) => { channel.onClose(cb); },
+      close: () => { channel.close(); },
+    };
+    void offerGrant(id);
+    const startSession = (): Promise<LanAsyncKeySessionResult | null> => keys.startSessionFromHeldGrant().catch(() => null);
+    if (needSession) void startSession();
+    return { rest, startSession };
+  }
+
+  return {
+    offerGrant,
+    async refresh(ids) {
+      for (const id of ids) await offerGrant(id);
+    },
+    attach: (id, channel, opts) => bind(id, channel, opts?.needSession === true),
+    async open(id, x) {
+      if (!enabled(id)) return null;
+      const base = { lanSignal: o.engines.lanSignal, ctx, conversationId: id, peer: x.peer, signaller: x.signaller };
+      const channel = x.role === "initiate"
+        ? await lanInitiate({ ...base, sessionId: x.sessionId ?? freshSessionId() })
+        : await lanRespond(base);
+      return bind(id, channel, x.needSession === true);
+    },
+    forget(id) {
+      lastGrant.delete(id);
+    },
+  };
+}

@@ -3647,6 +3647,15 @@
       "path": "decisions/ADR-0322-large-migration-frames-through-a-blobstore.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0323",
+      "title": "When the app sends LAN key-fetch grants and uses them on an open LAN channel (delegated; additive)",
+      "status": "Accepted for engineering (delegated design decision; additive). Host policy only, in the engineering web host (`apps/web/src/host/scope/`): ",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0323-when-the-app-sends-lan-key-fetch-grants.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

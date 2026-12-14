@@ -1600,6 +1600,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/host/scope/local-link.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/host/scope/local-link.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/host/scope/nearby.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -6613,6 +6627,13 @@
     },
     {
       "path": "decisions/ADR-0322-large-migration-frames-through-a-blobstore.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0323-when-the-app-sends-lan-key-fetch-grants.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -12079,14 +12100,14 @@
       "authority": "product_implementation"
     },
     {
-      "path": "infra/cloudflare-home/src/media-owner.ts",
+      "path": "infra/cloudflare-home/src/mailbox.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
       "license": "AGPL-3.0-or-later",
       "authority": "product_implementation"
     },
     {
-      "path": "infra/cloudflare-home/src/mailbox.ts",
+      "path": "infra/cloudflare-home/src/media-owner.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
       "license": "AGPL-3.0-or-later",

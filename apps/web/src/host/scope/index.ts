@@ -16,6 +16,7 @@ import { createBridgeService, denyAll, type BridgeServiceOptions } from "./bridg
 import { createCommunitiesService, type CommunitiesServiceOptions } from "./communities";
 import { createNearbyService, type NearbyServiceOptions } from "./nearby";
 import { createTypingService, type HostTypingService, type TypingServiceOptions } from "./typing";
+import { createLocalLinkService, type LocalLinkService, type LocalLinkServiceOptions } from "./local-link";
 import { createCoreHistorySource, createPortabilityService, emptyHistory, type PortabilityServiceOptions } from "./portability";
 import { DurablePendingStore, RoomSnapshotStore, roomPersistence, type RoomStorageOptions } from "./room-storage";
 
@@ -32,6 +33,9 @@ export {
 } from "./plugins";
 export { createTypingService, type HostTypingService, type TypingServiceOptions } from "./typing";
 export {
+  createLocalLinkService, type LocalLink, type LocalLinkBytes, type LocalLinkService, type LocalLinkServiceOptions, type OpenLinkOptions,
+} from "./local-link";
+export {
   createConnectedServicesService, serviceRoomHandle, type ConnectedServicesOptions,
   type InvocationSelection, type PendingServiceOperation, type PendingServiceStore, type SelectionSource,
   type ServiceInvocationOptions,
@@ -42,6 +46,7 @@ export interface ScopeServices {
   readonly portability?: PortabilityService;
   readonly nearby?: NearbyService;
   readonly typing?: HostTypingService;
+  readonly localLink?: LocalLinkService;
   readonly connectedServices?: ConnectedServicesService;
   readonly communities?: CommunitiesService;
   readonly plugins?: PluginsService;
@@ -57,6 +62,7 @@ export interface LoadedScopeServices {
   readonly portability?: Omit<PortabilityServiceOptions, "ctx" | "engine">;
   readonly nearby?: Omit<NearbyServiceOptions, "ctx" | "engines">;
   readonly typing?: Omit<TypingServiceOptions, "ctx" | "engines">;
+  readonly localLink?: Omit<LocalLinkServiceOptions, "ctx" | "engines" | "core">;
   readonly connectedServices?: {
     readonly pending?: ConnectedServicesOptions["pending"];
     readonly policy?: Parameters<ScopeEngines["roomServices"]["open"]>[1];
@@ -92,6 +98,11 @@ export function createScopeServices({ ctx: inputCtx, enabled, loaded, client }: 
     persistence: roomPersistence(ctx, engines, snapshot, "service", roomStorage.observeCurrentHeads, (handle) =>
       openService === undefined ? { refused: "unavailable" } : engines.roomServices.open(handle, openService)),
   };
+  const localLink = loaded.localLink === undefined ? undefined
+    : createLocalLinkService({ ...loaded.localLink, ctx, engines, core: loaded.core });
+  const onNearby = localLink === undefined ? undefined : (id: string, on: boolean): void => {
+    if (on) void localLink.offerGrant(id); else localLink.forget(id);
+  };
   return {
     ...(loaded.bridge === undefined || bridgePending === undefined ? {} : {
       bridge: createBridgeService({ ctx, engines, authority: denyAll, pending: bridgePending, ...bridgePersistence }),
@@ -102,8 +113,11 @@ export function createScopeServices({ ctx: inputCtx, enabled, loaded, client }: 
         history: loaded.portability.history ?? (client === undefined ? emptyHistory : createCoreHistorySource({ ctx, client })),
       }),
     }),
-    ...(loaded.nearby === undefined ? {} : { nearby: createNearbyService({ ...loaded.nearby, ctx, engines }) }),
+    ...(loaded.nearby === undefined ? {} : {
+      nearby: createNearbyService({ ...loaded.nearby, ctx, engines, ...(onNearby === undefined ? {} : { onChange: onNearby }) }),
+    }),
     ...(loaded.typing === undefined ? {} : { typing: createTypingService({ ...loaded.typing, ctx, engines }) }),
+    ...(localLink === undefined ? {} : { localLink }),
     ...(loaded.connectedServices === undefined || servicePending === undefined ? {} : {
       connectedServices: createConnectedServicesService({
         ...(loaded.connectedServices.selectionSource === undefined ? {} : { selectionSource: loaded.connectedServices.selectionSource }),

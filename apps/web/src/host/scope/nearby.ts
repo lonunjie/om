@@ -8,9 +8,11 @@ export interface NearbyServiceOptions {
   readonly engines: Pick<ScopeEngines, "lanNearby">;
   /** The host binds its probe policy to this profile before supplying the platform. */
   readonly platform: Pick<PlatformAdapter, "localDelivery">;
+  /** Told after the choice for a contact changed (the LAN key-fetch grants follow it, ADR-0323). */
+  readonly onChange?: (conversationId: string, enabled: boolean) => void;
 }
 
-export function createNearbyService({ ctx: inputCtx, engines, platform }: NearbyServiceOptions): NearbyService {
+export function createNearbyService({ ctx: inputCtx, engines, platform, onChange }: NearbyServiceOptions): NearbyService {
   const ctx = captureProfileContext(inputCtx.profileId, inputCtx.generation);
   let probed: "available" | "unavailable" | undefined;
 
@@ -37,7 +39,9 @@ export function createNearbyService({ ctx: inputCtx, engines, platform }: Nearby
     },
     set: (conversationId, on) => Promise.resolve().then(() => {
       if (on && capabilityState() === "unavailable") return engines.lanNearby.state(ctx, conversationId);
-      return engines.lanNearby.set(ctx, conversationId, on);
+      const next = engines.lanNearby.set(ctx, conversationId, on);
+      onChange?.(conversationId, next.enabled);
+      return next;
     }),
   };
 }
