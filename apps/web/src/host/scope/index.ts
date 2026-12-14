@@ -17,6 +17,7 @@ import { createCommunitiesService, type CommunitiesServiceOptions } from "./comm
 import { createNearbyService, type NearbyServiceOptions } from "./nearby";
 import { createTypingService, type HostTypingService, type TypingServiceOptions } from "./typing";
 import { createLocalLinkService, type LocalLinkService, type LocalLinkServiceOptions } from "./local-link";
+import { createNearbyLinkService, type NearbyLinkOptions } from "./nearby-link";
 import { createCoreHistorySource, createPortabilityService, emptyHistory, type PortabilityServiceOptions } from "./portability";
 import { DurablePendingStore, RoomSnapshotStore, roomPersistence, type RoomStorageOptions } from "./room-storage";
 
@@ -35,6 +36,7 @@ export { createTypingService, type HostTypingService, type TypingServiceOptions 
 export {
   createLocalLinkService, type LocalLink, type LocalLinkBytes, type LocalLinkService, type LocalLinkServiceOptions, type OpenLinkOptions,
 } from "./local-link";
+export { createNearbyLinkService, decodeCode, encodeCode, type NearbyLinkOptions } from "./nearby-link";
 export {
   createConnectedServicesService, serviceRoomHandle, type ConnectedServicesOptions,
   type InvocationSelection, type PendingServiceOperation, type PendingServiceStore, type SelectionSource,
@@ -60,7 +62,10 @@ export interface LoadedScopeServices {
     readonly policy?: Parameters<ScopeEngines["bridgeRoom"]["open"]>[1];
   };
   readonly portability?: Omit<PortabilityServiceOptions, "ctx" | "engine">;
-  readonly nearby?: Omit<NearbyServiceOptions, "ctx" | "engines">;
+  readonly nearby?: Omit<NearbyServiceOptions, "ctx" | "engines" | "link"> & {
+    /** "Connect now" in the contact sheet; used only together with `localLink`. */
+    readonly link?: Omit<NearbyLinkOptions, "localLink">;
+  };
   readonly typing?: Omit<TypingServiceOptions, "ctx" | "engines">;
   readonly localLink?: Omit<LocalLinkServiceOptions, "ctx" | "engines" | "core">;
   readonly connectedServices?: {
@@ -114,7 +119,13 @@ export function createScopeServices({ ctx: inputCtx, enabled, loaded, client }: 
       }),
     }),
     ...(loaded.nearby === undefined ? {} : {
-      nearby: createNearbyService({ ...loaded.nearby, ctx, engines, ...(onNearby === undefined ? {} : { onChange: onNearby }) }),
+      nearby: ((): NearbyService => {
+        const { link, ...rest } = loaded.nearby;
+        return createNearbyService({
+          ...rest, ctx, engines, ...(onNearby === undefined ? {} : { onChange: onNearby }),
+          ...(localLink === undefined || link === undefined ? {} : { link: createNearbyLinkService({ ...link, localLink }) }),
+        });
+      })(),
     }),
     ...(loaded.typing === undefined ? {} : { typing: createTypingService({ ...loaded.typing, ctx, engines }) }),
     ...(localLink === undefined ? {} : { localLink }),

@@ -123,6 +123,36 @@ export interface ConversationCopy {
       /** The browser can do it only in part. */
       readonly partial: string;
       readonly failed: string;
+      /** Connecting now by passing two codes between the screens (ADR-0325). Plain words: never "LAN", "offer" or "signal". */
+      readonly connect: {
+        readonly open: string;
+        /** Before choosing: do it together, one shows a code and the other scans it, then swap. */
+        readonly intro: string;
+        readonly showFirst: string;
+        readonly scanFirst: string;
+        /** Under this device's code when it goes first: ask them to scan it, then read theirs. */
+        readonly showHint: string;
+        /** Under this device's code after theirs was read: let them scan this one. */
+        readonly showBack: string;
+        readonly codeLabel: string;
+        readonly copyCode: string;
+        readonly copied: string;
+        /** No camera: copy the code and send it another way. */
+        readonly noCamera: string;
+        readonly readTheirs: string;
+        readonly scan: string;
+        readonly pasteLabel: string;
+        readonly pasteUse: string;
+        readonly notACode: string;
+        readonly waiting: string;
+        readonly connected: string;
+        readonly wrongCode: string;
+        readonly connection: string;
+        readonly notAllowed: string;
+        readonly tryAgain: string;
+        readonly cancel: string;
+        readonly close: string;
+      };
     };
     /** Typing hints (ADR-0288). Two switches for the whole profile, both off unless turned on. Never promises that hints always work. */
     readonly typing: {

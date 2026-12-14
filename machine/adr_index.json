@@ -3665,6 +3665,15 @@
       "path": "decisions/ADR-0324-room-profile-4-larger-limit-behind-a-switch.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0325",
+      "title": "\"Connect now\": two people on the same Wi-Fi pass two codes between their screens to open the LAN channel (delegated; additive)",
+      "status": "Accepted for engineering (delegated design decision; additive). Shared UI (`packages/om-ui/src/conversations/`) and the engineering web host",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0325-connect-now-by-passing-two-codes.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

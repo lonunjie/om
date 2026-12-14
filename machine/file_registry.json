@@ -1614,6 +1614,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/host/scope/nearby-link.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/host/scope/nearby-link.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/host/scope/nearby.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -6641,6 +6655,13 @@
     },
     {
       "path": "decisions/ADR-0324-room-profile-4-larger-limit-behind-a-switch.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0325-connect-now-by-passing-two-codes.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -14313,6 +14334,13 @@
     },
     {
       "path": "packages/om-ui/src/conversations/MuteRow.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/NearbyConnect.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

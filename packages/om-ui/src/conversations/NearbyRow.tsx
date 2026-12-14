@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { Text } from "../shell/primitives/Text";
 import type { ConversationCopy } from "./copy";
 import type { NearbyService, NearbyView } from "./nearby";
+import { NearbyConnect } from "./NearbyConnect";
 
 type Shown = { readonly phase: "loading" } | { readonly phase: "ready"; readonly view: NearbyView } | { readonly phase: "failed" };
 
@@ -40,6 +41,8 @@ export function NearbyRow({ service, conversationId, copy }: { readonly service:
       {service.platform === "partial" && usable ? <Text as="p" size="sm" tone="secondary">{copy.partial}</Text> : null}
       {reason === null ? <Text as="p" size="sm" role="status">{view?.enabled === true ? copy.on : copy.off}</Text> : <Text as="p" size="sm" tone="secondary" role="status">{reason}</Text>}
       {failed ? <p className="om-settings__status" role="alert">{copy.failed}</p> : null}
+      {service.link !== undefined && view?.enabled === true && service.platform !== "unavailable"
+        ? <NearbyConnect link={service.link} conversationId={conversationId} copy={copy.connect} /> : null}
     </div>
   );
 }

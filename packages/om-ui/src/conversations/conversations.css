@@ -181,6 +181,10 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-contact__actions { display: flex; flex-wrap: wrap; gap: var(--om-space-2); }
 .om-contact__nearby { display: grid; gap: var(--om-space-1); }
 .om-contact__nearby p { margin: 0; }
+.om-contact__connect, .om-contact__code { display: grid; gap: var(--om-space-2); }
+.om-contact__code textarea { inline-size: 100%; font-family: ui-monospace, monospace; font-size: 0.75rem; overflow-wrap: anywhere; }
+.om-contact__qr { inline-size: min(100%, 18rem); justify-self: center; }
+.om-contact__qr svg { display: block; inline-size: 100%; block-size: auto; }
 .om-contact__calls { display: flex; align-items: center; gap: var(--om-space-2); min-block-size: var(--om-target-min); cursor: pointer; }
 .om-contact__verification { font-family: system-ui, sans-serif; }
 .om-contact__verification .om-contact__form { margin-block-start: var(--om-space-2); }
