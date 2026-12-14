@@ -51,5 +51,3 @@ eslint on the touched files, and `useGroupCall.test.tsx`.
 1. Land the C-1 patch after the design reading above.
 2. Owner decision on C-2 before the forwarding transport is built.
 3. Then the forwarding transport, with the C-2 rule and its V-007 evidence.
-4. The recovery wait fix (ADR-0313, `be03a51` on `claude/recovery-wall-board`) is still not on main; it needs a rebase
-   onto main and the owner's yes to push, as recorded in the coordinator's memory.
