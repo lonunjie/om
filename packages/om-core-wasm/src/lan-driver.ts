@@ -7,6 +7,7 @@
 import { fromHex, toHex } from "./types";
 import type { LanAsyncKeyBundle, LanAsyncKeyReply, ScopeEngines } from "./scope-engines";
 import type { WasmCore } from "./wasm";
+import type { LanFrameRouter } from "./lan-async-key-transfer";
 
 export interface LanChannel {
   /** One message is exactly one canonical frame. */
@@ -41,6 +42,8 @@ export interface LanSenderOptions {
   readonly engines: ScopeEngines;
   readonly channel: LanChannel;
   readonly asyncKeyResponder?: LanAsyncKeyResponder;
+  /** Frames of async-key reply transfers on this channel (ADR-0312), handed over before this driver's own handling. */
+  readonly asyncKeyRouter?: LanFrameRouter;
   readonly handle: string;
   readonly transferId: string;
   readonly blobId: string;
@@ -91,6 +94,7 @@ export function createLanSender(o: LanSenderOptions): LanSender {
     },
     onFrame(bytes) {
       const f = decode(o.core, bytes);
+      if (o.asyncKeyRouter?.route(f)) return;
       if (f.kind === "fetch_async_key" && o.asyncKeyResponder) {
         answerAsyncKey(o.channel, o.asyncKeyResponder, bytes);
       } else if (f.kind === "ack" && f.transferId === o.transferId && f.offset !== undefined) {
@@ -114,6 +118,8 @@ export interface LanReceiverOptions {
   readonly engines: ScopeEngines;
   readonly channel: LanChannel;
   readonly asyncKeyResponder?: LanAsyncKeyResponder;
+  /** Frames of async-key reply transfers on this channel (ADR-0312), handed over before this driver's own handling. */
+  readonly asyncKeyRouter?: LanFrameRouter;
   readonly handle: string;
   /** Durable prefix already stored for this transfer (a resumed transfer), else 0. */
   readonly storedOffset: number;
@@ -142,6 +148,7 @@ export function createLanReceiver(o: LanReceiverOptions): LanReceiver {
   return {
     onFrame(bytes) {
       const f = decode(o.core, bytes);
+      if (o.asyncKeyRouter?.route(f)) return;
       if (f.kind === "fetch_async_key" && o.asyncKeyResponder) {
         answerAsyncKey(o.channel, o.asyncKeyResponder, bytes);
       } else if (f.kind === "begin" && f.transferId !== undefined && f.totalBytes !== undefined) {

@@ -1,3 +1,7 @@
+# 2026-12-14 PHT — Local delivery: the key-bundle reply travels on a live LAN channel (ADR-0312, engineering only)
+
+- **Engineering only:** the sealed key-bundle reply now moves over a LAN channel as one ordinary object transfer whose id is the request id, and the requesting device receives it, checks its digest and lets Core open and verify it once. The channel drivers hand these transfers aside so they cannot disturb another transfer. Carrying the capability to the contact (needs a wire decision) and starting a session from the bundle come next. Report: [`docs/reports/2026-12-12-lan-async-key-sealing.md`](docs/reports/2026-12-12-lan-async-key-sealing.md).
+
 # 2026-12-14 PHT — Disappearing messages in 1:1 chats (ADR-0318)
 
 - **Chats:** a 1:1 chat's details can set disappearing messages: off, 5 minutes, 1 hour, 8 hours, 1 day, 1 week or 4 weeks. New messages carry their expiry and are deleted from both people's devices, including their other linked devices, when it passes; the chat says when a timer is on. The other person's app follows the newest message, so they see a change with your next message. Disappearing messages are never put in a history backup and cannot be forwarded. Anyone can still copy a message before it goes. Rooms come later. Not independently audited; no security claims.
