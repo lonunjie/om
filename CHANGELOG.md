@@ -1,3 +1,7 @@
+# 2026-12-14 PHT — Local delivery: the key-fetch permission travels inside the conversation (ADR-0321, engineering only)
+
+- **Engineering only:** a device can now give a contact permission to fetch its key bundle on the same Wi-Fi, sent inside their encrypted conversation while both are online. Later, with the Home out of reach, the contact uses it once to fetch the bundle over the local channel and start a fresh secure session from it, so the two can write again. A session that already works is never replaced. The web app's local channel uses it in a later step. Not independently audited; no security claims.
+
 # 2026-12-14 PHT — Local delivery: the key-bundle reply travels on a live LAN channel (ADR-0312, engineering only)
 
 - **Engineering only:** the sealed key-bundle reply now moves over a LAN channel as one ordinary object transfer whose id is the request id, and the requesting device receives it, checks its digest and lets Core open and verify it once. The channel drivers hand these transfers aside so they cannot disturb another transfer. Carrying the capability to the contact (needs a wire decision) and starting a session from the bundle come next. Report: [`docs/reports/2026-12-12-lan-async-key-sealing.md`](docs/reports/2026-12-12-lan-async-key-sealing.md).

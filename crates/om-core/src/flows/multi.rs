@@ -1279,6 +1279,22 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }) else {
             return;
         };
+        // A session that exists already (the peer started one, or a LAN fetch did, ADR-0321 rule 5) is never replaced
+        // by a bundle that arrives later; what waited for a session goes out on it.
+        let ik = rel
+            .multi
+            .extra
+            .get(dev)
+            .or_else(|| rel.multi.siblings.get(dev))
+            .map(|d| d.ik.as_str())
+            .map_or_else(|| h32(&rel.peer_ik), h32);
+        if let Ok(ik) = ik
+            && self.st.device.as_ref().is_some_and(|d| d.has_session(&ik))
+        {
+            self.flush_waiting(conv);
+            self.pay_reset_answers(conv, dev);
+            return;
+        }
         if registry()
             .check(
                 "AsyncKeyBundle",

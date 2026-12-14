@@ -2592,6 +2592,94 @@ impl<R: RngCore + CryptoRng> Core<R> {
         (hex(&verified.device_id) == rel.peer_device_id).then_some(bundle)
     }
 
+    /// Issues a capability and sends it to the relationship's peer device inside the relationship (ADR-0321 rules 1
+    /// and 2). `None` when nothing was issued; otherwise whether the grant was sent, and the step to persist.
+    #[cfg(feature = "scope-engines")]
+    pub fn lan_async_key_grant(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        conversation_id: &str,
+        expires_at: u64,
+    ) -> Result<Option<(bool, Step)>, CoreError> {
+        let now = self.clock.now_ms() / 1000;
+        if expires_at > now.saturating_add(crate::flows::lan_grant::MAX_GRANT_TTL_S) {
+            return Ok(None);
+        }
+        let Some(capability) = self.lan_async_key_issue(ctx, conversation_id, expires_at)? else {
+            return Ok(None);
+        };
+        let capability = zeroize::Zeroizing::new(capability);
+        let (sent, commit) = self.txn(&ctx.profile_id, |tx| {
+            Ok(tx.send_lan_fetch_grant(conversation_id, &capability, expires_at))
+        })?;
+        Ok(Some((
+            sent,
+            Step {
+                commit,
+                handle: None,
+            },
+        )))
+    }
+
+    /// The requester's fetch frame for a grant the peer device sent inside the relationship (ADR-0321 rule 4): the
+    /// held grant that expires first is used up, and the host never sees it. `None` when none is held or the
+    /// relationship cannot fetch.
+    #[cfg(feature = "scope-engines")]
+    pub fn lan_async_key_request_held(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        conversation_id: &str,
+    ) -> Result<Option<crate::lan_frame::Frame>, CoreError> {
+        self.slot(ctx)?;
+        if self.staged.is_some() {
+            return Err(CoreError::Busy);
+        }
+        let now = self.clock.now_ms() / 1000;
+        let state = &mut self
+            .profiles
+            .get_mut(&ctx.profile_id)
+            .expect("validated profile")
+            .state;
+        let Some(capability) =
+            crate::flows::lan_grant::take_lan_fetch_grant(state, conversation_id, now)
+        else {
+            return Ok(None);
+        };
+        let capability = zeroize::Zeroizing::new(capability);
+        self.lan_async_key_request(ctx, conversation_id, &*capability)
+    }
+
+    /// Opens and verifies the reply as [`Self::lan_async_key_open`] does, then starts the session with the peer device
+    /// from the bundle when this device has none (ADR-0321 rule 5). `None` when the reply is refused; otherwise
+    /// whether a session was started, and the step to persist.
+    #[cfg(feature = "scope-engines")]
+    pub fn lan_async_key_open_session(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        conversation_id: &str,
+        request_id: &[u8; 16],
+        wrapper: &[u8],
+    ) -> Result<Option<(bool, Step)>, CoreError> {
+        self.slot(ctx)?;
+        if self.staged.is_some() {
+            return Err(CoreError::Busy);
+        }
+        let Some(bundle) = self.lan_async_key_open(ctx, conversation_id, request_id, wrapper)
+        else {
+            return Ok(None);
+        };
+        let (started, commit) = self.txn(&ctx.profile_id, |tx| {
+            Ok(tx.lan_session_from_bundle(conversation_id, bundle))
+        })?;
+        Ok(Some((
+            started,
+            Step {
+                commit,
+                handle: None,
+            },
+        )))
+    }
+
     /// Drops any issued capabilities for a retired LAN relationship. Committed lifecycle changes also prune the table.
     #[cfg(feature = "scope-engines")]
     pub fn lan_async_key_retire(
@@ -2618,6 +2706,9 @@ impl<R: RngCore + CryptoRng> Core<R> {
             (relationship, self.profiles.get_mut(&ctx.profile_id))
         {
             slot.lan_async_key_requests.retire(&relationship);
+        }
+        if let Some(slot) = self.profiles.get_mut(&ctx.profile_id) {
+            slot.state.app.lan_fetch_grants.remove(conversation_id);
         }
         Ok(())
     }

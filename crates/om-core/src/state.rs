@@ -1160,6 +1160,16 @@ pub enum RecoveryRecordStatus {
     NeedsNewKey,
 }
 
+/// One capability the peer device issued to this relationship for a LAN key fetch (ADR-0321 rule 3), bound to the
+/// relationship's canonical id and peer device as they were when it arrived.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LanFetchGrant {
+    pub capability: [u8; 32],
+    pub expires_at: u64,
+    pub canon_id: Hex,
+    pub peer_device_id: Hex,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppState {
@@ -1367,6 +1377,10 @@ pub struct AppState {
     /// Scope events taken this second per (Room, sending device). Memory only.
     #[serde(skip)]
     pub group_scope_rate: BTreeMap<(Hex, Hex), (u64, u32)>,
+    /// Conversation id -> LAN key-fetch grants the peer device sent inside the relationship (ADR-0321). Memory only,
+    /// like the responder's issued table; at most four per relationship.
+    #[serde(skip)]
+    pub lan_fetch_grants: BTreeMap<String, Vec<LanFetchGrant>>,
     /// Group-call id (hex) -> this device's highest join number and next seq in that call, so a restart cannot reuse a
     /// key id or look like a replay (ADR-0293 rules 1 and 6). Nothing secret; at most `GROUP_CALL_COUNTERS` calls.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

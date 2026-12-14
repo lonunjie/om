@@ -39,10 +39,32 @@ Date: 2026-12-12. Scope: `local_delivery`, engineering build only (`scope-engine
   channel: the reply arrives as begin, chunks, end with no receipt and opens once; a second fetch with the same
   capability gets the denial frame; a chunk altered in transit fails the digest; an unknown capability is refused.
 
+## 2026-12-14: the grant travels inside the relationship, and the bundle starts a session (ADR-0321)
+
+Design sources read: ADR-0158 (whole, incl. section 6), ADR-0279, ADR-0312, ADR-0285 (in-session kinds) and the Core
+code touched (in-session dispatch, `send_control`, `on_device_keys`, the responder and requester tables). The other
+documents the design gate lists for crypto_1to1, discovery, identity, metadata, relay and time were checked in outline
+only; the change adds a control payload on the existing session and reuses the existing session start.
+
+- **Grant** (`Core::lan_async_key_grant`): issues a capability (at most 7 days) and sends it to the peer device as
+  Core-local in-session kind 21 `{0: 21, 1: 1, 2: capability, 3: expires_at}` on the ordinary session and route.
+- **Holding** (`flows/lan_grant.rs`): accepted only from the relationship's current peer device while it is active;
+  at most 4 per relationship, memory only, bound to its canonical id and peer device. Release builds ignore kind 21.
+- **Using** (`lan_async_key_request_held`): Core takes the held grant that expires first and makes the fetch frame;
+  the host never sees the capability.
+- **Session** (`lan_async_key_open_session`): open and verify as before, then the same `on_device_keys` path as a Home
+  fetch starts the session when there is none. A bundle that arrives when a session already exists, from either path,
+  no longer replaces it.
+- **Engine ops:** `lan_async_key` ops `grant`, `request_held`, `open_session` (`{sent|started, step}`).
+- **Check:** `crates/om-core/tests/lan_async_key_session.rs`, two devices on the loopback network: the grant arrives
+  over the session, is used once, the LAN-fetched bundle starts Bob's session after both lost theirs and messages flow
+  both ways; a later bundle keeps the existing session; retirement drops held grants. Regression runs: session_reset,
+  devices, device_link, device_notice, fan_out, peer_head, prekey_rotation, peer_ik_collision, lan_async_key.
+
 ## Left
 
-- Carrying the issued capability to the peer inside the relationship. The design names the capability
-  ("relationship-scoped key-material fetch capability", ADR-0158 §6 item 5) but no in-relationship message carries it
-  yet; that needs a wire decision (an ADR), so it was not invented here.
-- Starting a session from a bundle fetched over the LAN.
-- Wiring both adapters into the web host's LAN channel (`packages/om-web-platform/src/lan/`).
+- The typed TypeScript client for `grant`, `requestHeld` and `openSession`, and wiring the fetch and reply adapters into
+  the web host's LAN channel (`packages/om-web-platform/src/lan/`).
+- Grants and the responder's table are memory only, so a restart on either side voids them; keeping a capability at
+  rest needs its own decision.
+- A two-device test on the engineering wasm module (`scope-engines.test.ts`) for the three new ops, in the batched run.

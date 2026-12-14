@@ -2297,6 +2297,18 @@ pub enum LanAsyncKeyOp {
         request_id: String,
         sealed_bundle: String,
     },
+    /// Issues a capability and sends it to the contact inside the relationship (ADR-0321). Answers `{sent, step}`.
+    Grant {
+        expires_at: u64,
+    },
+    /// The fetch frame for a grant the contact sent; Core picks and uses up the grant (ADR-0321 rule 4).
+    RequestHeld,
+    /// Opens and verifies the reply, then starts the session from it when there is none (ADR-0321 rule 5). Answers
+    /// `{started, step}`.
+    OpenSession {
+        request_id: String,
+        sealed_bundle: String,
+    },
 }
 
 pub fn lan_async_key<R: super::RngCore + super::CryptoRng>(
@@ -2368,6 +2380,40 @@ pub fn lan_async_key<R: super::RngCore + super::CryptoRng>(
             };
             match core.lan_async_key_open(ctx, conversation_id, &request_id, &sealed) {
                 Some(bundle) => json!({ "bundle": hex_out(&bundle) }),
+                None => refused("unavailable"),
+            }
+        }
+        LanAsyncKeyOp::Grant { expires_at } => {
+            match core.lan_async_key_grant(ctx, conversation_id, expires_at)? {
+                Some((sent, step)) => json!({ "sent": sent, "step": step }),
+                None => refused("unavailable"),
+            }
+        }
+        LanAsyncKeyOp::RequestHeld => {
+            match core.lan_async_key_request_held(ctx, conversation_id)? {
+                Some(frame) => match (&frame, encode_frame(&frame)) {
+                    (om_core::lan_frame::Frame::FetchAsyncKey { request_id, .. }, Some(bytes)) => {
+                        json!({ "requestId": hex_out(request_id), "frame": hex_out(&bytes) })
+                    }
+                    _ => refused("value_range"),
+                },
+                None => refused("unavailable"),
+            }
+        }
+        LanAsyncKeyOp::OpenSession {
+            request_id,
+            sealed_bundle,
+        } => {
+            let (Some(request_id), Some(sealed)) =
+                (lan_bytes(&request_id), lan_bytes(&sealed_bundle))
+            else {
+                return Ok(refused("malformed"));
+            };
+            let Ok(request_id) = <[u8; 16]>::try_from(request_id.as_slice()) else {
+                return Ok(refused("malformed"));
+            };
+            match core.lan_async_key_open_session(ctx, conversation_id, &request_id, &sealed)? {
+                Some((started, step)) => json!({ "started": started, "step": step }),
                 None => refused("unavailable"),
             }
         }
