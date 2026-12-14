@@ -1098,10 +1098,9 @@ impl AppState {
     /// Read a received large frame's pointer without changing anything, so the host can fetch the blob. `None` for a
     /// wrapper that is not a large frame on one of this device's routes.
     pub fn carry_large_ref(&self, now_s: u64, wrapper: &[u8]) -> Option<cg::LargeRef> {
-        match cg::decode_frame(&self.carry_open_wrapper(now_s, wrapper).ok()?.1).ok()? {
-            FrameBody::Large(r) => Some(r),
-            _ => None,
-        }
+        cg::decode_frame(&self.carry_open_wrapper(now_s, wrapper).ok()?.1)
+            .ok()?
+            .blob_ref()
     }
 
     /// Handle a received large frame with the blob the host fetched for it (verified before decryption). A held
@@ -1857,10 +1856,21 @@ impl AppState {
     ) -> R<GroupReply> {
         let (room, inner) = self.carry_open_wrapper(now_s, wrapper)?;
         let mut body = cg::decode_frame(&inner)?;
-        let large = matches!(body, FrameBody::Large(_));
+        let large = body.blob_ref().is_some();
         if let FrameBody::Large(r) = &body {
             // The host fetches the blob first (`Core::group_frame_large_ref`); nothing changes without it.
             body = r.open(blob.ok_or(GroupError("large_frame_fetch"))?)?;
+        }
+        if let FrameBody::MigrationWelcome {
+            tree: cg::MigrationTree::Blob(a),
+            ..
+        } = &body
+        {
+            // ADR-0322: the successor tree's blob, fetched by the same host steps and verified before anything else.
+            let tree = cg::open_migration_tree(a, blob.ok_or(GroupError("large_frame_fetch"))?)?;
+            if let FrameBody::MigrationWelcome { tree: t, .. } = &mut body {
+                *t = cg::MigrationTree::Inline(tree);
+            }
         }
         let held = Held {
             wrapper,

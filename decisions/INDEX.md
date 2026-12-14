@@ -328,3 +328,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0319 — Block and unblock an established contact from their details (delegated; additive)](ADR-0319-unblock-an-established-contact.md)
 - [ADR-0320 — Link previews: built by the sender, sealed in the message, never fetched by a receiver (delegated; additive)](ADR-0320-link-previews-built-by-the-sender-sealed-in-the-message.md)
 - [ADR-0321 — The LAN key-fetch capability travels to the contact inside the relationship, and a bundle fetched over the LAN can start a session (delegated; additive)](ADR-0321-lan-key-fetch-grant-inside-the-relationship.md)
+- [ADR-0322 — Large migration frames travel through a BlobStore (delegated; additive)](ADR-0322-large-migration-frames-through-a-blobstore.md)

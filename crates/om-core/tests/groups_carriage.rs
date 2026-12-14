@@ -1372,3 +1372,330 @@ fn a_large_welcome_joins_through_core_with_the_blob_the_host_fetched() {
     );
     assert_eq!(b.groups(), 1);
 }
+
+// ------------------------------------------------------------------------------- large migration frames (ADR-0322)
+
+/// A migration frame body (kind 7) with real signed record and binding and `mls_bytes` of opaque Commit bytes.
+fn migration_with(mls_bytes: usize) -> FrameBody {
+    use om_core::groups::binding::{BindingParams, KIND_MIGRATION, binding_body, sign_binding};
+    use om_core::groups::migration::{Migration, sign_migration};
+    let mut rng = InsecureTestRng::from_label(b"migration-frame");
+    let signer = DeviceSigner::generate(&mut rng);
+    let dev = [1u8; 16];
+    let rec = Migration {
+        conversation_id: vec![3; 32],
+        migration_id: [8; 16],
+        previous_state_hash: [4; 32],
+        previous_state_version: 7,
+        previous_mls_epoch: 40,
+        old_mls_group_id: vec![5; 16],
+        from_profile: 2,
+        to_profile: 3,
+        to_ciphersuite: 0x0010,
+        new_mls_group_id: vec![6; 16],
+        old_group_retention: 86_400,
+        set_aside_devices: (0u8..200).map(|i| vec![i; 16]).collect(),
+    };
+    let record = sign_migration(&signer, &dev, &rec.body().unwrap(), [1; 32]);
+    let commit = vec![0x44; mls_bytes];
+    let body = binding_body(&BindingParams {
+        conversation_id: vec![3; 32],
+        binding_kind: KIND_MIGRATION,
+        reducing: false,
+        previous_state_hash: [4; 32],
+        previous_state_version: 7,
+        previous_mls_epoch: 40,
+        resulting_mls_epoch: 41,
+        intent_hash: Some([9; 32]),
+        mls_commit_hash: om_core::groups::binding::mls_commit_hash(&commit),
+        resulting_state_hash: [4; 32],
+        committer_device: dev.to_vec(),
+        readded_devices: vec![],
+    })
+    .unwrap();
+    FrameBody::Migration {
+        record,
+        binding: sign_binding(&signer, &dev, &body, [2; 32]),
+        commit,
+    }
+}
+
+fn set_inner_kind(frame: &[u8], k: u64) -> Vec<u8> {
+    reframe(frame, |kind, b| {
+        let mut m = match cbor::decode(&b).unwrap() {
+            V::M(m) => m,
+            _ => unreachable!(),
+        };
+        m[0].1 = V::U(k);
+        (kind, cbor::encode(&V::M(m)))
+    })
+}
+
+/// ADR-0322: a migration Commit too large for one frame (a set-aside Remove Commit of about 300 KB) goes as one blob
+/// and a small pointer, opens to exactly the body that was sealed, and every wrong blob is refused before decryption.
+#[test]
+fn a_large_migration_commit_travels_as_one_blob_and_a_tampered_blob_is_refused() {
+    let mut rng = InsecureTestRng::from_label(b"large-migration");
+    let small = migration_with(2_000);
+    assert_eq!(small.kind(), FK_MIGRATION);
+    assert_eq!(decode_frame(&encode_frame(&small).unwrap()).unwrap(), small);
+    assert_eq!(
+        seal_large(&small, &mut rng).unwrap_err().0,
+        "frame_not_large"
+    );
+
+    let body = migration_with(300_000);
+    assert_eq!(encode_frame(&body).unwrap_err().0, "room_too_large");
+    let blob = seal_large(&body, &mut rng).unwrap();
+    assert_eq!(blob.inner_kind, FK_MIGRATION);
+    let frame = encode_frame(&FrameBody::Large(pointer(&blob))).unwrap();
+    assert!(frame.len() < 400, "pointer frame is {} bytes", frame.len());
+    let FrameBody::Large(r) = decode_frame(&frame).unwrap() else {
+        panic!("a pointer")
+    };
+    assert_eq!(r.open(&blob.ciphertext).unwrap(), body);
+    // tampered, truncated, extended or another blob: integrity, nothing decrypted
+    let mut bad = blob.ciphertext.clone();
+    bad[blob.ciphertext.len() / 2] ^= 0x80;
+    assert_eq!(r.open(&bad).unwrap_err().0, "large_frame_integrity");
+    assert_eq!(
+        r.open(&blob.ciphertext[1..]).unwrap_err().0,
+        "large_frame_integrity"
+    );
+    let mut longer = blob.ciphertext.clone();
+    longer.push(0);
+    assert_eq!(r.open(&longer).unwrap_err().0, "large_frame_integrity");
+    let other = seal_large(&body, &mut rng).unwrap();
+    assert_eq!(
+        r.open(&other.ciphertext).unwrap_err().0,
+        "large_frame_integrity"
+    );
+    // a changed key opens nothing either
+    let mut wrong_key = r.clone();
+    wrong_key.key[0] ^= 1;
+    assert_eq!(
+        wrong_key.open(&blob.ciphertext).unwrap_err().0,
+        "large_frame_integrity"
+    );
+    // the right bytes under another kind's name, either way round
+    let mut as_commit = r.clone();
+    as_commit.inner_kind = FK_COMMIT;
+    assert_eq!(
+        as_commit.open(&blob.ciphertext).unwrap_err().0,
+        "frame_body_invalid"
+    );
+    let commit_blob = seal_large(&welcome_with(200_000), &mut rng).unwrap();
+    let mut w_as_mig = pointer(&commit_blob);
+    w_as_mig.inner_kind = FK_MIGRATION;
+    assert_eq!(
+        w_as_mig.open(&commit_blob.ciphertext).unwrap_err().0,
+        "frame_body_invalid"
+    );
+    // a migration Welcome (kind 8) and a profile-ready (kind 9) are never large
+    for k in [8u64, 9] {
+        assert_eq!(
+            decode_frame(&set_inner_kind(&frame, k)).unwrap_err().0,
+            "frame_body_invalid",
+            "inner kind {k}"
+        );
+    }
+    assert_eq!(
+        decode_frame(&set_inner_kind(&frame, 7)).unwrap(),
+        FrameBody::Large(r)
+    );
+}
+
+fn migration_welcome(tree: MigrationTree) -> FrameBody {
+    FrameBody::MigrationWelcome {
+        migration_id: [8; 16],
+        welcome: vec![0x77; 6_000],
+        tree,
+    }
+}
+
+/// ADR-0322: a migration Welcome stays one small frame per device; its successor tree goes inline when it fits and
+/// otherwise as one blob that every admitted device's frame names. The tree blob is verified before decryption.
+#[test]
+fn a_migration_welcome_names_its_large_tree_as_one_blob_and_a_tampered_tree_is_refused() {
+    let mut rng = InsecureTestRng::from_label(b"migration-tree");
+    let inline = migration_welcome(MigrationTree::Inline(vec![0x11; 50_000]));
+    assert_eq!(
+        decode_frame(&encode_frame(&inline).unwrap()).unwrap(),
+        inline
+    );
+    assert!(inline.blob_ref().is_none());
+    // a 2,000-leaf tree (about 3.1 MB of profile-3 leaves, synthetic) cannot be inline
+    let tree = vec![0x22; 3_100_000];
+    assert_eq!(
+        encode_frame(&migration_welcome(MigrationTree::Inline(tree.clone())))
+            .unwrap_err()
+            .0,
+        "room_too_large"
+    );
+    let blob = seal_migration_tree([8; 16], &vec![0x77; 6_000], &tree, &mut rng).unwrap();
+    let a = migration_tree_ref(
+        &blob,
+        vec!["https://home.example/v1/blobs/t".into()],
+        vec![7; 32],
+    );
+    let body = migration_welcome(MigrationTree::Blob(Box::new(a.clone())));
+    let frame = encode_frame(&body).unwrap();
+    assert!(
+        frame.len() < 7_000,
+        "welcome frame is {} bytes",
+        frame.len()
+    );
+    let got = decode_frame(&frame).unwrap();
+    assert_eq!(got, body);
+    let r = got.blob_ref().unwrap();
+    assert_eq!(r.inner_kind, FK_MIGRATION_WELCOME);
+    assert_eq!(
+        (r.blob_id, r.size, r.digest),
+        (blob.blob_id, blob.size, blob.digest)
+    );
+    assert_eq!(open_migration_tree(&a, &blob.ciphertext).unwrap(), tree);
+    let mut bad = blob.ciphertext.clone();
+    bad[0] ^= 1;
+    assert_eq!(
+        open_migration_tree(&a, &bad).unwrap_err().0,
+        "large_frame_integrity"
+    );
+    assert_eq!(
+        open_migration_tree(&a, &blob.ciphertext[..100])
+            .unwrap_err()
+            .0,
+        "large_frame_integrity"
+    );
+    // a tree that fits is never sent as a blob, and a frame that claims one is dropped
+    assert_eq!(
+        seal_migration_tree([8; 16], &[0x77; 6_000], &[0x11; 50_000], &mut rng)
+            .unwrap_err()
+            .0,
+        "frame_not_large"
+    );
+    let mut small = a.clone();
+    small.plaintext_size = 50_000;
+    let drop = |b: FrameBody| {
+        // hand-build the frame: encode_frame checks with the receiver's decoder and would refuse it first
+        let body = match &b {
+            FrameBody::MigrationWelcome {
+                migration_id,
+                welcome,
+                tree,
+            } => {
+                let mut m = vec![(0, V::B(migration_id.to_vec())), (1, V::B(welcome.clone()))];
+                match tree {
+                    MigrationTree::Inline(t) => m.push((2, V::B(t.clone()))),
+                    MigrationTree::Blob(a) => m.push((3, a.to_v())),
+                }
+                cbor::encode(&V::M(m))
+            }
+            _ => unreachable!(),
+        };
+        let f = cbor::encode(&V::M(vec![
+            (0, V::U(33)),
+            (1, V::U(1)),
+            (2, V::U(FK_MIGRATION_WELCOME)),
+            (3, V::B(body)),
+        ]));
+        decode_frame(&f).unwrap_err().0
+    };
+    assert_eq!(
+        drop(migration_welcome(MigrationTree::Blob(Box::new(small)))),
+        "frame_body_invalid"
+    );
+    // only a plain tree blob: no other media type, no attachment extras, a read capability required
+    let mut typed = a.clone();
+    typed.media_type = "image/png".into();
+    assert_eq!(
+        drop(migration_welcome(MigrationTree::Blob(Box::new(typed)))),
+        "frame_body_invalid"
+    );
+    let mut named = a.clone();
+    named.filename = Some("tree.bin".into());
+    assert_eq!(
+        drop(migration_welcome(MigrationTree::Blob(Box::new(named)))),
+        "frame_body_invalid"
+    );
+    let mut no_cap = a.clone();
+    no_cap.read_cap = None;
+    assert_eq!(
+        drop(migration_welcome(MigrationTree::Blob(Box::new(no_cap)))),
+        "frame_body_invalid"
+    );
+    // exactly one of the two tree fields
+    let both = cbor::encode(&V::M(vec![
+        (0, V::B(vec![8; 16])),
+        (1, V::B(vec![0x77; 10])),
+        (2, V::B(vec![1; 10])),
+        (3, a.to_v()),
+    ]));
+    let neither = cbor::encode(&V::M(vec![
+        (0, V::B(vec![8; 16])),
+        (1, V::B(vec![0x77; 10])),
+    ]));
+    for b in [both, neither] {
+        let f = cbor::encode(&V::M(vec![
+            (0, V::U(33)),
+            (1, V::U(1)),
+            (2, V::U(FK_MIGRATION_WELCOME)),
+            (3, V::B(b)),
+        ]));
+        assert_eq!(decode_frame(&f).unwrap_err().0, "frame_body_invalid");
+    }
+    // and the Welcome itself never goes large
+    assert_eq!(
+        seal_large(&body, &mut rng).unwrap_err().0,
+        "frame_kind_not_large"
+    );
+}
+
+/// Through Core with a real Room: a migration pointer frame (and a migration Welcome naming a tree blob) asks the host
+/// for its blob by the ADR-0317 steps; a tampered blob is refused, and even the right one changes nothing yet, because
+/// applying a migration waits for the migration build.
+#[test]
+fn a_large_migration_frame_is_fetched_verified_and_not_applied_yet_through_core() {
+    let ([mut a, mut b], _id, sealed) = welcomed();
+    b.open(&sealed[0].wrapper).unwrap();
+    let conv = hex(&conv_of(&a));
+    let mut rng = InsecureTestRng::from_label(b"core-migration");
+    let body = migration_with(300_000);
+    let blob = seal_large(&body, &mut rng).unwrap();
+    let tree = vec![0x22; 400_000];
+    let tblob = seal_migration_tree([8; 16], &vec![0x77; 6_000], &tree, &mut rng).unwrap();
+    let mw = migration_welcome(MigrationTree::Blob(Box::new(migration_tree_ref(
+        &tblob,
+        vec!["https://home.example/v1/blobs/t".into()],
+        vec![7; 32],
+    ))));
+    for (frame, ct) in [
+        (
+            encode_frame(&FrameBody::Large(pointer(&blob))).unwrap(),
+            &blob.ciphertext,
+        ),
+        (encode_frame(&mw).unwrap(), &tblob.ciphertext),
+    ] {
+        let w = seal_to_room(&b, &frame, Some(&conv));
+        let before = group_part(&b);
+        assert_eq!(b.open(&w).unwrap_err().0, "large_frame_fetch");
+        let r =
+            b.rt.core
+                .group_frame_large_ref(&b.ctx, &w)
+                .unwrap()
+                .unwrap();
+        assert_eq!(r.digest, om_core::attach::ciphertext_digest(ct));
+        let mut bad = ct.clone();
+        bad[5] ^= 1;
+        let (res, _) =
+            b.rt.core
+                .group_frame_receive_large(&b.ctx, &w, &bad)
+                .unwrap();
+        assert_eq!(res.unwrap_err().0, "large_frame_integrity");
+        assert_eq!(group_part(&b), before);
+        let (res, _) = b.rt.core.group_frame_receive_large(&b.ctx, &w, ct).unwrap();
+        assert_eq!(res.unwrap_err().0, "frame_kind_not_wired");
+        assert_eq!(group_part(&b), before);
+        assert!(b.rt.core.group_pending_large(&b.ctx).unwrap().is_empty());
+    }
+    let _ = &mut a;
+}

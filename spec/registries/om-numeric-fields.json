@@ -7376,11 +7376,11 @@
           "type": {
             "uint": [
               1,
-              4
+              7
             ]
           },
           "req": true,
-          "note": "group_frame_kind of the body in the blob: 1 commit or 4 welcome; any other value is dropped (ADR-0317)"
+          "note": "group_frame_kind of the body in the blob: 1 commit, 4 welcome (ADR-0317) or 7 migration (ADR-0322); any other value is dropped"
         },
         {
           "key": 1,
@@ -13415,11 +13415,11 @@
           "type": {
             "bstr": [
               0,
-              131000
+              16777200
             ]
           },
           "req": true,
-          "note": "the set-aside Removes, or the ReInit"
+          "note": "the set-aside Removes, or the ReInit; above 131000 bytes only inside a large frame's blob (ADR-0322); the GroupTransportFrame body bound still applies to a direct frame"
         }
       ]
     },
@@ -13467,7 +13467,7 @@
             "ref": "AttachmentRef"
           },
           "req": false,
-          "note": "the successor tree as an encrypted blob; the joiner checks it against the GroupContext tree hash"
+          "note": "the successor tree as an encrypted blob, uploaded once for every admitted device, only when the body with the tree inline would not fit one frame; media_type application/octet-stream, read capability and locations required, no filename or dimensions (ADR-0322); the joiner checks it against the GroupContext tree hash"
         }
       ]
     },

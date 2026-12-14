@@ -3638,6 +3638,15 @@
       "path": "decisions/ADR-0321-lan-key-fetch-grant-inside-the-relationship.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0322",
+      "title": "Large migration frames travel through a BlobStore (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). Built in `om-core` carriage behind the hidden Rooms surface (ADR-0301). No security claim: t",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0322-large-migration-frames-through-a-blobstore.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

@@ -80,6 +80,14 @@ pub const FK_APP: u64 = 3;
 pub const FK_WELCOME: u64 = 4;
 pub const FK_ADMIT_REQUEST: u64 = 5;
 pub const FK_ROUTE_UPDATE: u64 = 6;
+/// A migration Commit (the set-aside Removes, or the ReInit) with its signed record and binding (ADR-0286). It may go
+/// large (ADR-0322).
+pub const FK_MIGRATION: u64 = 7;
+/// One admitted device's Welcome into the successor group (ADR-0286). Never large: its shared part, the successor's
+/// ratchet tree, goes as one blob of its own when it does not fit (ADR-0322).
+pub const FK_MIGRATION_WELCOME: u64 = 8;
+/// The media type of a successor ratchet tree carried as a blob (ADR-0322); any other is dropped.
+pub const TREE_MEDIA_TYPE: &str = "application/octet-stream";
 /// A commit or welcome body too large for one bucket, carried in a BlobStore (ADR-0317).
 pub const FK_LARGE: u64 = 10;
 /// The largest body a large frame carries: the attachment scheme's one-piece bound (ADR-0317).
@@ -473,8 +481,30 @@ pub enum FrameBody {
     RouteUpdate {
         routes: Vec<Vec<u8>>,
     },
-    /// A pointer to a commit or welcome body stored once in a BlobStore (ADR-0317). Never nested.
+    /// A pointer to a commit, welcome or migration body stored once in a BlobStore (ADR-0317, ADR-0322). Never nested.
     Large(LargeRef),
+    /// `frame-body-migration` (kind 7, ADR-0286). Decoded and carried; applying it waits for the migration build.
+    Migration {
+        record: Vec<u8>,
+        binding: Vec<u8>,
+        commit: Vec<u8>,
+    },
+    /// `frame-body-migration-welcome` (kind 8, ADR-0286). Decoded and carried; applying it waits for the migration
+    /// build.
+    MigrationWelcome {
+        migration_id: [u8; 16],
+        welcome: Vec<u8>,
+        tree: MigrationTree,
+    },
+}
+
+/// Where a migration Welcome's successor ratchet tree is (ADR-0286, exactly one of fields 2 and 3; ADR-0322).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MigrationTree {
+    /// The tree's TLS bytes inside the frame, when the whole body fits one frame.
+    Inline(Vec<u8>),
+    /// Otherwise the tree as one blob, uploaded once and named by every admitted device's frame.
+    Blob(Box<crate::attach::AttachmentRef>),
 }
 
 /// `frame-body-large` (ADR-0317): where a too-large commit or welcome body is, and the single-use key that opens it.
@@ -520,11 +550,16 @@ pub struct LargeBlob {
     pub ciphertext: Vec<u8>,
 }
 
-/// Encrypt the canonical body of a commit or welcome once, with the attachment scheme (fresh random key and BlobID).
-/// Refused when the body would fit one frame (it then goes directly) or exceeds [`MAX_LARGE_BODY`].
+/// The frame kinds a large frame may carry (ADR-0317; kind 7 by ADR-0322).
+fn large_kind(kind: u64) -> bool {
+    matches!(kind, FK_COMMIT | FK_WELCOME | FK_MIGRATION)
+}
+
+/// Encrypt the canonical body of a commit, welcome or migration Commit once, with the attachment scheme (fresh random
+/// key and BlobID). Refused when the body would fit one frame (it then goes directly) or exceeds [`MAX_LARGE_BODY`].
 pub fn seal_large<Rg: RngCore + CryptoRng>(body: &FrameBody, rng: &mut Rg) -> R<LargeBlob> {
     let inner_kind = body.kind();
-    if inner_kind != FK_COMMIT && inner_kind != FK_WELCOME {
+    if !large_kind(inner_kind) {
         return drop_("frame_kind_not_large");
     }
     let inner = encode_body(body);
@@ -584,8 +619,100 @@ impl FrameBody {
             FrameBody::AdmitRequest { .. } => FK_ADMIT_REQUEST,
             FrameBody::RouteUpdate { .. } => FK_ROUTE_UPDATE,
             FrameBody::Large(_) => FK_LARGE,
+            FrameBody::Migration { .. } => FK_MIGRATION,
+            FrameBody::MigrationWelcome { .. } => FK_MIGRATION_WELCOME,
         }
     }
+
+    /// The pointer the host fetches a blob for before Core can open this frame: a large frame's, or a migration
+    /// Welcome's tree blob (ADR-0322, same host steps). `None` when the frame needs no blob.
+    pub fn blob_ref(&self) -> Option<LargeRef> {
+        match self {
+            FrameBody::Large(r) => Some(r.clone()),
+            FrameBody::MigrationWelcome {
+                tree: MigrationTree::Blob(a),
+                ..
+            } => Some(LargeRef {
+                inner_kind: FK_MIGRATION_WELCOME,
+                blob_id: a.blob_id,
+                size: a.plaintext_size,
+                digest: a.ciphertext_digest,
+                key: a.key,
+                locations: a.locations.clone(),
+                read_cap: a.read_cap.clone().unwrap_or_default(),
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// Encrypt a successor ratchet tree once for a BlobStore (ADR-0322). Refused when a migration Welcome with `welcome`
+/// and the tree inline would fit one frame: it then goes inline.
+pub fn seal_migration_tree<Rg: RngCore + CryptoRng>(
+    migration_id: [u8; 16],
+    welcome: &[u8],
+    tree: &[u8],
+    rng: &mut Rg,
+) -> R<LargeBlob> {
+    if tree.is_empty() || tree.len() > MAX_LARGE_BODY {
+        return drop_("room_too_large");
+    }
+    if tree_fits_inline(&migration_id, welcome, tree.len()) {
+        return drop_("frame_not_large");
+    }
+    let (mut key, mut blob_id) = ([0u8; 32], [0u8; 32]);
+    rng.fill_bytes(&mut key);
+    rng.fill_bytes(&mut blob_id);
+    let ciphertext = crate::attach::seal(&key, &blob_id, tree);
+    Ok(LargeBlob {
+        inner_kind: FK_MIGRATION_WELCOME,
+        blob_id,
+        size: tree.len() as u64,
+        digest: crate::attach::ciphertext_digest(&ciphertext),
+        key,
+        ciphertext,
+    })
+}
+
+/// The `attachment-ref` a migration Welcome names for a tree sealed by [`seal_migration_tree`] and stored under a
+/// BlobStore receipt.
+pub fn migration_tree_ref(
+    blob: &LargeBlob,
+    locations: Vec<String>,
+    read_cap: Vec<u8>,
+) -> crate::attach::AttachmentRef {
+    crate::attach::AttachmentRef {
+        blob_id: blob.blob_id,
+        media_type: TREE_MEDIA_TYPE.into(),
+        plaintext_size: blob.size,
+        ciphertext_digest: blob.digest,
+        key: blob.key,
+        locations,
+        filename: None,
+        width: None,
+        height: None,
+        duration_ms: None,
+        read_cap: Some(read_cap),
+    }
+}
+
+/// Would this migration Welcome, with a tree of `tree_len` bytes inline, fit one frame?
+fn tree_fits_inline(migration_id: &[u8; 16], welcome: &[u8], tree_len: usize) -> bool {
+    tree_len <= direct_limit()
+        && encode_body(&FrameBody::MigrationWelcome {
+            migration_id: *migration_id,
+            welcome: welcome.to_vec(),
+            tree: MigrationTree::Inline(vec![0; tree_len]),
+        })
+        .len()
+            <= direct_limit()
+}
+
+/// Verify a fetched successor-tree blob (length and digest before decryption) and return the tree's TLS bytes. The
+/// joiner still checks the tree against the GroupContext tree hash when it applies the Welcome (ADR-0286).
+pub fn open_migration_tree(r: &crate::attach::AttachmentRef, ciphertext: &[u8]) -> R<Vec<u8>> {
+    r.open(ciphertext)
+        .map_err(|_| GroupError("large_frame_integrity"))
 }
 
 fn ev_v(e: &DeviceEvidence) -> V {
@@ -698,6 +825,27 @@ fn encode_body(body: &FrameBody) -> Vec<u8> {
             ),
             (6, V::B(l.read_cap.clone())),
         ])),
+        FrameBody::Migration {
+            record,
+            binding,
+            commit,
+        } => cbor::encode(&V::M(vec![
+            (0, V::B(record.clone())),
+            (1, V::B(binding.clone())),
+            (2, V::B(commit.clone())),
+        ])),
+        FrameBody::MigrationWelcome {
+            migration_id,
+            welcome,
+            tree,
+        } => cbor::encode(&V::M(vec![
+            (0, V::B(migration_id.to_vec())),
+            (1, V::B(welcome.clone())),
+            match tree {
+                MigrationTree::Inline(t) => (2, V::B(t.clone())),
+                MigrationTree::Blob(a) => (3, a.to_v()),
+            },
+        ])),
     }
 }
 
@@ -750,6 +898,9 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
         FK_ROUTE_UPDATE => "FrameBodyRouteUpdate",
         // A pointer is never inside a blob: only a direct frame may carry one.
         FK_LARGE if max == MAX_FRAME_BODY => "FrameBodyLarge",
+        FK_MIGRATION => "FrameBodyMigration",
+        // A migration Welcome is never inside a blob: its tree goes as a blob of its own (ADR-0322).
+        FK_MIGRATION_WELCOME if max == MAX_FRAME_BODY => "FrameBodyMigrationWelcome",
         _ => return drop_("frame_invalid"),
     };
     // Unknown fields, duplicate or unsorted keys, non-minimal integers and a body that is another kind's struct all
@@ -804,7 +955,7 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
                     .map_err(|_| crate::crypto::Error::Binding("len")))
             };
             let inner_kind = c(c(b.get(0))?.u())?;
-            if inner_kind != FK_COMMIT && inner_kind != FK_WELCOME {
+            if !large_kind(inner_kind) {
                 return drop_("frame_body_invalid");
             }
             let size = c(c(b.get(2))?.u())?;
@@ -824,6 +975,44 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
                     .collect::<R<_>>()?,
                 read_cap: c(c(b.get(6))?.b())?.to_vec(),
             })
+        }
+        FK_MIGRATION => FrameBody::Migration {
+            record: c(c(b.get(0))?.b())?.to_vec(),
+            binding: c(c(b.get(1))?.b())?.to_vec(),
+            commit: nonempty(c(c(b.get(2))?.b())?)?,
+        },
+        FK_MIGRATION_WELCOME => {
+            let migration_id = bytes16(c(b.get(0))?)?;
+            let welcome = nonempty(c(c(b.get(1))?.b())?)?;
+            let tree = match (b.opt(2), b.opt(3)) {
+                (Some(t), None) => MigrationTree::Inline(nonempty(c(t.b())?)?),
+                (None, Some(a)) => {
+                    let a = crate::attach::AttachmentRef::from_v(a)
+                        .ok_or(GroupError("frame_body_invalid"))?;
+                    // Only a plain tree blob that is needed: the fixed media type, no attachment extras, a read
+                    // capability and somewhere to fetch it, and a tree that would not have fit inline.
+                    if a.media_type != TREE_MEDIA_TYPE
+                        || a.filename.is_some()
+                        || a.width.is_some()
+                        || a.height.is_some()
+                        || a.duration_ms.is_some()
+                        || a.read_cap.is_none()
+                        || a.locations.is_empty()
+                        || a.plaintext_size == 0
+                        || a.plaintext_size > MAX_LARGE_BODY as u64
+                        || tree_fits_inline(&migration_id, &welcome, a.plaintext_size as usize)
+                    {
+                        return drop_("frame_body_invalid");
+                    }
+                    MigrationTree::Blob(Box::new(a))
+                }
+                _ => return drop_("frame_body_invalid"),
+            };
+            FrameBody::MigrationWelcome {
+                migration_id,
+                welcome,
+                tree,
+            }
         }
         _ => unreachable!("matched above"),
     })

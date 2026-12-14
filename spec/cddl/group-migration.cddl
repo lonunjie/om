@@ -38,7 +38,8 @@ GroupMigration = {
 frame-body-migration = {
   0: bstr .cbor signed-GroupMigration,     ; type 69 envelope
   1: bstr .cbor signed-GroupCommitBinding, ; type 30 envelope, binding_kind 4
-  2: bstr,                                 ; MLS Commit: the set-aside Removes, or the ReInit
+  2: bstr,                                 ; MLS Commit: the set-aside Removes, or the ReInit (above 131000 bytes
+                                           ; only inside a large frame's blob, ADR-0322)
 }
 
 ; group_frame_kind 8 migration_welcome: one per admitted device
@@ -46,7 +47,8 @@ frame-body-migration-welcome = {
   0: opaque-id16,                          ; migration_id
   1: bstr,                                 ; MLS Welcome with only this device's EncryptedGroupSecrets
   ? 2: bstr,                               ; the successor's ratchet tree (RatchetTree TLS bytes), when it fits
-  ? 3: attachment-ref,                     ; otherwise the tree as an encrypted blob; exactly one of 2 and 3
+  ? 3: attachment-ref,                     ; otherwise the tree as an encrypted blob; exactly one of 2 and 3; one
+                                           ; upload for all admitted devices, never a large frame (ADR-0322)
 }
 
 ; group_frame_kind 9 profile_ready: a device's KeyPackage for a higher-generation group profile, to the coordinator

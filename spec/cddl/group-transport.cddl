@@ -51,7 +51,7 @@ frame-body-route-update = { 0: [1*512 bstr .cbor signed-GroupRouteRecord] }
 ; frame-body-welcome) is encrypted once with the attachment scheme (ADR-0150) and stored once in a BlobStore; each
 ; destination device gets this small frame, sealed to its route like any other.
 frame-body-large = {
-  0: 1 / 4,                                 ; inner_kind: commit or welcome
+  0: 1 / 4 / 7,                             ; inner_kind: commit, welcome or migration (7: ADR-0322)
   1: bstr .size 32,                         ; blob_id
   2: 1..16777200,                           ; plaintext_size (the encoded body)
   3: bstr .size 32,                         ; ciphertext_digest, OM-BLOB-CIPHERTEXT-HASH-v1
