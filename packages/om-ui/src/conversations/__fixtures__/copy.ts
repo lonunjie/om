@@ -66,7 +66,7 @@ export const testCopy: ConversationCopy = {
       withdraw: "Take it back", withdrawing: "Taking it back", availableWhileOnline: "Available while they are online", cannotGet: "Offered by them; cannot receive here yet.",
     },
     voice: { recording: "Recording", elapsed: (ms) => `${String(Math.round(ms / 1000))}s`, stop: "Stop recording", discard: "Discard", note: "Voice note", review: "Listen before you send", play: "Play voice note", loading: "Opening voice note", denied: "Microphone blocked", failed: "Recording failed", nothing: "Nothing recorded", duration: (ms) => `${String(Math.round(ms / 1000))}s` },
-    linkPreview: { card: (host) => `Link preview from ${host}` },
+    linkPreview: { card: (host) => `Link preview from ${host}`, offer: "Add link preview", titleLabel: "Preview title", remove: "Remove preview", setting: { heading: "Link previews", label: "Offer a preview for links I send", hint: "OM never opens the link to make one. A preview uses only the page title your browser copied with the link, or one you type, and travels sealed in your message. Chats with disappearing messages send none." } },
     location: { heading: "Share your location?", asking: "Finding where you are", confirm: "This sends where you are right now, once.", send: "Send location", cancel: "Cancel", denied: "Location blocked", unavailable: "Location unavailable", card: "Location", accuracy: (m) => `About ${String(m)} m`, point: (a, o) => `${a}, ${o}` },
   },
   richText: { opensExternally: "(opens external site)", unsupported: "[unsupported content]", truncated: "[content truncated]", attachment: "[attachment]", unsafeLink: "[link disabled]", mentionsYou: "(mentions you)" },

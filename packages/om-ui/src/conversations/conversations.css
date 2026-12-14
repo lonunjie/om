@@ -214,3 +214,8 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-schedule-form__field { display: grid; gap: 4px; }
 .om-schedule-form__note { margin: 0; font-size: 0.875rem; }
 .om-schedule-form__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* The offered link card in the composer (ADR-0327): the host read from the link, the title the person can change, and Remove. */
+.om-link-draft { display: flex; align-items: center; gap: var(--om-space-2); flex-basis: 100%; padding: var(--om-space-1) var(--om-space-2); border: 1px solid var(--om-color-border); border-inline-start: 3px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); }
+.om-link-draft__host { flex: none; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); color: var(--om-color-text-secondary); }
+.om-link-draft__title { flex: 1 1 auto; min-inline-size: 0; font: inherit; color: var(--om-color-text-primary); }
+.om-link-draft__offer { flex-basis: 100%; justify-content: flex-start; }

@@ -389,6 +389,12 @@ export interface AttachmentCopy {
   readonly linkPreview: {
     /** Accessible name of the card, naming the site the link goes to. */
     readonly card: (host: string) => string;
+    /** Composer (ADR-0327): offers a card for the draft's first link; the person then types its title. */
+    readonly offer: string;
+    readonly titleLabel: string;
+    readonly remove: string;
+    /** The Settings switch (ADR-0327). */
+    readonly setting: { readonly heading: string; readonly label: string; readonly hint: string };
   };
   readonly location: {
     readonly heading: string;

@@ -6,6 +6,7 @@ import {
 import type {
   ConfirmationToken, CoreIntent, CoreQuery, ExpressivePackIntent, GroupIntent, GroupRoomSetting, MessageId, OperationId, PrivacyPolicyLevel, ProfileExecutionContext, RecoveryCustodianCode, RecoveryScope,
 } from "@om/platform-api";
+import { carries, cleanTitle, previewableUrl } from "../conversations/linkPreviewDraft";
 
 export type PresentationOp =
   | { readonly op: "navigate"; readonly conversationId: string }
@@ -250,6 +251,17 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (!c || typeof t !== "string" || t.trim() === "" || t.length > MAX_TEXT || r === null) return null;
     const mentions = mentionsOf(p["mentions"], t);
     if (mentions === null) return null;
+    // A sender-built link card (ADR-0320, ADR-0327): only a title this device already held or the person typed; its link is a word of the text.
+    const lp = p["linkPreview"];
+    if (lp !== undefined) {
+      if (typeof lp !== "object" || lp === null || Array.isArray(lp)) return null;
+      const o = lp as Record<string, unknown>;
+      if (!exactly(o, ["url", "title"]) || typeof o["url"] !== "string" || typeof o["title"] !== "string" || !previewableUrl(o["url"]) || !carries(t, o["url"])) return null;
+      const title = cleanTitle(o["title"]);
+      if (title === "") return null;
+      const linkPreview = { url: o["url"], title };
+      return { intent: (ctx, op) => ({ kind: "SendMessageWithLinkPreview", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }) }, ...(mentions.length === 0 ? {} : { mentions: mentions.map((m) => ({ start: m.start, end: m.end, accountId: m.account })) }), linkPreview }) };
+    }
     if (mentions.length > 0) return { intent: (ctx, op) => ({ kind: "SendMessageMentioning", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }) }, mentions: mentions.map((m) => ({ start: m.start, end: m.end, accountId: m.account })) }) };
     return { intent: (ctx, op) => ({ kind: "SendMessage", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }) } }) };
   } },

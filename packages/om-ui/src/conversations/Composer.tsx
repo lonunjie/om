@@ -4,7 +4,7 @@ import type { ScheduleControl } from "./Schedule";
 import { useMentions } from "./MentionPicker";
 import type { MentionCandidate } from "./mentions";
 import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
+import type { ClipboardEvent, KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 import type { AttachmentPlanView, AudioRecording, ConversationId, CoreIntent, FilesApi, LocationApi, LocationFix, MicrophoneApi, OperationHandle, OutcomeClass, RejectReason } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
@@ -14,6 +14,7 @@ import { firstOutcome, resolveIntent, type ConversationServices } from "./servic
 import { safeFileName } from "./Attachments";
 import type { ReplyTarget } from "./ConversationView";
 import { ReplyChip } from "./chatContext";
+import { carries, cleanTitle, hostOf, linksIn, previewFromPaste, type DraftPreview } from "./linkPreviewDraft";
 import "./conversations.css";
 
 export interface InputPrivacy { readonly spellcheck: boolean; readonly autocomplete: "on" | "off" }
@@ -66,6 +67,11 @@ export interface ComposerProps {
   readonly schedule?: ScheduleControl;
   /** Ends the reply (the cancel control, Escape, or after a send). */
   readonly onCancelReply?: () => void;
+  /**
+   * The person turned Link previews on and this chat has no disappearing timer (ADR-0320, ADR-0327). Then the composer offers a
+   * card for a link in the draft, built only from the title a paste brought or one the person types: nothing is fetched.
+   */
+  readonly linkPreviews?: boolean;
 }
 
 /** Clear the draft only for these; Rejected and NeedsUserAction leave it intact. */
@@ -97,7 +103,7 @@ function VoicePreview({ item, label }: { readonly item: StagedItem; readonly lab
   return url === null ? null : <audio className="om-staged__audio" controls src={url} aria-label={label} />;
 }
 
-export function Composer({ services, conversationId, copy, peerName, peerAccount, schedule, draft, onDraftChange, inputPrivacy = PRIVATE_DEFAULT, onSent, trailing, capture, staged, onStagedChange, replyTo, onCancelReply }: ComposerProps) {
+export function Composer({ services, conversationId, copy, peerName, peerAccount, schedule, draft, onDraftChange, inputPrivacy = PRIVATE_DEFAULT, onSent, trailing, capture, staged, onStagedChange, replyTo, onCancelReply, linkPreviews = false }: ComposerProps) {
   const att = copy.attachments;
   const refusal = (reason: RejectReason): string => (reason === "peer_recovering" && peerName !== undefined ? copy.composer.peerRecovering(peerName) : copy.composer.rejected[reason]);
   const [busy, setBusy] = useState(false);
@@ -132,6 +138,15 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
   useEffect(() => (typing === undefined ? undefined : () => { typing.done(conversationId); }), [typing, conversationId]);
   // After a dispatch error or NeedsUserAction, resubmitting the same text re-dispatches the same intent (same OperationId).
   const inflight = useRef<{ readonly key: string; readonly intent: CoreIntent } | null>(null);
+  // The offered link card (ADR-0327). It is shown and sent only while the draft still carries its link as a word.
+  const [preview, setPreview] = useState<DraftPreview | null>(null);
+  const shownPreview = linkPreviews && preview !== null && carries(draft, preview.url) ? preview : null;
+  const firstLink = linkPreviews && shownPreview === null ? (linksIn(draft)[0] ?? null) : null;
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>): void => {
+    if (!linkPreviews || shownPreview !== null) return;
+    const offered = previewFromPaste(e.clipboardData.getData("text/html"), e.clipboardData.getData("text/plain"));
+    if (offered !== null) setPreview(offered);
+  };
 
   // ---- the tray ----
   const [ownStaged, setOwnStaged] = useState<readonly StagedItem[]>([]);
@@ -324,11 +339,14 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
       }
       // Mentions go with a text-only message (a caption stays plain): the ranges are read from the exact text being sent.
       const ranges = resolved.length === 0 ? mentions.ranges(text) : [];
-      const key = `${text}\u0000${resolved.map((i) => i.blobId ?? i.id).join(",")}\u0000${replyTo?.messageId ?? ""}\u0000${ranges.map((r) => `${String(r.start)}-${String(r.end)}-${r.account}`).join(",")}`;
+      // The card goes only with a text-only message whose text still carries its link, and only with a title (ADR-0327).
+      const cardTitle = preview === null ? "" : cleanTitle(preview.title);
+      const card = resolved.length === 0 && linkPreviews && preview !== null && carries(text, preview.url) && cardTitle !== "" ? { url: preview.url, title: cardTitle } : null;
+      const key = `${card === null ? "" : `${card.url}\u0001${card.title}`}\u0000${text}\u0000${resolved.map((i) => i.blobId ?? i.id).join(",")}\u0000${replyTo?.messageId ?? ""}\u0000${ranges.map((r) => `${String(r.start)}-${String(r.end)}-${r.account}`).join(",")}`;
       let intent = inflight.current?.key === key ? inflight.current.intent : null;
       if (intent === null) {
         const r = resolved.length === 0
-          ? resolveIntent(services, "send-message", { conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}) })
+          ? resolveIntent(services, "send-message", { conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}), ...(card === null ? {} : { linkPreview: card }) })
           : resolveIntent(services, direct ? "send-attachments-direct" : "send-attachments", {
             conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}),
             attachments: resolved.map((i) => ({ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : {}) })),
@@ -342,6 +360,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
       if (clearsDraft(outcome)) {
         inflight.current = null;
         if (draftRef.current === text) { onDraftChange(""); mentions.reset(); }
+        if (card !== null) setPreview(null);
         onCancelReply?.();
         if (resolved.length > 0) setItems(itemsRef.current.filter((i) => !resolved.some((r) => r.id === i.id)));
         onSent?.(handle);
@@ -421,11 +440,22 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
           {place === undefined ? null : <IconButton label={att.shareLocation} icon={<Icon name="pin" />} disabled={busy || spot !== null} onClick={() => { void askLocation(); }} />}
         </div>
       ) : null}
+      {shownPreview === null ? null : (
+        <div className="om-link-draft" role="group" aria-label={att.linkPreview.card(hostOf(shownPreview.url))}>
+          <span className="om-link-draft__host">{hostOf(shownPreview.url)}</span>
+          <input className="om-link-draft__title" aria-label={att.linkPreview.titleLabel} value={shownPreview.title} maxLength={256} disabled={busy}
+            spellCheck={inputPrivacy.spellcheck} autoComplete="off" onChange={(e) => { setPreview({ url: shownPreview.url, title: e.target.value }); }} />
+          <IconButton className="om-link-draft__remove" label={att.linkPreview.remove} icon={<Icon name="close" size={18} />} disabled={busy} onClick={() => { setPreview(null); }} />
+        </div>
+      )}
+      {firstLink === null || items.length > 0 ? null : (
+        <Button variant="quiet" className="om-link-draft__offer" disabled={busy} onClick={() => { setPreview({ url: firstLink, title: "" }); }}>{att.linkPreview.offer}</Button>
+      )}
       {mentions.picker}
       <textarea
         ref={input} className="om-composer__input" aria-label={copy.composer.label} placeholder={copy.composer.placeholder} rows={1}
         value={draft} spellCheck={inputPrivacy.spellcheck} autoComplete={inputPrivacy.autocomplete} autoCorrect={inputPrivacy.autocomplete}
-        onChange={mentions.onChange} onKeyDown={onKeyDown} onSelect={mentions.onSelect} {...mentions.inputProps}
+        onChange={mentions.onChange} onKeyDown={onKeyDown} onPaste={onPaste} onSelect={mentions.onSelect} {...mentions.inputProps}
       />
       {trailing}
       {schedule === undefined || items.length > 0 || replyTo ? null : <IconButton label={schedule.copy.action} icon={<Icon name="delivery" />} disabled={busy || recording !== null || draft.trim() === "" || scheduling} onClick={() => { setScheduling(true); }} />}

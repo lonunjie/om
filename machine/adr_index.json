@@ -3683,6 +3683,15 @@
       "path": "decisions/ADR-0326-forwarding-host-seats-only-contacts.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0327",
+      "title": "Link previews sent from the web without a fetcher: a pasted page title or a typed one (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). It makes no security claim: the beta keeps saying \"not independently audited; no security cl",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0327-link-previews-sent-from-the-web-without-a-fetcher.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

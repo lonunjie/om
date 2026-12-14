@@ -498,12 +498,15 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         return record(intent, { kind: "Committed" }, message.messageId);
       }
       case "SendMessage":
-      case "SendMessageMentioning": {
+      case "SendMessageMentioning":
+      case "SendMessageWithLinkPreview": {
         const conv = conversationFor(intent.ctx, st, intent.conversationId);
         if (!conv) return rejected("not_found");
         if (intent.draft.text.trim() === "") return rejected("invalid");
+        // As Core (ADR-0320): a card only with its link as a word of the text, a title, and never in a disappearing chat.
+        if (intent.kind === "SendMessageWithLinkPreview" && ((conv.disappearAfterS ?? 0) > 0 || !intent.draft.text.split(/\s+/u).includes(intent.linkPreview.url) || intent.linkPreview.title.trim() === "")) return rejected("invalid");
         // Mentions (ADR-0222): in a one-to-one chat only the other person can be named, and the ranges must lie inside the text.
-        const mentions = intent.kind === "SendMessageMentioning" ? intent.mentions : [];
+        const mentions = intent.kind === "SendMessageMentioning" ? intent.mentions : intent.kind === "SendMessageWithLinkPreview" ? (intent.mentions ?? []) : [];
         const n = Array.from(intent.draft.text).length;
         let at = 0;
         for (const m of mentions) { if (!/^[0-9a-f]{64}$/.test(m.accountId) || m.start < at || m.end <= m.start || m.end > n) return rejected("invalid"); at = m.end; }

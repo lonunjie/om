@@ -357,7 +357,7 @@ export const conversationCopy: ConversationCopy = {
       nothing: "Nothing was recorded.",
       duration: clock,
     },
-    linkPreview: { card: (host: string) => `Link preview from ${host}` },
+    linkPreview: { card: (host: string) => `Link preview from ${host}`, offer: "Add link preview", titleLabel: "Preview title", remove: "Remove preview", setting: { heading: "Link previews", label: "Offer a preview for links I send", hint: "OM never opens the link to make one. A preview uses only the page title your browser copied with the link, or one you type, and travels sealed in your message. Chats with disappearing messages send none." } },
     location: {
       heading: "Share your location?",
       asking: "Finding where you are",

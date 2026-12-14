@@ -11,6 +11,8 @@ import {
 } from "@om/ui";
 import { useScheduledSender } from "@om/ui";
 import { PluginSettings, Portability } from "@om/ui";
+import { LinkPreviewSetting } from "@om/ui";
+import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
@@ -142,6 +144,9 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
   // Files and voice notes waiting to be sent. Memory only: they survive switching chats but never reach disk, and locking or switching identity drops them.
   const [replies, setReplies] = useState<ReadonlyMap<ConversationId, ReplyTarget>>(() => new Map());
   const [staged, setStaged] = useState<ReadonlyMap<ConversationId, readonly StagedItem[]>>(() => new Map());
+  // Link previews (ADR-0327): off unless turned on in Settings; the composer then offers a card built from what this device holds.
+  const [linkPreviews, setLinkPreviewsState] = useState<boolean>(readLinkPreviews);
+  const setLinkPreviews = (on: boolean): void => { writeLinkPreviews(on); setLinkPreviewsState(on); };
   // Scheduled send (ADR-0224): the queue lives on this device only, sealed with the identity's other private state, and is released into the
   // ordinary send path at the time chosen, or at the next opportunity if OM was not open then.
   const [scheduled, setScheduledItems] = useState<readonly ScheduledItem[]>([]);
@@ -275,6 +280,8 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
   const [hitFocus, setHitFocus] = useState<{ readonly chat: string; readonly messageId: MessageId; readonly ctx: unknown } | null>(null);
   const selected = place.kind === "chats" ? (place.chat as ConversationId | null) : null;
   const peerAccount = selected !== null && list.status === "ready" ? list.value.find((x) => x.id === selected)?.peerAccount : undefined;
+  // A chat with a disappearing timer sends no previews (ADR-0320 section 4); Core refuses one there too.
+  const disappearing = selected !== null && list.status === "ready" && (list.value.find((x) => x.id === selected)?.disappearAfterS ?? 0) > 0;
   const peerName = selected !== null && list.status === "ready" ? (() => { const c = list.value.find((x) => x.id === selected); return c === undefined ? undefined : shownName(c); })() : undefined;
   useEffect(() => { if (hitFocus !== null && hitFocus.chat !== selected) setHitFocus(null); }, [hitFocus, selected]);
   const settings: SettingsPage | null = place.kind === "settings" ? place.page : null;
@@ -580,7 +587,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
                     {devicesExtra}
                   </>
                 ) : settings === "delivery" && home !== undefined ? <HomeScreen services={home} copy={homeCopy} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} />
-                  : settings === "protection" ? <ProtectionScreen services={services} copy={protectionCopy} />
+                  : settings === "protection" ? <><ProtectionScreen services={services} copy={protectionCopy} /><LinkPreviewSetting on={linkPreviews} onChange={setLinkPreviews} copy={conversationCopy.attachments.linkPreview.setting} /></>
                   : settings === "lock" && lock !== undefined ? <LockScreen services={lock} />
                   : settings === "display" && display !== undefined ? <DisplayScreen services={display} />
                   : settings === "backup" && backup !== undefined ? <BackupScreen services={backup} />
@@ -728,6 +735,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
             {...(capture === undefined ? {} : { capture })} staged={staged.get(selected) ?? NO_STAGED}
             onStagedChange={(next) => { setStaged((m) => new Map(m).set(selected, next)); }}
             replyTo={replies.get(selected) ?? null} onCancelReply={() => { setReplies((m) => { const n = new Map(m); n.delete(selected); return n; }); }}
+            linkPreviews={linkPreviews && !disappearing}
             trailing={<>
               {expressive !== undefined && list.status === "ready" && list.value.some((c) => c.id === selected && c.relationship === "active")
                 ? <ExpressivePickerControl services={services} surface={expressive} conversationId={selected} /> : null}

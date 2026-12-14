@@ -1313,6 +1313,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/linkPreviewPrefs.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/linkPreviewPrefs.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/loadCore.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -6683,6 +6697,13 @@
     },
     {
       "path": "decisions/ADR-0326-forwarding-host-seats-only-contacts.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0327-link-previews-sent-from-the-web-without-a-fetcher.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -14340,6 +14361,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/conversations/LinkPreviewSetting.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/conversations/MentionPicker.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -14516,6 +14544,20 @@
     },
     {
       "path": "packages/om-ui/src/conversations/linkPreview.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/linkPreviewComposer.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/linkPreviewDraft.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
