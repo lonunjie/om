@@ -332,3 +332,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0323 — When the app sends LAN key-fetch grants and uses them on an open LAN channel (delegated; additive)](ADR-0323-when-the-app-sends-lan-key-fetch-grants.md)
 - [ADR-0324 — Room profile 4: profile 3 with a higher limit, off by default until a phone is measured (delegated; additive)](ADR-0324-room-profile-4-larger-limit-behind-a-switch.md)
 - [ADR-0325 — "Connect now": two people on the same Wi-Fi pass two codes between their screens to open the LAN channel (delegated; additive)](ADR-0325-connect-now-by-passing-two-codes.md)
+- [ADR-0326 — The forwarding host's side: who hosts, who is seated, and when seats are revoked (delegated; additive)](ADR-0326-forwarding-host-seats-only-contacts.md)

@@ -1,3 +1,7 @@
+# 2026-12-14 PHT — Room calls: the host's side of forwarding (ADR-0326, engineering only)
+
+- **Engineering only:** in a Room call of more than 4 devices, the first device in the call's order whose own delivery service can carry calls now creates the call's forwarding room, seats only its own devices and its accepted contacts, hands each of them its own seat inside the encrypted call, takes a seat back at once when someone leaves, and deletes the room when it leaves. Someone who is not a contact of that device is never told where the call is carried. Group calls stay off in every release. Not independently audited; no security claims.
+
 # 2026-12-14 PHT — Local delivery: "Connect now" with two codes (ADR-0325, engineering only)
 
 - **Engineering only:** with "Find each other on the same Wi-Fi" on for a contact, the contact sheet shows "Connect now". Side by side, one of you shows a code and the other scans it, then you swap; a code can also be copied and pasted on a device with no camera. Each code works only for the two of you. Once connected, messages go straight across the Wi-Fi. The engineering app does not offer it yet. Not independently audited; no security claims.

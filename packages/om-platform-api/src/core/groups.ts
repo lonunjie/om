@@ -177,6 +177,11 @@ export interface GroupCallView {
    * Only then may the host offer it direct candidates; a missing entry means not a contact.
    */
   readonly contacts?: readonly boolean[];
+  /** In the same order, each device's join number, and this device's own while joined: a forwarding host seats participations (ADR-0305 rule 4). */
+  readonly joins?: readonly number[];
+  readonly join?: number | null;
+  /** The device this device saw start the call, first in the host order (ADR-0305 rule 5); absent when it came late. */
+  readonly starter?: string | null;
 }
 
 /**

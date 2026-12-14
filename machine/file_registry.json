@@ -1278,6 +1278,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/groupCallHost.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/groupCallHost.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/groupCallTransport.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -6662,6 +6676,13 @@
     },
     {
       "path": "decisions/ADR-0325-connect-now-by-passing-two-codes.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0326-forwarding-host-seats-only-contacts.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

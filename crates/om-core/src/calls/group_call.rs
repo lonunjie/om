@@ -199,6 +199,12 @@ impl GroupCall {
         self.peers.keys()
     }
 
+    /// The join number of each other device, in the order of [`Self::devices`]: a forwarding host names each seat by
+    /// its participation (ADR-0305 rule 4).
+    pub(crate) fn joins(&self) -> impl Iterator<Item = u8> + '_ {
+        self.peers.values().map(|p| p.p.join)
+    }
+
     pub(crate) fn participants(&self) -> Vec<Participation> {
         self.me
             .iter()
@@ -1413,6 +1419,13 @@ pub struct CallView {
     /// (ADR-0300 rule 2). Only then may the host offer it direct candidates. Filled by the engine; empty from
     /// [`RoomCalls::view`] alone, which a host reads as "not a contact".
     pub contacts: Vec<bool>,
+    /// The join number of each of `others`, in order, and this device's own while it is joined: a forwarding host
+    /// seals each seat to a participation (ADR-0305 rule 4).
+    pub joins: Vec<u8>,
+    pub join: Option<u8>,
+    /// The device whose join this device saw start the call, first in the host order (ADR-0305 rule 5); `None` when
+    /// this device came late and orders by DeviceID alone.
+    pub starter: Option<[u8; 16]>,
 }
 
 /// Every group call this device observes, per Room, and the key changes waiting for the host. Held in memory beside
@@ -1481,6 +1494,9 @@ impl RoomCalls {
                 others: call.devices().copied().collect(),
                 accounts: Vec::new(),
                 contacts: Vec::new(),
+                joins: call.joins().collect(),
+                join: call.me.as_ref().map(|m| m.p.join),
+                starter: call.starter,
             })
             .collect()
     }

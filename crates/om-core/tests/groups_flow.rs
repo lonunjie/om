@@ -2942,6 +2942,86 @@ fn a_forwarding_grant_from_a_host_who_is_not_a_contact_is_dropped() {
     );
 }
 
+/// ADR-0305 "Whose forwarder" on the host's side: a host seats only its own devices and accepted contacts'. A grant
+/// to a device whose account it has blocked, or a roster naming one, is refused before anything is sealed.
+#[test]
+fn a_host_never_seats_a_device_that_is_not_its_contact() {
+    let (mut devs, conv) = call_room();
+    let mut held: Vec<Keys> = (0..devs.len()).map(|_| Keys::default()).collect();
+    let ev = go(
+        &mut devs,
+        0,
+        GroupIntent::JoinCall {
+            conversation_id: conv.clone(),
+            call_id: None,
+            media_flags: None,
+        },
+    );
+    let call = call_of(&ev);
+    for i in [1, 3] {
+        go(
+            &mut devs,
+            i,
+            GroupIntent::JoinCall {
+                conversation_id: conv.clone(),
+                call_id: Some(call),
+                media_flags: None,
+            },
+        );
+    }
+    keys(&mut devs, &mut held);
+    let ids: Vec<[u8; 16]> = devs.iter().map(|d| d.id().try_into().unwrap()).collect();
+    // The host's call view names each participation and the starter, so it can build the roster.
+    let d = &devs[0];
+    let views = d.calls.as_ref().unwrap().view(&conv);
+    let view = views.iter().find(|v| v.joined).expect("joined");
+    assert_eq!(view.join, Some(1));
+    assert_eq!(view.joins, vec![1; view.others.len()]);
+    assert_eq!(view.starter, Some(ids[0]));
+    // Device 3 (C) is in the Room through B; to the host it is a stranger unless it is an Active, unblocked contact.
+    let blocked = devs[0].app.group_call_accounts(&conv, &[ids[3]])[0]
+        .clone()
+        .expect("device 3's account");
+    for r in devs[0].app.relationships.values_mut() {
+        if r.peer_account_id == blocked {
+            r.blocked = true;
+        }
+    }
+    let intent = |to, index, roster: Vec<(u8, [u8; 16], u8)>| GroupIntent::ForwardCall {
+        conversation_id: conv.clone(),
+        call_id: call,
+        to,
+        home: "https://home.example".into(),
+        room_id: [4; 16],
+        capability: zeroize::Zeroizing::new([6; 32]),
+        index,
+        roster,
+    };
+    let d = &mut devs[0];
+    let to_stranger = intent(ids[3], 1, vec![(0, ids[0], 1), (1, ids[3], 1)]);
+    assert_eq!(
+        d.app.group_do(ctx!(d), to_stranger).unwrap_err().0,
+        "recipient_not_a_contact"
+    );
+    let naming_stranger = intent(
+        ids[1],
+        1,
+        vec![(0, ids[0], 1), (1, ids[1], 1), (2, ids[3], 1)],
+    );
+    assert_eq!(
+        d.app.group_do(ctx!(d), naming_stranger).unwrap_err().0,
+        "recipient_not_a_contact"
+    );
+    go(
+        &mut devs,
+        0,
+        intent(ids[1], 1, vec![(0, ids[0], 1), (1, ids[1], 1)]),
+    );
+    keys(&mut devs, &mut held);
+    assert_eq!(held[1].granted.len(), 1, "a contact is seated");
+    assert!(held[3].granted.is_empty());
+}
+
 #[test]
 fn a_leaver_gets_no_later_key_and_the_others_rekey() {
     let (mut devs, conv) = call_room();

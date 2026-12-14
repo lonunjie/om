@@ -49,6 +49,10 @@ files, `mesh.test.ts`, `media-sfu.test.ts`, `GroupCallBar.test.tsx`, `useGroupCa
 `admission.test.ts` and `media.test.ts`. `tsc -p infra/cloudflare-home` needs the Workers types, which this workspace
 does not generate; it waits for the batched run.
 
+The host-side job (2026-12-14) ran only: `make check`, `cargo test` `groups_flow`, clippy `-D warnings` and fmt for `om-core`
+and `om-wasm`, `tsc -b`, eslint on the touched files, and vitest on `apps/web/src/core` and `packages/om-provider-http/src`
+(`Shell.test.tsx` needs the wasm build and waits for the batched run).
+
 ## Next
 
 1. C-1 landed on main (2026-12-14).
@@ -57,5 +61,11 @@ does not generate; it waits for the batched run.
 4. The participant's side of the forwarding transport landed with the C-2 rule, C-3 and C-6 (2026-12-14): Core's
    `host_not_a_contact`, `@om/provider-http` `createSfuParticipantClient`, the mesh's forwarded mode. Tests: `group_call`
    and `groups_flow` (C-2), `media-sfu.test.ts`, `mesh.test.ts`, `admission.test.ts` PC-X07.
-5. Next: the host's side (create the room with owner admission, seal grants with `forward_call`, revoke seats on a leave),
-   then a browser run of a forwarded call (C-6 included) and its V-007 evidence. Group calls stay off.
+5. The host's side landed (2026-12-14, ADR-0326): the first device in rule 5's order whose own Home offers forwarding and
+   holds its admission secret creates the room (later devices wait 3 s per place), seats only its own devices and accepted
+   contacts (Core refuses `forward_call` otherwise, `recipient_not_a_contact`), sends every seat a fresh grant on each roster
+   change, revokes a seat on a leave or rejoin, and deletes the room when it leaves or yields to an earlier host. Tests:
+   `groups_flow` `a_host_never_seats_a_device_that_is_not_its_contact`, `groupCallHost.test.ts`, `media-sfu.test.ts`.
+6. Next: a browser run of a forwarded call (C-6 included) and its V-007 evidence; then the small gaps ADR-0326 lists (return
+   to direct when a call shrinks, 720p for a speaker, "can't be reached privately" for devices outside the host's room).
+   Group calls stay off.

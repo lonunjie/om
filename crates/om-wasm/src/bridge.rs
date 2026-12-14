@@ -3187,6 +3187,9 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                             "others": c.others.iter().map(|d| hex(d)).collect::<Vec<_>>(),
                             "accounts": c.accounts,
                             "contacts": c.contacts,
+                            "joins": c.joins,
+                            "join": c.join,
+                            "starter": c.starter.map(|d| hex(&d)),
                         })
                     })
                     .collect();

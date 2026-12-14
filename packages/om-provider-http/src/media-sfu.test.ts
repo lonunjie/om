@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 import { describe, expect, it } from "vitest";
-import { ADMISSION_HEADER, HomeError, MEDIA_SFU_PATHS, MEDIA_SFU_ROOM_HEADER, encodeHomeError, encodeSfuPullReply, encodeSfuTracks, toBase64Url } from "@om/home-wire";
-import { createSfuParticipantClient, isPrivateOrigin, SfuError } from "./media-sfu";
+import {
+  ADMISSION_HEADER, HomeError, MEDIA_SFU_PATHS, MEDIA_SFU_ROOM_HEADER, decodeSfuRevoke, decodeSfuRoomRequest, encodeHomeError, encodeSfuOk, encodeSfuPullReply,
+  encodeSfuRoom, encodeSfuTracks, toBase64Url,
+} from "@om/home-wire";
+import { createSfuOwnerClient, createSfuParticipantClient, isPrivateOrigin, SfuError } from "./media-sfu";
 
 const HOME = "https://home.example";
 const room = new Uint8Array(16).fill(4);
@@ -53,5 +56,49 @@ describe("forwarding seat client (ADR-0305 rule 2)", () => {
       fetch: () => Promise.resolve(new Response(encodeHomeError(new HomeError("quota")) as Uint8Array<ArrayBuffer>, { status: 429, headers: { "content-type": "application/cbor" } })),
     });
     await expect(client?.pull([{ track: { index: 1, serial: 2 } }])).rejects.toEqual(new SfuError("quota"));
+  });
+});
+
+describe("forwarding room owner client (ADR-0305 rule 1)", () => {
+  const admission = new Uint8Array(32).fill(9);
+  const never = { fetch: () => Promise.reject(new Error("never")), timeoutMs: 1000 };
+
+  it("exists only with the admission secret, for an https origin on the public internet", () => {
+    expect(createSfuOwnerClient(HOME, never)).toBeUndefined();
+    expect(createSfuOwnerClient("https://192.168.1.1", { ...never, admission })).toBeUndefined();
+    expect(createSfuOwnerClient("http://home.example", { ...never, admission })).toBeUndefined();
+    expect(createSfuOwnerClient(HOME, { ...never, admission })?.home).toBe(HOME);
+  });
+
+  it("creates and revokes with owner admission, and maps a spent allowance to quota", async () => {
+    const seen: Request[] = [];
+    let quota = false;
+    const now = Math.floor(Date.now() / 1000);
+    const client = createSfuOwnerClient(HOME, {
+      timeoutMs: 1000, admission,
+      fetch: async (i, init) => {
+        const req = new Request(i, init);
+        seen.push(req);
+        const body = new Uint8Array(await req.clone().arrayBuffer());
+        if (quota) return new Response(encodeHomeError(new HomeError("quota")) as Uint8Array<ArrayBuffer>, { status: 429, headers: { "content-type": "application/cbor" } });
+        if (new URL(req.url).pathname === MEDIA_SFU_PATHS.rooms) {
+          const { seats } = decodeSfuRoomRequest(body);
+          const capabilities = Array.from({ length: seats }, (_, k) => new Uint8Array(32).fill(k + 1));
+          return new Response(encodeSfuRoom({ roomId: room, capabilities, expiresAt: now + 3600 }, now) as Uint8Array<ArrayBuffer>, { headers: { "content-type": "application/cbor" } });
+        }
+        expect(decodeSfuRevoke(body).indexes).toEqual([1, 3]);
+        return new Response(encodeSfuOk() as Uint8Array<ArrayBuffer>, { headers: { "content-type": "application/cbor" } });
+      },
+    });
+    const created = await client?.create(3);
+    expect(created?.capabilities.length).toBe(3);
+    expect(created?.expiresAt).toBe(now + 3600);
+    await client?.revoke(room, [3, 1]);
+    for (const req of seen) {
+      expect(req.headers.get(ADMISSION_HEADER)).toBe(toBase64Url(admission));
+      expect(req.headers.get("authorization")).toBeNull();
+    }
+    quota = true;
+    await expect(client?.create(2)).rejects.toEqual(new SfuError("quota"));
   });
 });

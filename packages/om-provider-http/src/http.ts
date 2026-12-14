@@ -24,7 +24,7 @@ const needsAdmission = (url: string, method: string): boolean => {
   const path = new URL(url).pathname;
   if (path === MEDIA_SETTINGS_PATH) return true;
   if (method === "GET") return false;
-  return path === MEDIA_TURN_PATH || path === "/v1/relay/queues" || (path === "/v1/push/subscription" && method === "PUT") || (path === "/v1/blobs" && method === "POST") || path === "/v1/intro/tickets" || path.startsWith("/v1/discovery/descriptors/") || path.startsWith("/v1/keys/bundles/");
+  return path === MEDIA_TURN_PATH || path.startsWith("/v1/media/sfu/rooms") || path === "/v1/relay/queues" || (path === "/v1/push/subscription" && method === "PUT") || (path === "/v1/blobs" && method === "POST") || path === "/v1/intro/tickets" || path.startsWith("/v1/discovery/descriptors/") || path.startsWith("/v1/keys/bundles/");
 };
 
 export async function exchange(

@@ -7,7 +7,7 @@ import type { ConversationServices } from "@om/ui";
 import type { GroupMeshFacts, MeshIcePolicy } from "@om/web-platform/mesh";
 import { sessionBusy } from "../sw/busy";
 
-const mesh = { start: vi.fn(() => Promise.resolve()), take: vi.fn(() => Promise.resolve()), sync: vi.fn(() => Promise.resolve()), close: vi.fn(), setEnabled: vi.fn() };
+const mesh = { start: vi.fn(() => Promise.resolve()), take: vi.fn(() => Promise.resolve()), sync: vi.fn(() => Promise.resolve()), close: vi.fn(), setEnabled: vi.fn(), forwarded: vi.fn(() => false) };
 let facts: GroupMeshFacts | undefined;
 let ice: MeshIcePolicy | undefined;
 vi.mock("./groupCallTransport", () => ({

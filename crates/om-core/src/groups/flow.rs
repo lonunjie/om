@@ -4565,6 +4565,20 @@ impl AppState {
         grant: &crate::calls::forward_grant::ForwardGrant,
         rep: &mut GroupReply,
     ) -> R<()> {
+        // A host seats only its own devices and accepted contacts' (ADR-0305 "Whose forwarder", call review C-2): a
+        // stranger would refuse the grant anyway, and would learn the host's Home and the roster's devices from it.
+        let own = h(&ctx.my_account);
+        let mut seated = vec![to];
+        seated.extend(grant.roster.iter().map(|(_, p)| p.device));
+        let me = dev16(ctx.engine.device_id())?;
+        seated.retain(|d| *d != me);
+        if !self
+            .call_contacts(&own, &self.group_call_accounts(conv, &seated))
+            .iter()
+            .all(|c| *c)
+        {
+            return err("recipient_not_a_contact");
+        }
         let Some(calls) = ctx.calls.take() else {
             return err("unsupported");
         };

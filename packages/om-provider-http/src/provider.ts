@@ -24,8 +24,9 @@ import type { BlobLimits, RecoveryPlace, Inbound, MailboxKind, NetCall, NetError
 import {
   API_MAJOR, BLOB_DIGEST_HEADER, blobLocator, blobMatches, decodeBlobPutResponse, encodeBlobDigestHeader, encodeBlobPutRequest, decodeDescriptorGet, decodeDrainResponse, decodeDepositCapabilityRecord, decodeKeyFetchResponse, encodeAckRequest, encodeDepositRequest, encodeDescriptorPut,
   encodeDrainRequest, encodeIntroTicketRequest, encodeKeyFetch, encodeKeyFetchGrant, encodeKeyPublish, encodeMintRequest, encodeQueueCreate, encodeQueueRetireRequest, encodeTicketParams, fromHex, toHex, fromBase64Url, toBase64Url,
-  FEATURES, type MediaCapabilities, type TurnLease, UNKNOWN_USAGE, USAGE_PATH, encode, map, parseUsageState, type HomeErrorBody, type ProviderUsageState, type RelayEntry,
+  FEATURES, MEDIA_SFU_FEATURE, type MediaCapabilities, type TurnLease, UNKNOWN_USAGE, USAGE_PATH, encode, map, parseUsageState, type HomeErrorBody, type ProviderUsageState, type RelayEntry,
 } from "@om/home-wire";
+import type { SfuOwnerClient } from "./media-sfu";
 import { exchange, type Exchange, type HttpOptions } from "./http";
 import { depositCap, descriptorPublishCap, installSecret, introServiceCap, keyPublishCap, mailboxCaps, requestId } from "./derive";
 import type { SecretStore } from "./secrets";
@@ -75,6 +76,11 @@ export interface CallMediaProvider {
   mediaCapabilities(): Promise<MediaCapabilities | undefined>;
   /** One lease attempt: one request id, reused by every retry of the attempt at the same Home. */
   issueTurn(): Promise<TurnResult>;
+  /**
+   * The owner's forwarding rooms at this device's own Home (ADR-0305 rule 1), only when this device holds the Home's admission secret
+   * and the Home advertises om.media.sfu.v1; otherwise `undefined`. Optional: other providers never host a forwarded call.
+   */
+  forwardingRooms?(): Promise<SfuOwnerClient | undefined>;
 }
 
 /** A dedicated queue to retire (ADR-0229 section 3): its Home, its mailbox and the 128-bit request id the retry reuses. */
@@ -862,6 +868,11 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     usageState,
     mediaCapabilities: async () => opts.admission ? (await ownMedia()).mediaCapabilities() : undefined,
     issueTurn: async () => mediaClient === undefined ? { kind: "refused" } : (await mediaClient).issueTurn(),
+    forwardingRooms: async () => {
+      if (!opts.admission || (await advertisedFeatures())?.includes(MEDIA_SFU_FEATURE) !== true) return undefined;
+      const { createSfuOwnerClient } = await import("./media-sfu");
+      return createSfuOwnerClient(base, http);
+    },
     async capabilities() {
       const r = await exchange(http, `${base}/.well-known/om-provider-capabilities`, { method: "GET" });
       if (r.kind !== "ok") return undefined;

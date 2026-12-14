@@ -5,8 +5,9 @@
 // accepted contact (ADR-0305 "Whose forwarder"); this client also refuses a Home whose address names this computer or a
 // private network, so a grant can never make the browser probe the local network (call review C-2, second guard).
 import {
-  MEDIA_SFU_PATHS, MEDIA_SFU_ROOM_HEADER, decodeSfuOk, decodeSfuPullReply, decodeSfuSessionReply, decodeSfuTracks,
-  encodeSfuClose, encodeSfuPull, encodeSfuRenegotiate, encodeSfuSession, toBase64Url,
+  MEDIA_SFU_PATHS, MEDIA_SFU_ROOM_HEADER, decodeSfuAdded, decodeSfuExpiry, decodeSfuOk, decodeSfuPullReply, decodeSfuRoom,
+  decodeSfuSessionReply, decodeSfuTracks, encodeSfuAdd, encodeSfuClose, encodeSfuPull, encodeSfuRenegotiate, encodeSfuRevoke,
+  encodeSfuRoomRef, encodeSfuRoomRequest, encodeSfuSession, toBase64Url,
   type SfuPullItem, type SfuPullReply, type SfuPublish, type SfuSessionReply, type SfuTrack,
 } from "@om/home-wire";
 import { exchange, type HttpOptions } from "./http";
@@ -83,5 +84,47 @@ export function createSfuParticipantClient(home: string, roomId: Uint8Array, cap
     pull: (items) => call("POST", MEDIA_SFU_PATHS.pull, encodeSfuPull(items), decodeSfuPullReply),
     renegotiate: (answer) => call("PUT", MEDIA_SFU_PATHS.renegotiate, encodeSfuRenegotiate(answer), decodeSfuOk),
     close: (mids) => call("PUT", MEDIA_SFU_PATHS.close, encodeSfuClose(mids), decodeSfuOk),
+  };
+}
+
+/** The host's own forwarding room at its own Home (ADR-0305 rule 1): created, grown, revoked, renewed and deleted with owner admission. */
+export interface SfuOwnerRoom { readonly roomId: Uint8Array; readonly capabilities: readonly Uint8Array[]; readonly expiresAt: number }
+
+export interface SfuOwnerClient {
+  /** The Home's https origin, as a grant names it. */
+  readonly home: string;
+  create(seats: number): Promise<SfuOwnerRoom>;
+  add(roomId: Uint8Array, count: number): Promise<{ readonly firstIndex: number; readonly capabilities: readonly Uint8Array[] }>;
+  revoke(roomId: Uint8Array, indexes: readonly number[]): Promise<void>;
+  renew(roomId: Uint8Array): Promise<number>;
+  remove(roomId: Uint8Array): Promise<void>;
+}
+
+/**
+ * The owner's side of om.media.sfu.v1, or `undefined` without this Home's admission secret or on a Home this device's peers
+ * could not use (not an https origin on the public internet). The admission secret goes only on the rooms paths.
+ */
+export function createSfuOwnerClient(home: string, http: HttpOptions): SfuOwnerClient | undefined {
+  let base: URL;
+  try { base = new URL(home); } catch { return undefined; }
+  if (http.admission === undefined || base.protocol !== "https:" || base.origin !== home || isPrivateOrigin(home)) return undefined;
+  const now = (): number => Math.floor(Date.now() / 1000);
+  const call = async <T>(path: string, body: Uint8Array, decode: (bytes: Uint8Array) => T): Promise<T> => {
+    const r = await exchange(http, `${home}${path}`, { method: "POST", body, maxReplyBytes: MAX_REPLY_BYTES });
+    if (r.kind === "home") {
+      const name = r.error.name;
+      throw new SfuError(name === "quota" ? "quota" : name === "unauthorized" || name === "not_found" ? "gone" : "failed");
+    }
+    if (r.kind !== "ok") throw new SfuError("failed");
+    try { return decode(r.body); } catch { throw new SfuError("failed"); }
+  };
+  return {
+    home,
+    // A fresh request id per room: the Home derives the room id from it, so a room is never made twice.
+    create: (seats) => call(MEDIA_SFU_PATHS.rooms, encodeSfuRoomRequest({ id: crypto.getRandomValues(new Uint8Array(16)), seats }), (b) => decodeSfuRoom(b, now())),
+    add: (roomId, count) => call(MEDIA_SFU_PATHS.add, encodeSfuAdd({ roomId, count }), decodeSfuAdded),
+    revoke: (roomId, indexes) => call(MEDIA_SFU_PATHS.revoke, encodeSfuRevoke({ roomId, indexes: [...indexes].sort((a, b) => a - b) }), decodeSfuOk),
+    renew: (roomId) => call(MEDIA_SFU_PATHS.renew, encodeSfuRoomRef(roomId), (b) => decodeSfuExpiry(b, now())),
+    remove: (roomId) => call(MEDIA_SFU_PATHS.delete, encodeSfuRoomRef(roomId), decodeSfuOk),
   };
 }
