@@ -296,11 +296,13 @@
       "scopes": [
         "core_kernel",
         "provider_reference",
-        "reference_client_ui"
+        "reference_client_ui",
+        "groups"
       ],
       "distribution_kind": "project_pwa_origin",
       "claims": [],
-      "waiver_adr": "ADR-0183"
+      "waiver_adr": "ADR-0183",
+      "groups_waiver_adr": "ADR-0335"
     }
   ]
 }

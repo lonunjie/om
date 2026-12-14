@@ -341,3 +341,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0332 — Home fan-out for larger Rooms: one Room queue on the Home the admin chooses, read by capability, never the default (delegated; additive; design only)](ADR-0332-home-fan-out-for-larger-rooms.md)
 - [ADR-0333 — A recovery key for protected portable archives: an extra, off by default, drawn by Core and shown once (delegated; additive)](ADR-0333-archive-recovery-key.md)
 - [ADR-0334 — LAN key-fetch grants and the issued table are kept across a restart in the encrypted profile record, and a long "Connect now" code is shown as a few QR codes (delegated; additive)](ADR-0334-lan-grants-kept-across-a-restart.md)
+- [ADR-0335 — Rooms reach people in signed releases at the tested size; larger Rooms, group calls and other scopes stay off (operator; additive)](ADR-0335-rooms-in-signed-releases.md)

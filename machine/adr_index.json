@@ -1993,7 +1993,8 @@
       "amends": [],
       "amended_by": [
         "ADR-0187",
-        "ADR-0198"
+        "ADR-0198",
+        "ADR-0335"
       ]
     },
     {
@@ -3456,7 +3457,9 @@
       "date": "2026-12-12",
       "path": "decisions/ADR-0301-rooms-hidden-in-signed-releases.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0335"
+      ]
     },
     {
       "id": "ADR-0302",
@@ -3766,6 +3769,18 @@
         "ADR-0321",
         "ADR-0323",
         "ADR-0325"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0335",
+      "title": "Rooms reach people in signed releases at the tested size; larger Rooms, group calls and other scopes stay off (operator; additive)",
+      "status": "Accepted (operator, 2026-12-15). Changes what a signed web release offers; no wire, crypto, registry or Core change. No security claim: the ",
+      "date": "2026-12-15",
+      "path": "decisions/ADR-0335-rooms-in-signed-releases.md",
+      "amends": [
+        "ADR-0177",
+        "ADR-0301"
       ],
       "amended_by": []
     }
