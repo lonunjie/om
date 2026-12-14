@@ -67,7 +67,10 @@ addEventListener("rtctransform", (event) => {
       }
     },
   });
-  void readable.pipeThrough(transform).pipeTo(writable).catch(fail);
+  // One connection's pipe ending (its peer left, its connection failed or was closed) ends only that pipe: the mesh or the
+  // forwarded transport sees the connection's own state and retries or shows that peer as failed (call review C-6).
+  // Only losing this device's sending key (`fail`) ends the call here.
+  void readable.pipeThrough(transform).pipeTo(writable).catch(() => undefined);
 });
 
 postMessage("ready" satisfies GroupSFrameFact);

@@ -15,4 +15,5 @@ export { createRecoveryStoreClient, fanOutToAll, recordLocator, recoveryEtag, re
 export type { DrainPage, InboxAuth, RecordWrite, RecoveryFailure, RecoveryResult, RecoveryStoreClient, RecoveryStoreInfo, RecoveryStoreOptions } from "./recovery";
 export { createPushClient, type MailboxCap, type PushClient, type PushRegistration, type PushRefusal } from "./push";
 export { createMediaSettingsClient, type MediaSettingsClient, type MediaSettingsResult } from "./media-settings";
+export { createSfuParticipantClient, isPrivateOrigin, SfuError, type SfuFailure, type SfuParticipantClient } from "./media-sfu";
 export { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX } from "@om/home-wire";

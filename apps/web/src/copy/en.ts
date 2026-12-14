@@ -2034,6 +2034,8 @@ export const groupCallCopy: GroupCallCopy = {
     connection: "This call couldn’t connect.",
     refused: "This Room doesn’t allow you to start or join a call.",
     noRelay: "Your delivery service doesn’t offer a private route for people who aren’t your contacts.",
+    noForwarder: "This call is too big to join privately: none of your contacts in it is carrying it.",
+    allowance: "The person carrying this call has used up their calling allowance for this month.",
   },
   notAudited: "Room calls are a test feature. Not independently audited; no security claims.",
 };

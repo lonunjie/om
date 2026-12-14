@@ -13,7 +13,7 @@ const copy: GroupCallCopy = {
   leave: "Leave call", mute: "Mute", unmute: "Unmute", cameraOn: "Camera on", cameraOff: "Camera off", someone: "Someone",
   preparing: "Preparing", tooMany: "Too many for a direct call",
   peer: { connecting: "Connecting", active: "Connected", interrupted: "Reconnecting", failed: "Couldn't connect", unreachable: "Can't be reached privately" },
-  errors: { unsupported: "Unsupported", permission: "No permission", device: "No device", connection: "No connection", refused: "Refused", noRelay: "No relay" },
+  errors: { unsupported: "Unsupported", permission: "No permission", device: "No device", connection: "No connection", refused: "Refused", noRelay: "No relay", noForwarder: "No forwarder", allowance: "Allowance" },
   notAudited: "Not independently audited; no security claims.",
 };
 

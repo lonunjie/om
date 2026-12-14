@@ -6,6 +6,7 @@ import { createHttpProvider, createMemorySecretStore, parseProviderUrl } from "@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { providerFetch, startHome, type Home } from "./harness";
 import { asBody, bearer, newCaps, rand, relay, sealed } from "./kit";
+import { mediaOwnerHash } from "../src/media-owner";
 
 const secret = crypto.getRandomValues(new Uint8Array(32));
 let home: Home;
@@ -23,6 +24,15 @@ const create = (h: Home, headers: Record<string, string>) => {
 const withSecret = (s: Uint8Array): Record<string, string> => ({ [ADMISSION_HEADER]: toBase64Url(s) });
 
 describe("PC-X owner admission", () => {
+  it("PC-X07 only the media owner's secret may change the paid media limit, never a second admission hash (call review C-3)", () => {
+    const [a, b] = ["a".repeat(64), "b".repeat(64)];
+    expect(mediaOwnerHash(undefined, [a])).toBe(a);
+    expect(mediaOwnerHash(undefined, [a, b])).toBeUndefined();
+    expect(mediaOwnerHash(b.toUpperCase(), [a, b])).toBe(b);
+    expect(mediaOwnerHash("typo", [a])).toBeUndefined();
+    expect(mediaOwnerHash(undefined, [])).toBeUndefined();
+  });
+
   it("PC-X01 is advertised only where the deployment lists admission hashes", async () => {
     const on = (await (await home.fetch("/.well-known/om-provider-capabilities")).json()) as { features: string[] };
     const off = (await (await open.fetch("/.well-known/om-provider-capabilities")).json()) as { features: string[] };

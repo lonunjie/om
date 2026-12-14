@@ -1,5 +1,5 @@
 // The host side of a Room call (ADR-0293, ADR-0300): one joined call per profile, driven by Core's call view and key changes,
-// carried by the direct mesh. Engineering builds only (VITE_OM_GROUP_CALLS); Core refuses every call step otherwise.
+// carried by the direct mesh, or past 4 devices by the forwarding room of a host this device knows (ADR-0305). Engineering builds only (VITE_OM_GROUP_CALLS); Core refuses every call step otherwise.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GroupCallKeyChange, GroupCallView, GroupId } from "@om/platform-api";
 import type { CallMediaProvider } from "@om/provider-http";
@@ -8,7 +8,7 @@ import type { GroupCallError, GroupCallPeerState } from "@om/ui";
 import { groupApiOf, runGroupAction, type ConversationServices } from "@om/ui";
 import type { CallIceConfig, CallMediaKind } from "@om/web-platform/calls";
 import { CallTransportError } from "@om/web-platform/calls";
-import { MESH_MAX_PEERS, type GroupCallMesh, type MeshIcePolicy } from "@om/web-platform/mesh";
+import type { GroupCallMesh, MeshIcePolicy } from "@om/web-platform/mesh";
 import { addBusyProbe } from "../sw/busy";
 import { createGroupCallMesh } from "./groupCallTransport";
 
@@ -223,9 +223,10 @@ export function useGroupCall(services: ConversationServices, driver: GroupCallDr
 
   if (!driver) return undefined;
   const liveView = liveGroup === null ? undefined : views.get(liveGroup);
-  // The same devices the mesh connects: the lowest DeviceIDs up to the direct limit.
+  // Everyone in the call: a direct call connects the lowest DeviceIDs up to the direct limit and shows the rest as unreachable
+  // until a host this device knows forwards the call (ADR-0305 "Whose forwarder").
   const seated = (liveView?.others ?? []).map((device, i) => ({ device, account: liveView?.accounts[i] ?? null }))
-    .sort((a, b) => (a.device < b.device ? -1 : 1)).slice(0, MESH_MAX_PEERS);
+    .sort((a, b) => (a.device < b.device ? -1 : 1));
   const peers: GroupCallPeerView[] = seated.map(({ device, account }) => ({
     device,
     account,

@@ -109,6 +109,9 @@ pub(crate) struct GroupCall {
     starter: Option<[u8; 16]>,
     /// The sender of the forwarding grant this device follows.
     host: Option<[u8; 16]>,
+    /// Devices whose forwarding grant this device may follow: its own other devices and accepted contacts' devices,
+    /// as the engine last marked them (ADR-0305 "Whose forwarder", call review C-2). Empty follows nobody.
+    may_host: BTreeSet<[u8; 16]>,
 }
 
 fn kid_prefix(call: &[u8; 16], device: [u8; 16]) -> u64 {
@@ -139,6 +142,19 @@ impl GroupCall {
             lagging: BTreeMap::new(),
             starter: None,
             host: None,
+            may_host: BTreeSet::new(),
+        }
+    }
+
+    /// Mark whether `device` may be this device's forwarding host: its own other device or an accepted contact's
+    /// (ADR-0305 "Whose forwarder"). The engine marks each sender before its signal is received. A host that stops
+    /// qualifying (blocked, relationship closed) is no longer followed; its grant ends with the next `Forget`.
+    pub(crate) fn set_may_host(&mut self, device: [u8; 16], may: bool) {
+        if may {
+            self.may_host.insert(device);
+        } else {
+            self.may_host.remove(&device);
+            self.drop_host(device);
         }
     }
 
@@ -487,6 +503,11 @@ impl GroupCall {
         let sender_offers = sender.device < self.device;
         if (kind == 1 && !sender_offers) || (kind == 2 && sender_offers) {
             return vec![Effect::Dropped("wrong_direction")];
+        }
+        // Only a host this device knows: a stranger's Home would learn this device's network address (ADR-0305
+        // "Whose forwarder"). Checked before the host order, so a stranger's grant never displaces a contact's.
+        if kind == 4 && !self.may_host.contains(&sender.device) {
+            return vec![Effect::Dropped("host_not_a_contact")];
         }
         // Several devices may send grants at once; every device follows the same one (ADR-0305 rule 5).
         if kind == 4
@@ -869,7 +890,11 @@ mod tests {
             Self {
                 epoch: 3,
                 calls: (0..n)
-                    .map(|i| GroupCall::observe([9; 16], vec![5; 32], dev(i), 3))
+                    .map(|i| {
+                        let mut c = GroupCall::observe([9; 16], vec![5; 32], dev(i), 3);
+                        (0..n).for_each(|j| c.set_may_host(dev(j), true));
+                        c
+                    })
                     .collect(),
                 send_keys: vec![None; n],
                 recv_keys: vec![BTreeMap::new(); n],
@@ -1057,6 +1082,29 @@ mod tests {
         room.leave(0);
         room.forward(2, 1, &[1, 2, 3]);
         assert_eq!(room.granted[1].last().unwrap().0, dev(2));
+    }
+
+    #[test]
+    fn a_grant_from_a_host_who_is_not_a_contact_is_never_followed() {
+        let mut room = Room::new(4);
+        (0..4).for_each(|i| room.join(i));
+        let all = [0, 1, 2, 3];
+        // Device 0 started the call, but to device 1 it is a stranger (ADR-0305 "Whose forwarder").
+        room.calls[1].set_may_host(dev(0), false);
+        room.forward(0, 1, &all);
+        assert!(
+            room.granted[1].is_empty(),
+            "a stranger's Home never learns this device's address"
+        );
+        // The stranger's grant does not take the host's place: a contact later in the order is still followed.
+        room.forward(2, 1, &all);
+        assert_eq!(room.granted[1].len(), 1);
+        assert_eq!(room.granted[1][0].0, dev(2));
+        // A host that stops being a contact is no longer followed; the starter's grant still is not.
+        room.calls[1].set_may_host(dev(2), false);
+        room.forward(2, 1, &all);
+        room.forward(0, 1, &all);
+        assert_eq!(room.granted[1].len(), 1);
     }
 
     #[test]

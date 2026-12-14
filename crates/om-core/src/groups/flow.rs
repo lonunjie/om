@@ -4373,7 +4373,16 @@ impl AppState {
                 self.group_call_resume(&mut call, &id);
                 calls.insert(conv, id, call);
             }
+            // Follow a forwarding grant only from this account's own device or an accepted contact's (ADR-0305
+            // "Whose forwarder", call review C-2): the same test as for direct candidates.
+            let own = h(&ctx.my_account);
+            let may_host = self
+                .call_contacts(&own, &self.group_call_accounts(conv, &[sender]))
+                .first()
+                .copied()
+                .unwrap_or(false);
             let call = calls.get_mut(conv, &id).expect("present");
+            call.set_may_host(sender, may_host);
             let before = call.participants();
             let effects = call.receive(sender, epoch, plain, ctx.now_ms, &mut *ctx.rng);
             let roster_changed = call.participants() != before;

@@ -72,6 +72,8 @@ export interface Env {
   readonly OM_RECOVERY_STORE?: string;
   /** Owner admission (om.admission.v1): comma-separated lowercase-hex `admissionHash` values. Public hashes, not secrets. When set, only a request carrying a matching admission secret may create resources. */
   readonly OM_ADMISSION?: string;
+  /** The one admission hash (lowercase hex) whose holder may read and change the media setting past the free allowance. Needed only when `OM_ADMISSION` lists several hashes (call review C-3). */
+  readonly OM_MEDIA_OWNER?: string;
   /** `1` (set by the per-user template): creation stays closed while no valid admission hash is configured, even if `OM_ADMISSION` is empty or missing. */
   readonly OM_ADMISSION_REQUIRED?: string;
 }

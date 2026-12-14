@@ -1,4 +1,5 @@
-import { browserMeshEnvironment, GroupCallMesh, type GroupMeshFacts, type MeshIcePolicy } from "@om/web-platform/mesh";
+import { createSfuParticipantClient } from "@om/provider-http";
+import { browserMeshEnvironment, GroupCallMesh, type ForwardOpener, type GroupMeshFacts, type MeshIcePolicy } from "@om/web-platform/mesh";
 import workerAsset from "@om/web-platform/group-sframe-worker?worker&url";
 
 const workerUrl = new URL(workerAsset, import.meta.url);
@@ -17,6 +18,10 @@ function startWorker(): Worker {
   return new Worker((policy?.createScriptURL(workerUrl.href) ?? workerUrl.href) as string);
 }
 
+/** A seat in the host's forwarding room (ADR-0305 rule 2); no admission secret, and never a Home on a private address. */
+const openSeat: ForwardOpener = ({ home, roomId, capability }) =>
+  createSfuParticipantClient(home, roomId, capability, { fetch: (input, init) => fetch(input, init), timeoutMs: 15_000 });
+
 export function createGroupCallMesh(me: string, facts: GroupMeshFacts, ice: MeshIcePolicy): GroupCallMesh {
-  return new GroupCallMesh(browserMeshEnvironment(startWorker), me, facts, ice);
+  return new GroupCallMesh(browserMeshEnvironment(startWorker), me, facts, ice, openSeat);
 }

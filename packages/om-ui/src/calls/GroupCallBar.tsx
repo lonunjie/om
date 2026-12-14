@@ -6,7 +6,7 @@ import "./calls.css";
 
 /** How one other device in a Room call is doing, as this device sees it (ADR-0300). */
 export type GroupCallPeerState = "connecting" | "active" | "interrupted" | "failed" | "unreachable";
-export type GroupCallError = "unsupported" | "permission" | "device" | "connection" | "refused" | "noRelay";
+export type GroupCallError = "unsupported" | "permission" | "device" | "connection" | "refused" | "noRelay" | "noForwarder" | "allowance";
 
 export interface GroupCallCopy {
   readonly region: string;

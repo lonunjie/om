@@ -1,5 +1,5 @@
 import { assert, describe, expect, it, vi } from "vitest";
-import { GroupCallMesh, MESH_MAX_PEERS, type GroupMeshEnvironment, type MeshIcePolicy } from "./mesh";
+import { FORWARD_WAIT_MS, GroupCallMesh, MESH_MAX_PEERS, type ForwardOpener, type ForwardSeatClient, type GroupMeshEnvironment, type MeshIcePolicy } from "./mesh";
 import type { GroupId } from "@om/platform-api";
 import type { GroupSFrameTransformOptions } from "./group-sframe-worker";
 
@@ -58,7 +58,7 @@ class FakeWorker extends EventTarget {
   send(data: unknown): void { this.dispatchEvent(new MessageEvent("message", { data })); }
 }
 
-function fixture(me: string, sdp = "v=0 candidate", ice: MeshIcePolicy = () => Promise.resolve({})) {
+function fixture(me: string, sdp = "v=0 candidate", ice: MeshIcePolicy = () => Promise.resolve({}), forward?: ForwardOpener) {
   const connections: FakeConnection[] = [];
   const worker = new FakeWorker();
   const mic = new Track("audio");
@@ -70,7 +70,7 @@ function fixture(me: string, sdp = "v=0 candidate", ice: MeshIcePolicy = () => P
     stream: () => stream(),
   };
   const facts = { describe: vi.fn(() => Promise.resolve()), stream: vi.fn(), peer: vi.fn(), failed: vi.fn() };
-  const mesh = new GroupCallMesh(env, me, facts, ice);
+  const mesh = new GroupCallMesh(env, me, facts, ice, forward);
   return { connections, worker, mic, facts, mesh };
 }
 
@@ -164,5 +164,103 @@ describe("GroupCallMesh", () => {
   it("refuses to start where the browser cannot transform media", async () => {
     const mesh = new GroupCallMesh({ stream: () => stream() }, LOW, { describe: vi.fn(), stream: vi.fn(), peer: vi.fn(), failed: vi.fn() }, () => Promise.resolve({}));
     await expect(mesh.start("audio")).rejects.toMatchObject({ reason: "unsupported" });
+  });
+
+  describe("forwarding past 4 devices (ADR-0305, call review C-2)", () => {
+    const D = ["22", "33", "44", "66"].map((b) => b.repeat(16));
+    const HOST = LOW;
+    const grant = (capability = new Uint8Array(32).fill(6)) => ({
+      kind: "forward" as const, conversationId, callId, sender: HOST, home: "https://home.example", roomId: "ab".repeat(16), capability, index: 2,
+      roster: [{ index: 0, device: HOST, join: 1 }, { index: 1, device: D[0] ?? "", join: 1 }, { index: 2, device: MID, join: 1 }],
+    });
+    function seat() {
+      const client = {
+        session: vi.fn(() => Promise.resolve({ answer: "answer", published: [{ mid: "0", track: { index: 2, serial: 1 } }] })),
+        tracks: vi.fn(() => Promise.resolve([
+          { track: { index: 0, serial: 1 }, kind: 1 as const }, { track: { index: 1, serial: 1 }, kind: 2 as const },
+          { track: { index: 2, serial: 1 }, kind: 1 as const }, { track: { index: 9, serial: 1 }, kind: 1 as const },
+        ])),
+        pull: vi.fn(() => Promise.resolve({ pulled: [{ track: { index: 0, serial: 1 }, mid: "1" }, { track: { index: 1, serial: 1 }, mid: "2" }], offer: "pull offer" })),
+        renegotiate: vi.fn(() => Promise.resolve()),
+        close: vi.fn(() => Promise.resolve()),
+      } satisfies ForwardSeatClient;
+      const opened: { home: string; roomId: Uint8Array; capability: Uint8Array }[] = [];
+      const opener: ForwardOpener = (g) => { opened.push({ ...g, capability: g.capability.slice() }); return client; };
+      return { client, opener, opened };
+    }
+
+    it("with more devices than a direct call holds and no grant, shows the rest unreachable, then ends with noForwarder", async () => {
+      vi.useFakeTimers();
+      try {
+        const f = fixture(MID);
+        await f.mesh.start("audio");
+        f.worker.send("ready");
+        await f.mesh.sync([LOW, HIGH, ...D]);
+        expect(f.connections.length).toBeLessThanOrEqual(MESH_MAX_PEERS);
+        expect(f.facts.peer.mock.calls.filter(([, fact]) => fact === "unreachable")).toHaveLength(3);
+        await vi.advanceTimersByTimeAsync(FORWARD_WAIT_MS);
+        expect(f.facts.failed).toHaveBeenCalledWith("noForwarder");
+      } finally { vi.useRealTimers(); }
+    });
+
+    it("follows a grant: one connection to the host's Home, pulls only the roster's other seats, and opens frames per sender", async () => {
+      const s = seat();
+      const f = fixture(MID, "v=0 candidate", () => Promise.resolve({}), s.opener);
+      await f.mesh.start("audio");
+      f.worker.send("ready");
+      await f.mesh.sync([HOST, HIGH, ...D]);
+      const direct = f.connections.length;
+      const g = grant();
+      await f.mesh.take(g);
+      expect(g.capability).toEqual(new Uint8Array(32)); // Core's copy is cleared
+      expect(s.opened[0]?.capability).toEqual(new Uint8Array(32).fill(6));
+      expect(s.opened[0]?.roomId).toEqual(new Uint8Array(16).fill(0xab));
+      expect(f.mesh.forwarded()).toBe(true);
+      const room = f.connections[direct];
+      assert(room);
+      expect(f.connections.slice(0, direct).every((c) => c.close.mock.calls.length > 0)).toBe(true);
+      expect(room.transceivers[0]?.sender.transform).toEqual({ direction: "send" });
+      // Own seat 2 and unknown seat 9 are never pulled; video comes at the 360p layer.
+      expect(s.client.pull).toHaveBeenCalledWith([{ track: { index: 0, serial: 1 } }, { track: { index: 1, serial: 1 }, layer: 1 }]);
+      expect(room.remote.at(-1)).toEqual({ type: "offer", sdp: "pull offer" });
+      expect(s.client.renegotiate).toHaveBeenCalledWith("v=0 candidate");
+      const pulled = { sender: { track: null, transform: null as unknown }, receiver: { track: new Track("video"), transform: null as unknown }, mid: "2" };
+      room.dispatchEvent(Object.assign(new Event("track"), { track: new Track("video"), transceiver: pulled }));
+      expect(pulled.receiver.transform).toEqual({ direction: "receive", sender: D[0] });
+      expect(f.facts.stream).toHaveBeenCalledWith(D[0], expect.anything());
+      // A track this device did not pull is never opened or shown.
+      const stray = { sender: { track: null, transform: null as unknown }, receiver: { track: new Track("audio"), transform: null as unknown }, mid: "7" };
+      room.dispatchEvent(Object.assign(new Event("track"), { track: new Track("audio"), transceiver: stray }));
+      expect(stray.receiver.transform).toBeNull();
+      // Active once the room is up, this device is keyed and a frame from that sender opened.
+      f.worker.send("keyed");
+      room.connected("connected");
+      f.worker.send({ media: D[0] });
+      expect(f.facts.peer).toHaveBeenCalledWith(D[0], "active");
+      // The host leaves: the room is gone.
+      await f.mesh.take({ kind: "forget", conversationId, callId, sender: HOST });
+      expect(f.mesh.forwarded()).toBe(false);
+      expect(room.close).toHaveBeenCalled();
+    });
+
+    it("stays direct when the grant's Home may not be used, and ends past the cap when the host's allowance is spent", async () => {
+      const f = fixture(MID, "v=0 candidate", () => Promise.resolve({}), () => undefined);
+      await f.mesh.start("audio");
+      f.worker.send("ready");
+      await f.mesh.sync([HOST, HIGH]);
+      const g = grant();
+      await f.mesh.take(g);
+      expect(f.mesh.forwarded()).toBe(false);
+      expect(g.capability).toEqual(new Uint8Array(32));
+
+      const s = seat();
+      s.client.pull.mockRejectedValue(Object.assign(new Error("quota"), { reason: "quota" }));
+      const q = fixture(MID, "v=0 candidate", () => Promise.resolve({}), s.opener);
+      await q.mesh.start("audio");
+      q.worker.send("ready");
+      await q.mesh.sync([HOST, HIGH, ...D]);
+      await q.mesh.take(grant());
+      expect(q.facts.failed).toHaveBeenCalledWith("allowance");
+    });
   });
 });

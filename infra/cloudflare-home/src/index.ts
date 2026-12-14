@@ -9,6 +9,7 @@ import {
   decodeSfuRoomRequest, decodeSfuSession, sha256,
   MEDIA_SETTINGS_PATH, mediaSettingsStateBody, parseMediaSettings, type MediaSettings,
 } from "@om/home-wire";
+import { mediaOwnerHash } from "./media-owner";
 import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, mediaCapabilities, pushOn, recoveryOn, sfuOn, wakeOn } from "./capabilities";
 import type { Env } from "./env";
 import { bearer, fail, fromReply, json, ok, okEtag, preflight, privateJson, readBody } from "./http";
@@ -83,8 +84,8 @@ function sameHex(a: string, b: string): boolean {
  * pool, intro service) needs the matching secret in the `om-admission` header; otherwise the answer is the same `unauthorized`
  * as for any bad capability. Peers never need it: deposit, drain, fetch and first-contact submission use their own capabilities.
  */
-async function admitted(request: Request, env: Env): Promise<boolean> {
-  const hashes = admissionHashes(env);
+async function admitted(request: Request, env: Env, only?: readonly string[]): Promise<boolean> {
+  const hashes = only ?? admissionHashes(env);
   if (hashes.length === 0) return !admissionConfigured(env); // set but unusable closes creation; only an unset variable leaves it open
   const h = request.headers.get(ADMISSION_HEADER);
   if (h === null) return false;
@@ -235,9 +236,11 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
   if (path === MEDIA_SETTINGS_PATH) {
     // Owner-only (ADR-0304 rule 4): the choice past the free media allowance, and this month's media use.
     const usage = env.USAGE;
-    if (usage === undefined || !usageOn(env) || admissionHashes(env).length === 0 || (!sfuOn(env) && mediaCapabilities(env) === undefined)) return fail("not_found");
+    // Only the media owner's admission secret, never any other admission hash (call review C-3).
+    const owner = mediaOwnerHash(env.OM_MEDIA_OWNER, admissionHashes(env));
+    if (usage === undefined || !usageOn(env) || owner === undefined || admissionHashes(env).length === 0 || (!sfuOn(env) && mediaCapabilities(env) === undefined)) return fail("not_found");
     if (m !== "GET" && m !== "PUT") return fail("invalid_request");
-    if (!(await admitted(request, env))) return fail("unauthorized");
+    if (!(await admitted(request, env, [owner]))) return fail("unauthorized");
     const meter = usage.get(usage.idFromName("meter"));
     if (m === "PUT") {
       let wanted: MediaSettings | undefined;

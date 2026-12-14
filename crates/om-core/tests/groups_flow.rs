@@ -2824,6 +2824,61 @@ fn a_forwarding_grant_reaches_only_its_recipient() {
     );
 }
 
+/// Call review C-2 (ADR-0305 "Whose forwarder"): a device follows a forwarding grant only from its own account's
+/// device or an accepted contact's; a host it has blocked is a stranger to it, and its grant is dropped unopened.
+#[test]
+fn a_forwarding_grant_from_a_host_who_is_not_a_contact_is_dropped() {
+    let (mut devs, conv) = call_room();
+    let mut held: Vec<Keys> = (0..devs.len()).map(|_| Keys::default()).collect();
+    let ev = go(
+        &mut devs,
+        0,
+        GroupIntent::JoinCall {
+            conversation_id: conv.clone(),
+            call_id: None,
+            media_flags: None,
+        },
+    );
+    let call = call_of(&ev);
+    go(
+        &mut devs,
+        1,
+        GroupIntent::JoinCall {
+            conversation_id: conv.clone(),
+            call_id: Some(call),
+            media_flags: None,
+        },
+    );
+    keys(&mut devs, &mut held);
+    for r in devs[1].app.relationships.values_mut() {
+        r.blocked = true;
+    }
+    let ids: Vec<[u8; 16]> = devs.iter().map(|d| d.id().try_into().unwrap()).collect();
+    let ev = go(
+        &mut devs,
+        0,
+        GroupIntent::ForwardCall {
+            conversation_id: conv.clone(),
+            call_id: call,
+            to: ids[1],
+            home: "https://home.example".into(),
+            room_id: [4; 16],
+            capability: zeroize::Zeroizing::new([6; 32]),
+            index: 1,
+            roster: vec![(0, ids[0], 1), (1, ids[1], 1)],
+        },
+    );
+    keys(&mut devs, &mut held);
+    assert!(
+        held[1].granted.is_empty(),
+        "a stranger's Home never learns this device's address"
+    );
+    assert!(
+        ev.iter()
+            .any(|(i, e)| *i == 1 && matches!(e, GroupEvent::Dropped("host_not_a_contact")))
+    );
+}
+
 #[test]
 fn a_leaver_gets_no_later_key_and_the_others_rekey() {
     let (mut devs, conv) = call_room();
