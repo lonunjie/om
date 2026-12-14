@@ -1274,6 +1274,15 @@ impl AppState {
             .collect()
     }
 
+    /// Whether an account (hex) is an accepted contact of this device: some relationship with it is Active and not
+    /// blocked. Group calls offer direct candidates only toward such a device (ADR-0300 rule 2); a pending, closed or
+    /// blocked relationship, or a name alone, does not count.
+    pub fn is_call_contact(&self, account: &str) -> bool {
+        self.relationships
+            .values()
+            .any(|r| r.peer_account_id == account && r.state == RelState::Active && !r.blocked)
+    }
+
     /// Devices (hex ids) the directory holds for an account in a group.
     pub(super) fn group_devices_of(&self, conv: &[u8], account: &[u8]) -> Vec<Vec<u8>> {
         self.group_dir(conv)

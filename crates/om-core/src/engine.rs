@@ -3522,6 +3522,14 @@ impl<R: RngCore + CryptoRng> Core<R> {
                     .state
                     .app
                     .group_call_accounts(conversation_id, &v.others);
+                v.contacts = v
+                    .accounts
+                    .iter()
+                    .map(|a| {
+                        a.as_deref()
+                            .is_some_and(|a| slot.state.app.is_call_contact(a))
+                    })
+                    .collect();
             }
         }
         views

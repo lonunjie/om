@@ -172,6 +172,11 @@ export interface GroupCallView {
   readonly joined: boolean;
   readonly others: readonly string[];
   readonly accounts: readonly (string | null)[];
+  /**
+   * In the same order, whether each device belongs to an accepted contact (an Active, unblocked relationship; ADR-0300 rule 2).
+   * Only then may the host offer it direct candidates; a missing entry means not a contact.
+   */
+  readonly contacts?: readonly boolean[];
 }
 
 /**

@@ -449,6 +449,30 @@ fn invite_accept_add_welcome_then_text_both_ways() {
     assert_eq!(texts(&devs[1], &conv).len(), 3);
 }
 
+/// Finding C-1 (call-code review, 2026-12-14): a group call offers direct candidates only toward an accepted contact,
+/// an Active relationship that is not blocked (ADR-0300 rule 2). A name from a pending or blocked relationship is not
+/// enough, and an Active one wins over a pending one with the same account.
+#[test]
+fn only_an_active_unblocked_relationship_counts_as_a_call_contact() {
+    let mut a = Dev::new(0xa1, 1);
+    with_rel(&mut a, 2, RelState::Active);
+    with_rel(&mut a, 3, RelState::AwaitingAcceptance);
+    with_rel(&mut a, 4, RelState::Establishing);
+    let blocked = with_rel(&mut a, 5, RelState::Active);
+    a.app.relationships.get_mut(&blocked).unwrap().blocked = true;
+    let acct = |n: u8| om_core::crypto::hex(&[n; 32]);
+    assert!(a.app.is_call_contact(&acct(2)));
+    for n in [3, 4, 5, 6] {
+        assert!(!a.app.is_call_contact(&acct(n)), "account {n}");
+    }
+    // a second, Active relationship with the pending account makes it a contact
+    let (mut id, mut r) = rel(3, RelState::Active);
+    id.push_str("-b");
+    r.id = id.clone();
+    a.app.relationships.insert(id, r);
+    assert!(a.app.is_call_contact(&acct(3)));
+}
+
 #[test]
 fn only_an_active_relationship_may_be_invited() {
     let mut a = Dev::new(0xa1, 1);

@@ -1361,6 +1361,10 @@ pub struct CallView {
     /// The account (hex) of each of `others`, in order, where this device's Room directory holds one. Filled by the
     /// engine; empty from [`RoomCalls::view`] alone.
     pub accounts: Vec<Option<String>>,
+    /// Whether each of `others` belongs to an accepted contact: an Active, unblocked relationship with that account
+    /// (ADR-0300 rule 2). Only then may the host offer it direct candidates. Filled by the engine; empty from
+    /// [`RoomCalls::view`] alone, which a host reads as "not a contact".
+    pub contacts: Vec<bool>,
 }
 
 /// Every group call this device observes, per Room, and the key changes waiting for the host. Held in memory beside
@@ -1428,6 +1432,7 @@ impl RoomCalls {
                 joined: call.joined(),
                 others: call.devices().copied().collect(),
                 accounts: Vec::new(),
+                contacts: Vec::new(),
             })
             .collect()
     }

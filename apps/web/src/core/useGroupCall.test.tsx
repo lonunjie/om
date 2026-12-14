@@ -38,10 +38,10 @@ function setup() {
       do: vi.fn((_ctx: unknown, intent: { kind: string }) => {
         done.push(intent);
         order.push(mesh.start.mock.invocationCallOrder.length === 0 ? -1 : Number.MAX_SAFE_INTEGER);
-        if (intent.kind === "join_call") calls = [{ callId: CALL, joined: true, others: [PEER, STRANGER], accounts: ["acct-peer", "acct-stranger"] }];
+        if (intent.kind === "join_call") calls = [{ callId: CALL, joined: true, others: [PEER, STRANGER], accounts: ["acct-peer", "acct-stranger"], contacts: [true, false] }];
         return Promise.resolve({ ok: true, out: [], events: [] });
       }),
-      get: () => ({ people: [{ account: "acct-peer", display: "Pat", you: false }, { account: "acct-stranger", display: null, you: false }] }),
+      get: () => ({ people: [{ account: "acct-peer", display: "Pat", you: false }, { account: "acct-stranger", display: "Sam", you: false }] }),
     },
   };
   const registry = { resolve: ({ actionId, params }: { actionId: string; params: Record<string, unknown> }) => ({
@@ -75,7 +75,8 @@ describe("useGroupCall", () => {
     expect(other).toEqual(new Uint8Array(32));
     expect(h.result.current?.peers.map((p) => p.account)).toEqual(["acct-peer", "acct-stranger"]);
 
-    // A contact gets the direct policy at the Recommended level; a stranger without a TURN lease is unreachable.
+    // A contact gets the direct policy at the Recommended level; a stranger without a TURN lease is unreachable, even when this
+    // device has a name for that account from a pending or blocked relationship (finding C-1): only Core's contact flag counts.
     expect(await ice?.(PEER)).toMatchObject({ iceTransportPolicy: "all" });
     expect(await ice?.(STRANGER)).toBeUndefined();
 

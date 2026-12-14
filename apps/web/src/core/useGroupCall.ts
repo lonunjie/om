@@ -157,12 +157,6 @@ export function useGroupCall(services: ConversationServices, driver: GroupCallDr
   // A staged update never restarts the app under a Room call (as for a one-to-one call).
   useEffect(() => addBusyProbe(() => live.current !== null), []);
 
-  const accountOf = useCallback((groupId: GroupId, device: string): string | null => {
-    const view = latest.current.get(groupId);
-    const i = view?.others.indexOf(device) ?? -1;
-    return i < 0 ? null : view?.accounts[i] ?? null;
-  }, []);
-
   const join = useCallback((groupId: GroupId, video: boolean) => {
     if (!driver || pending) return;
     watched.current.add(groupId);
@@ -177,11 +171,11 @@ export function useGroupCall(services: ConversationServices, driver: GroupCallDr
     setPending(true);
     setMuted(false);
     setCameraOn(video);
+    // Core's flag, never a display name: a name can come from a pending, closed or blocked relationship (ADR-0300 rule 2).
     const contactOf = (device: string): boolean => {
-      const account = accountOf(groupId, device);
-      if (account === null) return false;
-      const people = groupApiOf(services)?.get(ctx, groupId)?.people ?? [];
-      return people.some((p) => p.account === account && p.display !== null);
+      const view = latest.current.get(groupId);
+      const i = view?.others.indexOf(device) ?? -1;
+      return i >= 0 && view?.contacts?.[i] === true;
     };
     const ice: MeshIcePolicy = (device) => icePolicy(contactOf(device) && privacy.current === "direct", ownMedia.current, provider);
     const mesh = createGroupCallMesh(own, {
@@ -212,7 +206,7 @@ export function useGroupCall(services: ConversationServices, driver: GroupCallDr
         stop();
       }
     })();
-  }, [accountOf, ctx, driver, pending, provider, services, stop]);
+  }, [ctx, driver, pending, provider, services, stop]);
 
   const leave = useCallback(() => {
     const current = live.current;
