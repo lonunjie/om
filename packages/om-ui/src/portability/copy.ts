@@ -45,6 +45,18 @@ export interface PortabilityCopy {
     readonly readableRetention: string;
     readonly includeDisappearing: string;
     readonly disappearingWarning: string;
+    readonly protect: string;
+    readonly protectHint: string;
+    readonly passphrase: string;
+    readonly confirmPassphrase: string;
+    /** Strength guidance shown under the passphrase field; `min` is counted in characters (code points). */
+    readonly passphraseGuidance: (min: number) => string;
+    readonly passphraseTooShort: (min: number) => string;
+    readonly passphraseTooLong: (max: number) => string;
+    readonly passphraseMismatch: string;
+    readonly protectedNotice: string;
+    readonly saveProtected: string;
+    readonly protectedSaved: string;
     readonly save: string;
     readonly saving: string;
     readonly cancelled: string;
@@ -58,6 +70,11 @@ export interface PortabilityCopy {
     readonly changeFile: string;
     readonly choosing: string;
     readonly chooseFirst: string;
+    readonly locked: string;
+    readonly passphrase: string;
+    readonly unlock: string;
+    readonly unlocking: string;
+    readonly unlockFailed: string;
     readonly mode: string;
     readonly modeHint: Readonly<Record<ImportMode, string>>;
     readonly start: string;

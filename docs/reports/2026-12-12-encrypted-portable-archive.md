@@ -39,6 +39,6 @@ a protected export or a passphrase prompt yet. No security claim.
 
 ## Left
 
-- Passphrase screens: choose and confirm on export, strength guidance, prompt on import, recovery-key option.
-- Whether a protected export may carry disappearing items (today none does).
+- Passphrase screens: done by ADR-0329 (2026-12-14), except the recovery-key option.
+- Disappearing items in a protected export: decided by ADR-0329, they stay out until an importer enforces expiry.
 - Independent cryptographic review of the profile.

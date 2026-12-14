@@ -88,6 +88,7 @@ function fake(overrides: Partial<PortabilityService> = {}) {
         report: { ...archiveReport, destination: format },
       }),
     chooseImportSource: () => Promise.resolve({ status: "selected", source }),
+    unlockImportSource: () => Promise.resolve({ status: "selected", source }),
     importHistory: () =>
       Promise.resolve({
         status: "imported",
@@ -100,6 +101,10 @@ function fake(overrides: Partial<PortabilityService> = {}) {
     state: vi.fn(service.state),
     exportHistory: vi.fn(service.exportHistory),
     chooseImportSource: vi.fn(service.chooseImportSource),
+    unlockImportSource: vi.fn(
+      service.unlockImportSource ??
+        (() => Promise.resolve({ status: "cancelled" } as const)),
+    ),
     importHistory: vi.fn(service.importHistory),
   };
 }
@@ -113,7 +118,7 @@ async function axeViolations(el: Element) {
   );
 }
 
-async function setup(service = fake()) {
+async function setup(service: PortabilityService = fake()) {
   const user = userEvent.setup();
   render(<Portability service={service} copy={copy} />);
   return {
@@ -222,9 +227,15 @@ describe("portability", () => {
     expect(document.activeElement).toBe(
       exportView.getByRole("heading", { name: copy.export.review }),
     );
+    expect(exportView.getByText(copy.export.protectedNotice)).toBeTruthy();
+    expect(exportView.queryByText(copy.export.plaintext)).toBeNull();
+    await user.click(
+      exportView.getByRole("checkbox", { name: copy.export.protect }),
+    );
     expect(exportView.getByText(copy.export.plaintext)).toBeTruthy();
     expect(exportView.getByText(copy.export.archiveRetention)).toBeTruthy();
-    expect(exportView.queryByRole("checkbox")).toBeNull();
+    expect(exportView.getAllByRole("checkbox")).toHaveLength(1);
+    expect(exportView.queryByLabelText(copy.export.passphrase)).toBeNull();
     expect(
       await axeViolations(
         screen.getByRole("region", { name: copy.export.title }),
@@ -236,6 +247,7 @@ describe("portability", () => {
     await exportView.findByRole("heading", { name: copy.export.saved });
     const intent: ExportIntent = {
       format: "archive",
+      passphrase: null,
       scope: {
         history: [
           { kind: "space", id: "a" },
@@ -451,6 +463,149 @@ describe("portability", () => {
         name: copy.import.imported.same_account,
       }),
     ).toBeNull();
+  });
+
+  it("asks for a passphrase twice with guidance before saving a protected archive", async () => {
+    const service = fake();
+    const { user, exportView } = await setup(service);
+    await user.click(
+      exportView.getByRole("radio", { name: copy.format.archive }),
+    );
+    await user.click(exportView.getByRole("checkbox", { name: "Alex" }));
+    await user.click(
+      exportView.getByRole("button", { name: copy.export.review }),
+    );
+    const save = exportView.getByRole("button", {
+      name: copy.export.saveProtected,
+    });
+    const first = exportView.getByLabelText<HTMLInputElement>(
+      copy.export.passphrase,
+    );
+    const second = exportView.getByLabelText<HTMLInputElement>(
+      copy.export.confirmPassphrase,
+    );
+    expect(first.type).toBe("password");
+    expect(first.autocomplete).toBe("new-password");
+    expect(
+      exportView.getByText(copy.export.passphraseGuidance(12)),
+    ).toBeTruthy();
+    await user.type(first, "short");
+    await user.click(save);
+    expect(service.exportHistory).not.toHaveBeenCalled();
+    expect(exportView.getByRole("alert").textContent).toBe(
+      copy.export.passphraseTooShort(12),
+    );
+    await user.clear(first);
+    await user.type(first, "four quiet harbour lamps");
+    await user.type(second, "four quiet harbour lamp");
+    expect(exportView.getByRole("alert").textContent).toBe(
+      copy.export.passphraseMismatch,
+    );
+    await user.click(save);
+    expect(service.exportHistory).not.toHaveBeenCalled();
+    await user.type(second, "s");
+    expect(exportView.queryByRole("alert")).toBeNull();
+    expect(
+      await axeViolations(
+        screen.getByRole("region", { name: copy.export.title }),
+      ),
+    ).toEqual([]);
+    await user.click(save);
+    await exportView.findByRole("heading", { name: copy.export.saved });
+    expect(service.exportHistory.mock.calls[0]?.[0]).toMatchObject({
+      format: "archive",
+      passphrase: "four quiet harbour lamps",
+    });
+    expect(exportView.getByText(copy.export.protectedSaved)).toBeTruthy();
+    await user.click(
+      exportView.getByRole("button", { name: copy.export.again }),
+    );
+    expect(exportView.queryByLabelText(copy.export.passphrase)).toBeNull();
+  });
+
+  it("asks for the passphrase of a protected archive before offering import modes", async () => {
+    const locked: ImportSource = {
+      ...source,
+      locked: true,
+      modes: { read_only: "unsupported", same_account: "unsupported" },
+    };
+    const service = fake({
+      chooseImportSource: () =>
+        Promise.resolve({ status: "selected", source: locked }),
+    });
+    service.unlockImportSource.mockResolvedValueOnce({
+      status: "rejected",
+      reason: "wrong_passphrase",
+    });
+    const { user, importView } = await setup(service);
+    await user.click(
+      importView.getByRole("button", { name: copy.import.chooseFile }),
+    );
+    const field = await importView.findByLabelText<HTMLInputElement>(
+      copy.import.passphrase,
+    );
+    expect(field.autocomplete).toBe("current-password");
+    expect(importView.queryByRole("radio")).toBeNull();
+    expect(
+      importView.getByRole<HTMLButtonElement>("button", {
+        name: copy.import.start,
+      }).disabled,
+    ).toBe(true);
+    const open = importView.getByRole<HTMLButtonElement>("button", {
+      name: copy.import.unlock,
+    });
+    expect(open.disabled).toBe(true);
+    await user.type(field, "wrong words here");
+    await user.click(open);
+    expect((await importView.findByRole("alert")).textContent).toBe(
+      copy.reasons.wrong_passphrase,
+    );
+    await user.clear(field);
+    await user.type(field, "four quiet harbour lamps{Enter}");
+    await importView.findByRole("radio", { name: copy.mode.read_only });
+    expect(service.unlockImportSource.mock.calls).toEqual([
+      [{ handle: source.handle, passphrase: "wrong words here" }],
+      [{ handle: source.handle, passphrase: "four quiet harbour lamps" }],
+    ]);
+    expect(importView.queryByLabelText(copy.import.passphrase)).toBeNull();
+    expect(
+      await axeViolations(
+        screen.getByRole("region", { name: copy.import.title }),
+      ),
+    ).toEqual([]);
+    await user.click(
+      importView.getByRole("button", { name: copy.import.start }),
+    );
+    await importView.findByRole("heading", {
+      name: copy.import.imported.read_only,
+    });
+  });
+
+  it("says a protected archive can't be opened when the host can't unlock it", async () => {
+    const full = fake({
+      chooseImportSource: () =>
+        Promise.resolve({
+          status: "selected",
+          source: { ...source, locked: true },
+        }),
+    });
+    const service: PortabilityService = {
+      state: full.state,
+      exportHistory: full.exportHistory,
+      chooseImportSource: full.chooseImportSource,
+      importHistory: full.importHistory,
+    };
+    const { user, importView } = await setup(service);
+    await user.click(
+      importView.getByRole("button", { name: copy.import.chooseFile }),
+    );
+    await importView.findByText(copy.reasons.key_required);
+    expect(importView.queryByLabelText(copy.import.passphrase)).toBeNull();
+    expect(
+      importView.getByRole<HTMLButtonElement>("button", {
+        name: copy.import.start,
+      }).disabled,
+    ).toBe(true);
   });
 
   it("shows a refused file and keeps import disabled until a file is selected", async () => {

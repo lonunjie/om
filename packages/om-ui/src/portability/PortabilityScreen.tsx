@@ -4,6 +4,11 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import { SecurityNoticeBanner } from "../shell/theme/SecurityNoticeBanner";
+import {
+  PASSPHRASE_MAX_CODE_POINTS,
+  PASSPHRASE_MIN_CODE_POINTS,
+  checkNewPassphrase,
+} from "../onboarding/passphrase";
 import { PortabilityReportView } from "./PortabilityReportView";
 import type { PortabilityCopy } from "./copy";
 import {
@@ -116,6 +121,39 @@ function Status({
   );
 }
 
+function PassphraseField({
+  label,
+  value,
+  autoComplete,
+  disabled,
+  describedBy,
+  onChange,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly autoComplete: "new-password" | "current-password";
+  readonly disabled?: boolean;
+  readonly describedBy?: string | undefined;
+  readonly onChange: (value: string) => void;
+}) {
+  return (
+    <label className="om-portability__date">
+      {label}
+      <input
+        type="password"
+        value={value}
+        autoComplete={autoComplete}
+        spellCheck={false}
+        disabled={disabled}
+        aria-describedby={describedBy}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      />
+    </label>
+  );
+}
+
 type ServiceProps = {
   readonly service: PortabilityService;
   readonly copy: PortabilityCopy;
@@ -135,6 +173,11 @@ function ExportWizard({
   const [contents, setContents] = useState<readonly ExportContent[]>([]);
   const [review, setReview] = useState(false);
   const [includeDisappearing, setIncludeDisappearing] = useState(false);
+  const [protect, setProtect] = useState(true);
+  const [passphrase, setPassphrase] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [attempted, setAttempted] = useState(false);
+  const savedProtected = useRef(false);
   const request =
     useRequest<Awaited<ReturnType<PortabilityService["exportHistory"]>>>();
   const titleId = useId();
@@ -145,6 +188,8 @@ function ExportWizard({
   const plaintextId = useId();
   const retentionId = useId();
   const disappearingId = useId();
+  const guidanceId = useId();
+  const problemId = useId();
   const statusId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const saved = request.answer?.status === "saved" ? request.answer : null;
@@ -177,9 +222,33 @@ function ExportWizard({
         ? null
         : t.chooseScope;
 
+  const protecting = format === "archive" && protect;
+  const problem = protecting ? checkNewPassphrase(passphrase, confirm) : null;
+  const problemText =
+    problem === "too_short"
+      ? t.passphraseTooShort(PASSPHRASE_MIN_CODE_POINTS)
+      : problem === "too_long"
+        ? t.passphraseTooLong(PASSPHRASE_MAX_CODE_POINTS)
+        : problem === "mismatch"
+          ? t.passphraseMismatch
+          : null;
+  const showProblem =
+    problemText !== null &&
+    (attempted || (problem === "mismatch" && confirm.length > 0));
+
+  function clearPassphrase() {
+    setPassphrase("");
+    setConfirm("");
+    setAttempted(false);
+  }
+
   function save() {
     if (format === null || reason !== null || request.busy || saved !== null)
       return;
+    if (problem !== null) {
+      setAttempted(true);
+      return;
+    }
     const scope = {
       history: allHistory
         ? ("all" as const)
@@ -190,15 +259,22 @@ function ExportWizard({
     };
     const intent: ExportIntent =
       format === "archive"
-        ? { format, scope }
+        ? { format, scope, passphrase: protect ? passphrase : null }
         : { format, scope, includeDisappearing };
-    void request.run(() => service.exportHistory(intent));
+    savedProtected.current = protecting;
+    void request.run(async () => {
+      const answer = await service.exportHistory(intent);
+      // The passphrase leaves the screen once the archive is written; a refusal keeps it for another try.
+      if (answer.status === "saved") clearPassphrase();
+      return answer;
+    });
   }
 
   function back() {
     request.reset();
     setReview(false);
     setIncludeDisappearing(false);
+    clearPassphrase();
   }
 
   function startAnother() {
@@ -209,6 +285,7 @@ function ExportWizard({
     setFrom("");
     setTo("");
     setContents([]);
+    setProtect(true);
   }
 
   function toggleHistory(target: HistoryChoice, checked: boolean) {
@@ -242,6 +319,7 @@ function ExportWizard({
       </h3>
       {saved ? (
         <>
+          {savedProtected.current ? <Text>{t.protectedSaved}</Text> : null}
           <PortabilityReportView report={saved.report} copy={copy} />
           <div className="om-portability__actions">
             <Button onClick={startAnother}>{t.again}</Button>
@@ -276,11 +354,60 @@ function ExportWizard({
               ))}
             </ul>
           </div>
+          {format === "archive" ? (
+            <div className="om-portability__stack">
+              <Choice
+                type="checkbox"
+                checked={protect}
+                disabled={request.busy}
+                label={t.protect}
+                description={t.protectHint}
+                onChange={(checked) => {
+                  setProtect(checked);
+                  clearPassphrase();
+                }}
+              />
+              {protect ? (
+                <>
+                  <Text id={guidanceId} size="sm" tone="secondary">
+                    {t.passphraseGuidance(PASSPHRASE_MIN_CODE_POINTS)}
+                  </Text>
+                  <PassphraseField
+                    label={t.passphrase}
+                    value={passphrase}
+                    autoComplete="new-password"
+                    disabled={request.busy}
+                    describedBy={
+                      showProblem ? `${guidanceId} ${problemId}` : guidanceId
+                    }
+                    onChange={setPassphrase}
+                  />
+                  <PassphraseField
+                    label={t.confirmPassphrase}
+                    value={confirm}
+                    autoComplete="new-password"
+                    disabled={request.busy}
+                    describedBy={showProblem ? problemId : undefined}
+                    onChange={setConfirm}
+                  />
+                  {showProblem ? (
+                    <Text id={problemId} role="alert">
+                      {problemText}
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+          ) : null}
           <div className="om-portability__stack" id={plaintextId}>
-            <SecurityNoticeBanner
-              reasonCode="unencrypted_export"
-              label={t.plaintext}
-            />
+            {protecting ? (
+              <Text>{t.protectedNotice}</Text>
+            ) : (
+              <SecurityNoticeBanner
+                reasonCode="unencrypted_export"
+                label={t.plaintext}
+              />
+            )}
           </div>
           <Text id={retentionId}>
             {format === "archive" ? t.archiveRetention : t.readableRetention}
@@ -316,7 +443,7 @@ function ExportWizard({
               ].join(" ")}
               onClick={save}
             >
-              {t.save}
+              {protecting ? t.saveProtected : t.save}
             </Button>
           </div>
           <Status id={statusId} status={status} error={error} />
@@ -491,6 +618,9 @@ function ImportHistory({
   const t = copy.import;
   const [source, setSource] = useState<ImportSource | null>(null);
   const [mode, setMode] = useState<ImportMode>("read_only");
+  const [passphrase, setPassphrase] = useState("");
+  const unlocker =
+    useRequest<Awaited<ReturnType<PortabilityService["chooseImportSource"]>>>();
   const picker =
     useRequest<Awaited<ReturnType<PortabilityService["chooseImportSource"]>>>();
   const request =
@@ -499,6 +629,7 @@ function ImportHistory({
   const modeName = useId();
   const chooseHintId = useId();
   const importHintId = useId();
+  const lockedId = useId();
   const statusId = useId();
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const imported =
@@ -509,15 +640,21 @@ function ImportHistory({
 
   const unavailable =
     view.import === "available" ? null : copy.reasons[view.import];
-  const busy = request.busy || picker.busy;
-  const selectedMode = source?.modes[mode];
+  const busy = request.busy || picker.busy || unlocker.busy;
+  const locked = source?.locked === true;
+  const canUnlock = service.unlockImportSource !== undefined;
+  const selectedMode = locked ? undefined : source?.modes[mode];
   const reason =
     unavailable ??
-    (selectedMode === undefined
-      ? t.chooseFirst
-      : selectedMode === "available"
-        ? null
-        : copy.reasons[selectedMode]);
+    (locked
+      ? canUnlock
+        ? t.locked
+        : copy.reasons.key_required
+      : selectedMode === undefined
+        ? t.chooseFirst
+        : selectedMode === "available"
+          ? null
+          : copy.reasons[selectedMode]);
 
   function choose() {
     if (busy || unavailable !== null) return;
@@ -526,7 +663,25 @@ function ImportHistory({
       if (answer.status === "selected") {
         setSource(answer.source);
         setMode("read_only");
+        setPassphrase("");
+        unlocker.reset();
         request.reset();
+      }
+      return answer;
+    });
+  }
+
+  function unlock() {
+    const open = service.unlockImportSource?.bind(service);
+    if (source === null || !locked || open === undefined || busy) return;
+    if (passphrase.length === 0) return;
+    const intent = { handle: source.handle, passphrase };
+    void unlocker.run(async () => {
+      const answer = await open(intent);
+      if (answer.status === "selected") {
+        setSource(answer.source);
+        setMode("read_only");
+        setPassphrase("");
       }
       return answer;
     });
@@ -535,6 +690,7 @@ function ImportHistory({
   function start() {
     if (source === null || busy || reason !== null || imported !== null) return;
     picker.reset();
+    unlocker.reset();
     void request.run(() =>
       service.importHistory({ handle: source.handle, mode }),
     );
@@ -542,24 +698,30 @@ function ImportHistory({
 
   const status = picker.busy
     ? t.choosing
-    : request.busy
-      ? t.importing
-      : picker.answer?.status === "cancelled"
-        ? t.fileCancelled
-        : request.answer?.status === "cancelled"
-          ? t.cancelled
-          : null;
+    : unlocker.busy
+      ? t.unlocking
+      : request.busy
+        ? t.importing
+        : picker.answer?.status === "cancelled"
+          ? t.fileCancelled
+          : request.answer?.status === "cancelled"
+            ? t.cancelled
+            : null;
   const error = busy
     ? null
     : picker.failed
       ? t.chooseFailed
       : picker.answer?.status === "rejected"
         ? copy.reasons[picker.answer.reason]
-        : request.failed
-          ? t.failed
-          : request.answer?.status === "rejected"
-            ? copy.reasons[request.answer.reason]
-            : null;
+        : unlocker.failed
+          ? t.unlockFailed
+          : unlocker.answer?.status === "rejected"
+            ? copy.reasons[unlocker.answer.reason]
+            : request.failed
+              ? t.failed
+              : request.answer?.status === "rejected"
+                ? copy.reasons[request.answer.reason]
+                : null;
 
   return (
     <section className="om-portability__section" aria-labelledby={titleId}>
@@ -591,6 +753,35 @@ function ImportHistory({
         <>
           {source === null ? (
             <Text tone="secondary">{t.modeHint.read_only}</Text>
+          ) : locked ? (
+            canUnlock ? (
+              <form
+                className="om-portability__stack"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  unlock();
+                }}
+              >
+                <Text id={lockedId}>{t.locked}</Text>
+                <PassphraseField
+                  label={t.passphrase}
+                  value={passphrase}
+                  autoComplete="current-password"
+                  disabled={busy}
+                  describedBy={lockedId}
+                  onChange={setPassphrase}
+                />
+                <div className="om-portability__actions">
+                  <Button
+                    type="submit"
+                    disabled={busy || passphrase.length === 0}
+                    aria-describedby={busy ? statusId : undefined}
+                  >
+                    {t.unlock}
+                  </Button>
+                </div>
+              </form>
+            ) : null
           ) : (
             <fieldset className="om-portability__fieldset" disabled={busy}>
               <legend>{t.mode}</legend>
@@ -636,7 +827,9 @@ function ImportHistory({
               {t.start}
             </Button>
           </div>
-          {reason === null || unavailable !== null ? null : (
+          {reason === null ||
+          unavailable !== null ||
+          (locked && canUnlock) ? null : (
             <Text id={importHintId} size="sm" tone="secondary">
               {reason}
             </Text>

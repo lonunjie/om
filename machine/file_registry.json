@@ -6724,6 +6724,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0329-archive-passphrase-screens.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",

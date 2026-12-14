@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { createCoreRuntime, instantiateCore } from "@om/core-wasm";
+import { createCoreRuntime, instantiateCore, toHex } from "@om/core-wasm";
 import { createScopeEngines } from "../../../../../packages/om-core-wasm/src/scope-engines";
 import type { ScopeEngines } from "../../../../../packages/om-core-wasm/src/scope-engines";
 import { createMemoryKv, createMemoryProvider } from "@om/core-wasm/test-support";
@@ -19,7 +19,7 @@ import { createScopeServices, DurablePendingStore, RoomSnapshotStore } from "./i
 import { roomPersistence } from "./room-storage";
 import { createNearbyService } from "./nearby";
 import { createTypingService } from "./typing";
-import { createPortabilityService, type FileHost } from "./portability";
+import { createPortabilityService, type ArchiveKeyDerivation, type FileHost } from "./portability";
 
 const ctx = captureProfileContext(asProfileId("one"), asProfileGeneration("generation-1"));
 const other = captureProfileContext(asProfileId("two"), asProfileGeneration("generation-2"));
@@ -434,7 +434,7 @@ const choices: ExportChoices = {
   history: [{ kind: "chat", id: "wanted", name: "Chat" }],
   contents: { media: "available", contacts: "unsupported", aliases: "unsupported", provenance: "unsupported", local_preferences: "unsupported" },
 };
-const archive: ExportIntent = { format: "archive", scope: { history: "all", from: null, to: null, contents: [] } };
+const archive: ExportIntent = { format: "archive", passphrase: null, scope: { history: "all", from: null, to: null, contents: [] } };
 const files = () => ({
   pick: vi.fn(() => Promise.resolve({ name: "archive.zip", bytes: Uint8Array.of(1, 2) })),
   save: vi.fn(() => Promise.resolve("saved" as const)),
@@ -539,6 +539,118 @@ describe("portability host", () => {
     expect(engine.importReadonly).toHaveBeenCalledWith("0102", liveControl, verdicts);
     expect(stage).toHaveBeenCalledWith(ctx, { handle, archiveHex: "0102", view: imported });
     expect(await service.importHistory({ handle, mode: "read_only" })).toMatchObject({ reason: "read_failed" });
+  });
+
+  const kdf = { mKib: 65_536, t: 3, p: 1 };
+  const kekFrom = (passphrase: string, salt: Uint8Array) => Uint8Array.from({ length: 32 }, (_, i) =>
+    (passphrase.length * 7 + (salt[0] ?? 0) + i) & 0xff);
+  const deriveFake = () => {
+    const made: Uint8Array[] = [];
+    const derive = vi.fn<ArchiveKeyDerivation>((passphrase, _kdf, salt) => {
+      if (passphrase === "") return Promise.resolve(undefined);
+      const kek = kekFrom(passphrase, salt);
+      made.push(kek);
+      return Promise.resolve(kek);
+    });
+    return { derive, made };
+  };
+
+  it("derives the export key from the passphrase with Core's plan, hands Core only the key and wipes it", async () => {
+    const meta = { archiveId: "ab".repeat(16), exportScopeHex: "a0", generatedAtHint: 0, provenanceProfiles: [] };
+    const exportArchive = vi.fn<PortabilityEngine["export"]>(() => ({
+      archiveHex: "0102", report: { objects: 0, blobs: 0, records: 0, omittedBlobs: [], excluded: {} },
+    }));
+    const plan = { saltHex: "11".repeat(16), kdf };
+    const { derive, made } = deriveFake();
+    const service = createPortabilityService({
+      ctx, files: files(), derive,
+      engine: { ...testEngine(), export: exportArchive, protectPlan: () => plan },
+      history: {
+        choices: () => Promise.resolve({ archive: choices, readable: "unsupported" }),
+        archive: () => Promise.resolve({ meta, candidates: [] }),
+      },
+    });
+    expect(await service.exportHistory({ ...archive, passphrase: "too short" })).toMatchObject({ reason: "invalid_scope" });
+    expect(derive).not.toHaveBeenCalled();
+    const passphrase = "four quiet harbour lamps";
+    expect(await service.exportHistory({ ...archive, passphrase })).toMatchObject({ status: "saved" });
+    expect(derive).toHaveBeenCalledWith(passphrase, kdf, Uint8Array.of(...Array<number>(16).fill(0x11)));
+    expect(exportArchive.mock.calls[0]?.[1]).toEqual({ ...plan, kekHex: toHex(kekFrom(passphrase, Uint8Array.of(0x11))) });
+    expect(JSON.stringify(exportArchive.mock.calls)).not.toContain(passphrase);
+    expect(made.every((kek) => kek.every((byte) => byte === 0))).toBe(true);
+    expect(await service.exportHistory(archive)).toMatchObject({ status: "saved" });
+    expect(exportArchive.mock.calls[1]?.[1]).toBeUndefined();
+  });
+
+  it("asks for the passphrase of a protected archive, tries each passphrase recipient and keeps the key for import", async () => {
+    const right = "four quiet harbour lamps";
+    const salts = ["22".repeat(16), "33".repeat(16)];
+    const goodKek = toHex(kekFrom(right, Uint8Array.of(0x33)));
+    const inspection = {
+      manifest: {
+        formatVersion: "om-archive-v1", archiveId: "aa".repeat(16), encryptionProfile: "OMA-ENC-1",
+        objects: 0, blobs: 0, records: 0, missingBlobs: [],
+      },
+      modes: { read_only: "available", same_account: "requires_live_validation" },
+    } as const;
+    const imported = { objects: [], records: [], quarantined: [], missingBlobs: [] };
+    const engine = {
+      ...testEngine(),
+      protection: () => ({
+        protected: true, archiveId: "aa".repeat(16),
+        recipients: [
+          { type: "raw_key", keyIdHex: "44".repeat(8) },
+          ...salts.map((saltHex) => ({ type: "passphrase" as const, saltHex, kdf })),
+        ],
+      } as const),
+      inspect: vi.fn<PortabilityEngine["inspect"]>((_hex, keys) =>
+        keys === undefined || keys.length === 0 ? { refused: "key_required", code: 3 }
+          : keys.some((key) => "passphraseKek" in key && key.passphraseKek.kekHex === goodKek) ? inspection
+            : { refused: "wrong_key", code: 10 }),
+      importReadonly: vi.fn<PortabilityEngine["importReadonly"]>(() => imported),
+    };
+    const { derive, made } = deriveFake();
+    const service = createPortabilityService({
+      ctx, engine, files: files(), derive,
+      history: {
+        choices: () => Promise.resolve({ archive: "unsupported", readable: "unsupported" } as const),
+        readOnly: { facts: () => Promise.resolve({ liveControl: [], verdicts: [] }), stage: () => Promise.resolve() },
+      },
+    });
+    const chosen = await service.chooseImportSource();
+    if (chosen.status !== "selected") throw new Error("expected a locked archive");
+    expect(chosen.source).toMatchObject({ locked: true });
+    const { handle } = chosen.source;
+    expect(derive).not.toHaveBeenCalled();
+    expect(await service.importHistory({ handle, mode: "read_only" })).toMatchObject({ reason: "key_required" });
+    const unlock = service.unlockImportSource?.bind(service);
+    if (unlock === undefined) throw new Error("expected unlock support");
+    expect(await unlock({ handle, passphrase: "wrong words entirely" })).toEqual({ status: "rejected", reason: "wrong_passphrase" });
+    expect(derive).toHaveBeenCalledTimes(2);
+    expect(await unlock({ handle: "another", passphrase: right })).toMatchObject({ reason: "read_failed" });
+    const opened = await unlock({ handle, passphrase: right });
+    expect(opened).toMatchObject({ status: "selected", source: { handle, modes: { read_only: "available", same_account: "unsupported" } } });
+    expect(opened.status === "selected" && opened.source.locked).toBeFalsy();
+    expect(made.every((kek) => kek.every((byte) => byte === 0))).toBe(true);
+    expect(await service.importHistory({ handle, mode: "read_only" })).toMatchObject({ status: "imported" });
+    expect(engine.importReadonly).toHaveBeenCalledWith("0102", [], [], [
+      { passphraseKek: { saltHex: salts[1], kdf, kekHex: goodKek } },
+    ]);
+  });
+
+  it("refuses a protected archive whose passphrase cost is beyond the reader's ceiling before deriving anything", async () => {
+    const { derive } = deriveFake();
+    const engine = {
+      ...testEngine(),
+      inspect: () => ({ refused: "key_required", code: 3 } as const),
+      protection: () => ({
+        protected: true, archiveId: "aa".repeat(16),
+        recipients: [{ type: "passphrase", saltHex: "22".repeat(16), kdf: { mKib: 1 << 20, t: 3, p: 1 } }],
+      } as const),
+    };
+    const service = createPortabilityService({ ctx, engine, files: files(), derive });
+    expect(await service.chooseImportSource()).toEqual({ status: "rejected", reason: "key_required" });
+    expect(derive).not.toHaveBeenCalled();
   });
 });
 

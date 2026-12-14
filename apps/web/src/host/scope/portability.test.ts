@@ -21,7 +21,7 @@ const chat = (id: string, displayName: string): ConversationSummary => ({
 const selected = { ...chat("selected", "Original name"), nickname: "Chat label" };
 const target = { kind: "chat", id: selected.id } as const;
 const archive: Extract<ExportIntent, { format: "archive" }> = {
-  format: "archive", scope: { history: [target], from: null, to: null, contents: [] },
+  format: "archive", passphrase: null, scope: { history: [target], from: null, to: null, contents: [] },
 };
 const unavailable = { archive: "device_unavailable", readable: "device_unavailable" };
 

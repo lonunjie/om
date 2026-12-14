@@ -53,7 +53,14 @@ export interface ExportScope {
 
 /** An explicit save action after the warning. The service revalidates the scope and retention rules. */
 export type ExportIntent = { readonly scope: ExportScope } & (
-  | { readonly format: "archive" }
+  | {
+      readonly format: "archive";
+      /**
+       * The passphrase that protects the archive (ADR-0310 `OMA-ENC-1`), or null for an unprotected archive the
+       * person chose after the warning. The host derives the key from it and never hands the passphrase to Core.
+       */
+      readonly passphrase: string | null;
+    }
   | { readonly format: "readable"; readonly includeDisappearing: boolean }
 );
 
@@ -62,6 +69,7 @@ export type PortabilityFailure =
   | "invalid_scope"
   | "not_an_archive"
   | "key_required"
+  | "wrong_passphrase"
   | "invalid_archive"
   | "integrity_failure"
   | "too_large"
@@ -134,6 +142,14 @@ export interface ImportSource {
   readonly handle: string;
   readonly name: string;
   readonly modes: Readonly<Record<ImportMode, Availability>>;
+  /** True while the archive is protected and not yet opened: ask for its passphrase before offering modes. */
+  readonly locked?: boolean;
+}
+
+/** The passphrase for a locked source. The host derives keys from it and keeps them only for this source. */
+export interface UnlockIntent {
+  readonly handle: string;
+  readonly passphrase: string;
 }
 
 export type ImportSourceAnswer =
@@ -165,5 +181,7 @@ export interface PortabilityService {
   state(): Promise<PortabilityView>;
   exportHistory(intent: ExportIntent): Promise<ExportAnswer>;
   chooseImportSource(): Promise<ImportSourceAnswer>;
+  /** Opens a locked source. Absent on a host that cannot open protected archives. */
+  unlockImportSource?(intent: UnlockIntent): Promise<ImportSourceAnswer>;
   importHistory(intent: ImportIntent): Promise<ImportAnswer>;
 }

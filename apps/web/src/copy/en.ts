@@ -2365,7 +2365,9 @@ export const portabilityCopy: PortabilityCopy = {
     invalid_scope: "Check the chats and dates you chose, then try again.",
     not_an_archive: "Choose an OM Portable Archive file.",
     key_required:
-      "This archive is protected with a passphrase. This version of OM can’t open protected archives yet.",
+      "This archive is protected in a way this version of OM can’t open.",
+    wrong_passphrase:
+      "That passphrase doesn’t open this archive. Check it and try again.",
     invalid_archive: "OM couldn’t read this archive. Try another file.",
     integrity_failure: "The archive didn’t pass its checks. Try another copy.",
     too_large: "This file is too large for this device to handle.",
@@ -2422,6 +2424,22 @@ export const portabilityCopy: PortabilityCopy = {
     includeDisappearing: "Include disappearing messages in this copy",
     disappearingWarning:
       "Disappearing messages you include will stay in the exported files after their timers end.",
+    protect: "Protect with a passphrase",
+    protectHint:
+      "Recommended. Only someone who knows the passphrase can open the archive.",
+    passphrase: "Passphrase",
+    confirmPassphrase: "Type the passphrase again",
+    passphraseGuidance: (min) =>
+      `Use at least ${String(min)} characters. A few unrelated words are easy to remember and hard to guess. If you lose the passphrase, nobody can open this archive, not even OM.`,
+    passphraseTooShort: (min) =>
+      `Use at least ${String(min)} characters.`,
+    passphraseTooLong: (max) => `Use no more than ${String(max)} characters.`,
+    passphraseMismatch: "The two passphrases don’t match.",
+    protectedNotice:
+      "The archive will be encrypted with your passphrase before it’s saved.",
+    saveProtected: "Save protected archive",
+    protectedSaved:
+      "Keep your passphrase somewhere safe. You’ll need it to open this archive.",
     save: "Save unencrypted export",
     saving: "Saving your export…",
     cancelled: "Export cancelled.",
@@ -2435,6 +2453,11 @@ export const portabilityCopy: PortabilityCopy = {
     changeFile: "Choose another archive",
     choosing: "Opening the archive…",
     chooseFirst: "Choose an archive file to continue.",
+    locked: "This archive is protected. Enter its passphrase to open it.",
+    passphrase: "Archive passphrase",
+    unlock: "Open archive",
+    unlocking: "Checking the passphrase…",
+    unlockFailed: "Couldn’t check the passphrase. Try again.",
     mode: "Import as",
     modeHint: {
       read_only:

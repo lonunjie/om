@@ -3701,6 +3701,15 @@
       "path": "decisions/ADR-0328-limit-only-move-in-place.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0329",
+      "title": "Passphrase screens for protected portable archives: on by default for the archive format, asked twice, opened by passphrase on import (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). Engineering only (`scope-engines`, ADR-0268, ADR-0299): release builds do not carry the port",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0329-archive-passphrase-screens.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

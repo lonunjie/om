@@ -5,13 +5,16 @@ import {
   asConversationId, captureProfileContext, type ConversationTimelineItem, type CoreClient,
   type GetConversationList, type GetConversationView, type GetDevices, type ProfileExecutionContext,
 } from "@om/platform-api";
+import { deriveBackupKey } from "@om/web-platform";
 import type {
-  ExportContent, ExportFormat, ExportIntent, ExportChoices, HistoryTarget, PortabilityDetail,
+  ExportContent, ExportFormat, ExportIntent, ExportChoices, HistoryTarget, ImportSource, PortabilityDetail,
   PortabilityFailure, PortabilityReport, PortabilityService, PortabilityView,
 } from "../../../../../packages/om-ui/src/portability/portability";
+import { checkNewPassphrase } from "../../../../../packages/om-ui/src/onboarding/passphrase";
 import type {
   PortabilityCandidate, PortabilityControlVersion, PortabilityEngine, PortabilityExportInput, PortabilityImportView,
-  PortabilityReadableConversation, PortabilityRefusal, PortabilityVerdict,
+  PortabilityInspection, PortabilityKdf, PortabilityKey, PortabilityReadableConversation, PortabilityRefusal,
+  PortabilityVerdict,
 } from "../../../../../packages/om-core-wasm/src/portability";
 import { MAX_WASM_COMMAND_BYTES } from "../../../../../packages/om-core-wasm/src/wasm";
 
@@ -259,20 +262,33 @@ export function createCoreHistorySource({ ctx: inputCtx, client }: {
   };
 }
 
+/**
+ * Derives the 32-byte key-encryption key from a passphrase (NFKC, Argon2id with the archive's salt and cost), or
+ * `undefined` for an empty passphrase. The caller wipes the result. ADR-0310: the passphrase never reaches Core.
+ */
+export type ArchiveKeyDerivation = (passphrase: string, kdf: PortabilityKdf, salt: Uint8Array<ArrayBuffer>) =>
+  Promise<Uint8Array | undefined>;
+
 export interface PortabilityServiceOptions {
   readonly ctx: ProfileExecutionContext;
   readonly engine: PortabilityEngine;
   readonly files: FileHost;
   readonly history?: HistorySource;
+  /** Defaults to the backup file's derivation (`deriveBackupKey`), which is the same NFKC and Argon2id. */
+  readonly derive?: ArchiveKeyDerivation;
 }
+
+/** The product reader's own ceiling (ADR-0310 item 5), checked here too so a hostile header never starts a costly KDF. */
+const MAX_IMPORT_KDF = { mKib: 256 * 1024, p: 4 } as const;
+const MAX_PASSPHRASE_RECIPIENTS = 4;
 
 const cancelled = { status: "cancelled" } as const;
 const rejected = (reason: PortabilityFailure) => ({ status: "rejected", reason } as const);
-// This host offers no keys or protection yet (ADR-0310 passphrase screens come next), so a key or cost refusal reads
-// as the archive needing a key, and a weak-protection refusal as a failed write.
+// A wrong key can only come from a passphrase this host derived. A weak-protection refusal means Core refused the
+// export cost this host passed on from its own plan, which the person cannot change, so it reads as a failed write.
 const failure = ({ refused }: PortabilityRefusal) => rejected(
   refused === "malformed_request" ? "invalid_scope"
-    : refused === "wrong_key" ? "key_required"
+    : refused === "wrong_key" ? "wrong_passphrase"
     : refused === "weak_protection" ? "write_failed"
     : refused);
 function commandFailure(error: unknown, fallback: PortabilityFailure) {
@@ -326,12 +342,54 @@ function details(code: PortabilityDetail["code"], count: number): PortabilityDet
   return count === 0 ? [] : [{ code, count }];
 }
 
+type PassphraseRecipient = { readonly saltHex: string; readonly kdf: PortabilityKdf };
+
+interface Selected {
+  readonly handle: string;
+  readonly name: string;
+  readonly archiveHex: string;
+  /** Present while the archive is protected and not yet opened. */
+  readonly locked?: readonly PassphraseRecipient[];
+  /** The key that opened it. A hex string cannot be wiped; it is dropped with the selection. */
+  readonly keys?: readonly PortabilityKey[];
+}
+
 export function createPortabilityService({
-  ctx: inputCtx, engine, files, history = emptyHistory,
+  ctx: inputCtx, engine, files, history = emptyHistory, derive = deriveBackupKey,
 }: PortabilityServiceOptions): PortabilityService {
   const ctx = captureProfileContext(inputCtx.profileId, inputCtx.generation);
-  let selected: { readonly handle: string; readonly archiveHex: string } | undefined;
+  let selected: Selected | undefined;
   let selecting = 0;
+
+  const sourceOf = ({ handle, name, locked }: Selected, inspection?: PortabilityInspection): ImportSource => locked
+    ? { handle, name, locked: true, modes: { read_only: "unsupported", same_account: "unsupported" } }
+    : {
+      handle, name,
+      modes: {
+        read_only: history.readOnly === undefined || inspection === undefined ? "device_unavailable" : inspection.modes.read_only,
+        same_account: "unsupported",
+      },
+    };
+
+  /** Passphrase recipients this host can try, or null when the archive needs a key it cannot derive. */
+  function passphraseRecipients(archiveHex: string): readonly PassphraseRecipient[] | null {
+    const protection = engine.protection(archiveHex);
+    if ("refused" in protection || !protection.protected) return null;
+    const recipients = protection.recipients.flatMap((r) => r.type === "passphrase" ? [{ saltHex: r.saltHex, kdf: r.kdf }] : []);
+    if (recipients.length === 0 || recipients.length > MAX_PASSPHRASE_RECIPIENTS) return null;
+    if (recipients.some(({ kdf }) => kdf.mKib > MAX_IMPORT_KDF.mKib || kdf.p > MAX_IMPORT_KDF.p)) return null;
+    return recipients;
+  }
+
+  async function kekFor(passphrase: string, { saltHex, kdf }: PassphraseRecipient): Promise<string | undefined> {
+    const kek = await derive(passphrase, kdf, fromHex(saltHex));
+    if (kek === undefined) return undefined;
+    try {
+      return toHex(kek);
+    } finally {
+      kek.fill(0);
+    }
+  }
 
   async function formats(): Promise<PortabilityView["formats"]> {
     const choices = await history.choices(ctx);
@@ -364,8 +422,17 @@ export function createPortabilityService({
       try {
         if (intent.format === "archive") {
           if (history.archive === undefined) return rejected("device_unavailable");
+          let protect: Parameters<PortabilityEngine["export"]>[1];
+          if (intent.passphrase !== null) {
+            if (checkNewPassphrase(intent.passphrase, intent.passphrase) !== null) return rejected("invalid_scope");
+            const plan = engine.protectPlan();
+            if ("refused" in plan) return failure(plan);
+            const kekHex = await kekFor(intent.passphrase, plan);
+            if (kekHex === undefined) return rejected("invalid_scope");
+            protect = { saltHex: plan.saltHex, kdf: plan.kdf, kekHex };
+          }
           const { missingMedia = 0, unknownRetention = 0, ...input } = await history.archive(ctx, selection);
-          const result = engine.export({
+          const exportInput: PortabilityExportInput = {
             ...input,
             selection: {
               conversations: [...new Set(selection.targets.map(({ id }) => id))],
@@ -373,7 +440,8 @@ export function createPortabilityService({
               ...(selection.to === undefined ? {} : { to: selection.to }),
               includeBlobs: selection.contents.includes("media"),
             },
-          });
+          };
+          const result = protect === undefined ? engine.export(exportInput) : engine.export(exportInput, protect);
           if ("refused" in result) return failure(result);
           output = [{ name: "om-history.zip", bytes: fromHex(result.archiveHex) }];
           const { objects, blobs, records, omittedBlobs, excluded } = result.report;
@@ -425,16 +493,43 @@ export function createPortabilityService({
         if (file.bytes.byteLength * 2 >= MAX_WASM_COMMAND_BYTES) return rejected("too_large");
         const archiveHex = toHex(file.bytes);
         const result = engine.inspect(archiveHex);
-        if ("refused" in result) return failure(result);
         const handle = globalThis.crypto.randomUUID();
-        selected = { handle, archiveHex };
-        return {
-          status: "selected",
-          source: {
-            handle, name: file.name,
-            modes: { read_only: history.readOnly === undefined ? "device_unavailable" : result.modes.read_only, same_account: "unsupported" },
-          },
-        };
+        if ("refused" in result) {
+          const locked = result.refused === "key_required" ? passphraseRecipients(archiveHex) : null;
+          if (locked === null) return failure(result);
+          selected = { handle, name: file.name, archiveHex, locked };
+          return { status: "selected", source: sourceOf(selected) };
+        }
+        selected = { handle, name: file.name, archiveHex };
+        return { status: "selected", source: sourceOf(selected, result) };
+      } catch (error) {
+        return commandFailure(error, "read_failed");
+      }
+    },
+    async unlockImportSource({ handle, passphrase }) {
+      const source = selected;
+      if (source === undefined || source.handle !== handle) return rejected("read_failed");
+      if (source.locked === undefined) {
+        const result = engine.inspect(source.archiveHex, source.keys);
+        return "refused" in result ? failure(result) : { status: "selected", source: sourceOf(source, result) };
+      }
+      const request = selecting;
+      try {
+        // One recipient at a time: each derivation costs the archive's full Argon2id, so stop at the first that opens it.
+        for (const recipient of source.locked) {
+          const kekHex = await kekFor(passphrase, recipient);
+          if (kekHex === undefined) return rejected("wrong_passphrase");
+          if (request !== selecting || selected !== source) return cancelled;
+          const keys = [{ passphraseKek: { saltHex: recipient.saltHex, kdf: recipient.kdf, kekHex } }];
+          const result = engine.inspect(source.archiveHex, keys);
+          if ("refused" in result) {
+            if (result.refused === "wrong_key") continue;
+            return failure(result);
+          }
+          selected = { handle: source.handle, name: source.name, archiveHex: source.archiveHex, keys };
+          return { status: "selected", source: sourceOf(selected, result) };
+        }
+        return rejected("wrong_passphrase");
       } catch (error) {
         return commandFailure(error, "read_failed");
       }
@@ -442,13 +537,16 @@ export function createPortabilityService({
     async importHistory({ handle, mode }) {
       const source = selected;
       if (source === undefined || source.handle !== handle) return rejected("read_failed");
+      if (source.locked !== undefined) return rejected("key_required");
       if (mode !== "read_only") return rejected("unsupported");
       const readOnly = history.readOnly;
       if (readOnly === undefined) return rejected("device_unavailable");
       let imported: PortabilityImportView;
       try {
         const { liveControl, verdicts } = await readOnly.facts(ctx);
-        const result = engine.importReadonly(source.archiveHex, liveControl, verdicts);
+        const result = source.keys === undefined
+          ? engine.importReadonly(source.archiveHex, liveControl, verdicts)
+          : engine.importReadonly(source.archiveHex, liveControl, verdicts, source.keys);
         if ("refused" in result) return failure(result);
         imported = result;
       } catch (error) {
@@ -456,7 +554,7 @@ export function createPortabilityService({
       }
       if (selected !== source) return cancelled;
       try {
-        await readOnly.stage(ctx, { ...source, view: imported });
+        await readOnly.stage(ctx, { handle: source.handle, archiveHex: source.archiveHex, view: imported });
       } catch {
         return rejected("write_failed");
       }

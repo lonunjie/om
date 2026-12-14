@@ -26,4 +26,5 @@ export type {
   PortabilityView,
   ReportSection,
   UnavailableReason,
+  UnlockIntent,
 } from "./portability";
