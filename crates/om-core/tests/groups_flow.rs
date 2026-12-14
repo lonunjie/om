@@ -4334,3 +4334,132 @@ fn a_member_without_the_services_head_drops_the_admit() {
     assert!(detail(&devs[3], &conv).automated.is_empty());
     assert_eq!(detail(&devs[1], &conv).automated.len(), 1);
 }
+
+/// ADR-0330: the coordinator moves a profile-3 Room to profile 4 in place (ADR-0328), through the journal like a
+/// Commit. Only with larger Rooms on and only the coordinator; the members apply it, every device then holds the same
+/// head at the new epoch, talking continues, a replay does nothing, and a move signed by another member is refused.
+#[test]
+fn the_coordinator_raises_a_room_to_profile_4_in_place() {
+    use om_core::groups::migration::{
+        HYBRID_PQ_DRAFT_GROUP_PROFILE, HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE,
+    };
+    let profile = |d: &Dev, conv: &[u8]| {
+        d.eng
+            .group_profile(&d.app.group_mls_id(conv).unwrap())
+            .unwrap()
+    };
+    let head = |d: &Dev, conv: &[u8]| d.app.group(conv).unwrap().unwrap();
+    let (mut devs, conv, _) = invited_and_accepted();
+    let id = commit_id(&devs[0]);
+    go(&mut devs, 0, GroupIntent::CommitAccepted { intent_id: id });
+    let raise = || GroupIntent::RaiseLimit {
+        conversation_id: conv.clone(),
+    };
+    // the switch is off: nothing starts
+    let d = &mut devs[0];
+    let e = d.app.group_do(ctx!(d), raise()).unwrap_err();
+    assert_eq!(e.0, "large_rooms_off");
+    // a member that is not the coordinator cannot start it even with the switch on
+    devs[1].large_rooms = true;
+    let d = &mut devs[1];
+    let e = d.app.group_do(ctx!(d), raise()).unwrap_err();
+    assert_eq!(e.0, "waiting_for_coordinator");
+    // a move signed by a member who is not the coordinator is refused by the others, with no change
+    let d = &mut devs[1];
+    let (forged_id, mv) = d
+        .app
+        .group_journal_prepare_move(
+            &conv,
+            HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE,
+            [9; 16],
+            &mut d.eng,
+            &mut CryptoEnv {
+                rng: &mut d.rng,
+                now_ms: NOW,
+            },
+            &d.signer,
+        )
+        .unwrap();
+    d.app
+        .group_journal_abandon(&forged_id, &mut d.eng, "test")
+        .unwrap();
+    let forged = GroupWire::Migration {
+        conversation_id: om_core::crypto::hex(&conv),
+        signed_record: om_core::crypto::hex(&mv.signed_record),
+        signed_binding: om_core::crypto::hex(&mv.signed_binding),
+        commit: om_core::crypto::hex(&mv.commit),
+    };
+    let untouched = head(&devs[2], &conv);
+    let from = devs[1].id();
+    let d = &mut devs[2];
+    let e = d
+        .app
+        .group_receive(ctx!(d), Sender::Device(from), forged)
+        .unwrap_err();
+    assert_eq!(e.0, "committer_not_coordinator");
+    assert_eq!(head(&devs[2], &conv), untouched);
+    assert_eq!(profile(&devs[2], &conv), HYBRID_PQ_DRAFT_GROUP_PROFILE);
+    // the coordinator moves the Room
+    devs[0].large_rooms = true;
+    let before = head(&devs[0], &conv);
+    let d = &mut devs[0];
+    let rep = d.app.group_do(ctx!(d), raise()).unwrap();
+    let wire = rep
+        .out
+        .iter()
+        .find(|o| matches!(o.wire, GroupWire::Migration { .. }))
+        .expect("a migration frame to each other device")
+        .wire
+        .clone();
+    assert_eq!(rep.out.len(), 2);
+    let ev = pump(&mut devs, 0, rep);
+    let move_id = ev
+        .iter()
+        .find_map(|(i, e)| match e {
+            GroupEvent::CommitPrepared { intent_id } if *i == 0 => Some(intent_id.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert!(
+        !detail(&devs[0], &conv).can_send,
+        "no sending on a candidate"
+    );
+    for i in [1, 2] {
+        assert_eq!(
+            profile(&devs[i], &conv),
+            HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE
+        );
+    }
+    assert_eq!(profile(&devs[0], &conv), HYBRID_PQ_DRAFT_GROUP_PROFILE);
+    go(
+        &mut devs,
+        0,
+        GroupIntent::CommitAccepted { intent_id: move_id },
+    );
+    let after = head(&devs[0], &conv);
+    assert_eq!(after.state_version, before.state_version, "no ACS change");
+    assert_eq!(after.membership, before.membership);
+    assert_eq!(after.mls_epoch_ref, before.mls_epoch_ref + 1);
+    for d in &devs {
+        assert_eq!(profile(d, &conv), HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE);
+        assert_eq!(head(d, &conv).hash(), after.hash(), "one head everywhere");
+        assert_eq!(
+            d.eng.epoch(&d.app.group_mls_id(&conv).unwrap()).unwrap(),
+            after.mls_epoch_ref
+        );
+    }
+    // a replay changes nothing
+    let from = devs[0].id();
+    let d = &mut devs[1];
+    d.app
+        .group_receive(ctx!(d), Sender::Device(from), wire.clone())
+        .unwrap();
+    assert_eq!(head(&devs[1], &conv).hash(), after.hash());
+    // talking continues both ways, and a later Commit (a setting) still applies everywhere
+    say(&mut devs, 1, &conv, "after the move", None);
+    say(&mut devs, 0, &conv, "and back", None);
+    for d in &devs {
+        assert!(texts(d, &conv).contains(&"after the move".to_string()));
+        assert!(texts(d, &conv).contains(&"and back".to_string()));
+    }
+}

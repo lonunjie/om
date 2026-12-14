@@ -1651,8 +1651,9 @@ fn a_migration_welcome_names_its_large_tree_as_one_blob_and_a_tampered_tree_is_r
 }
 
 /// Through Core with a real Room: a migration pointer frame (and a migration Welcome naming a tree blob) asks the host
-/// for its blob by the ADR-0317 steps; a tampered blob is refused, and even the right one changes nothing yet, because
-/// applying a migration waits for the migration build.
+/// for its blob by the ADR-0317 steps; a tampered blob is refused, and even the right one changes nothing: the migration
+/// frame (kind 7, wired for the in-place move by ADR-0330) is signed by no device of the Room, and a migration Welcome
+/// (kind 8) waits for the ReInit build.
 #[test]
 fn a_large_migration_frame_is_fetched_verified_and_not_applied_yet_through_core() {
     let ([mut a, mut b], _id, sealed) = welcomed();
@@ -1668,12 +1669,17 @@ fn a_large_migration_frame_is_fetched_verified_and_not_applied_yet_through_core(
         vec!["https://home.example/v1/blobs/t".into()],
         vec![7; 32],
     ))));
-    for (frame, ct) in [
+    for (frame, ct, refused) in [
         (
             encode_frame(&FrameBody::Large(pointer(&blob))).unwrap(),
             &blob.ciphertext,
+            "non_roster_sender",
         ),
-        (encode_frame(&mw).unwrap(), &tblob.ciphertext),
+        (
+            encode_frame(&mw).unwrap(),
+            &tblob.ciphertext,
+            "frame_kind_not_wired",
+        ),
     ] {
         let w = seal_to_room(&b, &frame, Some(&conv));
         let before = group_part(&b);
@@ -1693,7 +1699,7 @@ fn a_large_migration_frame_is_fetched_verified_and_not_applied_yet_through_core(
         assert_eq!(res.unwrap_err().0, "large_frame_integrity");
         assert_eq!(group_part(&b), before);
         let (res, _) = b.rt.core.group_frame_receive_large(&b.ctx, &w, ct).unwrap();
-        assert_eq!(res.unwrap_err().0, "frame_kind_not_wired");
+        assert_eq!(res.unwrap_err().0, refused);
         assert_eq!(group_part(&b), before);
         assert!(b.rt.core.group_pending_large(&b.ctx).unwrap().is_empty());
     }

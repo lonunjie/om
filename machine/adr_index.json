@@ -3710,6 +3710,15 @@
       "path": "decisions/ADR-0329-archive-passphrase-screens.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0330",
+      "title": "The in-place limit move is sent by the coordinator through the journal, carried as a kind-7 frame and re-anchors the head's MLS epoch (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). Built in `om-core` (`groups/journal.rs`, `groups/flow.rs`, `groups/carry.rs`, the fake engin",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0330-limit-move-wired-into-core.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

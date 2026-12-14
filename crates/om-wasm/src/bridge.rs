@@ -136,6 +136,10 @@ enum Command {
         /// Group calls (ADR-0293, ADR-0300): an engineering opt-in, off in every release until the feature is complete.
         #[serde(default)]
         group_calls: bool,
+        /// Larger Rooms (ADR-0324, ADR-0330): an engineering opt-in, off in every release until a phone has been
+        /// measured at 512 leaves (ADR-0314).
+        #[serde(default)]
+        large_rooms: bool,
         #[cfg(feature = "expressive-media")]
         #[serde(default)]
         expressive_media: bool,
@@ -862,6 +866,11 @@ enum GroupIntentJson {
     Leave {
         conversation_id: String,
     },
+    /// ADR-0330: raise the Room's limit in place (profile 3 to 4); refused `large_rooms_off` unless `init` had
+    /// `largeRooms`.
+    RaiseLimit {
+        conversation_id: String,
+    },
     Remove {
         conversation_id: String,
         account: String,
@@ -1077,6 +1086,9 @@ impl GroupIntentJson {
             },
             Self::Decline { invite_id } => GroupIntent::Decline { invite_id },
             Self::Leave { conversation_id } => GroupIntent::Leave {
+                conversation_id: unhex(&conversation_id)?,
+            },
+            Self::RaiseLimit { conversation_id } => GroupIntent::RaiseLimit {
                 conversation_id: unhex(&conversation_id)?,
             },
             Self::Remove {
@@ -1955,6 +1967,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 home,
                 calls,
                 group_calls,
+                large_rooms,
                 #[cfg(feature = "expressive-media")]
                 expressive_media,
             } => {
@@ -1971,6 +1984,9 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 }
                 if group_calls {
                     core.enable_group_calls();
+                }
+                if large_rooms {
+                    core.enable_large_rooms();
                 }
                 #[cfg(feature = "expressive-media")]
                 if expressive_media {

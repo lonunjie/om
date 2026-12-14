@@ -676,6 +676,17 @@ impl AppState {
                 let frame = cg::encode_frame(&FrameBody::RouteUpdate { routes })?;
                 self.carry_seal_to(env, conversation_id, device, &frame)
             }
+            (
+                Target::Device { device, .. },
+                GroupWire::Migration {
+                    conversation_id, ..
+                },
+            ) => {
+                // ADR-0330: the in-place move as a `migration` frame (kind 7); too large for one bucket, it goes
+                // through a BlobStore like a Commit (ADR-0322, `Core::group_large_prepare`).
+                let frame = cg::encode_frame(&migration_body(&out.wire)?).map_err(large)?;
+                self.carry_seal_to(env, conversation_id, device, &frame)
+            }
             _ => err("frame_kind_not_wired"),
         }
     }
@@ -982,6 +993,7 @@ impl AppState {
             (Target::Device { .. }, GroupWire::Commit { .. }) => {
                 self.carry_commit_body(env, &out.wire)?
             }
+            (Target::Device { .. }, GroupWire::Migration { .. }) => migration_body(&out.wire)?,
             _ => return err("frame_kind_not_large"),
         };
         let blob = cg::seal_large(&body, env.rng)?;
@@ -1077,6 +1089,9 @@ impl AppState {
             (
                 Target::Device { device, .. },
                 GroupWire::Commit {
+                    conversation_id, ..
+                }
+                | GroupWire::Migration {
                     conversation_id, ..
                 },
             ) => self.carry_seal_to(env, conversation_id, device, &frame),
@@ -1334,7 +1349,10 @@ impl AppState {
         });
         let mut n = 0u32;
         for o in &rep.out {
-            let is_commit = matches!(o.wire, GroupWire::Commit { .. });
+            let is_commit = matches!(
+                o.wire,
+                GroupWire::Commit { .. } | GroupWire::Migration { .. }
+            );
             if let (
                 Target::Relationship(rel),
                 GroupWire::Invite { .. }
@@ -1367,6 +1385,7 @@ impl AppState {
             if !matches!(
                 o.wire,
                 GroupWire::Commit { .. }
+                    | GroupWire::Migration { .. }
                     | GroupWire::LeaveRequest { .. }
                     | GroupWire::App { .. }
                     | GroupWire::Welcome { .. }
@@ -1917,8 +1936,58 @@ impl AppState {
                 self.group_receive(gctx, Sender::Device(signer.to_vec()), wire)
             }
             FrameBody::RouteUpdate { routes } => self.carry_route_update_in(now_s, &room, routes),
+            FrameBody::Migration {
+                record,
+                binding,
+                commit,
+            } => self.carry_migration_in(gctx, &held, &room, record, binding, commit),
             _ => err("frame_kind_not_wired"),
         }
+    }
+
+    /// `migration` (kind 7). Only the in-place limit-only move of ADR-0328 is wired (ADR-0330); a ReInit record stays
+    /// `frame_kind_not_wired`. The committer is the record's signer, verified under the key this device's own directory
+    /// holds; a move whose parent epoch this device has not reached yet is held, like a Commit.
+    fn carry_migration_in(
+        &mut self,
+        gctx: &mut GroupCtx<'_>,
+        held: &Held<'_>,
+        room: &str,
+        record: Vec<u8>,
+        binding: Vec<u8>,
+        commit: Vec<u8>,
+    ) -> R<GroupReply> {
+        if room.starts_with("invite:") {
+            return err("welcome_missing");
+        }
+        let conv = un(room)?;
+        let signer = super::migration::migration_signer(&record).ok_or(GroupError("malformed"))?;
+        let dir = self.group_devices.get(room).cloned().unwrap_or_default();
+        let pk = dir
+            .get(&hex(&signer))
+            .and_then(|r| unhex(&r.pk).ok())
+            .ok_or(GroupError("non_roster_sender"))?;
+        let rec = super::migration::verify_migration(&record, &pk)?;
+        if !rec.record.in_place() {
+            return err("frame_kind_not_wired");
+        }
+        if rec.record.conversation_id != conv {
+            return err("route_for_another_room");
+        }
+        let bound = super::binding::verify_binding(&binding, &pk)?.binding;
+        if bound.conversation_id != conv {
+            return err("route_for_another_room");
+        }
+        if bound.previous_mls_epoch > self.group_state(&conv)?.mls_epoch_ref {
+            return self.carry_hold(held, "commit_parent_missing", vec![], vec![]);
+        }
+        let wire = GroupWire::Migration {
+            conversation_id: hex(&conv),
+            signed_record: hex(&record),
+            signed_binding: hex(&binding),
+            commit: hex(&commit),
+        };
+        self.group_receive(gctx, Sender::Device(signer), wire)
     }
 
     /// `route_update`: each record must be signed (role `device`) by a device of this Room's roster, name that device
@@ -2329,6 +2398,24 @@ fn large(e: GroupError) -> GroupError {
 fn large_wire_key(wire: &GroupWire) -> R<String> {
     let j = serde_json::to_vec(wire).map_err(|_| GroupError("record_corrupt"))?;
     Ok(hex(&crate::crypto::sha256(&[b"om-large-out", &j])))
+}
+
+/// The `frame-body-migration` of an outbound in-place move (ADR-0330).
+fn migration_body(wire: &GroupWire) -> R<FrameBody> {
+    let GroupWire::Migration {
+        signed_record,
+        signed_binding,
+        commit,
+        ..
+    } = wire
+    else {
+        return err("frame_kind_not_wired");
+    };
+    Ok(FrameBody::Migration {
+        record: un(signed_record)?,
+        binding: un(signed_binding)?,
+        commit: un(commit)?,
+    })
 }
 
 #[cfg(test)]

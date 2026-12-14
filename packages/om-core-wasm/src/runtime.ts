@@ -43,6 +43,8 @@ export interface CoreRuntimeOptions {
   readonly calls?: boolean;
   /** Engineering opt-in for group calls (ADR-0293, ADR-0300). Public builds leave this off until the feature is complete. */
   readonly groupCalls?: boolean;
+  /** Engineering opt-in for larger Rooms (ADR-0324, ADR-0330): new Rooms start on profile 4 and a coordinator may raise a Room's limit in place. Public builds leave this off until a phone has been measured at 512 leaves. */
+  readonly largeRooms?: boolean;
   /** ENGINEERING ONLY (ADR-0299, ADR-0303): expose the Room's topics, services and bridges as `groups.topics` and `groups.scope`. Release builds never pass it. */
   readonly roomScope?: boolean;
   /** Engineering opt-in, paired with the expressive-media Wasm artifact. Public builds omit it. */
@@ -250,6 +252,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     cmd: "init", home: opts.home,
     ...(opts.calls === true ? { calls: true } : {}),
     ...(opts.groupCalls === true ? { groupCalls: true } : {}),
+    ...(opts.largeRooms === true ? { largeRooms: true } : {}),
     ...(opts.expressiveMedia === true ? { expressiveMedia: true } : {}),
   });
   const expressiveEnabled = opts.expressiveMedia === true && core.call({ cmd: "expressive_available" }) === true;

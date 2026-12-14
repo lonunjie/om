@@ -2140,3 +2140,41 @@ fn an_acknowledgement_for_another_request_id_does_not_clear_the_debt() {
         due.len()
     );
 }
+
+/// ADR-0330: the in-place move of ADR-0328 travels as a `migration` frame (kind 7) through real Cores. With larger
+/// Rooms off nothing starts; with them on, the coordinator's Core queues one frame per other device, accepts its own
+/// move by itself (G10), the others apply it, and all three are at the same new epoch and still talk.
+#[test]
+fn a_coordinator_raises_a_room_in_place_over_migration_frames() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let raise = || GroupIntent::RaiseLimit {
+        conversation_id: conv.clone(),
+    };
+    assert_eq!(ps[0].dob(raise()).unwrap_err().0, "large_rooms_off");
+    let epoch = ps[0].detail(&conv).summary.epoch;
+    ps[0].rt.core.enable_large_rooms();
+    let rep = ps[0].dob(raise()).unwrap();
+    assert!(
+        events(std::slice::from_ref(&rep))
+            .iter()
+            .any(|e| matches!(e, GroupEvent::CommitPrepared { .. }))
+    );
+    let queued: Vec<_> = ps[0]
+        .outbox()
+        .into_iter()
+        .filter(|o| matches!(o.wire, GroupWire::Migration { .. }))
+        .collect();
+    assert_eq!(queued.len(), 2, "one frame per other device");
+    drain(&mut ps, 0);
+    for p in &ps {
+        assert_eq!(p.detail(&conv).summary.epoch, epoch + 1);
+    }
+    all_talk(&mut ps, &conv);
+    for p in &ps {
+        let mut t = p.texts(&conv);
+        t.retain(|x| x.starts_with("from "));
+        t.sort();
+        assert_eq!(t, vec!["from 0", "from 1", "from 2"]);
+    }
+}

@@ -534,6 +534,12 @@ pub enum GroupIntent {
     Leave {
         conversation_id: Vec<u8>,
     },
+    /// Raise the Room's limit in place, from profile 3 to profile 4 (ADR-0328, ADR-0330): one settings Commit sent
+    /// by the Room's coordinator. Refused `large_rooms_off` unless the host turned larger Rooms on (ADR-0324), and
+    /// `waiting_for_coordinator` on any other device. Published and accepted like a Commit (`CommitPrepared`).
+    RaiseLimit {
+        conversation_id: Vec<u8>,
+    },
     Remove {
         conversation_id: Vec<u8>,
         account: Vec<u8>,
@@ -982,6 +988,14 @@ pub enum GroupWire {
     RouteUpdate {
         conversation_id: String,
         routes: Vec<String>,
+    },
+    /// To the group's devices: an in-place limit-only move (ADR-0328, ADR-0330) as the `migration` frame (kind 7)
+    /// carries it: the signed `GroupMigration` record, its signed kind-4 binding and the settings Commit.
+    Migration {
+        conversation_id: String,
+        signed_record: String,
+        signed_binding: String,
+        commit: String,
     },
     /// One MLS application ciphertext; delivery wraps it once per recipient device.
     App {
@@ -1533,6 +1547,9 @@ impl AppState {
             GroupIntent::Leave { conversation_id } => {
                 self.group_leave(ctx, &conversation_id, &mut rep)?
             }
+            GroupIntent::RaiseLimit { conversation_id } => {
+                self.group_raise_limit(ctx, &conversation_id, &mut rep)?
+            }
             GroupIntent::Remove {
                 conversation_id,
                 account,
@@ -2065,6 +2082,99 @@ impl AppState {
         Ok(())
     }
 
+    /// ADR-0330: the coordinator starts the in-place move of a profile-3 Room to profile 4, only with larger Rooms on.
+    fn group_raise_limit(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        if !ctx.large_rooms {
+            return err("large_rooms_off");
+        }
+        let head = self.group_state(conv)?;
+        let me = ctx.engine.device_id().to_vec();
+        if head.coordinator_succession.first() != Some(&me) {
+            return err("waiting_for_coordinator");
+        }
+        let mut id = [0u8; 16];
+        ctx.rng.fill_bytes(&mut id);
+        let (intent_id, mv) = self.group_journal_prepare_move(
+            conv,
+            super::migration::HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE,
+            id,
+            &mut *ctx.engine,
+            env!(ctx),
+            ctx.signer,
+        )?;
+        let wire = GroupWire::Migration {
+            conversation_id: h(conv),
+            signed_record: h(&mv.signed_record),
+            signed_binding: h(&mv.signed_binding),
+            commit: h(&mv.commit),
+        };
+        rep.out.extend(
+            self.group_dir(conv)
+                .iter()
+                .filter(|(d, _)| **d != h(&me))
+                .filter_map(|(d, r)| {
+                    Some(Outbound {
+                        to: Target::Device {
+                            account: unhex(&r.account).ok()?,
+                            device: unhex(d).ok()?,
+                        },
+                        wire: wire.clone(),
+                    })
+                }),
+        );
+        rep.events.push(GroupEvent::CommitPrepared { intent_id });
+        Ok(())
+    }
+
+    /// ADR-0330: a received in-place move. The committer must be a roster device whose key this device's own
+    /// directory holds and whose head still authorizes it; the journal checks and applies the rest.
+    fn group_move_in(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        signed_record: &[u8],
+        signed_binding: &[u8],
+        commit: &[u8],
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let dir = self.group_dir(conv);
+        let committer =
+            super::migration::migration_signer(signed_record).ok_or(GroupError("malformed"))?;
+        let Some(rec) = dir.get(&h(&committer)).cloned() else {
+            rep.events.push(GroupEvent::Dropped("unknown_committer"));
+            return Ok(());
+        };
+        if !self.group_device_authorized(&h(conv), &un(&rec.account)?, &committer, &un(&rec.pk)?) {
+            rep.events
+                .push(GroupEvent::Dropped("committer_not_authorized"));
+            return Ok(());
+        }
+        let key_of = |d: &[u8]| dir.get(&h(d)).and_then(|r| unhex(&r.pk).ok());
+        let out = self.group_receive_move(
+            signed_record,
+            signed_binding,
+            commit,
+            &key_of,
+            &mut *ctx.engine,
+            env!(ctx),
+        )?;
+        match out {
+            ReceiveOutcome::Applied { superseded, .. } => {
+                if let Some(intent_id) = superseded {
+                    rep.events.push(GroupEvent::CommitSuperseded { intent_id });
+                }
+            }
+            ReceiveOutcome::OwnCandidate(id) => self.group_commit_accepted(ctx, &id, rep)?,
+            ReceiveOutcome::Duplicate | ReceiveOutcome::Loses => {}
+        }
+        Ok(())
+    }
+
     fn group_commit_accepted(
         &mut self,
         ctx: &mut GroupCtx<'_>,
@@ -2076,6 +2186,11 @@ impl AppState {
             .get(intent_id)
             .cloned()
             .ok_or(GroupError("unknown_intent"))?;
+        if e.migration.is_some() {
+            // ADR-0330: an accepted in-place move changes no roster, policy or invite; only the epoch moves.
+            self.group_journal_accept(intent_id, &mut *ctx.engine)?;
+            return Ok(());
+        }
         let conv = un(&e.conversation_id)?;
         let before = self.group_state(&conv)?;
         let actor = un(&e.actor_account)?;
@@ -3554,6 +3669,22 @@ impl AppState {
                 },
                 Sender::Device(_),
             ) => self.group_app_in(ctx, &un(&conversation_id)?, &un(&ciphertext)?, &mut rep)?,
+            (
+                GroupWire::Migration {
+                    conversation_id,
+                    signed_record,
+                    signed_binding,
+                    commit,
+                },
+                Sender::Device(_),
+            ) => self.group_move_in(
+                ctx,
+                &un(&conversation_id)?,
+                &un(&signed_record)?,
+                &un(&signed_binding)?,
+                &un(&commit)?,
+                &mut rep,
+            )?,
             _ => rep.events.push(GroupEvent::Dropped("wrong_channel")),
         }
         Ok(rep)

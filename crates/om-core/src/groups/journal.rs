@@ -33,6 +33,10 @@ use super::binding::{
     BindingParams, KIND_COORDINATOR_SEQUENCED, KIND_MIGRATION, KIND_RECOVERY, binding_body,
     mls_commit_hash, sign_binding, verify_binding,
 };
+use super::migration::{
+    LimitMove, OldGroup, Policy, apply_limit_move, migration_signer, prepare_limit_move,
+    registry_pins, verify_migration,
+};
 use super::mls::{CryptoEnv, GroupCrypto};
 use super::{Binding, GroupError, GroupState, Intent, Principal, R, b, err, op, req};
 use crate::crypto::sig::DeviceSigner;
@@ -111,6 +115,10 @@ pub struct JournalEntry {
     /// destination's frames are durable together. Absent for an entry a flow-level caller drives by hand.
     #[serde(default)]
     pub queued: Option<u32>,
+    /// ADR-0328 (ADR-0330): the `signed-GroupMigration` of an in-place limit-only move (hex). Such an entry carries no
+    /// intent (`intent_body` and `actor_account` are empty); its candidate is the move's settings Commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migration: Option<String>,
 }
 
 /// What Core must do to publish: the exact prepared bytes.
@@ -281,6 +289,7 @@ impl crate::state::AppState {
             reason: None,
             signed_intent: None,
             queued: None,
+            migration: None,
         };
         self.group_journal.insert(id, e.clone());
         Ok(e)
@@ -523,6 +532,29 @@ impl crate::state::AppState {
             _ => return err("candidate_unrecoverable"),
         }
         let head = self.group(&conv)?.ok_or(GroupError("unknown_group"))?;
+        if e.migration.is_some() {
+            // ADR-0330: an in-place move changes no ACS field; the head's epoch reference follows the merged epoch.
+            let vb = verify_own_binding(c)?;
+            if vb.binding_kind != KIND_MIGRATION || vb.resulting_mls_epoch != c.resulting_epoch {
+                return err("record_corrupt");
+            }
+            let info = mls(engine.merge_pending(&gid))?;
+            if info.epoch != c.resulting_epoch {
+                return err("epoch_integrity");
+            }
+            let next = reanchor(&head, info.epoch);
+            self.groups
+                .insert(e.conversation_id.clone(), super::GroupRec::of(&next));
+            self.group_accepted
+                .insert(e.conversation_id.clone(), c.commit_hash.clone());
+            self.group_crypto_save(engine);
+            self.group_journal
+                .get_mut(intent_id)
+                .expect("checked")
+                .state = JournalState::Accepted;
+            self.prune_journal();
+            return Ok(next);
+        }
         let intent = Intent::decode(&un(&e.intent_body)?)?;
         let actor = Principal::account(un(&e.actor_account)?);
         let next = self.group_apply_at(&head, &intent, &actor, e.parent_epoch + 1)?;
@@ -716,6 +748,199 @@ impl crate::state::AppState {
             op::MEMBER_REMOVE | op::MEMBER_LEAVE => ci.added.is_empty() && !ci.removed.is_empty(),
             // Every other operation changes the roster's roles or policy, never its leaves.
             _ => ci.added.is_empty() && ci.removed.is_empty(),
+        })
+    }
+}
+
+/// ADR-0330: the head after an in-place move. No ACS field changes (ADR-0328: the move carries no intent); only the
+/// epoch reference follows MLS, so the next Commit's parent names the epoch the engine is at. Every device derives
+/// the same head from the same accepted move.
+fn reanchor(head: &GroupState, epoch: u64) -> GroupState {
+    let mut next = head.clone();
+    next.mls_epoch_ref = epoch;
+    next
+}
+
+/// The profile policy Core checks a move under: the shipped registry and its pins. No group floor is recorded yet
+/// (ADR-0286 section 8 is not built), so the floor is 0 and no advisory forbids an id.
+fn move_policy() -> Policy<'static> {
+    Policy {
+        registry: crate::crypto::profile::CURRENT,
+        pins: &registry_pins,
+        floor: 0,
+        forbidden: &[],
+    }
+}
+
+/// The parent of an in-place move: head, MLS group id, leaves, profile.
+type MoveParent = (GroupState, Vec<u8>, Vec<Vec<u8>>, u64);
+
+impl crate::state::AppState {
+    /// The parent an in-place move starts from, as this device holds it.
+    fn move_parent(&self, conv: &[u8], engine: &dyn GroupCrypto) -> R<MoveParent> {
+        let head = self.group(conv)?.ok_or(GroupError("unknown_group"))?;
+        let gid = self.group_mls_id(conv)?;
+        let leaves = mls(engine.members(&gid))?;
+        let profile = mls(engine.group_profile(&gid))?;
+        Ok((head, gid, leaves, profile))
+    }
+
+    /// ADR-0330, the sender: prepare the in-place limit-only move of a Room to `to_profile` (ADR-0328) as one journal
+    /// candidate, so it is published, retried, superseded and accepted exactly like a Commit (ADR-0163). Refused while
+    /// another entry of the Room is open (`journal_busy`). Returns the entry id; the caller fans the frame out.
+    pub fn group_journal_prepare_move(
+        &mut self,
+        conv: &[u8],
+        to_profile: u64,
+        migration_id: [u8; 16],
+        engine: &mut dyn GroupCrypto,
+        env: &mut CryptoEnv<'_>,
+        signer: &DeviceSigner,
+    ) -> R<(String, LimitMove)> {
+        let conv_hex = h(conv);
+        if self.open_entry_for(&conv_hex).is_some() {
+            return err("journal_busy");
+        }
+        let (head, gid, leaves, profile) = self.move_parent(conv, engine)?;
+        let old = OldGroup {
+            conversation_id: conv,
+            state_hash: head.hash(),
+            state_version: head.state_version,
+            mls_group_id: &gid,
+            mls_epoch: head.mls_epoch_ref,
+            profile,
+            leaves: &leaves,
+        };
+        let mv = prepare_limit_move(
+            engine,
+            env,
+            signer,
+            &old,
+            &move_policy(),
+            to_profile,
+            migration_id,
+        )?;
+        let resulting_epoch = match mls(engine.pending(&gid))? {
+            Some(p) if p.commit == mv.commit => p.resulting_epoch,
+            _ => {
+                let _ = engine.discard_pending(&gid);
+                return err("candidate_unrecoverable");
+            }
+        };
+        let id = format!("move-{}", h(&migration_id));
+        if self.group_journal.contains_key(&id) {
+            let _ = engine.discard_pending(&gid);
+            return err("migration_id_reused");
+        }
+        self.group_journal.insert(
+            id.clone(),
+            JournalEntry {
+                intent_id: id.clone(),
+                conversation_id: conv_hex,
+                state: JournalState::CandidatePrepared,
+                intent_body: String::new(),
+                actor_account: String::new(),
+                parent_state_hash: h(&head.hash()),
+                parent_epoch: head.mls_epoch_ref,
+                candidate: Some(Candidate {
+                    commit: h(&mv.commit),
+                    welcome: None,
+                    signed_binding: h(&mv.signed_binding),
+                    commit_hash: h(&mls_commit_hash(&mv.commit)),
+                    resulting_epoch,
+                }),
+                publish_attempts: 0,
+                reason: None,
+                signed_intent: None,
+                queued: None,
+                migration: Some(h(&mv.signed_record)),
+            },
+        );
+        self.group_crypto_save(engine);
+        Ok((id, mv))
+    }
+
+    /// ADR-0330, the receiver: observe an in-place move. `key_of` gives a roster device's key from this device's own
+    /// directory (never from the frame). Only the Room's coordinator (first in the succession) may move it. A
+    /// same-parent race with this device's own candidate is resolved by the ADR-0173 key, as for any Commit; the move
+    /// is then checked and applied by `migration::apply_limit_move` and the head re-anchored to the new epoch.
+    #[allow(clippy::too_many_arguments)]
+    pub fn group_receive_move(
+        &mut self,
+        signed_record: &[u8],
+        signed_binding: &[u8],
+        commit: &[u8],
+        key_of: &dyn Fn(&[u8]) -> Option<Vec<u8>>,
+        engine: &mut dyn GroupCrypto,
+        env: &mut CryptoEnv<'_>,
+    ) -> R<ReceiveOutcome> {
+        let signer = migration_signer(signed_record).ok_or(GroupError("malformed"))?;
+        let pk = key_of(&signer).ok_or(GroupError("non_roster_sender"))?;
+        let rec = verify_migration(signed_record, &pk)?;
+        let vb = verify_binding(signed_binding, &pk)?;
+        let conv = rec.record.conversation_id.clone();
+        let conv_hex = h(&conv);
+        let chash = mls_commit_hash(commit);
+        if vb.binding.mls_commit_hash != chash || vb.binding.conversation_id != conv {
+            return err("commit_binding_mismatch");
+        }
+        if self.group_accepted.get(&conv_hex) == Some(&h(&chash)) {
+            return Ok(ReceiveOutcome::Duplicate);
+        }
+        let (head, gid, leaves, profile) = self.move_parent(&conv, engine)?;
+        if head.coordinator_succession.first() != Some(&signer) {
+            return err("committer_not_coordinator");
+        }
+        let mut superseded = None;
+        let own = self
+            .open_entry_for(&conv_hex)
+            .filter(|e| e.candidate.is_some())
+            .cloned();
+        if let Some(own) = own {
+            let oc = own.candidate.as_ref().expect("filtered");
+            let obody = verify_own_body(&un(&oc.signed_binding)?)?;
+            let theirs = vb.binding.ordering_key(&vb.body);
+            let ours = Binding::decode(&obody)?.ordering_key(&obody);
+            if theirs == ours {
+                return Ok(ReceiveOutcome::OwnCandidate(own.intent_id));
+            }
+            if ours < theirs {
+                return Ok(ReceiveOutcome::Loses);
+            }
+            self.group_journal_supersede(&own.intent_id, engine, "lost_same_parent")?;
+            superseded = Some(own.intent_id);
+        }
+        let old = OldGroup {
+            conversation_id: &conv,
+            state_hash: head.hash(),
+            state_version: head.state_version,
+            mls_group_id: &gid,
+            mls_epoch: head.mls_epoch_ref,
+            profile,
+            leaves: &leaves,
+        };
+        let (_generation, info) = apply_limit_move(
+            engine,
+            env,
+            key_of,
+            signed_record,
+            signed_binding,
+            commit,
+            &old,
+            &move_policy(),
+        )?;
+        if info.epoch != vb.binding.resulting_mls_epoch {
+            return err("epoch_integrity");
+        }
+        let next = reanchor(&head, info.epoch);
+        self.groups
+            .insert(conv_hex.clone(), super::GroupRec::of(&next));
+        self.group_accepted.insert(conv_hex, h(&chash));
+        self.group_crypto_save(engine);
+        Ok(ReceiveOutcome::Applied {
+            epoch: info.epoch,
+            still_member: info.still_member,
+            superseded,
         })
     }
 }

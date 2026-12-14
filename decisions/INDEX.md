@@ -336,3 +336,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0327 — Link previews sent from the web without a fetcher: a pasted page title or a typed one (delegated; additive)](ADR-0327-link-previews-sent-from-the-web-without-a-fetcher.md)
 - [ADR-0328 — The limit-only move from profile 3 to profile 4 happens in place, with one settings Commit (delegated; additive)](ADR-0328-limit-only-move-in-place.md)
 - [ADR-0329 — Passphrase screens for protected portable archives: on by default for the archive format, asked twice, opened by passphrase on import (delegated; additive)](ADR-0329-archive-passphrase-screens.md)
+- [ADR-0330 — The in-place limit move is sent by the coordinator through the journal, carried as a kind-7 frame and re-anchors the head's MLS epoch (delegated; additive)](ADR-0330-limit-move-wired-into-core.md)

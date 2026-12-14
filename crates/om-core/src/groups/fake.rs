@@ -8,6 +8,7 @@
 //!
 //! Compiled only for tests and the `test-loopback` feature, which a `production` build refuses (R-072).
 
+use super::migration::{EXT_GROUP_PROFILE, GroupProfileExt, group_profile_of};
 use super::mls::*;
 use crate::crypto::{hex, sha256, unhex};
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,15 @@ const FORMAT: u32 = 1;
 const KP_LIFETIME_MS: u64 = 3 * 24 * 3600 * 1000;
 
 const E: fn(&'static str) -> MlsError = MlsError;
+/// The Room context extension type (the real engine's `OM_CONTEXT_EXT`).
+const CONTEXT_EXT: u16 = 0xF04D;
+
+/// A settings Commit's extensions as `(type, hex)`, sorted by type: compared as a set.
+fn ext_set(x: &[(u16, Vec<u8>)]) -> Vec<(u16, String)> {
+    let mut v: Vec<(u16, String)> = x.iter().map(|(t, c)| (*t, hex(c))).collect();
+    v.sort();
+    v
+}
 
 fn classical() -> u64 {
     super::migration::CLASSICAL_GROUP_PROFILE
@@ -58,6 +68,10 @@ struct FCommit {
     adds: Vec<FKeyPackage>,
     removes: Vec<String>,
     nonce: String,
+    /// A settings Commit (ADR-0328): its one proposal sets the GroupContext extensions to exactly these
+    /// `(type, hex content)`. Absent for every other Commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    settings: Option<Vec<(u16, String)>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -74,6 +88,9 @@ struct FWelcome {
     keys: BTreeMap<String, String>,
     #[serde(default = "classical")]
     profile: u64,
+    /// `om.group_profile` content (hex) a settings Commit wrote; absent until the group was moved in place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    profile_ext: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -85,6 +102,9 @@ struct FPending {
     secret: String,
     #[serde(default)]
     keys: BTreeMap<String, String>,
+    /// The profile and `om.group_profile` content (hex) a pending settings Commit sets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    settings: Option<(u64, String)>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -98,6 +118,9 @@ struct FGroup {
     pending: Option<FPending>,
     #[serde(default = "classical")]
     profile: u64,
+    /// `om.group_profile` content (hex) a settings Commit wrote (ADR-0328); absent until the group was moved in place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    profile_ext: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -214,6 +237,7 @@ impl FakeGroupCrypto {
         adds: Vec<FKeyPackage>,
         add_bytes: &[Vec<u8>],
         removes: Vec<String>,
+        settings: Option<(u64, Vec<(u16, String)>)>,
     ) -> MlsResult<PreparedCommit> {
         let me = self.me();
         let g = self.g(group_id)?.clone();
@@ -244,6 +268,7 @@ impl FakeGroupCrypto {
             adds,
             removes: removes.clone(),
             nonce: hex(&crate::crypto::rng::fill(env.rng, 16)),
+            settings: settings.as_ref().map(|(_, x)| x.clone()),
         };
         let commit = frame("COMMIT", &c);
         let mut members = g.members.clone();
@@ -268,6 +293,7 @@ impl FakeGroupCrypto {
                     recipients: add_bytes.iter().map(|b| hex(&sha256(&[b]))).collect(),
                     keys: keys.clone(),
                     profile: g.profile,
+                    profile_ext: g.profile_ext.clone(),
                 },
             ))
         };
@@ -278,6 +304,10 @@ impl FakeGroupCrypto {
             members,
             secret,
             keys,
+            settings: settings.and_then(|(p, x)| {
+                let ext = x.into_iter().find(|(t, _)| *t == EXT_GROUP_PROFILE)?.1;
+                Some((p, ext))
+            }),
         };
         self.g_mut(group_id)?.pending = Some(p);
         Ok(PreparedCommit {
@@ -386,6 +416,7 @@ impl GroupCrypto for FakeGroupCrypto {
                 ctx_ext: hex(context_ext),
                 pending: None,
                 profile,
+                profile_ext: None,
             },
         );
         Ok(())
@@ -393,6 +424,98 @@ impl GroupCrypto for FakeGroupCrypto {
 
     fn group_profile(&self, group_id: &[u8]) -> MlsResult<u64> {
         Ok(self.g(group_id)?.profile)
+    }
+
+    fn group_extensions(&self, group_id: &[u8]) -> MlsResult<Vec<(u16, Vec<u8>)>> {
+        let g = self.g(group_id)?;
+        let mut out = vec![(CONTEXT_EXT, unhex(&g.ctx_ext).map_err(|_| E("malformed"))?)];
+        // As the real engine: a classical group states no `om.group_profile`.
+        match &g.profile_ext {
+            Some(x) => out.push((EXT_GROUP_PROFILE, unhex(x).map_err(|_| E("malformed"))?)),
+            None if g.profile != super::migration::CLASSICAL_GROUP_PROFILE => out.push((
+                EXT_GROUP_PROFILE,
+                GroupProfileExt {
+                    profile_id: g.profile,
+                    migration_id: None,
+                }
+                .encode(),
+            )),
+            None => {}
+        }
+        Ok(out)
+    }
+
+    fn settings_commit(
+        &mut self,
+        env: &mut CryptoEnv<'_>,
+        group_id: &[u8],
+        extensions: &[(u16, Vec<u8>)],
+    ) -> MlsResult<PreparedCommit> {
+        let profile = group_profile_of(
+            extensions
+                .iter()
+                .find(|(t, _)| *t == EXT_GROUP_PROFILE)
+                .map(|(_, c)| c.as_slice()),
+        )
+        .map_err(|_| E("settings_change_refused"))?;
+        supported(profile)?;
+        if !same_suite(self.g(group_id)?.profile, profile) {
+            return Err(E("settings_change_refused"));
+        }
+        self.prepare(
+            env,
+            group_id,
+            Vec::new(),
+            &[],
+            Vec::new(),
+            Some((profile, ext_set(extensions))),
+        )
+    }
+
+    fn process_settings_commit(
+        &mut self,
+        _env: &mut CryptoEnv<'_>,
+        group_id: &[u8],
+        commit: &[u8],
+        committer: &[u8],
+        expected: &[(u16, Vec<u8>)],
+    ) -> MlsResult<EpochInfo> {
+        let info = self.inspect_commit(group_id, commit)?;
+        let c: FCommit = unframe("COMMIT", commit)?;
+        let g = self.g(group_id)?;
+        if g.pending.is_some() {
+            return Err(E("commit_pending"));
+        }
+        if info.from_epoch != g.epoch {
+            return Err(E("wrong_epoch"));
+        }
+        if c.settings.as_ref() != Some(&ext_set(expected))
+            || !c.adds.is_empty()
+            || !c.removes.is_empty()
+        {
+            return Err(E("settings_change_refused"));
+        }
+        if c.committer != hex(committer) || c.committer == self.me() {
+            return Err(E("committer_mismatch"));
+        }
+        if !g.members.contains(&c.committer) {
+            return Err(E("not_a_member"));
+        }
+        let ext = expected
+            .iter()
+            .find(|(t, _)| *t == EXT_GROUP_PROFILE)
+            .ok_or(E("settings_change_refused"))?;
+        let profile = group_profile_of(Some(&ext.1)).map_err(|_| E("settings_change_refused"))?;
+        let secret = next_secret(&g.secret, commit);
+        let g = self.g_mut(group_id)?;
+        g.epoch += 1;
+        g.secret = secret;
+        g.profile = profile;
+        g.profile_ext = Some(hex(&ext.1));
+        Ok(EpochInfo {
+            epoch: g.epoch,
+            still_member: true,
+        })
     }
 
     fn add_commit(
@@ -415,7 +538,7 @@ impl GroupCrypto for FakeGroupCrypto {
             }
             adds.push(kp);
         }
-        self.prepare(env, group_id, adds, key_packages, Vec::new())
+        self.prepare(env, group_id, adds, key_packages, Vec::new(), None)
     }
 
     fn remove_commit(
@@ -428,7 +551,7 @@ impl GroupCrypto for FakeGroupCrypto {
             return Err(E("empty_remove"));
         }
         let removes = devices.iter().map(|d| hex(d)).collect();
-        self.prepare(env, group_id, Vec::new(), &[], removes)
+        self.prepare(env, group_id, Vec::new(), &[], removes, None)
     }
 
     fn update_commit(
@@ -436,7 +559,7 @@ impl GroupCrypto for FakeGroupCrypto {
         env: &mut CryptoEnv<'_>,
         group_id: &[u8],
     ) -> MlsResult<PreparedCommit> {
-        self.prepare(env, group_id, Vec::new(), &[], Vec::new())
+        self.prepare(env, group_id, Vec::new(), &[], Vec::new(), None)
     }
 
     fn pending(&self, group_id: &[u8]) -> MlsResult<Option<PreparedCommit>> {
@@ -450,6 +573,10 @@ impl GroupCrypto for FakeGroupCrypto {
         g.members = p.members;
         g.keys = p.keys;
         g.secret = p.secret;
+        if let Some((profile, ext)) = p.settings {
+            g.profile = profile;
+            g.profile_ext = Some(ext);
+        }
         Ok(EpochInfo {
             epoch: g.epoch,
             still_member: true,
@@ -493,6 +620,10 @@ impl GroupCrypto for FakeGroupCrypto {
     ) -> MlsResult<EpochInfo> {
         let info = self.inspect_commit(group_id, commit)?;
         let c: FCommit = unframe("COMMIT", commit)?;
+        if c.settings.is_some() {
+            // ADR-0306: an ordinary Commit never changes a group's settings; only process_settings_commit does.
+            return Err(E("settings_change_refused"));
+        }
         let me = self.me();
         let g = self.g(group_id)?;
         if g.pending.is_some() {
@@ -569,6 +700,7 @@ impl GroupCrypto for FakeGroupCrypto {
                 ctx_ext: w.ctx_ext,
                 pending: None,
                 profile: w.profile,
+                profile_ext: w.profile_ext,
             },
         );
         Ok((
