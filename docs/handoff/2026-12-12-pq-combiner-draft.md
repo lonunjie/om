@@ -1,5 +1,7 @@
 # Draft, not an ADR — Larger post-quantum groups: the amortized combiner, measured against what actually limits a Room (proposed; not adopted)
 
+> **Replaced 2026-12-14 by [ADR-0314](../../decisions/ADR-0314-rooms-past-256-devices-one-hybrid-tree-not-the-combiner.md).** Kept for its working; the ADR is the decision.
+
 - **Status:** Unfinished draft, paused 2026-12-12 when the operator paused work; not reviewed, not an ADR. Design and estimates only; nothing is built, no registry entry is allocated and no wire changes. The operator decides whether any of it is built.
 - **Date:** 2026-12-12
 - **Asked by:** the operator, 2026-12-12, after the 256-leaf limit of profile 3 (ADR-0284, ADR-0306): "Is there a better more scalable but still secure design?" The coordinator asked for this record to cover the amortized combiner of the MLS working group.

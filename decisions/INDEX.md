@@ -320,3 +320,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0311 — Mute a chat on this device, and stop closed-app alerts for it (delegated; additive)](ADR-0311-mute-a-chat-on-this-device.md)
 - [ADR-0312 — The LAN async-key reply is sealed to the requester's established delivery key (delegated; additive)](ADR-0312-lan-async-key-reply-sealed-to-the-requesters-delivery-key.md)
 - [ADR-0313 — A web contact's wall-assisted recovery wait may finish its final check by reading the veto board (operator decision)](ADR-0313-recovery-wait-final-check-by-the-veto-board.md)
+- [ADR-0314 — Rooms past 256 devices: one hybrid tree with a higher limit, not the amortized combiner (delegated; additive)](ADR-0314-rooms-past-256-devices-one-hybrid-tree-not-the-combiner.md)
