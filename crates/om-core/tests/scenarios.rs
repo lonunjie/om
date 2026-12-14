@@ -927,6 +927,86 @@ fn blocking_a_person_stops_delivery_locally() {
     );
 }
 
+/// ADR-0319: unblocking an established contact shows their new messages again and lets us send; what they sent while
+/// blocked stays dropped. Unblocking someone who isn't blocked is `NotFound`.
+#[test]
+fn unblocking_an_established_contact_restores_delivery() {
+    let mut p = connected();
+    let list = |rt: &Runtime, ctx: &ProfileExecutionContext| {
+        rt.query::<Vec<ConversationSummary>>(Query::GetConversationList { ctx: ctx.clone() })
+    };
+    let person = list(&p.alice, &p.a)[0].person_id.clone();
+    assert!(!list(&p.alice, &p.a)[0].blocked);
+    let send =
+        |rt: &mut Runtime, ctx: &ProfileExecutionContext, op: &str, conv: &str, text: &str| {
+            rt.dispatch(
+                ctx,
+                op,
+                IntentBody::SendMessage {
+                    conversation_id: conv.into(),
+                    draft: Draft {
+                        text: text.into(),
+                        reply_to: None,
+                    },
+                },
+            );
+        };
+    p.alice.dispatch(
+        &p.a,
+        "unb0",
+        IntentBody::UnblockPerson {
+            person_id: person.clone(),
+        },
+    );
+    assert_eq!(
+        p.alice.outcome(&p.a, "unb0"),
+        Some(OutcomeClass::Rejected {
+            reason: RejectReason::NotFound
+        })
+    );
+    let confirmation = common::confirmation(&mut p.alice, &p.a, "BlockPerson", &person);
+    p.alice.dispatch(
+        &p.a,
+        "blk",
+        IntentBody::BlockPerson {
+            person_id: person.clone(),
+            scope: BlockScope::Local,
+            confirmation,
+        },
+    );
+    assert!(list(&p.alice, &p.a)[0].blocked);
+    let b_conv = p.b_conv.clone();
+    send(&mut p.bob, &p.b, "m1", &b_conv, "while blocked");
+    settle_all(&mut [(&mut p.alice, &p.a), (&mut p.bob, &p.b)]);
+    assert!(timeline(&p.alice, &p.a, &p.a_conv).is_empty());
+
+    p.alice.dispatch(
+        &p.a,
+        "unb",
+        IntentBody::UnblockPerson {
+            person_id: person.clone(),
+        },
+    );
+    assert_eq!(p.alice.outcome(&p.a, "unb"), Some(OutcomeClass::Committed));
+    let s = &list(&p.alice, &p.a)[0];
+    assert!(!s.blocked);
+    assert_eq!(s.allow_calls, Some(true));
+
+    send(&mut p.bob, &p.b, "m2", &b_conv, "after unblock");
+    let a_conv = p.a_conv.clone();
+    send(&mut p.alice, &p.a, "m3", &a_conv, "hello again");
+    settle_all(&mut [(&mut p.alice, &p.a), (&mut p.bob, &p.b)]);
+    assert_eq!(p.alice.outcome(&p.a, "m3"), Some(OutcomeClass::Committed));
+    let seen = texts(&timeline(&p.alice, &p.a, &p.a_conv));
+    assert!(seen.contains(&"in:after unblock".to_string()), "{seen:?}");
+    assert!(seen.contains(&"out:hello again".to_string()), "{seen:?}");
+    assert!(
+        !seen.iter().any(|t| t.ends_with("while blocked")),
+        "{seen:?}"
+    );
+    assert!(texts(&timeline(&p.bob, &p.b, &p.b_conv)).contains(&"in:hello again".to_string()));
+}
+
 mod props {
     use super::*;
     use proptest::prelude::*;

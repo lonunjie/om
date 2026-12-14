@@ -242,8 +242,9 @@ export function createHarness(options: HarnessOptions = {}): Harness {
       ? { direction: "outgoing", messageId: m.messageId, operationId: m.operationId, text: m.text, sentAt: m.sentAt, delivery: m.delivery, ...extras }
       : { direction: "incoming", messageId: m.messageId, text: m.text, sentAt: m.sentAt, ...extras };
   }
-  function summary(c: ConversationState): ConversationSummary {
-    return { id: c.id, personId: c.personId, displayName: c.displayName, ...(c.nickname === undefined ? {} : { nickname: c.nickname }), allowCalls: c.allowCalls ?? true, disappearAfterS: c.disappearAfterS ?? 0, lastMessageAt: c.messages.at(-1)?.sentAt ?? null, notices: [], relationship: "active", peerAccount: `acct-${c.id}`, ...(c.peerRecovery === undefined ? {} : { peerRecovery: c.peerRecovery }) };
+  function summary(c: ConversationState, st?: ProfileState): ConversationSummary {
+    const blocked = st?.persons.get(c.personId)?.blocked === true;
+    return { ...(blocked ? { blocked: true } : {}), id: c.id, personId: c.personId, displayName: c.displayName, ...(c.nickname === undefined ? {} : { nickname: c.nickname }), allowCalls: c.allowCalls ?? true, disappearAfterS: c.disappearAfterS ?? 0, lastMessageAt: c.messages.at(-1)?.sentAt ?? null, notices: [], relationship: "active", peerAccount: `acct-${c.id}`, ...(c.peerRecovery === undefined ? {} : { peerRecovery: c.peerRecovery }) };
   }
 
   function runQuery<Q extends CoreQuery>(q: Q): QueryResult<Q> {
@@ -252,7 +253,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         case "GetProfileList":
           return [...profiles].map(([id, s]) => ({ id, label: s.label }));
         case "GetConversationList":
-          return [...stateFor(q.ctx).conversations.values()].map(summary);
+          { const st = stateFor(q.ctx); return [...st.conversations.values()].map((c) => summary(c, st)); }
         case "GetIntroductions":
           return [...stateFor(q.ctx).introductions.values()].map(({ id, from, displayName, verification }) => ({ id, from, displayName, verification }));
         case "GetIntroductionLoad":
@@ -342,7 +343,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
           const st = stateFor(q.ctx);
           const conv = conversationFor(q.ctx, st, q.conversationId);
           if (!conv) throw new HarnessError("conversation not found");
-          const v: ConversationView = { summary: summary(conv), timeline: conv.messages.map((m) => view(m, conv.messages)) };
+          const v: ConversationView = { summary: summary(conv, st), timeline: conv.messages.map((m) => view(m, conv.messages)) };
           return v;
         }
       }
@@ -722,6 +723,13 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         const p = st.persons.get(intent.personId);
         if (!p) return rejected("not_found");
         p.blocked = true;
+        return record(intent, { kind: "Committed" });
+      }
+      case "UnblockPerson": {
+        // As Core (ADR-0319): only someone this profile blocked.
+        const p = st.persons.get(intent.personId);
+        if (p?.blocked !== true) return rejected("not_found");
+        p.blocked = false;
         return record(intent, { kind: "Committed" });
       }
       default:

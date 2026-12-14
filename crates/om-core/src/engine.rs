@@ -4699,6 +4699,7 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
         peer_recovery: peer_recovery_view(r, app),
         relinked_from: r.relinked_from.clone(),
         closed: r.peer_closed_at.is_some(),
+        blocked: r.blocked,
         relationship: match r.state {
             RelState::AwaitingAcceptance => RelationshipStateCode::AwaitingAcceptance,
             RelState::AcceptedUnbound => RelationshipStateCode::AcceptedUnbound,
@@ -4866,6 +4867,7 @@ fn restored_summary(r: &RestoredChat) -> ConversationSummary {
         peer_recovery: None,
         relinked_from: None,
         closed: false,
+        blocked: false,
         relationship: RelationshipStateCode::Restored,
     }
 }

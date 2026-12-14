@@ -82,9 +82,43 @@ export function ContactDetail({ services, summary, ownAccount, copy, onClose, mu
             <Text as="p" size="sm" tone="secondary">{copy.reportHint}</Text>
           </div>
         )}
+        {summary.relationship === "active" || summary.blocked === true ? <BlockRow key={String(summary.blocked === true)} services={services} summary={summary} copy={copy.block} /> : null}
         {canVerify ? <AccountCheck key={`${ownAccount}:${peer}`} own={ownAccount} peer={peer} copy={copy.verification} /> : null}
       </div>
     </Sheet>
+  );
+}
+
+/** Block or unblock an established contact (ADR-0319). Blocking asks once and Core issues the confirmation; unblocking is reversible, so it does not ask. */
+function BlockRow({ services, summary, copy }: {
+  readonly services: ConversationServices;
+  readonly summary: ConversationSummary;
+  readonly copy: ConversationCopy["contact"]["block"];
+}) {
+  const op = useOperation(services);
+  const [asking, setAsking] = useState(false);
+  const blocked = summary.blocked === true;
+  const failed = op.state.phase === "failed" || (op.state.phase === "observing" && op.state.outcome?.kind === "Rejected");
+  return (
+    <section className="om-contact__block" aria-labelledby="om-contact-block-h">
+      <Text as="h3" size="md" weight="bold" id="om-contact-block-h">{copy.heading}</Text>
+      {blocked ? <Text as="p" role="status">{copy.blockedNow}</Text> : null}
+      <Text as="p" size="sm" tone="secondary">{blocked ? copy.unblockHint : copy.hint}</Text>
+      {asking && !blocked ? (
+        <div role="group" aria-label={copy.prompt} className="om-contact__actions">
+          <Text as="p">{copy.prompt}</Text>
+          <Button variant="primary" onClick={() => { setAsking(false); }}>{copy.cancel}</Button>
+          <Button variant="danger" disabled={op.locked} onClick={() => { setAsking(false); void op.run("block-person", { personId: summary.personId, scope: "local" }); }}>{copy.confirm}</Button>
+        </div>
+      ) : (
+        <div className="om-contact__actions">
+          {blocked
+            ? <Button disabled={op.locked} onClick={() => { void op.run("unblock-person", { personId: summary.personId }); }}>{copy.unblock}</Button>
+            : <Button variant="quiet" disabled={op.locked} onClick={() => { setAsking(true); }}>{copy.block}</Button>}
+        </div>
+      )}
+      {failed ? <p className="om-settings__status" role="alert">{copy.failed}</p> : null}
+    </section>
   );
 }
 

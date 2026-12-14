@@ -167,6 +167,22 @@ export interface ConversationCopy {
       readonly on: (seconds: number) => string;
       readonly failed: string;
     };
+    /** Block or unblock this contact (ADR-0319). Blocking asks once; unblocking does not. */
+    readonly block: {
+      readonly heading: string;
+      /** What blocking does: they aren't told, their messages are dropped, nothing can be sent. */
+      readonly hint: string;
+      readonly block: string;
+      readonly prompt: string;
+      readonly confirm: string;
+      readonly cancel: string;
+      /** Shown while blocked, here and above the conversation. */
+      readonly blockedNow: string;
+      readonly unblock: string;
+      /** What unblocking does, including that messages sent while blocked don't come back. */
+      readonly unblockHint: string;
+      readonly failed: string;
+    };
     /** Archive this chat on this device (ADR-0316): out of the chat list until a new message, unless muted. */
     readonly archive: {
       readonly heading: string;

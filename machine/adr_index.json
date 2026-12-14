@@ -3611,6 +3611,15 @@
       "path": "decisions/ADR-0318-disappearing-messages-in-one-to-one-chats.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0319",
+      "title": "Block and unblock an established contact from their details (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). It makes no security claim: the beta keeps saying \"not independently audited; no security cl",
+      "date": "2026-12-14",
+      "path": "decisions/ADR-0319-unblock-an-established-contact.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

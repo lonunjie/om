@@ -1053,6 +1053,21 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     },
                 },
             },
+            // Unblock (ADR-0319): only a relationship this profile blocked. A dropped message request left no person to
+            // unblock; its intro key stays refused. The LAN seed destroyed at block is not restored.
+            IntentBody::UnblockPerson { person_id } => match self
+                .st
+                .app
+                .relationships
+                .values_mut()
+                .find(|r| &r.person_id == person_id && r.blocked)
+            {
+                Some(r) => {
+                    r.blocked = false;
+                    OutcomeClass::Committed
+                }
+                None => rejected(RejectReason::NotFound),
+            },
             // Presentation-only: Core holds no navigation state, so these are vacuously committed (ACTION_TO_CORE_INTENT_MAP.md).
             IntentBody::ClearAdaptiveNavigation
             | IntentBody::OpenOmnibarResult { .. }

@@ -170,6 +170,18 @@ export const conversationCopy: ConversationCopy = {
       on: (s: number) => `Messages disappear after ${DISAPPEAR_NAMES[s] ?? `${String(Math.round(s / 60))} minutes`}.`,
       failed: "Couldn’t change the timer.",
     },
+    block: {
+      heading: "Block",
+      hint: "They aren’t told. While they’re blocked, their messages are dropped and you can’t send to them.",
+      block: "Block",
+      prompt: "Block this person? Messages they send while blocked are dropped and don’t come back, even if you unblock later.",
+      confirm: "Block",
+      cancel: "Keep talking",
+      blockedNow: "You blocked this person. Their messages aren’t shown and you can’t send to them.",
+      unblock: "Unblock",
+      unblockHint: "Their new messages show again and you can send. Messages from while they were blocked don’t come back.",
+      failed: "That didn’t go through. Try again.",
+    },
     archive: {
       heading: "Archive this chat",
       hint: "On this device only. The chat moves out of your list, and a new message brings it back, unless the chat is muted. Nothing is deleted and nobody is told.",

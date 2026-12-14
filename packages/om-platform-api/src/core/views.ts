@@ -56,6 +56,8 @@ export interface ConversationSummary {
   readonly peerRecovery?: PeerRecoveryView;
   /** The contact closed their identity (ADR-0294, verified by Core): nothing more can be sent. Absent when false. */
   readonly closed?: boolean;
+  /** This profile blocked the contact (ADR-0319): their messages are dropped and nothing can be sent until UnblockPerson. Absent when false. */
+  readonly blocked?: boolean;
 }
 
 /** Where this device stands on one recovery of a contact's account. `stale` is never shown (the account moved on). */

@@ -329,6 +329,12 @@ pub enum IntentBody {
         scope: BlockScope,
         confirmation: ConfirmationToken,
     },
+    /// Unblock an established contact this profile blocked locally (ADR-0319). Their new messages are shown again and
+    /// sending works again; what they sent while blocked was dropped and stays gone. The pair's LAN seed, destroyed
+    /// at block (ADR-0158 section 9), is not restored. Reversible by blocking again, so it needs no confirmation.
+    UnblockPerson {
+        person_id: PersonId,
+    },
     ShareContact {
         person_id: PersonId,
         scope: ShareScope,
@@ -590,6 +596,7 @@ impl IntentBody {
             IntentBody::SwitchIdentityProfile { .. } => "SwitchIdentityProfile",
             IntentBody::AcceptIntroduction { .. } => "AcceptIntroduction",
             IntentBody::BlockPerson { .. } => "BlockPerson",
+            IntentBody::UnblockPerson { .. } => "UnblockPerson",
             IntentBody::ShareContact { .. } => "ShareContact",
             IntentBody::SuspendDevice { .. } => "SuspendDevice",
             IntentBody::ChangePrivacyPolicy { .. } => "ChangePrivacyPolicy",
@@ -948,6 +955,10 @@ pub struct ConversationSummary {
     /// The contact closed their identity (ADR-0294, verified): nothing more can be sent. Omitted when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub closed: bool,
+    /// This profile blocked the contact (ADR-0319): their messages are dropped and nothing can be sent until
+    /// `UnblockPerson`. Omitted when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blocked: bool,
 }
 
 /// What the conversation header needs to show one tracked recovery of the contact's account. No digest, epoch or

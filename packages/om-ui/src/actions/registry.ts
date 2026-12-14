@@ -493,6 +493,12 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (person === null || scope === null) return null;
     return { intent: (ctx, op, confirmation) => ({ kind: "BlockPerson", ctx, operationId: op, personId: asPersonId(person), scope, confirmation }) };
   } },
+  // Unblock an established contact (ADR-0319): reversible by blocking again, so no Core confirmation.
+  "unblock-person": { destructive: false, parse: (p) => {
+    const person = id(p["personId"]);
+    if (!exactly(p, ["personId"]) || person === null) return null;
+    return { intent: (ctx, op) => ({ kind: "UnblockPerson", ctx, operationId: op, personId: asPersonId(person) }) };
+  } },
   "suspend-device": { destructive: true, parse: (p) => {
     const d = id(p["deviceId"]);
     if (!exactly(p, ["deviceId"]) || d === null) return null;

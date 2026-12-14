@@ -211,11 +211,12 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
         {callActions?.(view.summary)}
         <IconButton className="om-conv-view__contact" label={copy.contact.open(shownName(view.summary))} icon={<Icon name="user" />} onClick={() => { setContactOpen(true); }} />
       </header>
-      {view.summary.relationship === "active" && view.summary.notices.length === 0 && (view.summary.peerRecovery === undefined || recoveryCopy === undefined) ? null : (
+      {view.summary.relationship === "active" && view.summary.blocked !== true && view.summary.notices.length === 0 && (view.summary.peerRecovery === undefined || recoveryCopy === undefined) ? null : (
         <div className="om-conv-view__notes">
           {view.summary.peerRecovery !== undefined && recoveryCopy !== undefined
             ? <PeerRecovery services={services} conversationId={conversationId} name={shownName(view.summary)} recovery={view.summary.peerRecovery} copy={recoveryCopy} />
             : null}
+          {view.summary.blocked === true ? <p className="om-conv-view__relationship" role="status" data-blocked="true">{copy.contact.block.blockedNow}</p> : null}
           {view.summary.relationship === "active" ? null : <p className="om-conv-view__relationship" role="status" data-relationship={view.summary.relationship}>{copy.relationship[view.summary.relationship]}</p>}
           <SecurityNotices notices={view.summary.notices} copy={copy.notices} />
         </div>
