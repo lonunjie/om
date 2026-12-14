@@ -127,9 +127,15 @@ BODY_LARGE = M([0, 4], [1, B(det("large-blob-id", 32))], [2, 3_100_000], [3, B(d
                [4, B(det("large-content-key", 32))], [5, ["https://home.example/v1/blobs/large"]],
                [6, B(det("large-read-cap", 32))])
 
-KIND = {"commit": 1, "leave_request": 2, "app": 3, "welcome": 4, "admit_request": 5, "route_update": 6, "large": 10}
+# ADR-0331: a device's refresh of its own leaf: the kind-5 binding and an update-only MLS Commit (about 1 KB at a few
+# leaves; ADR-0314 estimates about 31 KB at 2,000)
+GCB_KEY_ENV, _ = g.envelope("GroupCommitBinding", v4.BINDINGS["key-update"], ["device"])
+BODY_KEY_UPDATE = M([0, B(py_enc(GCB_KEY_ENV))], [1, B(det("mls-key-update-commit", 1100))])
+
+KIND = {"commit": 1, "leave_request": 2, "app": 3, "welcome": 4, "admit_request": 5, "route_update": 6, "large": 10,
+        "key_update": 11}
 BODIES = {"commit": BODY_COMMIT, "leave_request": BODY_LEAVE, "app": BODY_APP, "welcome": BODY_WELCOME,
-          "admit_request": BODY_ADMIT, "route_update": BODY_ROUTE_UPDATE, "large": BODY_LARGE}
+          "admit_request": BODY_ADMIT, "route_update": BODY_ROUTE_UPDATE, "large": BODY_LARGE, "key_update": BODY_KEY_UPDATE}
 
 
 def body_bytes(b):
@@ -368,6 +374,12 @@ def struct_vectors():
                     "hex": b.hex(), "note": note})
 
     C, W, A = "FrameBodyCommit", "FrameBodyWelcome", "GroupAccountHead"
+    K = "FrameBodyKeyUpdate"
+    add(K, "typical", "accept", None, BODY_KEY_UPDATE, "valid")
+    add(K, "neg/commit-missing", "reject", "missing_field", mdel(BODY_KEY_UPDATE, 1), "invalid")
+    add(K, "neg/commit-empty", "reject", "value_range", mset(BODY_KEY_UPDATE, 1, B(b"")), "invalid")
+    add(K, "neg/binding-missing", "reject", "missing_field", mdel(BODY_KEY_UPDATE, 0), "invalid")
+    add(K, "neg/unknown-key-2", "reject", "unknown_field", mset(BODY_KEY_UPDATE, 2, 1), "invalid")
     add(C, "typical", "accept", None, BODY_COMMIT, "valid")
     add(C, "minimal", "accept", None, BODY_COMMIT_MIN, "valid")
     add(C, "with-account-heads", "accept", None, BODY_COMMIT_HEADS, "valid")

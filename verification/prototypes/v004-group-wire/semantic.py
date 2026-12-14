@@ -125,7 +125,16 @@ def check_binding(v):
     kind = b[3]
     reducing = b[4]
     prev, res = dig(b[5]), dig(b[11])
-    if kind == 3:
+    if kind == 5:  # key_update (ADR-0331): an own-leaf refresh, no intent, state unchanged
+        if 9 in b:
+            return "key_update_has_intent"
+        if prev != res:
+            return "key_update_state_changed"
+        if reducing:
+            return "key_update_reducing"
+        if 13 in b:
+            return "readded_outside_recovery"
+    elif kind == 3:
         if 9 in b:
             return "recovery_has_intent"
         if prev != res:

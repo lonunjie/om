@@ -29,6 +29,16 @@ export type GroupIntent =
   | { readonly kind: "accept"; readonly inviteId: string; readonly siblings?: readonly GroupDeviceRelease[] }
   | { readonly kind: "decline"; readonly inviteId: string }
   | { readonly kind: "leave"; readonly conversationId: GroupId }
+  /**
+   * ADR-0330: raise the Room's limit in place (profile 3 to 4). Only the coordinator sends it, and Core refuses it `large_rooms_off`
+   * unless the runtime was started with the engineering option `largeRooms` (off in every release; no screen offers it).
+   */
+  | { readonly kind: "raise_limit"; readonly conversationId: GroupId }
+  /**
+   * ADR-0331: refresh this device's own keys in a profile-4 Room now. Refused `large_rooms_off` as above and `key_update_not_allowed`
+   * in any other Room; the host driver also sends these by itself when they fall due.
+   */
+  | { readonly kind: "update_keys"; readonly conversationId: GroupId }
   /** `account` is the AccountID (hex) of the person to remove. */
   | { readonly kind: "remove"; readonly conversationId: GroupId; readonly account: string }
   | { readonly kind: "send_text"; readonly conversationId: GroupId; readonly text: string }

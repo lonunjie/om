@@ -686,6 +686,12 @@ enum Command {
     GroupSettle {
         ctx: ProfileExecutionContext,
     },
+    /// ADR-0331 (ADR-0314 rules 3.2 and 3.3): send one key-update Commit for each Room where this device's leaf is due.
+    /// Answers `{reply, commit}` (one merged reply, empty unless `init` had `largeRooms`) or `{refused}`. The host calls it
+    /// after `group_settle` at start-up and about hourly, then settles the step as for any Commit.
+    GroupKeyUpdates {
+        ctx: ProfileExecutionContext,
+    },
     /// The frames Core owns until they are deposited, oldest first: `{items: [{id, intentId, to, wire}]}`.
     GroupOutbox {
         ctx: ProfileExecutionContext,
@@ -869,6 +875,11 @@ enum GroupIntentJson {
     /// ADR-0330: raise the Room's limit in place (profile 3 to 4); refused `large_rooms_off` unless `init` had
     /// `largeRooms`.
     RaiseLimit {
+        conversation_id: String,
+    },
+    /// ADR-0331: refresh this device's own leaf now (a key-update Commit); refused `large_rooms_off` unless `init` had
+    /// `largeRooms`, `key_update_not_allowed` outside a profile-4 Room.
+    UpdateKeys {
         conversation_id: String,
     },
     Remove {
@@ -1089,6 +1100,9 @@ impl GroupIntentJson {
                 conversation_id: unhex(&conversation_id)?,
             },
             Self::RaiseLimit { conversation_id } => GroupIntent::RaiseLimit {
+                conversation_id: unhex(&conversation_id)?,
+            },
+            Self::UpdateKeys { conversation_id } => GroupIntent::UpdateKeys {
                 conversation_id: unhex(&conversation_id)?,
             },
             Self::Remove {
@@ -2956,6 +2970,10 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             }
             Command::GroupSettle { ctx } => self.group_result(|c| {
                 let (r, step) = c.group_settle(&ctx)?;
+                Ok((r.map(merge_replies), step))
+            }),
+            Command::GroupKeyUpdates { ctx } => self.group_result(|c| {
+                let (r, step) = c.group_key_updates(&ctx)?;
                 Ok((r.map(merge_replies), step))
             }),
             Command::GroupOutbox { ctx } => {

@@ -118,6 +118,11 @@ def build():
     bcase("recovery-with-intent", "reject", "recovery_has_intent", mset(rec, 9, gv.intent_hash(INTENTS["member-remove"])))
     bcase("recovery-changes-state", "reject", "recovery_state_changed", mset(rec, 11, GCS_NEXT_HASH))
     bcase("recovery-marked-reducing", "reject", "recovery_reducing", mset(rec, 4, True))
+    ku = gv.BINDINGS["key-update"]
+    bcase("key-update-with-intent", "reject", "key_update_has_intent", mset(ku, 9, gv.intent_hash(INTENTS["member-remove"])))
+    bcase("key-update-changes-state", "reject", "key_update_state_changed", mset(ku, 11, GCS_NEXT_HASH))
+    bcase("key-update-marked-reducing", "reject", "key_update_reducing", mset(ku, 4, True))
+    bcase("key-update-readds", "reject", "readded_outside_recovery", mset(ku, 13, setof([B(DEV[2])])))
     bcase("sequenced-leaves-state-unchanged", "reject", "state_unchanged", mset(seq, 11, GCS_TYPICAL_HASH))
     bcase("epoch-skips", "reject", "epoch_step", mset(seq, 8, 9))
     bcase("epoch-repeats", "reject", "epoch_step", mset(seq, 8, 7))

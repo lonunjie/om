@@ -257,6 +257,16 @@ fn carriage_commands_answer_typed_shapes_and_protection_intents_work() {
     // nothing owed yet: every carriage command answers a typed empty result
     let rep = s[0].step(json!({ "cmd": "group_settle", "ctx": s[0].ctx }));
     assert_eq!(rep["reply"]["events"].as_array().unwrap().len(), 0, "{rep}");
+    // ADR-0331: with larger Rooms off (the default) key updates send nothing, and both by-hand intents are refused
+    let ku = s[0].step(json!({ "cmd": "group_key_updates", "ctx": s[0].ctx }));
+    assert_eq!(ku["reply"]["out"].as_array().unwrap().len(), 0, "{ku}");
+    assert_eq!(ku["reply"]["events"].as_array().unwrap().len(), 0, "{ku}");
+    let room = "00".repeat(16);
+    for kind in ["update_keys", "raise_limit"] {
+        let r = s[0].step(json!({ "cmd": "group_do", "ctx": s[0].ctx,
+            "intent": { "kind": kind, "conversationId": room } }));
+        assert_eq!(r["refused"], "large_rooms_off", "{kind}: {r}");
+    }
     let ob = s[0].step(json!({ "cmd": "group_outbox", "ctx": s[0].ctx }));
     assert_eq!(ob["items"].as_array().unwrap().len(), 0, "{ob}");
     let st = s[0].step(json!({ "cmd": "group_carriage_status", "ctx": s[0].ctx }));

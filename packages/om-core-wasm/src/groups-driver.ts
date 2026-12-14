@@ -76,6 +76,11 @@ export interface GroupCore extends GroupApi {
   pendingLarge(ctx: ProfileExecutionContext): readonly string[];
   pendingRefresh(ctx: ProfileExecutionContext): Promise<void>;
   pendingRetry(ctx: ProfileExecutionContext): Promise<GroupStep>;
+  /**
+   * ADR-0331: one key-update Commit per Room where this device's leaf is due (ADR-0314 rules 3.2 and 3.3). An empty step unless the
+   * runtime has `largeRooms`. Optional so an older module or a test core without it simply sends none.
+   */
+  keyUpdates?(ctx: ProfileExecutionContext): Promise<GroupStep>;
   /** Mint this device's fresh route and queue the `route_update` frames in Core's outbox (`queued` of them). */
   routeUpdate(ctx: ProfileExecutionContext, conversationId: string): Promise<{ readonly ok: true; readonly queued: number } | { readonly ok: false; readonly refused: string }>;
   /** Due revocations remain durable until the owning Home confirms DELETE. */
@@ -98,6 +103,8 @@ export interface GroupDriverOptions {
   readonly wake?: (profileId: ProfileId) => void;
   /** Wait before repeating a pass that could not finish (default 2000 ms; 0 = only when `flush` is called). */
   readonly retryMs?: number;
+  /** How often a pass asks Core for due key updates (ADR-0331; default one hour; the first pass of a profile always asks). */
+  readonly keyUpdateMs?: number;
 }
 
 export interface GroupDriver extends GroupApi {
@@ -122,6 +129,8 @@ const refused = (r: string): GroupStep => ({ ok: false, refused: r });
 export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
   const { core, provider } = opts;
   const retryMs = opts.retryMs ?? 2000;
+  const keyUpdateMs = opts.keyUpdateMs ?? 3_600_000;
+  const keysAsked = new Map<ProfileId, number>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const listeners = new Set<(profileId: ProfileId, events: readonly GroupEvent[]) => void>();
   let disposed = false;
@@ -298,6 +307,13 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     const first = await core.settle(ctx);
     if (first.ok && (first.events.length > 0 || first.out.length > 0)) { emit(ctx.profileId, first.events); moved = true; }
     await opts.settleMint?.(ctx);
+    // ADR-0331: at start-up and then about hourly, send the key updates that fell due; Core sends none unless larger Rooms are on.
+    const lastKeys = keysAsked.get(ctx.profileId);
+    if (core.keyUpdates !== undefined && (lastKeys === undefined || Date.now() - lastKeys >= keyUpdateMs)) {
+      keysAsked.set(ctx.profileId, Date.now());
+      const k = await core.keyUpdates(ctx);
+      if (k.ok && (k.events.length > 0 || k.out.length > 0)) { emit(ctx.profileId, (await settled(ctx, k)).events); moved = true; }
+    }
     for (const grant of await core.routesExpire(ctx)) {
       if (!provider.revokeDeposit) continue;
       try {

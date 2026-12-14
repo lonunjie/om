@@ -562,6 +562,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       },
     }),
     settle: (ctx) => exclusive(async () => groupStep(await groupCall({ cmd: "group_settle", ctx: ctxOf(ctx) }), ctx)),
+    keyUpdates: (ctx) => exclusive(async () => groupStep(await groupCall({ cmd: "group_key_updates", ctx: ctxOf(ctx) }), ctx)),
     held: (ctx) => {
       const r = core.call({ cmd: "group_held_invitations", ctx: ctxOf(ctx) }) as { invitations?: { relationshipId: string; inviteId: string; groupName: string; receivedS: number }[]; overflow?: { invites: number; replies: number } };
       return {

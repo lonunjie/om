@@ -58,7 +58,7 @@ fn semantic_corpus_agrees_with_the_product_validators() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 86);
+    assert_eq!(checked, 91); // 86, plus the key-update binding and its four negatives (ADR-0331)
 }
 
 #[test]

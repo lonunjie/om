@@ -68,11 +68,15 @@ const intentRules = [
 ];
 
 const bindingRules = [
+  // key_update (ADR-0331): an own-leaf refresh, no intent, state unchanged
+  (b) => (b.get(3) === 5 && b.has(9) ? 'key_update_has_intent' : null),
+  (b) => (b.get(3) === 5 && digestHex(b.get(5)) !== digestHex(b.get(11)) ? 'key_update_state_changed' : null),
+  (b) => (b.get(3) === 5 && b.get(4) ? 'key_update_reducing' : null),
   (b) => (b.get(3) === 3 && b.has(9) ? 'recovery_has_intent' : null),
   (b) => (b.get(3) === 3 && digestHex(b.get(5)) !== digestHex(b.get(11)) ? 'recovery_state_changed' : null),
   (b) => (b.get(3) === 3 && b.get(4) ? 'recovery_reducing' : null),
-  (b) => (b.get(3) !== 3 && !b.has(9) ? 'intent_hash_missing' : null),
-  (b) => (b.get(3) !== 3 && digestHex(b.get(5)) === digestHex(b.get(11)) ? 'state_unchanged' : null),
+  (b) => (b.get(3) !== 3 && b.get(3) !== 5 && !b.has(9) ? 'intent_hash_missing' : null),
+  (b) => (b.get(3) !== 3 && b.get(3) !== 5 && digestHex(b.get(5)) === digestHex(b.get(11)) ? 'state_unchanged' : null),
   (b) => (b.get(3) === 2 && !b.get(4) ? 'direct_not_reducing' : null),
   (b) => (b.get(3) !== 3 && b.has(13) ? 'readded_outside_recovery' : null),
   (b) => (b.get(8) !== b.get(7) + 1 ? 'epoch_step' : null),

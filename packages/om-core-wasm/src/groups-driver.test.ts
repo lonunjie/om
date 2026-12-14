@@ -118,6 +118,28 @@ describe("group driver (scripted Core)", () => {
     expect(core.calls[0]).toBe("settle");
   });
 
+  it("asks Core for due key updates at start-up, then about hourly, and settles what they queued (ADR-0331)", async () => {
+    const core = scripted();
+    let t = 1_000_000;
+    const now = vi.spyOn(Date, "now").mockImplementation(() => t);
+    try {
+      const upd: GroupStep = { ok: true, events: [], out: [{ to: dev(1), wire: { t: "key_update" } }] };
+      const answers = [upd, empty];
+      core.keyUpdates = () => { core.calls.push("keys"); return Promise.resolve(answers.shift() ?? empty); };
+      const d = mk(core, relay(), createMemoryKv());
+      await d.flush(ctx);
+      expect(core.calls.slice(0, 3)).toEqual(["settle", "keys", "settle"]); // the update's Commit is settled like any other
+      core.calls.length = 0;
+      await d.flush(ctx);
+      expect(core.calls).not.toContain("keys"); // not again within the hour
+      t += 3_600_000;
+      await d.flush(ctx);
+      expect(core.calls.filter((c) => c === "keys")).toEqual(["keys"]);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("drains the outbox in order: seal, deposit, then done; an outage keeps order and repeats the same item", async () => {
     const core = scripted();
     core.box = [item(1, dev(1)), item(2, dev(1)), item(3, dev(1))];

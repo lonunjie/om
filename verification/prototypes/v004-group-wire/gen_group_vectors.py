@@ -143,6 +143,8 @@ BINDINGS = {
     "direct-reduction": binding("direct", 2, True, intent_hash(INTENTS["member-remove"])),
     "recovery": binding("recovery", 3, False, None, readded=[DEV[2], DEV[3]], res=GCS_TYPICAL_HASH, re=8),
     "recovery-without-readd-list": binding("recovery-min", 3, False, None, res=GCS_TYPICAL_HASH),
+    # ADR-0331: a device's refresh of its own leaf; no intent, state unchanged
+    "key-update": binding("keys", 5, False, None, res=GCS_TYPICAL_HASH),
 }
 
 

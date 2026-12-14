@@ -123,6 +123,8 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
       const g = "conversationId" in intent ? s.groups.get(intent.conversationId) : undefined;
       switch (intent.kind) {
         case "ask_to_rejoin": case "resolve_rejoin": return Promise.resolve(refuse("unsupported"));
+        // ADR-0330, ADR-0331: larger Rooms are off here, as in every release.
+        case "raise_limit": case "update_keys": return Promise.resolve(refuse("large_rooms_off"));
         case "join_call": case "leave_call": case "call_tick": case "describe_call": case "forward_call": return Promise.resolve(refuse("unsupported")); // group calls are engineering-only (ADR-0300)
         // Room topics, moderator removal, services and bridges are engineering-only (ADR-0303), as in a release Core.
         case "create_topic": case "rename_topic": case "set_topic_status": case "send_in_topic": case "move_to_topic": case "redact":
