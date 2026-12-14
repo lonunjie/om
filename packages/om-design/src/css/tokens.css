@@ -62,3 +62,14 @@
   --om-motion-standard: 0.01ms;
   --om-motion-slow: 0.01ms;
 }
+:root[data-text="large"] { font-size: 112.5%; }
+:root[data-text="larger"] { font-size: 125%; }
+:root[data-text="largest"] { font-size: 150%; }
+/* Compact density tightens the space between things, never the text or the 44px minimum touch target. */
+:root[data-density="compact"] {
+  --om-space-3: 0.5rem;
+  --om-space-4: 0.75rem;
+  --om-space-5: 1rem;
+  --om-space-6: 1.5rem;
+  --om-space-7: 2rem;
+}

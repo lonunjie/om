@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 export type IconName =
-  | "back" | "send" | "settings" | "chevron" | "plus" | "chat" | "share" | "link" | "qr" | "check" | "search" | "lock" | "devices" | "shield" | "delivery" | "userPlus" | "close" | "scan" | "download" | "omni" | "attach" | "mic" | "pin" | "file" | "play" | "users" | "user" | "reply" | "smile" | "edit" | "trash" | "phone" | "video" | "bellOff";
+  | "back" | "send" | "settings" | "chevron" | "plus" | "chat" | "share" | "link" | "qr" | "check" | "search" | "lock" | "devices" | "shield" | "delivery" | "userPlus" | "close" | "scan" | "download" | "omni" | "attach" | "mic" | "pin" | "file" | "play" | "users" | "user" | "reply" | "smile" | "edit" | "trash" | "phone" | "video" | "bellOff" | "display";
 
 const PATHS: Readonly<Record<IconName, ReactNode>> = {
   phone: <path d="M6 3h4l1.5 5-2.5 2a13 13 0 0 0 5 5l2-2.5 5 1.5v4c0 1.7-1.4 3-3 3C10 20.5 3.5 14 3 6c0-1.6 1.3-3 3-3z" />,
@@ -11,6 +11,8 @@ const PATHS: Readonly<Record<IconName, ReactNode>> = {
   back: <path d="M19 12H5M11 5l-7 7 7 7" />,
   // A bell struck through: muted (ADR-0311).
   bellOff: <><path d="M6 16v-5a6 6 0 0 1 9.5-4.9M18 11v5l2 2H4l2-2" /><path d="M10 20.5a2 2 0 0 0 4 0" /><path d="M3 3l18 18" /></>,
+  // A circle half filled: light and dark (Settings > Display).
+  display: <><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" /></>,
   send: <path d="M12 19V5M5 12l7-7 7 7" />,
   chevron: <path d="M9 5l7 7-7 7" />,
   plus: <path d="M12 5v14M5 12h14" />,

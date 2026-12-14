@@ -25,6 +25,7 @@ import { DeleteIdentityScreen } from "./DeleteIdentityScreen";
 import { BackupScreen } from "./BackupScreen";
 import type { BackupServices } from "./backupServices";
 import { LockScreen } from "./LockScreen";
+import { DisplayScreen, useDisplay } from "./DisplayScreen";
 import { GroupsGate, type GroupsSetup } from "./GroupsGate";
 import { ROOMS_OFFERED } from "./roomsRelease";
 import { takeOpenNewGroup } from "./loadCore";
@@ -246,6 +247,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
   const peerName = selected !== null && list.status === "ready" ? (() => { const c = list.value.find((x) => x.id === selected); return c === undefined ? undefined : shownName(c); })() : undefined;
   useEffect(() => { if (hitFocus !== null && hitFocus.chat !== selected) setHitFocus(null); }, [hitFocus, selected]);
   const settings: SettingsPage | null = place.kind === "settings" ? place.page : null;
+  const display = useDisplay();
   const savingCode = place.kind === "safety-code" && safetyCode !== undefined;
   // The open chat is shown, so it is seen; a chat met for the first time starts as seen (history that was here before is not "new").
   useEffect(() => {
@@ -340,7 +342,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     if (clipboard.state === "unavailable" || r.status !== "platform" || r.request.capability !== "Clipboard") return false;
     return (await clipboard.api.write(text, { sensitive: false })) === "written";
   };
-  const noSuchPlace = (place.kind === "safety-code" && safetyCode === undefined) || (place.kind === "settings" && place.page === "delivery" && home === undefined) || (place.kind === "settings" && place.page === "lock" && lock === undefined) || (place.kind === "settings" && place.page === "backup" && backup === undefined) || (place.kind === "settings" && place.page === "alerts" && alerts === undefined) || chatGone;
+  const noSuchPlace = (place.kind === "safety-code" && safetyCode === undefined) || (place.kind === "settings" && place.page === "delivery" && home === undefined) || (place.kind === "settings" && place.page === "lock" && lock === undefined) || (place.kind === "settings" && place.page === "display" && display === undefined) || (place.kind === "settings" && place.page === "backup" && backup === undefined) || (place.kind === "settings" && place.page === "alerts" && alerts === undefined) || chatGone;
   useEffect(() => { if (noSuchPlace) go(CHATS, { replace: true }); }, [noSuchPlace, go]);
   // The address bar shows the place's own address ("/index.html" and "/nope" become "/"), so what is shown can be copied and reopened.
   useEffect(() => { if (!noSuchPlace && placeUrl(place) !== raw) go(place, { replace: true }); }, [raw, place, noSuchPlace, go]);
@@ -402,6 +404,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     out.push({ id: "settings", kind: "setting", label: t.omniActions.settings, keywords: t.omniKeywords.settings, run: () => { go({ kind: "settings", page: "menu" }); } });
     const pages: readonly { readonly page: SettingsPage; readonly title: string; readonly words: string; readonly on: boolean }[] = [
       { page: "lock", title: t.settingsLock, words: t.settingsKeywords.lock, on: lock !== undefined },
+      { page: "display", title: t.settingsDisplay, words: t.settingsKeywords.display, on: display !== undefined },
       { page: "devices", title: t.settingsDevices, words: t.settingsKeywords.devices, on: true },
       { page: "recovery", title: t.settingsRecovery, words: t.settingsKeywords.recovery, on: true },
       { page: "protection", title: t.settingsProtection, words: t.settingsKeywords.protection, on: true },
@@ -416,7 +419,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     if (onAddProfile !== undefined) out.push({ id: "add-profile", kind: "action", label: t.addProfile, keywords: t.settingsKeywords.addProfile, run: onAddProfile });
     if (safetyCode !== undefined) out.push({ id: "safety-code", kind: "setting", label: t.safetyCode.action, keywords: t.settingsKeywords.recovery, run: () => { go({ kind: "safety-code" }); } });
     return out;
-  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, backup, alerts, home, plugins, portability, onAddProfile, safetyCode, go, openNew]);
+  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, safetyCode, go, openNew]);
   // A pasted invitation link is explicit intent: it is offered first and leads to the sheet with the link already in place.
   const omniDynamic = useCallback((query: string): readonly OmniEntry[] => {
     const [command, ...words] = query.trim().toLowerCase().split(/\s+/);
@@ -532,7 +535,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
           onBack={() => { back({ kind: "settings", page: "menu" }); }}
           list={(
             <SettingsMenu
-              page={settings} onOpen={(page) => { go({ kind: "settings", page }); }} onAddProfile={onAddProfile} hasHome={home !== undefined} hasLock={lock !== undefined} hasBackup={backup !== undefined} hasAlerts={alerts !== undefined} hasPlugins={plugins !== undefined} hasHistory={portability !== undefined} hasDelete={onIdentityClosed !== undefined}
+              page={settings} onOpen={(page) => { go({ kind: "settings", page }); }} onAddProfile={onAddProfile} hasHome={home !== undefined} hasLock={lock !== undefined} hasDisplay={display !== undefined} hasBackup={backup !== undefined} hasAlerts={alerts !== undefined} hasPlugins={plugins !== undefined} hasHistory={portability !== undefined} hasDelete={onIdentityClosed !== undefined}
               onSafetyCode={safetyCode === undefined ? undefined : () => { go({ kind: "safety-code" }); }}
             />
           )}
@@ -548,6 +551,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
                 ) : settings === "delivery" && home !== undefined ? <HomeScreen services={home} copy={homeCopy} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} />
                   : settings === "protection" ? <ProtectionScreen services={services} copy={protectionCopy} />
                   : settings === "lock" && lock !== undefined ? <LockScreen services={lock} />
+                  : settings === "display" && display !== undefined ? <DisplayScreen services={display} />
                   : settings === "backup" && backup !== undefined ? <BackupScreen services={backup} />
                   : settings === "alerts" && alerts !== undefined ? <><AlertsScreen services={services} alerts={alerts} copy={alertsCopy} />{calls ? <Text as="p">{callCopy.openApp}</Text> : null}</>
                   : settings === "plugins" && plugins !== undefined ? <PluginSettings service={plugins} copy={pluginsCopy} />
@@ -741,13 +745,14 @@ function Requests({ services, contacts }: { readonly services: ConversationServi
 interface MenuRow { readonly id: SettingsPage; readonly title: string; readonly hint: string; readonly icon: IconName; readonly words: string }
 
 /** Settings is reached from the profile area (Profile -> Settings), not a tab: Chats stays the compact root. Typing anywhere searches it. */
-function SettingsMenu({ page, onOpen, onAddProfile, hasHome, hasLock, hasBackup, hasAlerts, hasPlugins, hasHistory, hasDelete, onSafetyCode }: {
-  readonly page: SettingsPage; readonly onOpen: (p: SettingsPage) => void; readonly onAddProfile: (() => void) | undefined; readonly hasHome: boolean; readonly hasLock: boolean; readonly hasBackup: boolean; readonly hasAlerts: boolean; readonly hasPlugins: boolean; readonly hasHistory: boolean; readonly hasDelete: boolean; readonly onSafetyCode: (() => void) | undefined;
+function SettingsMenu({ page, onOpen, onAddProfile, hasHome, hasLock, hasDisplay, hasBackup, hasAlerts, hasPlugins, hasHistory, hasDelete, onSafetyCode }: {
+  readonly page: SettingsPage; readonly onOpen: (p: SettingsPage) => void; readonly onAddProfile: (() => void) | undefined; readonly hasHome: boolean; readonly hasLock: boolean; readonly hasDisplay: boolean; readonly hasBackup: boolean; readonly hasAlerts: boolean; readonly hasPlugins: boolean; readonly hasHistory: boolean; readonly hasDelete: boolean; readonly onSafetyCode: (() => void) | undefined;
 }) {
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const rows: readonly MenuRow[] = [
     ...(hasLock ? [{ id: "lock" as const, title: t.settingsLock, hint: t.settingsRows.lock, icon: "lock" as const, words: t.settingsKeywords.lock }] : []),
+    ...(hasDisplay ? [{ id: "display" as const, title: t.settingsDisplay, hint: t.settingsRows.display, icon: "display" as const, words: t.settingsKeywords.display }] : []),
     { id: "devices", title: t.settingsDevices, hint: t.settingsRows.devices, icon: "devices", words: t.settingsKeywords.devices },
     { id: "recovery", title: t.settingsRecovery, hint: t.settingsRows.recovery, icon: "shield", words: t.settingsKeywords.recovery },
     { id: "protection" as const, title: t.settingsProtection, hint: t.settingsRows.protection, icon: "shield" as const, words: t.settingsKeywords.protection },

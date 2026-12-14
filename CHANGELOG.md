@@ -1,3 +1,7 @@
+# 2026-12-14 PHT — Settings > Display: light or dark, text size, spacing and motion
+
+- **Web:** Settings has a Display page. Each choice applies at once and stays in this browser only (never synced, sent or backed up), so it also applies before unlock: light, dark or match this device; text size in four steps (Standard, Large, Larger, Largest) that scale every rem-based size; Comfortable or Compact spacing, where Compact tightens the gaps between things but never the text or the 44px touch targets; and motion that follows the device or is always less. Stored values the app did not write fall back to the defaults field by field. Follows THEMES_FONTS_AND_PERSONALIZATION (density separate from theme, local presentation state) and MOTION_AND_PERFORMANCE (the user's reduced-motion choice wins).
+
 # 2026-12-12 PHT — Local delivery: a contact's key bundle can be fetched over the local network (ADR-0312, engineering only)
 
 - **Engineering only:** a device now answers a contact's key-bundle request on the same Wi-Fi with the bundle sealed to that contact's own delivery key, and the contact opens and verifies it once against what it already trusts. ADR-0280 is superseded. Carrying the capability to the contact and starting a session from the bundle come next. Report: [`docs/reports/2026-12-12-lan-async-key-sealing.md`](docs/reports/2026-12-12-lan-async-key-sealing.md).

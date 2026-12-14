@@ -256,4 +256,13 @@ describe("theme and motion", () => {
     expect(root.getAttribute("data-motion")).toBe("reduced");
     expect(root.getAttribute("style")).toBeNull();
   });
+  it("ThemeProvider sets text size and spacing on the root, and clears them at the defaults", () => {
+    const { rerender } = render(<ThemeProvider textSize="largest" density="compact"><div /></ThemeProvider>);
+    const root = document.documentElement;
+    expect(root.getAttribute("data-text")).toBe("largest");
+    expect(root.getAttribute("data-density")).toBe("compact");
+    rerender(<ThemeProvider><div /></ThemeProvider>);
+    expect(root.hasAttribute("data-text")).toBe(false);
+    expect(root.hasAttribute("data-density")).toBe(false);
+  });
 });

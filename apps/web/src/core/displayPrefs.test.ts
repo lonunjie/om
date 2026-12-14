@@ -1,0 +1,21 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_DISPLAY, parseDisplay, readDisplay, writeDisplay } from "./displayPrefs";
+
+afterEach(() => { globalThis.localStorage.clear(); });
+
+describe("display preference", () => {
+  it("starts at the defaults, keeps a valid choice, and stores the defaults as nothing", () => {
+    expect(readDisplay()).toEqual(DEFAULT_DISPLAY);
+    const chosen = { appearance: "dark", textSize: "larger", density: "compact", motion: "reduced" } as const;
+    writeDisplay(chosen);
+    expect(readDisplay()).toEqual(chosen);
+    writeDisplay(DEFAULT_DISPLAY);
+    expect(globalThis.localStorage.getItem("om.display")).toBeNull();
+  });
+  it("drops anything it did not write itself, field by field", () => {
+    for (const junk of [null, "", "{", "[]", "null", "7", "\"dark\"", "x".repeat(600)]) expect(parseDisplay(junk), String(junk)).toEqual(DEFAULT_DISPLAY);
+    expect(parseDisplay(JSON.stringify({ appearance: "dark", textSize: "huge", density: 1, motion: "full", extra: "x" })))
+      .toEqual({ ...DEFAULT_DISPLAY, appearance: "dark" });
+  });
+});

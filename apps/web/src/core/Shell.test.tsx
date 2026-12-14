@@ -8,6 +8,8 @@ import { asConversationId, asOperationId, asPersonId, asProfileId, unavailable, 
 import type { CapabilityEntry, CapabilityReport, FamilyName } from "@om/platform-api";
 import { createActionRegistry, createMemoryKeyValue, createProfileScopedState, ProfileProvider, type PluginsService, type PortabilityService } from "@om/ui";
 import { Shell } from "./Shell";
+import { DisplayContext, type DisplayServices } from "./DisplayScreen";
+import { DEFAULT_DISPLAY } from "./displayPrefs";
 
 afterEach(cleanup);
 
@@ -26,7 +28,7 @@ function bare(): NonNullable<Parameters<typeof Shell>[0]["invite"]> {
   return { platform, renderQr: () => null };
 }
 
-async function mount(conversations: ReturnType<typeof contact>[], introductions: ReturnType<typeof introduction>[] = [], invite?: ReturnType<typeof bare>, plugins?: PluginsService, path = "/", portability?: PortabilityService) {
+async function mount(conversations: ReturnType<typeof contact>[], introductions: ReturnType<typeof introduction>[] = [], invite?: ReturnType<typeof bare>, plugins?: PluginsService, path = "/", portability?: PortabilityService, display?: DisplayServices) {
   window.history.replaceState(null, "", path);
   const profileId = asProfileId("me");
   const client = createHarness({ env: {}, clock: () => 1000 });
@@ -36,7 +38,8 @@ async function mount(conversations: ReturnType<typeof contact>[], introductions:
     if (c.nickname !== undefined) await client.dispatch({ kind: "SetContactNickname", ctx: services.ctx, operationId: asOperationId(`nick-${c.id}`), conversationId: c.id, nickname: c.nickname });
   }
   const store = createProfileScopedState(createMemoryKeyValue());
-  return render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} {...(invite === undefined ? {} : { invite })} {...(plugins === undefined ? {} : { plugins })} {...(portability === undefined ? {} : { portability })} /></ProfileProvider>);
+  const shell = <ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} {...(invite === undefined ? {} : { invite })} {...(plugins === undefined ? {} : { plugins })} {...(portability === undefined ? {} : { portability })} /></ProfileProvider>;
+  return render(display === undefined ? shell : <DisplayContext.Provider value={display}>{shell}</DisplayContext.Provider>);
 }
 
 describe("name cues", () => {
@@ -117,5 +120,19 @@ describe("Settings pages from the engineering entry only (ADR-0299)", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /Import and export/ }));
     expect(await screen.findByRole("heading", { name: "Import and export" })).toBeTruthy();
+  });
+  it("lists Display only when the app supplies display settings, and opens it", async () => {
+    await mount([], [], undefined, undefined, "/settings");
+    expect(await screen.findByRole("navigation", { name: "Settings" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Display/ })).toBeNull();
+    cleanup();
+    await mount([], [], undefined, undefined, "/settings/display");
+    await vi.waitFor(() => { expect(window.location.pathname).not.toBe("/settings/display"); });
+    expect(screen.queryByRole("heading", { name: "Display", level: 1 })).toBeNull();
+    cleanup();
+    await mount([], [], undefined, undefined, "/settings", undefined, { value: DEFAULT_DISPLAY, set: vi.fn() });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Display/ }));
+    expect(await screen.findByRole("heading", { name: "Display", level: 1 })).toBeTruthy();
   });
 });
