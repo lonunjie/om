@@ -129,6 +129,13 @@ export interface WasmCoreClient extends CoreClient {
    * `processOnly` says the clock lasts only as long as the page (ADR-0154 section 2, ADR-0313).
    */
   recoveryTick(ctx: ProfileExecutionContext, sample: { readonly bootSession: string; readonly elapsedMs: number; readonly processOnly?: boolean }): Promise<void>;
+  /**
+   * Runs one engineering-module call (`scope-engines`) inside the runtime's one-at-a-time section, so it cannot meet a
+   * commit of the runtime's own. When the answer carries a `step` (`{commit, handle}`, for example `lanAsyncKey.grant` or
+   * `lanAsyncKey.openSession`, ADR-0321), that commit is made durable before Core releases its effects, and the profile is
+   * drained so what it owes goes out. Resolves with the call's answer.
+   */
+  runEngineStep<T>(ctx: ProfileExecutionContext, call: () => T): Promise<T>;
   /** Release timers. */
   dispose(): void;
   /** Chat-history backup file (ADR-0184). The host derives the key from the person's password; Core never sees the password. */
@@ -1009,6 +1016,17 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
         const r = core.call({ cmd: "backup_import", ctx: ctxOf(ctx), file: toHex(file), key: toHex(key) }) as { summary: ImportSummary; commit: Commit | null };
         await commit(r.commit, ctx);
         return r.summary;
+      });
+    },
+    runEngineStep(ctx, call) {
+      return exclusive(async () => {
+        const r = call();
+        const step = (r as { step?: { commit?: Commit | null } } | null)?.step;
+        if (step?.commit) {
+          await commit(step.commit, ctx);
+          kick(ctx.profileId);
+        }
+        return r;
       });
     },
     recoveryTick(ctx, sample) {

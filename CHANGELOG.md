@@ -1,3 +1,7 @@
+# 2026-12-14 PHT — Local delivery: the app side of the key fetch with a permission from the conversation (ADR-0321, engineering only)
+
+- **Engineering only:** the app's Core binding can now send a contact the key-fetch permission inside the conversation, and an open local channel can use a permission the contact sent once: it fetches the sealed bundle, Core checks it and starts the secure session when none exists. Both directions run on one channel next to other transfers. Choosing when the app sends a permission, and keeping permissions across a restart, come later. Not independently audited; no security claims.
+
 # 2026-12-14 PHT — Local delivery: the key-fetch permission travels inside the conversation (ADR-0321, engineering only)
 
 - **Engineering only:** a device can now give a contact permission to fetch its key bundle on the same Wi-Fi, sent inside their encrypted conversation while both are online. Later, with the Home out of reach, the contact uses it once to fetch the bundle over the local channel and start a fresh secure session from it, so the two can write again. A session that already works is never replaced. The web app's local channel uses it in a later step. Not independently audited; no security claims.

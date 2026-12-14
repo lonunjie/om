@@ -116,37 +116,84 @@ export interface LanAsyncKeyFetcherOptions {
   readonly conversationId: string;
   readonly channel: LanChannel;
   readonly sha256: (bytes: Uint8Array) => string;
+  /** Runs a Core call that returns a step and makes its commit durable (the runtime's `runEngineStep`). `fetchHeld`
+   * needs it: starting a session writes state. Without it `fetchHeld` answers `null` and sends nothing. */
+  readonly runStep?: <T>(call: () => T) => Promise<T>;
+}
+
+/** What a held-grant fetch came to (ADR-0321 rule 5): the session was started from the bundle, or one already existed. */
+export interface LanAsyncKeySessionResult {
+  readonly started: boolean;
 }
 
 export interface LanAsyncKeyFetcher extends LanFrameRouter {
   /**
    * Sends one `fetch_async_key` for a capability the peer issued. `done` gets the verified bundle hex, or `null` for a
-   * refusal, a denial or any transfer fault. The host drops a fetch that has no answer after the 60-second request life.
+   * refusal, a denial or any transfer fault. Returns the request id, or `null` when Core refused to make the frame.
    */
-  fetch(capability: string, done: (bundle: string | null) => void): void;
+  fetch(capability: string, done: (bundle: string | null) => void): string | null;
+  /**
+   * Sends one `fetch_async_key` for a grant the contact sent inside the relationship (ADR-0321 rule 4); Core picks and
+   * uses up the grant, so the host never sees a capability. On a verified reply Core starts the session when there is
+   * none. `done` gets `null` for no held grant, a denial or any transfer fault. Returns the request id, or `null`.
+   */
+  fetchHeld(done: (result: LanAsyncKeySessionResult | null) => void): string | null;
+  /** Forgets a fetch that has no answer (the 60-second request life); its `done` is called with `null`. */
+  drop(requestId: string): void;
 }
 
 /** The requester's side: one fetch per request id, received as one transfer and opened only by Core. */
 export function createLanAsyncKeyFetcher(o: LanAsyncKeyFetcherOptions): LanAsyncKeyFetcher {
   const lt = o.engines.lanTransfer;
-  const pending = new Map<string, { done: (bundle: string | null) => void; digest?: string; bytes?: Uint8Array; acked: number }>();
-  const finish = (requestId: string, bundle: string | null): void => {
+  interface Pending { open: (requestId: string, sealed: string) => void; fail: () => void; digest?: string; bytes?: Uint8Array; acked: number }
+  const pending = new Map<string, Pending>();
+  const take = (requestId: string): Pending | undefined => {
     const p = pending.get(requestId);
     pending.delete(requestId);
-    p?.done(bundle);
+    return p;
   };
   const ack = (transferId: string, offset: number): void => {
     o.channel.send(encode(o.core, { kind: "ack", transferId, offset }));
   };
+  const start = (asked: { requestId: string; frame: string } | { refused: string }, p: Pending): string | null => {
+    if ("refused" in asked) {
+      p.fail();
+      return null;
+    }
+    pending.set(asked.requestId, p);
+    o.channel.send(fromHex(asked.frame));
+    return asked.requestId;
+  };
   return {
     fetch(capability, done) {
-      const asked = o.engines.lanAsyncKey.request(o.ctx, o.conversationId, capability);
-      if ("refused" in asked) {
+      return start(o.engines.lanAsyncKey.request(o.ctx, o.conversationId, capability), {
+        acked: 0,
+        fail: () => { done(null); },
+        open: (id, sealed) => {
+          const opened = o.engines.lanAsyncKey.open(o.ctx, o.conversationId, id, sealed);
+          done("refused" in opened ? null : opened.bundle);
+        },
+      });
+    },
+    fetchHeld(done) {
+      const run = o.runStep;
+      if (run === undefined) {
         done(null);
-        return;
+        return null;
       }
-      pending.set(asked.requestId, { done, acked: 0 });
-      o.channel.send(fromHex(asked.frame));
+      return start(o.engines.lanAsyncKey.requestHeld(o.ctx, o.conversationId), {
+        acked: 0,
+        fail: () => { done(null); },
+        open: (id, sealed) => {
+          void run(() => o.engines.lanAsyncKey.openSession(o.ctx, o.conversationId, id, sealed)).then(
+            (r) => { done("refused" in r ? null : { started: r.started }); },
+            () => { done(null); },
+          );
+        },
+      });
+    },
+    drop(requestId) {
+      take(requestId)?.fail();
     },
     route(f) {
       const id = f.kind === "error" ? f.id : f.transferId;
@@ -155,12 +202,12 @@ export function createLanAsyncKeyFetcher(o: LanAsyncKeyFetcherOptions): LanAsync
       if (!p) return false;
       const handle = `lan-async-key-fetch:${id}`;
       if (f.kind === "error") {
-        finish(id, null);
+        take(id)?.fail();
       } else if (f.kind === "begin") {
         const total = f.totalBytes ?? 0;
         if (p.bytes || f.objectKind !== SEALED_DELIVERY_ENVELOPE || total <= 0 || total > MAX_SEALED_BUNDLE || f.sha256 === undefined
           || "refused" in lt.openReceiver(handle, total)) {
-          finish(id, null);
+          take(id)?.fail();
         } else {
           p.bytes = new Uint8Array(total);
           p.digest = f.sha256;
@@ -174,12 +221,78 @@ export function createLanAsyncKeyFetcher(o: LanAsyncKeyFetcherOptions): LanAsync
         p.acked = r.acknowledged;
         ack(id, p.acked);
       } else if (f.kind === "end" && p.bytes) {
+        take(id);
         const view = lt.receiverView(handle);
         const complete = "complete" in view && view.complete && o.sha256(p.bytes) === p.digest;
-        const opened = complete ? o.engines.lanAsyncKey.open(o.ctx, o.conversationId, id, toHex(p.bytes)) : null;
-        finish(id, opened && !("refused" in opened) ? opened.bundle : null);
+        if (complete) p.open(id, toHex(p.bytes));
+        else p.fail();
       }
       return true;
+    },
+  };
+}
+
+/** What `attachLanAsyncKey` needs of the byte channel; `LanDataChannel` of `@om/web-platform/lan` satisfies it. */
+export interface LanAsyncKeyBytes {
+  send(bytes: Uint8Array): void;
+  onMessage(cb: (bytes: Uint8Array) => void): void;
+}
+
+export interface LanAsyncKeyChannelOptions {
+  readonly core: Core;
+  readonly engines: ScopeEngines;
+  readonly ctx: ProfileExecutionContext;
+  /** The relationship this channel belongs to, named by the host (the channel itself names no peer, ADR-0158 section 4). */
+  readonly conversationId: string;
+  readonly channel: LanAsyncKeyBytes;
+  readonly sha256: (bytes: Uint8Array) => string;
+  /** The runtime's `runEngineStep` for this profile: the session start is made durable through it. */
+  readonly runStep: <T>(call: () => T) => Promise<T>;
+  /** Frames that are not part of the async-key exchange, for the host's other drivers on the same channel. */
+  readonly onOtherFrame?: (bytes: Uint8Array) => void;
+  /** Request life in milliseconds (ADR-0312: 60 seconds). */
+  readonly requestMs?: number;
+}
+
+export interface LanAsyncKeyChannel {
+  /**
+   * Fetches the contact's AsyncKeyBundle once over this channel with a grant they sent inside the relationship, and
+   * starts the session from it when there is none (ADR-0321 rules 4 and 5). Resolves `null` when no grant is held, the
+   * peer denies, the transfer fails or the request life ends; Core's answer is uniform, so the host learns nothing more.
+   */
+  startSessionFromHeldGrant(): Promise<LanAsyncKeySessionResult | null>;
+}
+
+/**
+ * Binds both sides of the LAN key fetch to one open `om-lan-v1` channel: this device answers the peer's fetches with
+ * sealed replies, and can fetch the peer's bundle with a held grant. Takes the channel's message listener; frames that
+ * are not part of the exchange go to `onOtherFrame`. Authority, sealing, verification and the session start stay in Core.
+ */
+export function attachLanAsyncKey(o: LanAsyncKeyChannelOptions): LanAsyncKeyChannel {
+  const channel: LanChannel = { send: (b) => { o.channel.send(b); } };
+  const replies = createLanAsyncKeyReplySender({ core: o.core, engines: o.engines, sha256: o.sha256 });
+  const fetcher = createLanAsyncKeyFetcher({
+    core: o.core, engines: o.engines, ctx: o.ctx, conversationId: o.conversationId, channel, sha256: o.sha256, runStep: o.runStep,
+  });
+  o.channel.onMessage((bytes) => {
+    const f = decodeLanFrame(o.core, bytes);
+    if (replies.route(f) || fetcher.route(f)) return;
+    if (f.kind === "fetch_async_key") {
+      const reply = o.engines.lanAsyncKey.handleFrame(o.ctx, o.conversationId, bytes);
+      if ("refused" in reply || reply.kind === "ignored") return;
+      if (reply.kind === "error") channel.send(fromHex(reply.frame));
+      else replies.sendBundle(channel, reply);
+      return;
+    }
+    o.onOtherFrame?.(bytes);
+  });
+  return {
+    startSessionFromHeldGrant() {
+      return new Promise((resolve) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const id = fetcher.fetchHeld((r) => { clearTimeout(timer); resolve(r); });
+        if (id !== null) timer = setTimeout(() => { fetcher.drop(id); }, o.requestMs ?? 60_000);
+      });
     },
   };
 }

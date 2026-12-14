@@ -184,6 +184,18 @@ export interface ScopeEngines extends CommunitiesEngines {
     /** Opens the sealed reply; the bundle comes back only after it verifies against the relationship's pinned state. */
     open(ctx: ProfileExecutionContext, conversationId: string, requestId: string, sealedBundle: string):
       { readonly bundle: string } | Refusal;
+    /** Issues a capability and sends it to the contact inside the relationship as in-session kind 21 (ADR-0321 rules 1
+     * and 2). `sent` is false when it could not be encrypted to the peer device; the issued entry then just expires. */
+    grant(ctx: ProfileExecutionContext, conversationId: string, expiresAt: number):
+      { readonly sent: boolean; readonly step: unknown } | Refusal;
+    /** A fetch frame for a grant the contact sent (ADR-0321 rule 4). Core picks the earliest-expiring held grant and
+     * uses it up; the host never sees the capability. */
+    requestHeld(ctx: ProfileExecutionContext, conversationId: string):
+      { readonly requestId: string; readonly frame: string } | Refusal;
+    /** Opens and verifies the reply, then starts the 1:1 session from it when this device has none (ADR-0321 rule 5).
+     * `started` is false when a session already existed: a later bundle never replaces it. */
+    openSession(ctx: ProfileExecutionContext, conversationId: string, requestId: string, sealedBundle: string):
+      { readonly started: boolean; readonly step: unknown } | Refusal;
   };
   /** The per-contact "find each other on the same Wi-Fi" choice and the rendezvous tags. Core holds the choice and the seeds. */
   readonly lanNearby: {
@@ -296,6 +308,12 @@ export function createScopeEngines(core: Pick<WasmCore, "call">, inputCtx?: Prof
         q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "request", capability } }),
       open: (ctx, conversationId, requestId, sealedBundle) =>
         q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "open", requestId, sealedBundle } }),
+      grant: (ctx, conversationId, expiresAt) =>
+        q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "grant", expiresAt } }),
+      requestHeld: (ctx, conversationId) =>
+        q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "request_held" } }),
+      openSession: (ctx, conversationId, requestId, sealedBundle) =>
+        q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "open_session", requestId, sealedBundle } }),
     },
     lanNearby: {
       set: (ctx, conversationId, on) => q({ cmd: "lan_nearby_set", ctx, conversationId, on }),

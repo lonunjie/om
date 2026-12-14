@@ -4,10 +4,12 @@
 // and only Bob's Core opens it. Skipped when the module is not built. Not a WebRTC or real-LAN test.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
+import { asConversationId, asOperationId } from "@om/platform-api";
 import { describe, expect, it } from "vitest";
-import { createLanAsyncKeyFetcher, createLanAsyncKeyReplySender, decodeLanFrame } from "./lan-async-key-transfer";
+import { attachLanAsyncKey, createLanAsyncKeyFetcher, createLanAsyncKeyReplySender, decodeLanFrame } from "./lan-async-key-transfer";
+import type { LanAsyncKeyBytes } from "./lan-async-key-transfer";
 import type { LanChannel } from "./lan-driver";
-import { SCOPE_WASM, connectPair } from "./test-support-lan-signal";
+import { SCOPE_WASM, connectPair, settle } from "./test-support-lan-signal";
 import { fromHex } from "./types";
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -92,5 +94,86 @@ describe.skipIf(!existsSync(SCOPE_WASM))("LAN async-key fetch over a live channe
     t.fetcher.fetch("11".repeat(32), (b) => results.push(b));
     t.run();
     expect(results).toEqual([null, null]);
+  });
+});
+
+/** Two in-memory ends of one ordered channel; `pump` delivers until both queues are empty and the awaited work is done. */
+function bytePair() {
+  const queues: [Uint8Array[], Uint8Array[]] = [[], []];
+  const listeners: [((b: Uint8Array) => void) | undefined, ((b: Uint8Array) => void) | undefined] = [undefined, undefined];
+  const end = (me: 0 | 1): LanAsyncKeyBytes => ({
+    send: (b) => { queues[me === 0 ? 1 : 0].push(b); },
+    onMessage: (cb) => { listeners[me] = cb; },
+  });
+  const pump = async (until: Promise<unknown>): Promise<void> => {
+    const state = { settled: false };
+    void until.finally(() => { state.settled = true; });
+    for (let i = 0; i < 10_000 && !state.settled; i++) {
+      for (const me of [0, 1] as const) {
+        const b = queues[me].shift();
+        if (b) listeners[me]?.(b);
+      }
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  };
+  return { a: end(0), b: end(1), pump };
+}
+
+describe.skipIf(!existsSync(SCOPE_WASM))("LAN key fetch with a grant sent inside the relationship (ADR-0321)", () => {
+  it("delivers the grant over the session, uses it once on the LAN channel and keeps the existing session", async () => {
+    const { alice, bob, carol, aConv, bConv } = await connectPair();
+    const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+    const granted = await alice.rt.runEngineStep(alice.ctx, () => alice.engines.lanAsyncKey.grant(alice.ctx, aConv, expiresAt));
+    expect(granted).toMatchObject({ sent: true });
+    await settle(alice, bob);
+
+    // A grant more than 7 days ahead is refused before anything is issued.
+    const far = alice.engines.lanAsyncKey.grant(alice.ctx, aConv, expiresAt + 8 * 24 * 3600);
+    expect(far).toHaveProperty("refused");
+
+    const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+    const pair = bytePair();
+    const other: Uint8Array[] = [];
+    attachLanAsyncKey({
+      core: alice.core, engines: alice.engines, ctx: alice.ctx, conversationId: aConv, channel: pair.a, sha256: sha,
+      runStep: (call) => alice.rt.runEngineStep(alice.ctx, call),
+    });
+    const bobSide = attachLanAsyncKey({
+      core: bob.core, engines: bob.engines, ctx: bob.ctx, conversationId: bConv, channel: pair.b, sha256: sha,
+      runStep: (call) => bob.rt.runEngineStep(bob.ctx, call), onOtherFrame: (b) => other.push(b),
+    });
+
+    // The bundle verifies and opens; Bob already has a session with Alice, so it is kept, not replaced.
+    const first = bobSide.startSessionFromHeldGrant();
+    await pair.pump(first);
+    expect(await first).toEqual({ started: false });
+
+    // The grant was used up: a second fetch has nothing to send.
+    const second = bobSide.startSessionFromHeldGrant();
+    await pair.pump(second);
+    expect(await second).toBeNull();
+    expect(other).toEqual([]);
+
+    // The kept session still carries messages both ways.
+    await bob.rt.dispatch({ kind: "SendMessage", ctx: bob.ctx, operationId: asOperationId("after-lan"), conversationId: asConversationId(bConv), draft: { text: "still here" } });
+    await settle(alice, bob);
+    const view = await alice.rt.query({ kind: "GetConversationView", ctx: alice.ctx, conversationId: asConversationId(aConv) });
+    expect(JSON.stringify(view)).toContain("still here");
+
+    // A stranger holds no grant for anyone.
+    const none = carol.engines.lanAsyncKey.requestHeld(carol.ctx, aConv);
+    expect(none).toHaveProperty("refused");
+  });
+
+  it("drops a held-grant fetch whose request life ends with no answer", async () => {
+    const { alice, bob, aConv, bConv } = await connectPair();
+    await alice.rt.runEngineStep(alice.ctx, () => alice.engines.lanAsyncKey.grant(alice.ctx, aConv, Math.floor(Date.now() / 1000) + 600));
+    await settle(alice, bob);
+    const silent: LanAsyncKeyBytes = { send: () => undefined, onMessage: () => undefined };
+    const side = attachLanAsyncKey({
+      core: bob.core, engines: bob.engines, ctx: bob.ctx, conversationId: bConv, channel: silent,
+      sha256: (b) => createHash("sha256").update(b).digest("hex"), runStep: (call) => bob.rt.runEngineStep(bob.ctx, call), requestMs: 5,
+    });
+    expect(await side.startSessionFromHeldGrant()).toBeNull();
   });
 });

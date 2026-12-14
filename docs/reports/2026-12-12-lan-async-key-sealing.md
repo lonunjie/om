@@ -61,10 +61,30 @@ only; the change adds a control payload on the existing session and reuses the e
   both ways; a later bundle keeps the existing session; retirement drops held grants. Regression runs: session_reset,
   devices, device_link, device_notice, fan_out, peer_head, prekey_rotation, peer_ik_collision, lan_async_key.
 
+## 2026-12-14: the TypeScript client and the LAN channel binding (ADR-0321)
+
+Design sources read: ADR-0321 in full, the ADR-0312 and ADR-0321 commits and this report, and the code touched
+(`scope-engines.ts`, `lan-async-key-transfer.ts`, `lan-driver.ts`, `runtime.ts`'s commit path, the wasm bridge's
+`lan_async_key` ops). ADR-0158, ADR-0279 and ADR-0312 were read through this report and ADR-0321 only, and the other
+documents the design gate lists for these paths (crypto_1to1, discovery, identity, metadata, relay, time) were not
+re-read; the change adds no authority, sealing, verification or wire format, all of which stay in Core.
+
+- **Typed client:** `lanAsyncKey.grant`, `requestHeld` and `openSession` in `scope-engines.ts`.
+- **Runtime:** `runEngineStep(ctx, call)` runs an engineering-module call inside the runtime's one-at-a-time section and
+  makes the step it returns durable before Core releases it, then drains the profile (the grant goes out that way).
+- **Fetcher:** `fetchHeld` uses a held grant and, on a reply whose digest matches, has Core open, verify and start the
+  session through `runStep`; `fetch` now returns the request id, and `drop` ends a fetch with no answer.
+- **Channel binding:** `attachLanAsyncKey` puts both sides on one open `om-lan-v1` channel (the `LanDataChannel` of
+  `@om/web-platform/lan` fits): it answers the peer's fetches with sealed replies, offers
+  `startSessionFromHeldGrant()` (60-second request life), and passes every other frame to `onOtherFrame`.
+- **Check:** `lan-async-key-transfer.test.ts` on the engineering wasm module: the grant reaches Bob inside the
+  session, his LAN fetch uses it once, the bundle verifies and keeps his existing session, a second fetch has nothing,
+  messages still flow, a stranger holds no grant, a grant more than 7 days ahead is refused, and an unanswered fetch
+  ends with `null`. The session-start-from-nothing case is covered by Core's `lan_async_key_session.rs`.
+
 ## Left
 
-- The typed TypeScript client for `grant`, `requestHeld` and `openSession`, and wiring the fetch and reply adapters into
-  the web host's LAN channel (`packages/om-web-platform/src/lan/`).
-- Grants and the responder's table are memory only, so a restart on either side voids them; keeping a capability at
-  rest needs its own decision.
-- A two-device test on the engineering wasm module (`scope-engines.test.ts`) for the three new ops, in the batched run.
+- When the app sends a grant (which contacts, how often, the expiry) is not decided; the binding offers the operation
+  only. No app screen opens a LAN channel for a contact yet, so nothing in `apps/web` calls `attachLanAsyncKey`.
+- Grants and the responder's table are memory only, so a restart on either side voids them. Keeping a capability at
+  rest needs its own decision (where it is stored, sealed under what, and how it is retired), so it was not done here.
