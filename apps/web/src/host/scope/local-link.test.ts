@@ -5,7 +5,7 @@ import { asProfileGeneration, asProfileId, available, captureProfileContext } fr
 import { describe, expect, it, vi } from "vitest";
 import type { LanAsyncKeyChannelOptions } from "../../../../../packages/om-core-wasm/src/lan-async-key-transfer";
 import type { ScopeEngines } from "../../../../../packages/om-core-wasm/src/scope-engines";
-import { createLocalLinkService, GRANT_DAYS, GRANT_EVERY_MS, type LocalLinkBytes } from "./local-link";
+import { createLocalLinkService, GRANT_DAYS, GRANT_EVERY_MS, needsSession, type LocalLinkBytes } from "./local-link";
 import { createNearbyService } from "./nearby";
 
 const ctx = captureProfileContext(asProfileId("one"), asProfileGeneration("generation-1"));
@@ -168,5 +168,19 @@ describe("local link: an open channel to the contact (ADR-0323)", () => {
     expect(peer.finish).toHaveBeenCalledWith("answer-sdp");
     expect(f.attached[0]?.channel).toBe(ch);
     expect(f.start).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("local link: Core says whether a held grant is worth spending (ADR-0323 rule 3)", () => {
+  const engines = (answer: () => unknown) => ({ lanAsyncKey: { needsSession: answer } }) as unknown as Pick<ScopeEngines, "lanAsyncKey">;
+
+  it("follows Core's yes or no", () => {
+    expect(needsSession(engines(() => ({ needsSession: true })), ctx, "alice")).toBe(true);
+    expect(needsSession(engines(() => ({ needsSession: false })), ctx, "alice")).toBe(false);
+  });
+
+  it("is false when Core refuses or cannot be reached, so no grant is spent on a guess", () => {
+    expect(needsSession(engines(() => ({ refused: "unavailable" })), ctx, "alice")).toBe(false);
+    expect(needsSession(engines(() => { throw new Error("busy"); }), ctx, "alice")).toBe(false);
   });
 });

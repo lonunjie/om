@@ -2626,6 +2626,22 @@ impl<R: RngCore + CryptoRng> Core<R> {
         )))
     }
 
+    /// Whether this device has no 1:1 session with the relationship's current peer device, so a held grant is worth
+    /// spending on a LAN key fetch (ADR-0321 rule 5, ADR-0323 rule 3). `false` for an unknown, inactive, blocked or
+    /// multi-device relationship. Reads only; changes nothing.
+    #[cfg(feature = "scope-engines")]
+    pub fn lan_async_key_needs_session(
+        &self,
+        ctx: &ProfileExecutionContext,
+        conversation_id: &str,
+    ) -> Result<bool, CoreError> {
+        let state = &self.slot(ctx)?.state;
+        Ok(crate::flows::lan_grant::lan_needs_session(
+            state,
+            conversation_id,
+        ))
+    }
+
     /// The requester's fetch frame for a grant the peer device sent inside the relationship (ADR-0321 rule 4): the
     /// held grant that expires first is used up, and the host never sees it. `None` when none is held or the
     /// relationship cannot fetch.

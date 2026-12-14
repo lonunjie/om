@@ -79,6 +79,17 @@ export interface LocalLinkService {
   forget(conversationId: string): void;
 }
 
+/** Core's answer to "does this device lack a 1:1 session with the contact" (ADR-0323 rule 3); false when Core refuses or
+ *  cannot be reached, so a held grant is never spent on a guess. */
+export function needsSession(engines: Pick<ScopeEngines, "lanAsyncKey">, ctx: ProfileExecutionContext, conversationId: string): boolean {
+  try {
+    const r = engines.lanAsyncKey.needsSession(ctx, conversationId);
+    return !("refused" in r) && r.needsSession;
+  } catch {
+    return false;
+  }
+}
+
 function freshSessionId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 }

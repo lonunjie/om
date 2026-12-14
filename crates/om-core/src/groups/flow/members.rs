@@ -130,7 +130,14 @@ impl AppState {
             .map(|k| mls(ctx.engine.key_package_endpoint(k)))
             .collect::<R<Vec<_>>>()?;
         let bound = self.group_bind_scope(conv, kind, id, &eps)?;
-        if !leaves_fit(&*ctx.engine, &self.group_mls_id(conv)?, key_packages.len())? {
+        // This device admits, so its own leaf cap applies too (ADR-0324 rule 3).
+        let cap = product_leaf_cap(ctx.large_rooms);
+        if !leaves_fit(
+            &*ctx.engine,
+            &self.group_mls_id(conv)?,
+            key_packages.len(),
+            Some(cap),
+        )? {
             return err("group_full");
         }
         let args = m(vec![

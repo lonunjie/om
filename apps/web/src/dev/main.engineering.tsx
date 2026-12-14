@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: MPL-2.0
 // ENGINEERING BUILD ONLY (ADR-0268, ADR-0299). The real app over the engineering Core module, with the in-page loopback provider and
-// the scoped services composed for each identity: Settings > Plugins (a sample plugin from the frozen corpus) and Settings > Import and export. Imported
+// the scoped services composed for each identity: Settings > Plugins (a sample plugin from the frozen corpus), Settings > Import and export,
+// and, in a contact's sheet, "Find each other on the same Wi-Fi" with "Connect now" (ADR-0323, ADR-0325). Imported
 // dynamically from main.tsx behind a statically dead branch (VITE_OM_SCOPE_ENGINES, refused in any non-dev build), and the scope
 // release guard refuses the engineering module in any non-dev bundle, so this can never ship.
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { CoreClient, ProfileExecutionContext } from "@om/platform-api";
+import type { ProfileExecutionContext } from "@om/platform-api";
 import type { WasmCore } from "@om/core-wasm";
+import { createWebPlatform } from "@om/web-platform";
+import { browserLanEnvironment, createLanPeer, sha256Hex } from "@om/web-platform/lan";
 import { createMemoryProvider, TEST_PROVIDER_MARKER } from "@om/core-wasm/test-support";
-import { RealApp, type EngineeringScope, type EngineeringServices } from "../core/RealApp";
-import { createScopeServices } from "../host/scope";
+import { RealApp, type EngineeringClient, type EngineeringScope, type EngineeringServices } from "../core/RealApp";
+import { createScopeServices, type LocalLinkService } from "../host/scope";
+import { QrCode } from "../qr/QrCode";
 import { createBrowserFileHost } from "./browserFiles";
 import { engineeringProblem } from "./engineeringProblem";
 import { MemoryPluginStore, loadPluginCorpus, loadScopeModule, samplePluginSource, type PluginCorpus } from "./realPlugins";
@@ -36,15 +40,47 @@ export async function mountEngineering(root: HTMLElement): Promise<void> {
   );
 }
 
-function composed(core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, client: Pick<CoreClient, "query">, corpus: PluginCorpus, store: MemoryPluginStore, updates: Set<() => void>): EngineeringServices {
+// The local-delivery capability row for the same-Wi-Fi choice. Its probe runs only after Core's per-contact view says the
+// choice is available (the conversation is active and the protection is Recommended), so Hardened and Maximum never probe.
+const lanPlatform = createWebPlatform();
+/** Identities (by context) whose grants were already refreshed on this page. */
+const refreshed = new Set<string>();
+
+function composed(core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, client: EngineeringClient, corpus: PluginCorpus, store: MemoryPluginStore, updates: Set<() => void>): EngineeringServices {
   const { source, offerUpdate } = samplePluginSource(core, ctx, corpus);
   updates.add(offerUpdate);
+  const lan = browserLanEnvironment();
   // One site for the app and any plugin frame: content permissions stay off and say why.
   // History export reads this identity's own chats through the public Core queries; files go through the browser's picker and download.
-  const { plugins, portability } = createScopeServices({
-    ctx, enabled: true, client, loaded: { core, plugins: { source, store, siteIsolation: false }, portability: { files: createBrowserFileHost() } },
+  // LAN key-fetch grants go out through the runtime's durable step; "Connect now" opens a fresh om-lan-v1 peer for each attempt
+  // and asks Core whether this device lacks a session before it spends a held grant (the default in createScopeServices).
+  const { plugins, portability, nearby, localLink } = createScopeServices({
+    ctx, enabled: true, client, loaded: {
+      core, plugins: { source, store, siteIsolation: false }, portability: { files: createBrowserFileHost() },
+      localLink: { runStep: (call) => client.runEngineStep(ctx, call), sha256: sha256Hex },
+      nearby: { platform: lanPlatform, link: { newPeer: () => createLanPeer(lan), renderQr: (code) => <QrCode payload={code} /> } },
+    },
   });
-  return { ...(plugins === undefined ? {} : { plugins }), ...(portability === undefined ? {} : { portability }) };
+  // A restart voids every grant on both sides (ADR-0321 rule 3), so once per identity on this page the contacts with the
+  // choice on get a fresh one (ADR-0323 rule 2). The set keeps a re-render from sending twice.
+  const key = `${ctx.profileId}:${String(ctx.generation)}`;
+  if (localLink !== undefined && !refreshed.has(key)) {
+    refreshed.add(key);
+    void refreshGrants(client, ctx, localLink);
+  }
+  return {
+    ...(plugins === undefined ? {} : { plugins }), ...(portability === undefined ? {} : { portability }), ...(nearby === undefined ? {} : { nearby }),
+  };
+}
+
+async function refreshGrants(client: EngineeringClient, ctx: ProfileExecutionContext, localLink: LocalLinkService): Promise<void> {
+  try {
+    const list = await client.query({ kind: "GetConversationList", ctx });
+    if ("refused" in list) return;
+    await localLink.refresh(list.map(({ id }) => id));
+  } catch {
+    // No list, no grants: the next channel or the next start tries again.
+  }
 }
 
 function Banner({ offerUpdate }: { readonly offerUpdate: () => void }) {

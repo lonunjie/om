@@ -196,6 +196,9 @@ export interface ScopeEngines extends CommunitiesEngines {
      * `started` is false when a session already existed: a later bundle never replaces it. */
     openSession(ctx: ProfileExecutionContext, conversationId: string, requestId: string, sealedBundle: string):
       { readonly started: boolean; readonly step: unknown } | Refusal;
+    /** Whether this device has no 1:1 session with the contact, so a held grant is worth spending (ADR-0323 rule 3). False
+     * for an unknown, inactive, blocked or multi-device relationship. Reads only. */
+    needsSession(ctx: ProfileExecutionContext, conversationId: string): { readonly needsSession: boolean } | Refusal;
   };
   /** The per-contact "find each other on the same Wi-Fi" choice and the rendezvous tags. Core holds the choice and the seeds. */
   readonly lanNearby: {
@@ -314,6 +317,7 @@ export function createScopeEngines(core: Pick<WasmCore, "call">, inputCtx?: Prof
         q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "request_held" } }),
       openSession: (ctx, conversationId, requestId, sealedBundle) =>
         q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "open_session", requestId, sealedBundle } }),
+      needsSession: (ctx, conversationId) => q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "needs_session" } }),
     },
     lanNearby: {
       set: (ctx, conversationId, on) => q({ cmd: "lan_nearby_set", ctx, conversationId, on }),

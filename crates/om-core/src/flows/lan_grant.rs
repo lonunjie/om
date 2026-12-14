@@ -121,22 +121,35 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// through the same path as a bundle fetched from the Home. Only when this device has no session with it.
     /// `true` when a session now exists that this call started.
     pub(crate) fn lan_session_from_bundle(&mut self, conv: &str, bundle: Vec<u8>) -> bool {
+        if !lan_needs_session(self.st, conv) {
+            return false;
+        }
         let Some(rel) = self.st.app.relationships.get(conv) else {
             return false;
         };
-        if rel.state != RelState::Active || rel.blocked || rel.multi.in_view {
-            return false;
-        }
         let dev = rel.peer_device_id.clone();
         let Ok(ik) = h32(&rel.peer_ik) else {
             return false;
         };
-        if self.st.device.as_ref().is_none_or(|d| d.has_session(&ik)) {
-            return false;
-        }
         self.on_device_keys(conv, &dev, vec![bundle]);
         self.st.device.as_ref().is_some_and(|d| d.has_session(&ik))
     }
+}
+
+/// Whether a LAN-fetched bundle would start a session for `conv` (ADR-0321 rule 5): the relationship is active, not
+/// blocked and not in a multi-device view, and this device has no session with its current peer device. The host asks
+/// this before it spends a held grant (ADR-0323 rule 3); it reveals nothing beyond that one yes or no.
+pub(crate) fn lan_needs_session(st: &ProfileState, conv: &str) -> bool {
+    let Some(rel) = st.app.relationships.get(conv) else {
+        return false;
+    };
+    if rel.state != RelState::Active || rel.blocked || rel.multi.in_view {
+        return false;
+    }
+    let Ok(ik) = h32(&rel.peer_ik) else {
+        return false;
+    };
+    st.device.as_ref().is_some_and(|d| !d.has_session(&ik))
 }
 
 /// Takes the held grant for `conv` that expires first (rule 4), dropping expired grants and any bound to an earlier

@@ -16,7 +16,7 @@ import { createBridgeService, denyAll, type BridgeServiceOptions } from "./bridg
 import { createCommunitiesService, type CommunitiesServiceOptions } from "./communities";
 import { createNearbyService, type NearbyServiceOptions } from "./nearby";
 import { createTypingService, type HostTypingService, type TypingServiceOptions } from "./typing";
-import { createLocalLinkService, type LocalLinkService, type LocalLinkServiceOptions } from "./local-link";
+import { createLocalLinkService, needsSession, type LocalLinkService, type LocalLinkServiceOptions } from "./local-link";
 import { createNearbyLinkService, type NearbyLinkOptions } from "./nearby-link";
 import { createCoreHistorySource, createPortabilityService, emptyHistory, type PortabilityServiceOptions } from "./portability";
 import { DurablePendingStore, RoomSnapshotStore, roomPersistence, type RoomStorageOptions } from "./room-storage";
@@ -34,7 +34,7 @@ export {
 } from "./plugins";
 export { createTypingService, type HostTypingService, type TypingServiceOptions } from "./typing";
 export {
-  createLocalLinkService, type LocalLink, type LocalLinkBytes, type LocalLinkService, type LocalLinkServiceOptions, type OpenLinkOptions,
+  createLocalLinkService, needsSession, type LocalLink, type LocalLinkBytes, type LocalLinkService, type LocalLinkServiceOptions, type OpenLinkOptions,
 } from "./local-link";
 export { createNearbyLinkService, decodeCode, encodeCode, type NearbyLinkOptions } from "./nearby-link";
 export {
@@ -123,7 +123,9 @@ export function createScopeServices({ ctx: inputCtx, enabled, loaded, client }: 
         const { link, ...rest } = loaded.nearby;
         return createNearbyService({
           ...rest, ctx, engines, ...(onNearby === undefined ? {} : { onChange: onNearby }),
-          ...(localLink === undefined || link === undefined ? {} : { link: createNearbyLinkService({ ...link, localLink }) }),
+          ...(localLink === undefined || link === undefined ? {} : {
+            link: createNearbyLinkService({ needSession: (id) => needsSession(engines, ctx, id), ...link, localLink }),
+          }),
         });
       })(),
     }),

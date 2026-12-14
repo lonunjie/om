@@ -2303,6 +2303,9 @@ pub enum LanAsyncKeyOp {
     },
     /// The fetch frame for a grant the contact sent; Core picks and uses up the grant (ADR-0321 rule 4).
     RequestHeld,
+    /// Whether this device has no session with the contact, so a held grant is worth using (ADR-0323 rule 3).
+    /// Answers `{needsSession}`.
+    NeedsSession,
     /// Opens and verifies the reply, then starts the session from it when there is none (ADR-0321 rule 5). Answers
     /// `{started, step}`.
     OpenSession {
@@ -2399,6 +2402,9 @@ pub fn lan_async_key<R: super::RngCore + super::CryptoRng>(
                 },
                 None => refused("unavailable"),
             }
+        }
+        LanAsyncKeyOp::NeedsSession => {
+            json!({ "needsSession": core.lan_async_key_needs_session(ctx, conversation_id)? })
         }
         LanAsyncKeyOp::OpenSession {
             request_id,

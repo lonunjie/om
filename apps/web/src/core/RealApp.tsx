@@ -9,10 +9,11 @@ import {
   useActiveProfile, useCaptureContext, type ActionRegistry, type HomeSettingsServices, type OnboardingPlatform, type OnboardingResult, type RelaySetupServices,
 } from "@om/ui";
 import type { AlertsServices, ComposerCapture, PluginsService, PortabilityService } from "@om/ui";
+import type { NearbyLinkService, NearbyService } from "../../../../packages/om-ui/src/conversations/nearby";
 import { InstallAffordance } from "../install/InstallAffordance";
 import { clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, deviceScannerCopy, devicesCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, scannerCopy, unlockCopy } from "../copy/en";
+import { appStrings as t, deviceScannerCopy, devicesCopy, nearbyScannerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, scannerCopy, unlockCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
@@ -62,12 +63,25 @@ export interface RealAppProps {
 /** Starts Core on the engineering module (verified by the engineering entry) and builds the scoped services for each identity. */
 export interface EngineeringScope {
   readonly module: () => Promise<ArrayBuffer>;
-  readonly services: (core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, client: Pick<CoreClient, "query">) => EngineeringServices;
+  readonly services: (core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, client: EngineeringClient) => EngineeringServices;
 }
+
+/** What the scoped services read of the running client: public queries, and the durable step for engine calls (ADR-0321). */
+export type EngineeringClient = Pick<CoreClient, "query"> & Pick<WebCoreClient, "runEngineStep">;
 
 export interface EngineeringServices {
   readonly plugins?: PluginsService;
   readonly portability?: PortabilityService;
+  /** The per-contact same-Wi-Fi choice and "Connect now" (ADR-0323, ADR-0325). The camera for its scan is added here. */
+  readonly nearby?: NearbyService;
+}
+
+/** Adds this screen's camera to "Connect now" without copying the service, so `platform` stays live. */
+function withNearbyScanner(n: NearbyService | undefined, scanQr: () => Promise<string | null>): NearbyService | undefined {
+  const link = n?.link;
+  if (n === undefined || link === undefined) return n;
+  const scanning: NearbyLinkService = { ...link, scanQr };
+  return { get platform() { return n.platform; }, state: (id) => n.state(id), set: (id, on) => n.set(id, on), link: scanning };
 }
 type ScopeFor = (ctx: ProfileExecutionContext) => EngineeringServices;
 
@@ -359,22 +373,26 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
   }), [rt, registry, ctx]);
   // Engineering entry only: the scoped services for this identity, bound to its captured context.
   const scoped = useMemo<EngineeringServices>(() => (ctx === null || scopeFor === undefined ? {} : scopeFor(ctx)), [ctx, scopeFor]);
+  const nearbyScan = useQrScanner(nearbyScannerCopy);
+  const nearby = useMemo(() => withNearbyScanner(scoped.nearby, nearbyScan.scanQr), [scoped.nearby, nearbyScan.scanQr]);
+  const shellServices = useMemo(() => (settingsServices === null || nearby === undefined ? settingsServices : { ...settingsServices, nearby }), [settingsServices, nearby]);
   // Retire this identity's Home queues (a queue that won't retire expires there on its own), then wipe it here.
   const onIdentityClosed = useCallback(async (): Promise<void> => {
     if (activeId === null || ctx === null) return;
     await rt.purgeClosedIdentity(ctx).catch(() => 0);
     await forgetIdentity(activeId);
   }, [rt, ctx, activeId, forgetIdentity]);
-  if (activeId === null || ctx === null || lock === null || backup === null || draftSync === null || searchStore === null || settingsServices === null) return <Text>{t.loading}</Text>;
+  if (activeId === null || ctx === null || lock === null || backup === null || draftSync === null || searchStore === null || settingsServices === null || shellServices === null) return <Text>{t.loading}</Text>;
   const resolve = (): void => { clearPendingSafetyCode(activeId); setResolved((n) => n + 1); };
   return (
     <>
     <DeviceNotices services={settingsServices} copy={devicesCopy} />
     <Shell
-      key={`${activeId}:${ctx.generation}`} services={settingsServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} lock={lock} backup={backup} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(scoped.portability === undefined ? {} : { portability: scoped.portability })}
+      key={`${activeId}:${ctx.generation}`} services={shellServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} lock={lock} backup={backup} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(scoped.portability === undefined ? {} : { portability: scoped.portability })}
       incoming={{ token, newChatAfter, onAccepted: (known) => { clearPendingInvite(); expectNewChat(known); }, onDeclined: clearPendingInvite, onNewChatOpened: clearExpectedNewChat }}
       {...(pending === null ? {} : { safetyCode: { keyOperationId: pending, platform, onResolved: resolve } })}
     />
+    {nearbyScan.dialog}
     </>
   );
 }

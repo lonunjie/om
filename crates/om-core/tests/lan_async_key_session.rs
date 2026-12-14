@@ -140,6 +140,13 @@ fn grant(p: &mut Pair, expires_at: u64) -> bool {
     sent
 }
 
+fn needs_session(p: &Pair) -> bool {
+    p.bob
+        .core
+        .lan_async_key_needs_session(&p.b, &p.b_conv)
+        .unwrap()
+}
+
 #[test]
 fn a_grant_sent_inside_the_relationship_lets_a_lan_fetched_bundle_start_the_session() {
     let mut p = active_pair();
@@ -164,6 +171,15 @@ fn a_grant_sent_inside_the_relationship_lets_a_lan_fetched_bundle_start_the_sess
         "no grant is held before Alice sends one"
     );
 
+    // With a session in place, nothing asks for a held grant to be spent; an unknown conversation never does.
+    assert!(!needs_session(&p));
+    assert!(
+        !p.bob
+            .core
+            .lan_async_key_needs_session(&p.b, "unknown")
+            .unwrap()
+    );
+
     // While both are online, Alice sends a grant inside the relationship.
     assert!(grant(&mut p, START_S + DAY_S));
 
@@ -172,6 +188,9 @@ fn a_grant_sent_inside_the_relationship_lets_a_lan_fetched_bundle_start_the_sess
         let step = rt.core.debug_set_sessions(ctx, Default::default()).unwrap();
         rt.settle(&step);
     }
+
+    // Now Bob's device says it has no session with Alice, so the host may spend the held grant.
+    assert!(needs_session(&p), "a lost session is reported as missing");
 
     // On the LAN: Bob fetches with the held grant, Alice answers sealed to Bob, Bob opens and starts the session.
     let (request_id, sealed) = fetch(&mut p);
@@ -191,6 +210,7 @@ fn a_grant_sent_inside_the_relationship_lets_a_lan_fetched_bundle_start_the_sess
         .expect("the reply opens and verifies");
     assert!(started, "the bundle started Bob's session with Alice");
     p.bob.settle(&step);
+    assert!(!needs_session(&p), "the new session is seen at once");
     assert!(
         p.bob
             .core

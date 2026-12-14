@@ -1656,6 +1656,13 @@ export const deviceScannerCopy = {
   cameraFailed: "The camera could not start. You can type the link from your other device instead.",
 } as const;
 
+/** "Connect now" (ADR-0325): reading the code on the other person's screen. */
+export const nearbyScannerCopy = {
+  ...scannerCopy,
+  hint: "Hold your camera steady in front of the code on their screen. Nothing is recorded or saved.",
+  cameraFailed: "The camera could not start. You can paste their code instead.",
+} as const;
+
 export const recoveryScannerCopy = {
   ...scannerCopy,
   hint: "Hold your camera steady in front of the QR code on your other device. Nothing is recorded or saved.",
