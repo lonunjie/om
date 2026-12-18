@@ -12,11 +12,12 @@
     "@om/home-wire": "workspace:*"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "4.20260611.1",
     "@om/core-wasm": "workspace:*",
     "@om/platform-api": "workspace:*",
     "@om/provider-http": "workspace:*",
-    "@cloudflare/workers-types": "4.20260611.1",
     "miniflare": "4.20260611.0",
+    "werift": "0.29.4",
     "wrangler": "4.100.0"
   }
 }

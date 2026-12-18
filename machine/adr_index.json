@@ -3801,6 +3801,15 @@
       "path": "decisions/ADR-0337-large-bodies-in-pieces.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0338",
+      "title": "The forwarded group-call browser run: five Chromium devices through the reference Home and a real forwarder pass; group calls stay off because V-007 is still open (delegated; additive; evidence only)",
+      "status": "Accepted (delegated; additive; test evidence only). Adds an engineering browser test and a local test forwarder. No product code, frozen wir",
+      "date": "2026-12-18",
+      "path": "decisions/ADR-0338-forwarded-group-call-browser-run.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
