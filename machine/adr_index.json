@@ -3819,6 +3819,15 @@
       "path": "decisions/ADR-0339-lan-files-over-an-open-channel.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0340",
+      "title": "Construction phase: no public release until internals are solid; when one ships, every built feature ships on and maturity gates become evidence gathered after release (operator decision)",
+      "status": "Accepted (operator decision, 2026-12-18). Changes when OM releases, which built features a release build offers, and when maturity evidence ",
+      "date": "2026-12-18",
+      "path": "decisions/ADR-0340-construction-phase-every-built-feature-on.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

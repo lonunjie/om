@@ -1,5 +1,7 @@
 # OM web 0.2.1 (beta)
 
+> **Superseded (2026-12-18, ADR-0340):** OM is in its construction phase and makes no public release until its internals are solid. This release preparation is not to be revived; see [`ROADMAP.md`](../../ROADMAP.md).
+
 OM is in beta. It has not been independently audited, and we make no security claims.
 
 This update lets you mute a chat, fixes how a new device is linked and protects requests to your address better.

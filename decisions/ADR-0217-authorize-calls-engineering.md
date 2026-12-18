@@ -39,3 +39,7 @@ The unlock contract ([`RELEASE_WAVES_AND_SCOPED_ENGINEERING_UNLOCK.md`](../docs/
 
 - The review basis is the operator's decision, not independent review. The independent-reviewer criterion of V-007 moves to the release obligations in point 4.
 - Slice 0 of the plan is design-bound specification work (wire freeze) and is the only thing that may be built first.
+
+## Amendment (2026-12-18, ADR-0340)
+
+Construction phase: this ADR's release gate is now evidence gathered after release, due before the stability phase, not a blocker for the first real release. See [ADR-0340](ADR-0340-construction-phase-every-built-feature-on.md) for what ships on and what stays off.

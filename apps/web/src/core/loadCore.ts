@@ -12,6 +12,7 @@ import type { ExpressiveHost } from "@om/ui";
 import { createEncryptedKv } from "@om/web-platform";
 import baseUrl from "@om/core-wasm/om_wasm.wasm?url";
 import { loadVerifiedModule, parseModuleTable, type ModuleFailure, type ModuleKind, type ModuleSource, type ModuleTable } from "../update/modules";
+import { CALLS_ON, GROUP_CALLS_ON, LARGE_ROOMS_ON } from "./canary";
 
 const MARK = "om.groups.v1";
 const OPEN_NEW = "om.groups.open-new";
@@ -99,9 +100,11 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
     // No provider adapter exists yet, so no third party can observe anything; the real facts arrive with one.
     home: { tier: "none", observers: ["no_third_party"], migrationAvailable: false, clientOriginChoice: ["default_origin"] },
     pollMs: opts.pollMs,
-    calls: import.meta.env.VITE_OM_CALLS === "1",
-    // Group calls need the groups module, so the flag counts only with it (ADR-0300). A release build refuses the flag.
-    groupCalls: groups && import.meta.env.VITE_OM_GROUP_CALLS === "1",
+    // Canary phase (ADR-0340): calls, group calls and larger Rooms are on in production and release builds; dev bundles keep their flags.
+    calls: CALLS_ON,
+    // Group calls need the groups module, so they count only with it (ADR-0300).
+    groupCalls: groups && GROUP_CALLS_ON,
+    ...(LARGE_ROOMS_ON ? { largeRooms: true } : {}),
     // Only the engineering entry passes the engineering module (ADR-0299), so only it shows Room topics, services and bridges (ADR-0303).
     ...(opts.engineeringModule === undefined ? {} : { roomScope: true }),
     expressiveMedia,

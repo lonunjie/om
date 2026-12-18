@@ -297,12 +297,14 @@
         "core_kernel",
         "provider_reference",
         "reference_client_ui",
-        "groups"
+        "groups",
+        "calls"
       ],
       "distribution_kind": "project_pwa_origin",
       "claims": [],
       "waiver_adr": "ADR-0183",
-      "groups_waiver_adr": "ADR-0335"
+      "groups_waiver_adr": "ADR-0335",
+      "calls_waiver_adr": "ADR-0340"
     }
   ]
 }

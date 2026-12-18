@@ -45,3 +45,7 @@ OM's SFrame encrypts the whole encoded frame, including VP8's own key-frame bit.
 
 - The next step toward group calls is V-007's second engine (Firefox or WebKit through the same test), a reconnect case and the real-account Realtime test, which should include the dependency-descriptor check.
 - Independent review remains required and is not claimed.
+
+## Amendment (2026-12-18, ADR-0340)
+
+Construction phase: this ADR's release gate is now evidence gathered after release, due before the stability phase, not a blocker for the first real release. See [ADR-0340](ADR-0340-construction-phase-every-built-feature-on.md) for what ships on and what stays off.

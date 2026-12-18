@@ -64,7 +64,9 @@ const config = (expressive: boolean): UserConfig => ({
   ],
   // __OM_RELEASE_BUILD__: true only in a signed release built by build/release.mjs; src/core/roomsRelease.ts keeps Rooms out of it (ADR-0301).
   // __OM_WASM_MODULES__: the digests of the two Core modules, compiled into the bundle (covered by the manifest signature; see src/update/modules.ts).
-  define: { __OM_DEV_BUNDLE__: JSON.stringify(dev), __OM_VERSION__: JSON.stringify(version), __OM_WASM_MODULES__: JSON.stringify(moduleTable(version, expressive)), __OM_RELEASE_BUILD__: JSON.stringify(process.env["OM_RELEASE_BUILD"] === "1") },
+  define: { __OM_DEV_BUNDLE__: JSON.stringify(dev), __OM_VERSION__: JSON.stringify(version), __OM_WASM_MODULES__: JSON.stringify(moduleTable(version, expressive)), __OM_RELEASE_BUILD__: JSON.stringify(process.env["OM_RELEASE_BUILD"] === "1"),
+    // __OM_CANARY__ (ADR-0340): every production and signed release build turns on all built features (src/core/canary.ts).
+    __OM_CANARY__: JSON.stringify(!dev) },
   build: {
     target: "es2023",
     sourcemap: false,

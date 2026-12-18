@@ -88,3 +88,7 @@ Delay of post-quantum protection after a removal: none, because the combiner for
 - Profile 3, ADR-0284 and ADR-0306 do not change now. Rooms stay hidden in signed releases (ADR-0301), and the reference client's provisional cap of 32 members still holds.
 - The next jobs for larger Rooms are, in order: the large-frame ADR and build; profile 4 with the rules of decision 3 and the limit-only move; the Home fan-out ADR; then a phone measurement under the V-022 budgets at 512 and 2,000 leaves before profile 4 ships. The estimates above are replaced by measurements then, and the limit is lowered if a phone cannot meet the budgets.
 - The `removing_a_member_from_the_room_takes_it_out_of_the_call` failure noted in the crypto handoff is unrelated and still open.
+
+## Amendment (2026-12-18, ADR-0340)
+
+Construction phase: this ADR's release gate is now evidence gathered after release, due before the stability phase, not a blocker for the first real release. See [ADR-0340](ADR-0340-construction-phase-every-built-feature-on.md) for what ships on and what stays off.

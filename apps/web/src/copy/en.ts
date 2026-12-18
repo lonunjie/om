@@ -1989,7 +1989,7 @@ export const helpCopy = {
     security: { title: "Report a security problem", hint: "Tell us privately, not in public.", url: privateReportForm },
   },
   newTab: "Opens GitHub in a new tab.",
-  privacy: "Never paste your messages, your safety code or your password into a report. OM adds only its version number.",
+  privacy: "Never paste your messages, your safety code or your password into a report. OM adds only its version number and your browser and system, and sends nothing itself.",
   version: (v: string) => `OM web ${v}`,
 };
 

@@ -51,3 +51,7 @@ Kind 9 is frozen in [`spec/cddl/call.cddl`](../spec/cddl/call.cddl) and [`spec/r
 - Calls of five or more devices wait for the SFU message shapes and the LiveKit adapter.
 - `pair_description` is a new CallSignal kind and so a wire change, frozen before use. It reuses HPKE already in Core and adds no primitive (ADR-0217 rule 5).
 - V-007 evidence for group calls (silent SFU listener, stale generation, leave and rejoin, device revocation, relay-only toward non-contacts) is still required before any release that offers them.
+
+## Amendment (2026-12-18, ADR-0340)
+
+Construction phase: this ADR's release gate is now evidence gathered after release, due before the stability phase, not a blocker for the first real release. See [ADR-0340](ADR-0340-construction-phase-every-built-feature-on.md) for what ships on and what stays off.

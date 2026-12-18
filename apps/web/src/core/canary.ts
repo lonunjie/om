@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: MPL-2.0
+// ADR-0340: when OM next releases, every built feature ships on, so production and signed release builds turn them on now; maturity
+// gates (phone measurements, a second browser engine, real-device runs) become evidence gathered after release. Dev, harness and
+// e2e bundles keep their own flags, so those runs are unchanged.
+declare const __OM_CANARY__: boolean | undefined;
+
+/** True in a production or signed release build (vite.config.ts defines it as "not a dev bundle"); false in dev, tests and e2e. */
+export const CANARY = typeof __OM_CANARY__ === "boolean" ? __OM_CANARY__ : false;
+
+/** One-to-one calls (ADR-0217): on in production and release builds, or in a dev bundle built with VITE_OM_CALLS=1. */
+export const CALLS_ON = CANARY || import.meta.env.VITE_OM_CALLS === "1";
+
+/** Group calls (ADR-0293, ADR-0300, ADR-0305): on in production and release builds, or in a dev bundle built with VITE_OM_GROUP_CALLS=1. */
+export const GROUP_CALLS_ON = CANARY || import.meta.env.VITE_OM_GROUP_CALLS === "1";
+
+/** Larger Rooms on profile 4 (ADR-0324, ADR-0330): on in production and release builds; a phone measurement at 512 devices is post-release evidence. */
+export const LARGE_ROOMS_ON = CANARY;

@@ -151,6 +151,13 @@
       "authority": "executable_guardrail"
     },
     {
+      "path": "ROADMAP.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "SECURITY.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
@@ -1274,6 +1281,13 @@
       "path": "apps/web/src/core/callTransport.ts",
       "class": "product_code",
       "domain": "calls_media",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/canary.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
@@ -6878,6 +6892,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0340-construction-phase-every-built-feature-on.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -8061,14 +8082,14 @@
       "authority": "canonical_normative"
     },
     {
-      "path": "docs/handoff/2026-12-18-room-mute.md",
+      "path": "docs/handoff/2026-12-18-room-archive.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
       "authority": "canonical_normative"
     },
     {
-      "path": "docs/handoff/2026-12-18-room-archive.md",
+      "path": "docs/handoff/2026-12-18-room-mute.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

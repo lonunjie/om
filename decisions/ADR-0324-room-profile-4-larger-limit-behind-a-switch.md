@@ -24,3 +24,7 @@ ADR-0314 chose one hybrid tree with a higher limit over the combiner and named t
 - The wasm bridge has no option for the switch yet; an engineering host that wants it adds one beside `groupCalls`.
 - Next for larger Rooms: the migration sender and apply path (reusing ADR-0317's upload-once record for kind 7, one tree upload per migration, the joiner's tree-hash check of ADR-0286 rule 5.7), decisions 3.2 and 3.3, the Home fan-out ADR (ADR-0314 decision 2.2), then the phone measurement at 512 and 2,000 leaves. Only after that measurement may a release turn the switch on or start new Rooms on profile 4.
 - The registry's cross-codec and history checks, and the CDDL and vector runs that read the registry, are batched into the next pre-release `make verify`.
+
+## Amendment (2026-12-18, ADR-0340)
+
+Construction phase: this ADR's release gate is now evidence gathered after release, due before the stability phase, not a blocker for the first real release. See [ADR-0340](ADR-0340-construction-phase-every-built-feature-on.md) for what ships on and what stays off.

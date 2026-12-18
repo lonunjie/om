@@ -15,6 +15,8 @@ control**. See [`NAMING.md`](docs/constitution/NAMING.md).
 > No human cryptographer has reviewed it. Please don't use it yet for anything you can't afford to lose or expose.
 > Details: [`SECURITY.md`](SECURITY.md).
 
+Where OM is going, phase by phase, is in [`ROADMAP.md`](ROADMAP.md).
+
 ## Try it
 
 1. Open **<https://om.lonunjie.org>** in a current browser and install it as an app from the page.

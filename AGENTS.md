@@ -10,6 +10,15 @@
 > 3. Say which design documents you read, and which you did not, in every plan and report.
 > Details: "Design gate" below. Last audit of drift: [`docs/reports/2026-11-03-return-to-the-audited-design.md`](docs/reports/2026-11-03-return-to-the-audited-design.md).
 
+## Where OM is now, and how to suggest work (operator, 2026-12-18)
+
+OM is in its **Construction** phase: internals first, **no public releases** until they are solid for most people and
+the remaining work is UI and UX polish. When the first real release ships, every built feature ships on. Read
+[`ROADMAP.md`](ROADMAP.md) before suggesting or planning work: it holds the phases, what is still missing for an everyday
+person, the constitution points that never change, and the rules for realistic suggestions (fit the phase, no
+mature-product machinery before there are users, no features held for evidence only users can produce, small jobs and
+targeted tests, the full check batched before a real release). Decision record: ADR-0340.
+
 OM is SeedLife's open-source, operatorless, end-to-end-encrypted messenger. This repository is the **single source of
 truth** for its design: documents, decisions, machine ledgers, specs and verification evidence. It is private on GitHub
 until the operator makes it public. Write everything as if a stranger will read it, because they will.

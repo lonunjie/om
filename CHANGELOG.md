@@ -1,3 +1,9 @@
+# 2026-12-19 PHT — Construction phase and roadmap; calls, group calls and larger Rooms on in release builds (ADR-0340)
+
+- **Direction (operator, 2026-12-18):** OM is in its construction phase. No public release until internals are solid for most people; when one ships, every built feature ships on and maturity evidence is gathered after release. [`ROADMAP.md`](ROADMAP.md) records the phases, what an everyday person still needs, what never changes, and rules for realistic suggestions; AGENTS.md points to it. The 0.2.1 freeze and the 0.2.2 plan are superseded.
+- **Release builds:** one-to-one calls, group calls and larger Rooms (profile 4, up to 512 devices) are on in production and signed release builds (`apps/web/src/core/canary.ts`); dev, harness and e2e bundles keep their flags. `om-open-beta-1` adds `calls` to its scopes. Scope engines and stickers stay off until packaged for a release build.
+- **Report a problem:** the prefilled GitHub issue now carries the browser and system family as well as the version. OM sends nothing itself.
+
 # 2026-12-15 PHT — Local delivery: permissions kept across a restart, and long codes as a few QR codes (ADR-0334, engineering only)
 
 - **Engineering only:** a key-fetch permission sent to a contact for "Find each other on the same Wi-Fi", and the record of it on the device that sent it, now stay after either app restarts, in the device's encrypted storage and with the same expiry (7 days at most). They are deleted with the identity and never go into a backup or an export. The app no longer sends a new permission at every start. A "Connect now" code too long for one QR code is shown as a few QR codes, one at a time, and scanning them in any order joins them. Not independently audited; no security claims.

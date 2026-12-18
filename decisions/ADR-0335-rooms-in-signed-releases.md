@@ -29,3 +29,7 @@ ADR-0301 kept Rooms out of signed releases until their gates passed or were waiv
 - An invitation from a beta user can now be answered by another beta user; the ADR-0301 consequence about unanswered invitations no longer applies to releases.
 
 Design-Departures: ADR-0177 point 2 (waived above for `om-open-beta-1`).
+
+## Amendment (2026-12-18, ADR-0340)
+
+Construction phase: this ADR's release gate is now evidence gathered after release, due before the stability phase, not a blocker for the first real release. See [ADR-0340](ADR-0340-construction-phase-every-built-feature-on.md) for what ships on and what stays off.

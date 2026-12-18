@@ -1,5 +1,7 @@
 # Second batched pre-release check, 2026-12-15
 
+> **Superseded (2026-12-18, ADR-0340):** OM is in its construction phase and makes no public release until its internals are solid. This release preparation is not to be revived; see [`ROADMAP.md`](../../ROADMAP.md).
+
 Checked `main` at 31ca41a (the last batch passed at 9f84abc; since then 7e24ef1, e83fe3c, bd4166a, d8f954d and
 31ca41a landed). Run in a cloud workspace with Node 24, the pinned Rust 1.98.1, TLC 1.7.4, Rust `cddl` 0.10.7 and
 Ruby `cddl` 0.12.14.

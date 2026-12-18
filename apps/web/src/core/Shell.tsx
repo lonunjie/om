@@ -31,6 +31,7 @@ import { LockScreen } from "./LockScreen";
 import { DisplayScreen, useDisplay } from "./DisplayScreen";
 import { GroupsGate, type GroupsSetup } from "./GroupsGate";
 import { ROOMS_OFFERED } from "./roomsRelease";
+import { CALLS_ON, GROUP_CALLS_ON } from "./canary";
 import { takeOpenNewGroup } from "./loadCore";
 import type { LockServices } from "./lockServices";
 import type { CallDriver, GroupCallDriver } from "@om/core-wasm";
@@ -43,8 +44,8 @@ import { useGroupCall } from "./useGroupCall";
 /** Finding people by name@domain (ADR-0290): on by the operator's decision of 2026-12-12; a build made with VITE_OM_DISCOVERY=0 leaves it out. */
 const DISCOVERY = import.meta.env.VITE_OM_DISCOVERY !== "0";
 
-const useCallSurface = import.meta.env.VITE_OM_CALLS === "1" ? useCalls : () => undefined;
-const useGroupCallSurface = import.meta.env.VITE_OM_GROUP_CALLS === "1" ? useGroupCall : () => undefined;
+const useCallSurface = CALLS_ON ? useCalls : () => undefined;
+const useGroupCallSurface = GROUP_CALLS_ON ? useGroupCall : () => undefined;
 
 /** The display-once safety code Core still holds: setup did not ask for it (ADR-0111), so the shell offers it on the user's time. */
 export interface SafetyCodeOffer {
