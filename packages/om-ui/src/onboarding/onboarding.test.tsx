@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asProfileId, available, unavailable, FAMILY_NAMES } from "@om/platform-api";
+import { asProfileId, available, partial, unavailable, FAMILY_NAMES } from "@om/platform-api";
 import type { CapabilityEntry, CapabilityReport, CoreClient, CoreIntent, CreateVaultOptions, DeviceVault, FamilyName, OperationId, OutcomeClass, PlatformAdapter, ProfileExecutionContext, ProfileId } from "@om/platform-api";
 import { createHarness } from "@om/core-harness";
 import type { Harness } from "@om/core-harness";
@@ -48,7 +48,8 @@ function makePlatform(o: PlatformOpts = {}): TestPlatform {
     capabilities: () => report,
     share: () => (o.share === undefined || o.share === "unavailable" ? unavailable<never>() : available({ share: (c: unknown) => { shared.push(c); return Promise.resolve(o.share as "shared" | "cancelled" | "failed"); } })),
     camera: () => (o.camera === undefined || o.camera === "unavailable" ? unavailable<never>() : available({ requestAccess: () => { cameraCalls.n++; return Promise.resolve(o.camera as "granted" | "denied"); } })),
-    clipboard: () => (clip === "unavailable" ? unavailable<never>() : available({ write: (t: string, opts?: { sensitive?: boolean }) => { if (opts?.sensitive === true && clip !== "sensitive") return Promise.resolve("sensitive_unsupported" as const); written.push(t); return Promise.resolve("written" as const); } })),
+    // "unsupported" is the web: the handle is partial (a clipboard that cannot mark an item sensitive), as om-web-platform gives it.
+    clipboard: () => (clip === "unavailable" ? unavailable<never>() : (clip === "unsupported" ? partial : available)({ write: (t: string, opts?: { sensitive?: boolean }) => { if (opts?.sensitive === true && clip !== "sensitive") return Promise.resolve("sensitive_unsupported" as const); written.push(t); return Promise.resolve("written" as const); } })),
     get contactsLocal(): never { contactsTouched.n++; throw new Error("contactsLocal must not be used"); },
   } as unknown as PlatformAdapter;
   return { platform: full, written, shared, cameraCalls, contactsTouched };
@@ -334,10 +335,12 @@ describe("recovery_key", () => {
     expect(tp.written).toEqual([keyGroups().join("-")]);
   });
 
-  it("where the clipboard cannot be marked sensitive, copying still works and says other apps may read it", async () => {
+  it("where the clipboard cannot be marked sensitive (the web's partial clipboard), the copy button shows, copying works and says other apps may read it", async () => {
     const r = rig();
     const tp = makePlatform({ clipboard: "unsupported" });
     const { container } = await toRecovery(r, tp);
+    expect(tp.platform.clipboard().state).toBe("partial");
+    expect(screen.queryByText(/Copy is not available here/)).toBeNull();
     await click("Copy key");
     expect(await screen.findByText(/Other apps can read your clipboard/)).toBeTruthy();
     expect(tp.written).toEqual([keyGroups().join("-")]);

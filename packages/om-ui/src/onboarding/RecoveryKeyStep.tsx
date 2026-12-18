@@ -61,10 +61,11 @@ export function RecoveryKeyStep({ services, platform, keyOperationId, copy, onCo
 
   // Copy goes through the Action Registry. Where the platform can mark the item sensitive it always does; where it cannot
   // (the web), copying is still offered because a person who asked for it should get it, and the confirmation says plainly
-  // that other apps may be able to read the clipboard.
+  // that other apps may be able to read the clipboard. The web's clipboard is "partial" (it cannot mark an item sensitive), so
+  // the button shows for any state but unavailable.
   const clipboard = platform.clipboard();
   const report = platform.capabilities().families.clipboard;
-  const canCopy = clipboard.state === "available";
+  const canCopy = clipboard.state !== "unavailable";
   const sensitive = report.detail !== "sensitive_unsupported";
   const doCopy = async (): Promise<void> => {
     if (!groups || clipboard.state === "unavailable") return;
