@@ -195,6 +195,12 @@ export type ImportAnswer =
  * Mutation promises stay pending through reconciliation and reject only if no operation
  * started. A completed answer means the operation committed and the host finished its part.
  */
+/**
+ * What a copy of a secret did (ADR-0333 amendment): `copied` when the platform marked it sensitive, `copied_open` when it
+ * could not (the web) and the copy went through anyway because the person asked for it, `failed` when nothing was copied.
+ */
+export type SecretCopyResult = "copied" | "copied_open" | "failed";
+
 export interface PortabilityService {
   state(): Promise<PortabilityView>;
   exportHistory(intent: ExportIntent): Promise<ExportAnswer>;

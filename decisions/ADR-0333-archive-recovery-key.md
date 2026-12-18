@@ -28,4 +28,14 @@ ADR-0329 made the archive format protected by default with one passphrase recipi
 
 ## Non-goals
 
-No recovery-key-only archive, no QR or printable sheet, no copy button, no change to `OMA-ENC-1`, `OMB-1`, any wire or registry.
+No recovery-key-only archive, no QR or printable sheet, no change to `OMA-ENC-1`, `OMB-1`, any wire or registry. (The copy button first listed here was added by the amendment below.)
+
+## Amendment (2026-12-18): a Copy button, no key file
+
+Decided under the same delegation (2026-12-14: "You decide each time."). UI only; the engine, the archive and the text form are unchanged.
+
+1. **Copy, on request only.** The saved step shows "Copy recovery key" under the key when the host gives the screen a clipboard. Nothing is copied until it is pressed. The host copies through the Action Registry's `copy-text` with the platform's sensitive flag where the platform can mark the item (UI_CORE_PLATFORM_CONTRACT `Clipboard`, ENDPOINT_COERCION_AND_PLATFORM_LEAKAGE §4: "no automatic sensitive clipboard writes; mark OM clipboard writes sensitive where the platform supports it"), the rule `RecoveryKeyStep` already follows for the safety code (ADR-0200).
+2. **Plain about the clipboard.** Marked copy: "Copied. Paste it into your password manager now." Where the platform cannot mark it (the web), the copy still goes through because the person asked for it, and the screen says other apps on the device may read what is copied, so paste it into the password manager now and then clear the clipboard. A failed copy says to select the key and copy it, or write it down. Results are announced as status (alert on failure) inside the key's group. With no clipboard there is no button and the key stays selectable, as before.
+3. **No "save as file".** A plain key file tends to be saved beside the archive in the same folder, where anyone with both can open it, which defeats a second way in kept apart. The guidance stays: write it down, print it or keep it in a password manager.
+4. **Item 3 above** ("No copy button ... this screen does not have" the sensitive clipboard path) is superseded by items 1 and 2: the screen now reaches the platform clipboard through its host.
+

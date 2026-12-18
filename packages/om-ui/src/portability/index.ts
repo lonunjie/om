@@ -30,6 +30,7 @@ export type {
   PortabilityService,
   PortabilityView,
   ReportSection,
+  SecretCopyResult,
   UnavailableReason,
   UnlockIntent,
   UnlockMethod,

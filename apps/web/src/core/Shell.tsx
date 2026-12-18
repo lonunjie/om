@@ -10,7 +10,7 @@ import {
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type OnboardingPlatform,
 } from "@om/ui";
 import { useScheduledSender } from "@om/ui";
-import { PluginSettings, Portability } from "@om/ui";
+import { PluginSettings, Portability, type SecretCopyResult } from "@om/ui";
 import { LinkPreviewSetting } from "@om/ui";
 import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
@@ -380,6 +380,23 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     if (clipboard.state === "unavailable" || r.status !== "platform" || r.request.capability !== "Clipboard") return false;
     return (await clipboard.api.write(text, { sensitive: false })) === "written";
   };
+  /**
+   * Copies a secret the person asked to copy (the archive recovery key, ADR-0333 amendment), as RecoveryKeyStep does: marked
+   * sensitive where the platform can; where it cannot (the web) it still copies, and the screen says other apps may read it.
+   */
+  const copySecret = async (text: string): Promise<SecretCopyResult> => {
+    if (invite === undefined) return "failed";
+    const clipboard = invite.platform.clipboard();
+    const sensitive = invite.platform.capabilities().families.clipboard.detail !== "sensitive_unsupported";
+    const r = services.registry.resolve({ actionId: "copy-text", params: { sensitive }, ctx: services.ctx, origin: "direct" });
+    if (clipboard.state === "unavailable" || r.status !== "platform" || r.request.capability !== "Clipboard" || r.request.sensitive !== sensitive) return "failed";
+    try {
+      return (await clipboard.api.write(text, { sensitive })) === "written" ? (sensitive ? "copied" : "copied_open") : "failed";
+    } catch {
+      return "failed";
+    }
+  };
+  const canCopySecret = invite !== undefined && invite.platform.clipboard().state !== "unavailable";
   const noSuchPlace = (place.kind === "safety-code" && safetyCode === undefined) || (place.kind === "settings" && place.page === "delivery" && home === undefined) || (place.kind === "settings" && place.page === "lock" && lock === undefined) || (place.kind === "settings" && place.page === "display" && display === undefined) || (place.kind === "settings" && place.page === "backup" && backup === undefined) || (place.kind === "settings" && place.page === "alerts" && alerts === undefined) || chatGone;
   useEffect(() => { if (noSuchPlace) go(CHATS, { replace: true }); }, [noSuchPlace, go]);
   // The address bar shows the place's own address ("/index.html" and "/nope" become "/"), so what is shown can be copied and reopened.
@@ -593,7 +610,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
                   : settings === "backup" && backup !== undefined ? <BackupScreen services={backup} />
                   : settings === "alerts" && alerts !== undefined ? <><AlertsScreen services={services} alerts={alerts} copy={alertsCopy} />{calls ? <Text as="p">{callCopy.openApp}</Text> : null}</>
                   : settings === "plugins" && plugins !== undefined ? <PluginSettings service={plugins} copy={pluginsCopy} />
-                  : settings === "history" && portability !== undefined ? <Portability service={portability} copy={portabilityCopy} />
+                  : settings === "history" && portability !== undefined ? <Portability service={portability} copy={portabilityCopy} {...(canCopySecret ? { copySecret } : {})} />
                   : settings === "help" ? <HelpScreen />
                   : settings === "delete" && onIdentityClosed !== undefined ? <DeleteIdentityScreen services={services} onClosed={onIdentityClosed} />
                   : <RecoveryScreen services={services} copy={recoveryCopy} approve={{ copy: approveRecoveryCopy, renderQr: (payload) => <QrCode payload={payload} /> }} {...(invite ? { replace: { copy: replaceRecoveryCopy, onStarted: setReplacingKey } } : {})} />}

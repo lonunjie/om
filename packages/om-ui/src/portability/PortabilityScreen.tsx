@@ -21,6 +21,7 @@ import {
   type ImportSource,
   type PortabilityService,
   type PortabilityView,
+  type SecretCopyResult,
   type UnlockIntent,
   type UnlockMethod,
 } from "./portability";
@@ -162,11 +163,18 @@ type ServiceProps = {
   readonly copy: PortabilityCopy;
 };
 
+/** Copies a secret through the platform clipboard; the host marks it sensitive where the platform can (ADR-0333 amendment). */
+type CopySecret = (text: string) => Promise<SecretCopyResult>;
+
 function ExportWizard({
   service,
   copy,
   view,
-}: ServiceProps & { readonly view: PortabilityView }) {
+  copySecret,
+}: ServiceProps & {
+  readonly view: PortabilityView;
+  readonly copySecret: CopySecret | undefined;
+}) {
   const t = copy.export;
   const [format, setFormat] = useState<ExportFormat | null>(null);
   const [all, setAll] = useState(false);
@@ -180,6 +188,7 @@ function ExportWizard({
   const [passphrase, setPassphrase] = useState("");
   const [confirm, setConfirm] = useState("");
   const [recoveryKey, setRecoveryKey] = useState(false);
+  const [keyCopy, setKeyCopy] = useState<SecretCopyResult | "idle">("idle");
   const [attempted, setAttempted] = useState(false);
   const savedProtected = useRef(false);
   const request =
@@ -278,8 +287,21 @@ function ExportWizard({
     });
   }
 
+  async function copyRecoveryKey(key: string) {
+    if (copySecret === undefined) return;
+    setKeyCopy("idle");
+    let result: SecretCopyResult;
+    try {
+      result = await copySecret(key);
+    } catch {
+      result = "failed";
+    }
+    setKeyCopy(result);
+  }
+
   function back() {
     request.reset();
+    setKeyCopy("idle");
     setReview(false);
     setIncludeDisappearing(false);
     clearPassphrase();
@@ -345,6 +367,24 @@ function ExportWizard({
                 {saved.recoveryKey}
               </code>
               <Text id={recoveryKeyKeepId}>{t.recoveryKeyKeep}</Text>
+              {copySecret === undefined ? null : (
+                <div className="om-portability__actions">
+                  <Button
+                    onClick={() => {
+                      void copyRecoveryKey(saved.recoveryKey ?? "");
+                    }}
+                  >
+                    {t.recoveryKeyCopy}
+                  </Button>
+                </div>
+              )}
+              {keyCopy === "copied" ? (
+                <Text role="status">{t.recoveryKeyCopied}</Text>
+              ) : keyCopy === "copied_open" ? (
+                <Text role="status">{t.recoveryKeyCopiedOpen}</Text>
+              ) : keyCopy === "failed" ? (
+                <Text role="alert">{t.recoveryKeyCopyFailed}</Text>
+              ) : null}
             </div>
           )}
           <PortabilityReportView report={saved.report} copy={copy} />
@@ -947,9 +987,12 @@ type Shown = {
 export function Portability({
   service,
   copy,
+  copySecret,
 }: {
   readonly service?: PortabilityService;
   readonly copy: PortabilityCopy;
+  /** Absent where the platform has no clipboard: the key is then shown with no Copy button. */
+  readonly copySecret?: CopySecret;
 }) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -995,7 +1038,12 @@ export function Portability({
         </>
       ) : (
         <>
-          <ExportWizard service={service} view={current.view} copy={copy} />
+          <ExportWizard
+            service={service}
+            view={current.view}
+            copy={copy}
+            copySecret={copySecret}
+          />
           <ImportHistory service={service} view={current.view} copy={copy} />
         </>
       )}

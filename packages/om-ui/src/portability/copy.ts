@@ -61,6 +61,12 @@ export interface PortabilityCopy {
     readonly recoveryKeyOptionHint: string;
     readonly recoveryKeyTitle: string;
     readonly recoveryKeyKeep: string;
+    readonly recoveryKeyCopy: string;
+    /** After a copy the platform marked sensitive. */
+    readonly recoveryKeyCopied: string;
+    /** After a copy that could not be marked sensitive: other apps may be able to read the clipboard. */
+    readonly recoveryKeyCopiedOpen: string;
+    readonly recoveryKeyCopyFailed: string;
     readonly save: string;
     readonly saving: string;
     readonly cancelled: string;

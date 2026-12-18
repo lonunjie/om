@@ -2453,6 +2453,13 @@ export const portabilityCopy: PortabilityCopy = {
     recoveryKeyTitle: "Your recovery key",
     recoveryKeyKeep:
       "Write it down, print it or keep it in your password manager. It opens this archive without the passphrase, so keep it as safe as the archive. OM can’t show it to you again.",
+    recoveryKeyCopy: "Copy recovery key",
+    recoveryKeyCopied:
+      "Copied. Paste it into your password manager now.",
+    recoveryKeyCopiedOpen:
+      "Copied. Other apps on this device may be able to read what you copy, so paste the key into your password manager now, then clear your clipboard.",
+    recoveryKeyCopyFailed:
+      "Couldn’t copy the key. Select it and copy it yourself, or write it down.",
     save: "Save unencrypted export",
     saving: "Saving your export…",
     cancelled: "Export cancelled.",

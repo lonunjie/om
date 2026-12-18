@@ -22,6 +22,7 @@ import type {
   PortabilityReport,
   PortabilityService,
   PortabilityView,
+  SecretCopyResult,
 } from "./portability";
 
 afterEach(cleanup);
@@ -118,9 +119,18 @@ async function axeViolations(el: Element) {
   );
 }
 
-async function setup(service: PortabilityService = fake()) {
+async function setup(
+  service: PortabilityService = fake(),
+  copySecret?: (text: string) => Promise<SecretCopyResult>,
+) {
   const user = userEvent.setup();
-  render(<Portability service={service} copy={copy} />);
+  render(
+    <Portability
+      service={service}
+      copy={copy}
+      {...(copySecret === undefined ? {} : { copySecret })}
+    />,
+  );
   return {
     user,
     exportView: within(
@@ -636,6 +646,10 @@ describe("portability", () => {
     });
     expect(shown.textContent).toContain(key);
     expect(shown.textContent).toContain(copy.export.recoveryKeyKeep);
+    // With no clipboard the key is shown with no Copy button.
+    expect(
+      exportView.queryByRole("button", { name: copy.export.recoveryKeyCopy }),
+    ).toBeNull();
     expect(
       await axeViolations(
         screen.getByRole("region", { name: copy.export.title }),
@@ -676,6 +690,80 @@ describe("portability", () => {
     expect(service.exportHistory.mock.calls[1]?.[0]).not.toHaveProperty(
       "recoveryKey",
     );
+  });
+
+  it("copies the recovery key on request and says how the copy was kept", async () => {
+    const key =
+      "ABCD EFGH IJKL MNOP QRST UVWX YZ23 4567 ABCD EFGH IJKL MNOP QRSA";
+    const service = fake({
+      exportHistory: (intent) =>
+        Promise.resolve({
+          status: "saved",
+          report: {
+            source: "local_history",
+            destination: intent.format,
+            details: {},
+          },
+          recoveryKey: key,
+        }),
+    });
+    const results: SecretCopyResult[] = ["copied_open", "failed", "copied"];
+    const copySecret = vi.fn<(text: string) => Promise<SecretCopyResult>>(() =>
+      Promise.resolve(results.shift() ?? "failed"),
+    );
+    const { user, exportView } = await setup(service, copySecret);
+    await user.click(
+      exportView.getByRole("radio", { name: copy.format.archive }),
+    );
+    await user.click(exportView.getByRole("checkbox", { name: "Alex" }));
+    await user.click(
+      exportView.getByRole("button", { name: copy.export.review }),
+    );
+    await user.click(
+      exportView.getByRole("checkbox", { name: copy.export.recoveryKeyOption }),
+    );
+    await user.type(
+      exportView.getByLabelText(copy.export.passphrase),
+      "four quiet harbour lamps",
+    );
+    await user.type(
+      exportView.getByLabelText(copy.export.confirmPassphrase),
+      "four quiet harbour lamps",
+    );
+    await user.click(
+      exportView.getByRole("button", { name: copy.export.saveProtected }),
+    );
+    const shown = await exportView.findByRole("group", {
+      name: copy.export.recoveryKeyTitle,
+    });
+    // Nothing is copied until the person asks.
+    expect(copySecret).not.toHaveBeenCalled();
+    const button = within(shown).getByRole("button", {
+      name: copy.export.recoveryKeyCopy,
+    });
+    await user.click(button);
+    expect(copySecret).toHaveBeenLastCalledWith(key);
+    expect((await within(shown).findByRole("status")).textContent).toBe(
+      copy.export.recoveryKeyCopiedOpen,
+    );
+    expect(
+      await axeViolations(
+        screen.getByRole("region", { name: copy.export.title }),
+      ),
+    ).toEqual([]);
+    await user.click(button);
+    expect((await within(shown).findByRole("alert")).textContent).toBe(
+      copy.export.recoveryKeyCopyFailed,
+    );
+    await user.click(button);
+    expect((await within(shown).findByRole("status")).textContent).toBe(
+      copy.export.recoveryKeyCopied,
+    );
+    expect(copySecret).toHaveBeenCalledTimes(3);
+    await user.click(
+      exportView.getByRole("button", { name: copy.export.again }),
+    );
+    expect(exportView.queryByText(copy.export.recoveryKeyCopied)).toBeNull();
   });
 
   it("opens a protected archive with its recovery key when the person switches to it", async () => {
