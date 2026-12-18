@@ -5242,11 +5242,14 @@ fn conversation_list(st: &ProfileState) -> Vec<ConversationSummary> {
     v.into_iter().map(|(_, s)| s).collect()
 }
 
-/// ADR-0313: every mailbox this install still polls for the given one-to-one chats, sorted and without repeats.
+/// ADR-0311: every mailbox this install still polls for the given chats, sorted and without repeats. A one-to-one chat
+/// gives its relationship mailboxes; a Room gives the dedicated queues of this device's routes for it (ADR-0311
+/// amendment, Room mute), never the relationship mailboxes its Welcome or lane events travelled on.
 fn conversation_mailboxes(st: &ProfileState, ids: &[ConversationId]) -> Vec<Hex> {
     let mut out = std::collections::BTreeSet::new();
     for id in ids.iter().take(1024) {
         let Some(r) = st.app.relationships.get(id) else {
+            out.extend(st.app.group_carriage.room_mailboxes(id).map(str::to_owned));
             continue;
         };
         if !r.my_mailbox.is_empty() {

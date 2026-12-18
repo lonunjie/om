@@ -1924,3 +1924,40 @@ fn a_large_migration_frame_is_fetched_verified_and_not_applied_yet_through_core(
     }
     let _ = &mut a;
 }
+
+#[test]
+fn a_room_names_the_queues_of_every_route_this_device_holds_for_it() {
+    // ADR-0311 amendment (Room mute): the host quiets closed-app alerts for exactly these queues.
+    let mut rec = GroupCarriageRec::default();
+    let mk = |k: u8, at: u64| MyRoute {
+        key_id: hex(&[k; 16]),
+        seed: hex(&[k; 32]).into(),
+        mailbox: hex(&[k; 16]),
+        entries: vec![RelayEntry::new("https://h.example", &[k; 32], at + 9999).unwrap()],
+        record: String::new(),
+        expires_at: at + 9999,
+        minted_at: at,
+        retired_at: None,
+        grant_id: Some(hex(&[k; 16])),
+        grant_expires_at: at + 9999,
+    };
+    assert_eq!(rec.room_mailboxes("room").count(), 0);
+    rec.add_mine("room", mk(1, 10));
+    rec.add_mine("room", mk(2, 20));
+    rec.retire_older("room", 20);
+    rec.add_mine("other", mk(3, 20));
+    // a retired route still receives in its overlap, so its queue stays quiet too
+    let got: Vec<&str> = rec.room_mailboxes("room").collect();
+    assert_eq!(got, vec![hex(&[1; 16]), hex(&[2; 16])]);
+    assert_eq!(
+        rec.room_mailboxes("other").collect::<Vec<_>>(),
+        vec![hex(&[3; 16])]
+    );
+    assert_eq!(rec.room_mailboxes("unknown").count(), 0);
+    // once the overlap ends the old route leaves, and so does its queue
+    rec.expire_retired(20 + ROUTE_OVERLAP_S);
+    assert_eq!(
+        rec.room_mailboxes("room").collect::<Vec<_>>(),
+        vec![hex(&[2; 16])]
+    );
+}

@@ -1675,6 +1675,18 @@ impl GroupCarriageRec {
     }
 
     /// Record a minted route; older routes of the room stay (overlapping) until [`Self::retire_and_expire`].
+    /// The mailboxes of every route this device still holds for `room` (retired ones in their overlap included), for a
+    /// Room muted on this device (ADR-0311 amendment). Each is a dedicated queue (ADR-0214), so no other chat's alerts
+    /// depend on it. Empty for an unknown room.
+    pub fn room_mailboxes<'a>(&'a self, room: &str) -> impl Iterator<Item = &'a str> + 'a {
+        self.mine
+            .get(room)
+            .into_iter()
+            .flatten()
+            .map(|r| r.mailbox.as_str())
+            .filter(|m| !m.is_empty())
+    }
+
     pub fn add_mine(&mut self, room: &str, r: MyRoute) {
         if let Some(grant) = r.revocation() {
             self.last_grant_claim = Some(grant);

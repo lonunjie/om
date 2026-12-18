@@ -790,8 +790,9 @@ pub enum Query {
     GetAddresses {
         ctx: ProfileExecutionContext,
     },
-    /// The mailboxes this install polls for these one-to-one chats (ADR-0311), so the host can stop closed-app alerts
-    /// for a muted chat. Unknown ids and Rooms give nothing.
+    /// The mailboxes this install polls for these chats (ADR-0311), so the host can stop closed-app alerts for a muted
+    /// chat: a one-to-one chat's relationship mailboxes, a Room's route queues (ADR-0311 amendment). Unknown ids give
+    /// nothing.
     GetConversationMailboxes {
         ctx: ProfileExecutionContext,
         conversation_ids: Vec<ConversationId>,

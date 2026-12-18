@@ -217,7 +217,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     draftSync.loadSeen().then((saved) => { if (live) setSeenTimes(saved); }, () => { if (live) setSeenTimes(new Map()); });
     return () => { live = false; };
   }, [draftSync]);
-  // Mute (ADR-0311): device-local, one-to-one chats only. A mute that ends by itself wakes this once, at its end.
+  // Mute (ADR-0311 and its Room amendment): device-local, chats and groups. A mute that ends by itself wakes this once, at its end.
   const [mutedUntil, setMutedUntil] = useState<MutedUntil | null>(null);
   const [muteTick, setMuteTick] = useState(0);
   useEffect(() => {
@@ -239,7 +239,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
   useEffect(() => { if (mutedUntil !== null) onMutedNow?.(mutedNow); }, [mutedNow, mutedUntil, onMutedNow]);
   const muteFor = (id: ConversationId): MuteControl | undefined => {
     const save = draftSync?.saveMuted;
-    if (save === undefined || mutedUntil === null || groupRows.marks.has(id)) return undefined;
+    if (save === undefined || mutedUntil === null) return undefined;
     return {
       until: mutedUntil.get(id),
       set: (until) => {
@@ -717,6 +717,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
               rejoinReviews={groups.rejoin.reviews.filter((r) => r.conversationId === asGroupId(selected))}
               onReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }} replyingTo={replies.get(selected)?.messageId ?? null}
               focusMessageId={hitFocus !== null && hitFocus.chat === selected && hitFocus.ctx === services.ctx ? hitFocus.messageId : undefined}
+              mute={muteFor(selected)}
             />
           ) : (
             <ConversationView key={selected} sameName={contactNames.of(selected)} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}

@@ -21,3 +21,11 @@ People mute a busy chat so it stops interrupting them. In OM the one interruptio
 - A muted chat stays muted on this device after a reload or a lock, and ends by itself at the chosen time.
 - Another device of the same person still alerts for that chat until account-private sync of mute exists.
 - If the Home cannot be reached when a chat is muted, an alert may still come for it until the next registration; the next start applies the mute.
+
+## Amendment, 2026-12-18: mute a Room
+
+Rooms now reach people in signed releases (ADR-0335), so rule 4's "Rooms later" is taken up. Delegated under the operator's message of 2026-12-14 ("You decide each time. If you're confident, no need to ask me.").
+
+1. **A Room can be muted the same way, on this device.** The people sheet of a Room offers the same three choices and Unmute ("Mute this group"). The choice is the same `ui/muted` entry, keyed by the Room's ConversationID; nothing is sent to the Room or to anyone in it, and nobody in it is told. It is a notification preference, not Room authority ([`MESSENGER_BASELINE_V1.md`](../docs/architecture/events/MESSENGER_BASELINE_V1.md); [`SCOPED_PERMISSIONS_AND_CONVERSATION_ORGANIZATION.md`](../docs/architecture/groups/SCOPED_PERMISSIONS_AND_CONVERSATION_ORGANIZATION.md), "Follow, mute and notification state").
+2. **Closed-app alerts stop through the Room's own queues.** Each receiving device has a dedicated queue per Room route (ADR-0214), so `GetConversationMailboxes` answers a Room's id with the mailbox of every route this device still holds for that Room, retired routes in their overlap included. It never names the relationship mailboxes that carry Welcomes and lane events, so muting a Room does not quiet any one-to-one chat. The push client is unchanged.
+3. **Limits, said plainly.** When a Room route is replaced, the new queue is registered for wakes when it is opened, and the mute is applied to it again at the next change of the muted set or the next start, as for a one-to-one chat whose boxes rotate. Topic and thread mute (the same document) remain later work.

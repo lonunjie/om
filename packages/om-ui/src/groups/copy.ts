@@ -195,6 +195,8 @@ export interface GroupsCopy {
     readonly settings: string;
     /** Said once in the details: membership is known to everyone in the group (ADR-0189 "Hide the member list" is not offered). */
     readonly membersSeeNote: string;
+    /** Mute this group on this device (ADR-0311 amendment): the same choices as a chat's, said for a group. */
+    readonly mute: ConversationCopy["contact"]["mute"];
   };
   /** Room settings: tighten at once, loosen only after a confirmation that names what changes. */
   readonly settings: {

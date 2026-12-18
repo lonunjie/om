@@ -14,6 +14,7 @@ import { useConversationList, type ConversationServices } from "../conversations
 import { GroupChat, GroupComposer, GroupInvites, GroupRejoinRequests, GroupRejoinReview, GroupStatus, HeldGroupInvites, NO_STATES, NewGroup, groupApiOf, reduceGroupStates, runGroupAction, useGroupEvents, useGroups, useHeldGroupInvites } from "./index";
 import { PROTECTION_LEVELS, bundleOf } from "./protection";
 import { groupsTestCopy as copy } from "./__fixtures__/copy";
+import { MUTE_ALWAYS, MUTE_HOURS_MS, type MuteControl } from "../conversations/mute";
 
 afterEach(cleanup);
 const axeViolations = async (el: Element): Promise<string[]> => {
@@ -39,7 +40,7 @@ function setup(conversations: readonly SeedConversation[] = [
   return { h, services };
 }
 
-function Screen({ services, open }: { readonly services: ConversationServices; readonly open?: ReturnType<typeof asGroupId> }) {
+function Screen({ services, open, mute }: { readonly services: ConversationServices; readonly open?: ReturnType<typeof asGroupId>; readonly mute?: MuteControl }) {
   const groups = useGroups(services);
   const events = useGroupEvents(services, () => { groups.refresh(); });
   const list = useConversationList(services);
@@ -54,7 +55,7 @@ function Screen({ services, open }: { readonly services: ConversationServices; r
       <NewGroup services={services} copy={copy} chats={chats} onCreated={groups.refresh} />
       <ul aria-label="groups">{groups.groups.map((g) => <li key={g.conversationId}><button type="button" onClick={() => { setSelected(g.conversationId); }}>{g.name} ({g.members}+{g.invited})</button></li>)}</ul>
       {selected === null ? null : (
-        <GroupChat services={services} copy={copy} groupId={selected} chats={chats} refreshKey={key} events={events} onChanged={groups.refresh} onLeft={() => { setSelected(null); groups.refresh(); }}
+        <GroupChat services={services} copy={copy} groupId={selected} chats={chats} refreshKey={key} events={events} onChanged={groups.refresh} onLeft={() => { setSelected(null); groups.refresh(); }} mute={mute}
           footer={<GroupComposer services={services} copy={copy} groupId={selected} draft={draft} onDraftChange={setDraft} onSent={() => { setKey((n) => n + 1); groups.refresh(); }} />} />
       )}
     </div>
@@ -118,6 +119,32 @@ describe("groups UI on the loopback harness", () => {
     const gid = h.groups.list(services.ctx)[0]?.conversationId ?? asGroupId("");
     h.groups.simulateMessage(services.ctx, gid, "acct-c-ana", "hi from ana");
     await waitFor(() => { expect(screen.queryByText("hi from ana")).not.toBeNull(); }, { timeout: 5000 });
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("mute (ADR-0311 amendment): the people sheet offers it only when the host passes it, and says when it ends", async () => {
+    const { h, services } = setup();
+    h.groups.simulateInvite(services.ctx, ANA, "Family");
+    const set = vi.fn();
+    const { rerender, container } = render(<Screen services={services} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "People in Family" }));
+    let sheet = await screen.findByRole("dialog");
+    expect(within(sheet).queryByRole("heading", { name: "Mute this group" })).toBeNull();
+    rerender(<Screen services={services} mute={{ until: undefined, set }} />);
+    sheet = await screen.findByRole("dialog");
+    expect(within(sheet).getByRole("heading", { name: "Mute this group" })).toBeTruthy();
+    const before = Date.now();
+    await userEvent.click(within(sheet).getByRole("button", { name: "For 8 hours" }));
+    const until = set.mock.calls[0]?.[0] as number;
+    expect(until).toBeGreaterThanOrEqual(before + MUTE_HOURS_MS);
+    expect(until).toBeLessThanOrEqual(Date.now() + MUTE_HOURS_MS);
+    rerender(<Screen services={services} mute={{ until: MUTE_ALWAYS, set }} />);
+    sheet = await screen.findByRole("dialog");
+    expect(within(sheet).getByRole("status").textContent).toBe("Muted until you turn it back on.");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Unmute" }));
+    expect(set).toHaveBeenLastCalledWith(null);
     expect(await axeViolations(container)).toEqual([]);
   });
 

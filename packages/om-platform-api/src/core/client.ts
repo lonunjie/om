@@ -16,7 +16,7 @@ export interface GetRecoveryKey { readonly kind: "GetRecoveryKey"; readonly ctx:
 export interface GetInvite { readonly kind: "GetInvite"; readonly ctx: ProfileExecutionContext; readonly operationId: OperationId }
 /** This profile's published addresses (ADR-0290). */
 export interface GetAddresses { readonly kind: "GetAddresses"; readonly ctx: ProfileExecutionContext }
-/** The mailboxes this install polls for these one-to-one chats (ADR-0311): lowercase hex, sorted. Only the host's push quieting uses them; never shown. */
+/** The mailboxes this install polls for these chats (ADR-0311): a chat's relationship mailboxes, a Room's route queues (its amendment); lowercase hex, sorted. Only the host's push quieting uses them; never shown. */
 export interface GetConversationMailboxes { readonly kind: "GetConversationMailboxes"; readonly ctx: ProfileExecutionContext; readonly conversationIds: readonly ConversationId[] }
 /** The result of a FindAddress operation (`null` until it finished, or once used or expired). */
 export interface GetAddressLookup { readonly kind: "GetAddressLookup"; readonly ctx: ProfileExecutionContext; readonly operationId: OperationId }

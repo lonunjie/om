@@ -10,6 +10,8 @@ import type { ConversationServices } from "../conversations/services";
 import type { GroupsCopy } from "./copy";
 import type { PeopleNames } from "./hooks";
 import { runGroupAction } from "./services";
+import { MuteRow } from "../conversations/MuteRow";
+import type { MuteControl } from "../conversations/mute";
 import "./groups.css";
 
 export interface GroupMembersProps {
@@ -24,6 +26,8 @@ export interface GroupMembersProps {
   readonly onLeft: () => void;
   /** Opens Room settings (a sheet of its own, so Back returns to this one). */
   readonly onOpenSettings?: () => void;
+  /** Mute this group on this device (ADR-0311 amendment); without it no mute is offered. */
+  readonly mute?: MuteControl | undefined;
 }
 
 type Pending = { readonly kind: "remove"; readonly account: string; readonly name: string } | { readonly kind: "leave" };
@@ -32,7 +36,7 @@ type Pending = { readonly kind: "remove"; readonly account: string; readonly nam
  * Who is in a group, and what a person can do about it: add, remove, leave. Whether the person is allowed is Core's call and its refusal
  * is said plainly; the screen does not guess at roles. Removing and leaving say what they do not do (nothing already received is erased).
  */
-export function GroupMembers({ services, copy, detail, names, invites, chats, onChanged, onLeft, onOpenSettings }: GroupMembersProps) {
+export function GroupMembers({ services, copy, detail, names, invites, chats, onChanged, onLeft, onOpenSettings, mute }: GroupMembersProps) {
   const c = copy.members;
   const group = detail.summary.name;
   const [pending, setPending] = useState<Pending | null>(null);
@@ -109,6 +113,8 @@ export function GroupMembers({ services, copy, detail, names, invites, chats, on
       <Text as="p" size="sm" tone="secondary">{c.membersSeeNote}</Text>
       <Text as="p" size="sm" tone="secondary">{c.historyNote}</Text>
       <Text as="p" size="sm" tone="secondary">{c.proofNote}</Text>
+
+      {mute === undefined ? null : <MuteRow mute={mute} copy={c.mute} />}
 
       {onOpenSettings === undefined ? null : <Button variant="secondary" onClick={onOpenSettings}>{c.settings}</Button>}
 

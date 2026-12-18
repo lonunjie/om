@@ -919,6 +919,16 @@ export const groupsCopy: GroupsCopy = {
     proofNote: "Anyone in a group can show its messages to others as proof of who wrote them.",
     settings: "Room settings",
     membersSeeNote: "Everyone in the group can see who is in it.",
+    mute: {
+      heading: "Mute this group",
+      hint: "On this device only. You won’t get alerts for this group while OM is closed, and its new messages are counted quietly. Messages still arrive, and nobody in the group is told.",
+      hours: "For 8 hours",
+      week: "For a week",
+      always: "Until I turn it back on",
+      mutedUntil: (until) => `Muted until ${new Date(until).toLocaleString("en", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`,
+      mutedAlways: "Muted until you turn it back on.",
+      unmute: "Unmute",
+    },
   },
   settings: {
     title: (g) => `Settings for ${g}`, close: "Close", back: "Back to people",
