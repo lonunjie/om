@@ -56,15 +56,15 @@ function localRelayCsp(): Record<string, string> {
   return { "Content-Security-Policy": cspHeader().replace("connect-src 'self' https: wss:", `connect-src 'self' https: wss: ${extra}`) };
 }
 
-const config = (expressive: boolean): UserConfig => ({
+const config = (): UserConfig => ({
   plugins: [
     react(), landingPlugin(), emitHeaders(), serviceWorker(version),
     ...(dev ? [] : [scopeReleaseGuard()]),
-    bundleManifestPlugin({ version, dev, modules: moduleTable(version, expressive) }),
+    bundleManifestPlugin({ version, dev, modules: moduleTable(version) }),
   ],
   // __OM_RELEASE_BUILD__: true only in a signed release built by build/release.mjs; src/core/roomsRelease.ts keeps Rooms out of it (ADR-0301).
   // __OM_WASM_MODULES__: the digests of the two Core modules, compiled into the bundle (covered by the manifest signature; see src/update/modules.ts).
-  define: { __OM_DEV_BUNDLE__: JSON.stringify(dev), __OM_VERSION__: JSON.stringify(version), __OM_WASM_MODULES__: JSON.stringify(moduleTable(version, expressive)), __OM_RELEASE_BUILD__: JSON.stringify(process.env["OM_RELEASE_BUILD"] === "1"),
+  define: { __OM_DEV_BUNDLE__: JSON.stringify(dev), __OM_VERSION__: JSON.stringify(version), __OM_WASM_MODULES__: JSON.stringify(moduleTable(version)), __OM_RELEASE_BUILD__: JSON.stringify(process.env["OM_RELEASE_BUILD"] === "1"),
     // __OM_CANARY__ (ADR-0340): every production and signed release build turns on all built features (src/core/canary.ts).
     __OM_CANARY__: JSON.stringify(!dev) },
   build: {
@@ -83,13 +83,11 @@ const config = (expressive: boolean): UserConfig => ({
 // VITE_OM_GROUPS left this list when the groups module became a signed, lazily loaded second asset (ADR-0187; deviations D65 to D69). It no longer exists as a flag:
 // groups ship in every build and the module is fetched, verified and loaded only when a person first uses groups.
 // VITE_OM_SCOPE_ENGINES (ADR-0299) starts the engineering entry over the engineering Core module: a dev bundle only, like the rest.
-const TEST_FLAGS = ["VITE_OM_DEV_HARNESS", "VITE_OM_E2E_CORE", "VITE_OM_ALLOW_LOOPBACK_RELAY", "VITE_OM_RELAY_URL", "VITE_OM_CALLS", "VITE_OM_SCOPE_ENGINES", "VITE_OM_GROUP_CALLS"] as const;
+const TEST_FLAGS = ["VITE_OM_DEV_HARNESS", "VITE_OM_E2E_CORE", "VITE_OM_ALLOW_LOOPBACK_RELAY", "VITE_OM_RELAY_URL", "VITE_OM_CALLS", "VITE_OM_SCOPE_ENGINES", "VITE_OM_GROUP_CALLS", "VITE_OM_EXPRESSIVE_MEDIA"] as const;
 
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), "VITE_OM_"), ...process.env };
-  const expressive = env["VITE_OM_EXPRESSIVE_MEDIA"] === "1";
   const set: string[] = TEST_FLAGS.filter((k) => (env[k] ?? "") !== "");
-  if (expressive) set.push("VITE_OM_EXPRESSIVE_MEDIA");
   if (mode === "production" && set.length > 0 && !dev) {
     throw new Error(
       `refusing a production build with ${set.join(", ")} set and OM_BUNDLE_DEV unset: that would ship a test build as the product (R-072)`,
@@ -100,5 +98,5 @@ export default defineConfig(({ mode }) => {
   if (process.env["OM_RELEASE_BUILD"] === "1" && !dev && !isRootPinned()) {
     throw new Error("refusing a release build: the offline ROOT public key is not pinned yet (key ceremony pending, see deploy/KEY-CEREMONY.md; set ROOT_KEYS in src/update/release-key.ts)");
   }
-  return config(expressive);
+  return config();
 });

@@ -27,8 +27,11 @@ const features = scope ? ["scope-engines"] : ["om-core/production"];
 // The engineering scope artifact also carries the group engine, so the engineering build (ADR-0299) can open the Rooms that
 // connected services and bridges live in. Still engineering only: the release modules are unchanged.
 if (groups || scope) features.push("groups-openmls");
-// The opt-in expressive client also carries Room attachments through the existing group engine.
-if (expressive) features.push("expressive-media", "groups-openmls");
+// Stickers and reactions (expressive media, ADR-0250) are packaged into both release modules (ADR-0341): the base module carries them for
+// one-to-one chats and the groups module for Rooms too. The runtime still turns them on only where the build asks (src/core/canary.ts).
+if (!scope) features.push("expressive-media");
+// `--expressive` keeps its own file name for the browser-path fuzz suite (V-012); it is now the same build as `--groups`.
+if (expressive) features.push("groups-openmls");
 execFileSync("cargo", ["build", "-p", "om-wasm", "--target", "wasm32-unknown-unknown", "--release", "--locked", "--features", features.join(",")], { cwd: root, env, stdio: "inherit" });
 mkdirSync(outDir, { recursive: true });
 const name = groups ? "om_wasm_groups.wasm" : scope ? "om_wasm_scope.wasm" : expressive ? "om_wasm_expressive.wasm" : "om_wasm.wasm";

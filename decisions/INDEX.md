@@ -347,3 +347,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0338 — The forwarded group-call browser run: five Chromium devices through the reference Home and a real forwarder pass; group calls stay off because V-007 is still open (delegated; additive; evidence only)](ADR-0338-forwarded-group-call-browser-run.md)
 - [ADR-0339 — Files offered straight from a device cross an open same-Wi-Fi channel through the existing direct-transfer driver (delegated; additive)](ADR-0339-lan-files-over-an-open-channel.md)
 - [ADR-0340 — Construction phase: no public release until internals are solid; when one ships, every built feature ships on and maturity gates become evidence gathered after release (operator decision)](ADR-0340-construction-phase-every-built-feature-on.md)
+- [ADR-0341 — Stickers and reactions are packaged into both release Core modules and turned on with the other built features (packaging, by delegation)](ADR-0341-stickers-and-reactions-in-the-release-modules.md)

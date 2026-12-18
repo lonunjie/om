@@ -1,3 +1,7 @@
+# 2026-12-19 PHT — Stickers and reactions in the release modules (ADR-0341)
+
+- **Release builds:** stickers, custom emoji and reactions (ADR-0250) are now inside both release Core modules and on in production and signed release builds, like the other built features (ADR-0340). One-to-one chats get them on the base module; Rooms on the groups module. The separate expressive artifact is no longer loaded by the web app. No public release is made. V-012 parser evidence stays due before the first real release.
+
 # 2026-12-19 PHT — Construction phase and roadmap; calls, group calls and larger Rooms on in release builds (ADR-0340)
 
 - **Direction (operator, 2026-12-18):** OM is in its construction phase. No public release until internals are solid for most people; when one ships, every built feature ships on and maturity evidence is gathered after release. [`ROADMAP.md`](ROADMAP.md) records the phases, what an everyday person still needs, what never changes, and rules for realistic suggestions; AGENTS.md points to it. The 0.2.1 freeze and the 0.2.2 plan are superseded.

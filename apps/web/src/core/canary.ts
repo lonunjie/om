@@ -13,5 +13,9 @@ export const CALLS_ON = CANARY || import.meta.env.VITE_OM_CALLS === "1";
 /** Group calls (ADR-0293, ADR-0300, ADR-0305): on in production and release builds, or in a dev bundle built with VITE_OM_GROUP_CALLS=1. */
 export const GROUP_CALLS_ON = CANARY || import.meta.env.VITE_OM_GROUP_CALLS === "1";
 
+/** Stickers and reactions (expressive media, ADR-0250, ADR-0341): on in production and release builds, or in a dev bundle built with
+ * VITE_OM_EXPRESSIVE_MEDIA=1. Both release Core modules carry the engine, so no separate module is loaded. */
+export const EXPRESSIVE_MEDIA_ON = CANARY || import.meta.env.VITE_OM_EXPRESSIVE_MEDIA === "1";
+
 /** Larger Rooms on profile 4 (ADR-0324, ADR-0330): on in production and release builds; a phone measurement at 512 devices is post-release evidence. */
 export const LARGE_ROOMS_ON = CANARY;

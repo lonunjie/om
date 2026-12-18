@@ -6899,6 +6899,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0341-stickers-and-reactions-in-the-release-modules.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -8090,6 +8097,13 @@
     },
     {
       "path": "docs/handoff/2026-12-18-room-mute.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "docs/handoff/2026-12-19-stickers-in-release-modules.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

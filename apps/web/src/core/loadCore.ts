@@ -12,7 +12,7 @@ import type { ExpressiveHost } from "@om/ui";
 import { createEncryptedKv } from "@om/web-platform";
 import baseUrl from "@om/core-wasm/om_wasm.wasm?url";
 import { loadVerifiedModule, parseModuleTable, type ModuleFailure, type ModuleKind, type ModuleSource, type ModuleTable } from "../update/modules";
-import { CALLS_ON, GROUP_CALLS_ON, LARGE_ROOMS_ON } from "./canary";
+import { CALLS_ON, EXPRESSIVE_MEDIA_ON, GROUP_CALLS_ON, LARGE_ROOMS_ON } from "./canary";
 
 const MARK = "om.groups.v1";
 const OPEN_NEW = "om.groups.open-new";
@@ -64,26 +64,16 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
   readonly onInstance?: (core: Pick<WasmCore, "call">) => void }): Promise<WebCoreClient> {
   let bytes: ArrayBuffer | undefined;
   let groups = false;
-  let expressiveMedia = false;
-  const expressiveOptIn = import.meta.env.VITE_OM_EXPRESSIVE_MEDIA === "1";
+  // Stickers and reactions (ADR-0341): both release modules carry the engine; Core reports it absent in a module without it (the
+  // engineering module), and the runtime then keeps it off.
+  const expressiveMedia = EXPRESSIVE_MEDIA_ON;
   // The engineering module carries the group engine too (ADR-0299), so that build never restarts onto another module.
   if (opts.engineeringModule !== undefined) { bytes = await opts.engineeringModule(); groups = true; }
-  else if (!expressiveOptIn && groupsInUse()) {
+  else if (groupsInUse()) {
     // A device that has used groups starts on the groups module. If it cannot be verified now (offline and not kept, or a changed release), the base module
     // starts instead and groups are offered again on demand: chats keep working, nothing unverified is loaded.
     const g = await loadVerifiedModule(table(), "groups", pathOf(await moduleUrl("groups")), source(), { release: true });
     if (g.ok) { bytes = g.value; groups = true; }
-  }
-  if (expressiveOptIn && opts.engineeringModule === undefined) {
-    const artifact = "../../../../packages/om-core-wasm/dist/om_wasm_expressive.wasm";
-    const modules = import.meta.glob<string>("../../../../packages/om-core-wasm/dist/om_wasm_expressive.wasm", { query: "?url", import: "default" });
-    const url = await modules[artifact]?.();
-    if (url === undefined) throw new Error("expressive Core artifact unavailable");
-    const e = await loadVerifiedModule(table(), "expressive", pathOf(url), source(), { release: false });
-    if (!e.ok) throw new Error(`expressive Core module refused (${e.reason})`);
-    bytes = e.value;
-    expressiveMedia = true;
-    groups = true;
   }
   if (bytes === undefined) {
     // Offline-safe: the base module is checked against the digest compiled into this code, without asking the network for the manifest.
@@ -100,7 +90,7 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
     // No provider adapter exists yet, so no third party can observe anything; the real facts arrive with one.
     home: { tier: "none", observers: ["no_third_party"], migrationAvailable: false, clientOriginChoice: ["default_origin"] },
     pollMs: opts.pollMs,
-    // Canary phase (ADR-0340): calls, group calls and larger Rooms are on in production and release builds; dev bundles keep their flags.
+    // Canary phase (ADR-0340, ADR-0341): calls, group calls, larger Rooms, stickers and reactions are on in production and release builds; dev bundles keep their flags.
     calls: CALLS_ON,
     // Group calls need the groups module, so they count only with it (ADR-0300).
     groupCalls: groups && GROUP_CALLS_ON,

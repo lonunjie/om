@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
-// Browser-path fuzz of the real expressive Core (om_wasm_expressive.wasm) through the TypeScript runtime (V-012, ADR-0251).
+// Browser-path fuzz of the real expressive Core through the TypeScript runtime (V-012, ADR-0251). Since ADR-0341 the two release
+// modules carry the expressive engine, so the suite runs over each shipped module that is built (om_wasm.wasm, om_wasm_groups.wasm).
 // Mutated pack files, ContentPackRelease and control-state bodies (from the checked-in seed corpus) and hostile expressive
 // command fields cross the JSON/hex boundary. Checks: no wasm trap (a trap is a panic in Core and kills the instance), every
 // refusal is a typed value or a typed CoreCallError, no input runs past the per-input limit, the instance still answers
 // afterwards and resident memory stays bounded. Deterministic (seeded); smoke by default, OM_BROWSER_FUZZ_ITERATIONS scales it.
-// Needs `pnpm --filter @om/core-wasm build:wasm:expressive`; skipped, loudly, only if the artifact is absent.
+// Needs `pnpm --filter @om/core-wasm build:wasm` (and `build:wasm:groups`); a module that is absent is skipped, loudly.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -14,10 +15,10 @@ import type { HomeSummary, ProfileExecutionContext } from "@om/platform-api";
 import { CoreCallError, createCoreRuntime, fromHex, instantiateCore, toHex } from "./index";
 import { createMemoryKv } from "./test-support";
 
-const WASM = join(import.meta.dirname, "../dist/om_wasm_expressive.wasm");
+const MODULES = ["om_wasm.wasm", "om_wasm_groups.wasm"].map((name) => ({ name, path: join(import.meta.dirname, "../dist", name) }));
 const SEEDS = join(import.meta.dirname, "../../../verification/prototypes/expressive-fuzz/seeds.json.gz");
-const present = existsSync(WASM);
-if (!present) console.warn("om_wasm_expressive.wasm not built: run `pnpm --filter @om/core-wasm build:wasm:expressive`; skipping the expressive Core fuzz");
+for (const m of MODULES) if (!existsSync(m.path)) console.warn(`${m.name} not built: run \`pnpm --filter @om/core-wasm build:wasm\` (or build:wasm:groups); skipping its expressive fuzz`);
+const present = MODULES.some((m) => existsSync(m.path));
 
 const ITERATIONS = Number(process.env["OM_BROWSER_FUZZ_ITERATIONS"] ?? 300);
 const SEED = Number(process.env["OM_BROWSER_FUZZ_SEED"] ?? 0x0b0e);
@@ -66,10 +67,11 @@ interface Tally { inputs: number; ok: number; refused: number; coreErrors: numbe
 const tally = (): Tally => ({ inputs: 0, ok: 0, refused: 0, coreErrors: 0, maxMs: 0, refusals: new Map() });
 const note = (t: Tally, reason: string): void => { t.refusals.set(reason, (t.refusals.get(reason) ?? 0) + 1); };
 
-describe.skipIf(!present)("browser-path fuzz: expressive Core (real wasm)", () => {
-  async function boot() {
+describe.each(MODULES)("browser-path fuzz: expressive Core in the release module $name (real wasm)", ({ path: WASM }) => {
+  if (!existsSync(WASM)) { it.skip("module not built", () => undefined); return; }
+  async function boot(expressiveMedia = true) {
     const core = await instantiateCore(readFileSync(WASM));
-    const rt = await createCoreRuntime({ core, provider: { perform: () => Promise.resolve({ result: "error", error: "unreachable" }) as never, poll: () => Promise.resolve([]) }, storage: () => createMemoryKv(), home: HOME, autoDrain: false, expressiveMedia: true });
+    const rt = await createCoreRuntime({ core, provider: { perform: () => Promise.resolve({ result: "error", error: "unreachable" }) as never, poll: () => Promise.resolve([]) }, storage: () => createMemoryKv(), home: HOME, autoDrain: false, expressiveMedia });
     const ctx = await rt.openProfile(asProfileId("fuzz"));
     await rt.dispatch({ kind: "CreateIdentityProfile", ctx, operationId: asOperationId("fuzz-create"), label: "Fuzz" });
     return { core, rt, ctx };
@@ -78,6 +80,11 @@ describe.skipIf(!present)("browser-path fuzz: expressive Core (real wasm)", () =
   it("is enabled in this artifact", async () => {
     const { rt } = await boot();
     expect(rt.expressive.available()).toBe(true);
+  });
+
+  it("stays off when the runtime does not ask for it (dev and test bundles, ADR-0341)", async () => {
+    const { rt } = await boot(false);
+    expect(rt.expressive.available()).toBe(false);
   });
 
   it(`refuses every mutated portable pack file with a typed value and no trap (${String(ITERATIONS)} inputs, seed ${String(SEED)})`, async () => {
