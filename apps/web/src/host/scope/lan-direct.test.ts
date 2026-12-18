@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Files over an open same-Wi-Fi channel (ADR-0339) on two real Cores of the engineering module: each person offers a file
 // straight from their device, both fetch at the same time over the one ordered channel, each receiver commits the ciphertext
-// before its receipt goes, and each sender's Core confirms only from that receipt. The channel stays open for everything else.
+// before its receipt goes, and each sender's Core confirms only from that receipt. The channel stays open for everything else,
+// including typing hints (ADR-0339 amendment), which cross it only with both typing switches and both same-Wi-Fi choices on.
 // Skipped when the module is not built. Not a WebRTC, real-Wi-Fi or two-device test.
 import { existsSync } from "node:fs";
 import { IDBFactory } from "fake-indexeddb";
@@ -12,6 +13,7 @@ import type { DirectCiphertextCache } from "../../../../../packages/om-core-wasm
 import { SCOPE_WASM, connectPair, settle, type Party } from "../../../../../packages/om-core-wasm/src/test-support-lan-signal";
 import { createIndexedDbCiphertextCache, createLanDirectTransport, type LanDirectTransport } from "./lan-direct";
 import type { LocalLinkBytes } from "./local-link";
+import { bindLanTyping, createTypingService } from "./typing";
 
 const op = asOperationId;
 const bytesOf = (n: number, seed: number): Uint8Array => Uint8Array.from({ length: n }, (_, i) => (i * 31 + seed) & 255);
@@ -162,6 +164,66 @@ describe.skipIf(!existsSync(SCOPE_WASM))("files over a live same-Wi-Fi channel",
     expect(t.tB.linked(t.bob.id)).toEqual([]);
     expect(await t.tB.connect(t.bob.ctx, { messageId: a.theirs, index: 0 })).toBeNull();
   }, 60_000);
+
+  it("carries typing hints on the same channel only with the switches and the same-Wi-Fi choice on", async () => {
+    const t = await rig();
+    // The host as the engineering entry builds it: the switch change is made durable through the runtime's commit path.
+    const typingOf = (p: Party) => createTypingService({ ctx: p.ctx, engines: p.engines, persist: (commit) => p.rt.runEngineStep(p.ctx, () => ({ step: { commit } })).then(() => undefined) });
+    const a = typingOf(t.alice);
+    const b = typingOf(t.bob);
+    const on = (p: Party, conv: string) => (): boolean => { const s = p.engines.lanNearby.state(p.ctx, conv); return !("refused" in s) && s.enabled; };
+    // A second channel pair stands in for the same open channel's typing frames; the transport decodes and routes them.
+    const pipe = linkPair();
+    const tA = createLanDirectTransport();
+    const tB = createLanDirectTransport();
+    const holds = (): Promise<boolean> => Promise.resolve(false);
+    tA.attach(t.alice.ctx, t.aConv, pipe.a, { core: t.alice.core, enabled: on(t.alice, t.aConv), holds, onTyping: bindLanTyping(a, t.aConv, pipe.a, on(t.alice, t.aConv)) });
+    tB.attach(t.bob.ctx, t.bConv, pipe.b, { core: t.bob.core, enabled: on(t.bob, t.bConv), holds, onTyping: bindLanTyping(b, t.bConv, pipe.b, on(t.bob, t.bConv)) });
+    const seen: boolean[] = [];
+    b.watch(t.bConv, (v) => seen.push(v));
+    const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 10));
+
+    // Typing switches on (Alice lets Bob see, Bob shows), kept through the runtime's commit; nothing typed yet.
+    expect(await a.set({ send: true, show: false })).toEqual({ prefs: { send: true, show: false } });
+    expect(await b.set({ send: false, show: true })).toEqual({ prefs: { send: false, show: true } });
+    expect(await a.prefs()).toEqual({ send: true, show: false });
+    expect(seen).toEqual([false]);
+
+    // Both same-Wi-Fi choices on: a start shows for Bob and the stop clears it.
+    t.alice.engines.lanNearby.set(t.alice.ctx, t.aConv, true);
+    t.bob.engines.lanNearby.set(t.bob.ctx, t.bConv, true);
+    a.input(t.aConv);
+    await tick();
+    expect(pipe.frames()).toBe(1);
+    expect(seen.at(-1)).toBe(true);
+    a.done(t.aConv);
+    await tick();
+    expect(pipe.frames()).toBe(2);
+    expect(seen.at(-1)).toBe(false);
+
+    // Bob turns his choice off on a channel that stays open: Alice's next start arrives and is not shown.
+    t.bob.engines.lanNearby.set(t.bob.ctx, t.bConv, false);
+    await new Promise((r) => setTimeout(r, 4_100)); // past Core's four-second start gap
+    a.input(t.aConv);
+    await tick();
+    expect(pipe.frames()).toBe(3);
+    expect(seen.at(-1)).toBe(false);
+
+    // Alice turns hers off: neither the stop nor more typing leaves her device, though the channel is open.
+    t.alice.engines.lanNearby.set(t.alice.ctx, t.aConv, false);
+    a.done(t.aConv);
+    a.input(t.aConv);
+    await tick();
+    expect(pipe.frames()).toBe(3);
+    expect(pipe.isOpen()).toBe(true);
+
+    // After the channel closes nothing is sent, even with the choice back on.
+    t.alice.engines.lanNearby.set(t.alice.ctx, t.aConv, true);
+    pipe.a.close();
+    a.input(t.aConv);
+    await tick();
+    expect(pipe.frames()).toBe(3);
+  }, 30_000);
 
   it("the IndexedDB cache resolves after its write and rejects when it cannot write", async () => {
     const cache = createIndexedDbCiphertextCache(new IDBFactory(), "test-cache");

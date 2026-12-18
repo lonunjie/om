@@ -8,6 +8,22 @@ import type { ScopeEngines } from "../../../../../packages/om-core-wasm/src/scop
 import type { Commit } from "../../../../../packages/om-core-wasm/src/types";
 import type { TypingService } from "../../../../../packages/om-ui/src/conversations/typing";
 
+/** What `bindLanTyping` needs of the open same-Wi-Fi channel (`LocalLink.rest` fits). */
+export interface LanTypingBytes extends TypingChannel {
+  onClose(cb: () => void): void;
+}
+
+/** Typing hints on an open same-Wi-Fi channel (ADR-0339 amendment). Hints go out on the channel's other frames and come back
+ *  through the handler returned here, which the channel's decoder calls for each typing frame. Both directions read the
+ *  contact's same-Wi-Fi choice afresh: while it is off nothing is sent and nothing received is shown, even on a channel that
+ *  is still open. Core still holds both typing switches and every timing rule; the channel closing ends the controller. */
+export function bindLanTyping(typing: Pick<HostTypingService, "attach">, conversationId: string, rest: LanTypingBytes, enabled: () => boolean): (start: boolean) => void {
+  const on = (): boolean => { try { return enabled(); } catch { return false; } };
+  const side = typing.attach(conversationId, { canSend: () => on() && rest.canSend(), send: (b) => { rest.send(b); } });
+  rest.onClose(() => { side.closed(); });
+  return (start) => { if (on()) side.received(start); };
+}
+
 export interface TypingServiceOptions {
   readonly ctx: ProfileExecutionContext;
   readonly engines: Pick<ScopeEngines, "typing">;

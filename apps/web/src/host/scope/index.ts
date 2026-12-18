@@ -32,7 +32,7 @@ export { createCoreHistorySource, type FileHost, type HistorySource } from "./po
 export {
   createPluginsService, pluginHandle, type PluginOffer, type PluginRecord, type PluginSource, type PluginStore, type PluginsServiceOptions,
 } from "./plugins";
-export { createTypingService, type HostTypingService, type TypingServiceOptions } from "./typing";
+export { bindLanTyping, createTypingService, type HostTypingService, type LanTypingBytes, type TypingServiceOptions } from "./typing";
 export {
   createLocalLinkService, needsSession, type LocalLink, type LocalLinkBytes, type LocalLinkService, type LocalLinkServiceOptions, type OpenLinkOptions,
 } from "./local-link";

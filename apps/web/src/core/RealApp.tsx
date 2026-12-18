@@ -10,6 +10,7 @@ import {
 } from "@om/ui";
 import type { AlertsServices, ComposerCapture, PluginsService, PortabilityService } from "@om/ui";
 import type { NearbyLinkService, NearbyService } from "../../../../packages/om-ui/src/conversations/nearby";
+import type { TypingService } from "../../../../packages/om-ui/src/conversations/typing";
 import { InstallAffordance } from "../install/InstallAffordance";
 import { clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
@@ -75,6 +76,9 @@ export interface EngineeringServices {
   readonly portability?: PortabilityService;
   /** The per-contact same-Wi-Fi choice and "Connect now" (ADR-0323, ADR-0325). The camera for its scan is added here. */
   readonly nearby?: NearbyService;
+  /** Typing hints on a contact's open same-Wi-Fi channel (ADR-0288, ADR-0339 amendment): the two switches in the contact sheet and
+   *  the line in the open conversation. Off by default in both directions. */
+  readonly typing?: TypingService;
 }
 
 /** Adds this screen's camera to "Connect now" without copying the service, so `platform` stays live. */
@@ -376,7 +380,8 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
   const scoped = useMemo<EngineeringServices>(() => (ctx === null || scopeFor === undefined ? {} : scopeFor(ctx)), [ctx, scopeFor]);
   const nearbyScan = useQrScanner(nearbyScannerCopy);
   const nearby = useMemo(() => withNearbyScanner(scoped.nearby, nearbyScan.scanQr), [scoped.nearby, nearbyScan.scanQr]);
-  const shellServices = useMemo(() => (settingsServices === null || nearby === undefined ? settingsServices : { ...settingsServices, nearby }), [settingsServices, nearby]);
+  const shellServices = useMemo(() => (settingsServices === null || (nearby === undefined && scoped.typing === undefined) ? settingsServices
+    : { ...settingsServices, ...(nearby === undefined ? {} : { nearby }), ...(scoped.typing === undefined ? {} : { typing: scoped.typing }) }), [settingsServices, nearby, scoped.typing]);
   // Retire this identity's Home queues (a queue that won't retire expires there on its own), then wipe it here.
   const onIdentityClosed = useCallback(async (): Promise<void> => {
     if (activeId === null || ctx === null) return;

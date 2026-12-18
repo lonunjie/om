@@ -2,7 +2,7 @@
 // ENGINEERING BUILD ONLY (ADR-0268, ADR-0299). The real app over the engineering Core module, with the in-page loopback provider and
 // the scoped services composed for each identity: Settings > Plugins (a sample plugin from the frozen corpus), Settings > Import and export,
 // and, in a contact's sheet, "Find each other on the same Wi-Fi" with "Connect now" (ADR-0323, ADR-0325), whose open channel also
-// carries messages (ADR-0336) and files offered straight from the device (ADR-0339). Imported
+// carries messages (ADR-0336), files offered straight from the device (ADR-0339) and typing hints (ADR-0339 amendment). Imported
 // dynamically from main.tsx behind a statically dead branch (VITE_OM_SCOPE_ENGINES, refused in any non-dev build), and the scope
 // release guard refuses the engineering module in any non-dev bundle, so this can never ship.
 import { StrictMode, useState } from "react";
@@ -13,7 +13,7 @@ import { createWebPlatform } from "@om/web-platform";
 import { browserLanEnvironment, createLanPeer, sha256Hex } from "@om/web-platform/lan";
 import { createMemoryProvider, TEST_PROVIDER_MARKER } from "@om/core-wasm/test-support";
 import { RealApp, type EngineeringClient, type EngineeringScope, type EngineeringServices } from "../core/RealApp";
-import { createScopeServices, type LocalLinkService } from "../host/scope";
+import { bindLanTyping, createScopeServices, type HostTypingService, type LocalLinkService } from "../host/scope";
 import { createIndexedDbCiphertextCache, createLanDirectTransport, type LanDirectTransport } from "../host/scope/lan-direct";
 import { QrCode } from "../qr/QrCode";
 import { createBrowserFileHost, pickAttachment } from "./browserFiles";
@@ -59,23 +59,32 @@ function composed(core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, cl
   // History export reads this identity's own chats through the public Core queries; files go through the browser's picker and download.
   // LAN key-fetch grants go out through the runtime's durable step; "Connect now" opens a fresh om-lan-v1 peer for each attempt
   // and asks Core whether this device lacks a session before it spends a held grant (the default in createScopeServices).
-  const { plugins, portability, nearby, localLink } = createScopeServices({
+  // Typing hints ride the same open channel (ADR-0288, ADR-0339 amendment); Core holds both switches, both off by default.
+  const typingRef: { current?: HostTypingService } = {};
+  const { plugins, portability, nearby, localLink, typing } = createScopeServices({
     ctx, enabled: true, client, loaded: {
       core, plugins: { source, store, siteIsolation: false }, portability: { files: createBrowserFileHost() },
       localLink: {
         runStep: (call) => client.runEngineStep(ctx, call), sha256: sha256Hex,
         onCoreChange: (listener) => client.subscribe({ kind: "GetConversationList", ctx }, () => { listener(); }),
       },
+      // A switch change is made durable through the runtime's commit path, like every other engine step.
+      typing: { persist: (commit) => client.runEngineStep(ctx, () => ({ step: { commit } })).then(() => undefined) },
       nearby: {
         platform: lanPlatform,
         link: {
           newPeer: () => createLanPeer(lan), renderQr: (code) => <QrCode payload={code} />,
-          // The open channel's other frames carry files offered straight from either device (ADR-0339).
-          onLink: (id, link) => { direct.attach(ctx, id, link.rest, { core, enabled: () => sameWifiOn(core, ctx, id), holds: (messageId) => holds(client, ctx, id, messageId) }); },
+          // The open channel's other frames carry files offered straight from either device (ADR-0339) and typing hints.
+          onLink: (id, link) => {
+            const enabled = (): boolean => sameWifiOn(core, ctx, id);
+            const onTyping = typingRef.current === undefined ? undefined : bindLanTyping(typingRef.current, id, link.rest, enabled);
+            direct.attach(ctx, id, link.rest, { core, enabled, holds: (messageId) => holds(client, ctx, id, messageId), ...(onTyping === undefined ? {} : { onTyping }) });
+          },
         },
       },
     },
   });
+  if (typing !== undefined) typingRef.current = typing;
   // Once per identity on this page the contacts with the choice on are offered a fresh grant (ADR-0323 rule 2); Core sends
   // none while an unused one from the last day is still out (ADR-0334 rule 3). The set keeps a re-render from asking twice.
   const key = `${ctx.profileId}:${String(ctx.generation)}`;
@@ -85,6 +94,7 @@ function composed(core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, cl
   }
   return {
     ...(plugins === undefined ? {} : { plugins }), ...(portability === undefined ? {} : { portability }), ...(nearby === undefined ? {} : { nearby }),
+    ...(typing === undefined ? {} : { typing }),
   };
 }
 
