@@ -3792,6 +3792,15 @@
       "path": "decisions/ADR-0336-lan-messages-over-an-open-channel.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0337",
+      "title": "A large group frame body travels as up to 16 sealed pieces, each its own blob, so one body can reach 32 MiB while every piece fits a free Home spool object (delegated; additive)",
+      "status": "Accepted (delegated, 2026-12-18). Changes the `frame-body-large` pointer (new optional field 7), the bridge (one new command), the web drive",
+      "date": "2026-12-18",
+      "path": "decisions/ADR-0337-large-bodies-in-pieces.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

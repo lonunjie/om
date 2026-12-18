@@ -18,7 +18,7 @@ import { createDirectDriver } from "./direct-driver";
 import type { DirectCiphertextCache, DirectDriver, DirectTransport, PickedFile } from "./direct-driver";
 import { createRecoveryTicker, randomSessionId } from "./recovery-ticker";
 import type { RecoveryTicker } from "./recovery-ticker";
-import type { FrameSend, GroupCarriageStatus, GroupCore, GroupDriver, GroupOutItem, LargeFrameRef, SealedFrame } from "./groups-driver";
+import type { FrameSend, GroupCarriageStatus, GroupCore, GroupDriver, GroupOutItem, LargeFrameRef, LargeUpload, SealedFrame } from "./groups-driver";
 
 const KEY_PREFIX = "core/";
 /** Sealed attachment bytes waiting for their upload, in the profile's encrypted store (never under `core/`, which is Core's own records). */
@@ -590,12 +590,12 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     lanePump: (ctx) => exclusive(async () => groupStep(await groupCall({ cmd: "group_lane_pump", ctx: ctxOf(ctx) }), ctx)),
     frameReceive: (ctx, wrapper) => exclusive(async () => groupStep(await groupCall({ cmd: "group_frame_receive", ctx: ctxOf(ctx), wrapper }), ctx)),
     largePrepare: (ctx, to, wire) => exclusive(async () => {
-      const r = core.call({ cmd: "group_large_prepare", ctx: ctxOf(ctx), to, wire }) as { blobId?: string; ciphertext?: string; digest?: string; length?: number; refused?: string; commit?: Commit | null };
+      const r = core.call({ cmd: "group_large_prepare", ctx: ctxOf(ctx), to, wire }) as { blobId?: string; ciphertext?: string; digest?: string; length?: number; pieces?: LargeUpload[]; refused?: string; commit?: Commit | null };
       if (r.refused !== undefined || r.blobId === undefined) return { ok: false as const, refused: r.refused ?? "invalid" };
       await kvCommit(r, ctx); // the sealed body is recorded before its bytes leave
       return r.ciphertext === undefined || r.digest === undefined || r.length === undefined
         ? { ok: true as const, blobId: r.blobId }
-        : { ok: true as const, blobId: r.blobId, upload: { ciphertext: r.ciphertext, digest: r.digest, length: r.length } };
+        : { ok: true as const, blobId: r.blobId, upload: { ciphertext: r.ciphertext, digest: r.digest, length: r.length }, ...(r.pieces === undefined ? {} : { pieces: r.pieces }) };
     }),
     largeReceipt: (ctx, blobId, receipt) => exclusive(async () => {
       const r = core.call({ cmd: "group_large_receipt", ctx: ctxOf(ctx), blobId, receipt }) as { refused?: string; commit?: Commit | null };
@@ -605,7 +605,15 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     }),
     largeSend: (ctx, to, wire) => exclusive(async () => frames(core.call({ cmd: "group_large_send", ctx: ctxOf(ctx), to, wire }) as never, ctx)),
     largeRef: (ctx, wrapper) => (core.call({ cmd: "group_frame_large_ref", ctx: ctxOf(ctx), wrapper }) as { ref?: LargeFrameRef | null }).ref ?? null,
-    frameReceiveLarge: (ctx, wrapper, blob) => exclusive(async () => groupStep(await groupCall({ cmd: "group_frame_receive_large", ctx: ctxOf(ctx), wrapper, blob }), ctx)),
+    frameReceiveLarge: (ctx, wrapper, blob) => exclusive(async () => {
+      if (typeof blob === "string") return groupStep(await groupCall({ cmd: "group_frame_receive_large", ctx: ctxOf(ctx), wrapper, blob }), ctx);
+      // ADR-0336: each piece crosses the bridge in a command of its own (its input holds 16 MiB), then Core opens them all.
+      for (const piece of blob) {
+        const st = core.call({ cmd: "group_large_stage", piece }) as { refused?: string };
+        if (st.refused !== undefined) return { ok: false as const, refused: st.refused };
+      }
+      return groupStep(await groupCall({ cmd: "group_frame_receive_large", ctx: ctxOf(ctx), wrapper }), ctx);
+    }),
     pendingLarge: (ctx) => (core.call({ cmd: "group_pending_large", ctx: ctxOf(ctx) }) as { wrappers?: string[] }).wrappers ?? [],
     pendingRefresh: (ctx) => exclusive(async () => { await kvCommit(core.call({ cmd: "group_pending_refresh", ctx: ctxOf(ctx) }) as { commit?: Commit | null }, ctx); }),
     pendingRetry: (ctx) => exclusive(async () => groupStep(await groupCall({ cmd: "group_pending_retry", ctx: ctxOf(ctx) }), ctx)),

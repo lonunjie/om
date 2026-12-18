@@ -966,14 +966,15 @@ impl AppState {
     // ------------------------------------------------------------------------------------------ large frames (ADR-0317)
 
     /// Seal the body of a Welcome or Commit that [`Self::carry_frame_out`] refused as `large_frame`, once, for a
-    /// BlobStore. Returns the BlobID and the ciphertext to upload, or no ciphertext when this body's blob is already
-    /// stored (the receipt is held): every destination of one Commit then reuses that upload. The body is rebuilt only
-    /// when no receipt is held yet; a body sealed earlier and never uploaded is simply replaced.
+    /// BlobStore, as pieces (ADR-0336). Returns the first piece's BlobID and every piece's BlobID and ciphertext to
+    /// upload in order, or no pieces when this body is already stored (every receipt is held): every destination of one
+    /// Commit then reuses that upload. The body is rebuilt only when not every receipt is held; a body sealed earlier and
+    /// not fully uploaded is simply replaced (pieces already put expire with the spool's retention).
     pub fn carry_large_prepare<Rg: RngCore + CryptoRng>(
         &mut self,
         env: &mut CarryEnv<'_, Rg>,
         out: &Outbound,
-    ) -> R<([u8; 32], Option<Vec<u8>>)> {
+    ) -> R<crate::engine::LargePrepared> {
         let key = large_wire_key(&out.wire)?;
         let now_s = env.now_s;
         self.group_carriage
@@ -983,13 +984,13 @@ impl AppState {
             .group_carriage
             .large_out
             .iter()
-            .find(|l| l.wire == key && !l.locations.is_empty())
+            .find(|l| l.wire == key && l.uploaded())
         {
             return Ok((
                 un(&l.blob_id)?
                     .try_into()
                     .map_err(|_| GroupError("record_corrupt"))?,
-                None,
+                vec![],
             ));
         }
         let body = match (&out.to, &out.wire) {
@@ -1011,23 +1012,43 @@ impl AppState {
             (Target::Device { .. }, GroupWire::Migration { .. }) => migration_body(&out.wire)?,
             _ => return err("frame_kind_not_large"),
         };
-        let blob = cg::seal_large(&body, env.rng)?;
+        let sealed = cg::seal_large(&body, env.rng)?;
         self.group_carriage.large_out.retain(|l| l.wire != key);
         if self.group_carriage.large_out.len() >= cg::MAX_LARGE_OUT {
             return err("large_out_full");
         }
+        let first = &sealed.pieces[0];
         self.group_carriage.large_out.push(cg::LargeOut {
             wire: key,
-            inner_kind: blob.inner_kind,
-            blob_id: hex(&blob.blob_id),
-            size: blob.size,
-            digest: hex(&blob.digest),
-            key: hex(&blob.key).into(),
+            inner_kind: sealed.inner_kind,
+            blob_id: hex(&first.blob_id),
+            size: sealed.size,
+            digest: hex(&first.digest),
+            key: hex(&first.key).into(),
             locations: vec![],
             read_cap: String::new(),
             since_s: now_s,
+            more: sealed.pieces[1..]
+                .iter()
+                .map(|p| cg::LargePieceOut {
+                    blob_id: hex(&p.blob_id),
+                    size: p.size,
+                    digest: hex(&p.digest),
+                    key: hex(&p.key).into(),
+                    locations: vec![],
+                    read_cap: String::new(),
+                })
+                .collect(),
         });
-        Ok((blob.blob_id, Some(blob.ciphertext)))
+        let first_id = first.blob_id;
+        Ok((
+            first_id,
+            sealed
+                .pieces
+                .into_iter()
+                .map(|p| (p.blob_id, p.ciphertext))
+                .collect(),
+        ))
     }
 
     /// Record the BlobStore receipt for a prepared large body (the host uploaded it).
@@ -1047,20 +1068,29 @@ impl AppState {
             return err("large_receipt_invalid");
         }
         let id = hex(blob_id);
-        let l = self
+        // ADR-0336: the receipt may be for the first piece or any later one.
+        let (digest, locations, read_cap) = self
             .group_carriage
             .large_out
             .iter_mut()
-            .find(|l| l.blob_id == id)
+            .find_map(|l| {
+                if l.blob_id == id {
+                    return Some((&l.digest, &mut l.locations, &mut l.read_cap));
+                }
+                l.more
+                    .iter_mut()
+                    .find(|p| p.blob_id == id)
+                    .map(|p| (&p.digest, &mut p.locations, &mut p.read_cap))
+            })
             .ok_or(GroupError("large_unknown"))?;
         if receipt.digest
-            != <[u8; 32]>::try_from(un(&l.digest)?.as_slice())
+            != <[u8; 32]>::try_from(un(digest)?.as_slice())
                 .map_err(|_| GroupError("record_corrupt"))?
         {
             return err("large_receipt_invalid");
         }
-        l.locations = receipt.locations.clone();
-        l.read_cap = hex(&receipt.read_cap);
+        *locations = receipt.locations.clone();
+        *read_cap = hex(&receipt.read_cap);
         Ok(())
     }
 
@@ -1076,7 +1106,7 @@ impl AppState {
             .group_carriage
             .large_out
             .iter()
-            .find(|l| l.wire == key && !l.locations.is_empty())
+            .find(|l| l.wire == key && l.uploaded())
             .cloned()
             .ok_or(GroupError("large_not_uploaded"))?;
         let b32 = |x: &str| -> R<[u8; 32]> {
@@ -1090,6 +1120,20 @@ impl AppState {
             key: b32(&l.key)?,
             locations: l.locations.clone(),
             read_cap: un(&l.read_cap)?,
+            more: l
+                .more
+                .iter()
+                .map(|p| {
+                    Ok(cg::LargePiece {
+                        blob_id: b32(&p.blob_id)?,
+                        size: p.size,
+                        digest: b32(&p.digest)?,
+                        key: b32(&p.key)?,
+                        locations: p.locations.clone(),
+                        read_cap: un(&p.read_cap)?,
+                    })
+                })
+                .collect::<R<_>>()?,
         }))?;
         match (&out.to, &out.wire) {
             (
@@ -1133,14 +1177,14 @@ impl AppState {
             .blob_ref()
     }
 
-    /// Handle a received large frame with the blob the host fetched for it (verified before decryption). A held
-    /// pointer keeps its age; once it is applied it leaves the held list.
+    /// Handle a received large frame with the blobs the host fetched for it, one per piece in order (ADR-0336; each
+    /// verified before decryption). A held pointer keeps its age; once it is applied it leaves the held list.
     pub fn carry_frame_in_large(
         &mut self,
         gctx: &mut GroupCtx<'_>,
         now_s: u64,
         wrapper: &[u8],
-        blob: &[u8],
+        blob: &[&[u8]],
     ) -> R<GroupReply> {
         let w = hex(wrapper);
         let since = self
@@ -1889,7 +1933,7 @@ impl AppState {
         now_s: u64,
         wrapper: &[u8],
         since: Option<u64>,
-        blob: Option<&[u8]>,
+        blob: Option<&[&[u8]]>,
     ) -> R<GroupReply> {
         let (room, inner) = self.carry_open_wrapper(now_s, wrapper)?;
         let mut body = cg::decode_frame(&inner)?;
@@ -1904,7 +1948,10 @@ impl AppState {
         } = &body
         {
             // ADR-0322: the successor tree's blob, fetched by the same host steps and verified before anything else.
-            let tree = cg::open_migration_tree(a, blob.ok_or(GroupError("large_frame_fetch"))?)?;
+            let tree = match blob.ok_or(GroupError("large_frame_fetch"))? {
+                [one] => cg::open_migration_tree(a, one)?,
+                _ => return err("large_frame_integrity"),
+            };
             if let FrameBody::MigrationWelcome { tree: t, .. } = &mut body {
                 *t = cg::MigrationTree::Inline(tree);
             }

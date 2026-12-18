@@ -299,6 +299,20 @@ fn carriage_commands_answer_typed_shapes_and_protection_intents_work() {
     assert!(lr["ref"].is_null(), "{lr}");
     let r = s[0].step(json!({ "cmd": "group_frame_receive_large", "ctx": s[0].ctx, "wrapper": "00ff", "blob": "00" }));
     assert!(r["refused"].is_string(), "{r}");
+    // ADR-0336: pieces are staged one command each, at most 16; a receive without `blob` takes them and empties the stage
+    for n in 1..=16 {
+        let st = s[0].step(json!({ "cmd": "group_large_stage", "piece": "00" }));
+        assert_eq!(st["staged"], n, "{st}");
+    }
+    let st = s[0].step(json!({ "cmd": "group_large_stage", "piece": "00" }));
+    assert_eq!(st["refused"], "large_stage_full", "{st}");
+    let st = s[0].step(json!({ "cmd": "group_large_stage", "piece": "00" }));
+    assert_eq!(st["staged"], 1, "{st}");
+    let r = s[0]
+        .step(json!({ "cmd": "group_frame_receive_large", "ctx": s[0].ctx, "wrapper": "00ff" }));
+    assert!(r["refused"].is_string(), "{r}");
+    let st = s[0].step(json!({ "cmd": "group_large_stage", "piece": "00" }));
+    assert_eq!(st["staged"], 1, "{st}");
     let r = s[0].step(
         json!({ "cmd": "group_large_prepare", "ctx": s[0].ctx, "to": { "relationship": rel },
         "wire": { "t": "decline", "invite_id": "00" } }),

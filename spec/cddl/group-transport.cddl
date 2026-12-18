@@ -55,14 +55,27 @@ frame-body-key-update = {
 ; ADR-0317: a commit or welcome body too large for one bucket. The body (the canonical frame-body-commit or
 ; frame-body-welcome) is encrypted once with the attachment scheme (ADR-0150) and stored once in a BlobStore; each
 ; destination device gets this small frame, sealed to its route like any other.
+; ADR-0336: a body may be split into pieces, each a blob of its own (own BlobID, key and digest). Fields 1 and 3 to 6
+; then describe the first piece and field 7 the rest, in order. Every piece but the last has the first piece's length
+; (plaintext_size less the lengths in field 7), the last is not longer, each is at most 16777200 bytes, and a body
+; without field 7 is one piece of at most 16777200 bytes; a receiver drops any other split.
 frame-body-large = {
   0: 1 / 4 / 7,                             ; inner_kind: commit, welcome or migration (7: ADR-0322)
-  1: bstr .size 32,                         ; blob_id
-  2: 1..16777200,                           ; plaintext_size (the encoded body)
+  1: bstr .size 32,                         ; blob_id (of the first piece)
+  2: 1..33554432,                           ; plaintext_size (the whole encoded body; ADR-0336: at most 32 MiB)
   3: bstr .size 32,                         ; ciphertext_digest, OM-BLOB-CIPHERTEXT-HASH-v1
   4: bstr .size 32,                         ; content_key, single use
   5: [1*8 tstr .size (1..2048)],            ; locations from the BlobStore receipt
   6: bstr .size (16..64),                   ; read_cap from the BlobStore receipt
+  ? 7: [1*15 frame-large-piece],            ; ADR-0336: the pieces after the first, in order
+}
+frame-large-piece = {
+  0: bstr .size 32,                         ; blob_id
+  1: 1..16777200,                           ; plaintext_size of this piece
+  2: bstr .size 32,                         ; ciphertext_digest of this piece
+  3: bstr .size 32,                         ; content_key of this piece, single use
+  4: [1*8 tstr .size (1..2048)],            ; locations from this piece's BlobStore receipt
+  5: bstr .size (16..64),                   ; read_cap from this piece's BlobStore receipt
 }
 
 group-release = {

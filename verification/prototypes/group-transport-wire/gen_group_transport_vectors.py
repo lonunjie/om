@@ -126,6 +126,15 @@ BODY_ROUTE_UPDATE = M([0, [route_bytes(ROUTES["typical"])]])
 BODY_LARGE = M([0, 4], [1, B(det("large-blob-id", 32))], [2, 3_100_000], [3, B(det("large-digest", 32))],
                [4, B(det("large-content-key", 32))], [5, ["https://home.example/v1/blobs/large"]],
                [6, B(det("large-read-cap", 32))])
+# ADR-0336: a Welcome of about 2,000 profile-4 leaves (about 12 MB) in six 2 MiB pieces, each a blob of its own
+LARGE_PIECE = 2 * 1024 * 1024
+BODY_LARGE_PIECES = M([0, 4], [1, B(det("large-piece-0-id", 32))], [2, 5 * LARGE_PIECE + 1_614_000],
+                      [3, B(det("large-piece-0-digest", 32))], [4, B(det("large-piece-0-key", 32))],
+                      [5, ["https://home.example/v1/blobs/p0"]], [6, B(det("large-piece-0-cap", 32))],
+                      [7, [M([0, B(det(f"large-piece-{i}-id", 32))], [1, LARGE_PIECE if i < 5 else 1_614_000],
+                             [2, B(det(f"large-piece-{i}-digest", 32))], [3, B(det(f"large-piece-{i}-key", 32))],
+                             [4, [f"https://home.example/v1/blobs/p{i}"]], [5, B(det(f"large-piece-{i}-cap", 32))])
+                           for i in range(1, 6)]])
 
 # ADR-0331: a device's refresh of its own leaf: the kind-5 binding and an update-only MLS Commit (about 1 KB at a few
 # leaves; ADR-0314 estimates about 31 KB at 2,000)
@@ -148,6 +157,7 @@ def frame(kind, body):
 
 FRAMES = {k: frame(k, b) for k, b in BODIES.items()}
 FRAMES["commit-without-added-devices"] = frame("commit", BODY_COMMIT_MIN)
+FRAMES["large-in-pieces"] = frame("large", BODY_LARGE_PIECES)
 # a Welcome that also carries the signed head of every account it names (D44 ruling): optional field 4
 ACCOUNT_HEAD = M([0, B(v4.ACC_B)], [1, HEAD_BYTES], [2, B(det("account-state-body", 400))],
                  [3, [B(det("credential-body-0", 300))]])

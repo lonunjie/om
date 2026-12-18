@@ -7393,7 +7393,8 @@
               32
             ]
           },
-          "req": true
+          "req": true,
+          "note": "the first piece's BlobID (ADR-0336)"
         },
         {
           "key": 2,
@@ -7401,10 +7402,11 @@
           "type": {
             "uint": [
               1,
-              16777200
+              33554432
             ]
           },
-          "req": true
+          "req": true,
+          "note": "the whole encoded body (ADR-0336: at most 32 MiB; one piece at most 16777200, the attachment scheme's bound)"
         },
         {
           "key": 3,
@@ -7449,6 +7451,99 @@
         },
         {
           "key": 6,
+          "name": "read_cap",
+          "type": {
+            "bstr": [
+              16,
+              64
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 7,
+          "name": "more_pieces",
+          "type": {
+            "array": {
+              "ref": "FrameLargePiece"
+            },
+            "n": [
+              1,
+              15
+            ]
+          },
+          "req": false,
+          "note": "ADR-0336: the pieces after the first, in order. Every piece but the last has the first piece's length (size less the sum of these), the last is not longer, each at most 16777200; any other split is dropped"
+        }
+      ]
+    },
+    "FrameLargePiece": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "blob_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 1,
+          "name": "plaintext_size",
+          "type": {
+            "uint": [
+              1,
+              16777200
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 2,
+          "name": "ciphertext_digest",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "DS-HASH OM-BLOB-CIPHERTEXT-HASH-v1 over this piece's exact blob bytes, checked before decryption"
+        },
+        {
+          "key": 3,
+          "name": "content_key",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "single-use content key of this piece (ADR-0336); travels only inside the sealed frame"
+        },
+        {
+          "key": 4,
+          "name": "locations",
+          "type": {
+            "array": {
+              "tstr": [
+                1,
+                2048
+              ]
+            },
+            "n": [
+              1,
+              8
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 5,
           "name": "read_cap",
           "type": {
             "bstr": [

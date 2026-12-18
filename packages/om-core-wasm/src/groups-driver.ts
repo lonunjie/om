@@ -44,12 +44,19 @@ export interface GroupCarriageStatus {
   readonly laneLost: number;
 }
 export type FrameSend = { readonly ok: true; readonly sealed: readonly SealedFrame[] } | { readonly ok: false; readonly refused: string };
-/** ADR-0317: a large body Core sealed once; `upload` is absent when this body is already stored (another device of the same Commit). */
+/** ADR-0336: one piece of a large body to put, with its own BlobID. */
+export interface LargeUpload { readonly blobId: string; readonly ciphertext: string; readonly digest: string; readonly length: number }
+/**
+ * ADR-0317: a large body Core sealed once; `upload` is absent when this body is already stored (another device of the same Commit).
+ * ADR-0336: `pieces` lists every piece in order (`upload` is the first); each is put and receipted on its own.
+ */
 export type LargePrepared =
-  | { readonly ok: true; readonly blobId: string; readonly upload?: { readonly ciphertext: string; readonly digest: string; readonly length: number } }
+  | { readonly ok: true; readonly blobId: string; readonly upload?: { readonly ciphertext: string; readonly digest: string; readonly length: number }; readonly pieces?: readonly LargeUpload[] }
   | { readonly ok: false; readonly refused: string };
-/** ADR-0317: where a received large frame's blob is (the content key stays in Core). `length` is the ciphertext length. */
-export interface LargeFrameRef { readonly locations: readonly string[]; readonly readCap: string; readonly digest: string; readonly length: number }
+/** ADR-0336: where one piece of a received large frame is. `length` is the ciphertext length. */
+export interface LargePieceRef { readonly locations: readonly string[]; readonly readCap: string; readonly digest: string; readonly length: number }
+/** ADR-0317: where a received large frame's blob is (the content keys stay in Core); the top-level fields are the first piece, `pieces` all of them (ADR-0336). */
+export interface LargeFrameRef extends LargePieceRef { readonly pieces?: readonly LargePieceRef[] }
 
 /** The low-level Core calls the driver needs; `createCoreRuntime` implements them over the wasm module (each one durable before it resolves). */
 export interface GroupCore extends GroupApi {
@@ -71,7 +78,8 @@ export interface GroupCore extends GroupApi {
   largeSend(ctx: ProfileExecutionContext, to: GroupTarget, wire: GroupWire): Promise<FrameSend>;
   /** ADR-0317 receive: where to fetch the blob of a wrapper `frameReceive` refused as `large_frame_fetch`; null when it is no pointer. */
   largeRef(ctx: ProfileExecutionContext, wrapper: string): LargeFrameRef | null;
-  frameReceiveLarge(ctx: ProfileExecutionContext, wrapper: string, blob: string): Promise<GroupStep>;
+  /** One fetched blob (hex), or every piece in the pointer's order (ADR-0336). */
+  frameReceiveLarge(ctx: ProfileExecutionContext, wrapper: string, blob: string | readonly string[]): Promise<GroupStep>;
   /** Held large frames (waiting for a head) whose blob is fetched again before a retry. */
   pendingLarge(ctx: ProfileExecutionContext): readonly string[];
   pendingRefresh(ctx: ProfileExecutionContext): Promise<void>;
@@ -177,29 +185,39 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
   async function sendLarge(ctx: ProfileExecutionContext, to: GroupTarget, wire: GroupWire): Promise<FrameSend> {
     const p = await core.largePrepare(ctx, to, wire);
     if (!p.ok) return { ok: false, refused: p.refused };
-    if (p.upload !== undefined) {
+    // ADR-0336: every piece is its own put and receipt, in order; one that fails leaves the item to be tried again.
+    const uploads = p.pieces ?? (p.upload === undefined ? [] : [{ blobId: p.blobId, ...p.upload }]);
+    for (const u of uploads) {
       const ids = putIds();
       let r;
       try {
         r = await provider.perform(
-          { call: "put_blob", blobId: p.blobId, ownerCap: ids.ownerCap, requestId: ids.requestId, digest: p.upload.digest, length: p.upload.length },
-          { ciphertext: fromHex(p.upload.ciphertext) },
+          { call: "put_blob", blobId: u.blobId, ownerCap: ids.ownerCap, requestId: ids.requestId, digest: u.digest, length: u.length },
+          { ciphertext: fromHex(u.ciphertext) },
         );
       } catch { return { ok: false, refused: "large_upload_unavailable" }; }
       if (r.result !== "bytes") return { ok: false, refused: r.result === "err" && (r.error.kind === "unavailable" || r.error.kind === "timeout") ? "large_upload_unavailable" : "large_upload_refused" };
-      const k = await core.largeReceipt(ctx, p.blobId, r.bytes);
+      const k = await core.largeReceipt(ctx, u.blobId, r.bytes);
       if (!k.ok) return { ok: false, refused: k.refused };
     }
     return core.largeSend(ctx, to, wire);
   }
 
-  type Fetched = { readonly blob: string } | "retry" | "gone";
-  /** Fetch a pointer's blob from the first location that answers; an outage is retried, a missing or wrong object is not. */
+  type Fetched = { readonly blob: string | readonly string[] } | "retry" | "gone";
+  /**
+   * Fetch a pointer's blob from the first location that answers; an outage is retried, a missing or wrong object is not.
+   * ADR-0336: a body in several pieces is fetched piece by piece, in order, and handed over only when every piece is in.
+   */
   async function fetchLarge(ref: LargeFrameRef): Promise<Fetched> {
-    let r;
-    try { r = await provider.perform({ call: "get_blob", locations: ref.locations, readCap: ref.readCap, digest: ref.digest, length: ref.length }); } catch { return "retry"; }
-    if (r.result === "bytes") return { blob: r.bytes };
-    return r.result === "err" && (r.error.kind === "unavailable" || r.error.kind === "timeout") ? "retry" : "gone";
+    const blobs: string[] = [];
+    for (const p of ref.pieces ?? [ref]) {
+      let r;
+      try { r = await provider.perform({ call: "get_blob", locations: p.locations, readCap: p.readCap, digest: p.digest, length: p.length }); } catch { return "retry"; }
+      if (r.result !== "bytes") return r.result === "err" && (r.error.kind === "unavailable" || r.error.kind === "timeout") ? "retry" : "gone";
+      blobs.push(r.bytes);
+    }
+    const [only, ...rest] = blobs;
+    return { blob: only !== undefined && rest.length === 0 ? only : blobs };
   }
 
   /** Hand Core one received wrapper; a large pointer is applied with its fetched blob. "retry" leaves the wrapper unacknowledged. */

@@ -24,8 +24,9 @@ use crate::state::*;
 use std::collections::BTreeMap;
 use zeroize::Zeroize;
 
-/// A large body's BlobID and, when it is not stored yet, the ciphertext to upload (ADR-0318).
-pub type LargePrepared = ([u8; 32], Option<Vec<u8>>);
+/// ADR-0317, ADR-0336: the first piece's BlobID, and every piece's BlobID and ciphertext to upload in order (none when
+/// the body is already stored).
+pub type LargePrepared = ([u8; 32], Vec<([u8; 32], Vec<u8>)>);
 
 /// One relationship-lane event handed to the group flow: the relationship and the flow's answer.
 pub type LanePumped = (String, Result<GroupReply, GroupError>);
@@ -1095,13 +1096,14 @@ impl<R: RngCore + CryptoRng> Core<R> {
         Ok(self.slot(ctx)?.state.app.carry_large_ref(now_s, wrapper))
     }
 
-    /// ADR-0318: apply a received large frame with the blob the host fetched for it. The blob is checked against the
-    /// pointer's digest and length before anything is decrypted; a mismatch is a drop.
+    /// ADR-0318: apply a received large frame with the blobs the host fetched for it, one per piece in the pointer's
+    /// order (ADR-0336). Each is checked against its piece's digest and length before anything is decrypted; a mismatch
+    /// or a missing piece is a drop.
     pub fn group_frame_receive_large(
         &mut self,
         ctx: &ProfileExecutionContext,
         wrapper: &[u8],
-        blob: &[u8],
+        blob: &[&[u8]],
     ) -> Result<(Result<GroupReply, GroupError>, Step), CoreError> {
         self.group_step(ctx, |app, gctx| {
             let now_s = gctx.now_ms / 1000;

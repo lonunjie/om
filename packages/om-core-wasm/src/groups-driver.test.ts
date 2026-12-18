@@ -9,7 +9,7 @@ import type { ConversationId, GroupEvent, GroupStep, GroupTarget, GroupWire, Hom
 import { createCoreRuntime, instantiateCore } from "./index";
 import type { WasmCoreClient } from "./index";
 import { createGroupDriver } from "./groups-driver";
-import type { FrameSend, GroupCarriageStatus, GroupCore, GroupOutItem, LargeFrameRef, LargePrepared } from "./groups-driver";
+import type { FrameSend, GroupCarriageStatus, GroupCore, GroupOutItem, LargeFrameRef, LargePieceRef, LargePrepared } from "./groups-driver";
 import { createGroupFaults } from "./groups-loopback";
 import type { GroupFaults } from "./groups-loopback";
 import { createMemoryKv, createMemoryProvider, TEST_RELAY_URI } from "./test-support";
@@ -626,7 +626,7 @@ describe("group driver: large Welcomes and Commits (ADR-0317, scripted Core)", (
     core.frameAnswers.set("L", { ok: false, refused: "large_frame_fetch" });
     core.largeRef = (_c, w) => (w === "L" || w === "L2" ? ref : null);
     core.frameAnswers.set("L2", { ok: false, refused: "large_frame_fetch" });
-    const opened: [string, string][] = [];
+    const opened: [string, string | readonly string[]][] = [];
     const joined: GroupEvent = { kind: "joined" } as never;
     core.frameReceiveLarge = (_c, w, blob) => { opened.push([w, blob]); return Promise.resolve({ ok: true, events: [joined], out: [] }); };
     const r = store();
@@ -662,5 +662,52 @@ describe("group driver: large Welcomes and Commits (ADR-0317, scripted Core)", (
     await mk(core, r, createMemoryKv()).flush(ctx);
     expect(r.gets).toBe(1);
     expect(opened).toEqual(["H"]);
+  });
+
+  it("a body in several pieces is put piece by piece and fetched piece by piece; a missing piece keeps the pointer (ADR-0336)", async () => {
+    const core = scripted({ seal: () => ({ ok: false, refused: "large_frame" }) });
+    core.box = [item(1, dev(1), "commit")];
+    const pieces = [0, 1, 2].map((i) => ({ blobId: "b" + String(i), ciphertext: "aa".repeat(i + 1), digest: String(i).repeat(64), length: i + 1 }));
+    core.largePrepare = () => Promise.resolve({ ok: true, blobId: "b0", upload: { ciphertext: "aa", digest: "0".repeat(64), length: 1 }, pieces });
+    const receipts: string[] = [];
+    core.largeReceipt = (_c, blobId) => { receipts.push(blobId); return Promise.resolve({ ok: true as const }); };
+    core.largeSend = () => Promise.resolve({ ok: true, sealed: [{ device: "d1", wrapper: "Ld1", entry }] });
+    const r = relay();
+    const puts: string[] = [];
+    const gets: string[] = [];
+    let missing = "";
+    const inner = r.perform.bind(r);
+    r.perform = (call: NetCall, extra?: { ciphertext?: Uint8Array }): Promise<NetResult> => {
+      if (call.call === "put_blob") { puts.push(call.blobId + ":" + String(extra?.ciphertext?.length ?? -1)); return Promise.resolve({ result: "bytes", bytes: "a0" }); }
+      if (call.call === "get_blob") {
+        gets.push(call.digest);
+        return Promise.resolve(call.digest === missing ? { result: "err", error: { kind: "unavailable" } } : { result: "bytes", bytes: call.digest.slice(0, 2) });
+      }
+      return inner(call);
+    };
+    await mk(core, r, createMemoryKv()).flush(ctx);
+    expect(puts).toEqual(["b0:1", "b1:2", "b2:3"]);
+    expect(receipts).toEqual(["b0", "b1", "b2"]);
+    expect(r.deposits).toEqual(["Ld1"]);
+
+    const rx = scripted();
+    rx.mailboxes = [{ mailbox: "m1", relayUri: TEST_RELAY_URI }];
+    rx.frameAnswers.set("L", { ok: false, refused: "large_frame_fetch" });
+    const piece = (d: string): LargePieceRef => ({ locations: ["https://home.example/v1/blobs/" + d], readCap: "cd".repeat(32), digest: d.repeat(64), length: 3 });
+    rx.largeRef = () => ({ ...piece("a"), pieces: [piece("a"), piece("b"), piece("c")] });
+    const opened: (string | readonly string[])[] = [];
+    rx.frameReceiveLarge = (_c, _w, blob) => { opened.push(blob); return Promise.resolve(empty); };
+    r.boxes.set("m1", [{ seq: 1, bytes: "L" }] as never);
+    missing = "b".repeat(64);
+    const d = mk(rx, r, createMemoryKv());
+    gets.length = 0;
+    await d.flush(ctx);
+    expect(gets).toEqual(["a".repeat(64), "b".repeat(64)]); // stopped at the missing piece
+    expect(opened).toEqual([]);
+    expect(r.acks).toEqual([]);
+    missing = "";
+    await d.flush(ctx);
+    expect(opened).toEqual([["aa", "bb", "cc"]]);
+    expect(r.acks).toEqual([1]);
   });
 });

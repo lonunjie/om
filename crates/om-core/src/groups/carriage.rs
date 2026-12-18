@@ -92,12 +92,36 @@ pub const TREE_MEDIA_TYPE: &str = "application/octet-stream";
 pub const FK_LARGE: u64 = 10;
 /// A device's refresh of its own leaf (ADR-0331): a kind-5 binding and a Commit with no proposals. Never large.
 pub const FK_KEY_UPDATE: u64 = 11;
-/// The largest body a large frame carries: the attachment scheme's one-piece bound (ADR-0317).
-pub const MAX_LARGE_BODY: usize = crate::attach::HARD_MAX_PLAINTEXT as usize;
+/// The largest body a large frame carries (ADR-0336): 32 MiB in at most [`MAX_LARGE_PIECES`] pieces. Before ADR-0336
+/// this was the attachment scheme's one-piece bound, which still bounds each piece ([`MAX_PIECE_BODY`]).
+pub const MAX_LARGE_BODY: usize = 32 * 1024 * 1024;
+/// The largest single blob: the attachment scheme's one-piece bound. Bounds each piece of a large body and a migration
+/// Welcome's tree blob (ADR-0322).
+pub const MAX_PIECE_BODY: usize = crate::attach::HARD_MAX_PLAINTEXT as usize;
+/// Pieces one large body may have (ADR-0336): the first named by fields 1 to 6, up to 15 more in field 7.
+pub const MAX_LARGE_PIECES: usize = 16;
+/// The piece size this sender uses (ADR-0336): an implementation parameter, never a wire rule. 2 MiB stays inside the
+/// reference Home's 4 MiB free-spool object and keeps each piece's hex form well inside the WASM bridge's 16 MiB input.
+pub const LARGE_PIECE: usize = 2 * 1024 * 1024;
 
 #[cfg(feature = "test-loopback")]
 thread_local! {
     static DIRECT_LIMIT: core::cell::Cell<Option<usize>> = const { core::cell::Cell::new(None) };
+    static PIECE: core::cell::Cell<Option<usize>> = const { core::cell::Cell::new(None) };
+}
+
+/// Tests only: lower the piece length (ADR-0336), so a small real Room exercises several pieces end to end.
+#[cfg(feature = "test-loopback")]
+pub fn set_piece_for_test(piece: Option<usize>) {
+    PIECE.with(|c| c.set(piece));
+}
+
+fn piece_len() -> usize {
+    #[cfg(feature = "test-loopback")]
+    if let Some(n) = PIECE.with(|c| c.get()) {
+        return n;
+    }
+    LARGE_PIECE
 }
 
 /// Tests only: lower the largest body sent directly, so a small real Room exercises the large-frame path end to end.
@@ -525,6 +549,46 @@ pub struct LargeRef {
     pub key: [u8; 32],
     pub locations: Vec<String>,
     pub read_cap: Vec<u8>,
+    /// ADR-0336: the pieces after the first, in order (field 7; empty for a one-piece body). When present, `size` is
+    /// the whole body's length and the fields above describe the first piece, whose length is `size` less theirs.
+    pub more: Vec<LargePiece>,
+}
+
+/// `frame-large-piece` (ADR-0336): one more piece of a large body, a blob of its own with its own key.
+#[derive(Clone, PartialEq, Eq)]
+pub struct LargePiece {
+    pub blob_id: [u8; 32],
+    pub size: u64,
+    pub digest: [u8; 32],
+    pub key: [u8; 32],
+    pub locations: Vec<String>,
+    pub read_cap: Vec<u8>,
+}
+
+impl core::fmt::Debug for LargePiece {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("LargePiece")
+            .field("size", &self.size)
+            .field("key", &"<redacted>")
+            .finish_non_exhaustive()
+    }
+}
+
+/// The piece rule of ADR-0336, the same for sender and receiver: one piece of at most [`MAX_PIECE_BODY`]; or 2 to
+/// [`MAX_LARGE_PIECES`] pieces where every piece but the last has the same length (at most [`MAX_PIECE_BODY`]) and the
+/// last is not longer; the whole at most [`MAX_LARGE_BODY`]. So the split of a body is fixed by its first piece's length.
+fn pieces_valid(sizes: &[u64]) -> bool {
+    let Some((&last, rest)) = sizes.split_last() else {
+        return false;
+    };
+    let total: u64 = sizes.iter().sum();
+    if sizes.len() > MAX_LARGE_PIECES || total > MAX_LARGE_BODY as u64 || last == 0 {
+        return false;
+    }
+    match rest.first() {
+        None => last <= MAX_PIECE_BODY as u64,
+        Some(&s) => s <= MAX_PIECE_BODY as u64 && rest.iter().all(|&x| x == s) && last <= s,
+    }
 }
 
 impl core::fmt::Debug for LargeRef {
@@ -532,6 +596,7 @@ impl core::fmt::Debug for LargeRef {
         f.debug_struct("LargeRef")
             .field("inner_kind", &self.inner_kind)
             .field("size", &self.size)
+            .field("pieces", &(1 + self.more.len()))
             .field("key", &"<redacted>")
             .finish_non_exhaustive()
     }
@@ -562,9 +627,37 @@ fn large_kind(kind: u64) -> bool {
     matches!(kind, FK_COMMIT | FK_WELCOME | FK_MIGRATION)
 }
 
-/// Encrypt the canonical body of a commit, welcome or migration Commit once, with the attachment scheme (fresh random
-/// key and BlobID). Refused when the body would fit one frame (it then goes directly) or exceeds [`MAX_LARGE_BODY`].
-pub fn seal_large<Rg: RngCore + CryptoRng>(body: &FrameBody, rng: &mut Rg) -> R<LargeBlob> {
+impl core::fmt::Debug for LargeSealed {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("LargeSealed")
+            .field("inner_kind", &self.inner_kind)
+            .field("size", &self.size)
+            .field("pieces", &self.pieces)
+            .finish()
+    }
+}
+
+/// A large body sealed as pieces (ADR-0336): each piece is a [`LargeBlob`] of its own (fresh key and BlobID), uploaded
+/// in order. `size` is the whole body's length.
+pub struct LargeSealed {
+    pub inner_kind: u64,
+    pub size: u64,
+    pub pieces: Vec<LargeBlob>,
+}
+
+/// Encrypt the canonical body of a commit, welcome or migration Commit once, with the attachment scheme, split into
+/// pieces of [`LARGE_PIECE`] bytes (ADR-0336), each with a fresh random key and BlobID. Refused when the body would fit
+/// one frame (it then goes directly) or exceeds [`MAX_LARGE_BODY`].
+pub fn seal_large<Rg: RngCore + CryptoRng>(body: &FrameBody, rng: &mut Rg) -> R<LargeSealed> {
+    seal_large_in(body, piece_len(), rng)
+}
+
+/// [`seal_large`] with a chosen piece length (tests use small pieces; the wire accepts any length the piece rule does).
+pub fn seal_large_in<Rg: RngCore + CryptoRng>(
+    body: &FrameBody,
+    piece: usize,
+    rng: &mut Rg,
+) -> R<LargeSealed> {
     let inner_kind = body.kind();
     if !large_kind(inner_kind) {
         return drop_("frame_kind_not_large");
@@ -576,42 +669,84 @@ pub fn seal_large<Rg: RngCore + CryptoRng>(body: &FrameBody, rng: &mut Rg) -> R<
     if inner.len() <= direct_limit() {
         return drop_("frame_not_large");
     }
-    // The receiver's decoder must accept what goes into the blob.
+    // The receiver's decoder must accept what goes into the blob, and its piece rule the split.
     decode_body(inner_kind, &inner, MAX_LARGE_BODY)?;
-    let (mut key, mut blob_id) = ([0u8; 32], [0u8; 32]);
-    rng.fill_bytes(&mut key);
-    rng.fill_bytes(&mut blob_id);
-    let ciphertext = crate::attach::seal(&key, &blob_id, &inner);
-    Ok(LargeBlob {
+    let sizes: Vec<u64> = inner.chunks(piece.max(1)).map(|p| p.len() as u64).collect();
+    if !pieces_valid(&sizes) {
+        return drop_("room_too_large");
+    }
+    let pieces = inner
+        .chunks(piece.max(1))
+        .map(|p| {
+            let (mut key, mut blob_id) = ([0u8; 32], [0u8; 32]);
+            rng.fill_bytes(&mut key);
+            rng.fill_bytes(&mut blob_id);
+            let ciphertext = crate::attach::seal(&key, &blob_id, p);
+            LargeBlob {
+                inner_kind,
+                blob_id,
+                size: p.len() as u64,
+                digest: crate::attach::ciphertext_digest(&ciphertext),
+                key,
+                ciphertext,
+            }
+        })
+        .collect();
+    Ok(LargeSealed {
         inner_kind,
-        blob_id,
         size: inner.len() as u64,
-        digest: crate::attach::ciphertext_digest(&ciphertext),
-        key,
-        ciphertext,
+        pieces,
     })
 }
 
 impl LargeRef {
-    /// Verify the fetched bytes (length and digest) before decrypting, then decode the body strictly as its kind.
-    /// Anything else is a drop: a pointer to a pointer, a body of another kind, bytes that are not the committed ones.
-    pub fn open(&self, ciphertext: &[u8]) -> R<FrameBody> {
-        let a = crate::attach::AttachmentRef {
+    /// Every piece in order, the first one included, with its own length (ADR-0336). The host fetches each.
+    pub fn pieces(&self) -> Vec<LargePiece> {
+        let rest: u64 = self.more.iter().map(|p| p.size).sum();
+        let mut v = vec![LargePiece {
             blob_id: self.blob_id,
-            media_type: String::new(),
-            plaintext_size: self.size,
-            ciphertext_digest: self.digest,
+            size: self.size.saturating_sub(rest),
+            digest: self.digest,
             key: self.key,
-            locations: vec![],
-            filename: None,
-            width: None,
-            height: None,
-            duration_ms: None,
-            read_cap: None,
-        };
-        let inner = a
-            .open(ciphertext)
-            .map_err(|_| GroupError("large_frame_integrity"))?;
+            locations: self.locations.clone(),
+            read_cap: self.read_cap.clone(),
+        }];
+        v.extend(self.more.iter().cloned());
+        v
+    }
+
+    /// Verify each fetched piece (length and digest) before decrypting it, join them in order, then decode the body
+    /// strictly as its kind. Anything else is a drop: a missing or extra piece, a pointer to a pointer, a body of another
+    /// kind, bytes that are not the committed ones. Each piece is bound to its own BlobID and length by the attachment
+    /// scheme's AEAD and to its place by this pointer, which travels sealed.
+    pub fn open(&self, ciphertexts: &[&[u8]]) -> R<FrameBody> {
+        let pieces = self.pieces();
+        if ciphertexts.len() != pieces.len() {
+            return drop_("large_frame_integrity");
+        }
+        let mut inner = Vec::with_capacity(self.size as usize);
+        for (p, ct) in pieces.iter().zip(ciphertexts) {
+            let a = crate::attach::AttachmentRef {
+                blob_id: p.blob_id,
+                media_type: String::new(),
+                plaintext_size: p.size,
+                ciphertext_digest: p.digest,
+                key: p.key,
+                locations: vec![],
+                filename: None,
+                width: None,
+                height: None,
+                duration_ms: None,
+                read_cap: None,
+            };
+            inner.extend(
+                a.open(ct)
+                    .map_err(|_| GroupError("large_frame_integrity"))?,
+            );
+        }
+        if inner.len() as u64 != self.size {
+            return drop_("large_frame_integrity");
+        }
         decode_body(self.inner_kind, &inner, MAX_LARGE_BODY)
     }
 }
@@ -648,6 +783,7 @@ impl FrameBody {
                 key: a.key,
                 locations: a.locations.clone(),
                 read_cap: a.read_cap.clone().unwrap_or_default(),
+                more: vec![],
             }),
             _ => None,
         }
@@ -662,7 +798,7 @@ pub fn seal_migration_tree<Rg: RngCore + CryptoRng>(
     tree: &[u8],
     rng: &mut Rg,
 ) -> R<LargeBlob> {
-    if tree.is_empty() || tree.len() > MAX_LARGE_BODY {
+    if tree.is_empty() || tree.len() > MAX_PIECE_BODY {
         return drop_("room_too_large");
     }
     if tree_fits_inline(&migration_id, welcome, tree.len()) {
@@ -821,18 +957,45 @@ fn encode_body(body: &FrameBody) -> Vec<u8> {
             0,
             V::A(routes.iter().map(|r| V::B(r.clone())).collect()),
         )])),
-        FrameBody::Large(l) => cbor::encode(&V::M(vec![
-            (0, V::U(l.inner_kind)),
-            (1, V::B(l.blob_id.to_vec())),
-            (2, V::U(l.size)),
-            (3, V::B(l.digest.to_vec())),
-            (4, V::B(l.key.to_vec())),
-            (
-                5,
-                V::A(l.locations.iter().map(|x| V::T(x.clone())).collect()),
-            ),
-            (6, V::B(l.read_cap.clone())),
-        ])),
+        FrameBody::Large(l) => cbor::encode(&V::M(
+            vec![
+                (0, V::U(l.inner_kind)),
+                (1, V::B(l.blob_id.to_vec())),
+                (2, V::U(l.size)),
+                (3, V::B(l.digest.to_vec())),
+                (4, V::B(l.key.to_vec())),
+                (
+                    5,
+                    V::A(l.locations.iter().map(|x| V::T(x.clone())).collect()),
+                ),
+                (6, V::B(l.read_cap.clone())),
+            ]
+            .into_iter()
+            .chain((!l.more.is_empty()).then(|| {
+                (
+                    7,
+                    V::A(
+                        l.more
+                            .iter()
+                            .map(|p| {
+                                V::M(vec![
+                                    (0, V::B(p.blob_id.to_vec())),
+                                    (1, V::U(p.size)),
+                                    (2, V::B(p.digest.to_vec())),
+                                    (3, V::B(p.key.to_vec())),
+                                    (
+                                        4,
+                                        V::A(p.locations.iter().map(|x| V::T(x.clone())).collect()),
+                                    ),
+                                    (5, V::B(p.read_cap.clone())),
+                                ])
+                            })
+                            .collect(),
+                    ),
+                )
+            }))
+            .collect(),
+        )),
         FrameBody::Migration {
             record,
             binding,
@@ -977,7 +1140,7 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
             if size <= direct_limit() as u64 {
                 return drop_("frame_body_invalid");
             }
-            FrameBody::Large(LargeRef {
+            let r = LargeRef {
                 inner_kind,
                 blob_id: b32(1)?,
                 size,
@@ -988,7 +1151,38 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
                     .map(|x| Ok(c(x.t())?.to_string()))
                     .collect::<R<_>>()?,
                 read_cap: c(c(b.get(6))?.b())?.to_vec(),
-            })
+                more: match b.opt(7) {
+                    None => vec![],
+                    Some(m) => c(m.a())?
+                        .iter()
+                        .map(|p| {
+                            let p32 = |k: u64| -> R<[u8; 32]> {
+                                c(c(c(p.get(k))?.b())?
+                                    .try_into()
+                                    .map_err(|_| crate::crypto::Error::Binding("len")))
+                            };
+                            Ok(LargePiece {
+                                blob_id: p32(0)?,
+                                size: c(c(p.get(1))?.u())?,
+                                digest: p32(2)?,
+                                key: p32(3)?,
+                                locations: c(c(p.get(4))?.a())?
+                                    .iter()
+                                    .map(|x| Ok(c(x.t())?.to_string()))
+                                    .collect::<R<_>>()?,
+                                read_cap: c(c(p.get(5))?.b())?.to_vec(),
+                            })
+                        })
+                        .collect::<R<_>>()?,
+                },
+            };
+            // ADR-0336: the pieces must follow the fixed split rule, and the first must be a real piece.
+            let rest: u64 = r.more.iter().map(|p| p.size).sum();
+            if rest >= size || !pieces_valid(&r.pieces().iter().map(|p| p.size).collect::<Vec<_>>())
+            {
+                return drop_("frame_body_invalid");
+            }
+            FrameBody::Large(r)
         }
         FK_MIGRATION => FrameBody::Migration {
             record: c(c(b.get(0))?.b())?.to_vec(),
@@ -1017,7 +1211,7 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
                         || a.read_cap.is_none()
                         || a.locations.is_empty()
                         || a.plaintext_size == 0
-                        || a.plaintext_size > MAX_LARGE_BODY as u64
+                        || a.plaintext_size > MAX_PIECE_BODY as u64
                         || tree_fits_inline(&migration_id, &welcome, a.plaintext_size as usize)
                     {
                         return drop_("frame_body_invalid");
@@ -1258,6 +1452,31 @@ pub struct LargeOut {
     #[serde(default)]
     pub read_cap: String,
     pub since_s: u64,
+    /// ADR-0336: the pieces after the first, in order; `size` is the whole body and `blob_id` to `read_cap` above
+    /// describe the first piece. Empty for a one-piece body (and for a record written before ADR-0336).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more: Vec<LargePieceOut>,
+}
+
+/// One more piece of a large body sealed for a BlobStore (ADR-0336), with its receipt once uploaded.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LargePieceOut {
+    pub blob_id: String,
+    pub size: u64,
+    pub digest: String,
+    pub key: SecretHex,
+    #[serde(default)]
+    pub locations: Vec<String>,
+    #[serde(default)]
+    pub read_cap: String,
+}
+
+impl LargeOut {
+    /// Every piece has its BlobStore receipt.
+    pub fn uploaded(&self) -> bool {
+        !self.locations.is_empty() && self.more.iter().all(|p| !p.locations.is_empty())
+    }
 }
 
 /// Where an outbox frame goes.

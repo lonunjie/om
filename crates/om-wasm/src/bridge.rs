@@ -750,8 +750,9 @@ enum Command {
         wrapper: String,
     },
     /// ADR-0317: seal, once, a Welcome or Commit that `group_frame_send` refused as `large_frame`. Answers `{blobId,
-    /// commit}` when this body is already stored, or `{blobId, ciphertext, digest, length, commit}` for the host to
-    /// put with its blob transport; or `{refused}`.
+    /// commit}` when this body is already stored, or `{blobId, ciphertext, digest, length, pieces, commit}` for the host
+    /// to put with its blob transport; or `{refused}`. ADR-0336: `pieces` lists every piece in order as `{blobId,
+    /// ciphertext, digest, length}` (the top-level fields repeat the first), each put and receipted on its own.
     GroupLargePrepare {
         ctx: ProfileExecutionContext,
         to: GroupToJson,
@@ -772,18 +773,27 @@ enum Command {
         wire: GroupWire,
     },
     /// ADR-0317: where to fetch the blob of a wrapper `group_frame_receive` refused as `large_frame_fetch`:
-    /// `{ref: {locations, readCap, digest, length}}`, or `{ref: null}` when it is not a large frame for this device.
-    /// The content key stays in Core.
+    /// `{ref: {locations, readCap, digest, length, pieces}}`, or `{ref: null}` when it is not a large frame for this
+    /// device. ADR-0336: `pieces` lists every piece in order as `{locations, readCap, digest, length}` (the top-level
+    /// fields repeat the first). The content keys stay in Core.
     GroupFrameLargeRef {
         ctx: ProfileExecutionContext,
         wrapper: String,
     },
     /// ADR-0317: apply a large frame with the fetched blob (hex). Core checks length and digest before decrypting;
-    /// a mismatch is a refusal that changed nothing. Answers as `group_frame_receive`.
+    /// a mismatch is a refusal that changed nothing. Answers as `group_frame_receive`. ADR-0336: without `blob`, the
+    /// pieces staged with `group_large_stage` are used, in the order staged, and the stage is emptied either way.
     GroupFrameReceiveLarge {
         ctx: ProfileExecutionContext,
         wrapper: String,
-        blob: String,
+        #[serde(default)]
+        blob: Option<String>,
+    },
+    /// ADR-0336: stage one fetched piece (hex) of a large frame, so a body of several pieces never crosses the bridge
+    /// as one command (the input buffer holds 16 MiB). Answers `{staged: n}`, or `{refused: "large_stage_full"}` past
+    /// 16 pieces or 32 MiB, which empties the stage.
+    GroupLargeStage {
+        piece: String,
     },
     /// ADR-0317: held large frames (hex wrappers) whose blob the host fetches again: `{wrappers}`.
     GroupPendingLarge {
@@ -1731,6 +1741,8 @@ pub struct Bridge<R: RngCore + CryptoRng> {
     community_handles: communities::Handles,
     #[cfg(feature = "scope-engines")]
     plugin_handles: std::collections::BTreeMap<String, crate::plugins::Handles>,
+    /// ADR-0336: fetched pieces of one large frame, waiting for `group_frame_receive_large` (memory only).
+    large_stage: Vec<Vec<u8>>,
 }
 
 impl<R: RngCore + CryptoRng> Bridge<R> {
@@ -1757,6 +1769,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             community_handles: Default::default(),
             #[cfg(feature = "scope-engines")]
             plugin_handles: Default::default(),
+            large_stage: Vec::new(),
         }
     }
 
@@ -3095,14 +3108,27 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 let (r, step) = self.core()?.group_large_prepare(&ctx, &out)?;
                 let commit = serde_json::to_value(&step.commit).unwrap_or(Value::Null);
                 Ok(match r {
-                    Ok((blob_id, None)) => json!({ "blobId": hex(&blob_id), "commit": commit }),
-                    Ok((blob_id, Some(ct))) => json!({
-                        "blobId": hex(&blob_id),
-                        "digest": hex(&om_core::attach::ciphertext_digest(&ct)),
-                        "length": ct.len(),
-                        "ciphertext": hex(&ct),
-                        "commit": commit,
-                    }),
+                    Ok((blob_id, pieces)) if pieces.is_empty() => {
+                        json!({ "blobId": hex(&blob_id), "commit": commit })
+                    }
+                    Ok((blob_id, pieces)) => {
+                        let pieces: Vec<Value> = pieces
+                            .iter()
+                            .map(|(id, ct)| {
+                                json!({
+                                    "blobId": hex(id),
+                                    "digest": hex(&om_core::attach::ciphertext_digest(ct)),
+                                    "length": ct.len(),
+                                    "ciphertext": hex(ct),
+                                })
+                            })
+                            .collect();
+                        let mut first = pieces[0].clone();
+                        first["blobId"] = json!(hex(&blob_id));
+                        first["commit"] = commit;
+                        first["pieces"] = Value::Array(pieces);
+                        first
+                    }
                     Err(e) => json!({ "refused": e.0 }),
                 })
             }
@@ -3142,17 +3168,41 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 let wrapper = unhex(&wrapper)?;
                 let r = self.core()?.group_frame_large_ref(&ctx, &wrapper)?;
                 // The single-use content key is never handed to the host: Core keeps it and opens the blob itself.
-                Ok(json!({ "ref": r.map(|r| json!({
-                    "locations": r.locations,
-                    "readCap": hex(&r.read_cap),
-                    "digest": hex(&r.digest),
-                    "length": r.size.saturating_add(om_core::attach::TAG_LEN),
-                })) }))
+                Ok(json!({ "ref": r.map(|r| {
+                    let pieces: Vec<Value> = r.pieces().iter().map(|p| json!({
+                        "locations": p.locations,
+                        "readCap": hex(&p.read_cap),
+                        "digest": hex(&p.digest),
+                        "length": p.size.saturating_add(om_core::attach::TAG_LEN),
+                    })).collect();
+                    let mut first = pieces[0].clone();
+                    first["pieces"] = Value::Array(pieces);
+                    first
+                }) }))
             }
             Command::GroupFrameReceiveLarge { ctx, wrapper, blob } => {
+                let staged = core::mem::take(&mut self.large_stage);
                 let wrapper = unhex(&wrapper)?;
-                let blob = unhex(&blob)?;
-                self.group_result(|c| c.group_frame_receive_large(&ctx, &wrapper, &blob))
+                let pieces = match blob {
+                    Some(b) => vec![unhex(&b)?],
+                    None => staged,
+                };
+                let refs: Vec<&[u8]> = pieces.iter().map(|p| p.as_slice()).collect();
+                self.group_result(|c| c.group_frame_receive_large(&ctx, &wrapper, &refs))
+            }
+            Command::GroupLargeStage { piece } => {
+                let piece = unhex(&piece)?;
+                let total: usize =
+                    self.large_stage.iter().map(Vec::len).sum::<usize>() + piece.len();
+                let max = om_core::groups::carriage::MAX_LARGE_PIECES;
+                let max_bytes = om_core::groups::carriage::MAX_LARGE_BODY
+                    + max * om_core::attach::TAG_LEN as usize;
+                if self.large_stage.len() >= max || total > max_bytes {
+                    self.large_stage.clear();
+                    return Ok(json!({ "refused": "large_stage_full" }));
+                }
+                self.large_stage.push(piece);
+                Ok(json!({ "staged": self.large_stage.len() }))
             }
             Command::GroupPendingLarge { ctx } => {
                 use om_core::crypto::hex;
