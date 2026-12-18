@@ -5074,6 +5074,16 @@ fn mention_views(m: &Msg, me_account: &str) -> Vec<MentionView> {
         .collect()
 }
 
+/// The timer a shown message implies (ADR-0318 rule 3). A message stored before the timer was kept falls back to its
+/// deletion time less its send time, snapped the same way; that can only be shorter if a receipt-time bound cut it.
+fn timer_view(m: &Msg) -> Option<u64> {
+    if m.social.timer_s > 0 {
+        return Some(m.social.timer_s);
+    }
+    (m.social.expires_at_s > 0)
+        .then(|| crate::flows::snap_timer(m.social.expires_at_s.saturating_sub(m.sent_at / 1000)))
+}
+
 fn timeline_item(
     m: &Msg,
     all: &[Msg],
@@ -5085,6 +5095,7 @@ fn timeline_item(
     let mentions = mention_views(m, me_account);
     let reactions = crate::flows::reaction_views(m);
     let edited = m.social.edited;
+    let timer_s = timer_view(m);
     match (&m.operation_id, m.outgoing) {
         (Some(op), true) => TimelineItem::Outgoing {
             message_id: m.id.clone(),
@@ -5094,6 +5105,7 @@ fn timeline_item(
             retention: m.social.retention,
             expires_at: (m.social.expires_at_s > 0)
                 .then(|| m.social.expires_at_s.saturating_mul(1000)),
+            timer_s,
             delivery: m.delivery.clone(),
             attachments: crate::flows::attachment_views(m, offers),
             presentation: crate::flows::presentation(m),
@@ -5112,6 +5124,7 @@ fn timeline_item(
             retention: m.social.retention,
             expires_at: (m.social.expires_at_s > 0)
                 .then(|| m.social.expires_at_s.saturating_mul(1000)),
+            timer_s,
             delivery: m.delivery.clone(),
             attachments: crate::flows::attachment_views(m, offers),
             presentation: crate::flows::presentation(m),
@@ -5128,6 +5141,7 @@ fn timeline_item(
             retention: m.social.retention,
             expires_at: (m.social.expires_at_s > 0)
                 .then(|| m.social.expires_at_s.saturating_mul(1000)),
+            timer_s,
             attachments: crate::flows::attachment_views(m, offers),
             presentation: crate::flows::presentation(m),
             reply,
@@ -5174,6 +5188,7 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
             sent_at: m.sent_at,
             retention: None,
             expires_at: None,
+            timer_s: None,
             delivery: match m.delivery {
                 1 => DeliveryState::Sent,
                 2 => DeliveryState::Delivered,
@@ -5196,6 +5211,7 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
             sent_at: m.sent_at,
             retention: None,
             expires_at: None,
+            timer_s: None,
             attachments: vec![],
             presentation: None,
             reply: None,

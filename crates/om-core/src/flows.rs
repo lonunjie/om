@@ -2189,6 +2189,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     HistoryRetention::Ordinary
                 }),
                 expires_at_s: expiry_s.unwrap_or(0),
+                timer_s: if expiry_s.is_some() { timer } else { 0 },
                 reply_to: reply_id.map(|r| hex(&r)),
                 mentions: mentions
                     .iter()
@@ -5079,6 +5080,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     social: Social {
                         retention: Some(ev.history_retention()),
                         expires_at_s,
+                        timer_s: implied_timer(&ev),
                         reply_to: parts.reply_to,
                         mentions: parts.mentions,
                         inline_assets: parts.inline_assets,
@@ -5173,7 +5175,12 @@ pub(crate) fn implied_timer(ev: &events::Event) -> u64 {
     let Some(expiry) = ev.expiry_s else {
         return 0;
     };
-    let span = expiry.saturating_sub(ev.clock.physical_ms / 1000).max(1);
+    snap_timer(expiry.saturating_sub(ev.clock.physical_ms / 1000))
+}
+
+/// The offered timer nearest a span of seconds, by ratio (ADR-0318 rule 3).
+pub(crate) fn snap_timer(span: u64) -> u64 {
+    let span = span.max(1);
     DISAPPEAR_TIMERS_S
         .iter()
         .copied()
@@ -5202,10 +5209,12 @@ pub(crate) fn tombstone_expired(m: &mut Msg) {
     m.ext = None;
     m.queued_event = None;
     let expires_at_s = m.social.expires_at_s;
+    let timer_s = m.social.timer_s;
     let retention = m.social.retention;
     m.social = Social {
         retention,
         expires_at_s,
+        timer_s,
         ..Social::default()
     };
 }

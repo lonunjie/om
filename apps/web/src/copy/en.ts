@@ -196,6 +196,7 @@ export const conversationCopy: ConversationCopy = {
       off: "Off",
       after: (s: number) => DISAPPEAR_NAMES[s] ?? `${String(Math.round(s / 60))} minutes`,
       on: (s: number) => `Messages disappear after ${DISAPPEAR_NAMES[s] ?? `${String(Math.round(s / 60))} minutes`}.`,
+      changed: (s: number) => (s === 0 ? "From here, messages no longer disappear." : `From here, messages disappear after ${DISAPPEAR_NAMES[s] ?? `${String(Math.round(s / 60))} minutes`}.`),
       failed: "Couldn’t change the timer.",
     },
     block: {

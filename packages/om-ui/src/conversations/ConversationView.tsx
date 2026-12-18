@@ -26,7 +26,7 @@ import { useConversationView } from "./hooks";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, gistOf } from "./chatContext";
 import { ForwardPicker, forwardable } from "./Forward";
 import { PeerRecovery } from "./PeerRecovery";
-import { useUnexpired } from "./disappearing";
+import { timerChangeAt, useUnexpired } from "./disappearing";
 
 const NO_ITEMS: readonly ConversationTimelineItem[] = [];
 import { SecurityNotices } from "./notices";
@@ -238,8 +238,10 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
               const lastOfRun = next === undefined || next.direction !== item.direction || next.sentAt - item.sentAt >= RUN_GAP_MS;
               // A message that is not settled (sending, waiting, refused) always says so, even in the middle of a run.
               const unsettled = delivery !== null && delivery.kind !== "sent" && delivery.kind !== "delivered";
+              const timerChange = timerChangeAt(view.timeline, i);
               return (
                 <li key={item.messageId} id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-direction={item.direction} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
+                  {timerChange === null ? null : <p className="om-conv-view__timer-change" data-timer={timerChange}>{copy.contact.disappearing.changed(timerChange)}</p>}
                   <VisuallyHidden>{outgoing ? copy.view.outgoing : copy.view.incoming}</VisuallyHidden>
                   <div className="om-conv-view__row">
                   <div className="om-conv-view__bubble" data-state={delivery?.kind} data-expressive-only={expressive !== undefined && item.reply === undefined && item.attachments?.length === 1 && item.attachments[0]?.mediaType === "image/webp" ? "" : undefined}>

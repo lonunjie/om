@@ -1685,6 +1685,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             social: Social {
                 retention: Some(ev.history_retention()),
                 expires_at_s,
+                timer_s: super::implied_timer(ev),
                 reply_to: parts.reply_to,
                 inline_assets: parts.inline_assets,
                 ..Social::default()

@@ -58,6 +58,8 @@ export interface SeedMessage {
   readonly reactions?: readonly string[];
   /** Index of an earlier message of the same conversation this one replies to. */
   readonly replyTo?: number;
+  /** The disappearing timer the message implies, in seconds (ADR-0318 rule 3). */
+  readonly timerS?: number;
 }
 export interface SeedProfile {
   readonly expressivePacks?: readonly SeedExpressivePack[];
@@ -129,6 +131,8 @@ interface MutableMessage {
   mentions?: readonly { start: number; end: number; accountId: string }[];
   /** Reaction keys set by us and by the other person; a person has each key once. */
   edited?: boolean;
+  /** The disappearing timer the message implies (ADR-0318 rule 3); unset when it carries none. */
+  timerS?: number;
   mine?: Set<string>;
   theirs?: Set<string>;
 }
@@ -237,7 +241,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
     const reply = replyView(m, all);
     const keys = [...new Set([...(m.mine ?? []), ...(m.theirs ?? [])])];
     const reactions = keys.map((key) => ({ key, count: (m.mine?.has(key) === true ? 1 : 0) + (m.theirs?.has(key) === true ? 1 : 0), mine: m.mine?.has(key) === true }));
-    const extras = { ...(m.edited === true ? { edited: true } : {}), ...(reactions.length > 0 ? { reactions } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(m.presentation ? { presentation: m.presentation } : {}), ...(reply ? { reply } : {}), ...(m.mentions === undefined ? {} : { mentions: m.mentions.map((x) => ({ ...x, me: false })) }) };
+    const extras = { ...(m.edited === true ? { edited: true } : {}), ...(m.timerS === undefined ? {} : { timerS: m.timerS }), ...(reactions.length > 0 ? { reactions } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(m.presentation ? { presentation: m.presentation } : {}), ...(reply ? { reply } : {}), ...(m.mentions === undefined ? {} : { mentions: m.mentions.map((x) => ({ ...x, me: false })) }) };
     return m.direction === "outgoing" && m.operationId !== null
       ? { direction: "outgoing", messageId: m.messageId, operationId: m.operationId, text: m.text, sentAt: m.sentAt, delivery: m.delivery, ...extras }
       : { direction: "incoming", messageId: m.messageId, text: m.text, sentAt: m.sentAt, ...extras };
@@ -521,6 +525,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
           messageId, operationId: intent.operationId, direction: "outgoing", text: intent.draft.text, sentAt: clock(),
           ...(intent.draft.replyTo === undefined ? {} : { replyTo: intent.draft.replyTo }),
           ...(mentions.length === 0 ? {} : { mentions }),
+          ...((conv.disappearAfterS ?? 0) > 0 ? { timerS: conv.disappearAfterS } : {}),
           delivery: held ? { state: "waiting_for_peer_recovery" } : armed ? { state: "pending_reconciliation" } : { state: "sent" },
         });
         messageOwner.set(messageId, intent.ctx.profileId);
@@ -805,6 +810,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
           const msg: MutableMessage = { messageId, operationId: null, direction: m.direction, text: m.text, sentAt: clock(), delivery: { state: "delivered" } };
           const target = m.replyTo === undefined ? undefined : seededIds[m.replyTo];
           if (target !== undefined) msg.replyTo = target;
+          if (m.timerS !== undefined) msg.timerS = m.timerS;
           seededIds.push(messageId);
           if (m.expressive !== undefined) msg.expressive = new Map(m.expressive.map(({ source, opened }) => [sourceKey(source), opened]));
           if (m.reactions !== undefined && m.reactions.length > 0) msg.theirs = new Set(m.reactions);

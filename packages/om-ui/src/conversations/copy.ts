@@ -200,6 +200,11 @@ export interface ConversationCopy {
       readonly after: (seconds: number) => string;
       /** Shown at the top of the chat while a timer is on. */
       readonly on: (seconds: number) => string;
+      /**
+       * A line in the chat before the first message whose timer differs from the one before it (ADR-0318 amendment of
+       * 2026-12-18); 0 is off. It says what the messages carry, not who changed the setting.
+       */
+      readonly changed: (seconds: number) => string;
       readonly failed: string;
     };
     /** Block or unblock this contact (ADR-0319). Blocking asks once; unblocking does not. */

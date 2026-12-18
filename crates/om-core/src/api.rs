@@ -1048,6 +1048,10 @@ pub enum TimelineItem {
         /// When this device deletes the message (wall-clock ms, ADR-0318); omitted for one that does not disappear.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expires_at: Option<u64>,
+        /// The disappearing timer this message implies, in seconds (ADR-0318 rule 3); omitted when it carries none. A
+        /// view shows a line where it differs from the message before (ADR-0318 amendment of 2026-12-18).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timer_s: Option<u64>,
         delivery: DeliveryState,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<AttachmentView>,
@@ -1073,6 +1077,10 @@ pub enum TimelineItem {
         /// When this device deletes the message (wall-clock ms, ADR-0318); omitted for one that does not disappear.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expires_at: Option<u64>,
+        /// The disappearing timer this message implies, in seconds (ADR-0318 rule 3); omitted when it carries none. A
+        /// view shows a line where it differs from the message before (ADR-0318 amendment of 2026-12-18).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timer_s: Option<u64>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<AttachmentView>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

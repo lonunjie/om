@@ -23,3 +23,14 @@ Core already classified a received message with an expiry as disappearing, and f
 - A peer on a build without timers sends messages with no `expiry`, which turns the timer off for both on the next such message. That is the honest reading of W0: what the newest message says is the timer in force.
 - A change made with no message after it is not seen by the other person, and two changes in flight at once resolve by clock time. The contact sheet says they see it with the next message.
 - Tests: `crates/om-core/tests/chat_disappearing.rs`; `packages/om-ui/src/conversations/disappearing.test.tsx`.
+
+## Amendment, 2026-12-18: a line in the chat where the timer changes
+
+The 1:1 timer reaches the other person only with the next message (rule 3), so a change was shown nowhere in the chat itself. [`EVENT_MODEL.md`](../docs/architecture/events/EVENT_MODEL.md) "Expiry" already allows a client to show the peer's timer as inferred from the events it receives; this takes that up. Delegated under the operator's message of 2026-12-14 ("You decide each time. If you're confident, no need to ask me.").
+
+1. **Core keeps the timer each message implies.** A stored message keeps `timer_s`: the timer rule 3 reads from it (its `expiry` less its send time, snapped to an offered timer), or the sender's timer at compose for our own. It is kept apart from the deletion time, which a receipt-time `expires_after` can shorten. A message stored before this change falls back to its deletion time less its send time, snapped the same way.
+2. **The view carries it.** Each timeline item has `timerS`, omitted when the message carries no `expiry`. No wire, event kind, key or backup format changes.
+3. **The line.** Before the first shown message whose timer differs from the shown message before it (nothing before the first counts as off), the chat says "From here, messages disappear after 1 hour." or "From here, messages no longer disappear." It says what the messages carry, not who changed the setting: two changes in flight resolve by clock time (rule 3) while the chat is in arrival order, and an earlier message may already be gone. The line is worked out from what is still on screen, so it moves when a message disappears.
+4. **Still not done:** Rooms (the shared GroupControlState timer would give a real change event there), and a line for a local change that no message has carried yet (the banner at the top already shows the setting in force).
+
+Tests: `crates/om-core/tests/chat_disappearing.rs` (`each_message_says_the_timer_it_implies_on_both_sides`); `packages/om-ui/src/conversations/disappearing.test.tsx` ("says in the chat where the timer…", "a message sent with the timer on carries it").

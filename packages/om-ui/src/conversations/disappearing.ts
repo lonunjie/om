@@ -3,6 +3,17 @@ import { useEffect, useState } from "react";
 /** The disappearing timers Core offers (ADR-0318), in seconds: 5 minutes, 1 hour, 8 hours, 1 day, 1 week, 4 weeks. */
 export const DISAPPEAR_TIMERS_S: readonly number[] = [300, 3_600, 28_800, 86_400, 604_800, 2_419_200];
 
+/**
+ * The timer a timeline item starts, if it differs from the item before it (ADR-0318 amendment of 2026-12-18): the new
+ * timer in seconds, 0 for off, or null where nothing changed. Nothing before the first item counts as off, and an item
+ * that carries no timer (`timerS` absent) counts as off. It reads the items shown, so it follows what is still on screen.
+ */
+export function timerChangeAt(items: readonly { readonly timerS?: number }[], i: number): number | null {
+  const now = items[i]?.timerS ?? 0;
+  const before = i === 0 ? 0 : (items[i - 1]?.timerS ?? 0);
+  return now === before ? null : now;
+}
+
 /** The longest wait between re-checks: a timer far ahead is checked again later rather than scheduled once. */
 const MAX_WAIT_MS = 60 * 60 * 1000;
 

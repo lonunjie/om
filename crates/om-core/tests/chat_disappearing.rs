@@ -246,3 +246,54 @@ fn the_timer_follows_the_newest_message_and_every_device_deletes_at_expiry() {
     assert_eq!(shown(&bob, &b, &ba).last().unwrap().1, None);
     assert_eq!(timer(&bob, &b, &ba), Some(0));
 }
+
+/// The timer each shown message implies (ADR-0318 rule 3), on both sides, so a view can say where it changed.
+fn timers(rt: &Runtime, ctx: &ProfileExecutionContext, conv: &str) -> Vec<Option<u64>> {
+    timeline(rt, ctx, conv)
+        .iter()
+        .map(|i| match i {
+            TimelineItem::Incoming { timer_s, .. } | TimelineItem::Outgoing { timer_s, .. } => {
+                *timer_s
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn each_message_says_the_timer_it_implies_on_both_sides() {
+    let net = LoopbackNetwork::default();
+    let mut alice = Runtime::new("alice", &net);
+    let mut bob = Runtime::new("bob", &net);
+    let a = common::create_profile(&mut alice, "p-a", "Alice");
+    let b = common::create_profile(&mut bob, "p-b", "Bob");
+    let (ab, ba) = connect(&mut alice, &a, &mut bob, &b, "ab");
+
+    send(&mut alice, &a, "m0", &ab, "plain");
+    settle_all(&mut [(&mut alice, &a), (&mut bob, &b)]);
+    assert_eq!(
+        set_timer(&mut alice, &a, "t1", &ab, 28_800),
+        Some(OutcomeClass::Committed)
+    );
+    send(&mut alice, &a, "m1", &ab, "eight hours");
+    settle_all(&mut [(&mut alice, &a), (&mut bob, &b)]);
+    assert_eq!(
+        set_timer(&mut bob, &b, "t2", &ba, 300),
+        Some(OutcomeClass::Committed)
+    );
+    send(&mut bob, &b, "m2", &ba, "five minutes");
+    settle_all(&mut [(&mut alice, &a), (&mut bob, &b)]);
+    assert_eq!(
+        set_timer(&mut alice, &a, "t3", &ab, 0),
+        Some(OutcomeClass::Committed)
+    );
+    send(&mut alice, &a, "m3", &ab, "off again");
+    settle_all(&mut [(&mut alice, &a), (&mut bob, &b)]);
+
+    let want = vec![None, Some(28_800), Some(300), None];
+    assert_eq!(timers(&alice, &a, &ab), want);
+    assert_eq!(
+        timers(&bob, &b, &ba),
+        want,
+        "the receiver reads the same timers"
+    );
+}

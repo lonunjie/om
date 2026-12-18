@@ -48,6 +48,7 @@
 .om-peer-recovery__actions { display: flex; flex-wrap: wrap; gap: var(--om-space-2); }
 .om-peer-recovery [hidden] { display: none; }
 .om-conv-view__log { flex: 1 1 auto; display: flex; flex-direction: column; padding: var(--om-space-4) max(var(--om-space-4), env(safe-area-inset-right)) var(--om-space-3) max(var(--om-space-4), env(safe-area-inset-left)); }
+.om-conv-view__timer-change { align-self: stretch; margin: var(--om-space-2) 0; text-align: center; color: var(--om-color-text-secondary); font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); }
 .om-conv-view__empty { margin: auto; padding: var(--om-space-6) var(--om-space-4); text-align: center; color: var(--om-color-text-secondary); }
 .om-conv-view__timeline { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .om-conv-view__item { display: flex; flex-direction: column; align-items: flex-start; gap: var(--om-space-1); margin-block-start: var(--om-space-3); }

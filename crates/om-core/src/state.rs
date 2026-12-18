@@ -366,6 +366,10 @@ pub struct Social {
     /// When this device deletes the content, in wall-clock seconds (ADR-0318); 0 for content that does not disappear.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub(crate) expires_at_s: u64,
+    /// The disappearing timer this message implies, in seconds (ADR-0318 rule 3, snapped to an offered timer); 0 when it
+    /// carries no `expiry`. Kept apart from `expires_at_s`, which a receipt-time bound can shorten.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub(crate) timer_s: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) expressive_send: Option<crate::expressive::Pending>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
