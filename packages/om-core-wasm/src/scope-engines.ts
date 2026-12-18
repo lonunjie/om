@@ -172,6 +172,14 @@ export interface ScopeEngines extends CommunitiesEngines {
     seal(ctx: ProfileExecutionContext, conversationId: string, a: { kind: "offer" | "answer"; sessionId: string; sdp: string }): { readonly envelope: string } | Refusal;
     open(ctx: ProfileExecutionContext, conversationId: string, envelope: string): { readonly kind: "offer" | "answer"; readonly sessionId: string; readonly sdp: string } | Refusal;
   };
+  /** 1:1 message envelopes over an open same-Wi-Fi channel (ADR-0336). The host names the channel's conversation; Core decides
+   * what may go and opens what arrives on the ordinary receive path. */
+  readonly lanDelivery: {
+    /** The sealed envelopes waiting for the contact's current device, oldest first; empty when the choice is off. Reads only. */
+    outbound(ctx: ProfileExecutionContext, conversationId: string): { readonly envelopes: readonly { readonly id: number; readonly bytes: string }[] } | Refusal;
+    /** One envelope that arrived on the channel. `taken` is false for a wrapper not addressed to this device. */
+    inbound(ctx: ProfileExecutionContext, conversationId: string, bytes: Uint8Array): { readonly taken: boolean; readonly step: unknown } | Refusal;
+  };
   /** The channel's conversation is supplied by the host. Relationship state and sealing authority stay in Core. */
   readonly lanAsyncKey: {
     /** Issues a fresh capability with an expiry in local POSIX seconds. */
@@ -302,6 +310,10 @@ export function createScopeEngines(core: Pick<WasmCore, "call">, inputCtx?: Prof
     lanSignal: {
       seal: (ctx, conversationId, a) => q({ cmd: "lan_signal_seal", ctx, conversationId, kind: a.kind, sessionId: a.sessionId, sdp: a.sdp }),
       open: (ctx, conversationId, envelope) => q({ cmd: "lan_signal_open", ctx, conversationId, bytes: envelope }),
+    },
+    lanDelivery: {
+      outbound: (ctx, conversationId) => q({ cmd: "lan_delivery", ctx, conversationId, op: { kind: "outbound" } }),
+      inbound: (ctx, conversationId, bytes) => q({ cmd: "lan_delivery", ctx, conversationId, op: { kind: "inbound", bytes: toHex(bytes) } }),
     },
     lanAsyncKey: {
       issue: (ctx, conversationId, expiresAt) => q({ cmd: "lan_async_key", ctx, conversationId, op: { kind: "issue", expiresAt } }),

@@ -2781,6 +2781,74 @@ impl<R: RngCore + CryptoRng> Core<R> {
         )))
     }
 
+    /// The sealed envelopes of this relationship's 1:1 messages still waiting in the outbox for the peer's current device
+    /// (ADR-0336), oldest first, as `(outbox id, wrapper)`: exactly the bytes the Home deposit carries. Empty unless the
+    /// person's same-Wi-Fi choice for this contact is on. Reads only: the Home deposit stays queued and is still sent.
+    #[cfg(feature = "scope-engines")]
+    pub fn lan_delivery_outbound(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        conversation_id: &str,
+    ) -> Result<Vec<(u64, Vec<u8>)>, CoreError> {
+        use crate::flows::lan_delivery::{MAX_BATCH, MAX_ENVELOPE};
+        self.slot(ctx)?;
+        if !self
+            .lan_nearby_state(ctx, conversation_id)
+            .is_ok_and(|s| s.enabled)
+        {
+            return Ok(vec![]);
+        }
+        let st = &self.slot(ctx)?.state;
+        Ok(st
+            .app
+            .outbox
+            .iter()
+            .filter_map(|e| match (&e.purpose, &e.call) {
+                (
+                    Purpose::DepositMessage {
+                        conversation_id: c, ..
+                    },
+                    NetCall::Deposit { bytes, .. },
+                ) if c == conversation_id && bytes.len() <= MAX_ENVELOPE => {
+                    Some((e.id, bytes.clone()))
+                }
+                _ => None,
+            })
+            .take(MAX_BATCH)
+            .collect())
+    }
+
+    /// One envelope that arrived on the same-Wi-Fi channel the host opened for this relationship (ADR-0336). `None` when
+    /// the person's choice is off; otherwise whether it reached the ordinary receive path, and the step to persist.
+    #[cfg(feature = "scope-engines")]
+    pub fn lan_delivery_inbound(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        conversation_id: &str,
+        wrapper: &[u8],
+    ) -> Result<Option<(bool, Step)>, CoreError> {
+        self.slot(ctx)?;
+        if self.staged.is_some() {
+            return Err(CoreError::Busy);
+        }
+        if !self
+            .lan_nearby_state(ctx, conversation_id)
+            .is_ok_and(|s| s.enabled)
+        {
+            return Ok(None);
+        }
+        let (taken, commit) = self.txn(&ctx.profile_id, |tx| {
+            Ok(tx.lan_session_envelope(conversation_id, wrapper))
+        })?;
+        Ok(Some((
+            taken,
+            Step {
+                commit,
+                handle: None,
+            },
+        )))
+    }
+
     /// Drops any issued capabilities for a retired LAN relationship. Committed lifecycle changes also prune the table.
     #[cfg(feature = "scope-engines")]
     pub fn lan_async_key_retire(

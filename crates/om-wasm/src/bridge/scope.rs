@@ -2426,6 +2426,47 @@ pub fn lan_async_key<R: super::RngCore + super::CryptoRng>(
     })
 }
 
+/// ADR-0336: 1:1 message envelopes over an open same-Wi-Fi channel.
+#[derive(Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum LanDeliveryOp {
+    /// The sealed envelopes waiting for the contact's current device. Answers `{envelopes: [{id, bytes}]}`.
+    Outbound,
+    /// One envelope that arrived on the channel. Answers `{taken, step}`, or `{refused: "unavailable"}` when the choice is off.
+    Inbound { bytes: String },
+}
+
+pub fn lan_delivery<R: super::RngCore + super::CryptoRng>(
+    core: &mut om_core::Core<R>,
+    ctx: &super::ProfileExecutionContext,
+    conversation_id: &str,
+    op: LanDeliveryOp,
+) -> Result<Value, super::CoreError> {
+    Ok(match op {
+        LanDeliveryOp::Outbound => {
+            let out: Vec<Value> = core
+                .lan_delivery_outbound(ctx, conversation_id)?
+                .into_iter()
+                .map(|(id, bytes)| json!({ "id": id, "bytes": hex_out(&bytes) }))
+                .collect();
+            json!({ "envelopes": out })
+        }
+        LanDeliveryOp::Inbound { bytes } => {
+            let Some(bytes) = lan_bytes(&bytes) else {
+                return Ok(refused("malformed"));
+            };
+            match core.lan_delivery_inbound(ctx, conversation_id, &bytes)? {
+                Some((taken, step)) => json!({ "taken": taken, "step": step }),
+                None => refused("unavailable"),
+            }
+        }
+    })
+}
+
 fn signal_refusal(e: om_core::crypto::lan_signal::SignalError) -> &'static str {
     use om_core::crypto::lan_signal::SignalError::*;
     match e {

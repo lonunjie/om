@@ -14,6 +14,8 @@ export type { ScopeEngines } from "./scope-engines";
 export { createLanReceiver, createLanSender } from "./lan-driver";
 export type { LanChannel, LanReceiver, LanReceiverOptions, LanSender, LanSenderOptions } from "./lan-driver";
 export { attachLanAsyncKey, createLanAsyncKeyFetcher, createLanAsyncKeyReplySender } from "./lan-async-key-transfer";
+export { attachLanDelivery } from "./lan-delivery";
+export type { LanDelivery, LanDeliveryBytes, LanDeliveryOptions } from "./lan-delivery";
 export type { LanAsyncKeyBytes, LanAsyncKeyChannel, LanAsyncKeyChannelOptions, LanAsyncKeyFetcher, LanAsyncKeyFetcherOptions, LanAsyncKeySessionResult, LanAsyncKeyReplySender, LanAsyncKeyReplySenderOptions, LanFrameRouter, LanFrameView } from "./lan-async-key-transfer";
 export { LanSessionError, lanInitiate, lanRespond } from "./lan-session";
 export type { LanSessionFailure, LanSessionOptions, SessionPeer, Signaller } from "./lan-session";

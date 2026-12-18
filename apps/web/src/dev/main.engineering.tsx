@@ -57,7 +57,10 @@ function composed(core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, cl
   const { plugins, portability, nearby, localLink } = createScopeServices({
     ctx, enabled: true, client, loaded: {
       core, plugins: { source, store, siteIsolation: false }, portability: { files: createBrowserFileHost() },
-      localLink: { runStep: (call) => client.runEngineStep(ctx, call), sha256: sha256Hex },
+      localLink: {
+        runStep: (call) => client.runEngineStep(ctx, call), sha256: sha256Hex,
+        onCoreChange: (listener) => client.subscribe({ kind: "GetConversationList", ctx }, () => { listener(); }),
+      },
       nearby: { platform: lanPlatform, link: { newPeer: () => createLanPeer(lan), renderQr: (code) => <QrCode payload={code} /> } },
     },
   });

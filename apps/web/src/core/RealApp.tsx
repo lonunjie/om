@@ -66,8 +66,9 @@ export interface EngineeringScope {
   readonly services: (core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, client: EngineeringClient) => EngineeringServices;
 }
 
-/** What the scoped services read of the running client: public queries, and the durable step for engine calls (ADR-0321). */
-export type EngineeringClient = Pick<CoreClient, "query"> & Pick<WebCoreClient, "runEngineStep">;
+/** What the scoped services read of the running client: public queries and their change signal (ADR-0336), and the durable
+ * step for engine calls (ADR-0321). */
+export type EngineeringClient = Pick<CoreClient, "query" | "subscribe"> & Pick<WebCoreClient, "runEngineStep">;
 
 export interface EngineeringServices {
   readonly plugins?: PluginsService;

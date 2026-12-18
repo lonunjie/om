@@ -1,0 +1,27 @@
+# ADR-0336 — 1:1 messages cross an open same-Wi-Fi channel as the sealed envelope the Home would carry (delegated; additive)
+
+- **Status:** Accepted for engineering (delegated design decision; additive). `scope-engines` Core commands and the engineering web host behind the same-Wi-Fi host flag, which is off in releases (`local_delivery` stays switched off for release, ADR-0335). No frozen wire object, registry row, domain-separation label, stored field or audited text changes. No security claim: the beta keeps saying "not independently audited; no security claims".
+- **Date:** 2026-12-18
+- **Decided by:** design agent under the operator's delegation of 2026-12-11 ("install all that's needed and minimize questions. Handle them yourself. Decide well.") and of 2026-12-14 ("You decide each time. If you're confident, no need to ask me.").
+- **Implements:** [ADR-0158](ADR-0158-lan-delivery-profile-v1.md) section 5 ("normal 1:1 LAN delivery carries an ordinary `SealedDeliveryEnvelope`"), section 6 (`object_kind` 1, `sealed_delivery_envelope`) and section 8 (same EventID, Home retry and dedupe), for an existing relationship only. Continues [ADR-0334](ADR-0334-lan-grants-kept-across-a-restart.md) ("still open: passing other traffic over the local link").
+- **Design sources read:** ADR-0158 and ADR-0334 in full; the 2026-12-15 pre-release handoff and the "Next steps" of the 2026-12-12 design handoff; the Core receive path (`process_session_wrapper`), the outbox and the existing LAN transfer code. The domain documents that `design_gate.py needs` lists for the touched paths (eight domains) were **not** read in full for this slice; it adds no new authority, key, label or wire object, and every check on what arrives is the existing receive path.
+
+## Context
+
+Since ADR-0321 and ADR-0334 an open `om-lan-v1` channel to a contact carries the LAN key fetch, and every other frame was handed on as `rest` and, with no `onLink` driver, dropped. ADR-0158 says ordinary 1:1 messages go over such a channel as the same `SealedDeliveryEnvelope` a Home carries, opened on the ordinary path. Section 5 also describes an ephemeral `om+lan://` route with its own `SealedDeliveryKeyRecord`; that route is what first contact over the LAN needs (still not in v1, ADR-0268 rule 5), and for an existing relationship it would add a key exchange without adding protection the existing sealed envelope lacks.
+
+## Decision
+
+1. **What goes.** For a relationship with the person's same-Wi-Fi choice on, Core lists the sealed envelopes of 1:1 messages still waiting in the outbox for the contact's current device (`lan_delivery` op `outbound`): the exact bytes of the queued Home deposit, at most 64 per call and 140,000 bytes each. Copies for the person's own other devices, control deposits (keys, ACS, preferences, RelaySet, receipts) and anything already accepted by the Home are not listed. Listing reads only.
+2. **How it goes.** The host sends each as one object transfer with `object_kind` 1, a fresh transfer id and the SHA-256 of the bytes, under the existing transfer windows; at most 16 open at once per direction per channel; an envelope goes once per channel. It offers waiting envelopes when the channel opens and after each change in Core.
+3. **The Home deposit is still sent.** Nothing in the outbox changes because a channel carried an envelope; a transport acknowledgement is never delivery, durability or a read receipt (ADR-0158 sections 6 and 8). The copy that the Home later carries is the same wrapper; the receiver's replay record takes it once.
+4. **What is taken.** The receiver checks the declared SHA-256, then Core (`lan_delivery` op `inbound`) takes the wrapper only when the person's choice for that contact is on, the relationship is active and not blocked, and the wrapper names one of this device's established delivery keys for that relationship. Anything else (another device's copy, a bootstrap wrapper, junk) is dropped without counting a delivery failure, since the channel is not a route the relationship published. What is taken goes through the unchanged receive path: route binding, key and wrapper expiry, outer open, replay record, inner session, EventID.
+5. **Files and typing.** Frames that are not message transfers go on unchanged to the host's other drivers (`rest`): direct file transfer frames (`object_kind` 8, ADR-0194) and typing hints (ADR-0288) already have their channel adapter (`lanDirectChannel`). The engineering host does not yet build a direct-transfer driver (it needs a local ciphertext cache), so a file offered directly does not yet move over the channel; that is the next slice.
+6. **Off in releases.** All of this is `scope-engines` only and behind the same-Wi-Fi host flag; `local_delivery` stays off in signed releases.
+
+## Consequences
+
+- Two people with the choice on and a channel open read each other's new messages over the same Wi-Fi even while a Home is out of reach; the Home copy follows when it is reachable again.
+- A channel peer learns nothing new: it already receives the same wrapper from the Home, and only for its own device.
+- Covered by a two-real-wasm-Core in-process test (`lan-delivery.test.ts`). **Still owed:** a run on two real devices over a real Wi-Fi network, the direct-transfer driver in the engineering host (files), and messages a sender writes while the channel is open being offered through the runtime's change signal in that real run.
+- Independent review remains required and is not claimed.

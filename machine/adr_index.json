@@ -3783,6 +3783,15 @@
         "ADR-0301"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0336",
+      "title": "1:1 messages cross an open same-Wi-Fi channel as the sealed envelope the Home would carry (delegated; additive)",
+      "status": "Accepted for engineering (delegated design decision; additive). `scope-engines` Core commands and the engineering web host behind the same-W",
+      "date": "2026-12-18",
+      "path": "decisions/ADR-0336-lan-messages-over-an-open-channel.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

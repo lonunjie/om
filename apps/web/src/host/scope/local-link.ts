@@ -5,13 +5,17 @@
 //    A contact with the choice off gets none; there is no new setting.
 //  - Channels: when an `om-lan-v1` channel to that contact is open (or the host opens one with its own signal route), the key
 //    fetch is bound to it, the contact gets a fresh grant, and, when the host says this device has no session with them, the
-//    held grant is used once to start the session from a LAN-fetched bundle. Every other frame goes on to the host's drivers.
+//    held grant is used once to start the session from a LAN-fetched bundle.
+//  - Messages (ADR-0336): on that channel, 1:1 messages waiting for the contact go as the sealed envelopes the Home deposit
+//    carries, when the channel opens and after each change in Core; envelopes that arrive are opened by Core on the ordinary
+//    receive path. The Home deposit is still sent. Every other frame (files, typing) goes on to the host's drivers as `rest`.
 // Authority, sealing, verification and the session start stay in Core. Grants survive a restart on both sides in the encrypted
 // profile record (ADR-0334); Core sends nothing on a refresh while the contact still has an unused grant issued within a day.
 import { captureProfileContext, type ProfileExecutionContext } from "@om/platform-api";
 import {
   attachLanAsyncKey, type LanAsyncKeyChannel, type LanAsyncKeySessionResult,
 } from "../../../../../packages/om-core-wasm/src/lan-async-key-transfer";
+import { attachLanDelivery } from "../../../../../packages/om-core-wasm/src/lan-delivery";
 import { lanInitiate, lanRespond, type SessionPeer, type Signaller } from "../../../../../packages/om-core-wasm/src/lan-session";
 import type { ScopeEngines } from "../../../../../packages/om-core-wasm/src/scope-engines";
 import type { WasmCore } from "../../../../../packages/om-core-wasm/src/wasm";
@@ -44,6 +48,9 @@ export interface LocalLinkServiceOptions {
   readonly now?: () => number;
   /** Replaceable in tests. */
   readonly attach?: typeof attachLanAsyncKey;
+  /** Core's change signal for this profile (the runtime's `onChange`): waiting messages are offered on open channels after
+   *  each change. Absent, they are offered only when a channel opens. */
+  readonly onCoreChange?: (listener: () => void) => () => void;
 }
 
 export interface LocalLink {
@@ -128,8 +135,10 @@ export function createLocalLinkService(o: LocalLinkServiceOptions): LocalLinkSer
     const early: Uint8Array[] = [];
     const keys: LanAsyncKeyChannel = attach({
       core: o.core, engines: o.engines, ctx, conversationId: id, channel, sha256: o.sha256, runStep: o.runStep,
-      onOtherFrame: (bytes) => { if (other) other(bytes); else early.push(bytes); },
+      onOtherFrame: (bytes) => { delivery.onFrame(bytes); },
     });
+    const pass = (bytes: Uint8Array): void => { if (other) other(bytes); else early.push(bytes); };
+    const delivery = bindDelivery(id, channel, pass);
     const rest: LocalLinkBytes = {
       send: (b) => { channel.send(b); },
       canSend: () => channel.canSend(),
@@ -142,6 +151,19 @@ export function createLocalLinkService(o: LocalLinkServiceOptions): LocalLinkSer
     const startSession = (): Promise<LanAsyncKeySessionResult | null> => keys.startSessionFromHeldGrant().catch(() => null);
     if (needSession) void startSession();
     return { rest, startSession };
+  }
+
+  /** Messages on the channel (ADR-0336): takes the frames of message transfers and passes the rest on. */
+  function bindDelivery(id: string, channel: LocalLinkBytes, pass: (bytes: Uint8Array) => void): { onFrame(bytes: Uint8Array): void } {
+    let handler: ((bytes: Uint8Array) => void) | undefined;
+    const d = attachLanDelivery({
+      core: o.core, engines: o.engines, ctx, conversationId: id, sha256: o.sha256, runStep: o.runStep, onOtherFrame: pass,
+      channel: { send: (b) => { channel.send(b); }, onMessage: (cb) => { handler = cb; } },
+    });
+    const stop = o.onCoreChange?.(() => { d.push(); });
+    if (stop) channel.onClose(stop);
+    d.push();
+    return { onFrame: (bytes) => { handler?.(bytes); } };
   }
 
   return {

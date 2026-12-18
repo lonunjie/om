@@ -311,6 +311,13 @@ enum Command {
         conversation_id: String,
         op: scope::LanAsyncKeyOp,
     },
+    /// `local_delivery` (ADR-0336): 1:1 message envelopes over the same-Wi-Fi channel opened for `conversationId`.
+    #[cfg(feature = "scope-engines")]
+    LanDelivery {
+        ctx: ProfileExecutionContext,
+        conversation_id: String,
+        op: scope::LanDeliveryOp,
+    },
     /// `local_delivery`: seal a WebRTC offer or answer for the other person of `conversationId` under the pair's LAN seed
     /// (which stays inside Core). `kind` is `offer` or `answer`, `sessionId` 16 hex bytes. Answers `{envelope}` (hex) or
     /// `{refused}`.
@@ -2346,6 +2353,12 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 conversation_id,
                 op,
             } => scope::lan_async_key(self.core()?, &ctx, &conversation_id, op),
+            #[cfg(feature = "scope-engines")]
+            Command::LanDelivery {
+                ctx,
+                conversation_id,
+                op,
+            } => scope::lan_delivery(self.core()?, &ctx, &conversation_id, op),
             #[cfg(feature = "scope-engines")]
             Command::LanSignalSeal {
                 ctx,

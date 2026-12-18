@@ -2986,6 +2986,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/flows/lan_delivery.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/flows/lan_grant.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -6774,6 +6781,13 @@
     },
     {
       "path": "decisions/ADR-0335-rooms-in-signed-releases.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0336-lan-messages-over-an-open-channel.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -13109,6 +13123,20 @@
     },
     {
       "path": "packages/om-core-wasm/src/lan-async-key-transfer.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-core-wasm/src/lan-delivery.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-core-wasm/src/lan-delivery.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
