@@ -15,6 +15,7 @@ import { GroupChat, GroupComposer, GroupInvites, GroupRejoinRequests, GroupRejoi
 import { PROTECTION_LEVELS, bundleOf } from "./protection";
 import { groupsTestCopy as copy } from "./__fixtures__/copy";
 import { MUTE_ALWAYS, MUTE_HOURS_MS, type MuteControl } from "../conversations/mute";
+import type { ArchiveControl } from "../conversations/archive";
 
 afterEach(cleanup);
 const axeViolations = async (el: Element): Promise<string[]> => {
@@ -40,7 +41,7 @@ function setup(conversations: readonly SeedConversation[] = [
   return { h, services };
 }
 
-function Screen({ services, open, mute }: { readonly services: ConversationServices; readonly open?: ReturnType<typeof asGroupId>; readonly mute?: MuteControl }) {
+function Screen({ services, open, mute, archive }: { readonly services: ConversationServices; readonly open?: ReturnType<typeof asGroupId>; readonly mute?: MuteControl; readonly archive?: ArchiveControl }) {
   const groups = useGroups(services);
   const events = useGroupEvents(services, () => { groups.refresh(); });
   const list = useConversationList(services);
@@ -55,7 +56,7 @@ function Screen({ services, open, mute }: { readonly services: ConversationServi
       <NewGroup services={services} copy={copy} chats={chats} onCreated={groups.refresh} />
       <ul aria-label="groups">{groups.groups.map((g) => <li key={g.conversationId}><button type="button" onClick={() => { setSelected(g.conversationId); }}>{g.name} ({g.members}+{g.invited})</button></li>)}</ul>
       {selected === null ? null : (
-        <GroupChat services={services} copy={copy} groupId={selected} chats={chats} refreshKey={key} events={events} onChanged={groups.refresh} onLeft={() => { setSelected(null); groups.refresh(); }} mute={mute}
+        <GroupChat services={services} copy={copy} groupId={selected} chats={chats} refreshKey={key} events={events} onChanged={groups.refresh} onLeft={() => { setSelected(null); groups.refresh(); }} mute={mute} archive={archive}
           footer={<GroupComposer services={services} copy={copy} groupId={selected} draft={draft} onDraftChange={setDraft} onSent={() => { setKey((n) => n + 1); groups.refresh(); }} />} />
       )}
     </div>
@@ -145,6 +146,29 @@ describe("groups UI on the loopback harness", () => {
     expect(within(sheet).getByRole("status").textContent).toBe("Muted until you turn it back on.");
     await userEvent.click(within(sheet).getByRole("button", { name: "Unmute" }));
     expect(set).toHaveBeenLastCalledWith(null);
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("archive (ADR-0316 amendment): the people sheet offers it only when the host passes it, and moves the group back", async () => {
+    const { h, services } = setup();
+    h.groups.simulateInvite(services.ctx, ANA, "Family");
+    const set = vi.fn();
+    const { rerender, container } = render(<Screen services={services} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "People in Family" }));
+    let sheet = await screen.findByRole("dialog");
+    expect(within(sheet).queryByRole("heading", { name: "Archive this group" })).toBeNull();
+    rerender(<Screen services={services} archive={{ archived: false, set }} />);
+    sheet = await screen.findByRole("dialog");
+    expect(within(sheet).getByRole("heading", { name: "Archive this group" })).toBeTruthy();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Archive" }));
+    expect(set).toHaveBeenLastCalledWith(true);
+    rerender(<Screen services={services} archive={{ archived: true, set }} />);
+    sheet = await screen.findByRole("dialog");
+    expect(within(sheet).getByRole("status").textContent).toBe("This group is archived on this device.");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Move back to chats" }));
+    expect(set).toHaveBeenLastCalledWith(false);
     expect(await axeViolations(container)).toEqual([]);
   });
 

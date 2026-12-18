@@ -19,6 +19,7 @@ import { resolveIntent, settledOutcome, type ConversationServices } from "../con
 import { MessageAttachments, safeFileName } from "../conversations/Attachments";
 import type { AttachmentCopy } from "../conversations/copy";
 import type { MuteControl } from "../conversations/mute";
+import type { ArchiveControl } from "../conversations/archive";
 import { ExpressiveAsset } from "../expressive/Asset";
 import { ExpressivePickerControl, ExpressivePickerSheet } from "../expressive/Picker";
 import type { ExpressiveSurface } from "../expressive/host";
@@ -66,6 +67,8 @@ export interface GroupChatProps {
   readonly attachmentCopy?: AttachmentCopy;
   /** Mute this group on this device (ADR-0311 amendment), offered in the people sheet; without it no mute is offered. */
   readonly mute?: MuteControl | undefined;
+  /** Archive this group on this device (ADR-0316 amendment), offered in the people sheet; without it no archive is offered. */
+  readonly archive?: ArchiveControl | undefined;
 }
 
 type Entry = { readonly kind: "message"; readonly m: GroupMessageView } | { readonly kind: "notice"; readonly n: GroupNoticeView };
@@ -78,7 +81,7 @@ function timeline(messages: readonly GroupMessageView[], notices: readonly Group
 }
 
 /** A group is an ordinary conversation with more people: the same header, bubbles and rhythm as a chat, plus who said it and a people sheet. */
-export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, focusMessageId, expressive, attachmentCopy, mute }: GroupChatProps) {
+export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, focusMessageId, expressive, attachmentCopy, mute, archive }: GroupChatProps) {
   const c = copy.chat;
   const api = groupApiOf(services);
   const [bump, setBump] = useState(0);
@@ -241,7 +244,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       <p className="om-visually-hidden" role="status">{said}</p>
       {sheet === "people" ? (
         <Sheet title={copy.members.title(group)} closeLabel={copy.members.close} onClose={() => { setSheet(null); }}>
-          <GroupMembers services={services} copy={copy} detail={detail} names={names} invites={invites} chats={chats} onChanged={changed} onLeft={() => { setSheet(null); setSaid(copy.done.left); onLeft(); }} onOpenSettings={() => { setSheet("settings"); }} mute={mute} />
+          <GroupMembers services={services} copy={copy} detail={detail} names={names} invites={invites} chats={chats} onChanged={changed} onLeft={() => { setSheet(null); setSaid(copy.done.left); onLeft(); }} onOpenSettings={() => { setSheet("settings"); }} mute={mute} archive={archive} />
         </Sheet>
       ) : null}
       {sheet === "settings" ? (

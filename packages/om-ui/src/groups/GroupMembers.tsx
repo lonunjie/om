@@ -12,6 +12,8 @@ import type { PeopleNames } from "./hooks";
 import { runGroupAction } from "./services";
 import { MuteRow } from "../conversations/MuteRow";
 import type { MuteControl } from "../conversations/mute";
+import { ArchiveRow } from "../conversations/ArchiveRow";
+import type { ArchiveControl } from "../conversations/archive";
 import "./groups.css";
 
 export interface GroupMembersProps {
@@ -28,6 +30,8 @@ export interface GroupMembersProps {
   readonly onOpenSettings?: () => void;
   /** Mute this group on this device (ADR-0311 amendment); without it no mute is offered. */
   readonly mute?: MuteControl | undefined;
+  /** Archive this group on this device (ADR-0316 amendment); without it no archive is offered. */
+  readonly archive?: ArchiveControl | undefined;
 }
 
 type Pending = { readonly kind: "remove"; readonly account: string; readonly name: string } | { readonly kind: "leave" };
@@ -36,7 +40,7 @@ type Pending = { readonly kind: "remove"; readonly account: string; readonly nam
  * Who is in a group, and what a person can do about it: add, remove, leave. Whether the person is allowed is Core's call and its refusal
  * is said plainly; the screen does not guess at roles. Removing and leaving say what they do not do (nothing already received is erased).
  */
-export function GroupMembers({ services, copy, detail, names, invites, chats, onChanged, onLeft, onOpenSettings, mute }: GroupMembersProps) {
+export function GroupMembers({ services, copy, detail, names, invites, chats, onChanged, onLeft, onOpenSettings, mute, archive }: GroupMembersProps) {
   const c = copy.members;
   const group = detail.summary.name;
   const [pending, setPending] = useState<Pending | null>(null);
@@ -115,6 +119,7 @@ export function GroupMembers({ services, copy, detail, names, invites, chats, on
       <Text as="p" size="sm" tone="secondary">{c.proofNote}</Text>
 
       {mute === undefined ? null : <MuteRow mute={mute} copy={c.mute} />}
+      {archive === undefined ? null : <ArchiveRow archive={archive} copy={c.archive} />}
 
       {onOpenSettings === undefined ? null : <Button variant="secondary" onClick={onOpenSettings}>{c.settings}</Button>}
 

@@ -197,6 +197,8 @@ export interface GroupsCopy {
     readonly membersSeeNote: string;
     /** Mute this group on this device (ADR-0311 amendment): the same choices as a chat's, said for a group. */
     readonly mute: ConversationCopy["contact"]["mute"];
+    /** Archive this group on this device (ADR-0316 amendment): the same row as a chat's, said for a group. */
+    readonly archive: ConversationCopy["contact"]["archive"];
   };
   /** Room settings: tighten at once, loosen only after a confirmation that names what changes. */
   readonly settings: {

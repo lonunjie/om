@@ -248,7 +248,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
       },
     };
   };
-  // Archive (ADR-0316): device-local view state, one-to-one chats only. A new message brings a chat back unless it is muted.
+  // Archive (ADR-0316 and its Room amendment): device-local view state, chats and groups. A new message brings a chat back unless it is muted.
   const [archived, setArchived] = useState<ArchivedMarks | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   useEffect(() => {
@@ -270,7 +270,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
   }, [chatRows, archived, mutedNow, saveArchived, markArchived]);
   useEffect(() => { if (showArchived && split !== null && split.archived.length === 0) setShowArchived(false); }, [showArchived, split]);
   const archiveFor = (id: ConversationId): ArchiveControl | undefined => {
-    if (saveArchived === undefined || archived === null || groupRows.marks.has(id)) return undefined;
+    if (saveArchived === undefined || archived === null) return undefined;
     const row = chatRows?.find((c) => c.id === id);
     if (row === undefined) return undefined;
     return { archived: split?.archived.some((c) => c.id === id) === true, set: (on) => { markArchived(id, on ? archiveMark(row) : null); } };
@@ -718,6 +718,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
               onReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }} replyingTo={replies.get(selected)?.messageId ?? null}
               focusMessageId={hitFocus !== null && hitFocus.chat === selected && hitFocus.ctx === services.ctx ? hitFocus.messageId : undefined}
               mute={muteFor(selected)}
+              archive={archiveFor(selected)}
             />
           ) : (
             <ConversationView key={selected} sameName={contactNames.of(selected)} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}

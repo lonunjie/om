@@ -21,3 +21,11 @@ People archive a chat to clear it out of the list without deleting anything. The
 
 - Nothing about archive reaches the network or a backup; a second device of the same identity keeps its own list until account-private sync lands.
 - Stored marks are bounded (4,096 chats) and checked on load; a malformed store is treated as nothing archived.
+
+## Amendment, 2026-12-18: archive a Room
+
+Rooms now reach people in signed releases (ADR-0335) and can be muted (ADR-0311 amendment of the same day), so rule 5's "not yet" is taken up. Delegated under the operator's message of 2026-12-14 ("You decide each time. If you're confident, no need to ask me.").
+
+1. **A Room can be archived the same way, on this device.** Its people sheet offers the same row ("Archive this group" and "Move back to chats"). The choice is the same `ui/archived` entry, keyed by the Room's ConversationID, with the same mark: the time of the Room's latest message when it was archived. Nothing is sent to the Room or anyone in it, nobody is told, and the person stays a member. It is personal organizational view state ([`MESSENGER_BASELINE_V1.md`](../docs/architecture/events/MESSENGER_BASELINE_V1.md)), not the Room-wide `archived` status a topic can carry under [`SCOPED_PERMISSIONS_AND_CONVERSATION_ORGANIZATION.md`](../docs/architecture/groups/SCOPED_PERMISSIONS_AND_CONVERSATION_ORGANIZATION.md), which is group authority and is untouched.
+2. **Rules 2 to 4 apply unchanged.** A new message in the Room, from anyone, brings it back unless the Room is muted; a muted archived Room counts quietly in "Archived (n)" and its mark follows its latest message. Archived Rooms and chats share one archived list.
+3. **Limits, said plainly.** A Room notice (someone joined or left, a setting changed) is not a message and does not bring the Room back. Account-private sync stays later work, as for chats.

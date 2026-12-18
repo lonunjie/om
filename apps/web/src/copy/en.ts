@@ -929,6 +929,13 @@ export const groupsCopy: GroupsCopy = {
       mutedAlways: "Muted until you turn it back on.",
       unmute: "Unmute",
     },
+    archive: {
+      heading: "Archive this group",
+      hint: "On this device only. The group moves out of your list, and a new message brings it back, unless the group is muted. You stay in the group, nothing is deleted and nobody is told.",
+      archive: "Archive",
+      unarchive: "Move back to chats",
+      archivedNow: "This group is archived on this device.",
+    },
   },
   settings: {
     title: (g) => `Settings for ${g}`, close: "Close", back: "Back to people",
