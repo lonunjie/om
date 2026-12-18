@@ -1663,6 +1663,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/host/scope/lan-direct.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/host/scope/lan-direct.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/host/scope/local-link.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -6851,6 +6865,13 @@
     },
     {
       "path": "decisions/ADR-0338-forwarded-group-call-browser-run.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0339-lan-files-over-an-open-channel.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

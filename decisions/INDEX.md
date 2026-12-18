@@ -345,3 +345,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0336 — 1:1 messages cross an open same-Wi-Fi channel as the sealed envelope the Home would carry (delegated; additive)](ADR-0336-lan-messages-over-an-open-channel.md)
 - [ADR-0337 — A large group frame body travels as up to 16 sealed pieces, each its own blob, so one body can reach 32 MiB while every piece fits a free Home spool object (delegated; additive)](ADR-0337-large-bodies-in-pieces.md)
 - [ADR-0338 — The forwarded group-call browser run: five Chromium devices through the reference Home and a real forwarder pass; group calls stay off because V-007 is still open (delegated; additive; evidence only)](ADR-0338-forwarded-group-call-browser-run.md)
+- [ADR-0339 — Files offered straight from a device cross an open same-Wi-Fi channel through the existing direct-transfer driver (delegated; additive)](ADR-0339-lan-files-over-an-open-channel.md)

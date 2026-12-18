@@ -3810,6 +3810,15 @@
       "path": "decisions/ADR-0338-forwarded-group-call-browser-run.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0339",
+      "title": "Files offered straight from a device cross an open same-Wi-Fi channel through the existing direct-transfer driver (delegated; additive)",
+      "status": "Accepted for engineering (delegated design decision; additive). Engineering web host only, behind the same-Wi-Fi host flag (`local_delivery`",
+      "date": "2026-12-18",
+      "path": "decisions/ADR-0339-lan-files-over-an-open-channel.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

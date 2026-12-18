@@ -44,6 +44,8 @@ export interface DirectTransport {
 /** The host's local encrypted blob cache for a received object. `put` resolves only when the bytes are durable; a rejection means they are not. */
 export interface DirectCiphertextCache {
   put(profileId: ProfileId, messageId: string, index: number, ciphertext: Uint8Array): Promise<void>;
+  /** The committed ciphertext, so a file already received opens again without asking the sender (Core checks it before it opens). */
+  get?(profileId: ProfileId, messageId: string, index: number): Promise<Uint8Array | null>;
 }
 
 export interface PickedFile { readonly bytes: Uint8Array; readonly meta: AttachmentMeta }

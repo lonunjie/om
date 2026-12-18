@@ -64,9 +64,10 @@ export interface CoreRuntimeOptions {
    */
   readonly groupDriver?: { readonly retryMs?: number };
   /**
-   * The host driver for direct file transfer (ADR-0194, D109 to D112, D120). Needs a transport (ADR-0158 section 4: not built, `local_delivery`
-   * is unauthorized, so the web app passes none) and the local ciphertext cache. Given, `client.directDriver` serves offers while a profile
-   * is open, fetches with commit before open, and supplies "Send again" (`pickFile` lets the person choose the file again).
+   * The host driver for direct file transfer (ADR-0194, D109 to D112, D120). Needs a transport (ADR-0158 section 4; only the engineering
+   * host passes one, over its open same-Wi-Fi channels, ADR-0339; release builds pass none) and the local ciphertext cache. Given,
+   * `client.directDriver` serves offers while a profile is open, fetches with commit before open (also from `attachments.open` for a file
+   * with no stored location), and supplies "Send again" (`pickFile` lets the person choose the file again).
    */
   readonly directDriver?: { readonly transport: DirectTransport; readonly cache: DirectCiphertextCache; readonly pickFile?: () => Promise<PickedFile | null>; readonly maxAttempts?: number; readonly retryMs?: number; readonly idleMs?: number; readonly tickMs?: number };
   /**
@@ -1098,7 +1099,22 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       },
       async open(ctx, messageId: MessageId, index): Promise<AttachmentOpenResult> {
         const plan = core.call({ cmd: "attachment_fetch", ctx: ctxOf(ctx), messageId, index }) as OpenJson;
-        if (plan.call === undefined) return { ok: false, refusal: refusalOf(plan.refused) };
+        if (plan.call === undefined) {
+          // A file offered straight from the sender's device has no stored location. With a direct-transfer driver (a host that has
+          // a channel, ADR-0339) it is fetched over that channel; Core refuses it there if it is not a live direct offer.
+          if (directDriver !== undefined && plan.refused?.error === "not_found") {
+            // Received before: open the committed copy. Core checks its length and digest against the message before it opens.
+            const held = await opts.directDriver?.cache.get?.(ctx.profileId, messageId, index).catch(() => null);
+            if (held) {
+              const o = core.call({ cmd: "open_attachment", ctx: ctxOf(ctx), messageId, index, ciphertext: toHex(held) }) as OpenJson;
+              if (o.opened !== undefined) return { ok: true, bytes: fromHex(o.opened.plaintext), mediaType: o.opened.mediaType, ...(o.opened.filename ? { filename: o.opened.filename } : {}) };
+            }
+            const d = await directDriver.fetch(ctx, messageId, index);
+            if (d.ok) return { ok: true, bytes: d.bytes, mediaType: d.mediaType, ...(d.filename === undefined ? {} : { filename: d.filename }) };
+            return { ok: false, refusal: { error: d.reason === "refused" ? "not_found" : d.reason === "failed" ? "integrity_failure" : "unavailable" } };
+          }
+          return { ok: false, refusal: refusalOf(plan.refused) };
+        }
         let got: NetResult;
         try { got = await provider.perform(plan.call); } catch { got = { result: "err", error: { kind: "unavailable" } }; }
         if (got.result !== "bytes") {

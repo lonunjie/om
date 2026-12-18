@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: MPL-2.0
 // ENGINEERING BUILD ONLY (ADR-0268, ADR-0299). The real app over the engineering Core module, with the in-page loopback provider and
 // the scoped services composed for each identity: Settings > Plugins (a sample plugin from the frozen corpus), Settings > Import and export,
-// and, in a contact's sheet, "Find each other on the same Wi-Fi" with "Connect now" (ADR-0323, ADR-0325). Imported
+// and, in a contact's sheet, "Find each other on the same Wi-Fi" with "Connect now" (ADR-0323, ADR-0325), whose open channel also
+// carries messages (ADR-0336) and files offered straight from the device (ADR-0339). Imported
 // dynamically from main.tsx behind a statically dead branch (VITE_OM_SCOPE_ENGINES, refused in any non-dev build), and the scope
 // release guard refuses the engineering module in any non-dev bundle, so this can never ship.
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { ProfileExecutionContext } from "@om/platform-api";
+import { asConversationId, type ProfileExecutionContext } from "@om/platform-api";
 import type { WasmCore } from "@om/core-wasm";
 import { createWebPlatform } from "@om/web-platform";
 import { browserLanEnvironment, createLanPeer, sha256Hex } from "@om/web-platform/lan";
 import { createMemoryProvider, TEST_PROVIDER_MARKER } from "@om/core-wasm/test-support";
 import { RealApp, type EngineeringClient, type EngineeringScope, type EngineeringServices } from "../core/RealApp";
 import { createScopeServices, type LocalLinkService } from "../host/scope";
+import { createIndexedDbCiphertextCache, createLanDirectTransport, type LanDirectTransport } from "../host/scope/lan-direct";
 import { QrCode } from "../qr/QrCode";
-import { createBrowserFileHost } from "./browserFiles";
+import { createBrowserFileHost, pickAttachment } from "./browserFiles";
 import { engineeringProblem } from "./engineeringProblem";
 import { MemoryPluginStore, loadPluginCorpus, loadScopeModule, samplePluginSource, type PluginCorpus } from "./realPlugins";
 import "./dev.css";
@@ -29,13 +31,16 @@ export async function mountEngineering(root: HTMLElement): Promise<void> {
   }
   const updates = new Set<() => void>();
   const store = new MemoryPluginStore();
+  // Files offered straight from a device move over the contact's open same-Wi-Fi channel (ADR-0339); one transport for the page.
+  const direct = createLanDirectTransport();
+  const directDriver = { transport: direct, cache: createIndexedDbCiphertextCache(indexedDB), pickFile: pickAttachment() };
   const engineering: EngineeringScope = {
     module: () => Promise.resolve(module.value),
-    services: (core, ctx, client) => composed(core, ctx, client, corpus.value, store, updates),
+    services: (core, ctx, client) => composed(core, ctx, client, corpus.value, store, updates, direct),
   };
   app.render(
     <StrictMode>
-      <RealApp provider={createMemoryProvider()} pollMs={400} engineering={engineering} banner={<Banner offerUpdate={() => { for (const offer of updates) offer(); }} />} />
+      <RealApp provider={createMemoryProvider()} pollMs={400} engineering={engineering} directDriver={directDriver} banner={<Banner offerUpdate={() => { for (const offer of updates) offer(); }} />} />
     </StrictMode>,
   );
 }
@@ -46,7 +51,7 @@ const lanPlatform = createWebPlatform();
 /** Identities (by context) whose grants were already refreshed on this page. */
 const refreshed = new Set<string>();
 
-function composed(core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, client: EngineeringClient, corpus: PluginCorpus, store: MemoryPluginStore, updates: Set<() => void>): EngineeringServices {
+function composed(core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, client: EngineeringClient, corpus: PluginCorpus, store: MemoryPluginStore, updates: Set<() => void>, direct: LanDirectTransport): EngineeringServices {
   const { source, offerUpdate } = samplePluginSource(core, ctx, corpus);
   updates.add(offerUpdate);
   const lan = browserLanEnvironment();
@@ -61,7 +66,14 @@ function composed(core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, cl
         runStep: (call) => client.runEngineStep(ctx, call), sha256: sha256Hex,
         onCoreChange: (listener) => client.subscribe({ kind: "GetConversationList", ctx }, () => { listener(); }),
       },
-      nearby: { platform: lanPlatform, link: { newPeer: () => createLanPeer(lan), renderQr: (code) => <QrCode payload={code} /> } },
+      nearby: {
+        platform: lanPlatform,
+        link: {
+          newPeer: () => createLanPeer(lan), renderQr: (code) => <QrCode payload={code} />,
+          // The open channel's other frames carry files offered straight from either device (ADR-0339).
+          onLink: (id, link) => { direct.attach(ctx, id, link.rest, { core, enabled: () => sameWifiOn(core, ctx, id), holds: (messageId) => holds(client, ctx, id, messageId) }); },
+        },
+      },
     },
   });
   // Once per identity on this page the contacts with the choice on are offered a fresh grant (ADR-0323 rule 2); Core sends
@@ -74,6 +86,22 @@ function composed(core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, cl
   return {
     ...(plugins === undefined ? {} : { plugins }), ...(portability === undefined ? {} : { portability }), ...(nearby === undefined ? {} : { nearby }),
   };
+}
+
+/** The contact's same-Wi-Fi choice, read from Core each time; false when Core refuses or cannot answer. */
+function sameWifiOn(core: Pick<WasmCore, "call">, ctx: ProfileExecutionContext, conversationId: string): boolean {
+  try {
+    const r = core.call({ cmd: "lan_nearby_state", ctx, conversationId }) as { enabled?: boolean };
+    return r.enabled === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this conversation's timeline holds the message whose file is being fetched. */
+async function holds(client: EngineeringClient, ctx: ProfileExecutionContext, conversationId: string, messageId: string): Promise<boolean> {
+  const v = await client.query({ kind: "GetConversationView", ctx, conversationId: asConversationId(conversationId) });
+  return v.timeline.some((t) => t.messageId === messageId);
 }
 
 async function refreshGrants(client: EngineeringClient, ctx: ProfileExecutionContext, localLink: LocalLinkService): Promise<void> {

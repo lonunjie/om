@@ -30,3 +30,23 @@ export function createBrowserFileHost(doc: Document = document): FileHost {
     },
   };
 }
+
+/** "Send again" for a direct file (D112): the browser's picker for any file, read into memory and handed to Core to seal afresh. */
+export function pickAttachment(doc: Document = document): () => Promise<{ readonly bytes: Uint8Array; readonly meta: { readonly mediaType: string; readonly filename: string } } | null> {
+  return () => new Promise((resolve) => {
+    const input = doc.createElement("input");
+    input.type = "file";
+    const done = (file: File | null): void => {
+      input.remove();
+      if (file === null || file.size > MAX_PICKED_BYTES) { resolve(null); return; }
+      file.arrayBuffer().then((b) => {
+        resolve({ bytes: new Uint8Array(b), meta: { mediaType: file.type === "" ? "application/octet-stream" : file.type, filename: file.name } });
+      }, () => { resolve(null); });
+    };
+    input.addEventListener("change", () => { done(input.files?.[0] ?? null); }, { once: true });
+    input.addEventListener("cancel", () => { done(null); }, { once: true });
+    input.hidden = true;
+    doc.body.append(input);
+    input.click();
+  });
+}

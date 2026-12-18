@@ -17,10 +17,13 @@ const op = asOperationId;
 
 export interface Party { core: WasmCore; engines: ScopeEngines; flush: () => Promise<void>; rt: Awaited<ReturnType<typeof createCoreRuntime>>; ctx: ProfileExecutionContext; id: ProfileId }
 
-async function boot(provider: MemoryProvider, id: ProfileId): Promise<Party> {
+/** Extra runtime options for one party (for example a direct-transfer driver). */
+export type PartyOptions = (id: ProfileId) => Partial<Parameters<typeof createCoreRuntime>[0]>;
+
+async function boot(provider: MemoryProvider, id: ProfileId, extra?: PartyOptions): Promise<Party> {
   const core = await instantiateCore(readFileSync(SCOPE_WASM));
   const kv = createMemoryKv();
-  const rt = await createCoreRuntime({ core, provider, storage: () => kv, home: HOME, autoDrain: false, retryMs: 0 });
+  const rt = await createCoreRuntime({ core, provider, storage: () => kv, home: HOME, autoDrain: false, retryMs: 0, ...(extra?.(id) ?? {}) });
   const ctx = await rt.openProfile(id);
   return { core, engines: createScopeEngines(core, ctx), flush: () => rt.flush(id), rt, ctx, id };
 }
@@ -31,11 +34,11 @@ export async function settle(...ps: Party[]): Promise<void> {
 }
 
 /** Alice invites, Bob accepts, Alice accepts the introduction: an active relationship, plus a stranger with none. */
-export async function connectPair(): Promise<{ alice: Party; bob: Party; carol: Party; aConv: string; bConv: string }> {
+export async function connectPair(extra?: PartyOptions): Promise<{ alice: Party; bob: Party; carol: Party; aConv: string; bConv: string; provider: MemoryProvider }> {
   const provider = createMemoryProvider();
-  const alice = await boot(provider, asProfileId("alice"));
-  const bob = await boot(provider, asProfileId("bob"));
-  const carol = await boot(provider, asProfileId("carol"));
+  const alice = await boot(provider, asProfileId("alice"), extra);
+  const bob = await boot(provider, asProfileId("bob"), extra);
+  const carol = await boot(provider, asProfileId("carol"), extra);
   await alice.rt.dispatch({ kind: "CreateIdentityProfile", ctx: alice.ctx, operationId: op("a"), label: "Alice" });
   await bob.rt.dispatch({ kind: "CreateIdentityProfile", ctx: bob.ctx, operationId: op("b"), label: "Bob" });
   await carol.rt.dispatch({ kind: "CreateIdentityProfile", ctx: carol.ctx, operationId: op("c"), label: "Carol" });
@@ -53,5 +56,5 @@ export async function connectPair(): Promise<{ alice: Party; bob: Party; carol: 
   const [ac] = await alice.rt.query({ kind: "GetConversationList", ctx: alice.ctx });
   const [bc] = await bob.rt.query({ kind: "GetConversationList", ctx: bob.ctx });
   if (!ac || !bc) throw new Error("no conversation");
-  return { alice, bob, carol, aConv: ac.id, bConv: bc.id };
+  return { alice, bob, carol, aConv: ac.id, bConv: bc.id, provider };
 }
