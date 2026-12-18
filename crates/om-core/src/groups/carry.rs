@@ -1015,7 +1015,22 @@ impl AppState {
         let sealed = cg::seal_large(&body, env.rng)?;
         self.group_carriage.large_out.retain(|l| l.wire != key);
         if self.group_carriage.large_out.len() >= cg::MAX_LARGE_OUT {
-            return err("large_out_full");
+            // The record is a reuse cache (ADR-0317 rule 4, amended): the oldest uploaded body gives way, costing at
+            // most a second upload. Only bodies still waiting for their upload hold the bound.
+            let oldest = self
+                .group_carriage
+                .large_out
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| !l.locations.is_empty())
+                .min_by_key(|(_, l)| l.since_s)
+                .map(|(i, _)| i);
+            match oldest {
+                Some(i) => {
+                    self.group_carriage.large_out.remove(i);
+                }
+                None => return err("large_out_full"),
+            }
         }
         let first = &sealed.pieces[0];
         self.group_carriage.large_out.push(cg::LargeOut {

@@ -1624,7 +1624,8 @@ pub struct GroupCarriageRec {
     #[serde(default)]
     pub pending: Vec<PendingFrame>,
     /// Large commit and welcome bodies this device sealed for a BlobStore, until every destination has its pointer
-    /// (ADR-0317). Bounded by [`MAX_LARGE_OUT`], expiring after [`FRAME_WRAPPER_TTL_S`].
+    /// (ADR-0317). Bounded by [`MAX_LARGE_OUT`] (the oldest uploaded body gives way to a new one), expiring after
+    /// [`FRAME_WRAPPER_TTL_S`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub large_out: Vec<LargeOut>,
     /// Frames this Core owns until the host reports them deposited, oldest first.

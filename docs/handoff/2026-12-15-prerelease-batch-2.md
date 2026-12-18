@@ -45,9 +45,9 @@ waits for the operator's yes. The ids the commit added are additive and `make re
 
 ## Still open
 
-- Group-migration vectors for frame kinds 7 and 8 and an in-place record (ADR-0328): there is no generator or CDDL
-  checker for [`group-migration.cddl`](../../spec/cddl/group-migration.cddl) yet, so this is a job of its own, not a quick add.
-- A two-real-wasm-Core end-to-end run of the large-frame path (ADR-0317).
+- Done 2026-12-18: group-migration vectors for frame kinds 7 and 8 and an in-place record, with their generator and
+  CDDL checker (`verification/prototypes/group-migration-wire/run.sh`); and a two-real-wasm-Core run of the
+  large-frame path, which found and fixed the 8-body send bound (ADR-0317 amendment).
 - LAN: messages now cross an open channel as sealed envelopes (ADR-0336, 2026-12-18); still open: a direct-transfer
   driver in the engineering host so files move over `rest` (`lanDirectChannel`), and a run on two real devices.
 - The forwarded-call browser run, and the phone measurements ADR-0332 lists.

@@ -569,6 +569,65 @@ describe.skipIf(!existsSync(WITH_GROUPS))("the driver over two real wasm Cores w
     }
   });
 
+  // ADR-0317 end to end over real Cores: with profile 3 a Room's later Welcomes no longer fit one sealed bucket, so each
+  // travels as one BlobStore blob and a small pointer. 15 people join one Room in one go, so more than MAX_LARGE_OUT (8)
+  // Welcomes go large: the sender's record of uploaded bodies must make room instead of refusing for a week. Every joiner
+  // opens its blob, and text crosses both ways after.
+  it("a Room of 16 devices: more than 8 Welcomes go through the BlobStore and everyone joins", { timeout: 600_000 }, async () => {
+    const relay = createMemoryProvider();
+    const calls: string[] = [];
+    const counted = (name: string): Provider => ({ ...relay, perform(call, extra) { calls.push(`${name}:${call.call}`); return relay.perform(call, extra); } });
+    const alice = await boot(counted("alice"), asProfileId("alice"));
+    await alice.rt.dispatch({ kind: "CreateIdentityProfile", ctx: alice.ctx, operationId: op("a-create"), label: "Alice" });
+    const friends: Party[] = [];
+    const seenIntros = new Set<string>();
+    for (let i = 0; i < 15; i++) {
+      const f = await boot(counted(`f${i}`), asProfileId(`f${i}`));
+      await f.rt.dispatch({ kind: "CreateIdentityProfile", ctx: f.ctx, operationId: op(`f${i}-create`), label: `Friend ${i}` });
+      await settle(alice, f);
+      await alice.rt.dispatch({ kind: "CreateInvite", ctx: alice.ctx, operationId: op(`a-invite-${i}`) });
+      await settle(alice, f);
+      const invite = await alice.rt.query({ kind: "GetInvite", ctx: alice.ctx, operationId: op(`a-invite-${i}`) });
+      if (!invite) throw new Error("no invite");
+      await f.rt.dispatch({ kind: "AcceptInvitation", ctx: f.ctx, operationId: op(`f${i}-accept`), link: invite.link });
+      await settle(alice, f);
+      const intro = (await alice.rt.query({ kind: "GetIntroductions", ctx: alice.ctx })).find((x) => !seenIntros.has(x.id));
+      if (!intro) throw new Error("no introduction");
+      seenIntros.add(intro.id);
+      await alice.rt.dispatch({ kind: "AcceptIntroduction", ctx: alice.ctx, operationId: op(`a-intro-${i}`), requestId: intro.id });
+      await settle(alice, f);
+      const [fc] = await f.rt.query({ kind: "GetConversationList", ctx: f.ctx });
+      if (!fc) throw new Error("no conversation");
+      friends.push({ ...f, rel: asConversationId(fc.id) });
+    }
+    const rels = (await alice.rt.query({ kind: "GetConversationList", ctx: alice.ctx })).map((c) => asConversationId(c.id));
+    expect(rels).toHaveLength(15);
+
+    expect((await alice.rt.groups.do(alice.ctx, { kind: "create", name: "Big room", relationshipIds: rels })).ok).toBe(true);
+    const everyone = [alice, ...friends];
+    await settle(...everyone);
+    for (const f of friends) {
+      const [inv] = f.rt.groups.invites(f.ctx);
+      expect((await f.rt.groups.do(f.ctx, { kind: "accept", inviteId: inv?.id ?? "" })).ok).toBe(true);
+    }
+    for (let i = 0; i < 3; i++) await settle(...everyone);
+    const conv = asGroupId(alice.rt.groups.list(alice.ctx)[0]?.conversationId ?? "");
+    expect(alice.rt.groups.list(alice.ctx)[0]?.members).toBe(16);
+    for (const f of friends) expect(f.rt.groups.list(f.ctx)[0]?.members).toBe(16);
+    // more large bodies than the record holds were uploaded, and fetched by the devices they were for
+    expect(calls.filter((c) => c === "alice:put_blob").length).toBeGreaterThan(8);
+    expect(calls.filter((c) => c.endsWith(":get_blob")).length).toBeGreaterThan(8);
+
+    const last = friends[14];
+    if (!last) throw new Error("no last friend");
+    await alice.rt.groups.do(alice.ctx, { kind: "send_text", conversationId: conv, text: "welcome all" });
+    for (let i = 0; i < 2; i++) await settle(...everyone);
+    await last.rt.groups.do(last.ctx, { kind: "send_text", conversationId: conv, text: "thanks" });
+    for (let i = 0; i < 2; i++) await settle(...everyone);
+    for (const p of everyone) expect(texts(p, conv)).toEqual(["welcome all", "thanks"]);
+    for (const p of everyone) p.rt.dispose();
+  });
+
   it("a host without the driver keeps the bare engine, and a shipped module reports unavailable", async () => {
     const relayStore = createMemoryProvider();
     const bare = await boot(relayStore, asProfileId("bare"), createMemoryKv(), false);
