@@ -10,8 +10,9 @@ This is a private test build for the operator, not a public release (OM is in it
   `invalid_scope` ("The OAuth 2.0 Client is not allowed to request scope 'workers-scripts.write'"), so no Cloudflare page ever
   showed. The app now says plainly that Cloudflare turned the sign-in down and that the fault is ours, instead of "you did not
   allow it" or page one again. The pending sign-in is kept in localStorage, so a phone that comes back in another window still
-  finds it; a return that finds none says to sign in again. The sign-in itself works only once OM's registered Cloudflare client
-  allows the scopes this build asks for (`workers-scripts.write account.read`, `apps/web/.env.production`).
+  finds it; a return that finds none says to sign in again. The build now asks for the scopes OM's registered client lists,
+  `workers-scripts.edit account-settings.read` (Workers Editor, Account Settings Read; `apps/web/.env.production`), which
+  Cloudflare's sign-in page accepts.
 - **Fewer words on the setup screens.** Page one has one sentence and one button; the permission line stays under the button
   (ADR-0130 rule 2); everything else is behind a small "Learn more" or "Advanced".
 

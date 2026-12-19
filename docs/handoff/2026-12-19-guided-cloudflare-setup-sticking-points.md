@@ -180,3 +180,11 @@ deploy steps are four short lines with the extra help behind "If setup stops". T
 
 **Still unchecked:** everything after the consent screen (token exchange from a page, CORS on the API, the upload), since the
 sign-in cannot get past the scope refusal until the client is fixed.
+
+**Scopes corrected (same evening):** the operator's dashboard shows OM's client lists **Workers Editor (`workers-scripts.edit`)**
+and **Account Settings Read (`account-settings.read`)**. With those two ids and the client id, Cloudflare's authorize page goes on
+to its login page; with `workers-scripts.write account.read` it returns `invalid_scope`. `.env.production` and the tests now ask for
+exactly `workers-scripts.edit account-settings.read`, so no change to the client is needed. Cloudflare also refuses a `state`
+shorter than 8 characters; OM's state is 16 random bytes (22 characters), so keep any test or change at 8 or more. Still unchecked:
+the consent screen, the token exchange from a page (CORS), whether `account-settings.read` lets `GET /accounts` list the account,
+and the upload.
