@@ -207,3 +207,151 @@ fn a_contact_away_when_the_keys_renew_learns_them_on_return() {
     // Day 95: Alice's first keys ended on day 90. Bob can still reach her because he learned the renewed ones.
     both_ways(&mut d, "day 95");
 }
+
+impl Duo {
+    /// One day passes with both phones off: neither device runs; the Home drops what outlived its wrapper.
+    fn both_off_day(&mut self) {
+        self.advance(DAY_MS);
+        self.net.drop_expired_queued(self.alice.clock.get() / 1000);
+    }
+
+    fn conversations(&self, rt: &Runtime, ctx: &ProfileExecutionContext) -> Vec<ConversationId> {
+        rt.query::<Vec<ConversationSummary>>(Query::GetConversationList { ctx: ctx.clone() })
+            .into_iter()
+            .map(|c| c.id)
+            .collect()
+    }
+}
+
+fn history(rt: &Runtime, ctx: &ProfileExecutionContext, conv: &str) -> Vec<String> {
+    app_state(rt, ctx)["relationshipHistory"][conv]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|m| m["text"].as_str().map(str::to_string))
+        .collect()
+}
+
+/// Both phones off from day 40 to day 140, so every route and delivery key either side knows for the other ended on
+/// day 90 and neither can seal to the other (ADR-0352).
+fn both_away_until_day_140(d: &mut Duo) {
+    for _ in 0..40 {
+        d.day();
+    }
+    for _ in 40..140 {
+        d.both_off_day();
+    }
+    d.settle();
+    d.send_alice("lost to bob");
+    d.settle();
+    assert!(!d.bob_texts().contains(&"lost to bob".to_string()));
+}
+
+/// After the fresh introduction: the same one chat on each side, its history kept, delivering both ways and renewing.
+fn back_in_the_same_chat(d: &mut Duo, conv_a: &[ConversationId], conv_b: &[ConversationId]) {
+    d.day();
+    assert_eq!(
+        d.conversations(&d.alice, &d.a),
+        conv_a,
+        "Alice keeps one chat, the old one"
+    );
+    assert_eq!(
+        d.conversations(&d.bob, &d.b),
+        conv_b,
+        "Bob keeps one chat, the old one"
+    );
+    // The old chat's messages stay in the same thread, read-only, as for a contact who recovered their account.
+    assert!(
+        history(&d.bob, &d.b, &conv_b[0]).contains(&"hello".to_string()),
+        "Bob keeps the history"
+    );
+    assert!(
+        history(&d.alice, &d.a, &conv_a[0]).contains(&"hello".to_string()),
+        "Alice keeps the history"
+    );
+    both_ways(d, "day 141");
+    for _ in 141..240 {
+        d.day();
+    }
+    both_ways(d, "day 240");
+}
+
+fn accept_the_request(d: &mut Duo) {
+    let req = d
+        .alice
+        .query::<Vec<IntroductionRequest>>(Query::GetIntroductions { ctx: d.a.clone() })
+        .remove(0);
+    d.alice.dispatch(
+        &d.a,
+        "ok-back",
+        IntentBody::AcceptIntroduction { request_id: req.id },
+    );
+    d.settle();
+}
+
+/// A fresh invitation between the same two accounts brings the old chat back: same conversation, same history, and
+/// no second chat.
+#[test]
+fn both_phones_off_for_three_months_come_back_in_the_same_chat_through_a_fresh_invitation() {
+    let mut d = Duo::new();
+    let (conv_a, conv_b) = (
+        d.conversations(&d.alice, &d.a),
+        d.conversations(&d.bob, &d.b),
+    );
+    both_away_until_day_140(&mut d);
+    // Alice shares a new invite through any other channel; Bob opens it and Alice accepts, as for any new contact.
+    d.alice.dispatch(&d.a, "inv-back", IntentBody::CreateInvite);
+    d.alice.flush_net(&d.a);
+    let link = d
+        .alice
+        .query::<Option<InviteView>>(Query::GetInvite {
+            ctx: d.a.clone(),
+            operation_id: "inv-back".into(),
+        })
+        .unwrap()
+        .link;
+    d.bob
+        .dispatch(&d.b, "acc-back", IntentBody::AcceptInvitation { link });
+    d.settle();
+    accept_the_request(&mut d);
+    back_in_the_same_chat(&mut d, &conv_a, &conv_b);
+}
+
+/// The same through Alice's published address: Bob looks up alice@loopback.test and asks again.
+#[test]
+fn both_phones_off_for_three_months_come_back_in_the_same_chat_through_an_address() {
+    let mut d = Duo::new();
+    d.alice.dispatch(
+        &d.a,
+        "pub",
+        IntentBody::PublishAddress {
+            name: "Alice".into(),
+            domain: None,
+        },
+    );
+    d.alice.flush_net(&d.a);
+    let (conv_a, conv_b) = (
+        d.conversations(&d.alice, &d.a),
+        d.conversations(&d.bob, &d.b),
+    );
+    both_away_until_day_140(&mut d);
+    d.bob.dispatch(
+        &d.b,
+        "find",
+        IntentBody::FindAddress {
+            address: "alice@loopback.test".into(),
+        },
+    );
+    d.settle();
+    d.bob.dispatch(
+        &d.b,
+        "req",
+        IntentBody::RequestContactByAddress {
+            lookup_operation_id: "find".into(),
+        },
+    );
+    d.settle();
+    accept_the_request(&mut d);
+    back_in_the_same_chat(&mut d, &conv_a, &conv_b);
+}

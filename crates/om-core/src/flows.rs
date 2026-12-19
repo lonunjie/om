@@ -4720,8 +4720,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 None => Inner::Rejected,
             };
         }
-        // Section 7: our session with the device is replaced by its new initiation only when we asked for that.
-        let replace = known.is_some_and(|k| Self::reset_pending_for(&rel, &hex(&k.2)));
+        // Section 7: our session with the device is replaced by its new initiation only when we asked for that. Taking
+        // a fresh introduction from the same device in place of a chat that can no longer reach it is such an ask
+        // (ADR-0352).
+        let replace = known.is_some_and(|k| {
+            Self::reset_pending_for(&rel, &hex(&k.2))
+                || self.relink_replaces_session(&rel, &hex(&k.2))
+        });
         let unconfirmed_before = sender_ik
             .zip(self.st.device.as_ref())
             .is_some_and(|(ik, d)| d.session_unconfirmed(&ik));

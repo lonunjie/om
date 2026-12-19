@@ -7060,6 +7060,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0352-one-to-one-chat-back-through-a-fresh-introduction-after-both-sides-were-away.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -8300,6 +8307,13 @@
     },
     {
       "path": "docs/handoff/2026-12-19-guided-cloudflare-setup-sticking-points.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "docs/handoff/2026-12-19-one-to-one-chat-back-after-both-away.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

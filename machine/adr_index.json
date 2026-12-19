@@ -2411,7 +2411,9 @@
       "date": "",
       "path": "decisions/ADR-0206-relationship-restore-after-owner-recovery.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0352"
+      ]
     },
     {
       "id": "ADR-0207",
@@ -3945,6 +3947,17 @@
       "amends": [
         "ADR-0207",
         "ADR-0346"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0352",
+      "title": "A 1:1 chat whose every route and delivery key ended comes back through a fresh introduction between the same two people, in the same thread (delivery and first contact, by delegation; closes the ADR-0350 residual, amends nothing)",
+      "status": "Accepted.",
+      "date": "2026-12-19",
+      "path": "decisions/ADR-0352-one-to-one-chat-back-through-a-fresh-introduction-after-both-sides-were-away.md",
+      "amends": [
+        "ADR-0206"
       ],
       "amended_by": []
     }

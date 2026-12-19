@@ -403,8 +403,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     .and_then(|b| Credential::from_body(&b).ok())
                     .is_some_and(|c| hex(&c.device_id) == fresh.peer_device_id)
         });
-        if accepted_target
-            && (old.peer_device_id != fresh.peer_device_id || old.relinked_from.is_some())
+        // ADR-0352: the same device, and every route and delivery key we hold for the contact has ended (both phones
+        // were off past the keys' life), so the old chat can never send again. The fresh introduction takes its place.
+        let lost_same_device = old.peer_device_id == fresh.peer_device_id && self.unreachable(&old);
+        if (accepted_target
+            && (old.peer_device_id != fresh.peer_device_id || old.relinked_from.is_some()))
+            || lost_same_device
         {
             fresh.relink = Some(RelationshipRelink {
                 conversation_id: old.id,
@@ -412,6 +416,53 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             });
         }
         true
+    }
+
+    /// `fresh` is a fresh introduction still being bound that will take the place of a chat with the same device that
+    /// can no longer reach it (ADR-0352): its first session from that device replaces the old one we hold.
+    pub(super) fn relink_replaces_session(&self, fresh: &Relationship, dev: &str) -> bool {
+        matches!(
+            fresh.state,
+            RelState::AcceptedUnbound | RelState::Establishing
+        ) && fresh.peer_device_id == dev
+            && fresh.relink.as_ref().is_some_and(|l| {
+                self.st
+                    .app
+                    .relationships
+                    .get(&l.conversation_id)
+                    .is_some_and(|old| {
+                        old.peer_device_id == dev
+                            && old.peer_account_id == fresh.peer_account_id
+                            && self.unreachable(old)
+                    })
+            })
+    }
+
+    /// We cannot seal to any of the contact's devices in `rel` right now, and never will again over it: every route or
+    /// delivery key we hold for each of them has ended (ADR-0352). Renewal (ADR-0350) needs one live key to go out.
+    pub(super) fn unreachable(&self, rel: &Relationship) -> bool {
+        let now = self.now_s();
+        let live = |relays: &RelaySet, keys: &mut dyn Iterator<Item = &PeerDelivery>| {
+            let keys: Vec<&PeerDelivery> = keys.collect();
+            relays
+                .entries
+                .iter()
+                .filter(|r| r.expires_at == 0 || r.expires_at > now)
+                .any(|r| {
+                    let b = hex(&r.binding());
+                    keys.iter().any(|k| {
+                        !k.bootstrap && k.public.route_binding == b && k.public.expires_at > now
+                    })
+                })
+        };
+        !live(
+            &rel.peer_relays,
+            &mut rel.peer_delivery.iter().chain(rel.peer_keys.iter()),
+        ) && !rel
+            .multi
+            .extra
+            .values()
+            .any(|d| live(&d.relays, &mut d.delivery.iter().chain(d.keys.iter())))
     }
 
     pub(super) fn restore_contact(&self, account: &str) -> bool {
@@ -428,7 +479,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         };
         self.st.app.relationships.get(&original.conversation_id).is_some_and(|old| {
             !old.blocked && old.peer_account_id == fresh.peer_account_id
-                && (old.peer_device_id != fresh.peer_device_id || old.relinked_from.is_some())
+                && (old.peer_device_id != fresh.peer_device_id || old.relinked_from.is_some()
+                    || self.unreachable(old))
                 && matches!(
                     (Acs::from_body(&hb(&old.peer_acs_body).unwrap_or_default()),
                     Acs::from_body(&hb(&fresh.peer_acs_body).unwrap_or_default())),
