@@ -189,6 +189,15 @@ export interface PortabilityExport extends PortabilityExportPlan {
   readonly recoveryKeyHex?: string;
 }
 
+/** A repacked archive (ADR-0348): the same content in the newest container and profile, under a fresh archive ID. */
+export interface PortabilityRepack {
+  readonly archiveHex: string;
+  readonly from: { readonly encryptionProfile: string | null; readonly protection: PortabilityProtection };
+  readonly to: { readonly formatVersion: string; readonly encryptionProfile: string | null; readonly archiveId: string };
+  /** Present only when `recoveryKey` was asked for: show it once and drop it. */
+  readonly recoveryKeyHex?: string;
+}
+
 export interface PortabilityReadableConversation {
   readonly title: string;
   readonly messages: readonly {
@@ -251,6 +260,11 @@ export interface PortabilityEngine {
   exportPlan(input: PortabilityExportInput): PortabilityAnswer<PortabilityExportPlan>;
   /** With `protect`, the archive is encrypted under the passphrase key the host derived. */
   export(input: PortabilityExportInput, protect?: PortabilityProtect): PortabilityAnswer<PortabilityExport>;
+  /**
+   * Rewrites an archive into the newest container and profile after verifying it in full. A protected archive needs
+   * `protect` (a protected archive is never repacked without protection). The old bytes are not changed.
+   */
+  repack(archiveHex: string, keys?: readonly PortabilityKey[], protect?: PortabilityProtect): PortabilityAnswer<PortabilityRepack>;
   /** Pass true only after the person explicitly chose to keep disappearing items in plaintext. */
   readableExport(conversations: readonly PortabilityReadableConversation[],
     includeDisappearing?: boolean): PortabilityAnswer<PortabilityReadableExport>;
@@ -306,6 +320,7 @@ export function createPortabilityEngine(core: Pick<WasmCore, "call">): Portabili
     }),
     exportPlan: (input) => q({ op: "export_plan", ...exportInput(input) }),
     export: (input, protect) => q({ op: "export", ...exportInput(input), protect }),
+    repack: (archiveHex, keys = [], protect) => q({ op: "repack", archiveHex, keys, protect }),
     readableExport: (conversations, includeDisappearing) => q({
       op: "readable_export", conversations, includeDisappearing,
     }),

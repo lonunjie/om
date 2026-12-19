@@ -33,5 +33,7 @@ export type {
   SecretCopyResult,
   UnavailableReason,
   UnlockIntent,
+  RepackIntent,
+  RepackAnswer,
   UnlockMethod,
 } from "./portability";

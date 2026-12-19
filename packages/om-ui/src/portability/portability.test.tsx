@@ -383,6 +383,71 @@ describe("portability", () => {
     );
   });
 
+  it("saves an updated copy of an opened archive and keeps a protected one protected", async () => {
+    const repackImportSource = vi
+      .fn<NonNullable<PortabilityService["repackImportSource"]>>()
+      .mockResolvedValueOnce({ status: "saved" })
+      .mockResolvedValueOnce({ status: "saved", recoveryKey: "AAAA-BBBB" });
+    const service = { ...fake(), repackImportSource };
+    service.chooseImportSource
+      .mockResolvedValueOnce({ status: "selected", source })
+      .mockResolvedValueOnce({
+        status: "selected",
+        source: { ...source, handle: "protected-handle", protected: true },
+      });
+    const { user, importView } = await setup(service);
+    await user.click(
+      importView.getByRole("button", { name: copy.import.chooseFile }),
+    );
+    const update = within(
+      await importView.findByRole("form", { name: copy.repack.title }),
+    );
+    expect(update.getByText(copy.repack.plainHint)).toBeTruthy();
+    expect(
+      await axeViolations(
+        screen.getByRole("region", { name: copy.import.title }),
+      ),
+    ).toEqual([]);
+    await user.click(update.getByRole("button", { name: copy.repack.start }));
+    expect(await update.findByText(copy.repack.saved)).toBeTruthy();
+    expect(repackImportSource.mock.calls).toEqual([
+      [{ handle: source.handle, passphrase: null }],
+    ]);
+
+    await user.click(
+      importView.getByRole("button", { name: copy.import.changeFile }),
+    );
+    const again = within(
+      await importView.findByRole("form", { name: copy.repack.title }),
+    );
+    expect(again.getByText(copy.repack.protectedHint)).toBeTruthy();
+    const save = again.getByRole<HTMLButtonElement>("button", {
+      name: copy.repack.start,
+    });
+    expect(save.disabled).toBe(true);
+    await user.type(
+      again.getByLabelText(copy.repack.passphrase),
+      "a long new passphrase",
+    );
+    expect(save.disabled).toBe(true);
+    await user.type(
+      again.getByLabelText(copy.repack.confirmPassphrase),
+      "a long new passphrase",
+    );
+    await user.click(
+      again.getByRole("checkbox", { name: copy.repack.recoveryKeyOption }),
+    );
+    await user.click(save);
+    expect(await again.findByText("AAAA-BBBB")).toBeTruthy();
+    expect(repackImportSource.mock.calls[1]).toEqual([
+      {
+        handle: "protected-handle",
+        passphrase: "a long new passphrase",
+        recoveryKey: true,
+      },
+    ]);
+  });
+
   it("imports read-only by default and renders all reported fidelity categories", async () => {
     const service = fake();
     const { user, importView } = await setup(service);

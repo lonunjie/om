@@ -2,7 +2,7 @@
 
 - **Status:** Canonical verification-process view, **generated** by `tools/render_gates.py` from
   `machine/architecture_verification_gates.jsonl` (the machine ledger is authoritative; do not hand-edit)
-- **Decisions:** ADR-0108, ADR-0109, ADR-0113, ADR-0115, ADR-0117, ADR-0134
+- **Decisions:** ADR-0108, ADR-0109, ADR-0113, ADR-0115, ADR-0117, ADR-0134, ADR-0347
 
 ## Rules
 
@@ -14,7 +14,8 @@
    - `upstream_kat`: official known-answer tests from the standard's publisher;
    - `external_review`: an external security/crypto review organization or qualified outside reviewer;
    - `participant_study` / `independent_facilitator`: moderated sessions with real target users, facilitated by someone other than the flow's designer.
-3. **Two phases.** `pre_engineering_status` gates scope authorization; overall `status` = passed requires both phases and gates public releases/claims.
+3. **Phases.** `pre_engineering_status` gates scope authorization. Pre-release criteria are due before the first real release. Stability-phase criteria (ADR-0347: independent or human review, second independent implementations, foreign importers, real-device and real-user evidence) are due before the stability phase, not before construction-phase or first real releases; the stability phase also re-checks the pre-release criteria with the gate's stability independence. Overall `status` = passed requires every phase and gates public claims.
+   - `repository_check`: a repository test, build guard or CI check, which may be written by the authors (construction phase only, ADR-0347).
 4. **Cross-wave feasibility (ADR-0113/0134).** A gate with `interface_impact` must reach `feasibility_status: evidenced` before the listed scopes can be authorized. Only that gate's explicit `feasibility_criteria` are required for this status; full later-wave gate passage is not.
 5. **No-bounce execution (ADR-0134).** The verification executor completes all repo-local/non-review evidence first and batches independent-review-only items at the end. Verification prototypes under `verification/` are evidence, not product engineering.
 6. **Waivers** (`waived_by_adr`) must name the ADR, the risk accepted and the compensating control.
@@ -56,7 +57,7 @@ Demonstrate the selected OM-Crypto-v1 state-machine path, PQXDH + Double Ratchet
 
 - **Scopes blocked:** core_kernel
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_implementation_or_upstream_kat; pre-release external_review
+- **Independence:** pre-engineering independent_implementation_or_upstream_kat; pre-release repository_check; stability external_review
 - **Execution class:** `repo_local_feasibility`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0118-production-crypto-dependency-licensing-and-update-strategy.md`; `decisions/ADR-0135-om-crypto-v1-construction-pinning.md`; `decisions/ADR-0136-core-kernel-review-remediation.md`; `decisions/ADR-0140-async-key-bundle-v1-privacy-freshness-and-context-binding.md`; `decisions/ADR-0142-sealed-delivery-v1-for-established-one-to-one.md`; `docs/reports/2026-09-26-security-equivalence-evidence-report.md`; `verification/bounded/async_prekey_adr0140_rules.py`; `verification/bounded/relationship_context_surface.py`; `verification/bounded/sealed_delivery_adr0142_rules.py`; `verification/prototypes/v001-crypto/README.md`; `verification/prototypes/v001-crypto/python/check_vectors.py`; `verification/prototypes/v001-crypto/python/hpke_pq.py`; `verification/prototypes/v001-crypto/rust/core/src/delivery.rs`; `verification/prototypes/v001-crypto/rust/core/src/otk.rs`; `verification/prototypes/v001-crypto/rust/core/src/vectors.rs`; `verification/prototypes/v001-crypto/vectors/om-v001-proto-vectors.json`; `verification/results/async-prekey-adr0140-latest.json`; `verification/results/relationship-context-surface-latest.json`; `verification/results/sealed-delivery-adr0142-latest.json`; `verification/results/v001-crypto-latest.json`; `verification/reviews/2026-09-26-gpt-5-6-sol-core-kernel.md`; `verification/reviews/2026-09-27-gpt-5-6-sol-v001-f9-re-review.md`
@@ -77,10 +78,13 @@ Pre-engineering criteria:
 - [x] ADR-0140 AsyncKeyBundle v1 prototype persists a recipient high-water mark across reload/provider migration, rejects lower-generation replay and equal-generation core equivocation, and rejects one-time-prekey transplantation across device/profile/generation/provider-pool context
 - [x] SealedDeliveryEnvelope HPKE consumes the OM-Crypto-v1 pinned draft-ietf-hpke-pq-05 suite under ADR-0142 route-bound info/AAD and padding buckets, rejects wrong route/key/expiry, and never treats outer open as sender authentication
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- [ ] production build provably excludes dev/test CryptoProvider (R-072)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] independent cryptographic review of the integrated production path
-- [ ] production build provably excludes dev/test CryptoProvider (R-072)
 
 ### V-002 — `account_control_formal_model`
 
@@ -88,7 +92,7 @@ Model-check AccountControlState majority authorization, quarantine denominator, 
 
 - **Scopes blocked:** core_kernel
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_tool, independent_reviewer; pre-release external_review
+- **Independence:** pre-engineering independent_tool, independent_reviewer; pre-release repository_check; stability external_review
 - **Execution class:** `repo_local_formal`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0136-core-kernel-review-remediation.md`; `decisions/ADR-0141-recovery-freshness-capability-hygiene-and-spec-consistency.md`; `decisions/ADR-0147-bootstrap-lifetime-restore-and-durable-timer-closure.md`; `decisions/ADR-0154-verifier-timer-runtime-segments-and-web-verifier-liveness.md`; `decisions/ADR-0161-terminal-device-revocation-mutable-record-convergence-and-history-isolation.md`; `decisions/ADR-0167-operator-single-vendor-review-model.md`; `decisions/ADR-0168-core-kernel-review-findings-f14-f16.md`; `docs/reports/2026-09-26-security-equivalence-evidence-report.md`; `verification/bounded/acs_authorization_table.py`; `verification/bounded/acs_tla_crosscheck.py`; `verification/bounded/continuity_assessment.py`; `verification/bounded/design_consistency_adr0141_rules.py`; `verification/bounded/protocol_semantics_adr0161.py`; `verification/bounded/recovery_durable_timer_adr0147.py`; `verification/bounded/recovery_timer_adr0154.py`; `verification/results/acs-authorization-table-latest.json`; `verification/results/acs-tla-crosscheck-latest.json`; `verification/results/authority-bounded-latest.json`; `verification/results/design-consistency-adr0141-latest.json`; `verification/results/protocol-semantics-adr0161-latest.json`; `verification/results/recovery-durable-timer-adr0147-latest.json`; `verification/results/recovery-timer-adr0154-latest.json`; `verification/results/tlc-latest.json`; `verification/reviews/2026-09-26-gpt-5-6-sol-core-kernel.md`; `verification/reviews/2026-09-29-claude-opus-5-5-core-kernel-review.md`; `verification/tla/AccountControl.cfg`; `verification/tla/AccountControl.tla`; `verification/tla/AccountControl_thief_freeze.cfg`; `verification/tla/AccountControl_trap_thief_freeze.cfg`; `verification/tla/RecoveryObservation.tla`; `verification/tla/models-v002-recovery-observation.json`; `verification/tla/models.json`; `verification/vectors/account-control-regression-vectors.json`; `verification/vectors/acs-authorization-table-vectors.json`; `verification/vectors/tla-AccountControl_mut_method_count.json`; `verification/vectors/tla-AccountControl_trap_challenge_resolve.json`; `verification/vectors/tla-AccountControl_trap_lift.json`; `verification/vectors/tla-AccountControl_trap_quarantine_freeze.json`; `verification/vectors/tla-AccountControl_trap_recover.json`; `verification/vectors/tla-RecoveryObservation_mut_trust_timestamp.json`; `verification/vectors/tla-RecoveryObservation_residual_withheld.json`; `verification/vectors/tla-RecoveryObservation_trap_late.json`
@@ -109,9 +113,12 @@ Pre-engineering criteria:
 - [x] ADR-0161 terminal-DeviceID evidence proves permanently_revoked_devices is monotone and neither messaging nor control eligibility can resurrect a revoked DeviceID; returning hardware uses a fresh DeviceID (R-361, T-139)
 - [x] ADR-0168 freeze-resolution evidence: a quarantine-induced freeze is resolved only by a parent majority of controller signatures plus at most one co-signed recovery vote, restoring challenge-signing and/or revoking non-signing controllers; an owner with one device and the recovery method escapes a thief-induced freeze, while a thief without it never gains a majority (R-387, T-156)
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
 
 - [ ] implementation CI replays every vector (R-070)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
+
 - [ ] independent security review of the AccountControlState implementation
 
 ### V-003 — `one_to_one_session_model`
@@ -120,7 +127,7 @@ Model/fuzz the per-device 1:1 session manager across crossed initiation, add/rev
 
 - **Scopes blocked:** core_kernel, local_delivery
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_tool
+- **Independence:** pre-engineering independent_reviewer; pre-release independent_tool; stability independent_tool
 - **Execution class:** `repo_local_formal`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0120-one-to-one-session-manager-rules.md`; `decisions/ADR-0136-core-kernel-review-remediation.md`; `decisions/ADR-0142-sealed-delivery-v1-for-established-one-to-one.md`; `decisions/ADR-0143-crash-safe-sealed-delivery-replay-and-retry.md`; `decisions/ADR-0144-pre-review-sealed-delivery-bootstrap-and-stale-head-closure.md`; `decisions/ADR-0145-bootstrap-single-response-and-complete-retry-closure.md`; `decisions/ADR-0146-bootstrap-candidate-terminalization-bounded-reply-transport-and-expiry.md`; `decisions/ADR-0147-bootstrap-lifetime-restore-and-durable-timer-closure.md`; `decisions/ADR-0148-v1-product-base-promotion-without-kernel-expansion.md`; `decisions/ADR-0149-promoted-v1-adversarial-hardening.md`; `decisions/ADR-0150-v1-offline-local-rich-lists-and-native-reference-targets.md`; `decisions/ADR-0161-terminal-device-revocation-mutable-record-convergence-and-history-isolation.md`; `spec/protocol/one-to-one-session-state.logical.schema.json`; `verification/bounded/account_private_sync_adr0148.py`; `verification/bounded/account_private_sync_adr0149_hardening.py`; `verification/bounded/async_prekey_adr0140_rules.py`; `verification/bounded/lan_route_adr0150.py`; `verification/bounded/protocol_semantics_adr0161.py`; `verification/bounded/sealed_delivery_adr0142_rules.py`; `verification/bounded/sealed_delivery_adr0144_composition.py`; `verification/bounded/sealed_delivery_adr0145_closure.py`; `verification/bounded/sealed_delivery_adr0146_final_closure.py`; `verification/bounded/sealed_delivery_adr0147_lifecycle_restore.py`; `verification/prototypes/v003-sessions/README.md`; `verification/prototypes/v003-sessions/floor.py`; `verification/prototypes/v003-sessions/k12_smoke.py`; `verification/prototypes/v003-sessions/restore_redelivery.py`; `verification/prototypes/v003-sessions/sealed_delivery_state.py`; `verification/results/account-private-sync-adr0148-latest.json`; `verification/results/account-private-sync-adr0149-hardening-latest.json`; `verification/results/async-prekey-adr0140-latest.json`; `verification/results/lan-route-adr0150-latest.json`; `verification/results/protocol-semantics-adr0161-latest.json`; `verification/results/sealed-delivery-adr0142-latest.json`; `verification/results/sealed-delivery-adr0144-composition-latest.json`; `verification/results/sealed-delivery-adr0145-closure-latest.json`; `verification/results/sealed-delivery-adr0146-final-closure-latest.json`; `verification/results/sealed-delivery-adr0147-lifecycle-restore-latest.json`; `verification/results/v003-floor-adr0161-latest.json`; `verification/results/v003-k12-python-smoke-latest.json`; `verification/results/v003-sealed-delivery-latest.json`; `verification/results/v003-sessions-latest.json`; `verification/reviews/2026-09-26-gpt-5-6-sol-core-kernel.md`; `verification/reviews/2026-09-29-claude-opus-5-5-core-kernel-review.md`; `verification/tla/OneToOneSessions.tla`; `verification/tla/models-v003.json`; `verification/vectors/one-to-one-floor-vectors.json`; `verification/vectors/one-to-one-session-regression-vectors.json`; `verification/vectors/sealed-delivery-session-vectors.json`; `verification/vectors/tla-OneToOneSessions_K12.json`
@@ -144,7 +151,7 @@ Pre-engineering criteria:
 - [x] ADR-0161 mutable-record evidence proves RelaySet/BlobLocationRecord exact +1 previous-hash continuity, branch retention/out-of-order reconsideration and deterministic effective-record convergence independent of arrival order, including authenticating-signer ineligibility and cross-lineage/version-jump negatives (R-362, T-140)
 - [x] ADR-0161 fixes AccountControlState.minimum_crypto_profile to the one_to_one security_generation axis only: group-only profiles are invalid ACS minima, group generation cannot order an ACS transition, and restore combines only the backed-up one_to_one floor with the ACS one_to_one minimum (R-364, T-142)
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
 
 - [ ] implementation fuzzing for an agreed CPU-hour budget with no unresolved crash or invariant violation
 
@@ -154,7 +161,7 @@ Formally exercise CommitCoordinator replacement/equivocation and GroupControlInt
 
 - **Scopes blocked:** groups
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `evidenced`
-- **Independence:** pre-engineering independent_tool, independent_reviewer; pre-release independent_implementation
+- **Independence:** pre-engineering independent_tool, independent_reviewer; pre-release none; stability independent_implementation
 - **Execution class:** `repo_local_formal_and_runtime_feasibility`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0161-terminal-device-revocation-mutable-record-convergence-and-history-isolation.md`; `decisions/ADR-0163-implementation-readiness-crash-retry-and-scope-contracts.md`; `decisions/ADR-0173-group-commit-ordering-fork-detection-and-recovery.md`; `decisions/ADR-0176-v004-groups-wire-freeze.md`; `docs/architecture/groups/GROUP_COMMIT_AND_STATE_CONVERGENCE.md`; `spec/cddl/group.cddl`; `spec/protocol/group-history-bundle.logical.schema.json`; `spec/registries/om-w1-event-bodies.json`; `verification/bounded/cross_wave_feasibility.py`; `verification/bounded/protocol_semantics_adr0161.py`; `verification/bounded/v004_group_control_r16b.py`; `verification/prototypes/v004-group-wire/README.md`; `verification/prototypes/v004-mls-ordering/README.md`; `verification/prototypes/v004-mls-ordering/rust/src/lib.rs`; `verification/results/authority-bounded-latest.json`; `verification/results/cross-wave-feasibility-latest.json`; `verification/results/protocol-semantics-adr0161-latest.json`; `verification/results/v004-group-control-r16b-latest.json`; `verification/results/v004-group-wire-latest.json`; `verification/results/v004-mls-ordering-latest.json`; `verification/reviews/2026-10-01-claude-sonnet-5-5-groups-review.md`; `verification/tla/GroupCommit.tla`; `verification/tla/models-v004.json`
@@ -175,7 +182,11 @@ Cross-wave feasibility criteria (only these are required for `feasibility_status
 - [x] existing W0 principal/event/control envelopes can represent GroupControlIntent, GroupCommitBinding, coordinator replacement and immutable-incarnation reductions without adding a new W0 signed-object primitive
 - [x] a bounded crash/partition sketch demonstrates that same-epoch competing group commits can be detected and resolved without changing ConversationID or AccountControlState semantics
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] multi-client partition/crash integration harness passes on two implementations or two runtimes
 
@@ -185,7 +196,7 @@ Publish deterministic-CBOR/CDDL golden vectors produced and consumed correctly b
 
 - **Scopes blocked:** core_kernel
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_implementation; pre-release independent_implementation
+- **Independence:** pre-engineering independent_implementation; pre-release repository_check; stability independent_implementation
 - **Execution class:** `repo_local_interop`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0119-freeze-w0-cddl-and-registries.md`; `decisions/ADR-0140-async-key-bundle-v1-privacy-freshness-and-context-binding.md`; `decisions/ADR-0141-recovery-freshness-capability-hygiene-and-spec-consistency.md`; `decisions/ADR-0142-sealed-delivery-v1-for-established-one-to-one.md`; `decisions/ADR-0148-v1-product-base-promotion-without-kernel-expansion.md`; `decisions/ADR-0149-promoted-v1-adversarial-hardening.md`; `decisions/ADR-0150-v1-offline-local-rich-lists-and-native-reference-targets.md`; `decisions/ADR-0151-rich-list-validation-layer-closure.md`; `decisions/ADR-0155-non-critical-extension-validity-and-presentation-edit-closure.md`; `decisions/ADR-0157-independent-review-remediation-extension-convergence-history-boundary-and-scheduled-send.md`; `decisions/ADR-0168-core-kernel-review-findings-f14-f16.md`; `spec/cddl/`; `spec/registries/`; `verification/bounded/async_prekey_adr0140_rules.py`; `verification/bounded/critical_extension_adr0157.py`; `verification/bounded/design_consistency_adr0141_rules.py`; `verification/bounded/extensions_adr0148.py`; `verification/bounded/extensions_adr0149_hardening.py`; `verification/bounded/extensions_independent_rust_adr0168.py`; `verification/bounded/rich_list_adr0150.py`; `verification/bounded/sealed_delivery_adr0142_rules.py`; `verification/cbor/node_adr0148_extensions.mjs`; `verification/cbor/node_adr0150_rich_list.mjs`; `verification/cbor/node_critical_extension_adr0157.mjs`; `verification/cbor/node_intro_binding.mjs`; `verification/prototypes/v005-encoding/README.md`; `verification/prototypes/v005-encoding/gen/assemble.py`; `verification/prototypes/v005-encoding/gen/intro_binding.py`; `verification/prototypes/v005-encoding/run.sh`; `verification/prototypes/v005-extensions-rust/src/main.rs`; `verification/results/async-prekey-adr0140-latest.json`; `verification/results/critical-extension-adr0157-latest.json`; `verification/results/design-consistency-adr0141-latest.json`; `verification/results/extensions-adr0148-latest.json`; `verification/results/extensions-adr0149-hardening-latest.json`; `verification/results/extensions-independent-rust-latest.json`; `verification/results/rich-list-adr0150-latest.json`; `verification/results/sealed-delivery-adr0142-latest.json`; `verification/results/v005-encoding-latest.json`; `verification/results/v005-node-adr0141-latest.json`; `verification/results/v005-node-adr0142-latest.json`; `verification/reviews/2026-09-29-claude-opus-5-5-core-kernel-review.md`; `verification/vectors/adr0148-v1-extension-vectors.json`; `verification/vectors/adr0150-rich-list-vectors.json`; `verification/vectors/adr0157-critical-extension-convergence.json`; `verification/vectors/v005-w0-object-vectors.json.gz`
@@ -207,7 +218,7 @@ Pre-engineering criteria:
 - [x] ADR-0157 critical-extension convergence: baseline decoder rejects unknown om.critical.* even when wire critical=false, rejects non-critical registrations under the reserved prefix, preserves the two grandfathered om.acs.* IDs, and old/new registry versions converge on containing-object validity (R-346, T-136)
 - [x] ADR-0168 wave-scoped enum evidence: later-wave enum values (sig_role 7) are rejected on W0 objects by both strict codecs and the W0 CDDL, and a clean-room implementation by a different author agrees with the voice/location/rich-list extension corpora on verdicts and canonical bytes (R-388, T-157)
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
 
 - [ ] every conforming implementation in the release passes the complete vector suite
 
@@ -217,7 +228,7 @@ Prove the WebAuthn-PRF/non-extractable-WebCrypto DeviceVault hierarchy and migra
 
 - **Scopes blocked:** reference_client_ui
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_tool
+- **Independence:** pre-engineering independent_reviewer; pre-release none; stability independent_tool
 - **Execution class:** `platform_empirical_feasibility`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0141-recovery-freshness-capability-hygiene-and-spec-consistency.md`; `decisions/ADR-0172-authorize-reference-client-ui-engineering.md`; `docs/architecture/client/DEVICE_VAULT_CLIENT_HOST_AND_MIGRATION.md`; `docs/architecture/client/PLATFORM_CAPABILITY_MATRIX.md`; `verification/bounded/design_consistency_adr0141_rules.py`; `verification/prototypes/v006-web-vault/README.md`; `verification/results/design-consistency-adr0141-latest.json`; `verification/reviews/2026-10-01-claude-sonnet-5-5-v006-review.md`
@@ -230,7 +241,11 @@ Pre-engineering criteria:
 - [x] per browser/platform: availability of a device-bound (non-synced) WebAuthn credential for vault wrapping, and the separate-credential/separate-PRF-salt path from the RecoveryRoot exercised; reduced at-rest property shown where only a synced passkey exists (ADR-0129 rule 15)
 - [x] loss of the original PWA RP/ClientHost: passkey-only recovery is shown distribution-bound, and an origin-independent recovery path can enroll a fresh DeviceID at an unrelated origin/native client
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] published support matrix with regression tests on each supported browser
 - [ ] web vault passphrase layer (ADR-0180): unlock time measured with the default Argon2id cost on a low-end Android phone and an older iPhone, calibrated parameters recorded, and the nested wrap read by a cross-vendor or human reviewer
@@ -242,7 +257,7 @@ Prove the selected SFrame/WebRTC key schedule and counter/replay rules across re
 
 - **Scopes blocked:** calls
 - **Status:** pre-engineering `waived_by_adr`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_implementation
+- **Independence:** pre-engineering independent_reviewer; pre-release none; stability independent_implementation
 - **Execution class:** `platform_empirical_feasibility`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `waived_by_adr`
 
@@ -253,7 +268,11 @@ Pre-engineering criteria:
 - [ ] a non-joined Room member, service or bridge cannot decrypt call media merely by holding the Room MLS epoch; silent-SFU-listener trace fails closed (R-283)
 - [ ] ADR-0156 wire freeze: before authorization, every wire object/event body/extension this scope introduces has frozen CDDL, registered numeric fields and domain-separation labels, and positive/negative vectors on which two independently written codecs agree (V-005 method): call signaling messages (call.offer..call.key_epoch), CallSession and the SFrame sender-key package; the key-delivery channel to joined participants without a 1:1 relationship is chosen and receives specialist cryptographic review (R-343)
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] full claimed matrix including simulcast/SVC where claimed
 
@@ -271,7 +290,7 @@ Model-check Room/Space capability grants, explicit restrictions, delegation ceil
 
 - **Scopes blocked:** communities_publications
 - **Status:** pre-engineering `waived_by_adr`, overall `open`, feasibility `evidenced`
-- **Independence:** pre-engineering independent_tool, independent_reviewer; pre-release independent_implementation
+- **Independence:** pre-engineering independent_tool, independent_reviewer; pre-release repository_check; stability independent_implementation
 - **Execution class:** `repo_local_formal`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `waived_by_adr`
 - **Evidence:** `decisions/ADR-0122-authority-reductions-grant-cascade-and-governance-protection.md`; `decisions/ADR-0160-v008-space-publication-wire-freeze.md`; `spec/cddl/space-publication.cddl`; `spec/protocol/publication-event.logical.schema.json`; `spec/protocol/space-control-state.logical.schema.json`; `spec/registries/om-domain-separation.json`; `spec/registries/om-numeric-fields.json`; `spec/registries/om-object-types.json`; `verification/bounded/cross_wave_feasibility.py`; `verification/bounded/v008_authority_r16b.py`; `verification/prototypes/v008-space-wire/README.md`; `verification/prototypes/v008-space-wire/node_codec.mjs`; `verification/prototypes/v008-space-wire/python_codec.py`; `verification/prototypes/v008-space-wire/run.py`; `verification/prototypes/v008-space-wire/vectors.json`; `verification/results/authority-bounded-latest.json`; `verification/results/cross-wave-feasibility-latest.json`; `verification/results/v008-authority-r16b-latest.json`; `verification/results/v008-permissions-latest.json`; `verification/results/v008-space-publication-wire-r16c-latest.json`; `verification/tla/ScopedPermissions.tla`; `verification/tla/models-v008-permissions.json`
@@ -289,7 +308,7 @@ Cross-wave feasibility criteria (only these are required for `feasibility_status
 
 - [x] existing Principal, CapabilityGrant/Restriction and ConversationEvent authority-parent extension points can encode Room/Space roles, delegated intent and grant ceilings without changing W0 object identity or signature domains
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
 
 - [ ] implementation replays model-derived vectors
 
@@ -303,7 +322,7 @@ Property-test/model the expanded baseline ConversationEvent materialization unde
 
 - **Scopes blocked:** groups
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `evidenced`
-- **Independence:** pre-engineering independent_implementation; pre-release independent_implementation
+- **Independence:** pre-engineering independent_implementation; pre-release repository_check; stability independent_implementation
 - **Execution class:** `repo_local_interop`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0121-event-ordering-authorization-epoch-and-materialization.md`; `decisions/ADR-0174-materialization-rulings-from-the-second-materializer.md`; `verification/bounded/conversation_convergence.py`; `verification/bounded/cross_wave_feasibility.py`; `verification/prototypes/v009-materializer/README.md`; `verification/results/conversation-convergence-latest.json`; `verification/results/cross-wave-feasibility-latest.json`; `verification/results/v009-materializer-latest.json`; `verification/reviews/2026-10-01-claude-sonnet-5-5-groups-review.md`
@@ -320,7 +339,7 @@ Cross-wave feasibility criteria (only these are required for `feasibility_status
 
 - [x] the W0 ConversationEvent envelope, event identity, authorization-parent reference and extension mechanism can carry later pins/polls/topics/moves/materialization semantics without changing W0 canonical object layout
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
 
 - [ ] every conforming implementation passes the corpus
 
@@ -330,7 +349,7 @@ Prototype and adversarially test the OM WebAssembly Component Model/WIT plugin h
 
 - **Scopes blocked:** plugins
 - **Status:** pre-engineering `waived_by_adr`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_reviewer; pre-release external_review
+- **Independence:** pre-engineering independent_reviewer; pre-release none; stability external_review
 - **Execution class:** `platform_empirical_feasibility`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `waived_by_adr`
 
@@ -344,7 +363,11 @@ Pre-engineering criteria:
 - [ ] continuous 1:1 plaintext egress requires valid current RelationshipPolicyConsent from both participants; unilateral revoke or stale consent blocks egress (R-282)
 - [ ] ADR-0156 wire freeze: before authorization, every wire object/event body/extension this scope introduces has frozen CDDL, registered numeric fields and domain-separation labels, and positive/negative vectors on which two independently written codecs agree (V-005 method): plugin package manifest, capability grants and plugin-to-host message formats (R-343)
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] external review of the sandbox host
 
@@ -365,7 +388,7 @@ Model/property-test permissionless ServiceGenesis, ServicePrincipal endpoint/con
 
 - **Scopes blocked:** services_bots
 - **Status:** pre-engineering `waived_by_adr`, overall `open`, feasibility `evidenced`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_implementation
+- **Independence:** pre-engineering independent_reviewer; pre-release repository_check; stability independent_implementation
 - **Execution class:** `repo_local_formal`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `waived_by_adr`
 - **Evidence:** `decisions/ADR-0122-authority-reductions-grant-cascade-and-governance-protection.md`; `verification/bounded/cross_wave_feasibility.py`; `verification/bounded/v011_service_authority_r16b.py`; `verification/results/authority-bounded-latest.json`; `verification/results/cross-wave-feasibility-latest.json`; `verification/results/v011-service-authority-r16b-latest.json`; `verification/results/v011-services-latest.json`; `verification/tla/ServiceAuthority.tla`; `verification/tla/models-v011.json`
@@ -384,7 +407,7 @@ Cross-wave feasibility criteria (only these are required for `feasibility_status
 
 - [x] ServicePrincipal and service-installation/endpoint incarnations fit the frozen Principal/capability/event model without adding a privileged authority class or changing W0 signatures
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
 
 - [ ] implementation tests replay model vectors and injection corpus
 
@@ -399,7 +422,7 @@ Fuzz and cross-implementation test expressive-media resource ceilings, decoder/p
 
 - **Scopes blocked:** expressive_media
 - **Status:** pre-engineering `waived_by_adr`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_tool, independent_implementation; pre-release independent_tool
+- **Independence:** pre-engineering independent_tool, independent_implementation; pre-release none; stability independent_tool
 - **Execution class:** `repo_local_fuzz_and_interop`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `waived_by_adr`
 
@@ -409,7 +432,11 @@ Pre-engineering criteria:
 - [ ] canonical ContentPack manifest/signature vectors agree across two implementations
 - [ ] ADR-0156 wire freeze: before authorization, every wire object/event body/extension this scope introduces has frozen CDDL, registered numeric fields and domain-separation labels, and positive/negative vectors on which two independently written codecs agree (V-005 method): inline type 4 custom_emoji, ReactionSet key 3 reaction_asset and ExpressiveAssetRef, alongside the existing ContentPack manifest vectors (R-343)
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] shipped parsers under continuous fuzzing
 
@@ -426,7 +453,7 @@ Adversarially model/test BridgePrincipal control and Room admission/removal, for
 
 - **Scopes blocked:** bridges
 - **Status:** pre-engineering `waived_by_adr`, overall `open`, feasibility `evidenced`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_implementation
+- **Independence:** pre-engineering independent_reviewer; pre-release none; stability independent_implementation
 - **Execution class:** `repo_local_model`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `waived_by_adr`
 - **Evidence:** `decisions/ADR-0124-service-information-flow-and-bridge-provenance.md`; `verification/bounded/cross_wave_feasibility.py`; `verification/prototypes/v013-bridges/BRIDGE_ADAPTER_CONTRACT.md`; `verification/results/cross-wave-feasibility-latest.json`; `verification/results/v013-bridges-latest.json`; `verification/results/wire-boundary-bounded-latest.json`
@@ -442,7 +469,11 @@ Cross-wave feasibility criteria (only these are required for `feasibility_status
 
 - [x] bridge provenance, scoped origin fingerprints and loop-suppression metadata fit the frozen ConversationEvent extension/provenance model without changing AccountID, ConversationID or W0 event identity
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] real adapters and multi-bridge traces meet the model
 
@@ -458,7 +489,7 @@ Round-trip om-archive-v1 across at least two independent implementations and tes
 
 - **Scopes blocked:** portability
 - **Status:** pre-engineering `waived_by_adr`, overall `open`, feasibility `evidenced`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_implementation
+- **Independence:** pre-engineering independent_reviewer; pre-release none; stability independent_implementation
 - **Execution class:** `repo_local_interop`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `waived_by_adr`
 - **Evidence:** `decisions/ADR-0125-portable-archive-format-rulings.md`; `verification/bounded/cross_wave_feasibility.py`; `verification/prototypes/v014-archive/OM_ARCHIVE_V1_SPEC.md`; `verification/results/cross-wave-feasibility-latest.json`; `verification/results/v014-archive-latest.json`; `verification/results/wire-boundary-bounded-latest.json`; `decisions/ADR-0344-archive-encryption-reviewed-by-ai.md`
@@ -473,7 +504,11 @@ Cross-wave feasibility criteria (only these are required for `feasibility_status
 
 - [x] om-archive-v1 can preserve canonical W0 objects, unknown named extensions and stable event/object identities without introducing a second authority representation or altering W0 encodings
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] two independent implementations round-trip
 - [ ] real foreign importers pass authority/provenance tests
@@ -489,7 +524,7 @@ Instrument/model normal and privacy-enhanced paths across relay, MLS/group contr
 
 - **Scopes blocked:** core_kernel, provider_reference, local_delivery
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_tool
+- **Independence:** pre-engineering independent_reviewer; pre-release none; stability independent_tool
 - **Execution class:** `repo_local_privacy_model`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0136-core-kernel-review-remediation.md`; `decisions/ADR-0140-async-key-bundle-v1-privacy-freshness-and-context-binding.md`; `decisions/ADR-0141-recovery-freshness-capability-hygiene-and-spec-consistency.md`; `decisions/ADR-0142-sealed-delivery-v1-for-established-one-to-one.md`; `decisions/ADR-0146-bootstrap-candidate-terminalization-bounded-reply-transport-and-expiry.md`; `decisions/ADR-0147-bootstrap-lifetime-restore-and-durable-timer-closure.md`; `decisions/ADR-0150-v1-offline-local-rich-lists-and-native-reference-targets.md`; `decisions/ADR-0152-v1-desktop-replaceable-android-wake-and-contact-cleanup.md`; `decisions/ADR-0153-wake-registration-retirement-and-residual-leakage-closure.md`; `docs/architecture/delivery/SEALED_SENDER_DELIVERY_PROFILE.md`; `docs/architecture/providers/METADATA_OBSERVER_MATRIX.md`; `docs/process/METADATA_TRACE_TEST_PLAN.md`; `docs/reports/2026-09-26-security-equivalence-evidence-report.md`; `spec/metadata/w0-metadata-exposure-descriptors.json`; `verification/bounded/android_wake_adr0152.py`; `verification/bounded/design_consistency_adr0141_rules.py`; `verification/bounded/lan_privacy_adr0150.py`; `verification/bounded/metadata_trace_model.py`; `verification/bounded/metadata_w0_rules.py`; `verification/bounded/provider_resource_admin_trace.py`; `verification/bounded/sealed_delivery_adr0142_rules.py`; `verification/bounded/sealed_delivery_adr0146_final_closure.py`; `verification/bounded/sealed_delivery_adr0147_lifecycle_restore.py`; `verification/results/android-wake-adr0152-latest.json`; `verification/results/async-prekey-adr0140-latest.json`; `verification/results/design-consistency-adr0141-latest.json`; `verification/results/lan-privacy-adr0150-latest.json`; `verification/results/metadata-trace-latest.json`; `verification/results/metadata-w0-rules-latest.json`; `verification/results/provider-resource-admin-trace-latest.json`; `verification/results/sealed-delivery-adr0142-latest.json`; `verification/results/sealed-delivery-adr0146-final-closure-latest.json`; `verification/results/sealed-delivery-adr0147-lifecycle-restore-latest.json`; `verification/results/wire-boundary-bounded-latest.json`; `verification/reviews/2026-09-26-gpt-5-6-sol-core-kernel.md`; `verification/reviews/2026-09-29-claude-opus-5-5-core-kernel-review.md`
@@ -513,7 +548,11 @@ Pre-engineering criteria:
 - [x] ADR-0150 local-delivery privacy/resource trace proves actual LAN message/file use retains per-contact opt-in, immediate retirement on block/removal, fixed-cardinality/rotation or equivalent query privacy, temporary QR scope, no stable identity/authority promotion, and bounded unauthenticated discovery/connection/blob work (R-334)
 - [x] ADR-0152 replaceable Android wake evidence exercises FCM, UnifiedPush-compatible, persistent and none transitions; provider/adaptor failure or switching cannot grant authority or lose canonical messages, old registrations retire where possible, and profile/token linkage matches declared metadata exposure (R-338)
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] real packet/provider/browser traces for normal and privacy-enhanced paths match every descriptor
 
@@ -523,7 +562,7 @@ Model/property-test block/revocation/Sybil behavior, IntroGate resource abuse, R
 
 - **Scopes blocked:** core_kernel, communities_publications
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_tool
+- **Independence:** pre-engineering independent_reviewer; pre-release none; stability independent_tool
 - **Execution class:** `repo_local_formal`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0122-authority-reductions-grant-cascade-and-governance-protection.md`; `decisions/ADR-0136-core-kernel-review-remediation.md`; `docs/reports/2026-09-26-security-equivalence-evidence-report.md`; `verification/bounded/abuse_w0_rules.py`; `verification/bounded/introgate_sybil_model.py`; `verification/bounded/privacy_pass_issuance.py`; `verification/bounded/provider_negative_capabilities.py`; `verification/results/abuse-w0-rules-latest.json`; `verification/results/authority-bounded-latest.json`; `verification/results/introgate-sybil-latest.json`; `verification/results/provider-negative-capabilities-latest.json`; `verification/results/v016-room-moderation-latest.json`; `verification/reviews/2026-09-26-gpt-5-6-sol-core-kernel.md`; `verification/reviews/2026-09-29-claude-opus-5-5-core-kernel-review.md`; `verification/tla/RoomModeration.tla`; `verification/tla/models-v016-room-moderation.json`; `verification/vectors/privacy-pass-blind-rsa-vectors.json`
@@ -540,7 +579,11 @@ Pre-engineering criteria:
 - [x] call.offer from a principal without an accepted relationship is dropped before call setup (R-234)
 - [x] providers never resolve AccountID-keyed advisories to delivery capabilities and safety-reference v2 encoding is injective (R-238)
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] adversarial load and abuse tests against reference providers
 
@@ -550,7 +593,7 @@ Run the 20-year continuity exercise with founder/forge/domain/provider unavailab
 
 - **Scopes blocked:** none (always required pre-engineering; blocks public production claims)
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_implementation, external_review
+- **Independence:** pre-engineering independent_reviewer; pre-release none; stability independent_implementation, external_review
 - **Execution class:** `repo_local_continuity`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0136-core-kernel-review-remediation.md`; `docs/process/CONTINUITY_TABLETOP_DRILLS.md`; `spec/continuity/om-crypto-v1-bundle-manifest.json`; `tools/continuity_bundle.py`; `verification/results/continuity-dry-run-latest.json`; `verification/reviews/2026-09-26-gpt-5-6-sol-core-kernel.md`; `verification/reviews/2026-09-29-claude-opus-5-5-core-kernel-review.md`
@@ -561,7 +604,11 @@ Pre-engineering criteria:
 - [x] registry-immutability checks
 - [x] written tabletop drills: founder/forge/domain loss, crypto primitive break, release-root loss, dominant-extension capture, vendor-wide provider block and vulnerability response
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] independent rebuild of a compatible implementation from a mirror
 - [ ] two coexisting protocol generations/fork lineages
@@ -573,7 +620,7 @@ Demonstrate that non-technical users complete and correctly understand OM's secu
 
 - **Scopes blocked:** reference_client_ui
 - **Status:** pre-engineering `waived_by_adr`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering participant_study, independent_facilitator; pre-release participant_study
+- **Independence:** pre-engineering participant_study, independent_facilitator; pre-release none; stability participant_study
 - **Execution class:** `human_participant_study`; next executor role `human_study_team`
 - **Pre-engineering independence status:** `waived_by_adr`
 - **Evidence:** `docs/process/SECURITY_UX_STUDY_PROTOCOL.md`; `decisions/ADR-0170-w0-provider-and-client-review.md`
@@ -588,7 +635,11 @@ Pre-engineering criteria:
 - [ ] onboarding from a sponsored invite: the user chooses native or one of several independent app origins and can say who serves their app (R-260)
 - [ ] comprehension: 'your inviter can see when you get messages and who else on their home you talk to, and can close this mailbox after 30 days' notice' is understood; the co-located-home disclosure is understood (R-265, R-267)
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] repeat on the real client, plus assistive-technology users for accessibility
 - [ ] moderated sessions with at least 12 non-technical participants (including at least 3 aged 60+ and 3 with low digital literacy, in at least 2 languages) on non-production prototypes
@@ -616,7 +667,7 @@ Prove the v1 group wire can migrate by authenticated ReInit to a hybrid-PQ MLS p
 
 - **Scopes blocked:** groups
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `evidenced`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_implementation
+- **Independence:** pre-engineering independent_reviewer; pre-release none; stability independent_implementation
 - **Execution class:** `repo_local_feasibility`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0175-v019-group-migration-is-an-om-level-authenticated-transition.md`; `verification/bounded/cross_wave_feasibility.py`; `verification/prototypes/v019-hybrid-pq-migration/README.md`; `verification/results/cross-wave-feasibility-latest.json`; `verification/results/v019-hybrid-pq-migration-latest.json`; `verification/reviews/2026-10-01-claude-sonnet-5-5-groups-review.md`
@@ -629,7 +680,11 @@ Cross-wave feasibility criteria (only these are required for `feasibility_status
 
 - [x] CryptoProfile/critical-extension and group ReInit extension points can name a future hybrid-PQ MLS profile while preserving ConversationID and GroupControlState identity; no W0 wire field needs reinterpretation
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] interoperable migration across two implementations once ADR-0107 triggers are met
 
@@ -639,7 +694,7 @@ Prove zero-signup sponsored onboarding, bounded sponsorship, migration between H
 
 - **Scopes blocked:** provider_reference
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_implementation
+- **Independence:** pre-engineering independent_reviewer; pre-release repository_check; stability independent_implementation
 - **Execution class:** `repo_local_provider_model`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0141-recovery-freshness-capability-hygiene-and-spec-consistency.md`; `docs/architecture/client/CLIENTHOST_UPDATE_LIFECYCLE.md`; `docs/architecture/providers/PROVIDER_CONFORMANCE_SUITE.md`; `docs/architecture/providers/PROVISIONING_AND_BOOTSTRAP.md`; `docs/process/CONTINUITY_TABLETOP_DRILLS.md`; `verification/bounded/clienthost_update_adr0148.py`; `verification/bounded/design_consistency_adr0141_rules.py`; `verification/bounded/home_tiers_model.py`; `verification/bounded/v020_provider_resilience_r16b.py`; `verification/results/clienthost-update-adr0148-latest.json`; `verification/results/design-consistency-adr0141-latest.json`; `verification/results/home-tiers-latest.json`; `verification/results/v020-provider-resilience-r16b-latest.json`; `verification/reviews/2026-09-29-claude-opus-5-5-w0-provider-client-review.md`
@@ -656,11 +711,14 @@ Pre-engineering criteria:
 - [x] no provisioning path activates code that is not a verified release: template verifier-first flow and update controller modeled, conformance PC-I01..PC-I03 specified (R-261)
 - [x] sponsor revocation overlap and non-sponsor second route in the sponsorship model; PC-D06/PC-D07 specified (R-266, R-267, R-260)
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- [ ] zero-billing enforcement tests on the reference cloud tier
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] second reference Home with no cloud-vendor dependency passes provider conformance
 - [ ] live vendor-wide block drill
-- [ ] zero-billing enforcement tests on the reference cloud tier
 
 ### V-021 — `endpoint_coercion_and_platform_leakage`
 
@@ -668,7 +726,7 @@ Prove non-silent device linking and per-platform leakage controls for every Loca
 
 - **Scopes blocked:** reference_client_ui
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_reviewer; pre-release external_review
+- **Independence:** pre-engineering independent_reviewer; pre-release none; stability external_review
 - **Execution class:** `documented_platform_capability_review`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0148-v1-product-base-promotion-without-kernel-expansion.md`; `decisions/ADR-0149-promoted-v1-adversarial-hardening.md`; `decisions/ADR-0150-v1-offline-local-rich-lists-and-native-reference-targets.md`; `decisions/ADR-0152-v1-desktop-replaceable-android-wake-and-contact-cleanup.md`; `decisions/ADR-0162-conversation-first-omnibar-and-theme-visual-system-hardening.md`; `docs/architecture/client/CLIENTHOST_UPDATE_LIFECYCLE.md`; `docs/architecture/client/PLATFORM_CAPABILITY_MATRIX.md`; `docs/architecture/ux/UI_CORE_PLATFORM_CONTRACT.md`; `verification/bounded/desktop_personrecord_adr0152.py`; `verification/bounded/endpoint_profile_adr0148.py`; `verification/bounded/platform_reference_adr0150.py`; `verification/bounded/profile_context_adr0149_hardening.py`; `verification/bounded/ui_integration_adr0162.py`; `verification/results/desktop-personrecord-adr0152-latest.json`; `verification/results/endpoint-profile-adr0148-latest.json`; `verification/results/platform-reference-adr0150-latest.json`; `verification/results/profile-context-adr0149-hardening-latest.json`; `verification/results/ui-integration-adr0162-latest.json`; `verification/reviews/2026-09-29-claude-opus-5-5-w0-provider-client-review.md`; `verification/tla/AccountControl.tla`
@@ -687,7 +745,11 @@ Pre-engineering criteria:
 - [x] ADR-0152 endpoint evidence proves Desktop joins the V1 PWA/Android/iOS reference family without semantic fork, independent windows keep immutable ProfileExecutionContext, Android wake adapters remain capability-only, and PersonRecord cleanup/export cannot create continuity/relationship authority or silently mutate OS contacts (R-337..R-339)
 - [x] ADR-0162 Omnibar evidence proves adaptive state is profile-local, exact matching is not buried by learned frequency, keyboard-armed result identity survives asynchronous insertion, and learned destructive commands cannot bypass ordinary confirmation/authorization (R-366, R-367)
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] forensic-style audit on each shipped platform: backup exclusion, snapshot suppression, plaintext residue after quick lock and disappearing expiry
 
@@ -697,7 +759,7 @@ Show OM meets the measurable speed, battery, memory and size budgets in MOTION_A
 
 - **Scopes blocked:** reference_client_ui, provider_reference
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_tool
+- **Independence:** pre-engineering independent_reviewer; pre-release independent_tool; stability independent_tool
 - **Execution class:** `measurement_plan_and_prototype_metrics`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0170-w0-provider-and-client-review.md`; `docs/architecture/ux/MOTION_AND_PERFORMANCE.md`; `docs/process/PERFORMANCE_MEASUREMENT_PLAN.md`; `verification/results/v001-crypto-latest.json`; `verification/results/v005-encoding-latest.json`; `verification/reviews/2026-09-29-claude-opus-5-5-w0-provider-client-review.md`
@@ -708,10 +770,13 @@ Pre-engineering criteria:
 - [x] V-001 and V-005 prototypes record crypto and codec costs on native and wasm32 against the budgets; unattainable budgets revised by ADR
 - [x] measurement harness plan (lab devices + CI emulation) reviewed
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- [ ] CI regression checks on emulated low-end profiles
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] every budget measured on real reference devices for the release, results published
-- [ ] CI regression checks on emulated low-end profiles
 
 ### V-023 — `clienthost_update_lifecycle`
 
@@ -719,7 +784,7 @@ Specify and test the ClientHost update lifecycle that is the W0 PWA endpoint tru
 
 - **Scopes blocked:** reference_client_ui
 - **Status:** pre-engineering `passed`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_tool, external_review
+- **Independence:** pre-engineering independent_reviewer; pre-release none; stability independent_tool, external_review
 - **Execution class:** `repo_local_update_lifecycle_design`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `satisfied`
 - **Evidence:** `decisions/ADR-0148-v1-product-base-promotion-without-kernel-expansion.md`; `decisions/ADR-0149-promoted-v1-adversarial-hardening.md`; `docs/architecture/client/CLIENTHOST_UPDATE_LIFECYCLE.md`; `docs/architecture/providers/SOFTWARE_SUPPLY_CHAIN_AND_UPDATES.md`; `verification/bounded/clienthost_update_adr0148.py`; `verification/bounded/clienthost_update_adr0149_authority.py`; `verification/results/clienthost-update-adr0148-latest.json`; `verification/results/clienthost-update-adr0149-authority-latest.json`; `verification/reviews/2026-09-29-claude-opus-5-5-w0-provider-client-review.md`
@@ -736,7 +801,11 @@ Pre-engineering criteria:
 - [x] ADR-0148 V1 release-signature agility test covers algorithm-tagged multiple signatures, optional co-signatures, authenticated root-policy activation of an additional required algorithm, fail-closed stripping/rollback after activation, and continued separation of distribution keys from OM protocol identity (R-329)
 - [x] ADR-0149 update-authority evidence rejects right-algorithm/unauthorized-key, wrong-role key, duplicate-key threshold counting, same-key-id algorithm/public-key substitution, metadata role/version substitution, skipped root generation, and root rotation missing either old-root or new-root threshold (R-333)
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] live update and rollback drill on the reference PWA across the supported browser matrix, including a withheld-transparency case and a compromised-origin migration
 
@@ -746,7 +815,7 @@ Verify ADR-0158 LanDeliveryProfile v1: sealed local routes with no clear sender,
 
 - **Scopes blocked:** local_delivery
 - **Status:** pre-engineering `waived_by_adr`, overall `open`, feasibility `open`
-- **Independence:** pre-engineering independent_reviewer; pre-release independent_implementation
+- **Independence:** pre-engineering independent_reviewer; pre-release none; stability independent_implementation
 - **Execution class:** `repo_local_model`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `waived_by_adr`
 - **Evidence:** `decisions/ADR-0156-engineering-handoff-closure-lan-binding-and-later-wave-wire-freeze.md`; `decisions/ADR-0158-lan-delivery-profile-v1.md`; `spec/cddl/lan.cddl`; `spec/protocol/lan-delivery-profile.json`; `verification/bounded/v024_lan_models_r16b.py`; `verification/prototypes/v024-lan-wire/node_lan_codec.mjs`; `verification/prototypes/v024-lan-wire/python_lan_codec.py`; `verification/prototypes/v024-lan-wire/run.py`; `verification/prototypes/v024-lan-wire/vectors.json`; `verification/results/v024-lan-models-r16b-latest.json`; `verification/results/v024-lan-wire-r16b-latest.json`
@@ -758,7 +827,11 @@ Pre-engineering criteria:
 - [x] offline first-contact model: a QR/invite LAN first contact obtains an intro-identity-signed ticket/request key through the local IntroGate adapter and runs ordinary MessageRequest/reciprocal binding; async-key fetch is denied until relationship-scoped authority exists; LAN reachability never creates relationship/device eligibility (R-350)
 - [ ] browser feasibility: real browser establishes host-local ordered/reliable WebRTC DataChannel using seed-encrypted LanSignalEnvelopeV1/manual or QR signalling and passes LanFrameV1/backpressure tests, or the PWA capability row reports local_delivery unavailable on that browser/runtime (R-349)
 
-Pre-release criteria:
+Pre-release criteria (before the first real release):
+
+- none (ADR-0347 moved them to the stability phase)
+
+Stability-phase criteria (ADR-0347; not release blockers during construction and the first real releases):
 
 - [ ] two independent implementations interoperate over a real LAN, including a browser client where the capability row claims support
 

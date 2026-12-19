@@ -15,6 +15,10 @@ We are still building the internals. Like a house under construction, we do not 
   decision 7.
 - Maturity evidence (phone measurements, a second browser engine, real-device runs) is gathered after the first real
   release, from real users. It is not a reason to keep a feature out.
+- **Dev-stage rule ([ADR-0347](decisions/ADR-0347-dev-stage-maturity-gates-belong-to-the-stability-phase.md)).** Independent or
+  human audits and reviews, second independent implementations, foreign importers, participant studies, live drills and
+  continuous fuzzing are stability-phase work, not blockers for construction or the first real releases. They stay in the
+  gate ledger as `stability_criteria`. An audit of a product nobody uses, and that is not final, is wasted money.
 - The full pre-release check (`make verify` with TLC, web tests, format checkers, fuzz) runs once, before the first real
   release. Day to day, run the targeted tests for what you changed.
 
@@ -27,7 +31,9 @@ We are still building the internals. Like a house under construction, we do not 
 3. **Growth.** Scale and reach: bigger Rooms, staying inside the Cloudflare free tier per person, phone apps in the
    stores, invites, name@domain discovery at scale.
 4. **Stability.** Stable, Beta and Dev channels; a Labs page and flags-style settings; an independent security audit; a
-   regular release rhythm; the full per-feature maturity gates before a feature reaches the stable channel.
+   regular release rhythm; the full per-feature maturity gates before a feature reaches the stable channel. The gates'
+   `stability_criteria` (independent reviews, second implementations, foreign importers, real devices and users) are due
+   here (ADR-0347).
 
 ## Leaving Construction: what an everyday person needs
 
@@ -45,8 +51,8 @@ Status as the repository shows it on 2026-12-18. ✓ built, ◐ built but never 
 | Group chats (Rooms) | ✓ built, on (ADR-0335); larger Rooms on profile 4 on (ADR-0340) |
 | Calls, one-to-one and group | ◐ built, on (ADR-0340); never run on real phones or a second browser engine |
 | Alerts while the app is closed | ◐ built; never tried on real phones |
-| Stickers and reactions | ◐ built, packaged in both release modules and on (ADR-0341); V-012 parser evidence (fuzz budget, two-implementation pack vectors) still due before the first real release |
-| History import and export (your chats as a file, plain or passphrase-protected; open an archive read-only) | ◐ built, packaged in both release modules and on (ADR-0342); archive encryption reviewed by AI (ADR-0344); V-014 still needs a second independent implementation round-tripping the archive before the first real release (foreign importers are not offered) |
+| Stickers and reactions | ◐ built, packaged in both release modules and on (ADR-0341), listed in the beta declaration (ADR-0347); the fuzz budget runs in the batched pre-release check; two-implementation pack vectors are stability-phase work |
+| History import and export (your chats as a file, plain or passphrase-protected; open an archive read-only; repack an old archive to the newest format) | ✓ built, packaged in both release modules, on and listed in the beta declaration (ADR-0342, ADR-0347); archive encryption reviewed by AI (ADR-0344); repack added (ADR-0348); a second independent implementation and foreign importers are stability-phase work |
 | Same-Wi-Fi delivery (messages, files, typing hints and key fetch with a nearby contact, each contact off until the person turns it on) | ◐ built, packaged in both release modules and on in release builds (ADR-0343); still owed: a run on two real devices over real Wi-Fi (operator) |
 | Phone apps people can install from a store | ✗ the web app installs as a PWA; no native or store apps |
 | Report a problem without OM sending anything itself | ✓ prefilled GitHub issue (version and browser only) |
@@ -56,8 +62,9 @@ When every row is ✓ or a ◐ that the operator accepts for the first release, 
 ### After the first real release
 
 Not needed for an everyday person to set OM up and talk to people, so they do not block Finishing
-([ADR-0345](decisions/ADR-0345-plugins-and-bridges-after-the-first-real-release.md)). Engineering continues when it is the most useful
-work left.
+([ADR-0345](decisions/ADR-0345-plugins-and-bridges-after-the-first-real-release.md)). They come **by user request after launch**
+(operator, 2026-12-19): we have no users yet. The platform keeps their foundations (Core's policy engine and bridge control,
+the frozen wire, the scope contracts), so adding them later needs no re-architecture.
 
 | Scope | Status |
 |---|---|
@@ -82,6 +89,8 @@ the real world.
   staged rollouts, per-feature release evidence, phone measurements as blockers. That belongs to Stability.
 - **Do not hold a feature for evidence only users can produce.** If it is built and works, it ships on with the next real
   release; the evidence comes after.
+- **Do not apply mature-product gates now.** No independent audit, human review, second implementation or foreign
+  importer is planned or required before the stability phase (ADR-0347). Do not keep re-raising them.
 - **Do not ship half-baked public releases.** Building and testing continues; releasing waits for Finishing.
 - **Prefer the path to a usable product.** 99.99% of people cannot install or configure software. A choice that needs a
   terminal, a server or a settings page to work is wrong for most users.

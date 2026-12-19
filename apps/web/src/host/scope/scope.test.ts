@@ -639,6 +639,62 @@ describe("portability host", () => {
     ]);
   });
 
+  it("saves an updated copy of an opened archive with a new passphrase, never without one, and never touches the original", async () => {
+    const right = "four quiet harbour lamps";
+    const salt = "33".repeat(16);
+    const goodKek = toHex(kekFrom(right, Uint8Array.of(0x33)));
+    const plan = { saltHex: "55".repeat(16), kdf };
+    const inspection = {
+      manifest: {
+        formatVersion: "om-archive-v1", archiveId: "aa".repeat(16), encryptionProfile: "OMA-ENC-1",
+        objects: 0, blobs: 0, records: 0, missingBlobs: [],
+      },
+      modes: { read_only: "available", same_account: "requires_live_validation" },
+    } as const;
+    const keyHex = "00".repeat(31) + "ff";
+    const repack = vi.fn<PortabilityEngine["repack"]>(() => ({
+      archiveHex: "0a0b",
+      from: { encryptionProfile: "OMA-ENC-1", protection: { protected: false } },
+      to: { formatVersion: "om-archive-v1", encryptionProfile: "OMA-ENC-1", archiveId: "bb".repeat(16) },
+      recoveryKeyHex: keyHex,
+    }));
+    const engine = {
+      ...testEngine(),
+      protection: () => ({
+        protected: true, archiveId: "aa".repeat(16), recipients: [{ type: "passphrase" as const, saltHex: salt, kdf }],
+      } as const),
+      protectPlan: vi.fn(() => plan),
+      inspect: vi.fn<PortabilityEngine["inspect"]>((_hex, keys) =>
+        keys === undefined || keys.length === 0 ? { refused: "key_required", code: 3 } : inspection),
+      repack,
+    };
+    const host = files();
+    const { derive, made } = deriveFake();
+    const service = createPortabilityService({ ctx, engine, files: host, derive });
+    const chosen = await service.chooseImportSource();
+    if (chosen.status !== "selected") throw new Error("expected a locked archive");
+    const { handle } = chosen.source;
+    const update = service.repackImportSource?.bind(service);
+    if (update === undefined) throw new Error("expected repack support");
+    expect(await update({ handle, passphrase: "a long new passphrase" })).toEqual({ status: "rejected", reason: "key_required" });
+    const opened = await service.unlockImportSource?.({ handle, passphrase: right });
+    expect(opened).toMatchObject({ status: "selected", source: { protected: true } });
+    // A protected archive is never saved again without protection, and a weak passphrase is refused before anything runs.
+    expect(await update({ handle, passphrase: null })).toEqual({ status: "rejected", reason: "invalid_scope" });
+    expect(await update({ handle, passphrase: "short" })).toEqual({ status: "rejected", reason: "invalid_scope" });
+    expect(repack).not.toHaveBeenCalled();
+    const saved = await update({ handle, passphrase: "a long new passphrase", recoveryKey: true });
+    expect(saved).toMatchObject({ status: "saved" });
+    expect(saved.status === "saved" && saved.recoveryKey).toMatch(/^[0-9A-Z ]+$/);
+    const newKek = toHex(kekFrom("a long new passphrase", Uint8Array.of(0x55)));
+    expect(repack.mock.calls).toEqual([[
+      "0102", [{ passphraseKek: { saltHex: salt, kdf, kekHex: goodKek } }],
+      { saltHex: plan.saltHex, kdf, kekHex: newKek, recoveryKey: true },
+    ]]);
+    expect(host.save).toHaveBeenCalledWith(ctx, "archive", [{ name: "archive-updated.zip", bytes: Uint8Array.of(10, 11) }]);
+    expect(made.every((kek) => kek.every((byte) => byte === 0))).toBe(true);
+  });
+
   it("refuses a protected archive whose passphrase cost is beyond the reader's ceiling before deriving anything", async () => {
     const { derive } = deriveFake();
     const engine = {

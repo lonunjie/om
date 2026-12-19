@@ -3,6 +3,7 @@
 //! live facts and time. Archive metadata never supplies any of those facts.
 
 use om_archive_reader::import::{self, Evidence, ImportView, ObjectStatus, Quarantine, Verified};
+use om_archive_reader::repack::RepackError;
 use om_archive_reader::writer::{self, ExportError, ExportJob, WriteError};
 use om_archive_reader::{
     Archive, ArchiveError, ArchiveKey, Argon2Params, EntryKind, KdfPolicy, Limits, RecipientInfo,
@@ -182,6 +183,15 @@ enum Op {
         meta: ManifestMeta,
         protect: Option<Protect>,
     },
+    /// Rewrite an archive this Core opens into the newest container and profile (ADR-0348). The old archive is verified
+    /// in full first; a protected archive stays protected (`protect` is required for it); the passphrase never reaches
+    /// Core, only the key the host derived with a salt from `protect_plan`.
+    Repack {
+        archive_hex: String,
+        #[serde(default)]
+        keys: Vec<Key>,
+        protect: Option<Protect>,
+    },
     ReadableExport {
         conversations: Vec<Conversation>,
         include_disappearing: Option<bool>,
@@ -248,6 +258,11 @@ fn execute(op: Op, limits: &Limits) -> Reply {
             let job = export_job(candidates, selection, meta, limits)?;
             export(job, limits, protect.map(Protect::into_writer).transpose()?)
         }
+        Op::Repack {
+            archive_hex,
+            keys,
+            protect,
+        } => repack(archive_hex, keys, protect, limits),
         Op::ReadableExport {
             conversations,
             include_disappearing,
@@ -909,6 +924,48 @@ fn export(job: ExportJob, limits: &Limits, protect: Option<writer::Protect>) -> 
         Some(p) => job.finish_protected(&mut stage, p)?,
     };
     let mut reply = json!({ "archiveHex": stage.archive_hex.take().ok_or(InvalidArchive)?, "report": self::report(&report) });
+    if let Some(key) = protect.as_ref().and_then(Protect::recovery_key_hex) {
+        reply["recoveryKeyHex"] = Value::String(key);
+    }
+    Ok(reply)
+}
+
+/// ADR-0348: verify the old archive in full, write it again with a fresh archive ID (and, when protected, a fresh archive
+/// key and the salt this Core issued), read it back with every new key, and only then hand it over.
+fn repack(archive_hex: String, keys: Vec<Key>, protect: Option<Protect>, limits: &Limits) -> Reply {
+    let old = bytes(&archive_hex, limits.max_total_size)?;
+    bound(keys.len(), 16)?;
+    let keys = keys
+        .into_iter()
+        .map(Key::into_reader)
+        .collect::<Result<Vec<_>, _>>()?;
+    let from = protection(inspect_protection(&old, limits, &policy())?);
+    let protect = protect.map(Protect::into_writer).transpose()?;
+    let mut archive_id = [0u8; 16];
+    system_rng().fill_bytes(&mut archive_id);
+    let out = om_archive_reader::repack::repack(
+        &old,
+        limits,
+        &keys,
+        &policy(),
+        archive_id,
+        protect.as_ref(),
+    )
+    .map_err(|error| match error {
+        RepackError::Read(e) => Refusal::from(e),
+        RepackError::Write(WriteError::TooManyItems) => TooLarge,
+        RepackError::Write(_) | RepackError::Downgrade => WeakProtection,
+        RepackError::Verify => IntegrityFailure,
+    })?;
+    let mut reply = json!({
+        "archiveHex": hex(&out.bytes),
+        "from": { "encryptionProfile": out.from_profile, "protection": from },
+        "to": {
+            "formatVersion": "om-archive-v1",
+            "encryptionProfile": protect.as_ref().map(|_| om_archive_reader::enc::PROFILE),
+            "archiveId": hex(&archive_id),
+        },
+    });
     if let Some(key) = protect.as_ref().and_then(Protect::recovery_key_hex) {
         reply["recoveryKeyHex"] = Value::String(key);
     }

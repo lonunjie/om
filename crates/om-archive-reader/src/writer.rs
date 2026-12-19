@@ -95,10 +95,10 @@ fn head(major: u8, n: u64) -> Vec<u8> {
 fn c_uint(n: u64) -> Vec<u8> {
     head(0, n)
 }
-fn c_text(s: &str) -> Vec<u8> {
+pub(crate) fn c_text(s: &str) -> Vec<u8> {
     [head(3, s.len() as u64), s.as_bytes().to_vec()].concat()
 }
-fn c_bytes(b: &[u8]) -> Vec<u8> {
+pub(crate) fn c_bytes(b: &[u8]) -> Vec<u8> {
     [head(2, b.len() as u64), b.to_vec()].concat()
 }
 fn c_array(items: Vec<Vec<u8>>) -> Vec<u8> {
@@ -109,7 +109,7 @@ fn c_array(items: Vec<Vec<u8>>) -> Vec<u8> {
     out
 }
 /// Map with keys sorted bytewise by their encoded form (RFC 8949 section 4.2.1).
-fn c_map(pairs: Vec<(&str, Vec<u8>)>) -> Vec<u8> {
+pub(crate) fn c_map(pairs: Vec<(&str, Vec<u8>)>) -> Vec<u8> {
     let mut keyed: Vec<(Vec<u8>, Vec<u8>)> =
         pairs.into_iter().map(|(k, v)| (c_text(k), v)).collect();
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
@@ -120,7 +120,7 @@ fn c_map(pairs: Vec<(&str, Vec<u8>)>) -> Vec<u8> {
     }
     out
 }
-const C_NULL: [u8; 1] = [0xf6];
+pub(crate) const C_NULL: [u8; 1] = [0xf6];
 fn c_bool(b: bool) -> Vec<u8> {
     vec![if b { 0xf5 } else { 0xf4 }]
 }
@@ -305,14 +305,25 @@ fn build_inventory(items: &[Item]) -> Result<Inventory, WriteError> {
 pub fn write_archive(meta: &ManifestMeta, items: &[Item]) -> Result<Vec<u8>, WriteError> {
     let inv = build_inventory(items)?;
     let manifest = manifest(meta, &inv, None);
+    Ok(container_plain(
+        manifest,
+        inv.payload.into_iter().map(|p| (p.path, p.bytes)),
+    ))
+}
+
+/// The plain container: the format entry, the manifest, then each payload item under its logical path, in order.
+pub(crate) fn container_plain(
+    manifest: Vec<u8>,
+    payload: impl IntoIterator<Item = (String, Vec<u8>)>,
+) -> Vec<u8> {
     let mut entries: Vec<(String, Vec<u8>)> = vec![
         ("om-archive-v1/format".into(), b"om-archive-v1\n".to_vec()),
         ("om-archive-v1/manifest.cbor".into(), manifest),
     ];
-    for p in inv.payload {
-        entries.push((format!("om-archive-v1/{}", p.path), p.bytes));
+    for (path, bytes) in payload {
+        entries.push((format!("om-archive-v1/{path}"), bytes));
     }
-    Ok(zip(&entries))
+    zip(&entries)
 }
 
 /// Writes a complete `OMA-ENC-1` archive (section 6): the header with its recipients and MAC, the encrypted manifest as
@@ -320,6 +331,24 @@ pub fn write_archive(meta: &ManifestMeta, items: &[Item]) -> Result<Vec<u8>, Wri
 pub fn write_archive_protected(
     meta: &ManifestMeta,
     items: &[Item],
+    protect: &Protect,
+) -> Result<Vec<u8>, WriteError> {
+    let inv = build_inventory(items)?;
+    let manifest = manifest(meta, &inv, Some(crate::enc::PROFILE));
+    container_protected(
+        &meta.archive_id,
+        &manifest,
+        inv.payload.iter().map(|p| p.bytes.as_slice()),
+        protect,
+    )
+}
+
+/// The encrypted container (section 6): the header with its recipients and MAC, the manifest as entry 0 and each payload
+/// item as entry N. `manifest` must already name the profile and carry `archive_id`.
+pub(crate) fn container_protected<'p>(
+    aid: &[u8; 16],
+    manifest: &[u8],
+    payload: impl IntoIterator<Item = &'p [u8]>,
     protect: &Protect,
 ) -> Result<Vec<u8>, WriteError> {
     use crate::enc;
@@ -332,8 +361,6 @@ pub fn write_archive_protected(
         max_passphrase_recipients: 16,
         insecure_test_kdf: protect.insecure_test_kdf,
     };
-    let inv = build_inventory(items)?;
-    let aid = &meta.archive_id;
     let k = &protect.archive_key;
     let mut recipients = Vec::new();
     for r in &protect.recipients {
@@ -375,7 +402,6 @@ pub fn write_archive_protected(
     zeroize::Zeroize::zeroize(&mut mk);
     let mut header = core;
     header.push(("header_mac", c_bytes(&mac)));
-    let manifest = manifest(meta, &inv, Some(enc::PROFILE));
     let seal = |index: u64, pt: &[u8]| {
         let mut ek = enc::entry_key(k, aid, index);
         let ct = enc::stream_encrypt(&ek, pt);
@@ -385,11 +411,11 @@ pub fn write_archive_protected(
     let mut entries: Vec<(String, Vec<u8>)> = vec![
         ("om-archive-v1/format".into(), b"om-archive-v1\n".to_vec()),
         ("om-archive-v1/header.cbor".into(), c_map(header)),
-        (enc::entry_name(0), seal(0, &manifest)),
+        (enc::entry_name(0), seal(0, manifest)),
     ];
-    for (i, p) in inv.payload.into_iter().enumerate() {
+    for (i, bytes) in payload.into_iter().enumerate() {
         let index = i as u64 + 1;
-        entries.push((enc::entry_name(index), seal(index, &p.bytes)));
+        entries.push((enc::entry_name(index), seal(index, bytes)));
     }
     Ok(zip(&entries))
 }

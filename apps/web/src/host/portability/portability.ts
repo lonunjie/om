@@ -14,7 +14,7 @@ import { checkNewPassphrase } from "../../../../../packages/om-ui/src/onboarding
 import { formatRecoveryKey, parseRecoveryKey } from "../../../../../packages/om-ui/src/portability/recoveryKey";
 import type {
   PortabilityCandidate, PortabilityControlVersion, PortabilityEngine, PortabilityExportInput, PortabilityImportView,
-  PortabilityInspection, PortabilityKdf, PortabilityKey, PortabilityReadableConversation, PortabilityRefusal,
+  PortabilityInspection, PortabilityKdf, PortabilityKey, PortabilityProtect, PortabilityReadableConversation, PortabilityRefusal,
   PortabilityVerdict,
 } from "../../../../../packages/om-core-wasm/src/portability";
 import { MAX_WASM_COMMAND_BYTES } from "../../../../../packages/om-core-wasm/src/wasm";
@@ -369,7 +369,7 @@ export function createPortabilityService({
   let selected: Selected | undefined;
   let selecting = 0;
 
-  const sourceOf = ({ handle, name, locked }: Selected, inspection?: PortabilityInspection): ImportSource => locked
+  const sourceOf = ({ handle, name, locked, keys: selectedKeys }: Selected, inspection?: PortabilityInspection): ImportSource => locked
     ? {
       handle, name, locked: true, modes: { read_only: "unsupported", same_account: "unsupported" },
       unlockWith: [
@@ -379,6 +379,7 @@ export function createPortabilityService({
     }
     : {
       handle, name,
+      ...(selectedKeys === undefined ? {} : { protected: true }),
       modes: {
         read_only: history.readOnly === undefined || inspection === undefined ? "device_unavailable" : inspection.modes.read_only,
         same_account: "unsupported",
@@ -584,6 +585,45 @@ export function createPortabilityService({
         return rejected("wrong_passphrase");
       } catch (error) {
         return commandFailure(error, "read_failed");
+      }
+    },
+    async repackImportSource({ handle, passphrase, recoveryKey: withRecoveryKey }) {
+      // ADR-0348: an updated copy of the opened archive in the newest format. The original file is never touched; the
+      // passphrase stays here (only its derived key reaches Core), and a protected archive stays protected.
+      const source = selected;
+      if (source === undefined || source.handle !== handle) return rejected("read_failed");
+      if (source.locked !== undefined) return rejected("key_required");
+      if (passphrase === null ? source.keys !== undefined || withRecoveryKey === true
+        : checkNewPassphrase(passphrase, passphrase) !== null) return rejected("invalid_scope");
+      let bytes: Uint8Array;
+      let recoveryKey: string | undefined;
+      try {
+        let protect: PortabilityProtect | undefined;
+        if (passphrase !== null) {
+          const plan = engine.protectPlan();
+          if ("refused" in plan) return failure(plan);
+          const kekHex = await kekFor(passphrase, plan);
+          if (kekHex === undefined) return rejected("invalid_scope");
+          protect = { saltHex: plan.saltHex, kdf: plan.kdf, kekHex, ...(withRecoveryKey === true ? { recoveryKey: true } : {}) };
+        }
+        if (selected !== source) return cancelled;
+        const result = engine.repack(source.archiveHex, source.keys ?? [], protect);
+        if ("refused" in result) return failure(result);
+        if (protect?.recoveryKey === true) {
+          const shown = result.recoveryKeyHex === undefined ? null : formatRecoveryKey(result.recoveryKeyHex);
+          if (shown === null) return rejected("write_failed");
+          recoveryKey = shown;
+        }
+        bytes = fromHex(result.archiveHex);
+      } catch (error) {
+        return commandFailure(error, "read_failed");
+      }
+      const base = source.name.replace(/\.zip$/i, "");
+      try {
+        return await files.save(ctx, "archive", [{ name: `${base}-updated.zip`, bytes }]) === "cancelled" ? cancelled
+          : { status: "saved", ...(recoveryKey === undefined ? {} : { recoveryKey }) };
+      } catch {
+        return rejected("write_failed");
       }
     },
     async importHistory({ handle, mode }) {

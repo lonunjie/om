@@ -545,3 +545,98 @@ fn a_recovery_key_opens_the_export_on_its_own_and_a_wrong_key_or_a_changed_byte_
         "some changes reach the authenticated content"
     );
 }
+
+#[test]
+fn repack_moves_an_old_archive_to_the_newest_profile_and_never_takes_a_passphrase() {
+    let mut call = session();
+    let old_hex = fixture("encrypted-passphrase");
+    let r = call(json!({"op": "protection", "archiveHex": old_hex}))["recipients"][0].clone();
+    let old_key = json!({"passphraseKek": {
+        "saltHex": r["saltHex"], "kdf": r["kdf"],
+        "kekHex": derive(b"insecure test passphrase", r["saltHex"].as_str().unwrap(), &r["kdf"]),
+    }});
+    let plan = call(json!({"op": "protect_plan"}));
+    let salt = plan["saltHex"].as_str().unwrap().to_owned();
+    let kek = derive(b"a new passphrase for the new file", &salt, &plan["kdf"]);
+    let protect = json!({"saltHex": salt, "kdf": plan["kdf"], "kekHex": kek, "recoveryKey": true});
+    let out =
+        call(json!({"op": "repack", "archiveHex": old_hex, "keys": [old_key], "protect": protect}));
+    let new_hex = out["archiveHex"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{out}"))
+        .to_owned();
+    assert_eq!(out["from"]["encryptionProfile"], "OMA-ENC-1");
+    assert_eq!(
+        out["from"]["protection"]["recipients"][0]["type"],
+        "passphrase"
+    );
+    assert_eq!(out["to"]["encryptionProfile"], "OMA-ENC-1");
+    assert_eq!(out["to"]["formatVersion"], "om-archive-v1");
+    let old_view = call(json!({"op": "inspect", "archiveHex": old_hex, "keys": [old_key]}));
+    assert_ne!(out["to"]["archiveId"], old_view["manifest"]["archiveId"]);
+    // Opens with the new passphrase's key and with the recovery key, each on its own; the old key no longer opens it.
+    let new_key = json!({"passphraseKek": {"saltHex": salt, "kdf": plan["kdf"], "kekHex": kek}});
+    let raw = json!({"rawKey": {"keyHex": out["recoveryKeyHex"]}});
+    for key in [&new_key, &raw] {
+        let view = call(json!({"op": "inspect", "archiveHex": new_hex, "keys": [key]}));
+        assert_eq!(
+            view["manifest"]["objects"], old_view["manifest"]["objects"],
+            "{view}"
+        );
+        assert_eq!(view["manifest"]["records"], old_view["manifest"]["records"]);
+        assert_eq!(view["manifest"]["archiveId"], out["to"]["archiveId"]);
+    }
+    assert_eq!(
+        call(json!({"op": "inspect", "archiveHex": new_hex, "keys": [old_key]}))["refused"],
+        "wrong_key"
+    );
+    // The salt protected this file, so it is not taken again (ADR-0344 F1).
+    let again =
+        call(json!({"op": "repack", "archiveHex": old_hex, "keys": [old_key], "protect": protect}));
+    assert_eq!(again["refused"], "weak_protection", "{again}");
+}
+
+#[test]
+fn repack_refuses_a_tampered_archive_a_missing_key_and_removing_protection() {
+    let mut call = session();
+    let plain = call(json!({"op": "repack", "archiveHex": fixture("plain")}));
+    let plain_hex = plain["archiveHex"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{plain}"));
+    assert_eq!(plain["from"]["encryptionProfile"], Value::Null);
+    assert_eq!(plain["to"]["encryptionProfile"], Value::Null);
+    assert_eq!(
+        call(json!({"op": "inspect", "archiveHex": plain_hex}))["manifest"]["objects"],
+        call(json!({"op": "inspect", "archiveHex": fixture("plain")}))["manifest"]["objects"]
+    );
+    let raw_hex = fixture("encrypted-raw-key");
+    let raw = json!({"rawKey": {"keyHex": hex(&insecure_raw_key())}});
+    assert_eq!(
+        call(json!({"op": "repack", "archiveHex": raw_hex, "keys": [raw]}))["refused"],
+        "weak_protection",
+        "a protected archive is never repacked without protection"
+    );
+    let fresh = |call: &mut dyn FnMut(Value) -> Value| {
+        let plan = call(json!({"op": "protect_plan"}));
+        let salt = plan["saltHex"].as_str().unwrap().to_owned();
+        let kek = derive(b"another passphrase", &salt, &plan["kdf"]);
+        json!({"saltHex": salt, "kdf": plan["kdf"], "kekHex": kek})
+    };
+    let protect = fresh(&mut call);
+    assert_eq!(
+        call(json!({"op": "repack", "archiveHex": raw_hex, "protect": protect}))["refused"],
+        "key_required"
+    );
+    let mut bytes = unhex(&raw_hex).unwrap();
+    let at = bytes.len() / 2;
+    bytes[at] ^= 1;
+    let protect = fresh(&mut call);
+    let tampered =
+        call(json!({"op": "repack", "archiveHex": hex(&bytes), "keys": [raw], "protect": protect}));
+    assert!(tampered.get("archiveHex").is_none(), "{tampered}");
+    assert!(tampered.get("refused").is_some(), "{tampered}");
+    assert_eq!(
+        call(json!({"op": "repack", "archiveHex": raw_hex, "keys": [{"passphrase": "x"}]}))["refused"],
+        "malformed_request"
+    );
+}

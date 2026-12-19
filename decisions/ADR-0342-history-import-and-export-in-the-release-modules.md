@@ -1,6 +1,7 @@
 # ADR-0342 — History import and export is packaged into both release Core modules and turned on with the other built features (packaging, by delegation)
 
 - **Status:** Accepted (by delegation, 2026-12-19, under the operator's direction in [ADR-0340](ADR-0340-construction-phase-every-built-feature-on.md): every built feature ships on with the first real release, and decision 7 lists import and export as "packaging work, not a gate"). Packaging only: no Core rule, frozen wire object, registry row, domain-separation label or audited text changes, and no security claim is added. The beta keeps saying "not independently audited; no security claims".
+- **Amended by:** [ADR-0347](ADR-0347-dev-stage-maturity-gates-belong-to-the-stability-phase.md) (2026-12-19, operator): its release obligations for outside evidence (independent review, second implementations, foreign importers, real-device runs) are due before the stability phase, not before construction-phase or first real releases.
 - **Date:** 2026-12-19
 - **Completes:** [ADR-0340](ADR-0340-construction-phase-every-built-feature-on.md) decision 7, first bullet, for `portability` only (import and export with archives). The other scope engines in that bullet stay engineering only.
 - **Does not amend:** [ADR-0256](ADR-0256-authorize-portability-engineering.md) point 4. Gate V-014 stays open and is due before the first real public release (see "Release obligation" below).

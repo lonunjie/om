@@ -79,5 +79,32 @@ for (const module of MODULES) {
       const kekHex = passphraseKey("insecure test passphrase", saltHex, kdf);
       expect(e.inspect(v.archive_hex, [{ passphraseKek: { saltHex, kdf, kekHex } }])).toMatchObject({ refused: "invalid_archive" });
     });
+
+    it("repacks an archive into the newest format at the product cost and never removes protection (ADR-0348)", async () => {
+      const e = await engine();
+      const plainHex = vectors.find((v) => v.name === "plain")?.archive_hex ?? "";
+      const before = accepted(e.inspect(plainHex)).manifest;
+      const plan = accepted(e.protectPlan());
+      const kekHex = passphraseKey("a long passphrase here", plan.saltHex, plan.kdf);
+      const first = accepted(e.repack(plainHex, [], { ...plan, kekHex }));
+      expect(first.from.encryptionProfile).toBeNull();
+      expect(first.to).toMatchObject({ formatVersion: "om-archive-v1", encryptionProfile: "OMA-ENC-1" });
+      expect(e.inspect(first.archiveHex)).toMatchObject({ refused: "key_required" });
+      const key = { passphraseKek: { saltHex: plan.saltHex, kdf: plan.kdf, kekHex } };
+      expect(accepted(e.inspect(first.archiveHex, [key])).manifest).toMatchObject({ objects: before.objects, records: before.records });
+      // Repack again under a new passphrase and a recovery key; the old passphrase no longer opens the new copy.
+      const next = accepted(e.protectPlan());
+      const nextKek = passphraseKey("a different long passphrase", next.saltHex, next.kdf);
+      const second = accepted(e.repack(first.archiveHex, [key], { ...next, kekHex: nextKek, recoveryKey: true }));
+      expect(second.recoveryKeyHex).toMatch(/^[0-9a-f]{64}$/);
+      expect(accepted(e.inspect(second.archiveHex, [{ rawKey: { keyHex: second.recoveryKeyHex ?? "" } }])).manifest)
+        .toMatchObject({ objects: before.objects });
+      expect(e.inspect(second.archiveHex, [key])).toMatchObject({ refused: "wrong_key" });
+      expect(e.repack(first.archiveHex, [key])).toMatchObject({ refused: "weak_protection" });
+      const tampered = first.archiveHex.slice(0, 400) + (first.archiveHex[400] === "0" ? "1" : "0") + first.archiveHex.slice(401);
+      const fresh = accepted(e.protectPlan());
+      const refused = e.repack(tampered, [key], { ...fresh, kekHex: passphraseKey("x long passphrase", fresh.saltHex, fresh.kdf) });
+      expect(refused).toHaveProperty("refused");
+    });
   });
 }

@@ -546,7 +546,7 @@ def validate_0924_scope_and_gate_guardrails() -> None:
     ok_pre = {"passed", "waived_by_adr"}
     for g in gates:
         gid = g.get("id")
-        for field in ("pre_engineering_criteria", "pre_release_criteria", "independence", "unlock_scopes", "pre_engineering_status", "pre_engineering_evidence_class", "executor_role", "review_batching", "pre_engineering_independence_status", "feasibility_criteria", "feasibility_criteria_met"):
+        for field in ("pre_engineering_criteria", "pre_release_criteria", "stability_criteria", "independence", "unlock_scopes", "pre_engineering_status", "pre_engineering_evidence_class", "executor_role", "review_batching", "pre_engineering_independence_status", "feasibility_criteria", "feasibility_criteria_met"):
             if field not in g:
                 fail(f"ADR-0134 guard: {gid} missing {field}")
         if g.get("pre_engineering_status") not in {"open", "passed", "failed", "waived_by_adr"}:
@@ -554,7 +554,7 @@ def validate_0924_scope_and_gate_guardrails() -> None:
         if g.get("pre_engineering_independence_status") not in {"open", "satisfied", "waived_by_adr"}:
             fail(f"ADR-0134 guard: {gid} invalid pre_engineering_independence_status")
         pre = g.get("pre_engineering_criteria") or []
-        rel = g.get("pre_release_criteria") or []
+        rel = (g.get("pre_release_criteria") or []) + (g.get("stability_criteria") or [])
         met = g.get("criteria_met") or []
         unknown_met = [c for c in met if c not in pre and c not in rel]
         if unknown_met:
@@ -585,11 +585,15 @@ def validate_0924_scope_and_gate_guardrails() -> None:
             missing_f = [c for c in fcrit if c not in fmet]
             if missing_f:
                 fail(f"ADR-0134 guard: {gid} feasibility evidenced with unmet criteria {missing_f}")
-        if not g.get("pre_engineering_criteria") or not g.get("pre_release_criteria"):
+        # ADR-0347: maturity criteria moved from pre-release to the stability phase; a gate may have none left before release.
+        if not g.get("pre_engineering_criteria") or not (g.get("pre_release_criteria") or g.get("stability_criteria")):
             fail(f"09:24 guard: {gid} must list criteria for both phases")
         ind = g.get("independence", {})
-        if not isinstance(ind, dict) or not ind.get("pre_engineering") or not ind.get("pre_release"):
-            fail(f"09:24 guard: {gid} must declare independence for both phases")
+        if not isinstance(ind, dict) or not ind.get("pre_engineering") or not ind.get("stability") \
+                or bool(ind.get("pre_release")) != bool(g.get("pre_release_criteria")):
+            fail(f"09:24 guard: {gid} must declare independence for each phase it lists criteria for")
+        if g.get("stability_criteria") and g.get("stability_phase_adr") != "ADR-0347":
+            fail(f"ADR-0347 guard: {gid} lists stability criteria without stability_phase_adr")
         for s in g.get("unlock_scopes", []):
             if s not in scopes:
                 fail(f"09:24 guard: {gid} references unknown scope {s}")

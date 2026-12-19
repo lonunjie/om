@@ -151,6 +151,23 @@ export const testCopy: PortabilityCopy = {
       same_account: "History restored to this account",
     },
   },
+  repack: {
+    title: "Update this archive",
+    hint:
+      "Save a new copy in the newest format, so newer versions of OM keep opening it. Your original file isn’t changed or deleted.",
+    protectedHint:
+      "Choose a passphrase for the new copy. It can be the same one as before.",
+    plainHint:
+      "Add a passphrase if you want the new copy protected. Leave it empty to keep it unprotected.",
+    passphrase: "Passphrase for the new copy",
+    confirmPassphrase: "Type it again",
+    recoveryKeyOption: "Also make a recovery key for the new copy",
+    start: "Save updated copy",
+    working: "Updating the archive…",
+    cancelled: "The updated copy wasn’t saved.",
+    failed: "Couldn’t update the archive. Your original file is unchanged.",
+    saved: "Saved an updated copy. Your original file is unchanged.",
+  },
   report: {
     title: "What carried over",
     source: "Source",

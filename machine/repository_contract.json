@@ -298,13 +298,19 @@
         "provider_reference",
         "reference_client_ui",
         "groups",
-        "calls"
+        "calls",
+        "expressive_media",
+        "portability",
+        "local_delivery"
       ],
       "distribution_kind": "project_pwa_origin",
       "claims": [],
       "waiver_adr": "ADR-0183",
       "groups_waiver_adr": "ADR-0335",
-      "calls_waiver_adr": "ADR-0340"
+      "calls_waiver_adr": "ADR-0340",
+      "expressive_media_waiver_adr": "ADR-0347",
+      "portability_waiver_adr": "ADR-0347",
+      "local_delivery_waiver_adr": "ADR-0347"
     }
   ]
 }

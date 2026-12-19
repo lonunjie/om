@@ -21,6 +21,8 @@ import {
   type ImportSource,
   type PortabilityService,
   type PortabilityView,
+  type RepackAnswer,
+  type RepackIntent,
   type SecretCopyResult,
   type UnlockIntent,
   type UnlockMethod,
@@ -960,6 +962,15 @@ function ImportHistory({
               {reason}
             </Text>
           )}
+          {source === null || locked ? null : (
+            <RepackArchive
+              key={source.handle}
+              service={service}
+              copy={copy}
+              source={source}
+              disabled={busy}
+            />
+          )}
         </>
       ) : (
         <>
@@ -976,6 +987,133 @@ function ImportHistory({
       )}
       <Status id={statusId} status={status} error={error} />
     </section>
+  );
+}
+
+/** ADR-0348: save an updated copy of the opened archive in the newest format. The original file is never touched. */
+function RepackArchive({
+  service,
+  copy,
+  source,
+  disabled,
+}: ServiceProps & {
+  readonly source: ImportSource;
+  readonly disabled: boolean;
+}) {
+  const t = copy.repack;
+  const [passphrase, setPassphrase] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [recoveryKey, setRecoveryKey] = useState(false);
+  const request = useRequest<RepackAnswer>();
+  const titleId = useId();
+  const hintId = useId();
+  const statusId = useId();
+  const repack = service.repackImportSource?.bind(service);
+  const mustProtect = source.protected === true;
+  const protecting = mustProtect || passphrase.length > 0;
+  const problem = protecting ? checkNewPassphrase(passphrase, confirm) : null;
+  const saved = request.answer?.status === "saved" ? request.answer : null;
+  if (repack === undefined) return null;
+
+  function start() {
+    if (repack === undefined || request.busy || disabled || problem !== null)
+      return;
+    const intent: RepackIntent = protecting
+      ? { handle: source.handle, passphrase, recoveryKey }
+      : { handle: source.handle, passphrase: null };
+    void request.run(async () => {
+      const answer = await repack(intent);
+      if (answer.status === "saved") {
+        setPassphrase("");
+        setConfirm("");
+      }
+      return answer;
+    });
+  }
+
+  const status = request.busy
+    ? t.working
+    : request.answer?.status === "cancelled"
+      ? t.cancelled
+      : saved !== null
+        ? t.saved
+        : null;
+  const error = request.busy
+    ? null
+    : request.failed
+      ? t.failed
+      : request.answer?.status === "rejected"
+        ? copy.reasons[request.answer.reason]
+        : null;
+
+  return (
+    <form
+      className="om-portability__stack"
+      aria-labelledby={titleId}
+      onSubmit={(event) => {
+        event.preventDefault();
+        start();
+      }}
+    >
+      <Text as="h3" id={titleId} weight="bold">
+        {t.title}
+      </Text>
+      <Text id={hintId} tone="secondary">
+        {t.hint}
+      </Text>
+      <Text size="sm" tone="secondary">
+        {mustProtect ? t.protectedHint : t.plainHint}
+      </Text>
+      <PassphraseField
+        label={t.passphrase}
+        value={passphrase}
+        autoComplete="new-password"
+        disabled={disabled || request.busy}
+        describedBy={hintId}
+        onChange={setPassphrase}
+      />
+      {protecting ? (
+        <>
+          <PassphraseField
+            label={t.confirmPassphrase}
+            value={confirm}
+            autoComplete="new-password"
+            disabled={disabled || request.busy}
+            onChange={setConfirm}
+          />
+          <Choice
+            type="checkbox"
+            checked={recoveryKey}
+            label={t.recoveryKeyOption}
+            disabled={disabled || request.busy}
+            onChange={setRecoveryKey}
+          />
+        </>
+      ) : null}
+      <div className="om-portability__actions">
+        <Button
+          type="submit"
+          disabled={disabled || request.busy || problem !== null}
+          aria-describedby={request.busy ? statusId : undefined}
+        >
+          {t.start}
+        </Button>
+      </div>
+      {saved?.recoveryKey === undefined ? null : (
+        <div
+          className="om-portability__stack"
+          role="group"
+          aria-label={copy.export.recoveryKeyTitle}
+        >
+          <Text weight="bold">{copy.export.recoveryKeyTitle}</Text>
+          <code className="om-portability__recovery-key">
+            {saved.recoveryKey}
+          </code>
+          <Text>{copy.export.recoveryKeyKeep}</Text>
+        </div>
+      )}
+      <Status id={statusId} status={status} error={error} />
+    </form>
   );
 }
 

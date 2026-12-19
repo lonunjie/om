@@ -19,6 +19,19 @@ person, the constitution points that never change, and the rules for realistic s
 mature-product machinery before there are users, no features held for evidence only users can produce, small jobs and
 targeted tests, the full check batched before a real release). Decision record: ADR-0340.
 
+### Dev-stage rule (operator, 2026-12-19; ADR-0347)
+
+Maturity gates are **not release blockers** during construction, finishing and the first real releases: independent or
+human audits and reviews, second independent implementations, foreign-importer evidence, real-user, real-device and
+real-network runs, participant studies, live drills, continuous-fuzzing infrastructure. They belong to the **stability
+phase**, when there are users and the product is final enough to be worth auditing. They stay in the gate ledger under
+`stability_criteria`; do not raise them as reasons to hold a built feature back, and do not plan reviewers or second
+implementations before then. What still comes before a first real release is what this repository can do itself (its
+tests, CI vector replay, build guards, our own fuzz budget, the batched full check). The constitution does not move:
+consent before anything leaves a device, off by default for anything that reveals something to others, and the beta line
+"not independently audited; no security claims" until an independent audit in the stability phase. Plugins and bridges
+come by user request after launch; their foundations stay so nothing is re-architected.
+
 OM is SeedLife's open-source, operatorless, end-to-end-encrypted messenger. This repository is the **single source of
 truth** for its design: documents, decisions, machine ledgers, specs and verification evidence. It is private on GitHub
 until the operator makes it public. Write everything as if a stranger will read it, because they will.

@@ -25,7 +25,7 @@ HEADER = """# Verification Gate Pass Criteria
 
 - **Status:** Canonical verification-process view, **generated** by `tools/render_gates.py` from
   `machine/architecture_verification_gates.jsonl` (the machine ledger is authoritative; do not hand-edit)
-- **Decisions:** ADR-0108, ADR-0109, ADR-0113, ADR-0115, ADR-0117, ADR-0134
+- **Decisions:** ADR-0108, ADR-0109, ADR-0113, ADR-0115, ADR-0117, ADR-0134, ADR-0347
 
 ## Rules
 
@@ -37,7 +37,8 @@ HEADER = """# Verification Gate Pass Criteria
    - `upstream_kat`: official known-answer tests from the standard's publisher;
    - `external_review`: an external security/crypto review organization or qualified outside reviewer;
    - `participant_study` / `independent_facilitator`: moderated sessions with real target users, facilitated by someone other than the flow's designer.
-3. **Two phases.** `pre_engineering_status` gates scope authorization; overall `status` = passed requires both phases and gates public releases/claims.
+3. **Phases.** `pre_engineering_status` gates scope authorization. Pre-release criteria are due before the first real release. Stability-phase criteria (ADR-0347: independent or human review, second independent implementations, foreign importers, real-device and real-user evidence) are due before the stability phase, not before construction-phase or first real releases; the stability phase also re-checks the pre-release criteria with the gate's stability independence. Overall `status` = passed requires every phase and gates public claims.
+   - `repository_check`: a repository test, build guard or CI check, which may be written by the authors (construction phase only, ADR-0347).
 4. **Cross-wave feasibility (ADR-0113/0134).** A gate with `interface_impact` must reach `feasibility_status: evidenced` before the listed scopes can be authorized. Only that gate's explicit `feasibility_criteria` are required for this status; full later-wave gate passage is not.
 5. **No-bounce execution (ADR-0134).** The verification executor completes all repo-local/non-review evidence first and batches independent-review-only items at the end. Verification prototypes under `verification/` are evidence, not product engineering.
 6. **Waivers** (`waived_by_adr`) must name the ADR, the risk accepted and the compensating control.
@@ -63,7 +64,7 @@ def render() -> str:
         out.append(f"{g.get('requirement', '')}\n\n")
         out.append(f"- **Scopes blocked:** {', '.join(g.get('unlock_scopes') or []) or 'none (always required pre-engineering; blocks public production claims)'}\n")
         out.append(f"- **Status:** pre-engineering `{g.get('pre_engineering_status')}`, overall `{g.get('status')}`, feasibility `{g.get('feasibility_status')}`\n")
-        out.append(f"- **Independence:** pre-engineering {', '.join(ind.get('pre_engineering', []))}; pre-release {', '.join(ind.get('pre_release', []))}\n")
+        out.append(f"- **Independence:** pre-engineering {', '.join(ind.get('pre_engineering', []))}; pre-release {', '.join(ind.get('pre_release', [])) or 'none'}; stability {', '.join(ind.get('stability', []))}\n")
         out.append(f"- **Execution class:** `{g.get('pre_engineering_evidence_class', 'unspecified')}`; next executor role `{g.get('executor_role', 'verification_executor')}`\n")
         out.append(f"- **Pre-engineering independence status:** `{g.get('pre_engineering_independence_status', 'open')}`\n")
         if g.get("evidence"):
@@ -77,9 +78,15 @@ def render() -> str:
             out.append("\nCross-wave feasibility criteria (only these are required for `feasibility_status=evidenced`):\n\n")
             for c in g.get("feasibility_criteria", []):
                 out.append(f"- [{'x' if c in fmet else ' '}] {c}\n")
-        out.append("\nPre-release criteria:\n\n")
+        out.append("\nPre-release criteria (before the first real release):\n\n")
         for c in g.get("pre_release_criteria", []):
             out.append(f"- [{'x' if c in met else ' '}] {c}\n")
+        if not g.get("pre_release_criteria"):
+            out.append("- none (ADR-0347 moved them to the stability phase)\n")
+        if g.get("stability_criteria"):
+            out.append(f"\nStability-phase criteria ({g.get('stability_phase_adr')}; not release blockers during construction and the first real releases):\n\n")
+            for c in g["stability_criteria"]:
+                out.append(f"- [{'x' if c in met else ' '}] {c}\n")
         unfinished = [c for c in g.get("pre_engineering_criteria", []) if c not in met]
         if unfinished or g.get('pre_engineering_independence_status', 'open') != 'satisfied':
             out.append("\nMechanically unfinished pre-engineering work:\n\n")

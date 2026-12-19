@@ -158,7 +158,28 @@ export interface ImportSource {
   readonly locked?: boolean;
   /** How a locked source can be opened, in the order to offer them. Absent means by passphrase only. */
   readonly unlockWith?: readonly UnlockMethod[];
+  /** True for a protected archive that is open: an updated copy must be protected too. */
+  readonly protected?: boolean;
 }
+
+/**
+ * Save an updated copy of the selected archive in the newest format and protection (ADR-0348). `passphrase` protects
+ * the copy; it is required when the source is protected and optional for a plain one. The original file is untouched.
+ */
+export interface RepackIntent {
+  readonly handle: string;
+  readonly passphrase: string | null;
+  readonly recoveryKey?: boolean;
+}
+
+export type RepackAnswer =
+  | Rejected
+  | Cancelled
+  | {
+      readonly status: "saved";
+      /** The new copy's recovery key in its text form, when one was asked for. Shown once, never stored. */
+      readonly recoveryKey?: string;
+    };
 
 export type UnlockMethod = "passphrase" | "recovery_key";
 
@@ -208,4 +229,6 @@ export interface PortabilityService {
   /** Opens a locked source. Absent on a host that cannot open protected archives. */
   unlockImportSource?(intent: UnlockIntent): Promise<ImportSourceAnswer>;
   importHistory(intent: ImportIntent): Promise<ImportAnswer>;
+  /** Saves an updated copy of the selected (and opened) archive. Absent on a host that cannot repack. */
+  repackImportSource?(intent: RepackIntent): Promise<RepackAnswer>;
 }

@@ -1,6 +1,7 @@
 # ADR-0256 — Authorize engineering scope `portability` (W1), by explicit operator instruction
 
 - **Status:** **Accepted** (operator, 2026-11-23, explicit instruction in chat; not delegation). Authorizing an engineering scope is a decision of the operator, not a review result and not a delegation. The operator's instruction was conditional: authorize each remaining scope that is part of the design and aligns with the constitution. This ADR records that check for this scope.
+- **Amended by:** [ADR-0347](ADR-0347-dev-stage-maturity-gates-belong-to-the-stability-phase.md) (2026-12-19, operator): its release obligations for outside evidence (independent review, second implementations, foreign importers, real-device runs) are due before the stability phase, not before construction-phase or first real releases.
 - **Date:** 2026-11-23
 - **Authorizes:** engineering scope `portability` only. No other scope changes state through this ADR.
 - **Depends on:** the scopes named in `depends_on` for `portability` in the repository contract, already authorized.

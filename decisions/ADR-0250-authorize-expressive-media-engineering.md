@@ -1,6 +1,7 @@
 # ADR-0250 — Authorize engineering scope `expressive_media` (W1), by explicit operator instruction
 
 - **Status:** **Accepted** (operator, 2026-11-20, explicit instruction in chat; not delegation). Authorizing an engineering scope is a decision of the operator, not a review result and not a delegation. The numbers the plan left open (Q1, Q3) are fixed by ADR-0251, accepted by delegation.
+- **Amended by:** [ADR-0347](ADR-0347-dev-stage-maturity-gates-belong-to-the-stability-phase.md) (2026-12-19, operator): its release obligations for outside evidence (independent review, second implementations, foreign importers, real-device runs) are due before the stability phase, not before construction-phase or first real releases.
 - **Date:** 2026-11-20
 - **Authorizes:** engineering scope `expressive_media` only. No other scope changes state.
 - **Depends on:** `core_kernel` (ADR-0169), already authorized.

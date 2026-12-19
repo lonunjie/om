@@ -15,6 +15,7 @@ pub mod foreign;
 pub mod import;
 pub mod readable;
 pub mod rehydrate;
+pub mod repack;
 pub mod writer;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroize;
@@ -182,6 +183,15 @@ fn read<'a>(
     limits: &Limits,
     keyed: Option<(&[ArchiveKey], &KdfPolicy)>,
 ) -> Result<Archive<'a>, ArchiveError> {
+    read_full(bytes, limits, keyed).map(|(archive, _)| archive)
+}
+
+/// Like [`read`], and also returns the verified plain manifest bytes (decrypted for an encrypted archive), for repacking.
+pub(crate) fn read_full<'a>(
+    bytes: &'a [u8],
+    limits: &Limits,
+    keyed: Option<(&[ArchiveKey], &KdfPolicy)>,
+) -> Result<(Archive<'a>, Vec<u8>), ArchiveError> {
     let entries = zip::parse(bytes, limits)?;
     check_format(&entries)?;
     match entries.get(1).map(|e| e.name) {
@@ -199,7 +209,7 @@ fn read<'a>(
 fn read_plain<'a>(
     entries: &[zip::ZipEntry<'a>],
     limits: &Limits,
-) -> Result<Archive<'a>, ArchiveError> {
+) -> Result<(Archive<'a>, Vec<u8>), ArchiveError> {
     let manifest_bytes = entries[1].data;
     if (manifest_bytes.len() as u64) > limits.max_manifest_size {
         return Err(ArchiveError::ManifestSizeLimit);
@@ -245,12 +255,15 @@ fn read_plain<'a>(
     if seen != actual.len() {
         return Err(ArchiveError::UnexpectedEntry);
     }
-    Ok(Archive {
-        archive_id: manifest.archive_id,
-        entries: output,
-        missing_blobs: manifest.missing_blobs,
-        encrypted: false,
-    })
+    Ok((
+        Archive {
+            archive_id: manifest.archive_id,
+            entries: output,
+            missing_blobs: manifest.missing_blobs,
+            encrypted: false,
+        },
+        manifest_bytes.to_vec(),
+    ))
 }
 
 fn read_encrypted<'a>(
@@ -258,7 +271,7 @@ fn read_encrypted<'a>(
     limits: &Limits,
     keys: &[ArchiveKey],
     policy: &KdfPolicy,
-) -> Result<Archive<'a>, ArchiveError> {
+) -> Result<(Archive<'a>, Vec<u8>), ArchiveError> {
     let header = enc::parse_header(entries[1].data, policy)?;
     let key = enc::open_header(&header, keys)?;
     let aid = header.protection.archive_id;
@@ -302,12 +315,13 @@ fn read_encrypted<'a>(
     for (item, pt) in present.into_iter().zip(plain) {
         output.push(checked(item, Cow::Owned(pt))?);
     }
-    Ok(Archive {
+    let archive = Archive {
         archive_id: manifest.archive_id,
         entries: output,
         missing_blobs: manifest.missing_blobs,
         encrypted: true,
-    })
+    };
+    Ok((archive, manifest_bytes))
 }
 
 /// Size, hash and the imported-history shape of one payload item.

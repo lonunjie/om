@@ -101,6 +101,21 @@ export interface PortabilityCopy {
     readonly failed: string;
     readonly imported: Readonly<Record<ImportMode, string>>;
   };
+  /** Saving an updated copy of an opened archive in the newest format (ADR-0348). */
+  readonly repack: {
+    readonly title: string;
+    readonly hint: string;
+    readonly protectedHint: string;
+    readonly plainHint: string;
+    readonly passphrase: string;
+    readonly confirmPassphrase: string;
+    readonly recoveryKeyOption: string;
+    readonly start: string;
+    readonly working: string;
+    readonly cancelled: string;
+    readonly failed: string;
+    readonly saved: string;
+  };
   readonly report: {
     readonly title: string;
     readonly source: string;
