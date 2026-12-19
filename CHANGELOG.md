@@ -1,3 +1,7 @@
+# 2026-12-19 PHT — Web app 0.3.0 for a private test of "Sign in to Cloudflare"
+
+- `apps/web` version 0.3.0, so the release script can sign and stage it for the operator's private test of the Cloudflare sign-in setup (ADR-0349). Not a public release (ADR-0340). Notes: [`docs/releases/om-web-0.3.0.md`](docs/releases/om-web-0.3.0.md).
+
 # 2026-12-19 PHT — Dev-stage rule: maturity gates move to the stability phase (ADR-0347); archive repack (ADR-0348)
 
 - **Direction (operator, 2026-12-19):** during construction and the first real releases, maturity gates are not release blockers: independent or human audits and reviews, second independent implementations, foreign importers, real-device and real-user runs, participant studies, live drills and continuous fuzzing belong to the stability phase. Every gate in `machine/architecture_verification_gates.jsonl` now has `stability_criteria` and `independence.stability`; the validator and `verification/GATE_PASS_CRITERIA.md` know the phase. AGENTS.md and ROADMAP.md say it plainly. The constitution does not move: consent first, things that reveal something to others start off, and the beta keeps "not independently audited; no security claims".
