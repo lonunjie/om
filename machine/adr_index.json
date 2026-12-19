@@ -2420,7 +2420,9 @@
       "date": "",
       "path": "decisions/ADR-0207-room-rejoin-after-owner-recovery.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0351"
+      ]
     },
     {
       "id": "ADR-0208",
@@ -3894,7 +3896,9 @@
       "amends": [
         "ADR-0189"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0351"
+      ]
     },
     {
       "id": "ADR-0347",
@@ -3921,6 +3925,27 @@
       "date": "2026-12-19",
       "path": "decisions/ADR-0349-cloudflare-sign-in-setup-without-a-code-host-account.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0350",
+      "title": "Each device renews its 1:1 routes and delivery keys at half their life, and sends the renewal again until the contact acknowledges it (delivery, by delegation; fills a gap in MULTI_RELAY section 2.2, amends nothing)",
+      "status": "Accepted.",
+      "date": "2026-12-19",
+      "path": "decisions/ADR-0350-one-to-one-routes-and-delivery-keys-renewed.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0351",
+      "title": "A device back from a long absence sends its fresh Room route to contacts in the Room over the 1:1 lane (delivery and groups, by delegation; closes the ADR-0346 residual, additive lane kind 21)",
+      "status": "Accepted.",
+      "date": "2026-12-19",
+      "path": "decisions/ADR-0351-room-route-sent-over-the-one-to-one-lane-after-a-long-absence.md",
+      "amends": [
+        "ADR-0207",
+        "ADR-0346"
+      ],
       "amended_by": []
     }
   ]

@@ -54,7 +54,8 @@
       "17": "W1",
       "18": "W1",
       "19": "W4",
-      "20": "W4"
+      "20": "W4",
+      "21": "W1"
     },
     "lan_frame_kind": {
       "8": "W1"
@@ -250,7 +251,8 @@
       "17": "group.decline",
       "18": "group.rejoin_request",
       "19": "scope.control_head",
-      "20": "scope.installation"
+      "20": "scope.installation",
+      "21": "group.route_refresh"
     },
     "receipt_type": {
       "1": "delivered",
@@ -7654,6 +7656,31 @@
             ]
           },
           "req": true
+        }
+      ]
+    },
+    "GroupRouteRefreshBody": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "conversation_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "the Room the route is for (ADR-0351)"
+        },
+        {
+          "key": 1,
+          "name": "route",
+          "type": {
+            "signed": "GroupRouteRecord"
+          },
+          "req": true,
+          "note": "the author device's own fresh route for that Room, signed with role device; receivers verify it exactly as a route_update (ADR-0346, ADR-0351)"
         }
       ]
     },

@@ -957,6 +957,12 @@ pub enum GroupWire {
     Decline {
         invite_id: String,
     },
+    /// Over the 1:1 (ADR-0351): this device's fresh route for a Room, to a contact in it, when the device knows no live
+    /// route of any other member. `record` is the signed `GroupRouteRecord`.
+    RouteRefresh {
+        conversation_id: String,
+        record: String,
+    },
     /// Over the 1:1, after the Add was accepted: the Welcome, the head state and the device directory.
     Welcome {
         invite_id: String,

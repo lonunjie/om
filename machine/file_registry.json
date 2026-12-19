@@ -7053,6 +7053,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0351-room-route-sent-over-the-one-to-one-lane-after-a-long-absence.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -8279,6 +8286,13 @@
     },
     {
       "path": "docs/handoff/2026-12-19-queued-messages-sealed-afresh.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "docs/handoff/2026-12-19-room-way-back-after-a-long-absence.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

@@ -2511,3 +2511,63 @@ fn a_device_away_past_its_route_end_comes_back_through_one_member() {
     }
     talk_both_ways(&mut ps, &conv, "day 31 from");
 }
+
+/// ADR-0351: Bob is away from day 10 to day 60. Alice and Carol keep renewing their routes; by day 60 every route Bob
+/// knows has ended and his own ended on day 30, so his fresh route_update frames can reach nobody. He sends the fresh
+/// route to his contacts in the Room over the 1:1 chat; each passes it on and answers, and all three talk again.
+#[test]
+fn a_device_away_from_day_10_to_day_60_comes_back_over_the_one_to_one_lane() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let hexconv = hex(&conv);
+    tick_all(&mut ps, 10 * DAY_MS);
+    for _day in 10..60 {
+        tick_all(&mut ps, DAY_MS);
+        for i in [0usize, 2] {
+            ps[i].renew_routes();
+            flush_to(&mut ps, i, &[0, 2]);
+        }
+    }
+    assert!(
+        ps[1].status().route_owed.contains(&hexconv),
+        "Bob's route ended while he was away"
+    );
+    assert_eq!(ps[1].renew_routes(), 2);
+    assert_eq!(
+        flush_to(&mut ps, 1, &[0, 2]),
+        vec!["route_stale".to_string(); 2],
+        "every route Bob knows has ended: both frames wait"
+    );
+    assert_eq!(
+        ps[1].status().lane_out,
+        2,
+        "the fresh route goes to both contacts in the Room over the 1:1 chat"
+    );
+    assert_eq!(ps[1].flush_lane(), 2);
+    settle_every(&mut ps);
+    for i in [0usize, 2] {
+        assert!(
+            ps[i]
+                .outbox()
+                .iter()
+                .any(|o| matches!(o.wire, GroupWire::RouteUpdate { .. })),
+            "member {i} answers Bob"
+        );
+    }
+    for _ in 0..3 {
+        for i in [0usize, 2, 1] {
+            drain(&mut ps, i);
+        }
+    }
+    talk_both_ways(&mut ps, &conv, "day 60 from");
+    // with everyone online again, ordinary renewals (Bob's is due by day 77) send nothing over the lane
+    for _day in 60..80 {
+        tick_all(&mut ps, DAY_MS);
+        for i in 0..3 {
+            ps[i].renew_routes();
+            drain(&mut ps, i);
+            assert_eq!(ps[i].status().lane_out, 0, "member {i}");
+        }
+    }
+    talk_both_ways(&mut ps, &conv, "day 80 from");
+}

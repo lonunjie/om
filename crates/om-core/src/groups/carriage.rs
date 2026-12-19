@@ -47,6 +47,13 @@ pub const KIND_ACCEPT: u64 = 16;
 pub const KIND_DECLINE: u64 = 17;
 pub const KIND_REJOIN_REQUEST: u64 = 18;
 pub const CAP_REJOIN: &str = "om.group.rejoin.v1";
+/// A device's fresh per-Room route sent to a contact in the Room over the 1:1 lane, when it knows no live route of any
+/// other member (ADR-0351). Kinds 19 and 20 are the Room scope events (ADR-0307).
+pub const KIND_ROUTE_REFRESH: u64 = 21;
+pub const CAP_ROUTE_REFRESH: &str = "om.group.route.v1";
+/// How many contacts in a Room a returning device sends its route to over the 1:1 lane (ADR-0351). One that is online
+/// is enough (it passes the route on); a few cover contacts that are away too.
+pub const MAX_ROUTE_REFRESH_CONTACTS: usize = 3;
 /// An Accept is a `ConversationEvent` (Q2 ruling): the object's registered limit.
 pub const MAX_ACCEPT_BYTES: usize = 65_536;
 /// `GroupTransportFrame.body` upper bound (`bstr .size (1..131000)`).
@@ -2060,6 +2067,11 @@ pub enum LaneBody {
         account: [u8; 32],
         room_hint: String,
     },
+    /// Kind 21 (ADR-0351): the author device's own signed `GroupRouteRecord` for the Room `room`.
+    RouteRefresh {
+        room: [u8; 32],
+        route: Vec<u8>,
+    },
 }
 
 impl LaneBody {
@@ -2069,6 +2081,7 @@ impl LaneBody {
             LaneBody::Accept { .. } => KIND_ACCEPT,
             LaneBody::Decline { .. } => KIND_DECLINE,
             LaneBody::RejoinRequest { .. } => KIND_REJOIN_REQUEST,
+            LaneBody::RouteRefresh { .. } => KIND_ROUTE_REFRESH,
         }
     }
     fn to_v(&self) -> V {
@@ -2102,15 +2115,18 @@ impl LaneBody {
                 (0, V::B(account.to_vec())),
                 (1, V::T(room_hint.clone())),
             ]),
+            LaneBody::RouteRefresh { room, route } => {
+                V::M(vec![(0, V::B(room.to_vec())), (1, V::B(route.clone()))])
+            }
         }
     }
 }
 
 fn lane_capability(kind: u64) -> &'static str {
-    if kind == KIND_REJOIN_REQUEST {
-        CAP_REJOIN
-    } else {
-        CAP_GROUP
+    match kind {
+        KIND_REJOIN_REQUEST => CAP_REJOIN,
+        KIND_ROUTE_REFRESH => CAP_ROUTE_REFRESH,
+        _ => CAP_GROUP,
     }
 }
 
@@ -2145,12 +2161,14 @@ pub fn lane_event(
     Ok(bytes)
 }
 
-/// Is this inner payload a group lane event at all (kind 15 to 18)? Read without validating.
+/// Is this inner payload a group lane event at all (kind 15 to 18, or 21)? Read without validating.
 pub fn is_lane_event(bytes: &[u8]) -> bool {
     cbor::decode(bytes)
         .ok()
         .and_then(|v| v.get(8).ok()?.u().ok())
-        .is_some_and(|k| (KIND_INVITE..=KIND_REJOIN_REQUEST).contains(&k))
+        .is_some_and(|k| {
+            (KIND_INVITE..=KIND_REJOIN_REQUEST).contains(&k) || k == KIND_ROUTE_REFRESH
+        })
 }
 
 /// Check the W1 registry, size, kind version and the exact per-kind capability, then decode the body.
@@ -2196,6 +2214,10 @@ pub fn parse_lane_event(bytes: &[u8]) -> R<(events::Event, LaneBody)> {
         KIND_REJOIN_REQUEST => LaneBody::RejoinRequest {
             account: c(c(ev.body.get(0))?.b32())?,
             room_hint: c(c(ev.body.get(1))?.t())?.to_string(),
+        },
+        KIND_ROUTE_REFRESH => LaneBody::RouteRefresh {
+            room: c(c(ev.body.get(0))?.b32())?,
+            route: c(c(ev.body.get(1))?.b())?.to_vec(),
         },
         _ => return drop_("event_invalid"),
     };

@@ -1,6 +1,7 @@
 ; OM later-wave W1 `groups` carriage wire freeze (ADR-0189, 2026-11-14).
 ; Object types 32 GroupRouteRecord and 33 GroupTransportFrame, and the ConversationEvent kinds 15 to 17 of the
-; relationship lane (group.invite, group.accept, group.decline), plus kind 18 (group.rejoin_request, ADR-0207). Fields: spec/registries/om-numeric-fields.json
+; relationship lane (group.invite, group.accept, group.decline), plus kind 18 (group.rejoin_request, ADR-0207) and kind 21
+; (group.route_refresh, ADR-0351). Fields: spec/registries/om-numeric-fields.json
 ; (and om-w1-event-bodies.json for the kind-to-body table); label OM-GROUP-ROUTE-SIG-v1: om-domain-separation.json.
 ; Reuses common.cddl (opaque-id16, device-id, signature, extensions, digest), delivery.cddl (delivery-key-material,
 ; relay-entry), account.cddl (signed-AccountControlHead, signed-DeviceCredential) and group.cddl
@@ -10,7 +11,7 @@
 ; CDDL cannot express: deterministic encoding, and the cross-field rules of ADR-0189, which the semantic validators
 ; enforce: route_binding equals the digest over the first relay entry; the frame_kind and body structure agree; the
 ; kind 15 to 17 events carry required_capabilities ["om.group.v1"]; kind 18 carries ["om.group.rejoin.v1"]
-; (ADR-0207); roster, freshness and invite-state rules.
+; (ADR-0207); kind 21 carries ["om.group.route.v1"] and its route is signed by the event's author device (ADR-0351); roster, freshness and invite-state rules.
 
 signed-GroupRouteRecord = { 1: bstr .cbor GroupRouteRecord, 2: [1*16 signature] }
 GroupRouteRecord = {
@@ -98,6 +99,7 @@ group-account-head = {
 ; The frozen W0 rules (events.cddl) and the W1 rule (group.cddl ConversationEventW1) are unchanged; a decoder that
 ; carries groups uses ConversationEventGroupCarriage.
 ConversationEventGroupCarriage = ConversationEventW1 / event-group-invite / event-group-accept / event-group-decline / event-group-rejoin-request
+  / event-group-route-refresh
 event-group-invite = { event-common, 8: 15, 11: body-group-invite }
 event-group-accept = { event-common, 8: 16, 11: body-group-accept }
 event-group-decline = { event-common, 8: 17, 11: body-group-decline }
@@ -108,3 +110,7 @@ body-group-decline = { 0: opaque-id16 }
 ; ADR-0207: an advisory Room name sent inside the sealed contact relationship.
 event-group-rejoin-request = { event-common, 8: 18, 11: body-group-rejoin-request }
 body-group-rejoin-request = { 0: account-id, 1: tstr .size (1..256) }
+
+; ADR-0351: a device that knows no live route of any other member sends its own fresh route to a contact in the Room.
+event-group-route-refresh = { event-common, 8: 21, 11: body-group-route-refresh }
+body-group-route-refresh = { 0: conversation-id, 1: bstr .cbor signed-GroupRouteRecord }

@@ -233,6 +233,23 @@ def emit_rejoin_vectors():
         g.emit_negative("ConversationEvent", "group-rejoin-" + name, error, g.raw(g.mset(request, 11, invalid)), "invalid")
 
 
+def emit_route_refresh_vectors():
+    # ADR-0351: a returning device's own fresh route, sent to a contact in the Room over the 1:1 lane
+    body = g.M([0, g.B(det("room-conversation", 32))], [1, route_bytes(ROUTES["typical"])])
+    refresh = g.event("route-refresh", 21, body, k10=["om.group.route.v1"])
+    g.emit_positive("ConversationEvent", "group-route-refresh", refresh, None, False)
+
+    cases = (
+        ("missing-room", "missing_field", g.mdel(body, 0)),
+        ("missing-route", "missing_field", g.mdel(body, 1)),
+        ("short-room", "value_range", g.mset(body, 0, g.B(bytes(31)))),
+        ("route-is-another-object-type", "wrong_object_type", g.mset(body, 1, cred_bytes(v4.DEV[3]))),
+        ("unknown-key-2", "unknown_field", g.mset(body, 2, 1)),
+    )
+    for name, error, invalid in cases:
+        g.emit_negative("ConversationEvent", "group-route-refresh-" + name, error, g.raw(g.mset(refresh, 11, invalid)), "invalid")
+
+
 def gen():
     g.VECTORS.clear()
     for p in POSITIVES:
@@ -355,6 +372,7 @@ def gen():
     negev("accept-kind-with-decline-body", "missing_field", mset(acc, 11, BODY(dec)))
     negev("kind-19-is-not-assigned", "value_range", mset(dec, 8, 19))
     emit_rejoin_vectors()
+    emit_route_refresh_vectors()
 
     vs = g.VECTORS
     # semantic fixtures: wire-valid, listed so both codecs prove the bytes parse; the rule is not a codec rule

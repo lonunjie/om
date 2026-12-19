@@ -388,6 +388,15 @@ impl AppState {
             GroupWire::Decline { invite_id } => Ok(LaneBody::Decline {
                 invite_id: un16(invite_id)?,
             }),
+            GroupWire::RouteRefresh {
+                conversation_id,
+                record,
+            } => Ok(LaneBody::RouteRefresh {
+                room: un(conversation_id)?
+                    .try_into()
+                    .map_err(|_| GroupError("malformed"))?,
+                route: un(record)?,
+            }),
             GroupWire::Accept {
                 invite_id,
                 releases,
@@ -440,6 +449,9 @@ impl AppState {
         {
             return Ok(());
         }
+        if let LaneBody::RouteRefresh { room, route } = body {
+            return self.carry_route_refresh_in(rel, sender, &hex(&room), route, now_s);
+        }
         cg::lane_has_room(&self.group_carriage.lane_in, rel)?;
         let wire = match &body {
             LaneBody::Invite {
@@ -465,6 +477,7 @@ impl AppState {
             LaneBody::Decline { invite_id } => GroupWire::Decline {
                 invite_id: hex(invite_id),
             },
+            LaneBody::RouteRefresh { .. } => return err("wrong_channel"),
             LaneBody::Accept {
                 invite_id,
                 releases,
@@ -523,6 +536,39 @@ impl AppState {
             received_s: now_s,
         });
         Ok(())
+    }
+
+    /// Kind 21 (ADR-0351): a contact's device sent its own fresh route for a Room we share over the 1:1 lane, because it
+    /// knew no live route of any member. The record must be signed by the lane's authenticated author device, which
+    /// must be in this Room's roster under the contact's account; it is then treated exactly as that device's own
+    /// `route_update` frame (ADR-0346): learned if newer, answered with this device's current route, and passed on to
+    /// the rest of the roster. What that queues goes into the outbox in the same step. Anything else is a drop.
+    fn carry_route_refresh_in(
+        &mut self,
+        rel: &str,
+        sender: &[u8; 16],
+        room: &str,
+        route: Vec<u8>,
+        now_s: u64,
+    ) -> R<()> {
+        if cg::envelope_signer(&route) != Some(*sender) {
+            return err("route_for_another_device");
+        }
+        let peer = &self
+            .relationships
+            .get(rel)
+            .ok_or(GroupError("unknown_relationship"))?
+            .peer_account_id;
+        let in_roster = self
+            .group_devices
+            .get(room)
+            .and_then(|d| d.get(&hex(sender)))
+            .is_some_and(|d| &d.account == peer);
+        if !in_roster {
+            return err("non_roster_sender");
+        }
+        let reply = self.carry_route_update_in(now_s, room, vec![route])?;
+        self.carry_outbox_add(&reply, now_s)
     }
 
     /// The head an Accept carries must be signed (role `controller`) by a control device of the peer's account, name
@@ -1447,7 +1493,8 @@ impl AppState {
                 GroupWire::Invite { .. }
                 | GroupWire::Accept { .. }
                 | GroupWire::Decline { .. }
-                | GroupWire::RejoinRequest { .. },
+                | GroupWire::RejoinRequest { .. }
+                | GroupWire::RouteRefresh { .. },
             ) = (&o.to, &o.wire)
             {
                 // The relationship lane (ADR-0189 1.1): kept here, durably with the step, until the 1:1 queue takes it.
@@ -1542,8 +1589,10 @@ impl AppState {
         env: &mut CarryEnv<'_, Rg>,
         room: &str,
     ) -> R<usize> {
-        let outs = self.carry_route_update_out(env, room)?;
+        let mut outs = self.carry_route_update_out(env, room)?;
         let n = outs.len();
+        let lane = self.carry_route_refresh_out(env, room, &outs);
+        outs.extend(lane);
         self.carry_outbox_add(
             &GroupReply {
                 out: outs,
@@ -1552,6 +1601,67 @@ impl AppState {
             env.now_s,
         )?;
         Ok(n)
+    }
+
+    /// ADR-0351: when this device has just minted a fresh route for `room` and knows no live route of any other roster
+    /// device (it was away about four weeks or more), its `route_update` frames can reach nobody and nobody can reach
+    /// it. Send the fresh record, once, over the 1:1 lane to up to [`cg::MAX_ROUTE_REFRESH_CONTACTS`] contacts in the
+    /// Room; a contact that receives it passes it on and answers (ADR-0346 decisions 3 and 4). `outs` are the
+    /// `route_update`s just made (their first route is the fresh record).
+    fn carry_route_refresh_out<Rg: RngCore + CryptoRng>(
+        &self,
+        env: &CarryEnv<'_, Rg>,
+        room: &str,
+        outs: &[Outbound],
+    ) -> Vec<Outbound> {
+        let Some(GroupWire::RouteUpdate { routes, .. }) = outs.first().map(|o| &o.wire) else {
+            return vec![];
+        };
+        let Some(record) = routes.first() else {
+            return vec![];
+        };
+        let me = hex(&env.device_id);
+        let mine = hex(&env.account_id);
+        let Some(roster) = self.group_devices.get(room) else {
+            return vec![];
+        };
+        let reachable = roster.keys().filter(|d| **d != me).any(|d| {
+            unhex(d)
+                .ok()
+                .and_then(|d| self.group_carriage.peer(room, &d))
+                .is_some_and(|p| p.expires_at > env.now_s)
+        });
+        if reachable {
+            return vec![];
+        }
+        let accounts: BTreeSet<&str> = roster
+            .values()
+            .map(|r| r.account.as_str())
+            .filter(|a| *a != mine)
+            .collect();
+        let mut rels: Vec<(&String, &str)> = self
+            .relationships
+            .iter()
+            .filter(|(_, r)| {
+                r.state == RelState::Active
+                    && !r.blocked
+                    && accounts.contains(r.peer_account_id.as_str())
+            })
+            .map(|(id, r)| (id, r.peer_account_id.as_str()))
+            .collect();
+        rels.sort();
+        let mut seen = BTreeSet::new();
+        rels.retain(|(_, a)| seen.insert(*a));
+        rels.into_iter()
+            .take(cg::MAX_ROUTE_REFRESH_CONTACTS)
+            .map(|(rel, _)| Outbound {
+                to: Target::Relationship(rel.clone()),
+                wire: GroupWire::RouteRefresh {
+                    conversation_id: room.to_string(),
+                    record: record.clone(),
+                },
+            })
+            .collect()
     }
 
     /// Expire transport frames without forgetting their destinations, then advertise the current valid route.
