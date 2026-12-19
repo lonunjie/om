@@ -196,3 +196,17 @@ the button, one short line, an info button opens the details in place. The Git w
 form may offer GitLab, but nobody here has tried it, so its info says so. The operator wrote "home relay"; the title keeps
 "delivery service" (plain-words rule, AGENT_UX_BRIEF section 7, copy test); change it only on the operator's word. The e2e specs'
 headings and button names were updated but the e2e suite was not run.
+
+**Making the client public (late evening):** the first real sign-in reached Cloudflare's consent step and was refused with
+"This is a private application and can only be authorized by members of the developer's account". That is expected for a
+private client. Cloudflare's OAuth client docs (developers.cloudflare.com/fundamentals/oauth/create-an-oauth-client/ and the
+`PATCH /accounts/{account_id}/oauth_clients/{id}` API reference, read 2026-12-19) say promotion to public needs a client
+name, a **logo URL** (`logo_uri`, no format or size documented), a **client URL** (`client_uri`) whose host has passed
+**TXT-record domain verification** (`cloudflare_oauth_client_publisher=...`, polled for up to two days), and at least one
+non-identity scope. Privacy policy and terms URLs (`policy_uri`, `tos_uri`) are optional. No manual review is described.
+**Public is permanent** (no way back to private), and once the host is verified the client URL's domain cannot change.
+The `lonunjie.org` zone's records live in `lonunjie/hq` `infra/dns.tf` (applied with `bin/lonunjie-tofu`, never the
+dashboard), so the TXT record belongs there under the name the dashboard shows. The live icon
+`https://om.lonunjie.org/icons/icon-512.png` can serve as the logo now; logo drafts in the SeedLife family are in
+`docs/ux-design/assets/identity/r13-lonunjie-family/`. A logo hosted on om.lonunjie.org is published through the signed web
+release.

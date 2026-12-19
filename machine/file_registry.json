@@ -11232,6 +11232,55 @@
       "authority": "design_reference"
     },
     {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/README.md",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/a-seed-app-icon-512.png",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/a-seed.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/b-two-equals.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/c-zero-m-wordmark.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/d-facing.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/r13-contact-sheet.png",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
       "path": "docs/ux-design/assets/invite/v0/fixture-qr.svg",
       "class": "design_artifact",
       "domain": "ux_accessibility_personalization",
