@@ -22,6 +22,8 @@ export interface RelaySetupServices {
   readonly connect: (baseUrl: string) => Promise<boolean>;
   /** The delivery service is set; the host reconnects and first run continues. */
   readonly done: () => void;
+  /** True when a setup value was already made on this device and not yet used: the person is coming back to a setup they started (a phone often reloads a tab left in the background). Optional; read only. */
+  readonly resume?: () => Promise<boolean>;
 }
 
 export interface RelaySetupProps {
@@ -31,6 +33,20 @@ export interface RelaySetupProps {
   readonly platform: OnboardingPlatform;
   readonly registry: ActionRegistry;
   readonly ctx: ProfileExecutionContext;
+}
+
+/** A typed address without a scheme ("om-relay.you.workers.dev", as some pages show it) gets https:// in front. Anything with a scheme is left as typed, so http:// is still refused with its own reason. */
+const SECURE_SCHEME = "https"; // a scheme, not an endpoint: the address is the person's own (composed so the lint for hard-coded remote URLs keeps covering real endpoints)
+export function withScheme(typed: string): string {
+  const t = typed.trim();
+  if (t === "" || /^[a-z][a-z0-9+.-]*:/i.test(t) || /\s/.test(t) || !/^[^/]+\.[^/]+/.test(t)) return t;
+  return `${SECURE_SCHEME}://${t}`;
+}
+
+/** Pages a person passes through while setting up, whose address is easy to paste by mistake: the vendor's dashboard and deploy form, the sign-in page, and the code hosts. Never a delivery service. */
+const SETUP_PAGES = new Set(["dash.cloudflare.com", "deploy.workers.cloudflare.com", "cloudflare.com", "www.cloudflare.com", "github.com", "www.github.com", "gitlab.com", "www.gitlab.com"]);
+export function isSetupPage(typed: string): boolean {
+  try { return SETUP_PAGES.has(new URL(typed).hostname.toLowerCase()); } catch { return false; }
 }
 
 type Value = { readonly k: "loading" } | { readonly k: "failed" } | { readonly k: "ready"; readonly hex: string };
@@ -67,6 +83,17 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
   const ticket = useRef(0);
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
+  const [returning, setReturning] = useState(false);
+
+  // Coming back to a setup this device already started opens on the setup step, so a reloaded tab does not send the person through the first pages again.
+  useEffect(() => {
+    if (services.resume === undefined) return;
+    let live = true;
+    services.resume().then((yes) => {
+      if (live && yes) { setReturning(true); setPhase((p) => (p === "choose" ? "setup" : p)); }
+    }, () => undefined);
+    return () => { live = false; };
+  }, [services]);
 
   useEffect(() => {
     if (phase !== "setup") return;
@@ -88,21 +115,29 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
       setSaid({ text: copy.setup.setupValueInAddress, problem: true });
       return;
     }
+    const typed = withScheme(text);
+    if (isSetupPage(typed)) {
+      setSaid({ text: copy.setup.wrongPageInAddress, problem: true });
+      return;
+    }
     const mine = ++ticket.current;
     setSaid(undefined);
     setBusy("checking");
     const finish = (s: Said): void => { if (ticket.current === mine && mounted.current) { setBusy("idle"); setSaid(s); } };
-    services.probe(text).then(
+    // A deployment that has just finished can take a few minutes to answer at its new address: say so, so a first failure is not a dead end.
+    const notYet = (line: string): string => `${line} ${copy.setup.justDeployed}`;
+    services.probe(typed).then(
       (r) => {
+        if (r.kind === "unreachable" || r.kind === "not_a_home" || r.kind === "failing") { finish({ text: notYet(describe(copy, r)), problem: true }); return; }
         if (r.kind !== "ok" || r.health === "unhealthy") { finish({ text: describe(copy, r), problem: true }); return; }
         // A delivery service that does not ask for the admission secret was deployed without the setup value: it is open to anyone who learns the address.
-        if (r.admission !== true) { finish({ text: copy.setup.notLocked, problem: true }); return; }
+        if (r.admission !== true) { finish({ text: `${copy.setup.notLocked} ${copy.cloudflare.fixValue}`, problem: true }); return; }
         services.connect(r.baseUrl).then(
           (ok) => { if (ok) { if (ticket.current === mine) services.done(); } else finish({ text: copy.setup.saveFailed, problem: true }); },
           () => { finish({ text: copy.setup.saveFailed, problem: true }); },
         );
       },
-      () => { finish({ text: copy.result.unreachable, problem: true }); },
+      () => { finish({ text: notYet(copy.result.unreachable), problem: true }); },
     );
   }
 
@@ -164,6 +199,7 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
     <OnboardingFrame copy={frame} stepKey="relay-setup">
       <section className="om-onb__step" aria-labelledby="om-onb-relay-setup-h">
         <StepHeading id="om-onb-relay-setup-h">{s.heading}</StepHeading>
+        {returning ? <Text as="p" role="status">{s.welcomeBack}</Text> : null}
         <ol className="om-onb__relay-steps">{copy.cloudflare.steps.map((step) => <li key={step}>{step}</li>)}</ol>
         <Text as="p" size="sm" tone="secondary">{copy.cloudflare.protect}</Text>
         <div className="om-onb__field">

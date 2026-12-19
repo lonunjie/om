@@ -8236,6 +8236,13 @@
       "authority": "canonical_normative"
     },
     {
+      "path": "docs/handoff/2026-12-19-guided-cloudflare-setup-sticking-points.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "docs/handoff/2026-12-19-room-messages-queued-across-an-epoch-move.md",
       "class": "architecture_doc",
       "domain": "architecture_process",

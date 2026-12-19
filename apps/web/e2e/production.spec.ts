@@ -33,10 +33,12 @@ test("without a delivery service first run stops at the setup page, and says so 
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("alert")).toContainText("must start with https://");
   await expect(page.getByLabel("Your name")).toHaveCount(0);
-  // After a reload first run is still waiting for a delivery service, and shows the same setup value (it was kept for the deployment in progress).
+  // After a reload (a phone often reloads a tab left behind while the person deploys) first run is still waiting for a delivery
+  // service and reopens straight on the setup step, with the same setup value (it was kept for the deployment in progress).
   const value = (await page.getByText(/^[0-9a-f]{64}$/).textContent()) ?? "";
   await page.reload();
   await page.getByRole("button", { name: "Get started" }).click();
-  await chooseOwnRelay(page);
+  await expect(page.getByText("Welcome back. Your setup value is the same as before.", { exact: false })).toBeVisible();
   await expect(page.getByText(value)).toBeVisible();
+  await expect(page.getByLabel("Address of your delivery service")).toBeVisible();
 });

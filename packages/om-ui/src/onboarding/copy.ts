@@ -228,6 +228,8 @@ export interface RelaySetupCopy {
       readonly wrongValue: string;
     };
     readonly notReady: string;
+    /** After `setup.notLocked`: where in the vendor's account the person sets the setup value, so the refusal has a way forward. */
+    readonly fixValue: string;
     readonly accounts: RelayAccountsCopy;
   };
   readonly setup: {
@@ -247,6 +249,12 @@ export interface RelaySetupCopy {
     readonly saveFailed: string;
     /** The address answered as a delivery service that does not ask for the setup value, so anyone could use it: refused (ADR-0186, owner admission). */
     readonly notLocked: string;
+    /** After an address that did not answer yet: a new deployment can take a few minutes to start answering. */
+    readonly justDeployed: string;
+    /** The person pasted the address of a sign-in or setup page (the vendor's dashboard, a code host) instead of their delivery service's. */
+    readonly wrongPageInAddress: string;
+    /** Shown when the page reopens on the setup step because a setup value was already made on this device (a phone reloaded the tab). */
+    readonly welcomeBack: string;
     readonly back: string;
   };
   /** What a probe can say about the typed address (the same lines as Settings > Message delivery). */

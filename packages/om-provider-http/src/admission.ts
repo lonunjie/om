@@ -22,6 +22,11 @@ export async function pendingAdmissionHash(store: SecretStore): Promise<string> 
   return admissionHash(secret);
 }
 
+/** True while a setup value has been made on this device and not yet bound to a Home: the person started a setup and may be coming back to it (a phone that reloaded the tab). Read only. */
+export async function hasPendingAdmission(store: SecretStore): Promise<boolean> {
+  return valid(await store.get(PENDING));
+}
+
 /** Binds the pending secret to this Home's address and retires it, so the next Home gets its own. `false`: there was nothing pending. */
 export async function adoptAdmission(store: SecretStore, baseUrl: string): Promise<boolean> {
   const secret = await store.get(PENDING);

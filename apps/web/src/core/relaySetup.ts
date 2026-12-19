@@ -3,7 +3,7 @@
 // on this device before the address is known (the setup asks for its public hash), the typed address is checked like every
 // other source (providerConfig.ts) and asked who it is, and only then are address and secret stored together. The setup link is
 // the only place this app sends a person to a vendor, and only because they chose it on a page that names it.
-import { adoptAdmission, checkProviderUrl, createIndexedDbSecretStore, pendingAdmissionHash, probeHome } from "@om/provider-http";
+import { adoptAdmission, checkProviderUrl, hasPendingAdmission, createIndexedDbSecretStore, pendingAdmissionHash, probeHome } from "@om/provider-http";
 import type { RelaySetupServices } from "@om/ui";
 import { saveRelayUrl, type ProviderEnv } from "./providerConfig";
 
@@ -24,13 +24,23 @@ export const httpsOnly = (url: string | undefined): string | undefined => {
   try { const u = new URL(url); return u.protocol === "https:" && u.username === "" && u.password === "" ? u.href : undefined; } catch { return undefined; }
 };
 
+/** Set when the setup step has shown this device's setup value, cleared when an address is connected: a returning person (a phone that reloaded the tab while they were deploying) reopens on the setup step. A pending secret alone is not enough, because it can exist without the person ever having seen the step. */
+const SETUP_SHOWN = "relay-setup-shown-v1";
+
 export function createRelaySetup({ env, deployUrl, reconnect }: RelaySetupInput): RelaySetupServices {
   const loopback = env.allowLoopbackHttp === true;
   const secrets = createIndexedDbSecretStore(env.indexedDB);
   const link = httpsOnly(deployUrl);
   return {
     deployUrl: link,
-    prepare: () => pendingAdmissionHash(secrets),
+    async prepare() {
+      const hex = await pendingAdmissionHash(secrets);
+      await secrets.put(SETUP_SHOWN, Uint8Array.of(1)).catch(() => undefined);
+      return hex;
+    },
+    async resume() {
+      try { return (await secrets.get(SETUP_SHOWN))?.[0] === 1 && (await hasPendingAdmission(secrets)); } catch { return false; }
+    },
     async probe(input) {
       const url = checkProviderUrl(input, { allowLoopbackHttp: loopback });
       if (!url.ok) return { kind: "invalid_url", reason: url.reason };
@@ -42,6 +52,7 @@ export function createRelaySetup({ env, deployUrl, reconnect }: RelaySetupInput)
         if (!url.ok) return false;
         if (!(await adoptAdmission(secrets, url.config.baseUrl))) return false;
         if (!(await saveRelayUrl(env, url.config.baseUrl))) return false;
+        await secrets.put(SETUP_SHOWN, new Uint8Array(0)).catch(() => undefined);
         connectedThisLoad = true;
         return true;
       } catch { return false; }

@@ -48,6 +48,20 @@ describe("first-run delivery-service setup over the real configuration", () => {
     expect(await resolveProviderChoice(env)).toBeNull();
   });
 
+  it("reopens on the setup step only for a person who saw it and has not connected yet, also after a reload", async () => {
+    const idb = new IDBFactory();
+    const doc200 = (): Promise<Response> => Promise.resolve(new Response(JSON.stringify(doc), { status: 200, headers: { "content-type": "application/json" } }));
+    const env = { indexedDB: idb, fetch: doc200 as typeof fetch };
+    const first = createRelaySetup({ env, reconnect: () => undefined });
+    expect(await first.resume?.()).toBe(false);
+    const shown = await first.prepare();
+    const again = createRelaySetup({ env, reconnect: () => undefined }); // a reload: a new adapter over the same storage
+    expect(await again.resume?.()).toBe(true);
+    expect(await again.prepare()).toBe(shown);
+    expect(await again.connect("https://mine.example")).toBe(true);
+    expect(await createRelaySetup({ env, reconnect: () => undefined }).resume?.()).toBe(false);
+  });
+
   it("only an https setup link is offered", () => {
     const env = { indexedDB: new IDBFactory() };
     for (const bad of [undefined, "", "http://deploy.example", "javascript:alert(1)", "https://u:p@deploy.example", "not a url"]) {

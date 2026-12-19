@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: MPL-2.0
 import { admissionHash } from "@om/home-wire";
 import { describe, expect, it } from "vitest";
-import { adoptAdmission, pendingAdmissionHash, readAdmission } from "./admission";
+import { adoptAdmission, hasPendingAdmission, pendingAdmissionHash, readAdmission } from "./admission";
 import { createMemorySecretStore } from "./secrets";
 
 const HOME = "https://mine.example";
 
 describe("owner admission secret", () => {
+  it("tells a returning setup apart from a new one, without making a value itself", async () => {
+    const store = createMemorySecretStore();
+    expect(await hasPendingAdmission(store)).toBe(false);
+    expect(await hasPendingAdmission(store)).toBe(false); // reading did not create one
+    await pendingAdmissionHash(store);
+    expect(await hasPendingAdmission(store)).toBe(true);
+    await adoptAdmission(store, HOME);
+    expect(await hasPendingAdmission(store)).toBe(false);
+  });
+
   it("shows the same setup value until a Home is chosen, as lowercase hex of a 32-byte hash", async () => {
     const store = createMemorySecretStore();
     const first = await pendingAdmissionHash(store);

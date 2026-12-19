@@ -9,7 +9,7 @@ import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import type { HomeProbeResult } from "../home/services";
 import { testCopy } from "./__fixtures__/copy";
-import { RelaySetup, type RelaySetupServices } from "./RelaySetup";
+import { isSetupPage, RelaySetup, withScheme, type RelaySetupServices } from "./RelaySetup";
 import type { OnboardingPlatform } from "./platform";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -29,14 +29,14 @@ function platformWith(written: string[], clipboard: boolean): OnboardingPlatform
 }
 
 interface Rig { readonly services: RelaySetupServices; readonly written: string[]; readonly done: ReturnType<typeof vi.fn>; readonly connect: ReturnType<typeof vi.fn>; readonly probe: ReturnType<typeof vi.fn> }
-function mount(over: { probe?: HomeProbeResult; deployUrl?: string | undefined; connect?: boolean; clipboard?: boolean; prepare?: () => Promise<string> } = {}): Rig {
+function mount(over: { probe?: HomeProbeResult; deployUrl?: string | undefined; connect?: boolean; clipboard?: boolean; prepare?: () => Promise<string>; resume?: () => Promise<boolean> } = {}): Rig {
   const h = createHarness({ env: {}, clock: () => 1000 });
   const ctx = h.seedProfile({ profileId: asProfileId("me"), label: "pending" });
   const done = vi.fn();
   const connect = vi.fn(() => Promise.resolve(over.connect ?? true));
   const healthy: HomeProbeResult = { kind: "ok", baseUrl: "https://mine.example", providerId: "mine", health: "healthy", admission: true };
   const probe = vi.fn((): Promise<HomeProbeResult> => Promise.resolve(over.probe ?? healthy));
-  const services: RelaySetupServices = { deployUrl: "deployUrl" in over ? over.deployUrl : DEPLOY, prepare: over.prepare ?? (() => Promise.resolve(HEX)), probe, connect, done };
+  const services: RelaySetupServices = { deployUrl: "deployUrl" in over ? over.deployUrl : DEPLOY, prepare: over.prepare ?? (() => Promise.resolve(HEX)), probe, connect, done, ...(over.resume === undefined ? {} : { resume: over.resume }) };
   const written: string[] = [];
   render(<RelaySetup services={services} copy={copy} frame={testCopy.frame} platform={platformWith(written, over.clipboard ?? true)} registry={createActionRegistry()} ctx={ctx} />);
   return { services, written, done, connect, probe };
@@ -145,7 +145,7 @@ describe("RelaySetup (first run, ADR-0186)", () => {
     expect(r.connect).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: copy.setup.check }));
     await waitFor(() => { expect(r.done).toHaveBeenCalledTimes(1); });
-    expect(r.probe).toHaveBeenCalledWith(" https://mine.example ");
+    expect(r.probe).toHaveBeenCalledWith("https://mine.example");
     expect(r.connect).toHaveBeenCalledWith("https://mine.example");
   });
 
@@ -169,15 +169,16 @@ describe("RelaySetup (first run, ADR-0186)", () => {
   });
 
   it.each<[string, HomeProbeResult, string]>([
-    ["unreachable", { kind: "unreachable" }, copy.result.unreachable],
-    ["not a delivery service", { kind: "not_a_home" }, copy.result.notAHome],
-    ["server error", { kind: "failing", status: 503 }, copy.result.failing(503)],
+    // Right after a deployment the new address may not answer yet: these three add the wait-and-retry line.
+    ["unreachable", { kind: "unreachable" }, `${copy.result.unreachable} ${copy.setup.justDeployed}`],
+    ["not a delivery service", { kind: "not_a_home" }, `${copy.result.notAHome} ${copy.setup.justDeployed}`],
+    ["server error", { kind: "failing", status: 503 }, `${copy.result.failing(503)} ${copy.setup.justDeployed}`],
     ["wrong version", { kind: "wrong_version", offered: ["2"] }, copy.result.wrongVersion("2")],
     ["no mailbox", { kind: "no_mailbox" }, copy.result.noMailbox],
     ["bad address", { kind: "invalid_url", reason: "not_https" }, copy.invalid.not_https],
     ["not working", { kind: "ok", baseUrl: "https://mine.example", providerId: "mine", health: "unhealthy", admission: true }, copy.result.health.unhealthy],
-    ["open to anyone (no admission)", { kind: "ok", baseUrl: "https://mine.example", providerId: "mine", health: "healthy", admission: false }, copy.setup.notLocked],
-    ["not saying whether it asks for admission", { kind: "ok", baseUrl: "https://mine.example", providerId: "mine", health: "healthy" }, copy.setup.notLocked],
+    ["open to anyone (no admission)", { kind: "ok", baseUrl: "https://mine.example", providerId: "mine", health: "healthy", admission: false }, `${copy.setup.notLocked} ${copy.cloudflare.fixValue}`],
+    ["not saying whether it asks for admission", { kind: "ok", baseUrl: "https://mine.example", providerId: "mine", health: "healthy" }, `${copy.setup.notLocked} ${copy.cloudflare.fixValue}`],
   ])("an address that is %s is explained and nothing is stored", async (_n, probe, said) => {
     const r = mount({ probe });
     await pickOwn();
@@ -186,6 +187,45 @@ describe("RelaySetup (first run, ADR-0186)", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(said);
     expect(r.connect).not.toHaveBeenCalled();
     expect(r.done).not.toHaveBeenCalled();
+  });
+
+  it("an address pasted without https:// is checked with it, and http:// is still left as typed", async () => {
+    const r = mount();
+    await pickOwn();
+    await userEvent.type(await screen.findByLabelText(copy.setup.addressLabel), "om-relay.you.workers.dev");
+    await userEvent.click(screen.getByRole("button", { name: copy.setup.check }));
+    await waitFor(() => { expect(r.done).toHaveBeenCalledTimes(1); });
+    expect(r.probe).toHaveBeenCalledWith("https://om-relay.you.workers.dev");
+    expect(withScheme(" om-relay.you.workers.dev/ ")).toBe("https://om-relay.you.workers.dev/");
+    expect(withScheme("http://om-relay.you.workers.dev")).toBe("http://om-relay.you.workers.dev");
+    expect(withScheme("not an address")).toBe("not an address");
+    expect(withScheme("localhost")).toBe("localhost");
+    expect(withScheme(HEX)).toBe(HEX);
+  });
+
+  it("the address of a sign-in or setup page is caught before anything is asked, with a way forward", async () => {
+    const r = mount();
+    await pickOwn();
+    const field = await screen.findByLabelText<HTMLInputElement>(copy.setup.addressLabel);
+    await userEvent.type(field, "https://dash.cloudflare.com/abc/workers/services/view/om-relay");
+    await userEvent.click(screen.getByRole("button", { name: copy.setup.check }));
+    expect((await screen.findByRole("alert")).textContent).toBe(copy.setup.wrongPageInAddress);
+    expect(r.probe).not.toHaveBeenCalled();
+    expect(field.value).toBe("https://dash.cloudflare.com/abc/workers/services/view/om-relay");
+    for (const page of ["github.com/you/om-relay", "https://gitlab.com/you/om-relay", "https://deploy.workers.cloudflare.com/?url=x"]) expect(isSetupPage(withScheme(page))).toBe(true);
+    expect(isSetupPage("https://om-relay.you.workers.dev")).toBe(false);
+  });
+
+  it("coming back to a setup this device started opens on the setup step with the same value", async () => {
+    mount({ resume: () => Promise.resolve(true) });
+    expect(await screen.findByText(copy.setup.welcomeBack)).toBeTruthy();
+    expect(await screen.findByText(HEX)).toBeTruthy();
+    expect(screen.getByLabelText(copy.setup.addressLabel)).toBeTruthy();
+    cleanup();
+    mount({ resume: () => Promise.resolve(false) });
+    await Promise.resolve();
+    expect(screen.getByRole("heading", { name: copy.heading })).toBeTruthy();
+    expect(screen.queryByText(copy.setup.welcomeBack)).toBeNull();
   });
 
   it("keeps the typed address when saving fails, and does not continue", async () => {

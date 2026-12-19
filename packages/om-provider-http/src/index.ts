@@ -8,7 +8,7 @@ export { probeHome } from "./probe";
 export type { HomeHealth, HomeProbe, ProbeOptions } from "./probe";
 export { createIndexedDbSecretStore, createMemorySecretStore } from "./secrets";
 export type { SecretStore } from "./secrets";
-export { adoptAdmission, pendingAdmissionHash, readAdmission } from "./admission";
+export { adoptAdmission, hasPendingAdmission, pendingAdmissionHash, readAdmission } from "./admission";
 export type { WakeSocketFactory, WakeStats } from "./wake";
 export { UNKNOWN_USAGE, parseUsageState, zeroCostSafe, type ProviderUsageState } from "@om/home-wire";
 export { createRecoveryStoreClient, fanOutToAll, recordLocator, recoveryEtag, recoveryInboxId, recoveryStoreFor } from "./recovery";
