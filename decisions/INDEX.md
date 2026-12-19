@@ -350,3 +350,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0341 — Stickers and reactions are packaged into both release Core modules and turned on with the other built features (packaging, by delegation)](ADR-0341-stickers-and-reactions-in-the-release-modules.md)
 - [ADR-0342 — History import and export is packaged into both release Core modules and turned on with the other built features (packaging, by delegation)](ADR-0342-history-import-and-export-in-the-release-modules.md)
 - [ADR-0343 — Same-Wi-Fi delivery is packaged into both release Core modules; the web host for it comes next (packaging, by delegation)](ADR-0343-same-wifi-delivery-in-the-release-modules.md)
+- [ADR-0344 — The OMA-ENC-1 archive encryption, reviewed by AI at the owner's direction; that review replaces the independent-review criterion (delegated; amends a release gate, not audited design)](ADR-0344-archive-encryption-reviewed-by-ai.md)

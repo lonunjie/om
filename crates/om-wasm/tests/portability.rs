@@ -401,6 +401,20 @@ fn a_protected_export_opens_only_with_its_key_and_refuses_a_weak_cost() {
         weak,
         json!({"refused": "weak_protection", "code": codes["weak_protection"]})
     );
+    // ADR-0344 F1: the salt already protected one export, so a second export under it (which would wrap a new
+    // archive key under the same key-encryption key and zero nonce) is refused, and so is a salt Core never issued.
+    let again = call(json!({
+        "op": "export", "candidates": candidates, "selection": {"includeBlobs": false}, "meta": meta,
+        "protect": {"saltHex": salt, "kdf": plan["kdf"], "kekHex": kek},
+    }));
+    assert_eq!(again["refused"], "weak_protection", "{again}");
+    let foreign = "00112233445566778899aabbccddeeff";
+    let foreign_kek = derive(b"correct horse battery staple", foreign, &plan["kdf"]);
+    let unissued = call(json!({
+        "op": "export", "candidates": candidates, "selection": {"includeBlobs": false}, "meta": meta,
+        "protect": {"saltHex": foreign, "kdf": plan["kdf"], "kekHex": foreign_kek},
+    }));
+    assert_eq!(unissued["refused"], "weak_protection", "{unissued}");
 }
 
 #[test]
@@ -423,15 +437,17 @@ fn a_recovery_key_opens_the_export_on_its_own_and_a_wrong_key_or_a_changed_byte_
         "archiveId": hex(&archive.archive_id), "exportScopeHex": "a0", "generatedAtHint": 1,
         "provenanceProfiles": ["om-native"],
     });
-    let plan = call(json!({"op": "protect_plan"}));
-    let salt = plan["saltHex"].as_str().unwrap().to_owned();
-    let kek = derive(b"correct horse battery staple", &salt, &plan["kdf"]);
-    let protect = |recovery: bool| json!({"saltHex": salt, "kdf": plan["kdf"], "kekHex": kek, "recoveryKey": recovery});
+    // Each export takes a fresh plan, as the host does: a salt opens one export only (ADR-0344 F1).
     let export = |call: &mut dyn FnMut(Value) -> Value, recovery: bool| {
-        call(json!({
+        let plan = call(json!({"op": "protect_plan"}));
+        let salt = plan["saltHex"].as_str().unwrap().to_owned();
+        let kek = derive(b"correct horse battery staple", &salt, &plan["kdf"]);
+        let mut out = call(json!({
             "op": "export", "candidates": candidates, "selection": {"includeBlobs": false}, "meta": meta,
-            "protect": protect(recovery),
-        }))
+            "protect": {"saltHex": salt, "kdf": plan["kdf"], "kekHex": kek, "recoveryKey": recovery},
+        }));
+        out["test"] = json!({"saltHex": salt, "kdf": plan["kdf"], "kekHex": kek});
+        out
     };
 
     // Without the option nothing changes: one passphrase recipient and no key in the reply.
@@ -467,7 +483,7 @@ fn a_recovery_key_opens_the_export_on_its_own_and_a_wrong_key_or_a_changed_byte_
 
     // Round trip: the recovery key alone opens it, and so does the passphrase alone.
     let raw = json!({"rawKey": {"keyHex": key_hex}});
-    let pass = json!({"passphraseKek": {"saltHex": salt, "kdf": plan["kdf"], "kekHex": kek}});
+    let pass = json!({"passphraseKek": exported["test"].clone()});
     for key in [&raw, &pass] {
         let inspected = call(json!({"op": "inspect", "archiveHex": archive_hex, "keys": [key]}));
         assert_eq!(inspected["manifest"]["objects"], 3, "{inspected}");

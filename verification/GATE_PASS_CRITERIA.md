@@ -461,7 +461,7 @@ Round-trip om-archive-v1 across at least two independent implementations and tes
 - **Independence:** pre-engineering independent_reviewer; pre-release independent_implementation
 - **Execution class:** `repo_local_interop`; next executor role `verification_executor`
 - **Pre-engineering independence status:** `waived_by_adr`
-- **Evidence:** `decisions/ADR-0125-portable-archive-format-rulings.md`; `verification/bounded/cross_wave_feasibility.py`; `verification/prototypes/v014-archive/OM_ARCHIVE_V1_SPEC.md`; `verification/results/cross-wave-feasibility-latest.json`; `verification/results/v014-archive-latest.json`; `verification/results/wire-boundary-bounded-latest.json`
+- **Evidence:** `decisions/ADR-0125-portable-archive-format-rulings.md`; `verification/bounded/cross_wave_feasibility.py`; `verification/prototypes/v014-archive/OM_ARCHIVE_V1_SPEC.md`; `verification/results/cross-wave-feasibility-latest.json`; `verification/results/v014-archive-latest.json`; `verification/results/wire-boundary-bounded-latest.json`; `decisions/ADR-0344-archive-encryption-reviewed-by-ai.md`
 
 Pre-engineering criteria:
 

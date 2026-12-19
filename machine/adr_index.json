@@ -3855,6 +3855,15 @@
       "path": "decisions/ADR-0343-same-wifi-delivery-in-the-release-modules.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0344",
+      "title": "The OMA-ENC-1 archive encryption, reviewed by AI at the owner's direction; that review replaces the independent-review criterion (delegated; amends a release gate, not audited design)",
+      "status": "Accepted. The independent cryptographic review of the `OMA-ENC-1` profile that [ADR-0256](ADR-0256-authorize-portability-engineering.md) poi",
+      "date": "2026-12-19",
+      "path": "decisions/ADR-0344-archive-encryption-reviewed-by-ai.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

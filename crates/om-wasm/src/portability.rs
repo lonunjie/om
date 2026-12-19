@@ -13,6 +13,7 @@ use om_core::crypto::{hex, sha256, unhex};
 use serde::{Deserialize, de::IgnoredAny};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
 use zeroize::Zeroize;
 
 macro_rules! error_codes {
@@ -209,6 +210,7 @@ fn execute(op: Op, limits: &Limits) -> Reply {
         Op::ProtectPlan => {
             let mut salt = [0u8; 16];
             system_rng().fill_bytes(&mut salt);
+            issue_salt(salt);
             Ok(json!({ "saltHex": hex(&salt), "kdf": kdf_json(export_params()) }))
         }
         Op::Inspect { archive_hex, keys } => {
@@ -339,6 +341,34 @@ impl Key {
     }
 }
 
+/// Salts this module drew in `protect_plan` that no export has used yet (ADR-0344 finding F1). A passphrase
+/// recipient's key-encryption key depends only on the passphrase, the salt and the cost, and OMA-ENC-1 wraps the
+/// archive key under it with a zero nonce, so two exports under one salt and one passphrase would reuse a ChaCha20
+/// keystream and a Poly1305 key. An export therefore takes only a salt issued here, and each salt opens one export.
+static ISSUED_SALTS: Mutex<BTreeSet<[u8; 16]>> = Mutex::new(BTreeSet::new());
+/// Plans a host may hold open at once; the oldest is forgotten past this.
+const MAX_ISSUED_SALTS: usize = 16;
+
+fn issued_salts() -> std::sync::MutexGuard<'static, BTreeSet<[u8; 16]>> {
+    ISSUED_SALTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn issue_salt(salt: [u8; 16]) {
+    let mut issued = issued_salts();
+    // Salts are random, so dropping the smallest drops an arbitrary one, which is all this bound needs.
+    while issued.len() >= MAX_ISSUED_SALTS {
+        issued.pop_first();
+    }
+    issued.insert(salt);
+}
+
+/// True once for a salt `protect_plan` issued; false for any other salt and for a second use.
+fn take_issued_salt(salt: &[u8; 16]) -> bool {
+    issued_salts().remove(salt)
+}
+
 /// Protection for an export: the salt from `protect_plan` and the key the host derived from the passphrase with it.
 /// With `recovery_key`, Core also draws a fresh 32-byte recovery key, adds it as a second (raw-key) recipient and returns
 /// it once with the archive for the host to show (ADR-0333). It is never stored here.
@@ -358,8 +388,12 @@ impl Protect {
         if !policy().accepts(params) {
             return Err(WeakProtection);
         }
+        let salt: [u8; 16] = fixed(&self.salt_hex)?;
+        if !take_issued_salt(&salt) {
+            return Err(WeakProtection);
+        }
         let mut recipients = vec![writer::Recipient::Passphrase {
-            salt: fixed(&self.salt_hex)?,
+            salt,
             params,
             kek: fixed(&self.kek_hex)?,
         }];
