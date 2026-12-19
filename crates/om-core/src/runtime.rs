@@ -328,6 +328,24 @@ impl LoopbackNetwork {
         m.items.retain(|(_, b)| b != bytes);
         m.items.len() != n
     }
+    /// Test only: the Home forgets every queued sealed wrapper whose own `expires_at` is before `now_s`, as a real
+    /// Home's retention does. Returns how many it dropped.
+    pub fn drop_expired_queued(&self, now_s: u64) -> usize {
+        let mut s = self.0.borrow_mut();
+        let mut n = 0;
+        for m in s.mailboxes.values_mut() {
+            let before = m.items.len();
+            m.items.retain(|(_, b)| {
+                crate::crypto::cbor::decode(b)
+                    .ok()
+                    .filter(|v| v.get(0).and_then(|t| t.u()).ok() == Some(23))
+                    .and_then(|v| v.get(7).and_then(|e| e.u()).ok())
+                    .is_none_or(|exp| exp >= now_s)
+            });
+            n += before - m.items.len();
+        }
+        n
+    }
     /// The deposit log with its destination mailbox.
     pub fn deposit_log(&self) -> Vec<(Vec<u8>, Vec<u8>)> {
         self.0.borrow().log.clone()

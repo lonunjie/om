@@ -112,6 +112,9 @@ pub const UNHEALTHY_MS: u64 = 10 * 60 * 1000;
 pub const OVERLAP_MS: u64 = 30 * DAY_MS;
 /// Once the peer is seen using a newer route, a dropped route stays open this much longer for stragglers.
 pub const ACK_GRACE_MS: u64 = DAY_MS;
+/// A renewed RelaySet the peer has not acknowledged is sent again after this long (ADR-0350): a little under the week
+/// a sealed wrapper lives at the Home, so a peer that was away when it went out still finds one waiting.
+pub const SET_RESEND_MS: u64 = 6 * DAY_MS;
 /// Delivery keys kept per relationship for the peer's routes other than the first (bounded).
 const MAX_PEER_KEYS: usize = 32;
 pub const HOUR_MS: u64 = 60 * 60 * 1000;
@@ -1746,6 +1749,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 messages: vec![],
                 seen_envelopes: vec![],
                 my_delivery: vec![my_key],
+                set_resend: None,
                 peer_delivery: Some(boot),
                 bootstrap: None,
                 replay: Default::default(),
@@ -2779,6 +2783,163 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         true
     }
 
+    /// Our receive side of `rel` is due for renewal (ADR-0350): some route we publish, or its newest delivery key, has
+    /// less than half the delivery-key lifetime left. A legacy entry (expiry 0) never ends; only its key renews.
+    fn renewal_due(&self, rel: &Relationship) -> bool {
+        let horizon = self.now_s().saturating_add(DELIVERY_KEY_TTL_S / 2);
+        rel.my_relays.entries.iter().any(|e| {
+            let b = hex(&e.binding());
+            let newest = rel
+                .my_delivery
+                .iter()
+                .filter(|k| k.public.route_binding == b)
+                .map(|k| k.public.expires_at)
+                .max();
+            (e.expires_at != 0 && e.expires_at <= horizon) || newest.is_none_or(|x| x <= horizon)
+        })
+    }
+
+    /// Renew the routes we publish to this peer before they end (ADR-0350): the next RelaySet version names the same
+    /// routes (same Home, same capability, same mailbox) with a full lifetime from now, and each route gets a fresh
+    /// delivery key. Older keys stay until their own end, so wrappers already sealed to them still open. Returns
+    /// whether a renewal went out.
+    fn renew_routes(&mut self, conv: &str) -> bool {
+        let Some(rel) = self.st.app.relationships.get(conv).cloned() else {
+            return false;
+        };
+        if rel.state != RelState::Active
+            || rel.blocked
+            || rel.my_relays.is_empty()
+            || !self.renewal_due(&rel)
+            || self.peer_target(&rel).is_err()
+        {
+            return false;
+        }
+        let until = self.now_s().saturating_add(DELIVERY_KEY_TTL_S);
+        let entries: Vec<RelayEntry> = rel
+            .my_relays
+            .entries
+            .iter()
+            .map(|e| {
+                let mut e = e.clone();
+                if e.expires_at != 0 {
+                    e.expires_at = until;
+                }
+                e
+            })
+            .collect();
+        let keys: Vec<DeliveryKeyRec> = entries
+            .iter()
+            .map(|e| self.new_delivery_key(e, DELIVERY_KEY_TTL_S))
+            .collect();
+        let mut draft = rel;
+        draft.my_delivery.extend(keys.iter().cloned());
+        let Some((signed, node, records)) = self.compose_set_update(&draft, entries.clone()) else {
+            return false;
+        };
+        if !self.send_set(conv, &signed, &records) {
+            return false;
+        }
+        let (now, version) = (self.now_ms, node.version);
+        if let Some(r) = self.st.app.relationships.get_mut(conv) {
+            for b in r.my_boxes.iter_mut().filter(|b| b.retired_at_ms.is_none()) {
+                if let Some(e) = entries.iter().find(|e| e.binding() == b.route.binding()) {
+                    b.route.expires_at = e.expires_at;
+                }
+            }
+            r.my_relays = RelaySet { entries };
+            r.my_lineage.offer(node);
+            r.my_delivery.extend(keys);
+            r.set_resend = Some(SetResend {
+                version,
+                signed: hex(&signed),
+                sent_ms: now,
+            });
+        }
+        true
+    }
+
+    /// Send a renewed RelaySet again when the peer has not acknowledged it after [`SET_RESEND_MS`] (ADR-0350). Stops
+    /// once the record is no longer our effective one, or its keys have ended (there is nothing left to tell).
+    fn resend_set(&mut self, conv: &str) {
+        let Some(rel) = self.st.app.relationships.get(conv).cloned() else {
+            return;
+        };
+        let Some(rs) = rel.set_resend.clone() else {
+            return;
+        };
+        if rel.state != RelState::Active
+            || rel.blocked
+            || self.now_ms < rs.sent_ms.saturating_add(SET_RESEND_MS)
+        {
+            return;
+        }
+        let now_s = self.now_s();
+        let current = self.acs_head().and_then(|(head, ..)| {
+            rel.my_lineage
+                .effective(|s| Self::signer_ok(&head, s))
+                .filter(|n| n.version == rs.version)
+                .cloned()
+        });
+        let mut records = vec![];
+        let mut live = current.is_some();
+        for e in current.iter().flat_map(|n| n.entries.iter()) {
+            let b = hex(&e.binding());
+            match rel
+                .my_delivery
+                .iter()
+                .filter(|k| k.public.route_binding == b)
+                .max_by_key(|k| k.public.expires_at)
+                .filter(|k| k.public.expires_at > now_s)
+                .cloned()
+            {
+                Some(k) => match self.signed_key_record(&k) {
+                    Ok(r) => records.push(r),
+                    Err(_) => live = false,
+                },
+                None => live = false,
+            }
+        }
+        let Ok(signed) = unhex(&rs.signed) else {
+            return self.clear_resend(conv);
+        };
+        if !live {
+            return self.clear_resend(conv);
+        }
+        if self.peer_target(&rel).is_ok() && self.send_set(conv, &signed, &records) {
+            let now = self.now_ms;
+            if let Some(r) = self.st.app.relationships.get_mut(conv)
+                && let Some(x) = r.set_resend.as_mut()
+            {
+                x.sent_ms = now;
+            }
+        }
+    }
+
+    fn clear_resend(&mut self, conv: &str) {
+        if let Some(r) = self.st.app.relationships.get_mut(conv) {
+            r.set_resend = None;
+        }
+    }
+
+    /// Forget receive keys that ended (plus skew) when a newer key for the same route is held: nothing sealed to them
+    /// can still be accepted (a wrapper never outlives its key).
+    fn prune_ended_keys(&mut self) {
+        let now_s = self.now_s();
+        for rel in self.st.app.relationships.values_mut() {
+            let newest: std::collections::BTreeMap<String, u64> =
+                rel.my_delivery.iter().fold(Default::default(), |mut m, k| {
+                    let e = m.entry(k.public.route_binding.clone()).or_insert(0);
+                    *e = (*e).max(k.public.expires_at);
+                    m
+                });
+            rel.my_delivery.retain(|k| {
+                k.public.expires_at.saturating_add(delivery::CLOCK_SKEW) >= now_s
+                    || newest.get(&k.public.route_binding) == Some(&k.public.expires_at)
+            });
+        }
+    }
+
     /// Stop using the Home `relay_uri` (the person moved away from it or lost it). Every relationship that has another
     /// route publishes a new RelaySet version without this one; the dropped route is still polled for the overlap
     /// (`OVERLAP_MS`, shortened once the peer is seen on a newer route), or not at all when `emergency` (the entry is
@@ -2890,6 +3051,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.drop_closed_routes();
         self.maintain_addresses();
         self.refresh_wrappers();
+        self.prune_ended_keys();
+        let active: Vec<String> = self
+            .st
+            .app
+            .relationships
+            .values()
+            .filter(|r| r.state == RelState::Active && !r.blocked)
+            .map(|r| r.id.clone())
+            .collect();
+        for conv in &active {
+            if !self.renew_routes(conv) {
+                self.resend_set(conv);
+            }
+        }
         if self.offers.is_empty() {
             return;
         }
@@ -3082,9 +3257,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let Ok(signed) = p.get(1).and_then(|x| x.b()).map(<[u8]>::to_vec) else {
             return false;
         };
-        if Self::accept_peer_set(&mut rel, &signed).is_none() {
+        let Some(offer) = Self::accept_peer_set(&mut rel, &signed) else {
             return false;
-        }
+        };
         let known: Vec<String> = rel
             .peer_lineage
             .nodes
@@ -3101,7 +3276,21 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         let before = rel.peer_relays.clone();
         Self::refresh_peer_relays(&mut rel);
-        let adopted = (rel.peer_relays != before).then(|| {
+        // A record sent again that is already our effective one is acknowledged again too: the first ack may have
+        // been lost, and the sender keeps sending until it hears one (ADR-0350).
+        let again = offer == Offer::Duplicate
+            && relayset_hash(&signed).is_some_and(|h| {
+                hb(&rel.peer_acs_body)
+                    .ok()
+                    .and_then(|b| Acs::from_body(&b).ok())
+                    .and_then(|acs| {
+                        rel.peer_lineage
+                            .effective(|s| Self::signer_ok(&acs, s))
+                            .map(|n| n.hash == h)
+                    })
+                    .unwrap_or(false)
+            });
+        let adopted = (rel.peer_relays != before || again).then(|| {
             hb(&rel.peer_acs_body)
                 .ok()
                 .and_then(|b| Acs::from_body(&b).ok())
@@ -3136,18 +3325,24 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let Some(rel) = self.st.app.relationships.get_mut(conv) else {
             return false;
         };
+        let version = p
+            .get(1)
+            .ok()
+            .filter(|d| d.get(0).and_then(|a| a.u()).ok() == Some(1))
+            .and_then(|d| d.get(1).and_then(|h| h.b32()).ok())
+            .and_then(|h| rel.my_lineage.get(&hex(&h)).map(|n| n.version));
+        // A renewed set the peer now uses (or a later one) need not be sent again (ADR-0350).
+        if let Some(v) = version
+            && rel.set_resend.as_ref().is_some_and(|r| v >= r.version)
+        {
+            rel.set_resend = None;
+        }
         if rel.multi.in_view {
             // Only the first-contact device's ack can retire a route early. Another device's ack proves nothing about
             // the rest, so the route stays open until the overlap bound (the safe direction).
             return true;
         }
-        let Some(version) = p
-            .get(1)
-            .ok()
-            .filter(|d| d.get(0).and_then(|a| a.u()).ok() == Some(1))
-            .and_then(|d| d.get(1).and_then(|h| h.b32()).ok())
-            .and_then(|h| rel.my_lineage.get(&hex(&h)).map(|n| n.version))
-        else {
+        let Some(version) = version else {
             return false;
         };
         for b in rel.my_boxes.iter_mut() {
@@ -3836,6 +4031,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 messages: vec![],
                 seen_envelopes: vec![],
                 my_delivery: vec![my_key],
+                set_resend: None,
                 peer_delivery: None,
                 bootstrap: Some(BootstrapRec {
                     key: bootstrap_key,
@@ -5259,6 +5455,13 @@ fn remember_envelope(rel: &mut Relationship, env_id: String) {
     if rel.seen_envelopes.len() > 256 {
         rel.seen_envelopes.remove(0);
     }
+}
+
+/// The `OM-RELAYSET-HASH-v1` (hex) of a signed RelaySet's body, read without verifying the signature.
+fn relayset_hash(signed: &[u8]) -> Option<String> {
+    let v = cbor::decode(signed).ok()?;
+    let rec = Record::from_body(v.get(1).ok()?.b().ok()?).ok()?;
+    Some(hex(&rec.hash()))
 }
 
 fn bytes_list(v: Result<&V, crypto::Error>) -> Option<Vec<Vec<u8>>> {

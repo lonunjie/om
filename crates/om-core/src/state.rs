@@ -583,6 +583,15 @@ pub struct MyBox {
     pub closed: bool,
 }
 
+/// The renewed RelaySet record (signed bytes, hex) to send again until the peer acknowledges it (ADR-0350).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetResend {
+    pub version: u64,
+    pub signed: Hex,
+    pub sent_ms: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Relationship {
@@ -636,6 +645,10 @@ pub struct Relationship {
     /// Keys we receive on for this relationship (current first; older ones kept for bounded queued overlap).
     #[serde(default)]
     pub my_delivery: Vec<DeliveryKeyRec>,
+    /// A renewed RelaySet of ours the peer has not acknowledged yet (ADR-0350): sent again about weekly, since the
+    /// Home keeps a wrapper only for a week, until the peer names this version or a later one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_resend: Option<SetResend>,
     /// The established delivery key of the peer (or its bootstrap key until the peer's signed record arrives).
     #[serde(default)]
     pub peer_delivery: Option<PeerDelivery>,
