@@ -23,3 +23,8 @@ export const PORTABILITY_ON = CANARY || import.meta.env.VITE_OM_PORTABILITY === 
 
 /** Larger Rooms on profile 4 (ADR-0324, ADR-0330): on in production and release builds; a phone measurement at 512 devices is post-release evidence. */
 export const LARGE_ROOMS_ON = CANARY;
+
+/** Same-Wi-Fi delivery (ADR-0336, ADR-0339, ADR-0343): "Find each other on the same Wi-Fi" in a contact's sheet, with "Connect now", and on an open
+ * channel messages, files offered straight from a device and typing hints. On in production and release builds, or in a dev bundle built with
+ * VITE_OM_LOCAL_DELIVERY=1. Both release Core modules carry the commands; the per-contact choice is off until the person turns it on. */
+export const LOCAL_DELIVERY_ON = CANARY || import.meta.env.VITE_OM_LOCAL_DELIVERY === "1";

@@ -2,9 +2,10 @@
 
 - **Review:** the protected-archive encryption (`OMA-ENC-1`, ADR-0310) had an AI cryptographic review at the operator's direction (as for group calls, ADR-0293); twelve findings, one fixed: Core now accepts a passphrase salt only once and only if it issued it, so no two archives can share a passphrase wrap key. That review replaces the independent-review criterion for the archive encryption in V-014. The beta still says "not independently audited; no security claims". V-014 still needs two independent implementations round-tripping the archive.
 
-# 2026-12-19 PHT — Same-Wi-Fi delivery in the release Core modules (ADR-0343)
+# 2026-12-19 PHT — Same-Wi-Fi delivery in release builds (ADR-0343)
 
-- **Release modules:** the Core side of same-Wi-Fi delivery (the per-contact choice, the LAN key fetch, 1:1 message envelopes, file-transfer reducers, the frame codec, the sealed signal and typing hints; ADR-0336, ADR-0339) is now inside both release Core modules, through new `local-delivery` features in `om-core` (allowed under the production marker) and `om-wasm`. Nothing changes for a person yet: no release build offers the choice until the web host for it is composed over the release module, which is the next slice. Every contact stays off until the person turns it on. No public release is made.
+- **Release modules:** the Core side of same-Wi-Fi delivery (the per-contact choice, the LAN key fetch, 1:1 message envelopes, file-transfer reducers, the frame codec, the sealed signal and typing hints; ADR-0336, ADR-0339) is now inside both release Core modules, through new `local-delivery` features in `om-core` (allowed under the production marker) and `om-wasm`.
+- **Release builds:** the web host moved out of the engineering-only folder (`apps/web/src/host/lan`) and is composed over the release module, so a contact's sheet in production and signed release builds offers "Find each other on the same Wi-Fi" with "Connect now", and an open channel carries messages, files offered straight from a device and typing hints. Every contact stays off until the person turns it on, and the choice is available only under Recommended protection. No public release is made. A run on two real devices over real Wi-Fi is still owed.
 
 # 2026-12-19 PHT — History import and export in the release modules (ADR-0342)
 

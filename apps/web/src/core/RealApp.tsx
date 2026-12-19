@@ -33,7 +33,10 @@ import { clearPendingSafetyCode, readPendingSafetyCode, savePendingSafetyCode } 
 import { Shell, type DraftSync } from "./Shell";
 import { composerCapture } from "./capture";
 import { createBackupServices, type BackupServices } from "./backupServices";
-import { createBrowserFileHost } from "./browserFiles";
+import { createBrowserFileHost, pickAttachment } from "./browserFiles";
+import { browserLanEnvironment, createLanPeer, sha256Hex } from "@om/web-platform/lan";
+import { createIndexedDbCiphertextCache, createLanDirectTransport, createSameWifiServices, type LanDirectTransport } from "../host/lan";
+import { LOCAL_DELIVERY_ON } from "./canary";
 import { createCoreHistorySource, createPortabilityService } from "../host/portability/portability";
 import { createLockServices, type LockServices } from "./lockServices";
 import { readIdleMinutes, writeIdleMinutes, type IdleMinutes } from "./lockPrefs";
@@ -55,7 +58,8 @@ export interface RealAppProps {
   readonly alerts?: (profileCount: () => number) => AlertsServices | undefined;
   /** First-run page where a new install sets up its own delivery service; shown only when `provider` is `null` (ADR-0186). Left out, first run goes straight on. */
   readonly relaySetup?: RelaySetupServices;
-  /** Direct file transfer, when the host has a transport (only the e2e build has one: D120). */
+  /** Direct file transfer, when the host brings its own transport (the e2e and engineering builds). Left out, a build with same-Wi-Fi delivery
+   *  on uses the contact's open same-Wi-Fi channel (ADR-0343). */
   readonly directDriver?: CoreRuntimeOptions["directDriver"];
   /** Called with the running client once Core is up (the e2e build uses it to reach Core the way a second device would). */
   readonly onCore?: (rt: WebCoreClient) => void;
@@ -91,6 +95,23 @@ function withNearbyScanner(n: NearbyService | undefined, scanQr: () => Promise<s
   return { get platform() { return n.platform; }, state: (id) => n.state(id), set: (id, on) => n.set(id, on), link: scanning };
 }
 type ScopeFor = (ctx: ProfileExecutionContext) => EngineeringServices;
+
+/** The local-delivery capability row for the same-Wi-Fi choice; its probe runs only after Core says the choice is available. */
+const lanPlatform = createWebPlatform();
+
+/** Release builds (ADR-0343): the same-Wi-Fi choice, "Connect now" and typing hints for each identity, over the release module. */
+function sameWifiFor(rt: WebCoreClient, direct: LanDirectTransport | undefined): ScopeFor | undefined {
+  const core = rt.sameWifiCore;
+  if (core === undefined || direct === undefined) return undefined;
+  const lan = browserLanEnvironment();
+  return (ctx) => {
+    const { nearby, typing } = createSameWifiServices({
+      core, ctx, client: rt, direct, platform: lanPlatform, newPeer: () => createLanPeer(lan), sha256: sha256Hex,
+      renderQr: (code) => <QrCode payload={code} />,
+    });
+    return { nearby, typing };
+  };
+}
 
 interface Ready {
   readonly rt: WebCoreClient;
@@ -130,13 +151,18 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
         unbusy = addBusyProbe(() => drafts.hasPending()); // an update waits while a draft or the scheduled queue is not yet sealed
         const searchKv = (id: ProfileId): EncryptedKv => createEncryptedKv(vault, { indexedDB: env.indexedDB }, id, "search-index");
         let instance: Pick<WasmCore, "call"> | undefined;
+        // Same-Wi-Fi delivery in release builds (ADR-0343): files offered straight from a device move over a contact's open same-Wi-Fi
+        // channel. One transport for the page; the engineering entry and the e2e build bring their own driver.
+        const lanDirect = LOCAL_DELIVERY_ON && engineering === undefined && directDriver === undefined ? createLanDirectTransport() : undefined;
+        const driver = directDriver ?? (lanDirect === undefined ? undefined : { transport: lanDirect, cache: createIndexedDbCiphertextCache(env.indexedDB), pickFile: pickAttachment() });
         rt = await startCore({
-          vault, indexedDB: env.indexedDB, provider: provider ?? unavailableProvider, pollMs: pollMs ?? browserPollPace(), ...(directDriver === undefined ? {} : { directDriver }),
+          vault, indexedDB: env.indexedDB, provider: provider ?? unavailableProvider, pollMs: pollMs ?? browserPollPace(), ...(driver === undefined ? {} : { directDriver: driver }),
           ...(engineering === undefined ? {} : { engineeringModule: engineering.module, onInstance: (core: Pick<WasmCore, "call">) => { instance = core; } }),
         });
         const core = instance;
         const runtime = rt;
-        const scopeFor: ScopeFor | undefined = engineering === undefined || core === undefined ? undefined : (ctx) => engineering.services(core, ctx, runtime);
+        const scopeFor: ScopeFor | undefined = engineering !== undefined ? (core === undefined ? undefined : (ctx) => engineering.services(core, ctx, runtime))
+          : sameWifiFor(runtime, lanDirect);
         onCore?.(rt);
         const known = await registry.list();
         const platform = createWebPlatform(undefined, { expressiveMedia: rt.expressive.available() });

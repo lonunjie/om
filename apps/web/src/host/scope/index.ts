@@ -14,10 +14,10 @@ import { createPluginsService, type PluginsServiceOptions } from "./plugins";
 import { createConnectedServicesService, type ConnectedServicesOptions } from "./services";
 import { createBridgeService, denyAll, type BridgeServiceOptions } from "./bridge";
 import { createCommunitiesService, type CommunitiesServiceOptions } from "./communities";
-import { createNearbyService, type NearbyServiceOptions } from "./nearby";
-import { createTypingService, type HostTypingService, type TypingServiceOptions } from "./typing";
-import { createLocalLinkService, needsSession, type LocalLinkService, type LocalLinkServiceOptions } from "./local-link";
-import { createNearbyLinkService, type NearbyLinkOptions } from "./nearby-link";
+import { createNearbyService, type NearbyServiceOptions } from "../lan/nearby";
+import { createTypingService, type HostTypingService, type TypingServiceOptions } from "../lan/typing";
+import { createLocalLinkService, needsSession, type LocalLinkService, type LocalLinkServiceOptions } from "../lan/local-link";
+import { createNearbyLinkService, type NearbyLinkOptions } from "../lan/nearby-link";
 import { createCoreHistorySource, createPortabilityService, emptyHistory, type PortabilityServiceOptions } from "../portability/portability";
 import { DurablePendingStore, RoomSnapshotStore, roomPersistence, type RoomStorageOptions } from "./room-storage";
 
@@ -32,11 +32,11 @@ export { createCoreHistorySource, type FileHost, type HistorySource } from "../p
 export {
   createPluginsService, pluginHandle, type PluginOffer, type PluginRecord, type PluginSource, type PluginStore, type PluginsServiceOptions,
 } from "./plugins";
-export { bindLanTyping, createTypingService, type HostTypingService, type LanTypingBytes, type TypingServiceOptions } from "./typing";
+export { bindLanTyping, createTypingService, type HostTypingService, type LanTypingBytes, type TypingServiceOptions } from "../lan/typing";
 export {
   createLocalLinkService, needsSession, type LocalLink, type LocalLinkBytes, type LocalLinkService, type LocalLinkServiceOptions, type OpenLinkOptions,
-} from "./local-link";
-export { createNearbyLinkService, decodeCode, encodeCode, type NearbyLinkOptions } from "./nearby-link";
+} from "../lan/local-link";
+export { createNearbyLinkService, decodeCode, encodeCode, type NearbyLinkOptions } from "../lan/nearby-link";
 export {
   createConnectedServicesService, serviceRoomHandle, type ConnectedServicesOptions,
   type InvocationSelection, type PendingServiceOperation, type PendingServiceStore, type SelectionSource,

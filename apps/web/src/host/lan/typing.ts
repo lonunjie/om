@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Typing hints for the engineering host (ADR-0288). Core holds the switches and the timing; this binds them to the conversations
+// Typing hints for the same-Wi-Fi host (ADR-0288, ADR-0343). Core holds the switches and the timing; this binds them to the conversations
 // whose direct channel is already open. A conversation with no attached channel gets nothing: typing never opens, wakes or
 // retries a connection, and never goes through a Home.
 import { captureProfileContext, type ProfileExecutionContext } from "@om/platform-api";

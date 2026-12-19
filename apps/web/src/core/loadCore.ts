@@ -14,7 +14,8 @@ import baseUrl from "@om/core-wasm/om_wasm.wasm?url";
 import { loadVerifiedModule, parseModuleTable, type ModuleFailure, type ModuleKind, type ModuleSource, type ModuleTable } from "../update/modules";
 import type { PortabilityEngine } from "../../../../packages/om-core-wasm/src/portability";
 import { releaseHistoryEngine } from "./historyEngine";
-import { CALLS_ON, EXPRESSIVE_MEDIA_ON, GROUP_CALLS_ON, LARGE_ROOMS_ON, PORTABILITY_ON } from "./canary";
+import { CALLS_ON, EXPRESSIVE_MEDIA_ON, GROUP_CALLS_ON, LARGE_ROOMS_ON, LOCAL_DELIVERY_ON, PORTABILITY_ON } from "./canary";
+import { carriesSameWifi } from "../host/lan";
 
 const MARK = "om.groups.v1";
 const OPEN_NEW = "om.groups.open-new";
@@ -62,9 +63,12 @@ export type WebCoreClient = WasmCoreClient & {
   /** History import and export (ADR-0342): the release module's stateless archive command, when this build offers it and the module
    *  carries it. The engineering entry composes its own over the scope module, so it never gets this one. */
   readonly history?: PortabilityEngine;
+  /** Same-Wi-Fi delivery (ADR-0343): the release module's raw instance for the LAN commands, when this build offers it and the module
+   *  carries them. The engineering entry composes its own over the scope module, so it never gets this one. */
+  readonly sameWifiCore?: Pick<WasmCore, "call">;
 };
 
-export async function startCore(opts: { readonly vault: DeviceVault; readonly indexedDB: IDBFactory; readonly provider: Provider; readonly pollMs: number | (() => number); /** Direct file transfer (D120: no product transport exists, so only the e2e build passes one). */ readonly directDriver?: CoreRuntimeOptions["directDriver"];
+export async function startCore(opts: { readonly vault: DeviceVault; readonly indexedDB: IDBFactory; readonly provider: Provider; readonly pollMs: number | (() => number); /** Direct file transfer: the open same-Wi-Fi channel in release builds (ADR-0343), or the e2e and engineering builds' own. */ readonly directDriver?: CoreRuntimeOptions["directDriver"];
   /** ENGINEERING ENTRY ONLY (ADR-0299): the engineering module's bytes, already checked by that entry. No release entry passes it. */
   readonly engineeringModule?: () => Promise<ArrayBuffer>;
   /** With `engineeringModule`: the raw instance, for the scoped engines. */
@@ -112,7 +116,9 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
     ...(opts.directDriver === undefined ? {} : { directDriver: opts.directDriver }),
   });
   const history = PORTABILITY_ON && opts.engineeringModule === undefined ? releaseHistoryEngine(core) : undefined;
-  if (!runtime.expressive.available()) return history === undefined ? runtime : Object.assign(runtime, { history });
+  const sameWifiCore = LOCAL_DELIVERY_ON && opts.engineeringModule === undefined && carriesSameWifi(core) ? core : undefined;
+  const extras = { ...(history === undefined ? {} : { history }), ...(sameWifiCore === undefined ? {} : { sameWifiCore }) };
+  if (!runtime.expressive.available()) return Object.assign(runtime, extras);
   // The existing bridge exposes a local plan query. Keep the plan inside the host and
   // do not perform its provider call here. The visible Open control uses CoreClient.decode.
   const describeExpressive: ExpressiveHost["describe"] = (ctx, messageId, source) => Promise.resolve().then(() => {
@@ -121,5 +127,5 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
     } | null;
     return result === null ? null : { altText: result.altText, canOpen: result.call !== undefined };
   });
-  return Object.assign(runtime, { describeExpressive, ...(history === undefined ? {} : { history }) });
+  return Object.assign(runtime, { describeExpressive, ...extras });
 }

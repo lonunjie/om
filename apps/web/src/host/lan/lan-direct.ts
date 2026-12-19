@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Files over an open same-Wi-Fi channel (ADR-0158 section 8, ADR-0194, ADR-0339). The engineering host already opens one
+// Files over an open same-Wi-Fi channel (ADR-0158 section 8, ADR-0194, ADR-0339). The same-Wi-Fi host (ADR-0343) opens one
 // `om-lan-v1` channel per contact (local-link, ADR-0334/0336); this turns what that channel hands on (`LocalLink.rest`) into the
 // `DirectTransport` the existing direct-transfer driver speaks, plus the local ciphertext cache the receiver commits to before it
 // sends its receipt. Core still decides everything: who may fetch (the read capability carried in the sealed message), both

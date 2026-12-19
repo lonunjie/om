@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Files over an open same-Wi-Fi channel (ADR-0339) on two real Cores of the engineering module: each person offers a file
+// Files over an open same-Wi-Fi channel (ADR-0339) on two real Cores of the engineering module and of each release module (ADR-0343): each person offers a file
 // straight from their device, both fetch at the same time over the one ordered channel, each receiver commits the ciphertext
 // before its receipt goes, and each sender's Core confirms only from that receipt. The channel stays open for everything else,
 // including typing hints (ADR-0339 amendment), which cross it only with both typing switches and both same-Wi-Fi choices on.
@@ -10,7 +10,7 @@ import { asConversationId, asOperationId } from "@om/platform-api";
 import type { ConversationTimelineItem, MessageId, ProfileExecutionContext, ProfileId } from "@om/platform-api";
 import { describe, expect, it } from "vitest";
 import type { DirectCiphertextCache } from "../../../../../packages/om-core-wasm/src/direct-driver";
-import { SCOPE_WASM, connectPair, settle, type Party } from "../../../../../packages/om-core-wasm/src/test-support-lan-signal";
+import { RELEASE_WASMS, SCOPE_WASM, connectPair, settle, type Party } from "../../../../../packages/om-core-wasm/src/test-support-lan-signal";
 import { createIndexedDbCiphertextCache, createLanDirectTransport, type LanDirectTransport } from "./lan-direct";
 import type { LocalLinkBytes } from "./local-link";
 import { bindLanTyping, createTypingService } from "./typing";
@@ -48,7 +48,7 @@ function memCache(): Cache {
   };
 }
 
-async function rig() {
+async function rig(wasm: URL) {
   const transports = new Map<ProfileId, LanDirectTransport>();
   const caches = new Map<ProfileId, Cache>();
   const t = await connectPair((id) => {
@@ -57,7 +57,7 @@ async function rig() {
     transports.set(id, transport);
     caches.set(id, cache);
     return { directDriver: { transport, cache, retryMs: 0, tickMs: 5, idleMs: 500, maxAttempts: 2 } };
-  });
+  }, wasm);
   t.provider.setBlobLimits({ maxBlobBytes: 1024 }); // larger files are offered straight from the device, not stored
   await Promise.all([t.alice.rt.attachments.refreshLimits(), t.bob.rt.attachments.refreshLimits()]);
   await t.alice.rt.dispatch({ kind: "SendMessage", ctx: t.alice.ctx, operationId: op("m0"), conversationId: asConversationId(t.aConv), draft: { text: "over the home" } });
@@ -99,9 +99,10 @@ async function until(check: () => Promise<boolean>): Promise<void> {
 
 const ctxOf = (p: Party): ProfileExecutionContext => p.ctx;
 
-describe.skipIf(!existsSync(SCOPE_WASM))("files over a live same-Wi-Fi channel", () => {
+// Also over both release modules, which carry same-Wi-Fi delivery (ADR-0343).
+for (const wasm of [SCOPE_WASM, ...RELEASE_WASMS]) describe.skipIf(!existsSync(wasm))(`files over a live same-Wi-Fi channel (${wasm.pathname.split("/").pop() ?? ""})`, () => {
   it("moves a file each way at once over one channel, commits before the receipt and confirms only from it", async () => {
-    const t = await rig();
+    const t = await rig(wasm);
     t.alice.engines.lanNearby.set(t.alice.ctx, t.aConv, true);
     t.bob.engines.lanNearby.set(t.bob.ctx, t.bConv, true);
     const fromAlice = bytesOf(40_000, 3); // three 16 KiB chunks
@@ -142,7 +143,7 @@ describe.skipIf(!existsSync(SCOPE_WASM))("files over a live same-Wi-Fi channel",
   });
 
   it("moves nothing while the choice is off or after the channel closes", async () => {
-    const t = await rig();
+    const t = await rig(wasm);
     t.alice.engines.lanNearby.set(t.alice.ctx, t.aConv, true);
     const a = await offer(t.alice, t.aConv, bytesOf(20_000, 4), "off.bin", t.bob);
     // Bob's choice is off: his side finds no channel, and nothing crosses.
@@ -166,7 +167,7 @@ describe.skipIf(!existsSync(SCOPE_WASM))("files over a live same-Wi-Fi channel",
   }, 60_000);
 
   it("carries typing hints on the same channel only with the switches and the same-Wi-Fi choice on", async () => {
-    const t = await rig();
+    const t = await rig(wasm);
     // The host as the engineering entry builds it: the switch change is made durable through the runtime's commit path.
     const typingOf = (p: Party) => createTypingService({ ctx: p.ctx, engines: p.engines, persist: (commit) => p.rt.runEngineStep(p.ctx, () => ({ step: { commit } })).then(() => undefined) });
     const a = typingOf(t.alice);

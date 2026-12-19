@@ -1698,6 +1698,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/host/lan/index.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/host/scope/index.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1705,49 +1712,49 @@
       "authority": "product_implementation"
     },
     {
-      "path": "apps/web/src/host/scope/lan-direct.test.ts",
+      "path": "apps/web/src/host/lan/lan-direct.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
     {
-      "path": "apps/web/src/host/scope/lan-direct.ts",
+      "path": "apps/web/src/host/lan/lan-direct.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
     {
-      "path": "apps/web/src/host/scope/local-link.test.ts",
+      "path": "apps/web/src/host/lan/local-link.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
     {
-      "path": "apps/web/src/host/scope/local-link.ts",
+      "path": "apps/web/src/host/lan/local-link.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
     {
-      "path": "apps/web/src/host/scope/nearby-link.test.ts",
+      "path": "apps/web/src/host/lan/nearby-link.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
     {
-      "path": "apps/web/src/host/scope/nearby-link.ts",
+      "path": "apps/web/src/host/lan/nearby-link.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
     {
-      "path": "apps/web/src/host/scope/nearby.ts",
+      "path": "apps/web/src/host/lan/nearby.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -1810,7 +1817,7 @@
       "authority": "product_implementation"
     },
     {
-      "path": "apps/web/src/host/scope/typing.ts",
+      "path": "apps/web/src/host/lan/typing.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

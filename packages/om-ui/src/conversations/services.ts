@@ -18,13 +18,13 @@ export interface ConversationServices {
    * pick the same file again for an old message, so the "Send again" button is shown only when a host supplies this.
    */
   /**
-   * The per-contact "find each other on the same Wi-Fi" choice. Unset today and off in every release: the row only shows when a
-   * host supplies it behind its own flag, so nothing is offered that the host cannot carry.
+   * The per-contact "find each other on the same Wi-Fi" choice. The row only shows when a host supplies it behind its own flag (the
+   * web app's LOCAL_DELIVERY_ON, ADR-0343), so nothing is offered that the host cannot carry; each contact is off until turned on.
    */
   readonly nearby?: NearbyService;
   /**
-   * Typing hints on an already open direct channel (ADR-0288). Unset today and off in every release: nothing about typing shows
-   * unless a host that can carry hints supplies it behind its own flag.
+   * Typing hints on an already open direct channel (ADR-0288), supplied with the same-Wi-Fi host (ADR-0343). Both switches are off by
+   * default, and nothing about typing shows unless a host that can carry hints supplies it behind its own flag.
    */
   readonly typing?: TypingService;
   readonly sendAgain?: (messageId: MessageId, index: number) => void;

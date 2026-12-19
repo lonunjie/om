@@ -5,6 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_OM_GROUP_CALLS?: string;
   readonly VITE_OM_EXPRESSIVE_MEDIA?: string;
   readonly VITE_OM_PORTABILITY?: string;
+  readonly VITE_OM_LOCAL_DELIVERY?: string;
   /** "0" leaves out finding people by name@domain and publishing your own address (ADR-0290). On otherwise, release builds included. */
   readonly VITE_OM_DISCOVERY?: string;
   /** "1" only for `pnpm build:harness` and dev; selects the dev-only Core harness entry. */

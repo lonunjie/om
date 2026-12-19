@@ -47,7 +47,7 @@ Status as the repository shows it on 2026-12-18. ✓ built, ◐ built but never 
 | Alerts while the app is closed | ◐ built; never tried on real phones |
 | Stickers and reactions | ◐ built, packaged in both release modules and on (ADR-0341); V-012 parser evidence (fuzz budget, two-implementation pack vectors) still due before the first real release |
 | History import and export (your chats as a file, plain or passphrase-protected; open an archive read-only) | ◐ built, packaged in both release modules and on (ADR-0342); archive encryption reviewed by AI (ADR-0344); V-014 still needs a second independent implementation round-tripping the archive before the first real release (foreign importers are not offered) |
-| Same-Wi-Fi delivery (messages, files, typing hints and key fetch with a nearby contact, each contact off until the person turns it on) | ◐ built; Core half packaged in both release modules (ADR-0343); still owed: the web host in release builds (move it out of `host/scope`, compose it in `RealApp` behind `LOCAL_DELIVERY_ON`), then a run on two real devices over real Wi-Fi (operator) |
+| Same-Wi-Fi delivery (messages, files, typing hints and key fetch with a nearby contact, each contact off until the person turns it on) | ◐ built, packaged in both release modules and on in release builds (ADR-0343); still owed: a run on two real devices over real Wi-Fi (operator) |
 | Plugins, bridges | ◐ built in the engineering build only; not packaged for a release build |
 | Phone apps people can install from a store | ✗ the web app installs as a PWA; no native or store apps |
 | Report a problem without OM sending anything itself | ✓ prefilled GitHub issue (version and browser only) |

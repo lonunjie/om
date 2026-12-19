@@ -18,8 +18,8 @@ import { formatRecoveryKey } from "../../../../../packages/om-ui/src/portability
 import { bridgeRoomHandle, createBridgeService, type PendingBridgeOperation, type PendingStore } from "./bridge";
 import { createScopeServices, DurablePendingStore, RoomSnapshotStore } from "./index";
 import { roomPersistence } from "./room-storage";
-import { createNearbyService } from "./nearby";
-import { createTypingService } from "./typing";
+import { createNearbyService } from "../lan/nearby";
+import { createTypingService } from "../lan/typing";
 import { createPortabilityService, type ArchiveKeyDerivation, type FileHost } from "../portability/portability";
 
 const ctx = captureProfileContext(asProfileId("one"), asProfileGeneration("generation-1"));
