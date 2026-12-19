@@ -52,23 +52,27 @@ const pickOwn = async (): Promise<void> => {
 };
 
 describe("RelaySetup (first run, ADR-0186)", () => {
-  it("page one says why OM is different, offers the built way as a button and lists the others as plain text, not controls", () => {
+  it("page one says why OM is different in one line, offers the built way as a button and keeps the others, as plain text, behind a small disclosure", () => {
     mount();
     expect(screen.getByRole("heading", { name: copy.heading })).toBeTruthy();
-    for (const line of [...copy.why, copy.pick, copy.cloudflare.uses]) expect(screen.getByText(line)).toBeTruthy();
+    expect(copy.why).toHaveLength(1);
+    for (const line of copy.why) expect(screen.getByText(line)).toBeTruthy();
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([copy.ownFree]);
     expect(screen.queryByRole("link")).toBeNull();
-    for (const item of copy.later.items) expect(screen.getByText(item).closest("button")).toBeNull();
-    expect(screen.getByRole("heading", { name: copy.easyHeading })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: copy.advancedHeading })).toBeTruthy();
-    expect(screen.getByText(copy.advancedIntro)).toBeTruthy();
+    for (const item of copy.later.items) {
+      expect(screen.getByText(item).closest("button")).toBeNull();
+      expect(screen.getByText(item).closest("details")).not.toBeNull();
+    }
+    expect(screen.getByText(copy.advancedHeading).tagName).toBe("SUMMARY");
+    expect(screen.getByText(copy.advancedIntro).closest("details")).not.toBeNull();
   });
 
   it("with the Cloudflare sign-in offered (ADR-0349), page one leads with it and keeps the deploy-button way as the other choice", async () => {
     const start = vi.fn(() => Promise.resolve(true));
     mount({ cloudflare: { start, isReturn: () => false, finish: vi.fn(), check: vi.fn() } });
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([copy.cloudflare.signIn.start, copy.cloudflare.otherWay]);
-    expect(screen.getByText(copy.cloudflare.signIn.permission)).toBeTruthy();
+    expect(screen.getByText(copy.cloudflare.signIn.permission).closest("details")).toBeNull(); // ADR-0130 rule 2: always shown
+    for (const line of [copy.cloudflare.signIn.intro, copy.cloudflare.signIn.account]) expect(screen.getByText(line).closest("details")).not.toBeNull();
     await userEvent.click(screen.getByRole("button", { name: copy.cloudflare.otherWay }));
     expect(screen.getByRole("heading", { name: a.heading })).toBeTruthy();
     expect(start).not.toHaveBeenCalled();
@@ -80,7 +84,8 @@ describe("RelaySetup (first run, ADR-0186)", () => {
     expect(screen.getByRole("heading", { name: a.heading })).toBeTruthy();
     expect(screen.getByRole("heading", { name: a.cloudflare.heading })).toBeTruthy();
     expect(screen.getByRole("heading", { name: a.git.heading })).toBeTruthy();
-    for (const line of [a.intro, a.cloudflare.body, a.git.body, a.git.shareAdvice, a.unverified]) expect(screen.getByText(line)).toBeTruthy();
+    for (const line of [a.intro, a.cloudflare.body, a.git.body]) expect(screen.getByText(line).closest("details")).toBeNull();
+    for (const line of [a.git.shareAdvice, a.unverified]) expect(screen.getByText(line).closest("details")).not.toBeNull();
     expect(screen.queryByRole("link")).toBeNull(); // nothing leaves the app before both are confirmed
     expect(screen.queryByText(HEX)).toBeNull();
     const confirms = screen.getAllByRole<HTMLButtonElement>("button", { name: a.confirm });

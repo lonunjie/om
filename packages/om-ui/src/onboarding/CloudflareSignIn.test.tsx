@@ -27,6 +27,10 @@ describe("CloudflareSignIn (ADR-0349)", () => {
     const start = vi.fn(() => Promise.resolve(true));
     rig({ start });
     expect(screen.getByText(copy.permission)).toBeTruthy();
+    expect(screen.getByText(copy.permission).closest("details")).toBeNull();
+    expect(screen.getByText(copy.learnMore).tagName).toBe("SUMMARY");
+    expect(screen.getByText(copy.intro).closest("details")).not.toBeNull();
+    expect(screen.getByRole("region", { name: copy.heading })).toBeTruthy(); // named for screen readers; the button says it on screen
     await userEvent.click(screen.getByRole("button", { name: copy.start }));
     expect(start).toHaveBeenCalledOnce();
     expect(screen.getByRole("status").textContent).toBe(copy.opening);
@@ -44,6 +48,12 @@ describe("CloudflareSignIn (ADR-0349)", () => {
     rig({ isReturn: () => true, outcomes: [{ kind: "failed", reason: "declined", revokeFailed: true }] });
     expect((await screen.findByRole("alert")).textContent).toBe(copy.failed.declined);
     expect(screen.getByRole("note").textContent).toBe(copy.revokeFailed);
+    expect(screen.getByRole("button", { name: copy.again })).toBeTruthy();
+  });
+
+  it("says plainly when the sign-in page refused OM's request without asking the person", async () => {
+    rig({ isReturn: () => true, outcomes: [{ kind: "failed", reason: "refused", revokeFailed: false }] });
+    expect((await screen.findByRole("alert")).textContent).toBe(copy.failed.refused);
     expect(screen.getByRole("button", { name: copy.again })).toBeTruthy();
   });
 

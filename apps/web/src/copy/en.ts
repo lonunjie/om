@@ -640,13 +640,10 @@ const onboardingBase: OnboardingCopy = {
   },
   relay: {
     heading: "OM is different",
-    why: [
-      "You own your data, and you own your delivery service.",
-      "So even when we are not around, your messages are yours.",
-    ],
-    pick: "Choose how to set up your delivery service. Come back here once it is set up.",
-    easyHeading: "Easy",
+    // Operator, 2026-12-19: the setup was "very intimidating. Too many words explaining things." One sentence per screen; details behind a small disclosure.
+    why: ["You own your data and your delivery service, so your messages stay yours."],
     ownFree: "Set up my own, free",
+    learnMore: "Learn more",
     advancedHeading: "Advanced",
     advancedIntro: "Set up your own server. These are coming later.",
     later: {
@@ -654,15 +651,14 @@ const onboardingBase: OnboardingCopy = {
     },
     // ADR-0186 decision 2: the only place a vendor is named. The copy test (en.test.ts) allows provider names in this group and nowhere else.
     cloudflare: {
-      uses: "You set up your delivery service in a free Cloudflare account. Cloudflare may ask for GitHub or GitLab to make a copy of the setup.",
       steps: [
-        "Copy your OM setup value below.",
-        "Press Open Cloudflare setup. Sign in to Cloudflare if it asks, then connect GitHub, or GitLab if Cloudflare offers it and you use it.",
-        "Cloudflare shows a box named OM_ADMISSION. Paste your OM setup value there. You can leave the other settings as they are. Start the deployment. It can take a few minutes.",
-        "When Cloudflare says it is done, copy the address that ends in workers.dev. Come back to OM and paste it below.",
+        "Copy your setup value.",
+        "Open Cloudflare setup and sign in. Connect GitHub or GitLab if it asks.",
+        "Paste your OM setup value in the OM_ADMISSION box, then deploy.",
+        "Copy the address that ends in workers.dev and paste it below.",
       ],
       addressExample: "The address looks like https://om-relay.your-name.workers.dev",
-      protect: "Protect that Cloudflare account with a passkey or security key if it offers one: whoever gets into the account can change your delivery service.",
+      protect: "Protect that Cloudflare account with a passkey if it offers one: whoever gets into it can change your delivery service.",
       open: "Open Cloudflare setup",
       opensNewTab: "(opens in a new tab)",
       openAgain: "If you land on GitHub or setup stops, come back to OM and open Cloudflare setup again. Check what the new tab asks you to do. Your setup value stays the same, even if OM was closed in between.",
@@ -676,29 +672,30 @@ const onboardingBase: OnboardingCopy = {
       },
       accounts: {
         heading: "Before you start",
-        intro: "Sign in to the accounts below in another tab. Come back here to confirm each one.",
+        intro: "You need two free accounts.",
         cloudflare: {
           heading: "1. A Cloudflare account",
-          body: "Make a free account at cloudflare.com or sign in. Stop if setup asks for payment details.",
+          body: "Make a free one at cloudflare.com, or sign in. Stop if it asks for payment details.",
         },
         git: {
           heading: "2. A GitHub or GitLab account",
-          body: "Sign in to GitHub or GitLab. If you do not have GitHub, try GitLab if Cloudflare offers it. We have not yet tested that setup. If neither option is available to you, you can come back to this step later.",
-          shareAdvice: "If you want to keep your other projects separate, use a new free GitHub account just for this setup. If you grant access to all repositories, do it on that separate account.",
+          body: "Sign in to GitHub, or GitLab if Cloudflare offers it.",
+          shareAdvice: "To keep your other projects separate, use a new free GitHub account just for this. If you grant access to all repositories, do it on that separate account. GitLab has not been tested yet.",
         },
-        unverified: "These sign-up pages belong to other companies and may look different from what we describe. We have not yet walked through every screen ourselves.",
+        unverified: "These pages belong to other companies, and we have not yet walked through every screen.",
         confirm: "I have it",
         confirmed: "Confirmed",
         next: "Continue",
-        nextWaiting: "Press I have it for both accounts to continue.",
+        nextWaiting: "Press I have it for both.",
         back: "Back",
       },
       // ADR-0349: setup with a Cloudflare sign-in and no GitHub or GitLab account. ADR-0130 rule 2: the permission is described as covering every Worker in the account.
       signIn: {
         heading: "Sign in to Cloudflare",
-        intro: "The quickest way: sign in to your free Cloudflare account, and OM sets up your delivery service there for you. You do not need GitHub or GitLab.",
-        permission: "Cloudflare will ask you to let OM change Workers. That permission covers every Worker in your Cloudflare account, not only OM's. OM uses it once, adds a new Worker without changing any Worker you already have, and gives the permission back when it is done.",
-        account: "You need a free Cloudflare account. If you do not have one, you can make one on the sign-in page. Stop if Cloudflare asks for payment details.",
+        intro: "OM sets up your delivery service in your free Cloudflare account, changes nothing you already have there, and gives the permission back when it is done. You do not need GitHub or GitLab.",
+        permission: "Free. Cloudflare asks to let OM change every Worker in your Cloudflare account, not only OM's.",
+        account: "If you have no Cloudflare account, you can make one on the sign-in page. Stop if Cloudflare asks for payment details.",
+        learnMore: "Learn more",
         start: "Sign in to Cloudflare",
         opening: "Opening the Cloudflare sign-in page",
         steps: {
@@ -716,7 +713,8 @@ const onboardingBase: OnboardingCopy = {
         checkAgain: "Check again",
         failed: {
           declined: "You did not allow it on the Cloudflare page, so nothing was set up. You can sign in again, or set it up the other way.",
-          expired: "That sign-in was started too long ago or in another tab, so OM did not use it. Sign in again.",
+          refused: "Cloudflare turned down OM's sign-in. That is a problem on our side, not yours. Set it up the other way for now.",
+          expired: "That sign-in did not finish here. Sign in again.",
           sign_in: "Cloudflare did not finish the sign-in. Try again in a minute, or set it up the other way.",
           blocked: "OM could not reach Cloudflare from this browser. Set it up the other way, with the Cloudflare setup page.",
           release: "OM could not check that its delivery service files are signed, so nothing was set up. Try again later, or set it up the other way.",

@@ -62,7 +62,12 @@ export function readInstallProfile(env: CloudflareInstallEnv, appUrl: string): C
 
 // ---- Sign-in: Authorization Code + PKCE (S256), public client ----
 
-/** Where the one-time PKCE verifier waits while the person is on the sign-in page (sessionStorage: this tab only). It is not a credential by itself. */
+/**
+ * Where the one-time PKCE verifier waits while the person is on the sign-in page. It is not a credential by itself (it is useless
+ * without the one-time code, which only the redirect to this app's own address carries) and it is removed when the return is read.
+ * The browser host uses localStorage, not sessionStorage: an installed app on a phone can come back from the sign-in page in another
+ * window, which has its own sessionStorage, and the return then looked like a plain reload (om-web 0.3.0).
+ */
 export interface PendingStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -103,19 +108,33 @@ export function pendingOrigin(store: PendingStore): SignInOrigin | undefined {
   try { const p: unknown = JSON.parse(raw); return isRecord(p) && p.origin === "settings" ? "settings" : "first_run"; } catch { return undefined; }
 }
 
-/** True when this page load is the return from the sign-in page (the app then finishes the setup instead of showing page one). */
-export function isSignInReturn(pageUrl: string, store: PendingStore): boolean {
-  try { const q = new URL(pageUrl).searchParams; return store.getItem(PENDING) !== null && q.has("state") && (q.has("code") || q.has("error")); } catch { return false; }
+/**
+ * True when this page load is the return from the sign-in page (the app then finishes the setup instead of showing page one). A return
+ * whose pending entry is gone still counts, so the person is told to start again instead of seeing page one as if nothing happened.
+ */
+export function isSignInReturn(pageUrl: string): boolean {
+  try { const q = new URL(pageUrl).searchParams; return q.has("state") && (q.has("code") || q.has("error")); } catch { return false; }
 }
 
 export type SignInResult =
   | { readonly ok: true; readonly token: string }
-  | { readonly ok: false; readonly reason: "declined" | "no_pending" | "expired" | "state_mismatch" | "token_failed" };
+  | { readonly ok: false; readonly reason: "declined" | "refused" | "no_pending" | "expired" | "state_mismatch" | "token_failed" };
+
+/**
+ * Errors the sign-in page sends back when it would not even ask the person (RFC 6749 4.1.2.1): the client's registration does not
+ * match the request (scope, client, redirect). That is a fault in OM's setup, not the person's choice. Only `access_denied` is theirs.
+ */
+const REFUSED = new Set(["invalid_scope", "invalid_client", "unauthorized_client", "invalid_request", "unsupported_response_type", "server_error", "temporarily_unavailable"]);
 
 /** Reads the return address, checks it belongs to the sign-in this tab started, and trades the code for a short-lived access token. A refresh token, if any comes back, is dropped. The pending entry is removed in every case. */
 export async function finishSignIn(profile: CloudflareInstallProfile, store: PendingStore, pageUrl: string, fetchFn: typeof fetch, now = Date.now()): Promise<SignInResult> {
   const raw = store.getItem(PENDING);
   store.removeItem(PENDING);
+  // An error return trades nothing, so it is reported as it is even when the pending entry is gone: a refusal must not read as "expired".
+  let early: URLSearchParams | undefined;
+  try { early = new URL(pageUrl).searchParams; } catch { early = undefined; }
+  const earlyError = early?.get("error") ?? null;
+  if (earlyError !== null) return { ok: false, reason: REFUSED.has(earlyError) ? "refused" : "declined" };
   let parsed: unknown;
   try { parsed = raw === null ? null : JSON.parse(raw); } catch { parsed = null; }
   if (!isRecord(parsed) || typeof parsed.verifier !== "string" || typeof parsed.state !== "string" || typeof parsed.at !== "number") return { ok: false, reason: "no_pending" };
@@ -125,7 +144,7 @@ export async function finishSignIn(profile: CloudflareInstallProfile, store: Pen
   try { q = new URL(pageUrl).searchParams; } catch { return { ok: false, reason: "state_mismatch" }; }
   if (q.get("state") !== pending.state) return { ok: false, reason: "state_mismatch" };
   const code = q.get("code");
-  if (q.has("error") || code === null || code === "") return { ok: false, reason: "declined" };
+  if (code === null || code === "") return { ok: false, reason: "declined" };
   try {
     const res = await fetchFn(profile.tokenUrl, {
       method: "POST",

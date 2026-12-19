@@ -150,3 +150,33 @@ it also signs and publishes relay 0.4.0. Then, in a fresh browser profile on om.
 sign in with the account that owns the client, allow, and watch the lines. If it stops at "OM could not reach Cloudflare from this
 browser", the API refuses web pages (CORS) and the deploy button stays the web path. If the sign-in page refuses the scopes, compare
 the client's scopes with the two in `.env.production`.
+
+## 0.3.1: why "Sign in to Cloudflare" only reloaded, and fewer words (2026-12-19, afternoon)
+
+The operator tested 0.3.0 on an Android phone: tapping **Sign in to Cloudflare** "just reloads. Nothing happens", right after the
+tap, and the setup screens were "very intimidating. Too many words explaining things."
+
+**Cause (seen, not guessed):** opening the authorize address the app builds, in a browser that was not signed in, Cloudflare at
+once redirects back to `https://om.lonunjie.org/?error=invalid_scope&error_description=...The OAuth 2.0 Client is not allowed to
+request scope 'workers-scripts.write'.&state=...`. The same answer comes for `account.read`, `account:read`, `workers_scripts:write`,
+`workers-platform.write` and `account-settings.read` alone: OM's registered client (id `1cc6df9f0c59140abc984bb2958e51c4`) allows
+none of them. Cloudflare's docs name `account.read` (List OAuth Scopes) and `workers-scripts.write` (task-based consent post) as
+real scope ids, so the client registration is what lacks them. **Operator step:** in the Cloudflare dashboard, edit OM's OAuth
+client and add the scopes Workers Scripts Write and Account Read (ids `workers-scripts.write`, `account.read`), or tell the next job
+which ids the client has so `.env.production` can match them. Nothing in the app can fix this.
+
+0.3.0 then showed "You did not allow it" in a desktop browser, and page one again on the phone (the pending entry was in
+sessionStorage, which an installed app on Android can lose when the return lands in another window, and a return with no pending
+entry was not treated as a return at all).
+
+**Changed:** `finishSignIn` reports an error that the sign-in page sent without asking the person (`invalid_scope`,
+`invalid_client`, `unauthorized_client`, `invalid_request`, ...) as `refused`, with its own line ("Cloudflare turned down OM's
+sign-in. That is a problem on our side, not yours."), even when the pending entry is gone; only `access_denied` is "declined".
+`isSignInReturn` counts any `?state=` with `code` or `error`, so a return never falls back to page one; with no pending entry it
+says to sign in again. The pending entry lives in localStorage (`browserSignInStore`, falling back to sessionStorage). Setup
+screens: page one is one sentence, the sign-in button, the permission line under it (ADR-0130 rule 2, always shown) and small
+"Learn more" / "Advanced" disclosures; Before you start keeps one short line per account with the advice behind "Learn more"; the
+deploy steps are four short lines with the extra help behind "If setup stops". The passkey line (R-164) stays visible.
+
+**Still unchecked:** everything after the consent screen (token exchange from a page, CORS on the API, the upload), since the
+sign-in cannot get past the scope refusal until the client is fixed.

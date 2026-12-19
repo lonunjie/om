@@ -197,13 +197,12 @@ export interface RelayAccountStepCopy {
 
 export interface RelaySetupCopy {
   readonly heading: string;
-  /** Why OM is different, as short sentences. */
+  /** Why OM is different: one short sentence (operator, 2026-12-19: "too many words"). */
   readonly why: readonly string[];
-  readonly pick: string;
-  /** Heading of the group that holds the built choice. */
-  readonly easyHeading: string;
   readonly ownFree: string;
-  /** Heading of the group that lists choices not built yet. */
+  /** The small disclosure that holds details a person does not need to go on. */
+  readonly learnMore: string;
+  /** Summary of the small disclosure that lists choices not built yet. */
   readonly advancedHeading: string;
   /** Line under the Advanced heading: the choices are coming later. */
   readonly advancedIntro: string;
@@ -211,7 +210,6 @@ export interface RelaySetupCopy {
   readonly later: { readonly items: readonly string[] };
   /** The only strings that may name a vendor. */
   readonly cloudflare: {
-    readonly uses: string;
     readonly steps: readonly string[];
     readonly addressExample: string;
     /** R-164 (HOME_ONBOARDING 5): steer to a passkey or security key and give the reason. */

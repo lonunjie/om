@@ -8,6 +8,7 @@ export type CloudflareSetupStep = "signing_in" | "release" | "deploying" | "chec
 /** Why a sign-in setup stopped. Nothing is stored on this device in any of these cases. */
 export type CloudflareSetupFailure =
   | "declined" // the person did not allow it on the vendor's page
+  | "refused" // the vendor's page refused OM's request without asking the person (OM's client registration does not match it)
   | "expired" // the sign-in was too old, from another tab, or not this tab's
   | "sign_in" // the vendor did not hand back a sign-in
   | "blocked" // this page could not reach the vendor at all (a browser that refuses it)
@@ -44,11 +45,15 @@ export interface CloudflareSignInServices {
 
 /** Wording. Lives in the vendor group of the copy, the only place a vendor may be named (ADR-0186 decision 2). */
 export interface CloudflareSignInCopy {
+  /** Names the block for screen readers; the button already says it, so it is not shown. */
   readonly heading: string;
+  /** Behind "Learn more": what happens. */
   readonly intro: string;
-  /** ADR-0130 rule 2: the permission covers every Worker in the account, never described as limited to OM. */
+  /** ADR-0130 rule 2: the permission covers every Worker in the account, never described as limited to OM. Always shown, under the button. */
   readonly permission: string;
+  /** Behind "Learn more": the free account, and to stop if payment details are asked. */
   readonly account: string;
+  readonly learnMore: string;
   readonly start: string;
   readonly opening: string;
   readonly steps: Readonly<Record<CloudflareSetupStep, string>>;
@@ -123,13 +128,16 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix }: Clou
   const startButton = (label: string) => <Button variant="primary" onClick={start}>{label}</Button>;
   return (
     <section className="om-onb__easy" aria-labelledby={h} data-cloudflare-signin="">
-      <Text as="h3" size="md" weight="bold" id={h}>{copy.heading}</Text>
+      <h3 id={h} className="om-visually-hidden">{copy.heading}</h3>
       {state.k === "idle" ? (
         <>
-          <Text as="p">{copy.intro}</Text>
-          <Text as="p">{copy.permission}</Text>
-          <Text as="p" size="sm" tone="secondary">{copy.account}</Text>
           <div className="om-onb__actions">{startButton(copy.start)}</div>
+          <Text as="p" size="sm" tone="secondary">{copy.permission}</Text>
+          <details className="om-onb__more">
+            <summary>{copy.learnMore}</summary>
+            <Text as="p">{copy.intro}</Text>
+            <Text as="p">{copy.account}</Text>
+          </details>
         </>
       ) : null}
       {state.k === "working" ? <Text as="p" role="status">{state.step === "opening" ? copy.opening : copy.steps[state.step]}</Text> : null}

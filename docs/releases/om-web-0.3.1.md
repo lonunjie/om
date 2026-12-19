@@ -1,0 +1,20 @@
+# OM web 0.3.1 (beta, private test)
+
+OM is in beta. It has not been independently audited, and we make no security claims.
+
+This is a private test build for the operator, not a public release (OM is in its construction phase, ADR-0340).
+
+## What changed since 0.3.0
+
+- **Sign in to Cloudflare no longer looks like a reload.** Cloudflare's sign-in page sent 0.3.0 straight back with
+  `invalid_scope` ("The OAuth 2.0 Client is not allowed to request scope 'workers-scripts.write'"), so no Cloudflare page ever
+  showed. The app now says plainly that Cloudflare turned the sign-in down and that the fault is ours, instead of "you did not
+  allow it" or page one again. The pending sign-in is kept in localStorage, so a phone that comes back in another window still
+  finds it; a return that finds none says to sign in again. The sign-in itself works only once OM's registered Cloudflare client
+  allows the scopes this build asks for (`workers-scripts.write account.read`, `apps/web/.env.production`).
+- **Fewer words on the setup screens.** Page one has one sentence and one button; the permission line stays under the button
+  (ADR-0130 rule 2); everything else is behind a small "Learn more" or "Advanced".
+
+## Not in this release
+
+Plugins and bridges are not built enough to ship and stay out (ADR-0345).

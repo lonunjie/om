@@ -151,20 +151,18 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
         <section className="om-onb__step" aria-labelledby="om-onb-relay-h">
           <StepHeading id="om-onb-relay-h">{copy.heading}</StepHeading>
           {copy.why.map((line, i) => <Text as="p" key={i}>{line}</Text>)}
-          <Text as="p">{copy.pick}</Text>
-          <section className="om-onb__easy" aria-labelledby="om-onb-relay-easy-h">
-            <Text as="h3" size="md" weight="bold" id="om-onb-relay-easy-h">{copy.easyHeading}</Text>
+          <div className="om-onb__easy">
             {services.cloudflare === undefined ? null : <CloudflareSignIn services={services.cloudflare} copy={copy.cloudflare.signIn} onConnected={services.done} idPrefix="om-onb" />}
             <div className="om-onb__actions">
               <Button variant={services.cloudflare === undefined ? "primary" : "quiet"} onClick={() => { setPhase("accounts"); }}>{services.cloudflare === undefined ? copy.ownFree : copy.cloudflare.otherWay}</Button>
             </div>
-            <Text as="p" size="sm" tone="secondary">{copy.cloudflare.uses}</Text>
-          </section>
-          <section className="om-onb__later" aria-labelledby="om-onb-relay-advanced-h">
-            <Text as="h3" size="md" weight="bold" id="om-onb-relay-advanced-h">{copy.advancedHeading}</Text>
+          </div>
+          {/* Not built yet: listed behind a small disclosure as plain text, never as controls. */}
+          <details className="om-onb__more om-onb__later">
+            <summary>{copy.advancedHeading}</summary>
             <Text as="p" size="sm" tone="secondary">{copy.advancedIntro}</Text>
             <ul>{copy.later.items.map((item) => <li key={item}>{item}</li>)}</ul>
-          </section>
+          </details>
         </section>
       </OnboardingFrame>
     );
@@ -188,8 +186,12 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
           <StepHeading id="om-onb-relay-accounts-h">{a.heading}</StepHeading>
           <Text as="p">{a.intro}</Text>
           {step("cloudflare", [a.cloudflare.body], a.cloudflare.heading)}
-          {step("git", [a.git.body, a.git.shareAdvice], a.git.heading)}
-          <Text as="p" size="sm" tone="secondary">{a.unverified}</Text>
+          {step("git", [a.git.body], a.git.heading)}
+          <details className="om-onb__more">
+            <summary>{copy.learnMore}</summary>
+            <Text as="p">{a.git.shareAdvice}</Text>
+            <Text as="p">{a.unverified}</Text>
+          </details>
           {ready ? null : <Text as="p" size="sm" tone="secondary" id="om-onb-relay-accounts-wait">{a.nextWaiting}</Text>}
           <div className="om-onb__actions">
             <Button variant="primary" disabled={!ready} aria-describedby={ready ? undefined : "om-onb-relay-accounts-wait"} onClick={() => { setPhase("setup"); }}>{a.next}</Button>
@@ -225,9 +227,9 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
         ) : null}
         {services.deployUrl === undefined || value.k !== "ready" ? null : (
           <>
-            <Text as="p" size="sm" tone="secondary">{copy.cloudflare.openAgain}</Text>
             <details className="om-onb__more">
               <summary>{copy.cloudflare.help.heading}</summary>
+              <Text as="p">{copy.cloudflare.openAgain}</Text>
               <Text as="p">{copy.cloudflare.help.repositoryAccess}</Text>
               <Text as="p">{copy.cloudflare.help.gitLabUnavailable}</Text>
               <Text as="p">{copy.cloudflare.help.quota}</Text>

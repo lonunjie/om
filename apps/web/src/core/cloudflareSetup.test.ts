@@ -37,7 +37,7 @@ async function rig(origin: "first_run" | "settings", over: Partial<CloudflareSet
   }) as unknown as typeof fetch;
   const save = vi.fn((): Promise<"ok" | "failed"> => Promise.resolve("ok"));
   const probe = vi.fn((): Promise<HomeProbeResult> => Promise.resolve(locked));
-  const clearReturn = vi.fn();
+  const clearReturn = vi.fn(() => { page = "https://app.example/"; });
   let opened = "";
   const services = createCloudflareSetup({
     profile, origin, store, fetch: fetchFn, trustRoot: {} as TrustRoot, pageUrl: () => page, go: (u) => { opened = u; }, clearReturn,
@@ -65,7 +65,7 @@ describe("Sign in to Cloudflare setup (ADR-0349)", () => {
     expect(r.calls.filter((u) => u === profile.revokeUrl)).toHaveLength(1);
     expect(r.save).toHaveBeenCalledWith(BASE);
     expect(r.clearReturn).toHaveBeenCalledOnce();
-    expect(r.services.isReturn()).toBe(false); // the pending sign-in is used up
+    expect(r.services.isReturn()).toBe(false); // the one-time code is out of the address and the pending sign-in is used up
   });
 
   it("keeps the permission across a choice of account and hands it back after the deployment", async () => {
@@ -114,6 +114,24 @@ describe("Sign in to Cloudflare setup (ADR-0349)", () => {
     const r = await rig("first_run");
     r.setPage(`https://app.example/?error=access_denied&state=${new URL(r.opened).searchParams.get("state") ?? ""}`);
     expect(await r.services.finish(() => undefined)).toEqual({ kind: "failed", reason: "declined", revokeFailed: false });
+  });
+
+  it("a sign-in page that refuses OM's request without asking the person (scope not allowed for the client) says so, not that they declined", async () => {
+    const r = await rig("first_run");
+    r.setPage(`https://app.example/?error=invalid_scope&state=${new URL(r.opened).searchParams.get("state") ?? ""}`);
+    expect(r.services.isReturn()).toBe(true);
+    expect(await r.services.finish(() => undefined)).toEqual({ kind: "failed", reason: "refused", revokeFailed: false });
+    expect(r.clearReturn).toHaveBeenCalledOnce();
+  });
+
+  it("a return whose pending sign-in is gone (another window, already used) is still first run's return: it says why, never page one again", async () => {
+    const at = (page: string) => createCloudflareSetup({ profile, origin: "first_run", store: memStore(), fetch, trustRoot: {} as TrustRoot, pageUrl: () => page, go: () => undefined, clearReturn: () => undefined, prepare: () => Promise.resolve(HEX), probe: () => Promise.resolve(locked), save: () => Promise.resolve("ok") });
+    const refused = at("https://app.example/?error=invalid_scope&state=s");
+    expect(refused.isReturn()).toBe(true);
+    expect(await refused.finish(() => undefined)).toEqual({ kind: "failed", reason: "refused", revokeFailed: false });
+    const code = at("https://app.example/?code=c&state=s");
+    expect(code.isReturn()).toBe(true);
+    expect(await code.finish(() => undefined)).toEqual({ kind: "failed", reason: "expired", revokeFailed: false });
   });
 
   it("a return started in Settings is not first run's, and is moved to Settings > Message delivery before the app reads it", async () => {

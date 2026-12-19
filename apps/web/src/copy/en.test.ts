@@ -119,24 +119,25 @@ describe("English copy catalog", () => {
     expect(relay.map(([, s]) => s).join("\n")).not.toMatch(/\b(?:relay|Worker|Durable|admission|hash|SHA)\b/i);
     expect(relay.map(([, s]) => s).join("\n")).not.toMatch(/\bHome\b/); // "a computer at home" is plain speech; the technical name "Home" is not
     expect(onboardingCopy.relay.ownFree).toBe("Set up my own, free");
-    expect(onboardingCopy.relay.cloudflare.uses).toMatch(/Cloudflare/);
     // The walkthrough still needs to confirm which label is visible and which account options are offered.
     const c = onboardingCopy.relay.cloudflare;
     expect(c.steps.some((x) => /OM setup value/.test(x) && /OM_ADMISSION/.test(x))).toBe(true);
     expect(c.steps.join("\n").replaceAll("OM_ADMISSION", "")).not.toMatch(/\bOM_|ADMISSION/);
     expect(c.accounts.cloudflare.heading).toMatch(/Cloudflare/);
     expect(c.accounts.cloudflare.body).toMatch(/cloudflare\.com/);
-    expect(c.accounts.cloudflare.body).toMatch(/Stop if setup asks for payment details/);
+    expect(c.accounts.cloudflare.body).toMatch(/Stop if it asks for payment details/);
     expect(c.accounts.git.body).toMatch(/GitHub/);
     expect(c.accounts.git.shareAdvice).toMatch(/new free GitHub account/);
     expect(c.accounts.git.shareAdvice).toMatch(/all repositories.*that separate account/);
     expect(c.accounts.confirm).toBe("I have it");
     expect(c.accounts.unverified).toMatch(/not yet walked through/);
     expect(c.accounts.git.body).toMatch(/GitLab if Cloudflare offers it/);
-    expect(c.accounts.git.body).toMatch(/not yet tested that setup/);
-    expect(c.accounts.git.body).toMatch(/If neither option is available/);
+    expect(c.accounts.git.shareAdvice).toMatch(/GitLab has not been tested yet/);
     expect(c.openAgain).toMatch(/Check what the new tab asks you to do/);
-    expect(c.signIn.permission).toMatch(/covers every Worker in your Cloudflare account, not only OM's/);
+    expect(c.signIn.permission).toMatch(/every Worker in your Cloudflare account, not only OM's/);
+    // Operator, 2026-12-19 ("too many words"): one short line on page one, the rest behind Learn more.
+    expect(onboardingCopy.relay.why).toHaveLength(1);
+    expect(c.signIn.failed.refused).toMatch(/not yours/);
     expect(c.signIn.account).toMatch(/Stop if Cloudflare asks for payment details/);
   });
   it("the Advanced delivery-service copy says \"delivery service\" and never the technical names", () => {

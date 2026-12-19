@@ -46,7 +46,7 @@ describe("sign-in (Authorization Code + PKCE, public client)", () => {
     });
     expect(url.searchParams.has("client_secret")).toBe(false);
     const back = `https://app.example/?code=abc&state=${pending.state}`;
-    expect(isSignInReturn(back, store)).toBe(true);
+    expect(isSignInReturn(back)).toBe(true);
     const seen: { url: string; body: string }[] = [];
     const fetchFn = ((u: string, init: RequestInit) => { seen.push({ url: u, body: init.body as string }); return Promise.resolve(json({ access_token: "tok", token_type: "bearer", refresh_token: "never-kept", expires_in: 3600 })); }) as unknown as typeof fetch;
     expect(await finishSignIn(profile(), store, back, fetchFn, NOW + 60_000)).toEqual({ ok: true, token: "tok" });
@@ -67,7 +67,23 @@ describe("sign-in (Authorization Code + PKCE, public client)", () => {
     await beginSignIn(profile(), store, NOW);
     const st2 = (JSON.parse(store.m.get("om-cf-signin-v1") ?? "{}") as { state: string }).state;
     expect(await finishSignIn(profile(), store, `https://app.example/?code=abc&state=${st2}`, never, NOW + 31 * 60_000)).toEqual({ ok: false, reason: "expired" });
-    expect(isSignInReturn("https://app.example/?code=abc&state=x", store)).toBe(false);
+    // A return whose pending entry is gone is still a return: the page says to start again instead of showing page one as if nothing happened.
+    expect(isSignInReturn("https://app.example/?code=abc&state=x")).toBe(true);
+    expect(isSignInReturn("https://app.example/?state=x")).toBe(false);
+    expect(isSignInReturn("https://app.example/")).toBe(false);
+  });
+
+  it("an error from the sign-in page that never asked the person (OM's client is not allowed that scope) is a refusal, not a decline", async () => {
+    const never = (() => Promise.reject(new Error("must not be called"))) as unknown as typeof fetch;
+    const store = memStore();
+    for (const error of ["invalid_scope", "invalid_client", "unauthorized_client", "invalid_request"]) {
+      await beginSignIn(profile(), store, NOW);
+      const st = (JSON.parse(store.m.get("om-cf-signin-v1") ?? "{}") as { state: string }).state;
+      const back = `https://app.example/?error=${error}&error_description=The+OAuth+2.0+Client+is+not+allowed+to+request+scope&state=${st}`;
+      expect(isSignInReturn(back)).toBe(true);
+      expect(await finishSignIn(profile(), store, back, never, NOW)).toEqual({ ok: false, reason: "refused" });
+    }
+    expect(store.m.size).toBe(0);
   });
 
   it("a token answer that is not a bearer access token fails; revoke posts the token to the revoke endpoint", async () => {

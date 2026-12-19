@@ -70,14 +70,15 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
     async start() {
       try { input.go(await beginSignIn(profile, store, Date.now(), input.origin)); return true; } catch { return false; }
     },
-    isReturn: () => token === undefined && isSignInReturn(input.pageUrl(), store) && pendingOrigin(store) === input.origin,
+    // A return with no pending entry (started in another window, or already used) is first run's to explain: Settings is reached only with an identity.
+    isReturn: () => token === undefined && isSignInReturn(input.pageUrl()) && (pendingOrigin(store) ?? "first_run") === input.origin,
     async finish(progress, accountId) {
       if (token === undefined) {
         if (accountId !== undefined) return { kind: "failed", reason: "expired", revokeFailed: false };
         progress("signing_in");
         const r = await finishSignIn(profile, store, input.pageUrl(), input.fetch);
         input.clearReturn();
-        if (!r.ok) return { kind: "failed", reason: r.reason === "declined" ? "declined" : r.reason === "token_failed" ? "sign_in" : "expired", revokeFailed: false };
+        if (!r.ok) return { kind: "failed", reason: r.reason === "declined" || r.reason === "refused" ? r.reason : r.reason === "token_failed" ? "sign_in" : "expired", revokeFailed: false };
         token = r.token;
       }
       if (release === undefined) {
@@ -116,22 +117,33 @@ export function installProfile(env: CloudflareInstallEnv, pageUrl: string): Clou
  */
 export function routeSignInReturn(store: PendingStore, loc: { readonly href: string; readonly pathname: string; readonly search: string }, replace: (url: string) => void): void {
   try {
-    if (!isSignInReturn(loc.href, store) || pendingOrigin(store) !== "settings" || loc.pathname !== "/") return;
+    if (!isSignInReturn(loc.href) || pendingOrigin(store) !== "settings" || loc.pathname !== "/") return;
     replace(`/settings/delivery${loc.search}`);
   } catch { /* storage refused: the return is handled where it lands */ }
+}
+
+/**
+ * Where a browser keeps the pending sign-in: localStorage, so the return still finds it when an installed app on a phone comes back
+ * from the sign-in page in another window (sessionStorage is per window). Falls back to sessionStorage, else `undefined`.
+ */
+export function browserSignInStore(): PendingStore | undefined {
+  const g = globalThis as Partial<Pick<typeof globalThis, "localStorage" | "sessionStorage">>;
+  try { if (g.localStorage !== undefined) return g.localStorage; } catch { /* storage refused (private mode, settings) */ }
+  try { return g.sessionStorage; } catch { return undefined; }
 }
 
 /** The page-wide pieces of the sign-in setup in a browser tab, or `undefined` when this build carries no complete profile. */
 export type SignInHost = Pick<CloudflareSetupInput, "profile" | "store" | "fetch" | "trustRoot" | "pageUrl" | "go" | "clearReturn">;
 export function browserSignInHost(env: CloudflareInstallEnv, trustRoot: TrustRoot): SignInHost | undefined {
-  const g = globalThis as Partial<Pick<typeof globalThis, "location" | "sessionStorage" | "history">> & Pick<typeof globalThis, "fetch">;
-  if (g.location === undefined || g.sessionStorage === undefined || g.history === undefined) return undefined;
+  const g = globalThis as Partial<Pick<typeof globalThis, "location" | "history">> & Pick<typeof globalThis, "fetch">;
+  const store = browserSignInStore();
+  if (g.location === undefined || store === undefined || g.history === undefined) return undefined;
   const profile = installProfile(env, g.location.href);
   if (profile === undefined) return undefined;
   const loc = g.location;
   const hist = g.history;
   return {
-    profile, store: g.sessionStorage, fetch: g.fetch.bind(g), trustRoot,
+    profile, store, fetch: g.fetch.bind(g), trustRoot,
     pageUrl: () => loc.href,
     go: (url) => { loc.assign(url); },
     clearReturn: () => { hist.replaceState(hist.state, "", loc.pathname + loc.hash); },
