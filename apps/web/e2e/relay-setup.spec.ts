@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMISSION_HASH, E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { noPasskeys, walkSetup } from "./helpers.ts";
+import { noPasskeys, OWN_RELAY_CHOICE, walkSetup } from "./helpers.ts";
 import { CLOUDFLARE_SIGNUP, DEPLOY, GITHUB_SIGNUP, GITLAB_SIGNUP, SETUP_APP, rehearseSetup } from "./relay-setup-fixture.ts";
 
 test.use({ baseURL: SETUP_APP, serviceWorkers: "block" });
@@ -49,7 +49,7 @@ async function startSetup(page: Page): Promise<void> {
   }), E2E_ADMISSION_SECRET.toString("hex"));
   await page.getByRole("button", { name: "Get started" }).click();
   await expect(page.getByRole("heading", { name: "OM is different" })).toBeVisible();
-  await page.getByRole("button", { name: "Set up my own, free" }).click();
+  await page.getByRole("button", { name: OWN_RELAY_CHOICE }).click();
   await expect(page.getByRole("heading", { name: "Before you start" })).toBeVisible();
 }
 

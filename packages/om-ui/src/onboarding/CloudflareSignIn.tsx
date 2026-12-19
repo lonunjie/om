@@ -1,0 +1,172 @@
+import { useEffect, useRef, useState } from "react";
+import { Button } from "../shell/primitives/Button";
+import { Text } from "../shell/primitives/Text";
+
+/** The steps of a sign-in setup, in order, so the page can say what is happening. */
+export type CloudflareSetupStep = "signing_in" | "release" | "deploying" | "checking" | "saving";
+
+/** Why a sign-in setup stopped. Nothing is stored on this device in any of these cases. */
+export type CloudflareSetupFailure =
+  | "declined" // the person did not allow it on the vendor's page
+  | "expired" // the sign-in was too old, from another tab, or not this tab's
+  | "sign_in" // the vendor did not hand back a sign-in
+  | "blocked" // this page could not reach the vendor at all (a browser that refuses it)
+  | "release" // the signed delivery-service files could not be fetched or did not verify
+  | "no_account"
+  | "no_free_name"
+  | "deploy"
+  | "save"
+  | "start"; // the sign-in page could not be opened
+
+export type CloudflareSetupOutcome =
+  /** Stored on this device. `revokeFailed`: the permission could not be handed back; the person is told where to remove it. */
+  | { readonly kind: "connected"; readonly revokeFailed: boolean }
+  | { readonly kind: "choose_account"; readonly accounts: readonly { readonly id: string; readonly name: string }[] }
+  /** Set up, but it did not answer yet (a new address can take a minute or two). The permission is already handed back. */
+  | { readonly kind: "not_answering"; readonly baseUrl: string; readonly revokeFailed: boolean }
+  | { readonly kind: "failed"; readonly reason: CloudflareSetupFailure; readonly revokeFailed: boolean };
+
+/**
+ * Setup with a vendor sign-in and no code-host account (ADR-0349). The page never fetches, stores or signs anything: the host
+ * opens the sign-in page, finishes the return, verifies the signed release, deploys it into the person's own account, hands the
+ * permission back and stores the address only after it answered as a delivery service that asks for this device's setup value.
+ */
+export interface CloudflareSignInServices {
+  /** Opens the vendor's sign-in page in this tab. `false`: it could not be opened. */
+  readonly start: () => Promise<boolean>;
+  /** True when this page load is the return from that sign-in page: the page then finishes the setup at once. */
+  readonly isReturn: () => boolean;
+  /** Finishes the return (no `accountId`) or carries on after the person chose an account. */
+  readonly finish: (progress: (step: CloudflareSetupStep) => void, accountId?: string) => Promise<CloudflareSetupOutcome>;
+  /** Asks a just-made delivery service again and stores it if it answers. No sign-in is needed. */
+  readonly check: (baseUrl: string, progress: (step: CloudflareSetupStep) => void) => Promise<CloudflareSetupOutcome>;
+}
+
+/** Wording. Lives in the vendor group of the copy, the only place a vendor may be named (ADR-0186 decision 2). */
+export interface CloudflareSignInCopy {
+  readonly heading: string;
+  readonly intro: string;
+  /** ADR-0130 rule 2: the permission covers every Worker in the account, never described as limited to OM. */
+  readonly permission: string;
+  readonly account: string;
+  readonly start: string;
+  readonly opening: string;
+  readonly steps: Readonly<Record<CloudflareSetupStep, string>>;
+  readonly chooseHeading: string;
+  readonly chooseIntro: string;
+  readonly use: (name: string) => string;
+  readonly notAnswering: string;
+  readonly address: (baseUrl: string) => string;
+  readonly checkAgain: string;
+  readonly failed: Readonly<Record<CloudflareSetupFailure, string>>;
+  readonly revokeFailed: string;
+  readonly ready: string;
+  readonly continue: string;
+  readonly again: string;
+}
+
+export interface CloudflareSignInProps {
+  readonly services: CloudflareSignInServices;
+  readonly copy: CloudflareSignInCopy;
+  /** The address is stored; the host carries on (first run reconnects; Settings shows "added"). */
+  readonly onConnected: () => void;
+  /** Unique id prefix: the block can appear on two screens. */
+  readonly idPrefix: string;
+}
+
+type State =
+  | { readonly k: "idle" }
+  | { readonly k: "working"; readonly step: CloudflareSetupStep | "opening" }
+  | { readonly k: "choose"; readonly accounts: readonly { readonly id: string; readonly name: string }[] }
+  | { readonly k: "not_answering"; readonly baseUrl: string; readonly revokeFailed: boolean }
+  | { readonly k: "ready_revoke_failed" }
+  | { readonly k: "failed"; readonly reason: CloudflareSetupFailure; readonly revokeFailed: boolean };
+
+export function CloudflareSignIn({ services, copy, onConnected, idPrefix }: CloudflareSignInProps) {
+  const [state, setState] = useState<State>(() => (services.isReturn() ? { k: "working", step: "signing_in" } : { k: "idle" }));
+  const mounted = useRef(true);
+  const ran = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
+  const progress = (step: CloudflareSetupStep): void => { if (mounted.current) setState({ k: "working", step }); };
+  const settle = (p: Promise<CloudflareSetupOutcome>): void => {
+    p.then(
+      (o) => {
+        if (!mounted.current) return;
+        switch (o.kind) {
+          case "connected": if (o.revokeFailed) setState({ k: "ready_revoke_failed" }); else onConnected(); return;
+          case "choose_account": setState({ k: "choose", accounts: o.accounts }); return;
+          case "not_answering": setState({ k: "not_answering", baseUrl: o.baseUrl, revokeFailed: o.revokeFailed }); return;
+          case "failed": setState({ k: "failed", reason: o.reason, revokeFailed: o.revokeFailed });
+        }
+      },
+      () => { if (mounted.current) setState({ k: "failed", reason: "deploy", revokeFailed: false }); },
+    );
+  };
+
+  // The return from the sign-in page is finished once, as soon as the page shows.
+  useEffect(() => {
+    if (ran.current || !services.isReturn()) return;
+    ran.current = true;
+    settle(services.finish(progress));
+  }, [services]);
+
+  function start(): void {
+    setState({ k: "working", step: "opening" });
+    services.start().then(
+      (ok) => { if (!ok && mounted.current) setState({ k: "failed", reason: "start", revokeFailed: false }); },
+      () => { if (mounted.current) setState({ k: "failed", reason: "start", revokeFailed: false }); },
+    );
+  }
+
+  const h = `${idPrefix}-cf-h`;
+  const startButton = (label: string) => <Button variant="primary" onClick={start}>{label}</Button>;
+  return (
+    <section className="om-onb__easy" aria-labelledby={h} data-cloudflare-signin="">
+      <Text as="h3" size="md" weight="bold" id={h}>{copy.heading}</Text>
+      {state.k === "idle" ? (
+        <>
+          <Text as="p">{copy.intro}</Text>
+          <Text as="p">{copy.permission}</Text>
+          <Text as="p" size="sm" tone="secondary">{copy.account}</Text>
+          <div className="om-onb__actions">{startButton(copy.start)}</div>
+        </>
+      ) : null}
+      {state.k === "working" ? <Text as="p" role="status">{state.step === "opening" ? copy.opening : copy.steps[state.step]}</Text> : null}
+      {state.k === "choose" ? (
+        <>
+          <Text as="p">{copy.chooseIntro}</Text>
+          <ul className="om-onb__accounts" aria-label={copy.chooseHeading}>
+            {state.accounts.map((a) => (
+              <li key={a.id}><Button onClick={() => { setState({ k: "working", step: "deploying" }); settle(services.finish(progress, a.id)); }}>{copy.use(a.name)}</Button></li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {state.k === "not_answering" ? (
+        <>
+          <Text as="p" role="alert">{copy.notAnswering}</Text>
+          <Text as="p" size="sm" tone="secondary" translate="no">{copy.address(state.baseUrl)}</Text>
+          {state.revokeFailed ? <Text as="p" role="note">{copy.revokeFailed}</Text> : null}
+          <div className="om-onb__actions">
+            <Button variant="primary" onClick={() => { const url = state.baseUrl; setState({ k: "working", step: "checking" }); settle(services.check(url, progress)); }}>{copy.checkAgain}</Button>
+          </div>
+        </>
+      ) : null}
+      {state.k === "ready_revoke_failed" ? (
+        <>
+          <Text as="p" role="status">{copy.ready}</Text>
+          <Text as="p" role="note">{copy.revokeFailed}</Text>
+          <div className="om-onb__actions"><Button variant="primary" onClick={onConnected}>{copy.continue}</Button></div>
+        </>
+      ) : null}
+      {state.k === "failed" ? (
+        <>
+          <Text as="p" role="alert">{copy.failed[state.reason]}</Text>
+          {state.revokeFailed ? <Text as="p" role="note">{copy.revokeFailed}</Text> : null}
+          <div className="om-onb__actions">{startButton(copy.again)}</div>
+        </>
+      ) : null}
+    </section>
+  );
+}

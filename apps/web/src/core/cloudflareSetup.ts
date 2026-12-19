@@ -1,0 +1,139 @@
+// The "Sign in to Cloudflare" setup (ADR-0349) as the pages use it: adapts the installer engine (cloudflareInstall.ts) to the
+// CloudflareSignIn block of @om/ui, for first run and for Settings > Message delivery (adding a backup). The access token lives
+// only in this closure for one setup and is handed back as soon as the deployment is done or has failed; the address is stored
+// only after it answered as a delivery service that asks for this device's setup value, exactly like a typed address.
+import type { CloudflareSetupOutcome, CloudflareSetupStep, CloudflareSignInServices, HomeProbeResult } from "@om/ui";
+import type { TrustRoot } from "../update/signature";
+import {
+  beginSignIn, deployRelay, fetchVerifiedRelease, finishSignIn, isSignInReturn, pendingOrigin, readInstallProfile, revokeToken,
+  type CloudflareInstallEnv, type CloudflareInstallProfile, type PendingStore, type SignInOrigin, type VerifiedRelease,
+} from "./cloudflareInstall";
+
+/** How storing a checked address went: first run saves the main service, Settings adds a backup. */
+export type SaveResult = "ok" | "failed";
+
+export interface CloudflareSetupInput {
+  readonly profile: CloudflareInstallProfile;
+  /** Which screen this block is on; the return reopens the same screen. */
+  readonly origin: SignInOrigin;
+  readonly store: PendingStore;
+  readonly fetch: typeof fetch;
+  readonly trustRoot: TrustRoot;
+  readonly pageUrl: () => string;
+  /** Opens the sign-in page in this tab. */
+  readonly go: (url: string) => void;
+  /** Takes the one-time code and state out of the address bar once they are used. */
+  readonly clearReturn: () => void;
+  /** The setup value for the new delivery service (the same one the deploy-button path shows). */
+  readonly prepare: () => Promise<string>;
+  readonly probe: (baseUrl: string) => Promise<HomeProbeResult>;
+  readonly save: (baseUrl: string) => Promise<SaveResult>;
+  /** Waits between checks of a just-made address. */
+  readonly wait?: (ms: number) => Promise<void>;
+  /** How many times a just-made address is asked before the page offers "Check again". */
+  readonly tries?: number;
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSignInServices {
+  const { profile, store } = input;
+  const wait = input.wait ?? sleep;
+  const tries = Math.max(1, input.tries ?? 4);
+  let token: string | undefined;
+  let release: VerifiedRelease | undefined;
+
+  /** Hands the permission back. `true` when it could not be (the person is told where to remove it). */
+  const giveBack = async (): Promise<boolean> => {
+    const t = token;
+    token = undefined;
+    if (t === undefined) return false;
+    return !(await revokeToken(profile, t, input.fetch));
+  };
+
+  const check = async (baseUrl: string, progress: (s: CloudflareSetupStep) => void, revokeFailed: boolean): Promise<CloudflareSetupOutcome> => {
+    progress("checking");
+    for (let i = 0; i < tries; i++) {
+      if (i > 0) await wait(5_000);
+      let r: HomeProbeResult;
+      try { r = await input.probe(baseUrl); } catch { continue; }
+      // Same rule as a typed address: only a healthy delivery service that asks for this device's setup value is stored.
+      if (r.kind !== "ok" || r.health === "unhealthy" || r.admission !== true) continue;
+      progress("saving");
+      const saved = await input.save(r.baseUrl).catch((): SaveResult => "failed");
+      return saved === "ok" ? { kind: "connected", revokeFailed } : { kind: "failed", reason: "save", revokeFailed };
+    }
+    return { kind: "not_answering", baseUrl, revokeFailed };
+  };
+
+  return {
+    async start() {
+      try { input.go(await beginSignIn(profile, store, Date.now(), input.origin)); return true; } catch { return false; }
+    },
+    isReturn: () => token === undefined && isSignInReturn(input.pageUrl(), store) && pendingOrigin(store) === input.origin,
+    async finish(progress, accountId) {
+      if (token === undefined) {
+        if (accountId !== undefined) return { kind: "failed", reason: "expired", revokeFailed: false };
+        progress("signing_in");
+        const r = await finishSignIn(profile, store, input.pageUrl(), input.fetch);
+        input.clearReturn();
+        if (!r.ok) return { kind: "failed", reason: r.reason === "declined" ? "declined" : r.reason === "token_failed" ? "sign_in" : "expired", revokeFailed: false };
+        token = r.token;
+      }
+      if (release === undefined) {
+        progress("release");
+        const v = await fetchVerifiedRelease(profile, input.fetch, input.trustRoot);
+        if (!v.ok) return { kind: "failed", reason: "release", revokeFailed: await giveBack() };
+        release = v.release;
+      }
+      let hex: string;
+      try { hex = await input.prepare(); } catch { return { kind: "failed", reason: "save", revokeFailed: await giveBack() }; }
+      progress("deploying");
+      const d = await deployRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, release, hex, accountId === undefined ? {} : { accountId });
+      // A choice of account keeps the permission for the next step; every other answer ends it.
+      if (d.kind === "choose_account") return { kind: "choose_account", accounts: d.accounts };
+      const revokeFailed = await giveBack();
+      switch (d.kind) {
+        case "deployed": return check(d.baseUrl, progress, revokeFailed);
+        case "no_account": return { kind: "failed", reason: "no_account", revokeFailed };
+        case "no_free_name": return { kind: "failed", reason: "no_free_name", revokeFailed };
+        // Status 0 on the first call: the browser never got an answer (a page that may not call the vendor's API directly).
+        case "failed": return { kind: "failed", reason: d.status === 0 && d.step === "accounts" ? "blocked" : "deploy", revokeFailed };
+      }
+    },
+    check: (baseUrl, progress) => check(baseUrl, progress, false),
+  };
+}
+
+/** The profile for this page, or `undefined` (the sign-in is then not offered and only the deploy button is). */
+export function installProfile(env: CloudflareInstallEnv, pageUrl: string): CloudflareInstallProfile | undefined {
+  try { return readInstallProfile(env, new URL("/", pageUrl).href); } catch { return undefined; }
+}
+
+/**
+ * Cloudflare sends the person back to this app's root page. When the sign-in was started in Settings, the address is moved to
+ * Settings > Message delivery before the app reads it, so the add steps reopen there. Call once, before the app first renders.
+ */
+export function routeSignInReturn(store: PendingStore, loc: { readonly href: string; readonly pathname: string; readonly search: string }, replace: (url: string) => void): void {
+  try {
+    if (!isSignInReturn(loc.href, store) || pendingOrigin(store) !== "settings" || loc.pathname !== "/") return;
+    replace(`/settings/delivery${loc.search}`);
+  } catch { /* storage refused: the return is handled where it lands */ }
+}
+
+/** The page-wide pieces of the sign-in setup in a browser tab, or `undefined` when this build carries no complete profile. */
+export type SignInHost = Pick<CloudflareSetupInput, "profile" | "store" | "fetch" | "trustRoot" | "pageUrl" | "go" | "clearReturn">;
+export function browserSignInHost(env: CloudflareInstallEnv, trustRoot: TrustRoot): SignInHost | undefined {
+  const g = globalThis as Partial<Pick<typeof globalThis, "location" | "sessionStorage" | "history">> & Pick<typeof globalThis, "fetch">;
+  if (g.location === undefined || g.sessionStorage === undefined || g.history === undefined) return undefined;
+  const profile = installProfile(env, g.location.href);
+  if (profile === undefined) return undefined;
+  const loc = g.location;
+  const hist = g.history;
+  return {
+    profile, store: g.sessionStorage, fetch: g.fetch.bind(g), trustRoot,
+    pageUrl: () => loc.href,
+    go: (url) => { loc.assign(url); },
+    clearReturn: () => { hist.replaceState(hist.state, "", loc.pathname + loc.hash); },
+  };
+}

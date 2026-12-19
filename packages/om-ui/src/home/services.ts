@@ -1,3 +1,4 @@
+import type { CloudflareSignInServices } from "../onboarding/CloudflareSignIn";
 // What the Home settings screen needs from its host. The screen never fetches, stores or validates anything itself: it
 // shows what the host reports and sends the user's choice back. (The web app adapts @om/provider-http to this.)
 
@@ -38,6 +39,8 @@ export interface MoreHomesServices {
     readonly prepare: () => Promise<string>;
     /** True when this device showed the add steps and the setup value is still unused: the person is coming back to an add they started (a phone often reloads a tab left in the background). Optional; read only. */
     readonly resume?: () => Promise<boolean>;
+    /** Setup with a vendor sign-in and no code-host account (ADR-0349), when offered. On a return from its sign-in page the add steps open by themselves. */
+    readonly cloudflare?: CloudflareSignInServices;
   };
   /** Stores a checked address and its matching setup secret as a backup. Takes effect on reconnect. */
   readonly add: (baseUrl: string) => Promise<AddBackupResult>;

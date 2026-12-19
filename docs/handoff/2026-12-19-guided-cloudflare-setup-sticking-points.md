@@ -29,7 +29,7 @@ made, and no phone or browser run was done.
 
 | # | Where | What happens to the person | Status |
 |---|---|---|---|
-| 1 | Step 2 | A GitHub or GitLab account is needed. Most people have never heard of either; sign-up has its own email check and sometimes a puzzle. This is the biggest barrier left. | **Decided** (ADR-0349): a Cloudflare sign-in from the app; engine built, screens wait on operator steps. See "Follow-up" |
+| 1 | Step 2 | A GitHub or GitLab account is needed. Most people have never heard of either; sign-up has its own email check and sometimes a puzzle. This is the biggest barrier left. | **Built** (ADR-0349): a Cloudflare sign-in from the app; client registered, screens built, first private test pending. See "Follow-up 2" |
 | 2 | Steps 3 to 5 | The setup opens in a new tab. Phones often reload a tab left in the background, and the reload sent the person back to page one and both "I have it" presses. | **Fixed**: the page reopens on the setup step with "Welcome back" and the same value |
 | 3 | Step 5 | Cloudflare often shows the address without `https://`. Pasted like that it was refused as "not a web address". | **Fixed**: `https://` is added when no scheme was typed (`http://` is still refused) |
 | 4 | Step 5 | Pasting the Cloudflare dashboard, the deploy form or the GitHub page gave "not a delivery service" or "could not reach". | **Fixed**: caught before checking, with a pointer to the address that ends in workers.dev |
@@ -114,3 +114,39 @@ new account, and creating a workers.dev name for a brand-new account.
 **Next job:** once the client is registered, wire the first-run choice "Sign in to Cloudflare" (copy must say the permission
 covers every Worker in the account, ADR-0130 rule 2), the return handling, account choice, progress and failure lines, and the
 same in Settings; then try it once with a real new account.
+
+## Follow-up 2, same day: the client is registered; screens and relay publishing built
+
+Design sources read: ADR-0349 and this note, [`PROVISIONING_AND_BOOTSTRAP.md`](../architecture/providers/PROVISIONING_AND_BOOTSTRAP.md) sections 4, 9 and 10 (re-read), ADR-0130 rule 2, the
+constitution digest's consent rules, the first-run and Settings setup code and copy, [`release-sign-and-stage.sh`](../../deploy/release-sign-and-stage.sh), [`site-stage.mjs`](../../deploy/site-stage.mjs),
+[`infra/cloudflare-home/release/build.mjs`](../../infra/cloudflare-home/release/build.mjs) and [`verify-relay.mjs`](../../infra/cloudflare-home/release/verify-relay.mjs). Cloudflare pages read: the List OAuth Scopes reference (example scope
+`account.read`), the task-based OAuth consent post (scope `workers-scripts.write`), the API permissions reference. **Not read in full:**
+the other documents `design_gate.py needs` lists for these paths (client distribution, discovery, metadata, the rest of the
+provider documents) and the constitution beyond the digest.
+
+**Wired:** `.env.production` has the client id (public), the scopes `workers-scripts.write account.read` and
+`VITE_OM_RELAY_RELEASE_URL=https://om.lonunjie.org/relay-release/`. First run leads with "Sign in to Cloudflare" (intro, the
+account-wide permission line, the account line, Stop-if-payment), keeps "Or set it up with GitHub or GitLab instead". The return
+lands on the app's root page; the landing page is skipped and the setup finishes there (signing in, checking the signed files,
+setting up, checking the address, saving), with a choice when the person has several accounts, "Check again" when a new address
+does not answer yet (its address shown), and a line for each failure. Settings > Message delivery > add a backup has the same block;
+a return started there is moved to `/settings/delivery` before the app reads it (`routeSignInReturn` in `main.tsx`), and the
+section opens by itself. The permission is handed back right after the deployment (kept only across the account choice); if that
+fails, the person is told where to remove it.
+
+**Release script:** builds and signs the relay release when its version is not logged yet, appends its digest-log line to main with
+the web line, and stages it under `public/relay-release/` (verified by its own verifier in `site-stage.mjs --relay`). A relay version
+already logged is not re-signed: the website's copy is kept after checking its manifest digest against the log. The relay version is
+now 0.4.0 (the source changed after 0.3.0 was logged on 2026-11-23; adds migration `v6`, the call room). The vault may ask for its
+password twice (two signings).
+
+**Tests:** `CloudflareSignIn.test.tsx` (5), `cloudflareSetup.test.ts` (7), one new case in `RelaySetup.test.tsx`, copy test extended
+(the permission line names "Workers" and says every one in the account); `home.test.tsx`, `homeSettings.test.ts`, `relaySetup.test.ts`,
+`cloudflareInstall.test.ts`, `template.test.ts` still pass; `tsc -b` for `om-ui` and `apps/web`; eslint on the changed files. Not run:
+the release script itself (needs the vault on emeth), e2e, the full check.
+
+**First private test (Majal):** run the next web release on emeth (`deploy/release-sign-and-stage.sh <version> <commit>`, "go live");
+it also signs and publishes relay 0.4.0. Then, in a fresh browser profile on om.lonunjie.org: Get started, Sign in to Cloudflare,
+sign in with the account that owns the client, allow, and watch the lines. If it stops at "OM could not reach Cloudflare from this
+browser", the API refuses web pages (CORS) and the deploy button stays the web path. If the sign-in page refuses the scopes, compare
+the client's scopes with the two in `.env.production`.

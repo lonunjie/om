@@ -112,7 +112,10 @@ describe("English copy catalog", () => {
     // (The example address is a real address shape, "om-relay" being the setup's default name; it is not prose.)
     // OM_ADMISSION is the literal name of the box on Cloudflare's deploy form (the person must match it letter for letter); it is a field
     // name, not prose, so it is removed before the plain-words check. Operator test of the real flow, 2026-11-04.
-    const relay = people.filter(([path]) => path.startsWith("o.relay.") && path !== "o.relay.cloudflare.addressExample").map(([path, s]) => [path, s.replaceAll("OM_ADMISSION", "")] as const);
+    // "Workers" is the name of the permission Cloudflare's consent page asks for (ADR-0349); the permission line must name it and say it
+    // covers every one in the account (ADR-0130 rule 2), so it is removed from that one line before the plain-words check.
+    const permissionWords = (path: string, s: string): string => (path.endsWith("cloudflare.signIn.permission") ? s.replace(/\bWorkers?\b/g, "") : s);
+    const relay = people.filter(([path]) => path.startsWith("o.relay.") && path !== "o.relay.cloudflare.addressExample").map(([path, s]) => [path, permissionWords(path, s.replaceAll("OM_ADMISSION", ""))] as const);
     expect(relay.map(([, s]) => s).join("\n")).not.toMatch(/\b(?:relay|Worker|Durable|admission|hash|SHA)\b/i);
     expect(relay.map(([, s]) => s).join("\n")).not.toMatch(/\bHome\b/); // "a computer at home" is plain speech; the technical name "Home" is not
     expect(onboardingCopy.relay.ownFree).toBe("Set up my own, free");
@@ -133,9 +136,11 @@ describe("English copy catalog", () => {
     expect(c.accounts.git.body).toMatch(/not yet tested that setup/);
     expect(c.accounts.git.body).toMatch(/If neither option is available/);
     expect(c.openAgain).toMatch(/Check what the new tab asks you to do/);
+    expect(c.signIn.permission).toMatch(/covers every Worker in your Cloudflare account, not only OM's/);
+    expect(c.signIn.account).toMatch(/Stop if Cloudflare asks for payment details/);
   });
   it("the Advanced delivery-service copy says \"delivery service\" and never the technical names", () => {
-    const text = all("h.advanced", homeCopy.advanced).filter(([path]) => path !== "h.advanced.add.relay.cloudflare.addressExample" && !path.startsWith("h.advanced.add.relay.cloudflare.steps")).map(([, s]) => s).join("\n");
+    const text = all("h.advanced", homeCopy.advanced).filter(([path]) => path !== "h.advanced.add.relay.cloudflare.addressExample" && !path.startsWith("h.advanced.add.relay.cloudflare.steps") && path !== "h.advanced.add.relay.cloudflare.signIn.permission").map(([, s]) => s).join("\n");
     expect(text).not.toMatch(/\b(?:relay|Worker|Durable|admission|hash|SHA)\b/i);
     expect(text).not.toMatch(/\bHome\b/);
     expect(text).toMatch(/delivery service/);

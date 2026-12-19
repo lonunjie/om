@@ -444,8 +444,8 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   const approvalScan = useQrScanner(recoveryScannerCopy);
   const token = usePendingInvite();
   // The very first run opens with the landing page; adding a further identity, or opening an invite link, goes straight into setup.
-  // Setting up the delivery service restarts the app against it; the person has already seen the landing page by then.
-  const [started, setStarted] = useState(!first || token !== null || relayJustConnected());
+  // Setting up the delivery service restarts the app against it, and the Cloudflare sign-in returns to this page: the person has already seen the landing page by then.
+  const [started, setStarted] = useState(!first || token !== null || relayJustConnected() || relaySetup?.cloudflare?.isReturn() === true);
   const registry = useMemo<ActionRegistry>(() => createActionRegistry(), []);
   if (!started) return <Landing onGetStarted={() => { setStarted(true); }} installSlot={<InstallAffordance />} />;
   // ADR-0186: nobody starts without a delivery service of their own, not even someone who opened an invite link.

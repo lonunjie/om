@@ -9,6 +9,7 @@ import { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX, adoptAdmission, hasPendingAdmiss
 import type { DeliveryServiceItem, HomeSettingsServices, MediaChoiceServices, MoreHomesServices } from "@om/ui";
 import { MAX_HOMES, addBackupHome, hasBuildDefault, markHomeLeaving, resolveHomeSet, saveRelayUrl, type HomeSet, type ProviderChoice, type ProviderEnv } from "./providerConfig";
 import { httpsOnly } from "./relaySetup";
+import { createCloudflareSetup, type SignInHost } from "./cloudflareSetup";
 
 /** Core's `retire_home` for the route name of one service, over every unlocked identity: how many chats had no other service and so stay on it. */
 export type RetireHome = (relayUri: string) => Promise<number>;
@@ -24,6 +25,8 @@ export interface HomeSettingsInput {
   readonly deployUrl?: string | undefined;
   /** Restarts the connection with whatever is saved (the host asks the user to unlock again). */
   readonly reconnect: () => void;
+  /** The "Sign in to Cloudflare" setup (ADR-0349) for adding a backup, when this build carries a complete profile. */
+  readonly signIn?: SignInHost | undefined;
 }
 
 /** Set when Settings showed the add steps with this device's setup value, cleared when a backup is added: a reloaded tab reopens the steps (first run keeps its own mark, relaySetup.ts). */
@@ -32,15 +35,24 @@ const ADD_SHOWN = "relay-add-shown-v1";
 /** The services the screen uses, plus the way to give "move away" its Core once an identity is open. */
 export type HomeHost = HomeSettingsServices & { readonly bindCore?: (retire: RetireHome) => HomeSettingsServices };
 
-export function createHomeSettings({ env, choice, set, provider, deployUrl, reconnect }: HomeSettingsInput): HomeHost {
+export function createHomeSettings({ env, choice, set, provider, deployUrl, reconnect, signIn }: HomeSettingsInput): HomeHost {
   const loopback = env.allowLoopbackHttp === true;
   const secrets = createIndexedDbSecretStore(env.indexedDB);
   const homes = set ?? (choice === null ? null : { source: choice.source, homes: [{ config: choice.config, leaving: false }] } satisfies HomeSet);
 
+  let addRef: ((baseUrl: string) => Promise<string>) | undefined;
+  // One instance per screen setup, so a choice of account carries on with the same short-lived permission.
+  const cloudflare = signIn === undefined || homes === null ? undefined : createCloudflareSetup({
+    ...signIn, origin: "settings",
+    prepare: () => pendingAdmissionHash(secrets),
+    probe: (baseUrl) => probeHome(baseUrl, env.fetch === undefined ? {} : { fetch: env.fetch }),
+    save: async (baseUrl) => (addRef !== undefined && (await addRef(baseUrl)) === "added" ? "ok" : "failed"),
+  });
+
   const more = (retire: RetireHome | undefined): MoreHomesServices | undefined => {
     if (homes === null) return undefined;
     const services: DeliveryServiceItem[] = homes.homes.map((h, i) => ({ baseUrl: h.config.baseUrl, role: h.leaving ? "leaving" : i === 0 ? "main" : "backup" }));
-    return {
+    const out: MoreHomesServices = {
       services,
       setup: {
         deployUrl: httpsOnly(deployUrl),
@@ -52,6 +64,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
         async resume() {
           try { return (await secrets.get(ADD_SHOWN))?.[0] === 1 && (await hasPendingAdmission(secrets)); } catch { return false; }
         },
+        ...(cloudflare === undefined ? {} : { cloudflare }),
       },
       async add(input) {
         const url = checkProviderUrl(input, { allowLoopbackHttp: loopback });
@@ -82,6 +95,8 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
         } catch { undo?.(); return { kind: "failed" }; }
       },
     };
+    addRef = out.add;
+    return out;
   };
 
   // The owner's choice past the free call allowance (ADR-0304 rule 4), at the main service only and only with this device's setup secret for it.

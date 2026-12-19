@@ -5,6 +5,7 @@ import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import "../devices/devices.css";
 import type { HomeCopy } from "./copy";
 import { isSetupPage, withScheme } from "../onboarding/RelaySetup";
+import { CloudflareSignIn } from "../onboarding/CloudflareSignIn";
 import { describeProbe } from "./describe";
 import type { DeliveryRole, DeliveryServiceItem, HomeProbeResult, HomeSettingsServices, MoreHomesServices } from "./services";
 
@@ -31,8 +32,10 @@ type Move =
  */
 export function MoreServices({ services, more, copy, copyText }: MoreServicesProps) {
   const a = copy.advanced;
-  const [open, setOpen] = useState(false);
-  const [opened, setOpened] = useState(false);
+  // A return from the vendor's sign-in page (ADR-0349) opens this part and the add steps, which finish the setup.
+  const signInReturn = more.setup.cloudflare?.isReturn() === true;
+  const [open, setOpen] = useState(signInReturn);
+  const [opened, setOpened] = useState(signInReturn);
   const [probes, setProbes] = useState<Readonly<Record<string, Probe>>>({});
   const asked = useRef(new Set<string>());
   const [moves, setMoves] = useState<Readonly<Record<string, Move>>>({});
@@ -178,7 +181,7 @@ type Value = { readonly k: "loading" } | { readonly k: "failed" } | { readonly k
 function AddBackup({ services, more, copy, copyText, onAdded }: AddProps) {
   const a = copy.advanced.add;
   const r = a.relay;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => more.setup.cloudflare?.isReturn() === true);
   const [value, setValue] = useState<Value>({ k: "loading" });
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -242,6 +245,10 @@ function AddBackup({ services, more, copy, copyText, onAdded }: AddProps) {
           <>
             {returning ? <Text as="p" role="status">{r.setup.welcomeBack}</Text> : null}
             <Text as="p">{a.intro}</Text>
+            {more.setup.cloudflare === undefined ? null : (
+              <CloudflareSignIn services={more.setup.cloudflare} copy={r.cloudflare.signIn} idPrefix="om-more" onConnected={() => { if (mounted.current) { setOpen(false); setReturning(false); onAdded(); } }} />
+            )}
+            {more.setup.cloudflare === undefined ? null : <Text as="p" size="sm" tone="secondary">{r.cloudflare.otherWay}</Text>}
             <ol className="om-settings__list">{r.cloudflare.steps.map((step) => <li key={step}>{step}</li>)}</ol>
             <Text as="p" size="sm" tone="secondary">{r.cloudflare.protect}</Text>
             <div className="om-settings__field">

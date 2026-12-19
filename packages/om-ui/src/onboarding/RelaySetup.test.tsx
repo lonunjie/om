@@ -29,14 +29,14 @@ function platformWith(written: string[], clipboard: boolean): OnboardingPlatform
 }
 
 interface Rig { readonly services: RelaySetupServices; readonly written: string[]; readonly done: ReturnType<typeof vi.fn>; readonly connect: ReturnType<typeof vi.fn>; readonly probe: ReturnType<typeof vi.fn> }
-function mount(over: { probe?: HomeProbeResult; deployUrl?: string | undefined; connect?: boolean; clipboard?: boolean; prepare?: () => Promise<string>; resume?: () => Promise<boolean> } = {}): Rig {
+function mount(over: { cloudflare?: RelaySetupServices["cloudflare"]; probe?: HomeProbeResult; deployUrl?: string | undefined; connect?: boolean; clipboard?: boolean; prepare?: () => Promise<string>; resume?: () => Promise<boolean> } = {}): Rig {
   const h = createHarness({ env: {}, clock: () => 1000 });
   const ctx = h.seedProfile({ profileId: asProfileId("me"), label: "pending" });
   const done = vi.fn();
   const connect = vi.fn(() => Promise.resolve(over.connect ?? true));
   const healthy: HomeProbeResult = { kind: "ok", baseUrl: "https://mine.example", providerId: "mine", health: "healthy", admission: true };
   const probe = vi.fn((): Promise<HomeProbeResult> => Promise.resolve(over.probe ?? healthy));
-  const services: RelaySetupServices = { deployUrl: "deployUrl" in over ? over.deployUrl : DEPLOY, prepare: over.prepare ?? (() => Promise.resolve(HEX)), probe, connect, done, ...(over.resume === undefined ? {} : { resume: over.resume }) };
+  const services: RelaySetupServices = { deployUrl: "deployUrl" in over ? over.deployUrl : DEPLOY, prepare: over.prepare ?? (() => Promise.resolve(HEX)), probe, connect, done, ...(over.resume === undefined ? {} : { resume: over.resume }), ...(over.cloudflare === undefined ? {} : { cloudflare: over.cloudflare }) };
   const written: string[] = [];
   render(<RelaySetup services={services} copy={copy} frame={testCopy.frame} platform={platformWith(written, over.clipboard ?? true)} registry={createActionRegistry()} ctx={ctx} />);
   return { services, written, done, connect, probe };
@@ -62,6 +62,16 @@ describe("RelaySetup (first run, ADR-0186)", () => {
     expect(screen.getByRole("heading", { name: copy.easyHeading })).toBeTruthy();
     expect(screen.getByRole("heading", { name: copy.advancedHeading })).toBeTruthy();
     expect(screen.getByText(copy.advancedIntro)).toBeTruthy();
+  });
+
+  it("with the Cloudflare sign-in offered (ADR-0349), page one leads with it and keeps the deploy-button way as the other choice", async () => {
+    const start = vi.fn(() => Promise.resolve(true));
+    mount({ cloudflare: { start, isReturn: () => false, finish: vi.fn(), check: vi.fn() } });
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([copy.cloudflare.signIn.start, copy.cloudflare.otherWay]);
+    expect(screen.getByText(copy.cloudflare.signIn.permission)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: copy.cloudflare.otherWay }));
+    expect(screen.getByRole("heading", { name: a.heading })).toBeTruthy();
+    expect(start).not.toHaveBeenCalled();
   });
 
   it("choosing it first asks for the two accounts, each its own step with its own confirmation, and says what is unverified", async () => {

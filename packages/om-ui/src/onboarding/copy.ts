@@ -1,3 +1,4 @@
+import type { CloudflareSignInCopy } from "./CloudflareSignIn";
 import type { HomeCopy } from "../home/copy";
 import type { LostDevicesCopy } from "../recovery/lostCopy";
 import type { JoinCopy } from "../devices/copy";
@@ -231,6 +232,10 @@ export interface RelaySetupCopy {
     /** After `setup.notLocked`: where in the vendor's account the person sets the setup value, so the refusal has a way forward. */
     readonly fixValue: string;
     readonly accounts: RelayAccountsCopy;
+    /** Setup with a vendor sign-in and no code-host account (ADR-0349); shown only when the host offers it. */
+    readonly signIn: CloudflareSignInCopy;
+    /** The deploy-button choice, when the sign-in is offered beside it. */
+    readonly otherWay: string;
   };
   readonly setup: {
     readonly heading: string;

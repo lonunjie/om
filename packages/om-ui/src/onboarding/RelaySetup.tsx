@@ -9,6 +9,7 @@ import type { OnboardingCopy, RelaySetupCopy } from "./copy";
 import { OnboardingFrame } from "./OnboardingFrame";
 import type { OnboardingPlatform } from "./platform";
 import { StepHeading } from "./StepHeading";
+import { CloudflareSignIn, type CloudflareSignInServices } from "./CloudflareSignIn";
 
 /** What the page needs from its host: it never fetches, stores or generates anything itself. */
 export interface RelaySetupServices {
@@ -24,6 +25,8 @@ export interface RelaySetupServices {
   readonly done: () => void;
   /** True when a setup value was already made on this device and not yet used: the person is coming back to a setup they started (a phone often reloads a tab left in the background). Optional; read only. */
   readonly resume?: () => Promise<boolean>;
+  /** Setup with a vendor sign-in and no code-host account (ADR-0349). Offered first when present; the deploy button stays as the other way. */
+  readonly cloudflare?: CloudflareSignInServices;
 }
 
 export interface RelaySetupProps {
@@ -151,8 +154,9 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
           <Text as="p">{copy.pick}</Text>
           <section className="om-onb__easy" aria-labelledby="om-onb-relay-easy-h">
             <Text as="h3" size="md" weight="bold" id="om-onb-relay-easy-h">{copy.easyHeading}</Text>
+            {services.cloudflare === undefined ? null : <CloudflareSignIn services={services.cloudflare} copy={copy.cloudflare.signIn} onConnected={services.done} idPrefix="om-onb" />}
             <div className="om-onb__actions">
-              <Button variant="primary" onClick={() => { setPhase("accounts"); }}>{copy.ownFree}</Button>
+              <Button variant={services.cloudflare === undefined ? "primary" : "quiet"} onClick={() => { setPhase("accounts"); }}>{services.cloudflare === undefined ? copy.ownFree : copy.cloudflare.otherWay}</Button>
             </div>
             <Text as="p" size="sm" tone="secondary">{copy.cloudflare.uses}</Text>
           </section>

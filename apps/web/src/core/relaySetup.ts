@@ -6,6 +6,7 @@
 import { adoptAdmission, checkProviderUrl, hasPendingAdmission, createIndexedDbSecretStore, pendingAdmissionHash, probeHome } from "@om/provider-http";
 import type { RelaySetupServices } from "@om/ui";
 import { saveRelayUrl, type ProviderEnv } from "./providerConfig";
+import { createCloudflareSetup, type SignInHost } from "./cloudflareSetup";
 
 export interface RelaySetupInput {
   readonly env: ProviderEnv;
@@ -13,6 +14,8 @@ export interface RelaySetupInput {
   readonly deployUrl?: string | undefined;
   /** Restarts the connection with whatever is saved. */
   readonly reconnect: () => void;
+  /** The "Sign in to Cloudflare" setup (ADR-0349), when this build carries a complete profile. */
+  readonly signIn?: SignInHost | undefined;
 }
 
 /** True once the person has set up a delivery service on this page load: first run then continues past the landing page they already saw. */
@@ -27,11 +30,11 @@ export const httpsOnly = (url: string | undefined): string | undefined => {
 /** Set when the setup step has shown this device's setup value, cleared when an address is connected: a returning person (a phone that reloaded the tab while they were deploying) reopens on the setup step. A pending secret alone is not enough, because it can exist without the person ever having seen the step. */
 const SETUP_SHOWN = "relay-setup-shown-v1";
 
-export function createRelaySetup({ env, deployUrl, reconnect }: RelaySetupInput): RelaySetupServices {
+export function createRelaySetup({ env, deployUrl, reconnect, signIn }: RelaySetupInput): RelaySetupServices {
   const loopback = env.allowLoopbackHttp === true;
   const secrets = createIndexedDbSecretStore(env.indexedDB);
   const link = httpsOnly(deployUrl);
-  return {
+  const services: RelaySetupServices = {
     deployUrl: link,
     async prepare() {
       const hex = await pendingAdmissionHash(secrets);
@@ -59,4 +62,12 @@ export function createRelaySetup({ env, deployUrl, reconnect }: RelaySetupInput)
     },
     done: reconnect,
   };
+  if (signIn === undefined) return services;
+  const cloudflare = createCloudflareSetup({
+    ...signIn, origin: "first_run",
+    prepare: () => pendingAdmissionHash(secrets),
+    probe: (baseUrl) => services.probe(baseUrl),
+    save: async (baseUrl) => ((await services.connect(baseUrl)) ? "ok" : "failed"),
+  });
+  return { ...services, cloudflare };
 }

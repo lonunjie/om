@@ -8,6 +8,10 @@
 #   1. checks the tools, fetches, and checks that <commit> (frozen by an agent after make verify) is on origin/main and carries <version>;
 #   2. builds that commit in a fresh temporary worktree and signs it with the online key read in memory from the vault
 #      (build/release.mjs --sign-from-vault --append-digest-log), then runs the release's own verify.mjs --require-signed;
+#   2b. builds and signs the relay release of the same commit (infra/cloudflare-home/release/build.mjs, same key and log rules) when its
+#      version is not logged yet, so the "Sign in to Cloudflare" setup (ADR-0349) can fetch it from public/relay-release/ on the web
+#      release's own origin (VITE_OM_RELAY_RELEASE_URL). A relay version already logged is not signed again: the copy the website
+#      already serves is checked against the log and kept. The vault may ask for its password once for each signing;
 #   3. tags the commit om-web-<version>, commits the new digest-log line to OM main and pushes both;
 #   4. stages the signed site on the branch release/om-web-<version> of the website checkout (default ../om.lonunjie.org,
 #      cloned if missing) and pushes that branch, so Pages builds a preview;
@@ -57,6 +61,18 @@ folder="$work/om/apps/web/release/$tag"
 [ -d "$folder" ] || die "the release folder $tag was not produced"
 (cd "$folder" && node verify.mjs --require-signed --require-provenance)
 
+say "Building and signing the relay release, if its version is new"
+relay_version=$(node -p 'require(process.argv[1]).version' "$work/om/infra/cloudflare-home/package.json")
+relay_log="$work/om/deploy/release-log/relay-digests.jsonl"
+relay_folder=""
+if grep -q "\"version\":\"$relay_version\"" "$relay_log" 2>/dev/null; then
+  printf 'relay %s is already logged; the website copy is checked and kept\n' "$relay_version"
+else
+  (cd "$work/om" && node infra/cloudflare-home/release/build.mjs --sign-from-vault --append-digest-log --out "$work/relay")
+  relay_folder="$work/relay/om-relay-$relay_version"
+  [ -f "$relay_folder/relay-manifest.json" ] && [ -f "$relay_folder/relay/worker.js" ] || die "the relay release $relay_version was not produced"
+fi
+
 say "Recording the digest-log line on OM main"
 line=$(tail -n 1 "$work/om/deploy/release-log/digests.jsonl")
 case $line in *"\"version\":\"$version\""*) ;; *) die "the digest log's last line is not for $version";; esac
@@ -67,6 +83,14 @@ git -C "$om" pull -q --rebase origin main
   || die "OM main's digest log moved since $commit; append the line from $work by hand"
 printf '%s\n' "$line" >> "$om/deploy/release-log/digests.jsonl"
 git -C "$om" add deploy/release-log/digests.jsonl
+if [ -n "$relay_folder" ]; then
+  relay_line=$(tail -n 1 "$relay_log")
+  case $relay_line in *"\"version\":\"$relay_version\""*) ;; *) die "the relay digest log's last line is not for $relay_version";; esac
+  [ "$(tail -n 2 "$relay_log" | head -n 1)" = "$(tail -n 1 "$om/deploy/release-log/relay-digests.jsonl")" ] \
+    || die "OM main's relay digest log moved since $commit; append the line from $relay_log by hand"
+  printf '%s\n' "$relay_line" >> "$om/deploy/release-log/relay-digests.jsonl"
+  git -C "$om" add deploy/release-log/relay-digests.jsonl
+fi
 git -C "$om" commit -q -m "release log: om-web $version" \
   -m "Signed with deploy/release-sign-and-stage.sh from a clean worktree of $commit (tag $tag); the release verified signed with provenance. Log-line append only, no code change. The mapped design documents were not re-read for this line." \
   -m "Design-Read: constitution_governance, discovery_first_contact, metadata_privacy, provider_deployment_supply_chain, relay_reachability" -m "Design-Departures: none"
@@ -80,9 +104,19 @@ if [ ! -d "$site/.git" ]; then git clone -q https://github.com/lonunjie/om.lonun
 branch="release/$tag"
 git -C "$site" fetch -q origin
 git -C "$site" checkout -q -B "$branch" origin/main
-node "$work/om/deploy/site-stage.mjs" "$folder" "$site"
+if [ -z "$relay_folder" ]; then
+  # Keep the relay release the website already serves, after checking it is the logged one (staging clears public/).
+  [ -f "$site/public/relay-release/relay-manifest.json" ] \
+    || die "relay $relay_version is logged but the website has no public/relay-release/; give infra/cloudflare-home/package.json a new version and run again"
+  relay_folder="$work/relay-kept"
+  cp -R "$site/public/relay-release" "$relay_folder"
+  kept_sha=$(node -e 'const c=require("node:crypto"),f=require("node:fs");process.stdout.write(c.createHash("sha256").update(f.readFileSync(process.argv[1])).digest("hex"))' "$relay_folder/relay-manifest.json")
+  grep -q "\"version\":\"$relay_version\".*\"manifestSha256\":\"$kept_sha\"" "$om/deploy/release-log/relay-digests.jsonl" \
+    || die "the website's relay release is not the logged relay $relay_version; give infra/cloudflare-home/package.json a new version and run again"
+fi
+node "$work/om/deploy/site-stage.mjs" "$folder" "$site" --relay "$relay_folder"
 git -C "$site" add -A public
-git -C "$site" commit -q -m "om-web $version (signed): see docs/releases/$tag.md in the OM repository"
+git -C "$site" commit -q -m "om-web $version (signed), relay $relay_version: see docs/releases/$tag.md in the OM repository"
 git -C "$site" push -q -u origin "$branch"
 alias=$(printf '%s' "$branch" | tr '/.' '--')
 printf '\nPreview: https://%s.om-lonunjie.pages.dev (Cloudflare Pages builds it within a few minutes)\n' "$alias"

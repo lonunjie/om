@@ -78,10 +78,10 @@ export const pkceChallenge = async (verifier: string): Promise<string> =>
   b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
 
 /** Makes a fresh verifier and state, keeps them in `store`, and returns the address to open (same tab). */
-export async function beginSignIn(profile: CloudflareInstallProfile, store: PendingStore, now = Date.now()): Promise<string> {
+export async function beginSignIn(profile: CloudflareInstallProfile, store: PendingStore, now = Date.now(), origin: SignInOrigin = "first_run"): Promise<string> {
   const verifier = randomB64(32);
   const state = randomB64(16);
-  store.setItem(PENDING, JSON.stringify({ verifier, state, at: now }));
+  store.setItem(PENDING, JSON.stringify({ verifier, state, at: now, origin }));
   const u = new URL(profile.authorizeUrl);
   u.searchParams.set("response_type", "code");
   u.searchParams.set("client_id", profile.clientId);
@@ -91,6 +91,16 @@ export async function beginSignIn(profile: CloudflareInstallProfile, store: Pend
   u.searchParams.set("code_challenge", await pkceChallenge(verifier));
   u.searchParams.set("code_challenge_method", "S256");
   return u.href;
+}
+
+/** Which screen started the sign-in, so the return reopens it: first run, or Settings > Message delivery (adding a backup). */
+export type SignInOrigin = "first_run" | "settings";
+
+/** The screen that started the sign-in waiting in `store`, or `undefined` when none is waiting. Read only: the entry stays for `finishSignIn`. */
+export function pendingOrigin(store: PendingStore): SignInOrigin | undefined {
+  const raw = store.getItem(PENDING);
+  if (raw === null) return undefined;
+  try { const p: unknown = JSON.parse(raw); return isRecord(p) && p.origin === "settings" ? "settings" : "first_run"; } catch { return undefined; }
 }
 
 /** True when this page load is the return from the sign-in page (the app then finishes the setup instead of showing page one). */

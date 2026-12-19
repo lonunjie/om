@@ -1313,6 +1313,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/cloudflareSetup.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/cloudflareSetup.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/cloudflareInstall.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -15727,6 +15741,20 @@
     },
     {
       "path": "packages/om-ui/src/onboarding/RelaySetup.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/onboarding/CloudflareSignIn.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/onboarding/CloudflareSignIn.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

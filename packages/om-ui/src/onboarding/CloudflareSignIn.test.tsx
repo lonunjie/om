@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { testCopy } from "./__fixtures__/copy";
+import { CloudflareSignIn, type CloudflareSetupOutcome, type CloudflareSignInServices } from "./CloudflareSignIn";
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+const copy = testCopy.relay.cloudflare.signIn;
+function rig(over: Partial<CloudflareSignInServices> & { outcomes?: CloudflareSetupOutcome[] } = {}) {
+  const outcomes = [...(over.outcomes ?? [{ kind: "connected", revokeFailed: false }])];
+  const finish = vi.fn<CloudflareSignInServices["finish"]>((progress) => { progress("deploying"); return Promise.resolve(outcomes.shift() ?? { kind: "connected", revokeFailed: false }); });
+  const services: CloudflareSignInServices = {
+    start: over.start ?? vi.fn(() => Promise.resolve(true)),
+    isReturn: over.isReturn ?? (() => false),
+    finish: over.finish ?? finish,
+    check: over.check ?? vi.fn(() => Promise.resolve({ kind: "connected", revokeFailed: false } as const)),
+  };
+  const onConnected = vi.fn();
+  render(<CloudflareSignIn services={services} copy={copy} onConnected={onConnected} idPrefix="t" />);
+  return { services, finish, onConnected };
+}
+
+describe("CloudflareSignIn (ADR-0349)", () => {
+  it("says the permission covers every Worker in the account before the person signs in, and opens the sign-in on a press", async () => {
+    const start = vi.fn(() => Promise.resolve(true));
+    rig({ start });
+    expect(screen.getByText(copy.permission)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: copy.start }));
+    expect(start).toHaveBeenCalledOnce();
+    expect(screen.getByRole("status").textContent).toBe(copy.opening);
+  });
+
+  it("finishes a return once, lets the person choose among several accounts, and carries on when stored", async () => {
+    const { finish, onConnected } = rig({ isReturn: () => true, outcomes: [{ kind: "choose_account", accounts: [{ id: "a1", name: "Home" }, { id: "a2", name: "Work" }] }, { kind: "connected", revokeFailed: false }] });
+    await userEvent.click(await screen.findByRole("button", { name: copy.use("Work") }));
+    await waitFor(() => { expect(onConnected).toHaveBeenCalledOnce(); });
+    expect(finish).toHaveBeenCalledTimes(2);
+    expect(finish.mock.calls[1]?.[1]).toBe("a2");
+  });
+
+  it("explains a refusal, offers to sign in again, and says where to remove a permission that could not be handed back", async () => {
+    rig({ isReturn: () => true, outcomes: [{ kind: "failed", reason: "declined", revokeFailed: true }] });
+    expect((await screen.findByRole("alert")).textContent).toBe(copy.failed.declined);
+    expect(screen.getByRole("note").textContent).toBe(copy.revokeFailed);
+    expect(screen.getByRole("button", { name: copy.again })).toBeTruthy();
+  });
+
+  it("shows a just-made address that does not answer yet and checks it again without a new sign-in", async () => {
+    const check = vi.fn(() => Promise.resolve({ kind: "connected", revokeFailed: false } as const));
+    const { onConnected } = rig({ isReturn: () => true, check, outcomes: [{ kind: "not_answering", baseUrl: "https://om-relay.x.workers.dev", revokeFailed: false }] });
+    expect(await screen.findByText(copy.address("https://om-relay.x.workers.dev"))).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: copy.checkAgain }));
+    await waitFor(() => { expect(onConnected).toHaveBeenCalledOnce(); });
+    expect(check).toHaveBeenCalledWith("https://om-relay.x.workers.dev", expect.any(Function));
+  });
+
+  it("waits for Continue when stored but the permission could not be handed back", async () => {
+    const { onConnected } = rig({ isReturn: () => true, outcomes: [{ kind: "connected", revokeFailed: true }] });
+    await userEvent.click(await screen.findByRole("button", { name: copy.continue }));
+    expect(onConnected).toHaveBeenCalledOnce();
+  });
+});

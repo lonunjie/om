@@ -18,9 +18,12 @@ export async function noPasskeys(page: Page): Promise<void> {
   });
 }
 
+/** The deploy-button way: "Set up my own, free", or "Or set it up with GitHub or GitLab instead" when the build offers the Cloudflare sign-in (ADR-0349). */
+export const OWN_RELAY_CHOICE = /^(?:Set up my own, free|Or set it up with GitHub or GitLab instead)$/;
+
 /** "Set up my own, free" opens a page asking for the two accounts first: press "I have it" for both and continue (2026-11-14, D30). */
 export async function chooseOwnRelay(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Set up my own, free" }).click();
+  await page.getByRole("button", { name: OWN_RELAY_CHOICE }).click();
   await expect(page.getByRole("heading", { name: "Before you start" })).toBeVisible();
   for (const b of await page.getByRole("button", { name: "I have it" }).all()) await b.click();
   await page.getByRole("button", { name: "Continue" }).click();

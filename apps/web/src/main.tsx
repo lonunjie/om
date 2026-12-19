@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ConfiguredApp } from "./core/ConfiguredApp";
 import { watchInviteAddress } from "./invite/pendingInvite";
+import { routeSignInReturn } from "./core/cloudflareSetup";
 import { applyWhenIdle, registerServiceWorker } from "./sw/register";
 import "./landing/landing.css";
 
@@ -10,6 +11,8 @@ if (!root) throw new Error("missing #root");
 
 // An invitation link opened in this tab: read the token from the address fragment before anything renders.
 watchInviteAddress();
+// Back from the Cloudflare sign-in started in Settings (ADR-0349): reopen Settings > Message delivery, where the setup finishes.
+routeSignInReturn(sessionStorage, location, (url) => { history.replaceState(history.state, "", url); });
 
 // Production: the real Core over the device vault, connected to the Home named by configuration (a stored choice, else the
 // build default VITE_OM_RELAY_URL). With none configured the app says so ("Not connected to a provider") and queues
