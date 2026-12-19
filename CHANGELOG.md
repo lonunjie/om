@@ -1,3 +1,8 @@
+# 2026-12-19 PHT — Messages written a week offline still arrive; plugins and bridges after the first real release (ADR-0345)
+
+- **Delivery:** a 1:1 message that waited on the device for more than a day (no signal, or the contact's Home unreachable) is now sealed afresh before it goes out, with the same message identity. Before, a message written a week without signal was refused by the Home as expired and showed as failed, and one that waited six days was kept at the Home for one day only. A Home that refuses a run-out wrapper gets a fresh one instead of failing the message. Short outages still resend the exact same bytes. See `2026-12-19-queued-messages-sealed-afresh.md`.
+- **Roadmap:** plugins and bridges no longer block the first real release (ADR-0345); the plugin-frame hosting question stays open for the operator.
+
 # 2026-12-19 PHT — Plugins and bridges checked for packaging: not ready
 
 - **Roadmap:** packaging plugins and bridges into release builds was the next item. Neither is built enough: nothing runs plugin code yet (no web plugin runtime on a separate site, no device vault signer, no install from a link), and no bridge endpoint exists for a person to run. Nothing was packaged; the roadmap rows now say what is missing. See `2026-12-19-plugins-and-bridges-not-packageable.md`.

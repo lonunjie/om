@@ -236,6 +236,9 @@ struct NetState {
     /// Loopback Homes that are down: deposits to them are `unavailable`, and nothing can be drained from them.
     blocked: Vec<String>,
     revoked_room_grants: std::collections::BTreeSet<(String, String)>,
+    /// When set, the loopback Home's wall clock (POSIX seconds): it refuses a sealed wrapper past its own `expires_at`
+    /// as `expired`, as a real Home does (SEALED_SENDER_DELIVERY_PROFILE section 7). Unset, expiry is not checked.
+    home_now_s: Option<u64>,
     deposits: u64,
     /// Every deposit a relay ever received, in order (the relay-visible byte stream; mailboxes are drained by acks).
     log: Vec<(Vec<u8>, Vec<u8>)>,
@@ -293,6 +296,10 @@ impl LoopbackNetwork {
     }
     pub fn unblock_home(&self, relay_uri: &str) {
         self.0.borrow_mut().blocked.retain(|u| u != relay_uri);
+    }
+    /// Give every loopback Home a wall clock (POSIX seconds) so it refuses expired sealed wrappers; `None` stops checking.
+    pub fn set_home_clock(&self, now_s: Option<u64>) {
+        self.0.borrow_mut().home_now_s = now_s;
     }
     pub fn deposit_count(&self) -> u64 {
         self.0.borrow().deposits
@@ -591,6 +598,15 @@ impl LoopbackNetwork {
                 relay_uri,
                 bytes,
             } => {
+                if let (Some(now), Some(exp)) = (s.home_now_s, crate::flows::wrapper_expiry(bytes))
+                    && exp.saturating_add(crate::crypto::delivery::CLOCK_SKEW) < now
+                {
+                    return NetResult::Err {
+                        error: NetError::Rejected {
+                            reason: RejectReason::Expired,
+                        },
+                    };
+                }
                 let mailbox = mailbox_of_deposit(mailbox, relay_uri.as_deref());
                 if let Some(uri) = relay_uri
                     && s.revoked_room_grants

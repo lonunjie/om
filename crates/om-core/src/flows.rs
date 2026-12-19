@@ -101,6 +101,11 @@ const KIND_RELAYSET: u64 = 6;
 const KIND_RELAYSET_ACK: u64 = 7;
 /// Deposits that make no progress this many times in a row move to the peer's next route (same inner envelope).
 pub const FAILOVER_AFTER: u32 = 2;
+/// A queued 1:1 deposit whose sealed wrapper has less than `WRAPPER_TTL_S` minus this left (it was written offline, or
+/// the peer's Home was unreachable for a while) is sealed afresh before it goes out, so a message written on a week
+/// without signal is never refused as `expired` and the Home keeps it for a full retention from the day it arrives
+/// (SEALED_SENDER_DELIVERY_PROFILE section 7: a newly sealed wrapper, a fresh `delivery_id`, the same inner EventID).
+pub const WRAPPER_REFRESH_S: u64 = 24 * 60 * 60;
 /// A route the sender failed over from is tried last for this long.
 pub const UNHEALTHY_MS: u64 = 10 * 60 * 1000;
 /// A route dropped from our RelaySet is still polled this long (add/overlap/ack/drain/revoke; R-187's 30-day floor).
@@ -272,6 +277,25 @@ fn deposit_call(route: &RelayEntry, bytes: Vec<u8>) -> NetCall {
         relay_uri: (!route.is_legacy()).then(|| route.relay_uri.clone()),
         bytes,
     }
+}
+
+/// The authenticated-but-public `expires_at` (key 7) of a `SealedDeliveryEnvelope` (object type 23); `None` for any
+/// other bytes.
+pub fn wrapper_expiry(wrapper: &[u8]) -> Option<u64> {
+    let v = cbor::decode(wrapper).ok()?;
+    if v.get(0).ok()?.u().ok()? != 23 {
+        return None;
+    }
+    v.get(7).ok()?.u().ok()
+}
+
+/// Sealed more than [`WRAPPER_REFRESH_S`] before `now_s` (or with a shorter life than that from the start).
+fn wrapper_stale(wrapper: &[u8], now_s: u64) -> bool {
+    wrapper_expiry(wrapper).is_some_and(|x| {
+        x < now_s
+            .saturating_add(WRAPPER_TTL_S)
+            .saturating_sub(WRAPPER_REFRESH_S)
+    })
 }
 
 pub struct Tx<'a, R: RngCore + CryptoRng> {
@@ -2865,6 +2889,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.retry_dirty_heads();
         self.drop_closed_routes();
         self.maintain_addresses();
+        self.refresh_wrappers();
         if self.offers.is_empty() {
             return;
         }
@@ -2915,6 +2940,95 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             None => self.failover_deposit(pos, fo, &uri, &mailbox),
         }
+    }
+
+    /// Seal afresh every queued 1:1 deposit whose wrapper has run down (see [`WRAPPER_REFRESH_S`]).
+    fn refresh_wrappers(&mut self) {
+        let now_s = self.now_s();
+        let stale: Vec<usize> = (0..self.st.app.outbox.len())
+            .filter(|&pos| {
+                let e = &self.st.app.outbox[pos];
+                e.failover.is_some()
+                    && matches!(&e.call, NetCall::Deposit { bytes, .. }
+                        if wrapper_stale(bytes, now_s))
+            })
+            .collect();
+        for pos in stale {
+            self.refresh_wrapper(pos);
+        }
+    }
+
+    /// Re-seal the inner envelope of the deposit at `pos` for the route it targets (or, when that route is gone, the
+    /// peer's first sealable one) with a full wrapper lifetime from now. Returns whether the wrapper changed. Nothing
+    /// changes when no route can be sealed to or the new wrapper would not live longer.
+    fn refresh_wrapper(&mut self, pos: usize) -> bool {
+        let Some(e) = self.st.app.outbox.get(pos) else {
+            return false;
+        };
+        let (Some(fo), NetCall::Deposit { bytes, .. }) = (e.failover.clone(), &e.call) else {
+            return false;
+        };
+        let Some(old) = wrapper_expiry(bytes) else {
+            return false;
+        };
+        match fo.device.clone() {
+            Some(dev) => {
+                let conv = fo.conversation_id.clone();
+                self.with_dev(&conv, &dev, |tx| tx.reseal_deposit(pos, &fo, old))
+                    .unwrap_or(false)
+            }
+            None => self.reseal_deposit(pos, &fo, old),
+        }
+    }
+
+    fn reseal_deposit(&mut self, pos: usize, fo: &Failover, old_expiry: u64) -> bool {
+        let Some(rel) = self.st.app.relationships.get(&fo.conversation_id).cloned() else {
+            return false;
+        };
+        let Some(NetCall::Deposit {
+            mailbox, relay_uri, ..
+        }) = self.st.app.outbox.get(pos).map(|e| e.call.clone())
+        else {
+            return false;
+        };
+        let targets = self.peer_targets(&rel);
+        let same = |r: &RelayEntry| {
+            r.capability == mailbox && (!r.is_legacy()).then(|| r.relay_uri.clone()) == relay_uri
+        };
+        let Some((pd, route)) = targets
+            .iter()
+            .find(|(_, r)| same(r))
+            .or_else(|| targets.first())
+            .cloned()
+        else {
+            return false;
+        };
+        let now_s = self.now_s();
+        let deadline = now_s
+            .saturating_add(WRAPPER_TTL_S)
+            .min(pd.public.expires_at);
+        // Nothing gained (the peer's key ends soon anyway), unless the old wrapper is already past its expiry.
+        let old_dead = old_expiry.saturating_add(delivery::CLOCK_SKEW) < now_s;
+        if deadline <= now_s
+            || (!old_dead && deadline < old_expiry.saturating_add(WRAPPER_REFRESH_S))
+        {
+            return false;
+        }
+        let Ok(inner) = hb(&fo.inner) else {
+            return false;
+        };
+        let Ok(wrapper) = self.seal_to_deadline(&pd, &route, &inner, deadline) else {
+            return false;
+        };
+        let moved = !same(&route);
+        if let Some(e) = self.st.app.outbox.get_mut(pos) {
+            e.call = deposit_call(&route, wrapper);
+            e.fails = 0;
+            if moved && let Some(f) = e.failover.as_mut() {
+                f.tried.clear();
+            }
+        }
+        true
     }
 
     fn failover_deposit(&mut self, pos: usize, fo: Failover, uri: &str, mailbox: &[u8]) {
@@ -3207,6 +3321,21 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 }
                 if let Some((_, Some(c), Some(m))) = &info {
                     self.set_delivery(c, m, DeliveryState::PendingReconciliation);
+                }
+                Ok(())
+            }
+            K::Terminal(RejectReason::Expired)
+                if matches!(&entry.call, NetCall::Deposit { bytes, .. }
+                    if wrapper_stale(bytes, self.now_s()))
+                    && self.refresh_wrapper(pos) =>
+            {
+                // The Home refused a wrapper that ran out while it waited here: sealed afresh, it stays queued with
+                // the same EventID. A second `expired` finds a fresh wrapper and fails the message as before.
+                if let Some((op, ..)) = &info {
+                    self.set_outcome(op, OutcomeClass::PendingNetwork);
+                }
+                if let Some((_, Some(c), Some(m))) = &info {
+                    self.set_delivery(c, m, DeliveryState::PendingNetwork);
                 }
                 Ok(())
             }
