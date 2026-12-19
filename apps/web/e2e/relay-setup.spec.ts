@@ -48,7 +48,7 @@ async function startSetup(page: Page): Promise<void> {
     };
   }), E2E_ADMISSION_SECRET.toString("hex"));
   await page.getByRole("button", { name: "Get started" }).click();
-  await expect(page.getByRole("heading", { name: "OM is different" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up your delivery service" })).toBeVisible();
   await page.getByRole("button", { name: OWN_RELAY_CHOICE }).click();
   await expect(page.getByRole("heading", { name: "Before you start" })).toBeVisible();
 }

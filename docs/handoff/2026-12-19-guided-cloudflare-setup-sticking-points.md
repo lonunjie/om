@@ -188,3 +188,11 @@ exactly `workers-scripts.edit account-settings.read`, so no change to the client
 shorter than 8 characters; OM's state is 16 random bytes (22 characters), so keep any test or change at 8 or more. Still unchecked:
 the consent screen, the token exchange from a page (CORS), whether `account-settings.read` lets `GET /accounts` list the account,
 and the upload.
+
+**Setup page as choice cards (same evening, operator: "the onboarding should be clean", "each choice is a big button"):** page
+one is "Set up your delivery service", then **Easy** (Use Cloudflare login; Use your Cloudflare account + GitHub) and **Advanced**
+(Install on your own server, coming later, not pressable), built with `SetupChoice` (`packages/om-ui/src/onboarding`): the card is
+the button, one short line, an info button opens the details in place. The Git way is labelled GitHub only: Cloudflare's deploy
+form may offer GitLab, but nobody here has tried it, so its info says so. The operator wrote "home relay"; the title keeps
+"delivery service" (plain-words rule, AGENT_UX_BRIEF section 7, copy test); change it only on the operator's word. The e2e specs'
+headings and button names were updated but the e2e suite was not run.

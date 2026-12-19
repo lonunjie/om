@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
+import { SetupChoice } from "./SetupChoice";
 
 /** The steps of a sign-in setup, in order, so the page can say what is happening. */
 export type CloudflareSetupStep = "signing_in" | "release" | "deploying" | "checking" | "saving";
@@ -47,12 +48,13 @@ export interface CloudflareSignInServices {
 export interface CloudflareSignInCopy {
   /** Names the block for screen readers; the button already says it, so it is not shown. */
   readonly heading: string;
-  /** Behind "Learn more": what happens. */
+  /** Behind the info button: what happens. */
   readonly intro: string;
-  /** ADR-0130 rule 2: the permission covers every Worker in the account, never described as limited to OM. Always shown, under the button. */
+  /** ADR-0130 rule 2: the permission covers every Worker in the account, never described as limited to OM. Always shown, as the choice's line. */
   readonly permission: string;
-  /** Behind "Learn more": the free account, and to stop if payment details are asked. */
+  /** Behind the info button: the free account, and to stop if payment details are asked. */
   readonly account: string;
+  /** Accessible name of the info button. */
   readonly learnMore: string;
   readonly start: string;
   readonly opening: string;
@@ -131,13 +133,7 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix }: Clou
       <h3 id={h} className="om-visually-hidden">{copy.heading}</h3>
       {state.k === "idle" ? (
         <>
-          <div className="om-onb__actions">{startButton(copy.start)}</div>
-          <Text as="p" size="sm" tone="secondary">{copy.permission}</Text>
-          <details className="om-onb__more">
-            <summary>{copy.learnMore}</summary>
-            <Text as="p">{copy.intro}</Text>
-            <Text as="p">{copy.account}</Text>
-          </details>
+          <SetupChoice label={copy.start} line={copy.permission} info={[copy.intro, copy.account]} infoLabel={copy.learnMore} onChoose={start} />
         </>
       ) : null}
       {state.k === "working" ? <Text as="p" role="status">{state.step === "opening" ? copy.opening : copy.steps[state.step]}</Text> : null}

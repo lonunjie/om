@@ -197,16 +197,15 @@ export interface RelayAccountStepCopy {
 
 export interface RelaySetupCopy {
   readonly heading: string;
-  /** Why OM is different: one short sentence (operator, 2026-12-19: "too many words"). */
-  readonly why: readonly string[];
-  readonly ownFree: string;
+  /** Label of the group of built ways. */
+  readonly easyHeading: string;
   /** The small disclosure that holds details a person does not need to go on. */
   readonly learnMore: string;
-  /** Summary of the small disclosure that lists choices not built yet. */
+  /** Label of the group of ways not built yet. */
   readonly advancedHeading: string;
-  /** Line under the Advanced heading: the choices are coming later. */
+  /** The line under each not-built way: it is coming later. */
   readonly advancedIntro: string;
-  /** Choices that are listed and not built yet: plain text, never a control. */
+  /** Ways that are listed and not built yet: shown as choices that cannot be pressed. */
   readonly later: { readonly items: readonly string[] };
   /** The only strings that may name a vendor. */
   readonly cloudflare: {
@@ -232,8 +231,11 @@ export interface RelaySetupCopy {
     readonly accounts: RelayAccountsCopy;
     /** Setup with a vendor sign-in and no code-host account (ADR-0349); shown only when the host offers it. */
     readonly signIn: CloudflareSignInCopy;
-    /** The deploy-button choice, when the sign-in is offered beside it. */
+    /** The deploy-button choice: its label, its one line, the details behind its info button and that button's name. */
     readonly otherWay: string;
+    readonly otherWayLine: string;
+    readonly otherWayInfo: readonly string[];
+    readonly otherWayMore: string;
   };
   readonly setup: {
     readonly heading: string;

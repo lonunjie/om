@@ -27,9 +27,9 @@ describe("CloudflareSignIn (ADR-0349)", () => {
     const start = vi.fn(() => Promise.resolve(true));
     rig({ start });
     expect(screen.getByText(copy.permission)).toBeTruthy();
-    expect(screen.getByText(copy.permission).closest("details")).toBeNull();
-    expect(screen.getByText(copy.learnMore).tagName).toBe("SUMMARY");
-    expect(screen.getByText(copy.intro).closest("details")).not.toBeNull();
+    expect(screen.getByText(copy.permission).closest("[hidden]")).toBeNull();
+    expect(screen.getByRole("button", { name: copy.learnMore }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByText(copy.intro).closest("[hidden]")).not.toBeNull();
     expect(screen.getByRole("region", { name: copy.heading })).toBeTruthy(); // named for screen readers; the button says it on screen
     await userEvent.click(screen.getByRole("button", { name: copy.start }));
     expect(start).toHaveBeenCalledOnce();

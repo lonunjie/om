@@ -118,7 +118,6 @@ describe("English copy catalog", () => {
     const relay = people.filter(([path]) => path.startsWith("o.relay.") && path !== "o.relay.cloudflare.addressExample").map(([path, s]) => [path, permissionWords(path, s.replaceAll("OM_ADMISSION", ""))] as const);
     expect(relay.map(([, s]) => s).join("\n")).not.toMatch(/\b(?:relay|Worker|Durable|admission|hash|SHA)\b/i);
     expect(relay.map(([, s]) => s).join("\n")).not.toMatch(/\bHome\b/); // "a computer at home" is plain speech; the technical name "Home" is not
-    expect(onboardingCopy.relay.ownFree).toBe("Set up my own, free");
     // The walkthrough still needs to confirm which label is visible and which account options are offered.
     const c = onboardingCopy.relay.cloudflare;
     expect(c.steps.some((x) => /OM setup value/.test(x) && /OM_ADMISSION/.test(x))).toBe(true);
@@ -136,7 +135,9 @@ describe("English copy catalog", () => {
     expect(c.openAgain).toMatch(/Check what the new tab asks you to do/);
     expect(c.signIn.permission).toMatch(/every Worker in your Cloudflare account, not only OM's/);
     // Operator, 2026-12-19 ("too many words"): one short line on page one, the rest behind Learn more.
-    expect(onboardingCopy.relay.why).toHaveLength(1);
+    expect(onboardingCopy.relay.heading).toBe("Set up your delivery service");
+    expect(c.otherWay).toMatch(/GitHub/);
+    expect(c.otherWayInfo.join(" ")).toMatch(/GitLab may work too, but we have not tried it yet/); // never promised
     expect(c.signIn.failed.refused).toMatch(/not yours/);
     expect(c.signIn.account).toMatch(/Stop if Cloudflare asks for payment details/);
   });

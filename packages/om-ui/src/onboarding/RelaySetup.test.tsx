@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -43,7 +43,7 @@ function mount(over: { cloudflare?: RelaySetupServices["cloudflare"]; probe?: Ho
 }
 
 const a = copy.cloudflare.accounts;
-const choose = async (): Promise<void> => { await userEvent.click(screen.getByRole("button", { name: copy.ownFree })); };
+const choose = async (): Promise<void> => { await userEvent.click(screen.getByRole("button", { name: copy.cloudflare.otherWay })); };
 /** Page one, then the accounts page with both confirmations, then the setup page. */
 const pickOwn = async (): Promise<void> => {
   await choose();
@@ -52,27 +52,32 @@ const pickOwn = async (): Promise<void> => {
 };
 
 describe("RelaySetup (first run, ADR-0186)", () => {
-  it("page one says why OM is different in one line, offers the built way as a button and keeps the others, as plain text, behind a small disclosure", () => {
+  it("page one is a title and big choices: the deploy-button way, and the own-server way listed but not pressable; no explanations on the screen", async () => {
     mount();
     expect(screen.getByRole("heading", { name: copy.heading })).toBeTruthy();
-    expect(copy.why).toHaveLength(1);
-    for (const line of copy.why) expect(screen.getByText(line)).toBeTruthy();
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([copy.ownFree]);
+    const easy = screen.getByRole("group", { name: copy.easyHeading });
+    const advanced = screen.getByRole("group", { name: copy.advancedHeading });
+    const git = within(easy).getByRole("button", { name: copy.cloudflare.otherWay });
+    expect(git.getAttribute("aria-describedby")).toBeTruthy();
+    for (const item of copy.later.items) expect((within(advanced).getByRole("button", { name: item }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("link")).toBeNull();
-    for (const item of copy.later.items) {
-      expect(screen.getByText(item).closest("button")).toBeNull();
-      expect(screen.getByText(item).closest("details")).not.toBeNull();
-    }
-    expect(screen.getByText(copy.advancedHeading).tagName).toBe("SUMMARY");
-    expect(screen.getByText(copy.advancedIntro).closest("details")).not.toBeNull();
+    // Details only behind the info button.
+    const info = within(easy).getByRole("button", { name: copy.cloudflare.otherWayMore });
+    const detail = screen.getByText(copy.cloudflare.otherWayInfo[0] ?? "");
+    expect(detail.closest("[hidden]")).not.toBeNull();
+    await userEvent.click(info);
+    expect(info.getAttribute("aria-expanded")).toBe("true");
+    expect(detail.closest("[hidden]")).toBeNull();
   });
 
-  it("with the Cloudflare sign-in offered (ADR-0349), page one leads with it and keeps the deploy-button way as the other choice", async () => {
+  it("with the Cloudflare sign-in offered (ADR-0349), page one leads with it, its line says the permission covers every Worker, and the deploy-button way stays", async () => {
     const start = vi.fn(() => Promise.resolve(true));
     mount({ cloudflare: { start, isReturn: () => false, finish: vi.fn(), check: vi.fn() } });
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([copy.cloudflare.signIn.start, copy.cloudflare.otherWay]);
-    expect(screen.getByText(copy.cloudflare.signIn.permission).closest("details")).toBeNull(); // ADR-0130 rule 2: always shown
-    for (const line of [copy.cloudflare.signIn.intro, copy.cloudflare.signIn.account]) expect(screen.getByText(line).closest("details")).not.toBeNull();
+    const easy = screen.getByRole("group", { name: copy.easyHeading });
+    const choices = within(easy).getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded"));
+    expect(choices.map((b) => b.getAttribute("aria-labelledby") === null ? b.textContent : document.getElementById(b.getAttribute("aria-labelledby") ?? "")?.textContent)).toEqual([copy.cloudflare.signIn.start, copy.cloudflare.otherWay]);
+    expect(screen.getByText(copy.cloudflare.signIn.permission).closest("[hidden]")).toBeNull(); // ADR-0130 rule 2: always shown
+    for (const line of [copy.cloudflare.signIn.intro, copy.cloudflare.signIn.account]) expect(screen.getByText(line).closest("[hidden]")).not.toBeNull();
     await userEvent.click(screen.getByRole("button", { name: copy.cloudflare.otherWay }));
     expect(screen.getByRole("heading", { name: a.heading })).toBeTruthy();
     expect(start).not.toHaveBeenCalled();

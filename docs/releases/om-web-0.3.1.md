@@ -13,8 +13,9 @@ This is a private test build for the operator, not a public release (OM is in it
   finds it; a return that finds none says to sign in again. The build now asks for the scopes OM's registered client lists,
   `workers-scripts.edit account-settings.read` (Workers Editor, Account Settings Read; `apps/web/.env.production`), which
   Cloudflare's sign-in page accepts.
-- **Fewer words on the setup screens.** Page one has one sentence and one button; the permission line stays under the button
-  (ADR-0130 rule 2); everything else is behind a small "Learn more" or "Advanced".
+- **A clean setup page.** A title and big choices: Easy, "Use Cloudflare login" or "Use your Cloudflare account + GitHub";
+  Advanced, "Install on your own server" (coming later). Each choice has at most one short line; the Cloudflare one says the
+  permission covers every Worker in the account (ADR-0130 rule 2). Details open from an info button beside each choice.
 
 ## Not in this release
 

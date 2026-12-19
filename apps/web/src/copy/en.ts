@@ -639,16 +639,13 @@ const onboardingBase: OnboardingCopy = {
     origin: ORIGIN,
   },
   relay: {
-    heading: "OM is different",
-    // Operator, 2026-12-19: the setup was "very intimidating. Too many words explaining things." One sentence per screen; details behind a small disclosure.
-    why: ["You own your data and your delivery service, so your messages stay yours."],
-    ownFree: "Set up my own, free",
+    // Operator, 2026-12-19: "the onboarding should be clean": a title and big choices, explanations only behind each choice's info button.
+    heading: "Set up your delivery service",
+    easyHeading: "Easy",
     learnMore: "Learn more",
     advancedHeading: "Advanced",
-    advancedIntro: "Set up your own server. These are coming later.",
-    later: {
-      items: ["On my own server, as a container", "With an install script", "On a computer at home, through a tunnel", "On my own server, with open ports"],
-    },
+    advancedIntro: "Coming later",
+    later: { items: ["Install on your own server"] },
     // ADR-0186 decision 2: the only place a vendor is named. The copy test (en.test.ts) allows provider names in this group and nowhere else.
     cloudflare: {
       steps: [
@@ -693,10 +690,10 @@ const onboardingBase: OnboardingCopy = {
       signIn: {
         heading: "Sign in to Cloudflare",
         intro: "OM sets up your delivery service in your free Cloudflare account, changes nothing you already have there, and gives the permission back when it is done. You do not need GitHub or GitLab.",
-        permission: "Free. Cloudflare asks to let OM change every Worker in your Cloudflare account, not only OM's.",
+        permission: "Free. Lets OM change every Worker in your Cloudflare account, not only OM's.",
         account: "If you have no Cloudflare account, you can make one on the sign-in page. Stop if Cloudflare asks for payment details.",
-        learnMore: "Learn more",
-        start: "Sign in to Cloudflare",
+        learnMore: "More about Cloudflare login",
+        start: "Use Cloudflare login",
         opening: "Opening the Cloudflare sign-in page",
         steps: {
           signing_in: "Finishing your Cloudflare sign-in",
@@ -727,9 +724,15 @@ const onboardingBase: OnboardingCopy = {
         revokeFailed: "OM could not give the permission back to Cloudflare. To remove it yourself, open your Cloudflare profile and remove OM from the apps that can use your account.",
         ready: "Your delivery service is ready.",
         continue: "Continue",
-        again: "Sign in to Cloudflare again",
+        again: "Use Cloudflare login again",
       },
-      otherWay: "Or set it up with GitHub or GitLab instead",
+      otherWay: "Use your Cloudflare account + GitHub",
+      otherWayLine: "Free. You paste a setup value into Cloudflare.",
+      otherWayInfo: [
+        "Cloudflare copies OM's setup into your GitHub account, then runs it in your Cloudflare account.",
+        "GitLab may work too, but we have not tried it yet.",
+      ],
+      otherWayMore: "More about the GitHub way",
       notReady: "This way of setting up is not ready yet. If you already have a delivery service of your own, type its address below.",
       fixValue: "To fix it in Cloudflare: open Workers & Pages, choose your delivery service, then Settings, then Variables and Secrets. Set OM_ADMISSION to your OM setup value shown above, save it, wait a minute, and check the address again.",
     },

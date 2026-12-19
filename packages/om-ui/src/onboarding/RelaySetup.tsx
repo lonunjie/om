@@ -10,6 +10,7 @@ import { OnboardingFrame } from "./OnboardingFrame";
 import type { OnboardingPlatform } from "./platform";
 import { StepHeading } from "./StepHeading";
 import { CloudflareSignIn, type CloudflareSignInServices } from "./CloudflareSignIn";
+import { SetupChoice } from "./SetupChoice";
 
 /** What the page needs from its host: it never fetches, stores or generates anything itself. */
 export interface RelaySetupServices {
@@ -70,7 +71,7 @@ function describe(copy: RelaySetupCopy, r: HomeProbeResult): string {
 
 /**
  * First run, before anything is created (ADR-0186): there is no built-in delivery service, so the person sets up their own.
- * Page one says why OM is different and lists the ways; only "Set up my own, free" is built. Choosing it shows the setup value
+ * Page one lists the ways as big choices (the Cloudflare sign-in when offered, the deploy-button way, and the own-server way, not built yet). Choosing it shows the setup value
  * the setup asks for and a link that opens in a new tab; before that, a page asks the person to make sure they have both accounts
  * (each its own step with an "I have it" confirmation, so nobody reaches the vendor's page without them); the person comes back, types the address, and the host probes,
  * stores it and carries on. Nothing is stored before the address has answered as a delivery service.
@@ -150,19 +151,17 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
       <OnboardingFrame copy={frame} stepKey="relay-choose">
         <section className="om-onb__step" aria-labelledby="om-onb-relay-h">
           <StepHeading id="om-onb-relay-h">{copy.heading}</StepHeading>
-          {copy.why.map((line, i) => <Text as="p" key={i}>{line}</Text>)}
-          <div className="om-onb__easy">
+          {/* Operator, 2026-12-19: clean, no explanations on the screen; each way is a big choice, details behind its info button. */}
+          <Text as="h3" className="om-onb__group" id="om-onb-relay-easy-h">{copy.easyHeading}</Text>
+          <div className="om-onb__choices" role="group" aria-labelledby="om-onb-relay-easy-h">
             {services.cloudflare === undefined ? null : <CloudflareSignIn services={services.cloudflare} copy={copy.cloudflare.signIn} onConnected={services.done} idPrefix="om-onb" />}
-            <div className="om-onb__actions">
-              <Button variant={services.cloudflare === undefined ? "primary" : "quiet"} onClick={() => { setPhase("accounts"); }}>{services.cloudflare === undefined ? copy.ownFree : copy.cloudflare.otherWay}</Button>
-            </div>
+            <SetupChoice label={copy.cloudflare.otherWay} line={copy.cloudflare.otherWayLine} info={copy.cloudflare.otherWayInfo} infoLabel={copy.cloudflare.otherWayMore} onChoose={() => { setPhase("accounts"); }} />
           </div>
-          {/* Not built yet: listed behind a small disclosure as plain text, never as controls. */}
-          <details className="om-onb__more om-onb__later">
-            <summary>{copy.advancedHeading}</summary>
-            <Text as="p" size="sm" tone="secondary">{copy.advancedIntro}</Text>
-            <ul>{copy.later.items.map((item) => <li key={item}>{item}</li>)}</ul>
-          </details>
+          <Text as="h3" className="om-onb__group" id="om-onb-relay-advanced-h">{copy.advancedHeading}</Text>
+          {/* Not built yet: shown as choices that cannot be pressed. */}
+          <div className="om-onb__choices" role="group" aria-labelledby="om-onb-relay-advanced-h">
+            {copy.later.items.map((item) => <SetupChoice key={item} label={item} line={copy.advancedIntro} />)}
+          </div>
         </section>
       </OnboardingFrame>
     );

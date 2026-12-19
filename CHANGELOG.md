@@ -1,7 +1,7 @@
 # 2026-12-19 PHT — Web app 0.3.1: "Sign in to Cloudflare" says why it stops; fewer words on setup
 
 - **Cause of the "reload":** Cloudflare's sign-in page refuses OM's request with `invalid_scope` (OM's registered OAuth client is not allowed `workers-scripts.write` or `account.read`) and sends the person straight back. The client lists `workers-scripts.edit` and `account-settings.read` (Workers Editor, Account Settings Read), so the build now asks for exactly those, which Cloudflare's sign-in page accepts. The app now says Cloudflare turned the sign-in down and that the fault is ours; a return is never mistaken for a fresh page load, and the pending sign-in is kept in localStorage so a phone that returns in another window still finds it.
-- **Fewer words (operator, 2026-12-19):** one sentence and one button on page one, the account-wide permission line under the button (ADR-0130 rule 2), the rest behind "Learn more" / "Advanced". `apps/web` 0.3.1; notes [`docs/releases/om-web-0.3.1.md`](docs/releases/om-web-0.3.1.md).
+- **Clean setup (operator, 2026-12-19):** page one is a title and big choice cards, Easy: "Use Cloudflare login" and "Use your Cloudflare account + GitHub"; Advanced: "Install on your own server" (coming later, not pressable). Each card has at most one short line (the Cloudflare one is the account-wide permission, ADR-0130 rule 2); details open from an info button. `apps/web` 0.3.1; notes [`docs/releases/om-web-0.3.1.md`](docs/releases/om-web-0.3.1.md).
 
 # 2026-12-19 PHT — Web app 0.3.0 for a private test of "Sign in to Cloudflare"
 

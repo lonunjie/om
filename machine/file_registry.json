@@ -1306,6 +1306,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/capture.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/cloudflareInstall.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/cloudflareInstall.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1321,20 +1335,6 @@
     },
     {
       "path": "apps/web/src/core/cloudflareSetup.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "apps/web/src/core/cloudflareInstall.test.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "apps/web/src/core/capture.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -8278,7 +8278,28 @@
       "authority": "canonical_normative"
     },
     {
+      "path": "docs/handoff/2026-12-19-guided-cloudflare-setup-sticking-points.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "docs/handoff/2026-12-19-history-export-in-release-modules.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "docs/handoff/2026-12-19-one-to-one-chat-back-after-both-away.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "docs/handoff/2026-12-19-one-to-one-keys-renewed.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
@@ -8299,27 +8320,6 @@
       "authority": "canonical_normative"
     },
     {
-      "path": "docs/handoff/2026-12-19-room-way-back-after-a-long-absence.md",
-      "class": "architecture_doc",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "canonical_normative"
-    },
-    {
-      "path": "docs/handoff/2026-12-19-guided-cloudflare-setup-sticking-points.md",
-      "class": "architecture_doc",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "canonical_normative"
-    },
-    {
-      "path": "docs/handoff/2026-12-19-one-to-one-chat-back-after-both-away.md",
-      "class": "architecture_doc",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "canonical_normative"
-    },
-    {
       "path": "docs/handoff/2026-12-19-room-messages-queued-across-an-epoch-move.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
@@ -8334,7 +8334,7 @@
       "authority": "canonical_normative"
     },
     {
-      "path": "docs/handoff/2026-12-19-one-to-one-keys-renewed.md",
+      "path": "docs/handoff/2026-12-19-room-way-back-after-a-long-absence.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
@@ -15733,6 +15733,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/onboarding/CloudflareSignIn.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/onboarding/CloudflareSignIn.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/onboarding/FirstRunChoice.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -15810,14 +15824,7 @@
       "authority": "product_implementation"
     },
     {
-      "path": "packages/om-ui/src/onboarding/CloudflareSignIn.test.tsx",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "packages/om-ui/src/onboarding/CloudflareSignIn.tsx",
+      "path": "packages/om-ui/src/onboarding/SetupChoice.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

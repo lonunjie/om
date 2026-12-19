@@ -99,3 +99,19 @@
 .om-onb__choices { display: flex; flex-direction: column; gap: var(--om-space-2); }
 .om-onb__choices > .om-button { inline-size: 100%; min-block-size: 3rem; }
 .om-onb__choices > .om-button:not(:first-child) { margin-block-start: var(--om-space-3); }
+
+/* Setup choices (operator, 2026-12-19: big, clean choices; details behind an info button). One column on any screen. */
+.om-onb__group { margin: var(--om-space-2) 0 0; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); font-weight: var(--om-weight-medium); color: var(--om-color-text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+.om-onb__choices { display: flex; flex-direction: column; gap: var(--om-space-2); }
+.om-onb__choice { display: grid; grid-template-columns: 1fr auto; align-items: stretch; border: 1px solid var(--om-color-border); border-radius: var(--om-radius-lg); background: var(--om-color-bg-raised); }
+.om-onb__choice:has(.om-onb__choice-main:hover:not(:disabled)) { border-color: var(--om-color-accent); }
+.om-onb__choice-main { display: flex; flex-direction: column; align-items: flex-start; gap: var(--om-space-1); min-block-size: 4rem; padding: var(--om-space-3) var(--om-space-4); border: 0; background: none; color: var(--om-color-text-primary); font: inherit; text-align: start; cursor: pointer; border-radius: var(--om-radius-lg); }
+.om-onb__choice-main:focus-visible { outline: 2px solid var(--om-color-accent); outline-offset: 2px; }
+.om-onb__choice-label { font-weight: var(--om-weight-bold); }
+.om-onb__choice-line { font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); color: var(--om-color-text-secondary); }
+.om-onb__choice-info { align-self: center; margin-inline-end: var(--om-space-2); color: var(--om-color-text-secondary); }
+.om-onb__choice-info[aria-expanded="true"] { color: var(--om-color-accent); }
+.om-onb__choice-more { grid-column: 1 / -1; padding: 0 var(--om-space-4) var(--om-space-3); color: var(--om-color-text-secondary); display: flex; flex-direction: column; gap: var(--om-space-2); }
+.om-onb__choice-more[hidden] { display: none; }
+.om-onb__choice[data-disabled] .om-onb__choice-main { cursor: default; color: var(--om-color-text-secondary); }
+.om-onb__choice[data-disabled] { border-style: dashed; background: none; }

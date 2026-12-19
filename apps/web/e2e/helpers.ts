@@ -18,8 +18,8 @@ export async function noPasskeys(page: Page): Promise<void> {
   });
 }
 
-/** The deploy-button way: "Set up my own, free", or "Or set it up with GitHub or GitLab instead" when the build offers the Cloudflare sign-in (ADR-0349). */
-export const OWN_RELAY_CHOICE = /^(?:Set up my own, free|Or set it up with GitHub or GitLab instead)$/;
+/** The deploy-button way, a choice card (operator, 2026-12-19). */
+export const OWN_RELAY_CHOICE = /^Use your Cloudflare account \+ GitHub$/;
 
 /** "Set up my own, free" opens a page asking for the two accounts first: press "I have it" for both and continue (2026-11-14, D30). */
 export async function chooseOwnRelay(page: Page): Promise<void> {
