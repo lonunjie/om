@@ -390,14 +390,17 @@ impl<R: RngCore + CryptoRng> Core<R> {
             .profiles
             .get_mut(&ctx.profile_id)
             .ok_or(CoreError::ProfileAccess("unknown profile"))?;
-        slot.room_offers.retain(|o| o.expires_at > now);
+        // An offer that can no longer give a route half its life is dropped like an expired one, so the host mints a
+        // fresh one (its grant ends at the Home on its own); a renewal never takes it (ADR-0346).
+        let usable = now.saturating_add(crate::groups::carriage::ROUTE_TTL_S / 2);
+        slot.room_offers.retain(|o| o.expires_at > usable);
         for offer in offers {
             if slot.room_offers.len() >= MAX_OFFERS {
                 break;
             }
             if offer.route.is_valid()
                 && offer.id.len() == 16
-                && offer.expires_at > now
+                && offer.expires_at > usable
                 && !slot.state.app.group_carriage.owns_grant(&offer.grant())
                 && !slot
                     .room_offers
@@ -1326,13 +1329,10 @@ impl<R: RngCore + CryptoRng> Core<R> {
         if let Some(me) = slot.state.device.as_ref() {
             let device = crate::crypto::hex(&me.device_id);
             for (room, roster) in &app.group_devices {
+                // No current route, or one past its renewal point (ADR-0346): the host mints a fresh one and sends it.
                 if roster.contains_key(&device)
                     && !route_owed.contains(room)
-                    && !rec.mine.get(room).is_some_and(|routes| {
-                        routes.iter().any(|r| {
-                            r.retired_at.is_none() && r.grant_id.is_some() && r.expires_at > now
-                        })
-                    })
+                    && rec.renewal_due(room, now)
                 {
                     route_owed.push(room.clone());
                 }

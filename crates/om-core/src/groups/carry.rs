@@ -59,8 +59,16 @@ impl AppState {
             .offers
             .iter()
             .enumerate()
-            .filter(|(_, o)| o.expires_at > env.now_s.max(min_expiry))
-            .min_by_key(|(i, o)| (o.route.priority, *i))
+            // An offer kept since long ago would give a route that ends soon after it is minted (and is due for
+            // renewal at once, ADR-0346): take only one that outlives half a route's life.
+            .filter(|(_, o)| {
+                o.expires_at
+                    > env
+                        .now_s
+                        .saturating_add(cg::ROUTE_TTL_S / 2)
+                        .max(min_expiry)
+            })
+            .min_by_key(|(i, o)| (o.route.priority, core::cmp::Reverse(o.expires_at), *i))
             .map(|(i, _)| i)
             .ok_or(GroupError("no_route_offer"))?;
         let offer = env.offers.remove(at);
@@ -791,13 +799,18 @@ impl AppState {
 
     /// Mint a fresh route for `conv` and return one `route_update` outbound per other roster device (ADR-0189 1.3:
     /// after a removal, each remaining device mints a fresh route and tells the new roster). Seal each with
-    /// [`Self::carry_frame_out`].
+    /// [`Self::carry_frame_out`]. With no removal owed this is a renewal (ADR-0346): the older routes are not retired
+    /// early, so a sender that has not yet learned the fresh one keeps delivering to the old one until its own end.
     pub fn carry_route_update_out<Rg: RngCore + CryptoRng>(
         &mut self,
         env: &mut CarryEnv<'_, Rg>,
         conv: &str,
     ) -> R<Vec<Outbound>> {
-        let fresh = self.carry_route_replace(env, conv)?;
+        let fresh = if self.group_carriage.replace_owed.iter().any(|r| r == conv) {
+            self.carry_route_replace(env, conv)?
+        } else {
+            self.carry_route_mint(env, conv)?
+        };
         let me = hex(&env.device_id);
         Ok(self
             .group_devices
@@ -2133,11 +2146,121 @@ impl AppState {
             let rec = RouteRecord::open(r, &dev, &pk, now_s)?;
             learned.push((dev, rec, r.clone(), un(&cred)?));
         }
+        let mut reply = GroupReply::default();
+        let direct = routes.len() == 1;
         for (dev, rec, r, cred) in learned {
-            self.group_carriage
-                .learn_peer(room, &dev, &rec, &r, &cred)?;
+            let old_expiry = self.group_carriage.peer(room, &dev).map(|p| p.expires_at);
+            match self.group_carriage.learn_peer(room, &dev, &rec, &r, &cred) {
+                Ok(()) => {}
+                // An older record never rolls a route back; a relayed copy may arrive after the device's own newer one.
+                Err(GroupError("route_not_newer")) => continue,
+                Err(e) => return Err(e),
+            }
+            let Some(old) = old_expiry.filter(|e| *e != rec.delivery.expires_at) else {
+                continue;
+            };
+            // ADR-0346: a device that renewed late (well past its old route's renewal point) was probably away, and
+            // may have missed this device's own renewal (that route_update's wrapper ended a week after it was sent,
+            // or with the old route it was sealed to). Answer it once with this device's current route. A device that
+            // already had it learns nothing new and does not answer back, so this never loops.
+            let minted = rec.delivery.expires_at.saturating_sub(cg::ROUTE_TTL_S);
+            let late = minted
+                > old.saturating_sub(cg::ROUTE_TTL_S / 2)
+                    + cg::ROUTE_TTL_S / cg::ROUTE_RENEW_SPREAD_DIV
+                    + 86_400;
+            if late && let Some(o) = self.carry_route_answer(now_s, room, &dev, &dir, old) {
+                reply.out.push(o);
+            }
+            // ADR-0346: a device that minted this route after its old one ended was away past that end, and may know
+            // no live route of some members. Pass its signed record on, once (only from its own frame, never from a
+            // relayed one), to the rest of the roster with this device's own current route beside it.
+            if direct && minted >= old {
+                reply
+                    .out
+                    .extend(self.carry_route_relay(now_s, room, &dev, &dir, &r));
+            }
         }
-        Ok(GroupReply::default())
+        Ok(reply)
+    }
+
+    /// Whether this device may advertise its current route for `room` now: it owes no fresh one (a removal, or its own
+    /// renewal is due, after which every roster device gets the fresh one anyway).
+    fn carry_route_settled(&self, room: &str, now_s: u64) -> Option<&cg::MyRoute> {
+        if self.group_carriage.replace_owed.iter().any(|r| r == room)
+            || self.group_carriage.renewal_due(room, now_s)
+        {
+            return None;
+        }
+        self.group_carriage.current(room, now_s)
+    }
+
+    /// This device's current route for `room` as a `route_update` to `dev`, when `dev` may have missed it: the
+    /// route_update that carried it could have ended unread (a week after this route was minted, or when `dev`'s old
+    /// route, `old_expiry`, ended).
+    fn carry_route_answer(
+        &self,
+        now_s: u64,
+        room: &str,
+        dev: &[u8],
+        dir: &std::collections::BTreeMap<String, super::flow::GroupDeviceRec>,
+        old_expiry: u64,
+    ) -> Option<Outbound> {
+        let cur = self.carry_route_settled(room, now_s)?;
+        if now_s
+            < cur
+                .minted_at
+                .saturating_add(cg::FRAME_WRAPPER_TTL_S)
+                .min(old_expiry)
+        {
+            return None;
+        }
+        let account = unhex(&dir.get(&hex(dev))?.account).ok()?;
+        Some(Outbound {
+            to: Target::Device {
+                account,
+                device: dev.to_vec(),
+            },
+            wire: GroupWire::RouteUpdate {
+                conversation_id: room.to_string(),
+                routes: vec![cur.record.clone()],
+            },
+        })
+    }
+
+    /// `dev`'s signed record `record`, with this device's current route, as a `route_update` to every other roster
+    /// device. This device's own route goes first and in every copy, so the copy may stand in for a queued
+    /// `route_update` of its own to the same device (the outbox keeps one per Room and device).
+    fn carry_route_relay(
+        &self,
+        now_s: u64,
+        room: &str,
+        dev: &[u8],
+        dir: &std::collections::BTreeMap<String, super::flow::GroupDeviceRec>,
+        record: &[u8],
+    ) -> Vec<Outbound> {
+        let Some(cur) = self.carry_route_settled(room, now_s) else {
+            return vec![];
+        };
+        let me = unhex(&cur.record)
+            .ok()
+            .and_then(|r| cg::envelope_signer(&r))
+            .map(|d| hex(&d));
+        let subject = hex(dev);
+        dir.iter()
+            .filter(|(d, _)| **d != subject && Some(*d) != me.as_ref())
+            .filter_map(|(d, rec)| {
+                Some(Outbound {
+                    to: Target::Device {
+                        account: unhex(&rec.account).ok()?,
+                        device: unhex(d).ok()?,
+                    },
+                    wire: GroupWire::RouteUpdate {
+                        conversation_id: room.to_string(),
+                        routes: vec![cur.record.clone(), hex(record)],
+                    },
+                })
+            })
+            .collect()
     }
 
     #[allow(clippy::too_many_arguments)]

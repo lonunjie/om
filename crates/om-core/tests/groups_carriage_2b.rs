@@ -2321,3 +2321,193 @@ fn a_host_that_read_the_outbox_before_the_epoch_moved_still_sends_the_current_fr
         );
     }
 }
+
+// ADR-0346: each device renews its own per-Room route before it ends (two thirds of its life, plus a spread), and a device
+// that comes back after its route ended mints a fresh one; a member that learns a fresh route from a device that may have
+// missed its own renewal answers once with its current route.
+
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+
+fn tick_all(ps: &mut [P], ms: u64) {
+    for p in ps {
+        p.rt.tick(ms);
+    }
+}
+
+impl P {
+    /// What the driver does on a pass for each Room in `route_owed`: mint a route and queue its `route_update` frames.
+    fn renew_routes(&mut self) -> usize {
+        let mut n = 0;
+        for room in self.status().route_owed {
+            self.rt.supply_routes(4);
+            let conv = om_codec::cbor::unhex(&room);
+            let (r, step) = self.rt.core.group_route_update(&self.ctx, &conv).unwrap();
+            assert!(self.rt.settle(&step));
+            n += r.unwrap();
+        }
+        n
+    }
+}
+
+/// Seal and deposit everything `from` has queued, but only `online` destinations read their mailbox before the
+/// wrappers end; a frame that cannot be sealed (`route_stale`) stays queued.
+fn flush_to(ps: &mut [P], from: usize, online: &[usize]) -> Vec<String> {
+    let mut refused = vec![];
+    let mut done = vec![];
+    for it in ps[from].outbox() {
+        match ps[from].seal(&it.to_outbound().unwrap()) {
+            Ok(sealed) => {
+                for s in sealed {
+                    let to = (0..ps.len())
+                        .find(|i| ps[*i].device_hex() == hex(&s.device))
+                        .unwrap();
+                    if online.contains(&to) {
+                        ps[to]
+                            .open(&s.wrapper)
+                            .unwrap_or_else(|e| panic!("destination {to}: {e}"));
+                    }
+                }
+                done.push(it.id);
+            }
+            Err(e) => refused.push(e.0.to_string()),
+        }
+    }
+    let step = core!(ps[from], group_outbox_done, &done).unwrap();
+    assert!(ps[from].rt.settle(&step));
+    refused
+}
+
+fn talk_both_ways(ps: &mut [P], conv: &[u8], tag: &str) {
+    for i in 0..ps.len() {
+        let text = format!("{tag} {i}");
+        ps[i]
+            .dob(GroupIntent::SendText {
+                conversation_id: conv.to_vec(),
+                text: text.clone(),
+            })
+            .unwrap();
+        drain(ps, i);
+        for (j, p) in ps.iter().enumerate() {
+            assert_eq!(count(p, conv, &text), 1, "member {j} has {text:?}");
+        }
+    }
+}
+
+#[test]
+fn a_quiet_room_renews_its_routes_and_still_delivers_after_the_first_ones_end() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let hexconv = hex(&conv);
+    tick_all(&mut ps, 10 * DAY_MS);
+    for p in &ps {
+        assert!(p.status().route_owed.is_empty(), "a young route is kept");
+    }
+    tick_all(&mut ps, 8 * DAY_MS); // day 18: past every route's renewal point (day 15 to 17)
+    for i in 0..3 {
+        assert!(
+            ps[i].status().route_owed.contains(&hexconv),
+            "member {i} renews its route"
+        );
+        assert_eq!(ps[i].renew_routes(), 2, "one route_update per other device");
+        assert!(ps[i].status().route_owed.is_empty());
+        drain(&mut ps, i);
+    }
+    for p in &ps {
+        assert!(
+            p.outbox().is_empty(),
+            "everyone was online: nobody answers or passes a route on"
+        );
+    }
+    // a renewal does not cut the old route short: a sender that has not learned the fresh one still delivers to it
+    let mine = ps[1].carriage()["mine"][&hexconv].clone();
+    assert_eq!(mine.as_array().unwrap().len(), 2);
+    assert!(
+        mine.as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["retiredAt"].is_null())
+    );
+    tick_all(&mut ps, 13 * DAY_MS); // day 31: every first route has ended, none of the fresh ones is due
+    for p in &ps {
+        assert!(p.status().route_owed.is_empty());
+    }
+    talk_both_ways(&mut ps, &conv, "day 31 from");
+}
+
+/// Bob is away from day 0 to day 26. Alice and Carol renew on day 18; their route_update to Bob ends unread on day 25.
+/// Back on day 26, Bob renews through their old routes, and each answers with the route he missed, so on day 32, when
+/// every first route has ended, all three still reach each other.
+#[test]
+fn a_device_away_across_the_others_renewals_comes_back_and_both_ways_deliver() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    tick_all(&mut ps, 18 * DAY_MS);
+    for i in [0usize, 2] {
+        assert_eq!(ps[i].renew_routes(), 2);
+        assert!(flush_to(&mut ps, i, &[0, 2]).is_empty());
+    }
+    for i in [0usize, 2] {
+        assert!(ps[i].outbox().is_empty());
+    }
+    tick_all(&mut ps, 8 * DAY_MS); // day 26
+    assert_eq!(ps[1].renew_routes(), 2);
+    drain(&mut ps, 1);
+    for i in [0usize, 2] {
+        assert!(
+            ps[i]
+                .outbox()
+                .iter()
+                .any(|o| matches!(o.wire, GroupWire::RouteUpdate { .. })),
+            "member {i} answers Bob"
+        );
+        drain(&mut ps, i);
+    }
+    assert!(ps[1].outbox().is_empty(), "Bob does not answer back");
+    tick_all(&mut ps, 6 * DAY_MS); // day 32
+    talk_both_ways(&mut ps, &conv, "day 32 from");
+}
+
+/// Carol refreshed her route early (day 5), so on day 31 Bob still knows a live route of hers but none of Alice's, and
+/// his own route ended on day 30 while he was away (day 6 to 31). He mints a fresh one; Carol passes it on to Alice,
+/// both answer with their current routes, and every pair reaches each other again.
+#[test]
+fn a_device_away_past_its_route_end_comes_back_through_one_member() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let hexconv = hex(&conv);
+    tick_all(&mut ps, 5 * DAY_MS);
+    ps[2].rt.supply_routes(4);
+    let (r, step) = core!(ps[2], group_route_update, &conv).unwrap();
+    assert!(ps[2].rt.settle(&step));
+    assert_eq!(r, Ok(2));
+    drain(&mut ps, 2);
+    // Bob goes away; Alice renews on day 18 and Carol on day 22, both unread by Bob
+    tick_all(&mut ps, 13 * DAY_MS);
+    assert_eq!(ps[0].renew_routes(), 2);
+    flush_to(&mut ps, 0, &[0, 2]);
+    tick_all(&mut ps, 4 * DAY_MS);
+    assert_eq!(ps[2].renew_routes(), 2);
+    flush_to(&mut ps, 2, &[0, 2]);
+    for i in [0usize, 2] {
+        flush_to(&mut ps, i, &[0, 2]);
+    }
+    tick_all(&mut ps, 9 * DAY_MS); // day 31
+    assert!(
+        ps[1].status().route_owed.contains(&hexconv),
+        "Bob's route ended"
+    );
+    assert_eq!(ps[1].renew_routes(), 2);
+    assert_eq!(
+        flush_to(&mut ps, 1, &[0, 2]),
+        vec!["route_stale".to_string()],
+        "Alice's route Bob knows has ended: that frame waits"
+    );
+    // Carol answers Bob and passes his route to Alice; Alice then answers Bob
+    drain(&mut ps, 2);
+    drain(&mut ps, 0);
+    drain(&mut ps, 1);
+    for i in 0..3 {
+        drain(&mut ps, i);
+    }
+    talk_both_ways(&mut ps, &conv, "day 31 from");
+}

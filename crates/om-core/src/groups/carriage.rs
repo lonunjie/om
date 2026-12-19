@@ -25,7 +25,7 @@ use crate::crypto::sig::{
     DeviceSigner, ROLE_CONTROLLER, ROLE_DEVICE, digest, ds_sig, envelope, open_envelope,
     signature_entry,
 };
-use crate::crypto::{PROFILE_V1, hex};
+use crate::crypto::{PROFILE_V1, hex, unhex};
 use crate::events::{self, Hlc};
 use crate::route::{DepositRevocation, QueueRetirement, RelayEntry};
 use crate::state::SecretHex;
@@ -60,6 +60,11 @@ pub const ROUTE_OVERLAP_S: u64 = 3600;
 /// Lifetime of a route's delivery key (a policy constant like `DELIVERY_KEY_TTL_S`; the record carries the expiry).
 /// 30 days is the v1 default, accepted by the operator's delegation on 2026-11-14.
 pub const ROUTE_TTL_S: u64 = 30 * 24 * 60 * 60;
+/// A route is renewed once half its life has passed, plus a spread of up to a [`ROUTE_RENEW_SPREAD_DIV`]th of its life
+/// taken from its key id, so devices that joined a Room together do not all renew in the same hour (ADR-0346). For a
+/// 30-day route that is day 15 to day 17. The old route is not cut short, so every route a device knows when it last
+/// ran lives about two more weeks: a device away for less than that comes back to a working Room.
+pub const ROUTE_RENEW_SPREAD_DIV: u64 = 15;
 /// Wrapper lifetime of a sealed frame (the 1:1 default, `WRAPPER_TTL_S`).
 pub const FRAME_WRAPPER_TTL_S: u64 = 7 * 24 * 60 * 60;
 /// Verified inbound lane events a device holds until the host pumps them (ADR-0189 section 1.1; report D71).
@@ -1324,6 +1329,19 @@ impl MyRoute {
                 .is_none_or(|t| now_s < t.saturating_add(ROUTE_OVERLAP_S))
     }
 
+    /// Whether this route has passed its renewal point (ADR-0346): half its life, plus a spread of up to a fifteenth
+    /// of its life from the first two bytes of its key id.
+    pub fn renew_due(&self, now_s: u64) -> bool {
+        let life = self.expires_at.saturating_sub(self.minted_at);
+        let k = unhex(&self.key_id).unwrap_or_default();
+        let frac = u64::from(u16::from_be_bytes([
+            k.first().copied().unwrap_or(0),
+            k.get(1).copied().unwrap_or(0),
+        ]));
+        let spread = (life / ROUTE_RENEW_SPREAD_DIV).saturating_mul(frac) / 65_536;
+        now_s >= self.minted_at + life / 2 + spread
+    }
+
     fn revocation(&self) -> Option<DepositRevocation> {
         Some(DepositRevocation {
             relay_uri: self.entries.first()?.relay_uri.clone(),
@@ -1709,6 +1727,23 @@ impl GroupCarriageRec {
             })
             .collect();
         self.app_resend.retain(|k, _| live.contains(k));
+    }
+
+    /// The route this device releases for `room` now: the newest one not retired and not expired.
+    pub fn current(&self, room: &str, now_s: u64) -> Option<&MyRoute> {
+        self.mine
+            .get(room)?
+            .iter()
+            .rev()
+            .find(|r| r.retired_at.is_none() && r.expires_at > now_s)
+    }
+
+    /// Whether this device owes `room` a fresh route now (ADR-0346): it has no current route with a Home grant (none
+    /// yet, a pre-grant one, or it ended while the device was away), or the current one has passed its renewal point.
+    pub fn renewal_due(&self, room: &str, now_s: u64) -> bool {
+        self.current(room, now_s)
+            .filter(|r| r.grant_id.is_some())
+            .is_none_or(|r| r.renew_due(now_s))
     }
 
     pub fn mine_by_key(&self, key_id: &[u8; 16]) -> Option<(&str, &MyRoute)> {

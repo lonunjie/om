@@ -352,3 +352,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0343 — Same-Wi-Fi delivery is packaged into both release Core modules; the web host for it comes next (packaging, by delegation)](ADR-0343-same-wifi-delivery-in-the-release-modules.md)
 - [ADR-0344 — The OMA-ENC-1 archive encryption, reviewed by AI at the owner's direction; that review replaces the independent-review criterion (delegated; amends a release gate, not audited design)](ADR-0344-archive-encryption-reviewed-by-ai.md)
 - [ADR-0345 — Plugins and bridges wait until after the first real release (phase scope, by delegation; amends ADR-0340 decision 7 and its consequences for these two scopes only)](ADR-0345-plugins-and-bridges-after-the-first-real-release.md)
+- [ADR-0346 — Each device renews its own per-Room route before it ends, and members help a returning device back (delivery, by delegation; fills a gap in ADR-0189 section 1.3, amends nothing)](ADR-0346-room-routes-renewed-before-they-end.md)
