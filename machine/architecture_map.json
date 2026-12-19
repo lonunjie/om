@@ -1036,6 +1036,11 @@
       "read": ["provider_deployment_supply_chain"],
       "departures": "none",
       "note": "kind-5 and kind-11 CDDL additions; domain left out of Design-Read at commit time; recorded 2026-12-15 with the operator's yes after the batch check read the continuity and registry-history passages of SOFTWARE_SUPPLY_CHAIN_AND_UPDATES.md only; the added ids are additive and make registries passes"
+    },
+    "80ae424b": {
+      "read": ["relay_reachability", "time_ordering_events"],
+      "departures": "none",
+      "note": "ADR-0337 large frame bodies in pieces; both domains left out of Design-Read at commit time; recorded 2026-12-19 under the operator's standing rule of 2026-12-19 after reading RELAY_AND_DELIVERY_ARCHITECTURE.md, MULTI_RELAY_AND_DELIVERY_RESILIENCE.md, REACHABILITY_AND_OBJECT_REPAIR.md, CANONICAL_ENCODING.md and TIME_AND_EXPIRY_SEMANTICS.md in full and the attachment and blob passages of EVENT_MODEL.md; MESSENGER_BASELINE_V1.md, SCOPED_PERMISSIONS_AND_CONVERSATION_ORGANIZATION.md and the domains' ADRs not read; each piece is an ordinary random-BlobID encrypted BlobStore object, the new frame-body-large field 7 is a fresh registered number with its count bounded before fetch, and no time field is added"
     }
   }
 }
