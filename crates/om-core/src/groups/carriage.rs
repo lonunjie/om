@@ -1479,6 +1479,28 @@ impl LargeOut {
     }
 }
 
+/// An application frame's plaintext event and the epoch its queued ciphertext was made at (see
+/// [`GroupCarriageRec::app_resend`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppResend {
+    pub conversation_id: String,
+    pub epoch: u64,
+    pub plain: SecretHex,
+    /// Keys of the earlier ciphertexts of the same event, newest last (at most [`MAX_APP_WAS`]): a host that read the
+    /// outbox before the frame was encrypted again still sends the current one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub was: Vec<String>,
+}
+
+/// Earlier ciphertext keys kept per re-encrypted application frame.
+pub const MAX_APP_WAS: usize = 4;
+
+/// The key of an application ciphertext (hex) in [`GroupCarriageRec::app_resend`]: its SHA-256, hex.
+pub fn app_key(ciphertext_hex: &str) -> String {
+    hex(&crate::crypto::sha256(&[ciphertext_hex.as_bytes()]))
+}
+
 /// Where an outbox frame goes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1631,6 +1653,12 @@ pub struct GroupCarriageRec {
     /// Frames this Core owns until the host reports them deposited, oldest first.
     #[serde(default)]
     pub outbox: Vec<OutItem>,
+    /// The plaintext event of each application frame still in [`Self::outbox`], keyed by [`app_key`] of its current
+    /// ciphertext, so a frame still queued when the Room's epoch moves (written offline, or held behind a missing
+    /// route) is encrypted again at the merged epoch as the same event (ADR-0173 rule 3). Forgotten once no queued frame
+    /// carries that ciphertext; bounded by [`MAX_OUTBOX`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub app_resend: BTreeMap<String, AppResend>,
     #[serde(default)]
     pub next_out: u64,
     /// Invite, Accept and Decline not yet taken by the 1:1 lane, oldest first (bounded by [`MAX_LANE_OUT`]).
@@ -1667,6 +1695,22 @@ pub struct PeerChain {
 }
 
 impl GroupCarriageRec {
+    /// Forget the plaintext of application frames no longer in the outbox (see [`Self::app_resend`]).
+    pub fn forget_sent_apps(&mut self) {
+        if self.app_resend.is_empty() {
+            return;
+        }
+        let live: std::collections::BTreeSet<String> = self
+            .outbox
+            .iter()
+            .filter_map(|o| match &o.wire {
+                super::flow::GroupWire::App { ciphertext, .. } => Some(app_key(ciphertext)),
+                _ => None,
+            })
+            .collect();
+        self.app_resend.retain(|k, _| live.contains(k));
+    }
+
     pub fn mine_by_key(&self, key_id: &[u8; 16]) -> Option<(&str, &MyRoute)> {
         let k = hex(key_id);
         self.mine

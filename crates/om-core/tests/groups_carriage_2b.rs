@@ -2229,3 +2229,95 @@ fn joined_devices_refresh_their_leaves_over_key_update_frames() {
         assert_eq!(t, vec!["from 0", "from 1", "from 2"]);
     }
 }
+
+/// Carol writes while offline; meanwhile Alice tightens the Room, a Commit that moves its epoch. When Carol comes back she
+/// first takes Alice's Commit (the host polls before it drains) and then sends what she wrote: it was encrypted at the
+/// old epoch, which nobody opens any more, so Core encrypts it again at the new one as the same message (ADR-0173 rule 3).
+fn written_offline_across_an_epoch_move() -> (Vec<P>, Vec<u8>, Vec<OutItem>) {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    drain(&mut ps, 0);
+    ps[2]
+        .dob(GroupIntent::SendText {
+            conversation_id: conv.clone(),
+            text: "written offline".into(),
+        })
+        .unwrap();
+    let before = ps[2].outbox();
+    assert_eq!(
+        before.len(),
+        2,
+        "one frame for Alice, one for Bob, both queued"
+    );
+    ps[0]
+        .dob(GroupIntent::RoomSetting {
+            conversation_id: conv.clone(),
+            setting: Setting::Protection(2),
+            confirmed: false,
+        })
+        .unwrap();
+    drain(&mut ps, 0);
+    assert!(
+        !ps[2].detail(&conv).protection.members_may_invite,
+        "Carol took the Commit"
+    );
+    (ps, conv, before)
+}
+
+fn count(p: &P, conv: &[u8], text: &str) -> usize {
+    p.texts(conv).iter().filter(|t| *t == text).count()
+}
+
+#[test]
+fn a_room_message_written_offline_arrives_after_the_epoch_moved() {
+    let (mut ps, conv, before) = written_offline_across_an_epoch_move();
+    let after = ps[2].outbox();
+    assert_eq!(after.len(), 2);
+    assert!(
+        after
+            .iter()
+            .zip(&before)
+            .all(|(a, b)| a.id == b.id && a.wire != b.wire),
+        "the same queued items, encrypted again"
+    );
+    for (to, r) in flush(&mut ps, 2) {
+        r.unwrap_or_else(|e| panic!("destination {to}: {e}"));
+    }
+    for i in [0usize, 1, 2] {
+        assert_eq!(
+            count(&ps[i], &conv, "written offline"),
+            1,
+            "member {i} has it once"
+        );
+    }
+    let st = ps[2].rt.core.debug_app_state(&ps[2].ctx).unwrap();
+    assert!(
+        st["groupCarriage"].get("appResend").is_none(),
+        "nothing kept once the frames left"
+    );
+}
+
+#[test]
+fn a_host_that_read_the_outbox_before_the_epoch_moved_still_sends_the_current_frame() {
+    let (mut ps, conv, before) = written_offline_across_an_epoch_move();
+    let mut done = vec![];
+    for it in &before {
+        for s in ps[2].seal(&it.to_outbound().unwrap()).unwrap() {
+            let to = (0..3)
+                .find(|i| ps[*i].device_hex() == hex(&s.device))
+                .unwrap();
+            ps[to].open(&s.wrapper).unwrap();
+        }
+        done.push(it.id);
+    }
+    let ctx = ps[2].ctx.clone();
+    let step = ps[2].rt.core.group_outbox_done(&ctx, &done).unwrap();
+    assert!(ps[2].rt.settle(&step));
+    for i in [0usize, 1] {
+        assert_eq!(
+            count(&ps[i], &conv, "written offline"),
+            1,
+            "member {i} has it"
+        );
+    }
+}

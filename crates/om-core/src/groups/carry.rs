@@ -1639,6 +1639,7 @@ impl AppState {
             .route_debt
             .retain(|d| !completed.contains(d));
         self.group_carriage.outbox.retain(|o| !ids.contains(&o.id));
+        self.group_carriage.forget_sent_apps();
     }
 
     /// G10 (ADR-0189 section 2): accept this device's own Commit at once when (1) the exact Commit bytes, binding and

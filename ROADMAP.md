@@ -36,7 +36,7 @@ Status as the repository shows it on 2026-12-18. ✓ built, ◐ built but never 
 
 | Need | Status |
 |---|---|
-| Messages arrive reliably, in order, while the other person is offline | ◐ built (Home spool, retries, route failover); a message written a week without signal is sealed afresh when it goes out, so the Home neither refuses it nor keeps it for less than a full week (2026-12-19); no real multi-day use yet |
+| Messages arrive reliably, in order, while the other person is offline | ◐ built (Home spool, retries, route failover); a message written a week without signal is sealed afresh when it goes out, so the Home neither refuses it nor keeps it for less than a full week (2026-12-19); a Room message still queued when another member's change moves the Room's keys is encrypted again under the new keys as the same message (2026-12-19); Room routes are not renewed before their 30-day end (open); no real multi-day use yet |
 | Setup with nothing to install: a guided free Cloudflare delivery service per person (ADR-0186, ADR-0304) | ◐ built; no non-technical person has finished it yet |
 | Simple sign-up, invite links, name@domain to find people | ✓ built (name@domain on by operator decision, ADR-0290) |
 | A second device: link, stay in sync, remove a lost one | ✓ built |

@@ -3022,6 +3022,7 @@ impl AppState {
             conversation_id: h(conv),
             ciphertext: h(&ct),
         };
+        let queued = rep.out.len();
         for (d, r) in self.group_dir(conv) {
             if d != h(&my_dev) {
                 rep.out.push(Outbound {
@@ -3032,6 +3033,18 @@ impl AppState {
                     wire: wire.clone(),
                 });
             }
+        }
+        if rep.out.len() > queued {
+            // Kept while the frame is queued, so an epoch move before it leaves re-encrypts the same event.
+            self.group_carriage.app_resend.insert(
+                super::carriage::app_key(&h(&ct)),
+                super::carriage::AppResend {
+                    conversation_id: h(conv),
+                    epoch,
+                    plain: h(&plain).into(),
+                    was: vec![],
+                },
+            );
         }
         match self.group_apply_event(conv, &author, &ev) {
             Applied::Created(id) => rep.events.push(GroupEvent::MessageSent {
@@ -3051,6 +3064,104 @@ impl AppState {
             Applied::Nothing | Applied::Refused(_) => {}
         }
         Ok(())
+    }
+
+    /// ADR-0173 rule 3 applied to an epoch move: an application frame still queued in the outbox was encrypted at the
+    /// epoch it was written in, and receivers open only the current epoch, so a frame written offline (or held behind a
+    /// missing route) while another member's Commit moved the Room would be refused by everyone as `wrong_epoch`. Each
+    /// such frame is encrypted again at the merged epoch, once for all its destinations, as the same event (same
+    /// EventID and clock), which receivers deduplicate. A Room this device can no longer encrypt to (it left, or its own
+    /// Commit is still pending) is left as it is and tried again after the next step. Also forgets the plaintext of
+    /// frames no longer queued. Runs after every group step (`Core::group_step`).
+    pub fn group_outbox_rekey(&mut self, ctx: &mut GroupCtx<'_>) {
+        self.group_carriage.forget_sent_apps();
+        let keys: Vec<String> = self.group_carriage.app_resend.keys().cloned().collect();
+        for key in keys {
+            let Some(r) = self.group_carriage.app_resend.get(&key).cloned() else {
+                continue;
+            };
+            let Ok(conv) = unhex(&r.conversation_id) else {
+                continue;
+            };
+            let Ok(gid) = self.group_mls_id(&conv) else {
+                continue;
+            };
+            let Ok(now) = ctx.engine.epoch(&gid) else {
+                continue;
+            };
+            if now == r.epoch {
+                continue;
+            }
+            let Ok(plain) = unhex(&r.plain) else {
+                continue;
+            };
+            let Ok(ct) = ctx.engine.encrypt_application(env!(ctx), &gid, &plain) else {
+                continue;
+            };
+            self.group_crypto_save(&*ctx.engine);
+            let fresh = h(&ct);
+            for o in &mut self.group_carriage.outbox {
+                if let GroupWire::App { ciphertext, .. } = &mut o.wire
+                    && super::carriage::app_key(ciphertext) == key
+                {
+                    *ciphertext = fresh.clone();
+                }
+            }
+            let mut was = r.was.clone();
+            was.push(key.clone());
+            let over = was.len().saturating_sub(super::carriage::MAX_APP_WAS);
+            was.drain(..over);
+            self.group_carriage.app_resend.remove(&key);
+            self.group_carriage.app_resend.insert(
+                super::carriage::app_key(&fresh),
+                super::carriage::AppResend {
+                    epoch: now,
+                    was,
+                    ..r
+                },
+            );
+        }
+    }
+
+    /// The current wire of a queued application frame: a host that read the outbox before
+    /// [`Self::group_outbox_rekey`] encrypted the frame again passes the earlier ciphertext, and gets the current one.
+    pub fn group_app_current(&self, out: &Outbound) -> Outbound {
+        let GroupWire::App {
+            conversation_id,
+            ciphertext,
+        } = &out.wire
+        else {
+            return out.clone();
+        };
+        let key = super::carriage::app_key(ciphertext);
+        if self.group_carriage.app_resend.contains_key(&key) {
+            return out.clone();
+        }
+        let current = self
+            .group_carriage
+            .app_resend
+            .iter()
+            .find(|(_, r)| r.was.contains(&key) && &r.conversation_id == conversation_id)
+            .map(|(k, _)| k.clone());
+        let Some(current) = current else {
+            return out.clone();
+        };
+        let wire = self
+            .group_carriage
+            .outbox
+            .iter()
+            .find_map(|o| match &o.wire {
+                GroupWire::App { ciphertext, .. }
+                    if super::carriage::app_key(ciphertext) == current =>
+                {
+                    Some(o.wire.clone())
+                }
+                _ => None,
+            });
+        Outbound {
+            to: out.to.clone(),
+            wire: wire.unwrap_or_else(|| out.wire.clone()),
+        }
     }
 
     /// Apply one authenticated, structurally valid event to the Room's message log. `author` is what MLS and the directory

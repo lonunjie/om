@@ -733,7 +733,11 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 large_rooms,
             };
             match f(&mut st.app, &mut gctx) {
-                Ok(r) => Ok(r),
+                Ok(r) => {
+                    // A step may have moved a Room's epoch: queued application frames follow it (ADR-0173 rule 3).
+                    st.app.group_outbox_rekey(&mut gctx);
+                    Ok(r)
+                }
                 Err(e) => {
                     refused = Some(e);
                     Err(CoreError::Invalid("group_refused"))
@@ -983,6 +987,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 offers: &mut *tx.room_offers,
                 now_s,
             };
+            let out = &st.app.group_app_current(out);
             match st.app.carry_frame_out(&mut env, out) {
                 Ok(v) => Ok(v),
                 Err(e) => {
