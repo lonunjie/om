@@ -17,7 +17,7 @@ use crate::groups::flow::{
 };
 use crate::groups::mls::GroupCrypto;
 use crate::host::*;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "local-delivery")]
 use crate::lan_async_key::{FetchGrant, RelationshipState, Reply, Requester, Responder};
 use crate::route::{DepositRevocation, MAX_OFFERS, QueueRetirement, RoomRouteOffer, RouteOffer};
 use crate::state::*;
@@ -94,14 +94,14 @@ struct Slot {
     /// Exactly what the host has durably stored for this profile.
     committed: BTreeMap<String, Vec<u8>>,
     /// Volatile capabilities for this profile's current device.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     lan_async_key: Option<Responder>,
     /// Volatile `fetch_async_key` requests this device sent and still awaits (ADR-0312).
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     lan_async_key_requests: Requester,
 }
 
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "local-delivery")]
 fn lan_async_key_contact(rel: &Relationship) -> Option<crate::lan::ContactRef> {
     let canonical: [u8; 32] = crate::crypto::unhex(rel.canon_id.as_deref()?)
         .ok()?
@@ -118,7 +118,7 @@ fn lan_async_key_contact(rel: &Relationship) -> Option<crate::lan::ContactRef> {
 
 /// The responder for this slot's device, rebuilt from the encrypted profile record on first use (ADR-0334). Entries
 /// for relationships that are no longer active are dropped as it loads.
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "local-delivery")]
 fn lan_responder(slot: &mut Slot, device_id: [u8; 16], now: u64) -> &mut Responder {
     if slot.lan_async_key.is_none() {
         let mut responder = Responder::restore(device_id, slot.state.app.lan_issued.as_ref(), now);
@@ -137,7 +137,7 @@ fn lan_responder(slot: &mut Slot, device_id: [u8; 16], now: u64) -> &mut Respond
 }
 
 /// Writes the responder's table back into the profile state, so the next commit keeps it (ADR-0334).
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "local-delivery")]
 fn lan_responder_keep(slot: &mut Slot, now: u64) {
     if let Some(responder) = &slot.lan_async_key {
         let table = responder.export(now);
@@ -145,7 +145,7 @@ fn lan_responder_keep(slot: &mut Slot, now: u64) {
     }
 }
 
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "local-delivery")]
 fn lan_async_key_active(rel: &Relationship) -> bool {
     rel.state == RelState::Active
         && !rel.blocked
@@ -155,7 +155,7 @@ fn lan_async_key_active(rel: &Relationship) -> bool {
 
 /// The requester's established delivery key and its route, where the sealed reply is addressed (ADR-0312 rule 1): the
 /// same `SealedDeliveryEnvelope` the requester would receive at that route, carried over the LAN channel instead.
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "local-delivery")]
 struct ReplyTarget {
     public_key: Vec<u8>,
     key_id: [u8; 16],
@@ -163,7 +163,7 @@ struct ReplyTarget {
     key_expires_at: u64,
 }
 
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "local-delivery")]
 fn lan_reply_target(rel: &Relationship, now: u64) -> Option<ReplyTarget> {
     rel.peer_relays
         .ordered()
@@ -2394,7 +2394,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
     }
 
     /// Issues a local capability for an already-bound relationship. Fetch authority is checked independently.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub fn lan_async_key_issue(
         &mut self,
         ctx: &ProfileExecutionContext,
@@ -2435,7 +2435,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
 
     /// Answers a LAN fetch (ADR-0279). An authorized fetch gets this device's signed AsyncKeyBundle sealed to the
     /// requester's established delivery key (ADR-0312); everything else gets the uniform denial.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub fn lan_async_key_handle(
         &mut self,
         ctx: &ProfileExecutionContext,
@@ -2519,7 +2519,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
 
     /// The requester's side (ADR-0312): a `fetch_async_key` frame for a capability the peer issued to this
     /// relationship, recorded so that exactly one reply to it is accepted. `None` when the relationship cannot fetch.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub fn lan_async_key_request(
         &mut self,
         ctx: &ProfileExecutionContext,
@@ -2573,7 +2573,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
     /// relationship's own delivery keys on a route it still polls, and the inner bytes must be the peer device's
     /// AsyncKeyBundle, verified against the relationship's pinned account state. Returns the verified bundle bytes.
     /// Any failure, a late reply or a second reply gives `None`; the request is used up either way.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub fn lan_async_key_open(
         &mut self,
         ctx: &ProfileExecutionContext,
@@ -2656,7 +2656,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
 
     /// Issues a capability and sends it to the relationship's peer device inside the relationship (ADR-0321 rules 1
     /// and 2). `None` when nothing was issued; otherwise whether the grant was sent, and the step to persist.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub fn lan_async_key_grant(
         &mut self,
         ctx: &ProfileExecutionContext,
@@ -2711,7 +2711,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
     /// Whether this device has no 1:1 session with the relationship's current peer device, so a held grant is worth
     /// spending on a LAN key fetch (ADR-0321 rule 5, ADR-0323 rule 3). `false` for an unknown, inactive, blocked or
     /// multi-device relationship. Reads only; changes nothing.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub fn lan_async_key_needs_session(
         &self,
         ctx: &ProfileExecutionContext,
@@ -2727,7 +2727,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
     /// The requester's fetch frame for a grant the peer device sent inside the relationship (ADR-0321 rule 4): the
     /// held grant that expires first is used up, and the host never sees it. `None` when none is held or the
     /// relationship cannot fetch.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub fn lan_async_key_request_held(
         &mut self,
         ctx: &ProfileExecutionContext,
@@ -2755,7 +2755,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
     /// Opens and verifies the reply as [`Self::lan_async_key_open`] does, then starts the session with the peer device
     /// from the bundle when this device has none (ADR-0321 rule 5). `None` when the reply is refused; otherwise
     /// whether a session was started, and the step to persist.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub fn lan_async_key_open_session(
         &mut self,
         ctx: &ProfileExecutionContext,
@@ -2786,7 +2786,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
     /// The sealed envelopes of this relationship's 1:1 messages still waiting in the outbox for the peer's current device
     /// (ADR-0336), oldest first, as `(outbox id, wrapper)`: exactly the bytes the Home deposit carries. Empty unless the
     /// person's same-Wi-Fi choice for this contact is on. Reads only: the Home deposit stays queued and is still sent.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub fn lan_delivery_outbound(
         &mut self,
         ctx: &ProfileExecutionContext,
@@ -2822,7 +2822,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
 
     /// One envelope that arrived on the same-Wi-Fi channel the host opened for this relationship (ADR-0336). `None` when
     /// the person's choice is off; otherwise whether it reached the ordinary receive path, and the step to persist.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub fn lan_delivery_inbound(
         &mut self,
         ctx: &ProfileExecutionContext,
@@ -2852,7 +2852,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
     }
 
     /// Drops any issued capabilities for a retired LAN relationship. Committed lifecycle changes also prune the table.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub fn lan_async_key_retire(
         &mut self,
         ctx: &ProfileExecutionContext,
@@ -3255,9 +3255,9 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 pack_upload: Default::default(),
                 pack_review: None,
                 typing_ack: None,
-                #[cfg(feature = "scope-engines")]
+                #[cfg(feature = "local-delivery")]
                 lan_async_key: None,
-                #[cfg(feature = "scope-engines")]
+                #[cfg(feature = "local-delivery")]
                 lan_async_key_requests: Requester::default(),
             },
         );
@@ -3400,7 +3400,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
     /// The host reports whether it made `commit_id` durable. On failure the staged change is discarded, so nothing
     /// derived from it (plaintext, outcomes, network effects) was ever released.
     pub fn finish_commit(&mut self, commit_id: u64, ok: bool) -> Result<Released, CoreError> {
-        #[cfg(feature = "scope-engines")]
+        #[cfg(feature = "local-delivery")]
         let now_s = self.clock.now_ms() / 1000;
         match self.staged.take() {
             Some(s) if s.id == commit_id => {
@@ -3416,13 +3416,13 @@ impl<R: RngCore + CryptoRng> Core<R> {
                     .profiles
                     .get_mut(&s.profile)
                     .ok_or(CoreError::ProfileAccess("profile closed during commit"))?;
-                #[cfg(feature = "scope-engines")]
+                #[cfg(feature = "local-delivery")]
                 if slot.state.device.as_ref().map(|d| d.device_id)
                     != s.next.device.as_ref().map(|d| d.device_id)
                 {
                     slot.lan_async_key_requests = Requester::default();
                 }
-                #[cfg(feature = "scope-engines")]
+                #[cfg(feature = "local-delivery")]
                 if let Some(responder) = slot.lan_async_key.as_mut() {
                     let device_id =
                         |state: &ProfileState| state.device.as_ref().map(|d| d.device_id);
@@ -3447,7 +3447,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                     }
                 }
                 slot.state = s.next;
-                #[cfg(feature = "scope-engines")]
+                #[cfg(feature = "local-delivery")]
                 {
                     if slot.lan_async_key.is_some() {
                         lan_responder_keep(slot, now_s);

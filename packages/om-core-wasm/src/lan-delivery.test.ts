@@ -2,7 +2,8 @@
 // Two real devices on the engineering module (ADR-0336): a 1:1 message waiting in Alice's outbox crosses an in-memory
 // ordered channel as one `object_kind` 1 transfer of its sealed envelope, Bob's Core opens it on the ordinary receive path
 // before the Home has it, and the Home copy that follows is taken once. Frames of other transfers pass through untouched.
-// Skipped when the module is not built. Not a WebRTC, real-LAN or two-device test.
+// Runs over the engineering module and over both release modules, which carry same-Wi-Fi delivery (ADR-0343); each is
+// skipped when it is not built. Not a WebRTC, real-LAN or two-device test.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { asConversationId, asOperationId } from "@om/platform-api";
@@ -10,7 +11,7 @@ import type { ConversationTimelineItem } from "@om/platform-api";
 import { describe, expect, it } from "vitest";
 import { decodeLanFrame } from "./lan-async-key-transfer";
 import { attachLanDelivery, type LanDeliveryBytes } from "./lan-delivery";
-import { SCOPE_WASM, connectPair, settle, type Party } from "./test-support-lan-signal";
+import { RELEASE_WASMS, SCOPE_WASM, connectPair, settle, type Party } from "./test-support-lan-signal";
 import { fromHex, toHex } from "./types";
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -40,8 +41,8 @@ function bytePair() {
   return { a: end(0), b: end(1), run, wire };
 }
 
-async function rig() {
-  const { alice, bob, aConv, bConv } = await connectPair();
+async function rig(wasm: URL) {
+  const { alice, bob, aConv, bConv } = await connectPair(undefined, wasm);
   // A first message over the Home starts the session, as it would before two people meet on the same Wi-Fi.
   await alice.rt.dispatch({ kind: "SendMessage", ctx: alice.ctx, operationId: op("m0"), conversationId: asConversationId(aConv), draft: { text: "over the home" } });
   await settle(alice, bob);
@@ -55,9 +56,9 @@ async function rig() {
   return { alice, bob, aConv, bConv, pipe, da, db, othersA, othersB, deliver };
 }
 
-describe.skipIf(!existsSync(SCOPE_WASM))("1:1 messages over a live same-Wi-Fi channel", () => {
+for (const wasm of [SCOPE_WASM, ...RELEASE_WASMS]) describe.skipIf(!existsSync(wasm))(`1:1 messages over a live same-Wi-Fi channel (${wasm.pathname.split("/").pop() ?? ""})`, () => {
   it("delivers a waiting message's sealed envelope before the Home has it, and takes the Home copy once", async () => {
-    const t = await rig();
+    const t = await rig(wasm);
     expect(await timeline(t.bob, t.bConv)).toEqual(["in:over the home"]);
     // Alice writes while her Home is out of reach: the deposit waits in her outbox (nothing is flushed).
     await t.alice.rt.dispatch({ kind: "SendMessage", ctx: t.alice.ctx, operationId: op("m1"), conversationId: asConversationId(t.aConv), draft: { text: "same wifi" } });
@@ -102,7 +103,7 @@ describe.skipIf(!existsSync(SCOPE_WASM))("1:1 messages over a live same-Wi-Fi ch
   });
 
   it("passes frames of other transfers on and refuses a tampered envelope", async () => {
-    const t = await rig();
+    const t = await rig(wasm);
     t.alice.engines.lanNearby.set(t.alice.ctx, t.aConv, true);
     t.bob.engines.lanNearby.set(t.bob.ctx, t.bConv, true);
     // A blob transfer frame and a typing frame are not message transfers: they go on to the host's other drivers.

@@ -14,7 +14,7 @@ mod host {
         fn random_fill_raw(ptr: *mut u8, len: usize);
         #[link_name = "now_ms"]
         safe fn now_ms_raw() -> f64;
-        #[cfg(feature = "scope-engines")]
+        #[cfg(feature = "local-delivery")]
         #[link_name = "monotonic_ms"]
         safe fn monotonic_ms_raw() -> f64;
     }
@@ -26,7 +26,7 @@ mod host {
             0
         }
     }
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub fn monotonic_ms() -> Option<u64> {
         let time = monotonic_ms_raw();
         (time.is_finite() && (0.0..=9_007_199_254_740_991.0).contains(&time)).then_some(time as u64)
@@ -58,7 +58,7 @@ mod host {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod host {
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub fn monotonic_ms() -> Option<u64> {
         static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
         START
@@ -114,7 +114,7 @@ pub extern "C" fn om_call(len: u32) -> u32 {
         let mut slot = slot.borrow_mut();
         let bridge = slot.get_or_insert_with(|| {
             let bridge = system_bridge(host::now_ms);
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             let bridge = bridge.with_runtime_clock(host::monotonic_ms);
             bridge
         });

@@ -31,9 +31,9 @@ pub(crate) mod controller_change;
 mod expressive;
 pub use expressive::RoomUpload;
 mod group_lane;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "local-delivery")]
 pub(crate) mod lan_delivery;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "local-delivery")]
 pub(crate) mod lan_grant;
 mod multi;
 mod owed;
@@ -4503,7 +4503,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             KIND_ACS_REQUEST => self.on_acs_request(conv, &p),
             KIND_RECOVERY_VETO => !sibling && self.on_peer_veto(conv, &p),
             reset::KIND_RESET_ANSWER => self.on_reset_answer(conv, sender, &p),
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             lan_grant::KIND_LAN_FETCH_GRANT => {
                 !sibling && self.on_lan_fetch_grant(conv, sender, &p)
             }

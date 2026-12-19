@@ -33,6 +33,10 @@ if (!scope) features.push("expressive-media");
 // History export and import (`portability`, ADR-0256) is packaged into both release modules (ADR-0342): a stateless command over the
 // archive reader and writer. The scope artifact already carries it through `scope-engines`.
 if (!scope) features.push("portability");
+// Same-Wi-Fi delivery (`local-delivery`, ADR-0336, ADR-0339) is packaged into both release modules (ADR-0343): the LAN key fetch, message
+// envelopes, file-transfer reducers, frame codec, sealed signal and typing hints. The per-contact choice stays off until the person turns it on.
+// The scope artifact already carries it through `scope-engines`.
+if (!scope) features.push("local-delivery");
 // `--expressive` keeps its own file name for the browser-path fuzz suite (V-012); it is now the same build as `--groups`.
 if (expressive) features.push("groups-openmls");
 execFileSync("cargo", ["build", "-p", "om-wasm", "--target", "wasm32-unknown-unknown", "--release", "--locked", "--features", features.join(",")], { cwd: root, env, stdio: "inherit" });

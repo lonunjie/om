@@ -44,7 +44,7 @@ pub mod groups;
 pub mod host;
 pub mod intro;
 pub mod lan;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "local-delivery")]
 pub mod lan_async_key;
 pub mod lan_first_contact;
 pub mod lan_frame;

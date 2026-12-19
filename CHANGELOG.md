@@ -1,3 +1,7 @@
+# 2026-12-19 PHT — Same-Wi-Fi delivery in the release Core modules (ADR-0343)
+
+- **Release modules:** the Core side of same-Wi-Fi delivery (the per-contact choice, the LAN key fetch, 1:1 message envelopes, file-transfer reducers, the frame codec, the sealed signal and typing hints; ADR-0336, ADR-0339) is now inside both release Core modules, through new `local-delivery` features in `om-core` (allowed under the production marker) and `om-wasm`. Nothing changes for a person yet: no release build offers the choice until the web host for it is composed over the release module, which is the next slice. Every contact stays off until the person turns it on. No public release is made.
+
 # 2026-12-19 PHT — History import and export in the release modules (ADR-0342)
 
 - **Release builds:** exporting your chats as a file (readable, or an OM archive, plain or protected with a passphrase or recovery key) and opening an archive read-only (ADR-0256) are now inside both release Core modules, and Settings > Import and export is on in production and signed release builds (ADR-0340). No public release is made. V-014 evidence (independent review of the archive encryption) stays due before the first real release.

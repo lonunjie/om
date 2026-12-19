@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { attachLanAsyncKey, createLanAsyncKeyFetcher, createLanAsyncKeyReplySender, decodeLanFrame } from "./lan-async-key-transfer";
 import type { LanAsyncKeyBytes } from "./lan-async-key-transfer";
 import type { LanChannel } from "./lan-driver";
-import { SCOPE_WASM, connectPair, settle } from "./test-support-lan-signal";
+import { RELEASE_WASMS, SCOPE_WASM, connectPair, settle } from "./test-support-lan-signal";
 import { fromHex } from "./types";
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -119,9 +119,10 @@ function bytePair() {
   return { a: end(0), b: end(1), pump };
 }
 
-describe.skipIf(!existsSync(SCOPE_WASM))("LAN key fetch with a grant sent inside the relationship (ADR-0321)", () => {
+// Also over both release modules, which carry same-Wi-Fi delivery (ADR-0343).
+for (const wasm of [SCOPE_WASM, ...RELEASE_WASMS]) describe.skipIf(!existsSync(wasm))(`LAN key fetch with a grant sent inside the relationship (ADR-0321, ${wasm.pathname.split("/").pop() ?? ""})`, () => {
   it("delivers the grant over the session, uses it once on the LAN channel and keeps the existing session", async () => {
-    const { alice, bob, carol, aConv, bConv } = await connectPair();
+    const { alice, bob, carol, aConv, bConv } = await connectPair(undefined, wasm);
     const expiresAt = Math.floor(Date.now() / 1000) + 3600;
     const granted = await alice.rt.runEngineStep(alice.ctx, () => alice.engines.lanAsyncKey.grant(alice.ctx, aConv, expiresAt));
     expect(granted).toMatchObject({ sent: true });
@@ -166,7 +167,7 @@ describe.skipIf(!existsSync(SCOPE_WASM))("LAN key fetch with a grant sent inside
   });
 
   it("says a fetch is not needed while a session exists or the relationship is unknown", async () => {
-    const { alice, bob, carol, aConv, bConv } = await connectPair();
+    const { alice, bob, carol, aConv, bConv } = await connectPair(undefined, wasm);
     // Both sides of an established chat already have a session, so the grant is not needed to start one.
     expect(bob.engines.lanAsyncKey.needsSession(bob.ctx, bConv)).toEqual({ needsSession: false });
     expect(alice.engines.lanAsyncKey.needsSession(alice.ctx, aConv)).toEqual({ needsSession: false });
@@ -175,7 +176,7 @@ describe.skipIf(!existsSync(SCOPE_WASM))("LAN key fetch with a grant sent inside
   });
 
   it("drops a held-grant fetch whose request life ends with no answer", async () => {
-    const { alice, bob, aConv, bConv } = await connectPair();
+    const { alice, bob, aConv, bConv } = await connectPair(undefined, wasm);
     await alice.rt.runEngineStep(alice.ctx, () => alice.engines.lanAsyncKey.grant(alice.ctx, aConv, Math.floor(Date.now() / 1000) + 600));
     await settle(alice, bob);
     const silent: LanAsyncKeyBytes = { send: () => undefined, onMessage: () => undefined };

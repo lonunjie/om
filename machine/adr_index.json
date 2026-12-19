@@ -3846,6 +3846,15 @@
       "path": "decisions/ADR-0342-history-import-and-export-in-the-release-modules.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0343",
+      "title": "Same-Wi-Fi delivery is packaged into both release Core modules; the web host for it comes next (packaging, by delegation)",
+      "status": "Accepted (by delegation, 2026-12-19, under the operator's direction in [ADR-0340](ADR-0340-construction-phase-every-built-feature-on.md): ev",
+      "date": "2026-12-19",
+      "path": "decisions/ADR-0343-same-wifi-delivery-in-the-release-modules.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

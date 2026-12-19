@@ -4463,6 +4463,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-wasm/src/bridge/lan.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-wasm/src/bridge/scope.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -6927,6 +6934,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0343-same-wifi-delivery-in-the-release-modules.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -8132,6 +8146,13 @@
     },
     {
       "path": "docs/handoff/2026-12-19-history-export-in-release-modules.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "docs/handoff/2026-12-19-same-wifi-in-release-modules.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

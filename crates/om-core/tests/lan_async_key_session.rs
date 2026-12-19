@@ -2,7 +2,7 @@
 //! ADR-0321 on two real devices: the issued LAN key-fetch capability travels to the contact inside the relationship,
 //! the contact uses it up once for a fetch, and the bundle fetched over the LAN starts the session that a lost one
 //! left missing, so the two can write to each other again.
-#![cfg(feature = "scope-engines")]
+#![cfg(feature = "local-delivery")]
 
 mod common;
 

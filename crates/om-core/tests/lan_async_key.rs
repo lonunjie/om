@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-#![cfg(feature = "scope-engines")]
+#![cfg(feature = "local-delivery")]
 
 use om_core::crypto::rng::insecure_test_rng::InsecureTestRng;
 use om_core::crypto::store::Device;

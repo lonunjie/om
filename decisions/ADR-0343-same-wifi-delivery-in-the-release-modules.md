@@ -1,0 +1,37 @@
+# ADR-0343 — Same-Wi-Fi delivery is packaged into both release Core modules; the web host for it comes next (packaging, by delegation)
+
+- **Status:** Accepted (by delegation, 2026-12-19, under the operator's direction in [ADR-0340](ADR-0340-construction-phase-every-built-feature-on.md): every built feature ships on with the first real release, and decision 7 lists same-Wi-Fi delivery as "packaging work, not a gate"). Packaging only: no Core rule, frozen wire object, registry row, domain-separation label, stored field or audited text changes, and no security claim is added. The beta keeps saying "not independently audited; no security claims".
+- **Date:** 2026-12-19
+- **Completes, in part:** [ADR-0340](ADR-0340-construction-phase-every-built-feature-on.md) decision 7, first bullet, for `local_delivery` (same-Wi-Fi messages, files, typing hints and the LAN key fetch, [ADR-0336](ADR-0336-lan-messages-over-an-open-channel.md), [ADR-0339](ADR-0339-lan-files-over-an-open-channel.md)): the Core half. The web host half (decision 4 below) is the next slice. Plugins, Room topics, services and bots, bridges and moderation, communities and publications stay engineering only.
+- **Does not amend:** [ADR-0158](ADR-0158-lan-delivery-profile-v1.md) section 9 (off by default per contact, off under Hardened and Maximum, the UI says a contact with the choice on can infer presence on the shared network) or [ADR-0268](ADR-0268-v1-local-delivery-and-plugin-host-rulings.md) rule 5 (no offline first contact over the LAN in v1).
+- **Design sources read:** ADR-0340 (whole); ADR-0336 and ADR-0339 (whole, with both amendments); ADR-0158 sections 9 and 10; ADR-0268 rules 1 and 5; ADR-0341 and ADR-0342 (the same packaging pattern); [`CONSTITUTION_DIGEST.md`](../docs/constitution/CONSTITUTION_DIGEST.md) C-15 and C-29; the code this changes (`om-core` and `om-wasm` features, the `scope-engines` gates in `engine.rs`, `flows.rs` and `lib.rs`, the LAN commands in `crates/om-wasm/src/bridge`, `abi.rs`, [`packages/om-core-wasm/build.mjs`](../packages/om-core-wasm/build.mjs)). **Not read in full:** the rest of ADR-0158 and ADR-0268, ADR-0321, ADR-0323, ADR-0334, and the crypto, discovery, identity, metadata, relay and time documents `design_gate.py needs` lists for `crates/om-core`, `crates/om-wasm` and `packages/om-core-wasm`. Nothing here touches what they govern: every LAN rule, check and frame is unchanged; only which modules carry the commands.
+
+## Context
+
+Same-Wi-Fi delivery was built in four slices on 2026-12-18 (key fetch with grants kept across a restart, 1:1 message envelopes, files offered straight from a device, typing hints) and runs only in the engineering build: the Core state behind the LAN key fetch and message envelopes sat behind `om-core`'s `scope-engines` feature, which the production marker refuses, and every LAN bridge command sat in `om-wasm`'s scope module. The web host for it lives under `apps/web/src/host/scope`, which the release guard refuses in any non-dev bundle, and is composed only by the engineering entry over the in-page test provider.
+
+Unlike plugins, services or bridges, same-Wi-Fi delivery needs no engine that runs beside Core with its own store: it is Core state (the per-contact choice, the key-fetch responder and requester, the outbox listing) plus a frame codec, bounded transfer reducers and the typing rate rule.
+
+## Decision
+
+1. **A `local-delivery` feature in `om-core`, allowed in production.** The LAN key-fetch module (`lan_async_key`), the responder and requester slots and their keep-across-restart table, the in-session grant (kind 21) and the envelope listing and intake (`lan_delivery`) move from `scope-engines` to `local-delivery`. `scope-engines` includes it, so the engineering artifact is unchanged. The R-072 guard is unchanged: `production` still refuses `scope-engines` and every test-only feature.
+2. **A `local-delivery` feature in `om-wasm`.** The LAN commands (`lan_nearby_set`, `lan_nearby_state`, `lan_signal_seal`, `lan_signal_open`, `lan_advertise`, `lan_observe`, `lan_async_key`, `lan_delivery`, `lan_transfer_do`, `lan_frame_encode`, `lan_frame_decode`, `typing_prefs`, `typing_prefs_set`, `typing_do`) move from `bridge/scope.rs` to `bridge/lan.rs`, with their own per-profile handles (transfer senders and receivers, typing state), cleared when a profile opens or closes. The instance's monotonic clock import, which typing needs, now comes with `local-delivery`; the web loader already supplies it to every module. First contact over the LAN (`lan_first_contact`) stays in the scope module (ADR-0268 rule 5).
+3. **Both release modules carry it.** [`packages/om-core-wasm/build.mjs`](../packages/om-core-wasm/build.mjs) adds `local-delivery` to the base module (`om_wasm.wasm`) and the groups module (`om_wasm_groups.wasm`). There are still exactly two release modules.
+4. **Not yet offered in a release build (next slice).** No release or production web build shows "Find each other on the same Wi-Fi" yet. That needs the host modules for it (`nearby`, `nearby-link`, `local-link`, `lan-direct`, `typing`) moved out of `src/host/scope` and composed in `RealApp` over the release module and the real Home, behind a `LOCAL_DELIVERY_ON` flag in `canary.ts`, with the release guard, the size budget and a production `vite build` checked. Until then, carrying the commands changes nothing a person sees: Core answers `enabled: false` for every contact, sends no grant and lists no envelope.
+5. **Size.** Each release module grows by 425,787 bytes raw (base 10,204,350 to 10,630,137; groups 12,417,496 to 12,843,283). The groups-minus-base delta that ADR-0187 budgets is unchanged (+2,213,146 raw); the batched pre-release check owns the earlier finding on it.
+6. **The choice stays the person's.** Packaging does not change ADR-0158 section 9: the per-contact choice is off until the person turns it on, is unavailable under Hardened and Maximum, and its row says a contact with it on can infer that they are on the same network. Core, not the host, holds and checks it for every grant, envelope, file frame and typing hint.
+
+## Release obligation
+
+ADR-0340 moved this scope's release gate to evidence gathered after release, due before the stability phase. Still owed, and none of it holds the packaging: a run on two real devices over a real Wi-Fi network (the operator's), the web host slice in decision 4, and the batched pre-release check (full verify, fuzz, TLC, size budget).
+
+## Where did authority go?
+
+Nowhere new. The same Core code decides the same things; it is compiled into the release modules instead of only the engineering one.
+
+## Consequences
+
+- Both release modules answer the LAN commands, so the web host slice is host work only.
+- `packages/om-core-wasm/src/lan-delivery.test.ts` and the grant suite of `lan-async-key-transfer.test.ts` run over each built release module as well as the engineering one; `om-core`'s `lan_async_key` and `lan_async_key_session` tests run with `local-delivery` alone.
+
+Design-Departures: ADR-0268 rule 1 ("scoped engines stay in the engineering module for v1 ... each scope moves into the main module only at its own release gate, with its gate evidence"), ADR-0336 decision 6 and ADR-0339 decision 7 ("`local_delivery` stays off in signed releases"): the release modules now carry the commands, by the operator's ADR-0340 decision 7, which classes this as packaging, not a gate. No release build offers the feature until the host slice lands.

@@ -40,8 +40,13 @@ expressive-media = []
 # modules carry it (ADR-0342); the engineering scope artifact carries it through `scope-engines`.
 portability = ["dep:om-archive-reader"]
 
+# Same-Wi-Fi delivery (`local_delivery`, ADR-0336, ADR-0339): the LAN key fetch, message envelopes, file-transfer reducers,
+# frame codec, sealed signal and typing hints. Both release modules carry it (ADR-0343); the per-contact choice stays off until
+# the person turns it on. The engineering scope artifact carries it through `scope-engines`.
+local-delivery = ["om-core/local-delivery"]
+
 # Opt-in scope commands for the separate engineering artifact. Off in every release.
-scope-engines = ["portability", "om-core/scope-engines"]
+scope-engines = ["portability", "local-delivery", "om-core/scope-engines"]
 
 [dev-dependencies]
 om-core = { path = "../om-core", features = ["insecure-test-rng", "test-loopback"] }

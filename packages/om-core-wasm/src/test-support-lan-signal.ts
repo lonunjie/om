@@ -12,6 +12,8 @@ import { createMemoryKv, createMemoryProvider } from "./test-support";
 import type { MemoryProvider } from "./test-support";
 
 export const SCOPE_WASM = new URL("../dist/om_wasm_scope.wasm", import.meta.url);
+/** Both release modules carry same-Wi-Fi delivery (ADR-0343), so the LAN suites can run over them too. */
+export const RELEASE_WASMS = [new URL("../dist/om_wasm.wasm", import.meta.url), new URL("../dist/om_wasm_groups.wasm", import.meta.url)];
 const HOME: HomeSummary = { tier: "T1", observers: ["host_sees_ciphertext"], migrationAvailable: true, clientOriginChoice: ["default_origin"] };
 const op = asOperationId;
 
@@ -20,8 +22,8 @@ export interface Party { core: WasmCore; engines: ScopeEngines; flush: () => Pro
 /** Extra runtime options for one party (for example a direct-transfer driver). */
 export type PartyOptions = (id: ProfileId) => Partial<Parameters<typeof createCoreRuntime>[0]>;
 
-async function boot(provider: MemoryProvider, id: ProfileId, extra?: PartyOptions): Promise<Party> {
-  const core = await instantiateCore(readFileSync(SCOPE_WASM));
+async function boot(provider: MemoryProvider, id: ProfileId, extra: PartyOptions | undefined, wasm: URL): Promise<Party> {
+  const core = await instantiateCore(readFileSync(wasm));
   const kv = createMemoryKv();
   const rt = await createCoreRuntime({ core, provider, storage: () => kv, home: HOME, autoDrain: false, retryMs: 0, ...(extra?.(id) ?? {}) });
   const ctx = await rt.openProfile(id);
@@ -34,11 +36,11 @@ export async function settle(...ps: Party[]): Promise<void> {
 }
 
 /** Alice invites, Bob accepts, Alice accepts the introduction: an active relationship, plus a stranger with none. */
-export async function connectPair(extra?: PartyOptions): Promise<{ alice: Party; bob: Party; carol: Party; aConv: string; bConv: string; provider: MemoryProvider }> {
+export async function connectPair(extra?: PartyOptions, wasm: URL = SCOPE_WASM): Promise<{ alice: Party; bob: Party; carol: Party; aConv: string; bConv: string; provider: MemoryProvider }> {
   const provider = createMemoryProvider();
-  const alice = await boot(provider, asProfileId("alice"), extra);
-  const bob = await boot(provider, asProfileId("bob"), extra);
-  const carol = await boot(provider, asProfileId("carol"), extra);
+  const alice = await boot(provider, asProfileId("alice"), extra, wasm);
+  const bob = await boot(provider, asProfileId("bob"), extra, wasm);
+  const carol = await boot(provider, asProfileId("carol"), extra, wasm);
   await alice.rt.dispatch({ kind: "CreateIdentityProfile", ctx: alice.ctx, operationId: op("a"), label: "Alice" });
   await bob.rt.dispatch({ kind: "CreateIdentityProfile", ctx: bob.ctx, operationId: op("b"), label: "Bob" });
   await carol.rt.dispatch({ kind: "CreateIdentityProfile", ctx: carol.ctx, operationId: op("c"), label: "Carol" });

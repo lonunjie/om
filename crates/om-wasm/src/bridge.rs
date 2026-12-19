@@ -11,6 +11,8 @@ use om_core::crypto::rng::{self, CryptoRng, RngCore};
 use om_core::direct::{DirectFrame, ErrorCode, FetchState, TRANSFER_ID_LEN};
 #[cfg(feature = "expressive-media")]
 use om_core::expressive as media;
+#[cfg(feature = "local-delivery")]
+mod lan;
 #[cfg(feature = "scope-engines")]
 mod scope;
 use om_core::groups::carriage::Sealed;
@@ -298,30 +300,30 @@ enum Command {
         kind: String,
         snapshot: Option<String>,
     },
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     LanTransferDo {
         ctx: Option<ProfileExecutionContext>,
         side: String,
         handle: String,
-        op: scope::TransferOp,
+        op: lan::TransferOp,
     },
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     LanAsyncKey {
         ctx: ProfileExecutionContext,
         conversation_id: String,
-        op: scope::LanAsyncKeyOp,
+        op: lan::LanAsyncKeyOp,
     },
     /// `local_delivery` (ADR-0336): 1:1 message envelopes over the same-Wi-Fi channel opened for `conversationId`.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     LanDelivery {
         ctx: ProfileExecutionContext,
         conversation_id: String,
-        op: scope::LanDeliveryOp,
+        op: lan::LanDeliveryOp,
     },
     /// `local_delivery`: seal a WebRTC offer or answer for the other person of `conversationId` under the pair's LAN seed
     /// (which stays inside Core). `kind` is `offer` or `answer`, `sessionId` 16 hex bytes. Answers `{envelope}` (hex) or
     /// `{refused}`.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     LanSignalSeal {
         ctx: ProfileExecutionContext,
         conversation_id: String,
@@ -330,7 +332,7 @@ enum Command {
         sdp: String,
     },
     /// Open a sealed signal from the other person. Answers `{kind, sessionId, sdp}` or `{refused}`.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     LanSignalOpen {
         ctx: ProfileExecutionContext,
         conversation_id: String,
@@ -338,13 +340,13 @@ enum Command {
     },
     /// `local_delivery`: the person's "find each other on the same Wi-Fi" choice for one conversation. Answers
     /// `{enabled, available}`.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     LanNearbySet {
         ctx: ProfileExecutionContext,
         conversation_id: String,
         on: bool,
     },
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     LanNearbyState {
         ctx: ProfileExecutionContext,
         conversation_id: String,
@@ -366,25 +368,25 @@ enum Command {
         room: String,
     },
     /// The tags to advertise now (hex list; empty when nobody is turned on).
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     LanAdvertise {
         ctx: ProfileExecutionContext,
     },
     /// The conversation an observed tag belongs to, or `{conversationId: null}`.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     LanObserve {
         ctx: ProfileExecutionContext,
         tag: String,
     },
     /// Typing hints (ADR-0288): the profile's two switches. Answers `{send, show}`.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     TypingPrefs {
         ctx: ProfileExecutionContext,
     },
     /// Change the switches. Under Maximum Privacy turning a direction on is first refused
     /// `{refused: "acknowledgement_needed", ticket, commit: null}`; the confirm surface sends the same change again with that
     /// `ticket`. Answers `{prefs: {send, show}, commit}`; the host makes `commit` durable as for any other.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     TypingPrefsSet {
         ctx: ProfileExecutionContext,
         send: bool,
@@ -393,17 +395,17 @@ enum Command {
         ticket: Option<u64>,
     },
     /// One typing step for a conversation whose channel is already open. Answers `{frame, visible, hideInMs}`.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     TypingDo {
         ctx: ProfileExecutionContext,
         conversation_id: String,
-        op: scope::TypingOp,
+        op: lan::TypingOp,
     },
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     LanFrameEncode {
-        frame: scope::FrameIn,
+        frame: lan::FrameIn,
     },
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     LanFrameDecode {
         bytes: String,
     },
@@ -1733,10 +1735,14 @@ pub struct Bridge<R: RngCore + CryptoRng> {
     handles: std::collections::BTreeMap<String, scope::Handles>,
     #[cfg(all(test, feature = "scope-engines"))]
     test_only_handles: Option<scope::Handles>,
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     runtime_clock: Option<Box<dyn Fn() -> Option<u64>>>,
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     last_runtime_ms: Option<u64>,
+    #[cfg(feature = "local-delivery")]
+    lan_handles: std::collections::BTreeMap<String, lan::Handles>,
+    #[cfg(all(test, feature = "local-delivery"))]
+    test_only_lan: Option<lan::Handles>,
     #[cfg(feature = "scope-engines")]
     community_handles: communities::Handles,
     #[cfg(feature = "scope-engines")]
@@ -1761,10 +1767,14 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             handles: Default::default(),
             #[cfg(all(test, feature = "scope-engines"))]
             test_only_handles: None,
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             runtime_clock: None,
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             last_runtime_ms: None,
+            #[cfg(feature = "local-delivery")]
+            lan_handles: Default::default(),
+            #[cfg(all(test, feature = "local-delivery"))]
+            test_only_lan: None,
             #[cfg(feature = "scope-engines")]
             community_handles: Default::default(),
             #[cfg(feature = "scope-engines")]
@@ -1773,7 +1783,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
         }
     }
 
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     pub(crate) fn with_runtime_clock(mut self, clock: impl Fn() -> Option<u64> + 'static) -> Self {
         self.runtime_clock = Some(Box::new(clock));
         self
@@ -1782,10 +1792,11 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
     #[cfg(all(test, feature = "scope-engines"))]
     fn with_test_only_scope_reducers(mut self) -> Self {
         self.test_only_handles = Some(scope::Handles::default());
+        self.test_only_lan = Some(lan::Handles::default());
         self
     }
 
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "local-delivery")]
     fn runtime_now(&mut self) -> Result<u64, CoreError> {
         let now = self
             .runtime_clock
@@ -2036,12 +2047,16 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 let ctx = self.core()?.open_profile(&profile_id, &records)?;
                 #[cfg(feature = "scope-engines")]
                 self.clear_scope_profile(&profile_id);
+                #[cfg(feature = "local-delivery")]
+                self.lan_handles.remove(&profile_id);
                 Ok(enc(&ctx))
             }
             Command::CloseProfile { profile_id } => {
                 self.core()?.close_profile(&profile_id);
                 #[cfg(feature = "scope-engines")]
                 self.clear_scope_profile(&profile_id);
+                #[cfg(feature = "local-delivery")]
+                self.lan_handles.remove(&profile_id);
                 Ok(Value::Null)
             }
             Command::ContextFor { profile_id } => {
@@ -2336,7 +2351,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                     Ok(json!({ "snapshot": scope::lan_hex(&[tag.as_slice(), &body].concat()) }))
                 }
             }
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             Command::LanTransferDo {
                 ctx,
                 side,
@@ -2345,34 +2360,34 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             } => {
                 #[cfg(test)]
                 if ctx.is_none()
-                    && let Some(handles) = self.test_only_handles.as_mut()
+                    && let Some(handles) = self.test_only_lan.as_mut()
                 {
-                    return Ok(scope::lan_transfer_do(handles, &side, &handle, op));
+                    return Ok(lan::lan_transfer_do(handles, &side, &handle, op));
                 }
                 let Some(ctx) = ctx else {
                     return Ok(json!({ "refused": "not_authorized" }));
                 };
                 self.core()?.community_reader(&ctx)?;
-                Ok(scope::lan_transfer_do(
-                    self.handles.entry(ctx.profile_id).or_default(),
+                Ok(lan::lan_transfer_do(
+                    self.lan_handles.entry(ctx.profile_id).or_default(),
                     &side,
                     &handle,
                     op,
                 ))
             }
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             Command::LanAsyncKey {
                 ctx,
                 conversation_id,
                 op,
-            } => scope::lan_async_key(self.core()?, &ctx, &conversation_id, op),
-            #[cfg(feature = "scope-engines")]
+            } => lan::lan_async_key(self.core()?, &ctx, &conversation_id, op),
+            #[cfg(feature = "local-delivery")]
             Command::LanDelivery {
                 ctx,
                 conversation_id,
                 op,
-            } => scope::lan_delivery(self.core()?, &ctx, &conversation_id, op),
-            #[cfg(feature = "scope-engines")]
+            } => lan::lan_delivery(self.core()?, &ctx, &conversation_id, op),
+            #[cfg(feature = "local-delivery")]
             Command::LanSignalSeal {
                 ctx,
                 conversation_id,
@@ -2380,27 +2395,27 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 session_id,
                 sdp,
             } => {
-                let Some((kind, sid)) = scope::lan_signal_args(&kind, &session_id) else {
+                let Some((kind, sid)) = lan::lan_signal_args(&kind, &session_id) else {
                     return Ok(json!({ "refused": "malformed" }));
                 };
                 let r = self
                     .core()?
                     .lan_signal_seal(&ctx, &conversation_id, kind, sid, &sdp)?;
-                Ok(scope::lan_signal_sealed(r))
+                Ok(lan::lan_signal_sealed(r))
             }
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             Command::LanSignalOpen {
                 ctx,
                 conversation_id,
                 bytes,
             } => {
-                let Some(b) = scope::lan_bytes(&bytes) else {
+                let Some(b) = lan::lan_bytes(&bytes) else {
                     return Ok(json!({ "refused": "malformed" }));
                 };
                 let r = self.core()?.lan_signal_open(&ctx, &conversation_id, &b)?;
-                Ok(scope::lan_signal_opened(r))
+                Ok(lan::lan_signal_opened(r))
             }
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             Command::LanNearbySet {
                 ctx,
                 conversation_id,
@@ -2409,7 +2424,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 let s = self.core()?.lan_nearby_set(&ctx, &conversation_id, on)?;
                 Ok(json!({ "enabled": s.enabled, "available": s.available }))
             }
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             Command::LanNearbyState {
                 ctx,
                 conversation_id,
@@ -2456,27 +2471,27 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 let v = self.core()?.room_control_view(&ctx, &room, now)?;
                 Ok(scope::control_view(&v))
             }
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             Command::LanAdvertise { ctx } => {
                 let tags = self.core()?.lan_advertise(&ctx)?;
-                let tags: Vec<String> = tags.iter().map(|t| scope::lan_hex(t)).collect();
+                let tags: Vec<String> = tags.iter().map(|t| lan::lan_hex(t)).collect();
                 Ok(json!({ "tags": tags }))
             }
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             Command::LanObserve { ctx, tag } => {
-                let Some(t) = scope::lan_bytes(&tag).and_then(|b| <[u8; 16]>::try_from(b).ok())
+                let Some(t) = lan::lan_bytes(&tag).and_then(|b| <[u8; 16]>::try_from(b).ok())
                 else {
                     return Ok(json!({ "refused": "malformed" }));
                 };
                 let c = self.core()?.lan_observe(&ctx, &t)?;
                 Ok(json!({ "conversationId": c }))
             }
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             Command::TypingPrefs { ctx } => {
                 let p = self.core()?.typing_prefs(&ctx)?;
                 Ok(json!({ "send": p.send, "show": p.show }))
             }
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             Command::TypingPrefsSet {
                 ctx,
                 send,
@@ -2497,7 +2512,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                     }),
                 })
             }
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "local-delivery")]
             Command::TypingDo {
                 ctx,
                 conversation_id,
@@ -2505,18 +2520,18 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             } => {
                 let allowed = self.core()?.typing_allowed(&ctx, &conversation_id)?;
                 let now = self.runtime_now()?;
-                Ok(scope::typing_do(
-                    self.handles.entry(ctx.profile_id).or_default(),
+                Ok(lan::typing_do(
+                    self.lan_handles.entry(ctx.profile_id).or_default(),
                     &conversation_id,
                     op,
                     allowed,
                     now,
                 ))
             }
-            #[cfg(feature = "scope-engines")]
-            Command::LanFrameEncode { frame } => Ok(scope::lan_frame_encode(frame)),
-            #[cfg(feature = "scope-engines")]
-            Command::LanFrameDecode { bytes } => Ok(scope::lan_frame_decode(&bytes)),
+            #[cfg(feature = "local-delivery")]
+            Command::LanFrameEncode { frame } => Ok(lan::lan_frame_encode(frame)),
+            #[cfg(feature = "local-delivery")]
+            Command::LanFrameDecode { bytes } => Ok(lan::lan_frame_decode(&bytes)),
             #[cfg(feature = "scope-engines")]
             Command::PublicationDo { ctx, handle, op } => {
                 let core = self.core()?;
