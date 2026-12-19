@@ -129,6 +129,15 @@ describe("Settings > Message delivery > Advanced over the real configuration", (
     expect((await resolveHomeSet(env))?.homes.map((h) => h.config.baseUrl)).toEqual(["https://main.example", "https://new.example"]);
   });
 
+  it("a reloaded tab reopens an add in progress: resume is true after the steps were shown and false once a backup is added", async () => {
+    const { more } = await rig({ backups: [] });
+    expect(await more.setup.resume?.()).toBe(false);
+    await more.setup.prepare();
+    expect(await more.setup.resume?.()).toBe(true);
+    expect(await more.add("https://new.example")).toBe("added");
+    expect(await more.setup.resume?.()).toBe(false);
+  });
+
   it("refuses an address that is already in the list without touching its secret, and refuses when no setup value was ever made", async () => {
     const { more, env } = await rig();
     expect(await more.add("https://backup.example")).toBe("already");

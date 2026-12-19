@@ -5,7 +5,7 @@
 // Advanced: more than one delivery service. Adding a backup reuses the first-run setup (a setup secret made on this device, bound to the typed
 // address once it answers as a delivery service that asks for it). Moving away calls Core's `retire_home` for every unlocked identity and then
 // records the service as leaving, so the next connection passes it to the provider as "draining" and Core does not add a route there again.
-import { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX, adoptAdmission, checkProviderUrl, createIndexedDbSecretStore, createMediaSettingsClient, pendingAdmissionHash, probeHome, readAdmission, type HttpProvider, type MediaSettingsResult } from "@om/provider-http";
+import { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX, adoptAdmission, hasPendingAdmission, checkProviderUrl, createIndexedDbSecretStore, createMediaSettingsClient, pendingAdmissionHash, probeHome, readAdmission, type HttpProvider, type MediaSettingsResult } from "@om/provider-http";
 import type { DeliveryServiceItem, HomeSettingsServices, MediaChoiceServices, MoreHomesServices } from "@om/ui";
 import { MAX_HOMES, addBackupHome, hasBuildDefault, markHomeLeaving, resolveHomeSet, saveRelayUrl, type HomeSet, type ProviderChoice, type ProviderEnv } from "./providerConfig";
 import { httpsOnly } from "./relaySetup";
@@ -26,6 +26,9 @@ export interface HomeSettingsInput {
   readonly reconnect: () => void;
 }
 
+/** Set when Settings showed the add steps with this device's setup value, cleared when a backup is added: a reloaded tab reopens the steps (first run keeps its own mark, relaySetup.ts). */
+const ADD_SHOWN = "relay-add-shown-v1";
+
 /** The services the screen uses, plus the way to give "move away" its Core once an identity is open. */
 export type HomeHost = HomeSettingsServices & { readonly bindCore?: (retire: RetireHome) => HomeSettingsServices };
 
@@ -39,7 +42,17 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
     const services: DeliveryServiceItem[] = homes.homes.map((h, i) => ({ baseUrl: h.config.baseUrl, role: h.leaving ? "leaving" : i === 0 ? "main" : "backup" }));
     return {
       services,
-      setup: { deployUrl: httpsOnly(deployUrl), prepare: () => pendingAdmissionHash(secrets) },
+      setup: {
+        deployUrl: httpsOnly(deployUrl),
+        async prepare() {
+          const hex = await pendingAdmissionHash(secrets);
+          await secrets.put(ADD_SHOWN, Uint8Array.of(1)).catch(() => undefined);
+          return hex;
+        },
+        async resume() {
+          try { return (await secrets.get(ADD_SHOWN))?.[0] === 1 && (await hasPendingAdmission(secrets)); } catch { return false; }
+        },
+      },
       async add(input) {
         const url = checkProviderUrl(input, { allowLoopbackHttp: loopback });
         if (!url.ok) return "failed";
@@ -49,7 +62,9 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
         try {
           // A secret already bound to this address (an earlier attempt that stored nothing else) is kept: the pending one was used up making it.
           if ((await readAdmission(secrets, base)) === undefined && !(await adoptAdmission(secrets, base))) return "failed";
-          return await addBackupHome(env, base);
+          const added = await addBackupHome(env, base);
+          if (added === "added") await secrets.put(ADD_SHOWN, new Uint8Array(0)).catch(() => undefined);
+          return added;
         } catch { return "failed"; }
       },
       async move(baseUrl) {

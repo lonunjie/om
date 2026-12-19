@@ -1,0 +1,196 @@
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { NOW, delegate, mkOnline, mkRoot, pinOf, signWith } from "../../build/testkit";
+import type { BundleManifest } from "../update/manifest";
+import type { TrustRoot } from "../update/signature";
+import { beginSignIn, deployRelay, fetchVerifiedRelease, finishSignIn, isSignInReturn, pkceChallenge, readInstallProfile, revokeToken, uploadMetadata, type CloudflareInstallEnv, type PendingStore, type VerifiedRelease } from "./cloudflareInstall";
+
+const ENV: CloudflareInstallEnv = {
+  VITE_OM_CF_OAUTH_CLIENT_ID: "om-client",
+  VITE_OM_CF_OAUTH_AUTHORIZE_URL: "https://auth.example/oauth2/auth",
+  VITE_OM_CF_OAUTH_TOKEN_URL: "https://auth.example/oauth2/token",
+  VITE_OM_CF_OAUTH_REVOKE_URL: "https://auth.example/oauth2/revoke",
+  VITE_OM_CF_API_URL: "https://api.example/client/v4/",
+  VITE_OM_CF_OAUTH_SCOPES: "workers-scripts.write account.read",
+  VITE_OM_RELAY_RELEASE_URL: "https://app.example/relay/0.3.0",
+};
+const APP = "https://app.example/?x=1#y";
+const profile = () => { const p = readInstallProfile(ENV, APP); if (p === undefined) throw new Error("no profile"); return p; };
+const memStore = (): PendingStore & { m: Map<string, string> } => { const m = new Map<string, string>(); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
+const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+describe("profile", () => {
+  it("is offered only when every piece is set and every endpoint is https; the redirect is this app's page without query or fragment", () => {
+    const p = profile();
+    expect(p.redirectUri).toBe("https://app.example/");
+    expect(p.apiBase).toBe("https://api.example/client/v4");
+    expect(p.releaseBase).toBe("https://app.example/relay/0.3.0/");
+    expect(readInstallProfile({ ...ENV, VITE_OM_CF_OAUTH_CLIENT_ID: undefined }, APP)).toBeUndefined(); // not registered yet: only the deploy-button path
+    expect(readInstallProfile({ ...ENV, VITE_OM_CF_OAUTH_TOKEN_URL: "http://auth.example/token" }, APP)).toBeUndefined();
+    expect(readInstallProfile({ ...ENV, VITE_OM_CF_API_URL: "https://u:p@api.example" }, APP)).toBeUndefined();
+    expect(readInstallProfile({ ...ENV, VITE_OM_CF_OAUTH_SCOPES: " " }, APP)).toBeUndefined();
+    expect(readInstallProfile({ ...ENV, VITE_OM_RELAY_RELEASE_URL: undefined }, APP)).toBeUndefined();
+    expect(readInstallProfile(ENV, "http://app.example/")).toBeUndefined();
+  });
+});
+
+describe("sign-in (Authorization Code + PKCE, public client)", () => {
+  it("opens the sign-in page with an S256 challenge of a fresh verifier, and finishes with an access token only", async () => {
+    const store = memStore();
+    const url = new URL(await beginSignIn(profile(), store, NOW));
+    const pending = JSON.parse(store.m.get("om-cf-signin-v1") ?? "{}") as { verifier: string; state: string };
+    expect(url.origin + url.pathname).toBe("https://auth.example/oauth2/auth");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      response_type: "code", client_id: "om-client", redirect_uri: "https://app.example/", scope: "workers-scripts.write account.read",
+      state: pending.state, code_challenge: await pkceChallenge(pending.verifier), code_challenge_method: "S256",
+    });
+    expect(url.searchParams.has("client_secret")).toBe(false);
+    const back = `https://app.example/?code=abc&state=${pending.state}`;
+    expect(isSignInReturn(back, store)).toBe(true);
+    const seen: { url: string; body: string }[] = [];
+    const fetchFn = ((u: string, init: RequestInit) => { seen.push({ url: u, body: init.body as string }); return Promise.resolve(json({ access_token: "tok", token_type: "bearer", refresh_token: "never-kept", expires_in: 3600 })); }) as unknown as typeof fetch;
+    expect(await finishSignIn(profile(), store, back, fetchFn, NOW + 60_000)).toEqual({ ok: true, token: "tok" });
+    expect(seen[0]?.url).toBe("https://auth.example/oauth2/token");
+    expect(Object.fromEntries(new URLSearchParams(seen[0]?.body))).toEqual({ grant_type: "authorization_code", code: "abc", redirect_uri: "https://app.example/", client_id: "om-client", code_verifier: pending.verifier });
+    expect(store.m.size).toBe(0); // the verifier is gone; nothing of the grant is stored
+  });
+
+  it("refuses a return that is not this tab's (wrong state), a declined consent, a stale sign-in and a missing one", async () => {
+    const never = (() => Promise.reject(new Error("must not be called"))) as unknown as typeof fetch;
+    const store = memStore();
+    await beginSignIn(profile(), store, NOW);
+    expect(await finishSignIn(profile(), store, "https://app.example/?code=abc&state=other", never, NOW)).toEqual({ ok: false, reason: "state_mismatch" });
+    expect(await finishSignIn(profile(), store, "https://app.example/?code=abc&state=other", never, NOW)).toEqual({ ok: false, reason: "no_pending" }); // one try only
+    await beginSignIn(profile(), store, NOW);
+    const st = (JSON.parse(store.m.get("om-cf-signin-v1") ?? "{}") as { state: string }).state;
+    expect(await finishSignIn(profile(), store, `https://app.example/?error=access_denied&state=${st}`, never, NOW)).toEqual({ ok: false, reason: "declined" });
+    await beginSignIn(profile(), store, NOW);
+    const st2 = (JSON.parse(store.m.get("om-cf-signin-v1") ?? "{}") as { state: string }).state;
+    expect(await finishSignIn(profile(), store, `https://app.example/?code=abc&state=${st2}`, never, NOW + 31 * 60_000)).toEqual({ ok: false, reason: "expired" });
+    expect(isSignInReturn("https://app.example/?code=abc&state=x", store)).toBe(false);
+  });
+
+  it("a token answer that is not a bearer access token fails; revoke posts the token to the revoke endpoint", async () => {
+    const store = memStore();
+    await beginSignIn(profile(), store, NOW);
+    const st = (JSON.parse(store.m.get("om-cf-signin-v1") ?? "{}") as { state: string }).state;
+    const bad = (() => Promise.resolve(json({ token_type: "mac", access_token: "x" }))) as unknown as typeof fetch;
+    expect(await finishSignIn(profile(), store, `https://app.example/?code=abc&state=${st}`, bad, NOW)).toEqual({ ok: false, reason: "token_failed" });
+    const seen: string[] = [];
+    const rev = ((u: string, init: RequestInit) => { seen.push(`${u} ${init.body as string}`); return Promise.resolve(new Response(null, { status: 200 })); }) as unknown as typeof fetch;
+    expect(await revokeToken(profile(), "tok", rev)).toBe(true);
+    expect(seen[0]).toBe("https://auth.example/oauth2/revoke token=tok&token_type_hint=access_token&client_id=om-client");
+  });
+});
+
+// A throwaway root -> delegation -> online key chain, as the web release tests use.
+const ROOT = mkRoot();
+const ONLINE = mkOnline();
+const DELEGATION = delegate({ roots: [ROOT], online: ONLINE });
+const TRUST: TrustRoot = { roots: pinOf([ROOT]), now: () => NOW };
+const WORKER = new TextEncoder().encode("export default { fetch() { return new Response('om'); } };");
+const WRANGLER = {
+  main: "relay/worker.js", no_bundle: true, compatibility_date: "2026-06-01", workers_dev: true,
+  vars: { OM_PROVIDER_ID: "om-reference-home", OM_ADMISSION_REQUIRED: "1" },
+  durable_objects: { bindings: [{ name: "QUEUES", class_name: "MailboxQueue" }, { name: "BLOBS", class_name: "BlobSpool" }] },
+  migrations: [{ tag: "v1", new_sqlite_classes: ["MailboxQueue"] }, { tag: "v2", new_sqlite_classes: ["BlobSpool"] }],
+};
+const relayManifest = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  format: "om.relay-release/1", version: "0.3.0", worker: "relay/worker.js",
+  files: [{ path: "relay/worker.js", sha256: createHash("sha256").update(WORKER).digest("hex"), bytes: WORKER.byteLength }],
+  config: { wrangler: WRANGLER, package: {} }, createdFrom: { gitCommit: "abc" }, signature: null, ...over,
+});
+const signed = (m: Record<string, unknown>): BundleManifest => signWith(m as unknown as BundleManifest, DELEGATION, ONLINE);
+const releaseFetch = (manifest: unknown, worker: Uint8Array = WORKER): typeof fetch => ((u: string) => {
+  if (u === "https://app.example/relay/0.3.0/relay-manifest.json") return Promise.resolve(json(manifest));
+  if (u === "https://app.example/relay/0.3.0/relay/worker.js") return Promise.resolve(new Response(worker as BodyInit));
+  return Promise.resolve(new Response(null, { status: 404 }));
+}) as unknown as typeof fetch;
+
+describe("the signed relay release", () => {
+  it("accepts a release the pinned root's chain signs, with the Worker's exact digest and size", async () => {
+    const r = await fetchVerifiedRelease(profile(), releaseFetch(signed(relayManifest())), TRUST);
+    expect(r.ok).toBe(true);
+    if (r.ok) { expect(r.release.version).toBe("0.3.0"); expect(Array.from(r.release.worker)).toEqual(Array.from(WORKER)); }
+  });
+  it("refuses unsigned, tampered, wrongly configured and differently signed releases", async () => {
+    expect(await fetchVerifiedRelease(profile(), releaseFetch(relayManifest()), TRUST)).toEqual({ ok: false, reason: "signature_unsigned" });
+    expect(await fetchVerifiedRelease(profile(), releaseFetch({ ...signed(relayManifest()), version: "0.3.1" }), TRUST)).toEqual({ ok: false, reason: "signature_bad_signature" });
+    expect(await fetchVerifiedRelease(profile(), releaseFetch(signed(relayManifest()), new TextEncoder().encode("evil")), TRUST)).toEqual({ ok: false, reason: "worker_mismatch" });
+    expect(await fetchVerifiedRelease(profile(), releaseFetch(signed(relayManifest({ config: { wrangler: { ...WRANGLER, vars: { OM_ADMISSION: "x" } }, package: {} } }))), TRUST)).toEqual({ ok: false, reason: "config_unexpected" });
+    expect(await fetchVerifiedRelease(profile(), releaseFetch(signed(relayManifest({ config: { wrangler: { ...WRANGLER, no_bundle: false }, package: {} } }))), TRUST)).toEqual({ ok: false, reason: "config_unexpected" });
+    const other = mkRoot();
+    expect((await fetchVerifiedRelease(profile(), releaseFetch(signed(relayManifest())), { roots: pinOf([other]), now: () => NOW })).ok).toBe(false);
+    expect(await fetchVerifiedRelease(profile(), releaseFetch({ format: "nope" }), TRUST)).toEqual({ ok: false, reason: "manifest_malformed" });
+  });
+});
+
+describe("deployment into the person's own account", () => {
+  const RELEASE: VerifiedRelease = { version: "0.3.0", worker: WORKER, config: WRANGLER };
+  const HEX = "ab".repeat(32);
+  const ACCT = "0123456789abcdef0123456789abcdef";
+
+  it("uploads the signed configuration with the setup value as a secret binding and every migration step", () => {
+    expect(uploadMetadata(RELEASE.config, HEX)).toEqual({
+      main_module: "worker.js", compatibility_date: "2026-06-01",
+      bindings: [
+        { type: "durable_object_namespace", name: "QUEUES", class_name: "MailboxQueue" },
+        { type: "durable_object_namespace", name: "BLOBS", class_name: "BlobSpool" },
+        { type: "plain_text", name: "OM_PROVIDER_ID", text: "om-reference-home" },
+        { type: "plain_text", name: "OM_ADMISSION_REQUIRED", text: "1" },
+        { type: "secret_text", name: "OM_ADMISSION", text: HEX },
+      ],
+      migrations: { new_tag: "v2", steps: [{ new_sqlite_classes: ["MailboxQueue"] }, { new_sqlite_classes: ["BlobSpool"] }] },
+      observability: { enabled: false },
+    });
+  });
+
+  type Call = { method: string; path: string; auth: string | null; body: unknown };
+  const api = (routes: (c: Call) => Response | undefined) => {
+    const calls: Call[] = [];
+    const fetchFn = ((u: string, init: RequestInit) => {
+      const headers = new Headers(init.headers);
+      const c: Call = { method: init.method ?? "GET", path: u.replace("https://api.example/client/v4", ""), auth: headers.get("authorization"), body: init.body };
+      calls.push(c);
+      return Promise.resolve(routes(c) ?? json({ success: false, errors: [{ code: 7003 }] }, 404));
+    }) as unknown as typeof fetch;
+    return { calls, fetchFn };
+  };
+
+  it("makes the workers.dev name when the account has none, never reuses a script name, uploads and turns it on", async () => {
+    const { calls, fetchFn } = api((c) => {
+      if (c.path === "/accounts?per_page=50") return json({ success: true, result: [{ id: ACCT, name: "Majal's account" }] });
+      if (c.path.endsWith("/workers/subdomain") && c.method === "GET") return json({ success: false, errors: [{ code: 10007 }] }, 404);
+      if (c.path.endsWith("/workers/subdomain") && c.method === "PUT") return json({ success: true, result: { subdomain: "om-k2x9q" } });
+      if (c.path.endsWith("/workers/scripts") && c.method === "GET") return json({ success: true, result: [{ id: "om-relay" }, { id: "my-site" }] });
+      if (c.path.endsWith("/workers/scripts/om-relay-2") && c.method === "PUT") return json({ success: true, result: { id: "om-relay-2" } });
+      if (c.path.endsWith("/workers/scripts/om-relay-2/subdomain") && c.method === "POST") return json({ success: true, result: { enabled: true } });
+      return undefined;
+    });
+    const r = await deployRelay({ apiBase: "https://api.example/client/v4", token: "tok", fetch: fetchFn }, RELEASE, HEX, { randomName: () => "om-k2x9q" });
+    expect(r).toEqual({ kind: "deployed", scriptName: "om-relay-2", baseUrl: "https://om-relay-2.om-k2x9q.workers.dev" });
+    expect(calls.every((c) => c.auth === "Bearer tok")).toBe(true);
+    expect(calls.some((c) => c.method === "PUT" && c.path.endsWith("/scripts/om-relay"))).toBe(false); // the existing Worker is left alone
+    const upload = calls.find((c) => c.method === "PUT" && c.path.endsWith("/scripts/om-relay-2"));
+    const form = upload?.body as FormData;
+    expect(JSON.parse(await (form.get("metadata") as Blob).text())).toEqual(uploadMetadata(RELEASE.config, HEX));
+    const file = form.get("worker.js") as File;
+    expect(file.type).toBe("application/javascript+module");
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(WORKER);
+    expect(JSON.parse(String(calls.at(-1)?.body))).toEqual({ enabled: true, previews_enabled: false });
+  });
+
+  it("asks which account when there are several, and stops with the step that failed", async () => {
+    const two = api((c) => (c.path === "/accounts?per_page=50" ? json({ success: true, result: [{ id: ACCT, name: "A" }, { id: "f".repeat(32), name: "B" }] }) : undefined));
+    expect(await deployRelay({ apiBase: "https://api.example/client/v4", token: "t", fetch: two.fetchFn }, RELEASE, HEX)).toEqual({ kind: "choose_account", accounts: [{ id: ACCT, name: "A" }, { id: "f".repeat(32), name: "B" }] });
+    const denied = api((c) => {
+      if (c.path.endsWith("/workers/subdomain")) return json({ success: true, result: { subdomain: "mine" } });
+      if (c.path.endsWith("/workers/scripts") && c.method === "GET") return json({ success: true, result: [] });
+      if (c.method === "PUT") return json({ success: false, errors: [{ code: 10000 }] }, 403);
+      return undefined;
+    });
+    expect(await deployRelay({ apiBase: "https://api.example/client/v4", token: "t", fetch: denied.fetchFn }, RELEASE, HEX, { accountId: ACCT })).toEqual({ kind: "failed", step: "upload", status: 403 });
+    expect(denied.calls.some((c) => c.path.endsWith("/subdomain") && c.method === "POST")).toBe(false);
+    await expect(deployRelay({ apiBase: "https://api.example/client/v4", token: "t", fetch: denied.fetchFn }, RELEASE, "not-hex")).rejects.toThrow();
+  });
+});

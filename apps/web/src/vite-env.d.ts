@@ -18,6 +18,14 @@ interface ImportMetaEnv {
   readonly VITE_OM_RELAY_URL?: string;
   /** https address of the one-click delivery-service setup that first run links to (ADR-0186). Unset: the page says setup is not ready yet. Not a test flag; a signed build may carry it. */
   readonly VITE_OM_RELAY_DEPLOY_URL?: string;
+  /** Setup with a Cloudflare sign-in (ADR-0349): the installer's profile. All of client id, endpoints, scopes and release folder must be set (https), else the path is not offered. A signed build may carry them. */
+  readonly VITE_OM_CF_OAUTH_CLIENT_ID?: string;
+  readonly VITE_OM_CF_OAUTH_AUTHORIZE_URL?: string;
+  readonly VITE_OM_CF_OAUTH_TOKEN_URL?: string;
+  readonly VITE_OM_CF_OAUTH_REVOKE_URL?: string;
+  readonly VITE_OM_CF_API_URL?: string;
+  readonly VITE_OM_CF_OAUTH_SCOPES?: string;
+  readonly VITE_OM_RELAY_RELEASE_URL?: string;
   /** "1" only for `pnpm build:relay-e2e`: allows a plain-http loopback Home URL. A production build refuses it. */
   readonly VITE_OM_ALLOW_LOOPBACK_RELAY?: string;
 }

@@ -303,17 +303,46 @@ describe("Advanced: several delivery services", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add a backup" }));
     await screen.findByText(HEX);
     await typeAddress("https://open.example");
-    expect(await screen.findByText("Not locked")).toBeTruthy(); // open to anyone who learns the address
+    expect(await screen.findByText("Not locked Set the setup value in Cloudflare.")).toBeTruthy(); // open to anyone who learns the address, and where to fix it
     await userEvent.clear(screen.getByLabelText("Address of your delivery service"));
     await typeAddress("https://down.example");
     expect(await screen.findByText(/Unhealthy\./)).toBeTruthy();
     await userEvent.clear(screen.getByLabelText("Address of your delivery service"));
     await typeAddress("https://nothome.example");
-    expect(await screen.findByText("Not a Home")).toBeTruthy();
+    expect(await screen.findByText("Not a Home Wait a minute and check again.")).toBeTruthy(); // a just-finished deployment may not answer yet
     await userEvent.clear(screen.getByLabelText("Address of your delivery service"));
     await typeAddress("nope");
-    expect(await screen.findByText("Could not reach it")).toBeTruthy();
+    expect(await screen.findByText(/^Could not reach it/)).toBeTruthy();
     expect(add).not.toHaveBeenCalled();
+  });
+
+  it("add a backup: the first-run catches apply (bare address, setup value or setup page pasted, fix line)", async () => {
+    const good = locked("https://bare.example");
+    const { services, add } = several({ services: [{ baseUrl: MAIN, role: "main" }], answers: { "https://bare.example": good } });
+    render(<HomeScreen services={services} copy={testHomeCopy} />);
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Add a backup" }));
+    await screen.findByText(HEX);
+    await typeAddress(HEX);
+    expect(await screen.findByText("Paste the service address here.")).toBeTruthy();
+    await userEvent.clear(screen.getByLabelText("Address of your delivery service"));
+    await typeAddress("https://dash.cloudflare.com/abc/workers");
+    expect(await screen.findByText("That is a setup page.")).toBeTruthy();
+    expect(vi.mocked(services.probe).mock.calls.map((c) => c[0])).not.toContain("https://dash.cloudflare.com/abc/workers");
+    await userEvent.clear(screen.getByLabelText("Address of your delivery service"));
+    await typeAddress("bare.example");
+    await waitFor(() => { expect(add).toHaveBeenCalledWith("https://bare.example"); });
+  });
+
+  it("add a backup: a reloaded tab with an add in progress reopens the steps with the same value", async () => {
+    const { services, prepare } = several({ services: [{ baseUrl: MAIN, role: "main" }] });
+    const more = services.more as MoreHomesServices;
+    const withResume: HomeSettingsServices = { ...services, more: { ...more, setup: { ...more.setup, resume: () => Promise.resolve(true) } } };
+    render(<HomeScreen services={withResume} copy={testHomeCopy} />);
+    await open();
+    expect(await screen.findByText("Welcome back.")).toBeTruthy();
+    expect(await screen.findByText(HEX)).toBeTruthy();
+    expect(prepare).toHaveBeenCalled();
   });
 
   it("add a backup: a stored address says to connect again; refusals are said in plain words and nothing is claimed", async () => {

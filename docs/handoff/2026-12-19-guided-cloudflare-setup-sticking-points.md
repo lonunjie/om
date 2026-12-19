@@ -29,7 +29,7 @@ made, and no phone or browser run was done.
 
 | # | Where | What happens to the person | Status |
 |---|---|---|---|
-| 1 | Step 2 | A GitHub or GitLab account is needed. Most people have never heard of either; sign-up has its own email check and sometimes a puzzle. This is the biggest barrier left. | Open: see "Way forward" |
+| 1 | Step 2 | A GitHub or GitLab account is needed. Most people have never heard of either; sign-up has its own email check and sometimes a puzzle. This is the biggest barrier left. | **Decided** (ADR-0349): a Cloudflare sign-in from the app; engine built, screens wait on operator steps. See "Follow-up" |
 | 2 | Steps 3 to 5 | The setup opens in a new tab. Phones often reload a tab left in the background, and the reload sent the person back to page one and both "I have it" presses. | **Fixed**: the page reopens on the setup step with "Welcome back" and the same value |
 | 3 | Step 5 | Cloudflare often shows the address without `https://`. Pasted like that it was refused as "not a web address". | **Fixed**: `https://` is added when no scheme was typed (`http://` is still refused) |
 | 4 | Step 5 | Pasting the Cloudflare dashboard, the deploy form or the GitHub page gave "not a delivery service" or "could not reach". | **Fixed**: caught before checking, with a pointer to the address that ends in workers.dev |
@@ -38,7 +38,7 @@ made, and no phone or browser run was done.
 | 7 | Steps 3, 5 | Copy said "this OM tab", which is wrong in the installed app. | **Fixed**: says "OM" |
 | 8 | Step 4 | The published `lonunjie/om-relay` template (read 2026-12-19) is older than the template in this repository: two Durable Object migrations against six, no recovery store, alerts or call room. A delivery service set up today lacks those. | Open: publishing a newer template is an operator release step (signing) |
 | 9 | Step 5 | A setup value from another device or an earlier attempt is a valid value, so the check passes, but this device's secret does not match and creating things fails later. OM cannot see the mismatch at check time. | Open: needs a check that proves the delivery service holds this device's value (a design question) |
-| 10 | Settings > Message delivery | Moving to a new delivery service uses its own copy of the steps (`MoreServices.tsx`, `homeCopy.advanced.add.relay`), without fixes 3 to 7. | Open, small |
+| 10 | Settings > Message delivery | Moving to a new delivery service uses its own copy of the steps (`MoreServices.tsx`, `homeCopy.advanced.add.relay`), without fixes 3 to 7. | **Fixed** (follow-up): fixes 2 to 7 ported, with its own reload mark |
 | 11 | Everywhere | No skip: a person who cannot make the two accounts cannot use OM at all. | Accepted by ADR-0186 (no built-in delivery service) |
 
 ## Not checked (no real accounts or phone)
@@ -53,7 +53,7 @@ made, and no phone or browser run was done.
 - The e2e spec `apps/web/e2e/production.spec.ts` was updated for fix 2 but not run here (no Playwright browsers in this
   workspace); it runs in the batched pre-release check.
 
-## Way forward for point 1 (operator question)
+## Way forward for point 1 (superseded by ADR-0349, see Follow-up)
 
 Cloudflare's claim deployments (developers.cloudflare.com/workers/platform/claim-deployments) create a temporary account, deploy a
 Worker with Durable Objects into it, and give the person a link to claim it into their own Cloudflare account, with no GitHub.
@@ -74,3 +74,43 @@ how the setup value reaches the Worker, and how updates reach a Home that has no
   `cloudflare.fixValue`.
 - Tests: `RelaySetup.test.tsx` (23, three new and five updated), `relaySetup.test.ts` (one new), `admission.test.ts` (one new),
   `en.test.ts`; `tsc -b` and eslint on the changed files.
+
+## Follow-up, same day: no GitHub account (ADR-0349) and the Settings fixes
+
+Design sources read: [`PROVISIONING_AND_BOOTSTRAP.md`](../architecture/providers/PROVISIONING_AND_BOOTSTRAP.md) in full (sections 4, 9 and 10 already specify a Cloudflare OAuth
+installer with PKCE and token custody), the provisioning paragraph of [`CLOUDFLARE_REFERENCE_DEPLOYMENT.md`](../architecture/providers/CLOUDFLARE_REFERENCE_DEPLOYMENT.md), ADR-0186, [`verify-relay.mjs`](../../infra/cloudflare-home/release/verify-relay.mjs), the
+web release verifier. Cloudflare pages read: claim deployments and the temporary accounts changelog, OAuth clients (create,
+authorize, integration endpoints), the self-managed OAuth announcement. Not read in full: the rest of what `design_gate.py needs`
+lists for these paths.
+
+**Choice:** a Cloudflare sign-in from the app (Authorization Code + PKCE, public client, no secret, no OM server), which the
+audited design already names, over claim deployments (not in the design; Cloudflare says to call it from a backend and never
+expose its token in a browser; 60-minute claim; secrets undocumented) and a pasted API token (the design says people should not
+paste long-lived tokens). Trade-offs and the comparison are in ADR-0349.
+
+**Built:** `apps/web/src/core/cloudflareInstall.ts`: the profile from build settings (off unless complete), PKCE sign-in with a
+30-minute, one-try pending entry in session storage, revocation, the signed relay release fetched and verified with the web
+release's pinned chain plus the Worker's digest, and the deployment (never replaces an existing Worker: picks a free script name;
+creates the workers.dev name if missing; setup value as a secret binding; workers.dev on, previews off). Endpoints are in
+`.env.production`; client id, scopes and release folder are left for the operator. Tests: `cloudflareInstall.test.ts` (9).
+
+**Settings fixes:** `MoreServices.tsx` (add a backup or move) now has the bare-address, pasted-setup-value, pasted-setup-page,
+wait-and-check-again and where-to-fix lines, and a reloaded tab reopens the add steps with "Welcome back" (mark
+`relay-add-shown-v1`, set when the steps show the value, cleared when a backup is added). "this OM tab" removed from the help
+line. Tests: two new and two updated in `home.test.tsx`, one new in `homeSettings.test.ts`.
+
+**Operator steps before the sign-in path can be switched on (Majal):** register a public OAuth client in a Cloudflare account
+(redirect URI and allowed CORS origin: the OM web app's address; scopes for Workers Scripts Write and Account Settings Read),
+verify its domain with the TXT record, put the client id and scope names in `apps/web/.env.production`; have the release script
+publish the signed relay files (`relay-manifest.json`, `relay/worker.js`) on the web release's own origin and set
+`VITE_OM_RELAY_RELEASE_URL`. The published `lonunjie/om-relay` template is still older than the repository's (point 8): that
+needs the signing on emeth. Nothing was published or signed in this job.
+
+**Not checked (no real account):** whether api.cloudflare.com accepts a web page's requests with an OAuth token (CORS); if not,
+only the native shells can use this path and the web keeps the deploy button. Also: the scope names, whether a public client may
+ask for account-wide Workers write, the token answer's shape, the multipart upload with a secret binding and migration steps on a
+new account, and creating a workers.dev name for a brand-new account.
+
+**Next job:** once the client is registered, wire the first-run choice "Sign in to Cloudflare" (copy must say the permission
+covers every Worker in the account, ADR-0130 rule 2), the return handling, account choice, progress and failure lines, and the
+same in Settings; then try it once with a real new account.

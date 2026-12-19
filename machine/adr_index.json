@@ -3913,6 +3913,15 @@
       "path": "decisions/ADR-0348-repack-an-archive-to-the-newest-format.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0349",
+      "title": "Delivery-service setup with a Cloudflare sign-in and no GitHub or GitLab account: build the OAuth installer the design already names (delegated, additive)",
+      "status": "Accepted (by delegation, 2026-12-19, under the operator's direction that most people cannot install software and so most delivery services r",
+      "date": "2026-12-19",
+      "path": "decisions/ADR-0349-cloudflare-sign-in-setup-without-a-code-host-account.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

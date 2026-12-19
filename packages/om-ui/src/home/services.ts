@@ -36,6 +36,8 @@ export interface MoreHomesServices {
     readonly deployUrl: string | undefined;
     /** The setup value for a new service (public: a hash of a secret that stays on this device). Same value until a service is added. */
     readonly prepare: () => Promise<string>;
+    /** True when this device showed the add steps and the setup value is still unused: the person is coming back to an add they started (a phone often reloads a tab left in the background). Optional; read only. */
+    readonly resume?: () => Promise<boolean>;
   };
   /** Stores a checked address and its matching setup secret as a backup. Takes effect on reconnect. */
   readonly add: (baseUrl: string) => Promise<AddBackupResult>;

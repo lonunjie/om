@@ -4,6 +4,7 @@ import { Text } from "../shell/primitives/Text";
 import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import "../devices/devices.css";
 import type { HomeCopy } from "./copy";
+import { isSetupPage, withScheme } from "../onboarding/RelaySetup";
 import { describeProbe } from "./describe";
 import type { DeliveryRole, DeliveryServiceItem, HomeProbeResult, HomeSettingsServices, MoreHomesServices } from "./services";
 
@@ -183,6 +184,7 @@ function AddBackup({ services, more, copy, copyText, onAdded }: AddProps) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ readonly text: string; readonly problem: boolean } | undefined>(undefined);
   const [copied, setCopied] = useState<"none" | "done" | "failed">("none");
+  const [returning, setReturning] = useState(false);
   const ticket = useRef(0);
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
@@ -195,25 +197,40 @@ function AddBackup({ services, more, copy, copyText, onAdded }: AddProps) {
     return () => { live = false; };
   }, [open, more.setup]);
 
+  // Coming back to an add this device already started (a phone often reloads a tab left in the background while the person deploys) reopens the steps with the same value.
+  useEffect(() => {
+    if (more.setup.resume === undefined) return;
+    let live = true;
+    more.setup.resume().then((yes) => { if (live && yes) { setReturning(true); setOpen(true); } }, () => undefined);
+    return () => { live = false; };
+  }, [more.setup]);
+
   function check(): void {
+    // The same catches as first run (RelaySetup): the setup value or a setup page pasted as the address, a bare address without https://.
+    if (/^[0-9a-f]{64}$/i.test(text.trim())) { setSaid({ text: r.setup.setupValueInAddress, problem: true }); return; }
+    const typed = withScheme(text);
+    if (isSetupPage(typed)) { setSaid({ text: r.setup.wrongPageInAddress, problem: true }); return; }
     const mine = ++ticket.current;
     setSaid(undefined);
     setBusy(true);
     const finish = (s: { readonly text: string; readonly problem: boolean } | undefined): void => { if (ticket.current === mine && mounted.current) { setBusy(false); setSaid(s); } };
-    services.probe(text).then(
+    // A deployment that has just finished can take a few minutes to answer at its new address.
+    const notYet = (line: string): string => `${line} ${r.setup.justDeployed}`;
+    services.probe(typed).then(
       (p) => {
+        if (p.kind === "unreachable" || p.kind === "not_a_home" || p.kind === "failing") { const d = describeProbe(copy, p); finish({ text: notYet(d.text), problem: true }); return; }
         if (p.kind !== "ok" || p.health === "unhealthy") { finish(describeProbe(copy, p)); return; }
         // A service that does not ask for the setup value was deployed without it and is open to anyone who learns the address.
-        if (p.admission !== true) { finish({ text: r.setup.notLocked, problem: true }); return; }
+        if (p.admission !== true) { finish({ text: `${r.setup.notLocked} ${r.cloudflare.fixValue}`, problem: true }); return; }
         more.add(p.baseUrl).then(
           (res) => {
-            if (res === "added") { if (ticket.current === mine && mounted.current) { setBusy(false); setOpen(false); setText(""); onAdded(); } return; }
+            if (res === "added") { if (ticket.current === mine && mounted.current) { setBusy(false); setOpen(false); setReturning(false); setText(""); onAdded(); } return; }
             finish({ text: res === "already" ? a.already : res === "full" ? a.full : r.setup.saveFailed, problem: true });
           },
           () => { finish({ text: r.setup.saveFailed, problem: true }); },
         );
       },
-      () => { finish({ text: copy.result.unreachable, problem: true }); },
+      () => { finish({ text: notYet(copy.result.unreachable), problem: true }); },
     );
   }
 
@@ -223,6 +240,7 @@ function AddBackup({ services, more, copy, copyText, onAdded }: AddProps) {
       <div id="om-more-add" className="om-settings__group" hidden={!open}>
         {!open ? null : (
           <>
+            {returning ? <Text as="p" role="status">{r.setup.welcomeBack}</Text> : null}
             <Text as="p">{a.intro}</Text>
             <ol className="om-settings__list">{r.cloudflare.steps.map((step) => <li key={step}>{step}</li>)}</ol>
             <Text as="p" size="sm" tone="secondary">{r.cloudflare.protect}</Text>
@@ -263,7 +281,7 @@ function AddBackup({ services, more, copy, copyText, onAdded }: AddProps) {
               {said === undefined ? null : <Text as="p" role={said.problem ? "alert" : "status"} data-problem={said.problem ? "true" : undefined}>{said.text}</Text>}
               <div className="om-settings__actions">
                 <Button type="submit" variant="primary" disabled={busy || text.trim() === ""}>{a.check}</Button>
-                <Button onClick={() => { ticket.current++; setBusy(false); setSaid(undefined); setOpen(false); }}>{a.cancel}</Button>
+                <Button onClick={() => { ticket.current++; setBusy(false); setSaid(undefined); setReturning(false); setOpen(false); }}>{a.cancel}</Button>
               </div>
             </form>
           </>

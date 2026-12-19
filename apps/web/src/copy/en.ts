@@ -672,7 +672,7 @@ const onboardingBase: OnboardingCopy = {
         gitLabUnavailable: "If you use GitLab and do not see it as a choice, go back to Before you start to review your account options.",
         quota: "If Cloudflare says you reached a free plan limit, check the limit in your Cloudflare account. If the page shows a reset time, wait until then and try again.",
         failed: "If deployment fails, read the last error in Cloudflare. Fix the issue shown there and try again. Copy the address after Cloudflare reports success.",
-        wrongValue: "If setup rejects the value, copy it again from this OM tab. Replace what you entered in the setup value box in Cloudflare and try again.",
+        wrongValue: "If setup rejects the value, copy it again from OM. Replace what you entered in the setup value box in Cloudflare and try again.",
       },
       accounts: {
         heading: "Before you start",

@@ -1,0 +1,311 @@
+// Delivery-service setup with a Cloudflare sign-in and no GitHub or GitLab account (ADR-0349): the OAuth installer of
+// PROVISIONING_AND_BOOTSTRAP section 4, the "optional Cloudflare OAuth client" of section 10. Runs entirely in the person's own
+// app: a public OAuth client with PKCE (no client secret, no OM server in the path), an access token that lives only in memory
+// for one setup and is revoked at the end, and a deployment of the signed relay release verified here against the same pinned
+// roots as the web release (R-261: no method activates code that is not a verified release).
+//
+// The grant is account-wide (Workers Scripts Write covers every Worker in the account), so the UI must never call it limited to
+// OM (ADR-0130 rule 2), and this code never overwrites a Worker it did not make: it picks a free script name.
+//
+// Nothing here is vendor protocol semantics: the profile (client id, endpoints, scopes, release location) comes from the build's
+// configuration, so another distribution swaps it or leaves it unset (then only the deploy-button path is offered).
+import { verifyBundleSignature, type TrustRoot } from "../update/signature";
+import type { BundleManifest } from "../update/manifest";
+import { sha256Hex } from "../update/hash";
+
+export interface CloudflareInstallProfile {
+  readonly clientId: string;
+  readonly authorizeUrl: string;
+  readonly tokenUrl: string;
+  readonly revokeUrl: string;
+  /** API base, ending before `/accounts`. */
+  readonly apiBase: string;
+  /** Where the app is told the result: this app's own page. */
+  readonly redirectUri: string;
+  readonly scopes: readonly string[];
+  /** Folder that holds `relay-manifest.json` and `relay/worker.js` of the signed relay release. */
+  readonly releaseBase: string;
+}
+
+/** The build's settings (`import.meta.env`). */
+export interface CloudflareInstallEnv {
+  readonly VITE_OM_CF_OAUTH_CLIENT_ID?: string | undefined;
+  readonly VITE_OM_CF_OAUTH_AUTHORIZE_URL?: string | undefined;
+  readonly VITE_OM_CF_OAUTH_TOKEN_URL?: string | undefined;
+  readonly VITE_OM_CF_OAUTH_REVOKE_URL?: string | undefined;
+  readonly VITE_OM_CF_API_URL?: string | undefined;
+  readonly VITE_OM_CF_OAUTH_SCOPES?: string | undefined;
+  readonly VITE_OM_RELAY_RELEASE_URL?: string | undefined;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const httpsUrl = (v: string | undefined): string | undefined => {
+  if (v === undefined || v.trim() === "") return undefined;
+  try { const u = new URL(v.trim()); return u.protocol === "https:" && u.username === "" && u.password === "" && u.hash === "" ? u.href : undefined; } catch { return undefined; }
+};
+const noSlash = (u: string): string => u.replace(/\/+$/, "");
+
+/** The profile, or `undefined` (the sign-in path is then not offered) unless every piece is set and every endpoint is https. */
+export function readInstallProfile(env: CloudflareInstallEnv, appUrl: string): CloudflareInstallProfile | undefined {
+  const clientId = env.VITE_OM_CF_OAUTH_CLIENT_ID?.trim() ?? "";
+  const authorizeUrl = httpsUrl(env.VITE_OM_CF_OAUTH_AUTHORIZE_URL);
+  const tokenUrl = httpsUrl(env.VITE_OM_CF_OAUTH_TOKEN_URL);
+  const revokeUrl = httpsUrl(env.VITE_OM_CF_OAUTH_REVOKE_URL);
+  const apiBase = httpsUrl(env.VITE_OM_CF_API_URL);
+  const releaseBase = httpsUrl(env.VITE_OM_RELAY_RELEASE_URL);
+  const scopes = (env.VITE_OM_CF_OAUTH_SCOPES ?? "").split(/\s+/).filter(Boolean);
+  let redirectUri: string | undefined;
+  try { const u = new URL(appUrl); u.search = ""; u.hash = ""; redirectUri = u.protocol === "https:" || u.hostname === "localhost" ? u.href : undefined; } catch { redirectUri = undefined; }
+  if (!/^[A-Za-z0-9._~-]{1,200}$/.test(clientId) || authorizeUrl === undefined || tokenUrl === undefined || revokeUrl === undefined || apiBase === undefined || releaseBase === undefined || redirectUri === undefined || scopes.length === 0) return undefined;
+  return { clientId, authorizeUrl, tokenUrl, revokeUrl, apiBase: noSlash(apiBase), redirectUri, scopes, releaseBase: `${noSlash(releaseBase)}/` };
+}
+
+// ---- Sign-in: Authorization Code + PKCE (S256), public client ----
+
+/** Where the one-time PKCE verifier waits while the person is on the sign-in page (sessionStorage: this tab only). It is not a credential by itself. */
+export interface PendingStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+const PENDING = "om-cf-signin-v1";
+/** A sign-in left longer than this is not finished: the person starts again. */
+export const SIGNIN_MAX_MS = 30 * 60_000;
+
+const b64url = (b: Uint8Array): string => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const randomB64 = (n: number): string => b64url(crypto.getRandomValues(new Uint8Array(n)));
+export const pkceChallenge = async (verifier: string): Promise<string> =>
+  b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+
+/** Makes a fresh verifier and state, keeps them in `store`, and returns the address to open (same tab). */
+export async function beginSignIn(profile: CloudflareInstallProfile, store: PendingStore, now = Date.now()): Promise<string> {
+  const verifier = randomB64(32);
+  const state = randomB64(16);
+  store.setItem(PENDING, JSON.stringify({ verifier, state, at: now }));
+  const u = new URL(profile.authorizeUrl);
+  u.searchParams.set("response_type", "code");
+  u.searchParams.set("client_id", profile.clientId);
+  u.searchParams.set("redirect_uri", profile.redirectUri);
+  u.searchParams.set("scope", profile.scopes.join(" "));
+  u.searchParams.set("state", state);
+  u.searchParams.set("code_challenge", await pkceChallenge(verifier));
+  u.searchParams.set("code_challenge_method", "S256");
+  return u.href;
+}
+
+/** True when this page load is the return from the sign-in page (the app then finishes the setup instead of showing page one). */
+export function isSignInReturn(pageUrl: string, store: PendingStore): boolean {
+  try { const q = new URL(pageUrl).searchParams; return store.getItem(PENDING) !== null && q.has("state") && (q.has("code") || q.has("error")); } catch { return false; }
+}
+
+export type SignInResult =
+  | { readonly ok: true; readonly token: string }
+  | { readonly ok: false; readonly reason: "declined" | "no_pending" | "expired" | "state_mismatch" | "token_failed" };
+
+/** Reads the return address, checks it belongs to the sign-in this tab started, and trades the code for a short-lived access token. A refresh token, if any comes back, is dropped. The pending entry is removed in every case. */
+export async function finishSignIn(profile: CloudflareInstallProfile, store: PendingStore, pageUrl: string, fetchFn: typeof fetch, now = Date.now()): Promise<SignInResult> {
+  const raw = store.getItem(PENDING);
+  store.removeItem(PENDING);
+  let parsed: unknown;
+  try { parsed = raw === null ? null : JSON.parse(raw); } catch { parsed = null; }
+  if (!isRecord(parsed) || typeof parsed.verifier !== "string" || typeof parsed.state !== "string" || typeof parsed.at !== "number") return { ok: false, reason: "no_pending" };
+  const pending = { verifier: parsed.verifier, state: parsed.state, at: parsed.at };
+  if (now - pending.at > SIGNIN_MAX_MS || now < pending.at) return { ok: false, reason: "expired" };
+  let q: URLSearchParams;
+  try { q = new URL(pageUrl).searchParams; } catch { return { ok: false, reason: "state_mismatch" }; }
+  if (q.get("state") !== pending.state) return { ok: false, reason: "state_mismatch" };
+  const code = q.get("code");
+  if (q.has("error") || code === null || code === "") return { ok: false, reason: "declined" };
+  try {
+    const res = await fetchFn(profile.tokenUrl, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: profile.redirectUri, client_id: profile.clientId, code_verifier: pending.verifier }).toString(),
+      credentials: "omit",
+    });
+    if (!res.ok) return { ok: false, reason: "token_failed" };
+    const body = await res.json() as { access_token?: unknown; token_type?: unknown };
+    if (typeof body.access_token !== "string" || body.access_token === "" || (typeof body.token_type === "string" && body.token_type.toLowerCase() !== "bearer")) return { ok: false, reason: "token_failed" };
+    return { ok: true, token: body.access_token };
+  } catch { return { ok: false, reason: "token_failed" }; }
+}
+
+/** Ends the grant at the provider (PROVISIONING_AND_BOOTSTRAP section 4: revoked when setup finishes). `false`: the person is told how to revoke it themselves. */
+export async function revokeToken(profile: CloudflareInstallProfile, token: string, fetchFn: typeof fetch): Promise<boolean> {
+  try {
+    const res = await fetchFn(profile.revokeUrl, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token, token_type_hint: "access_token", client_id: profile.clientId }).toString(),
+      credentials: "omit",
+    });
+    return res.ok;
+  } catch { return false; }
+}
+
+// ---- The signed relay release ----
+
+export interface RelayMigration { readonly tag: string; readonly [k: string]: unknown }
+export interface RelayConfig {
+  readonly compatibility_date: string;
+  readonly compatibility_flags?: readonly string[];
+  readonly vars?: Readonly<Record<string, string>>;
+  readonly durable_objects?: { readonly bindings: readonly { readonly name: string; readonly class_name: string }[] };
+  readonly migrations?: readonly RelayMigration[];
+}
+export interface VerifiedRelease { readonly version: string; readonly worker: Uint8Array; readonly config: RelayConfig }
+export type ReleaseResult = { readonly ok: true; readonly release: VerifiedRelease } | { readonly ok: false; readonly reason: string };
+
+const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const TAG = /^[A-Za-z0-9._-]{1,64}$/;
+const WORKER_FILE = "relay/worker.js";
+
+/** The signed configuration as the upload needs it; `null` when anything is outside what an OM relay release carries. */
+function relayConfig(w: unknown): RelayConfig | null {
+  if (!isRecord(w) || w.main !== WORKER_FILE || w.no_bundle !== true || typeof w.compatibility_date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(w.compatibility_date)) return null;
+  const flags = w.compatibility_flags;
+  if (flags !== undefined && !(Array.isArray(flags) && flags.every((f) => typeof f === "string"))) return null;
+  const vars = w.vars;
+  if (vars !== undefined && !(isRecord(vars) && Object.entries(vars).every(([k, v]) => NAME.test(k) && typeof v === "string"))) return null;
+  const dos = w.durable_objects;
+  if (dos !== undefined && !(isRecord(dos) && Array.isArray(dos.bindings) && dos.bindings.every((b) => isRecord(b) && typeof b.name === "string" && NAME.test(b.name) && typeof b.class_name === "string" && NAME.test(b.class_name)))) return null;
+  const mig = w.migrations;
+  if (mig !== undefined && !(Array.isArray(mig) && mig.every((m) => isRecord(m) && typeof m.tag === "string" && TAG.test(m.tag)))) return null;
+  if (isRecord(vars) && "OM_ADMISSION" in vars) return null; // the setup value is the person's, never the release's
+  return w as unknown as RelayConfig;
+}
+
+/** Fetches `relay-manifest.json` and the Worker, checks the signature chain (pinned root, delegation, release key) and the Worker's digest and size. Fails closed. */
+export async function fetchVerifiedRelease(profile: CloudflareInstallProfile, fetchFn: typeof fetch, trustRoot: TrustRoot, delegationFloor: number | null = null): Promise<ReleaseResult> {
+  let manifest: unknown;
+  try {
+    const res = await fetchFn(new URL("relay-manifest.json", profile.releaseBase).href, { credentials: "omit", cache: "no-store" });
+    if (!res.ok) return { ok: false, reason: "manifest_unavailable" };
+    manifest = await res.json();
+  } catch { return { ok: false, reason: "manifest_unavailable" }; }
+  if (!isRecord(manifest) || manifest.format !== "om.relay-release/1" || typeof manifest.version !== "string" || !/^\d+\.\d+\.\d+$/.test(manifest.version) || manifest.worker !== WORKER_FILE || !Array.isArray(manifest.files) || !isRecord(manifest.config)) return { ok: false, reason: "manifest_malformed" };
+  const entry = manifest.files.find((f): f is { path: string; sha256: string; bytes: number } => isRecord(f) && f.path === WORKER_FILE && typeof f.sha256 === "string" && /^[0-9a-f]{64}$/.test(f.sha256) && Number.isSafeInteger(f.bytes));
+  if (entry === undefined) return { ok: false, reason: "manifest_malformed" };
+  const config = relayConfig(manifest.config.wrangler);
+  if (config === null) return { ok: false, reason: "config_unexpected" };
+  // The relay manifest is signed exactly like the web manifest: canonical JSON with the signature slot empty (verify-chain.mjs verifyManifestSignature). Never unsigned dev.
+  const sig = await verifyBundleSignature(manifest as unknown as BundleManifest, { ...trustRoot, allowUnsignedDev: false }, delegationFloor);
+  if (!sig.ok) return { ok: false, reason: `signature_${sig.reason}` };
+  let worker: Uint8Array;
+  try {
+    const res = await fetchFn(new URL(WORKER_FILE, profile.releaseBase).href, { credentials: "omit", cache: "no-store" });
+    if (!res.ok) return { ok: false, reason: "worker_unavailable" };
+    worker = new Uint8Array(await res.arrayBuffer());
+  } catch { return { ok: false, reason: "worker_unavailable" }; }
+  if (worker.byteLength !== entry.bytes || (await sha256Hex(worker)) !== entry.sha256) return { ok: false, reason: "worker_mismatch" };
+  return { ok: true, release: { version: manifest.version, worker, config } };
+}
+
+// ---- Deployment into the person's own account ----
+
+/** The Script Upload metadata for the signed configuration plus the person's setup value (a secret binding, never a plain variable). */
+export function uploadMetadata(config: RelayConfig, admissionHex: string): Record<string, unknown> {
+  const bindings: Record<string, unknown>[] = [
+    ...(config.durable_objects?.bindings ?? []).map((b) => ({ type: "durable_object_namespace", name: b.name, class_name: b.class_name })),
+    ...Object.entries(config.vars ?? {}).map(([name, text]) => ({ type: "plain_text", name, text })),
+    { type: "secret_text", name: "OM_ADMISSION", text: admissionHex },
+  ];
+  const migrations = config.migrations ?? [];
+  const last = migrations[migrations.length - 1];
+  return {
+    main_module: "worker.js",
+    compatibility_date: config.compatibility_date,
+    ...(config.compatibility_flags === undefined ? {} : { compatibility_flags: config.compatibility_flags }),
+    bindings,
+    ...(last === undefined ? {} : { migrations: { new_tag: last.tag, steps: migrations.map((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== "tag"))) } }),
+    observability: { enabled: false },
+  };
+}
+
+export interface CloudflareAccount { readonly id: string; readonly name: string }
+export type DeployResult =
+  | { readonly kind: "deployed"; readonly baseUrl: string; readonly scriptName: string }
+  | { readonly kind: "choose_account"; readonly accounts: readonly CloudflareAccount[] }
+  | { readonly kind: "no_account" }
+  | { readonly kind: "no_free_name" }
+  | { readonly kind: "failed"; readonly step: "accounts" | "subdomain" | "scripts" | "upload" | "enable"; readonly status: number };
+
+const SCRIPT_BASE = "om-relay";
+const ADMISSION = /^[0-9a-f]{64}$/;
+// The person's own address on their account's workers.dev name: composed, not a hard-coded endpoint.
+const SECURE = "https";
+
+interface ApiBody { readonly success?: boolean; readonly result?: unknown }
+
+/**
+ * Deploys the verified release under a script name not already used in the account (never replacing a Worker it did not make),
+ * creates the account's workers.dev name if it has none, and turns the Worker on there. The token is only passed through.
+ */
+export async function deployRelay(
+  api: { readonly apiBase: string; readonly token: string; readonly fetch: typeof fetch },
+  release: VerifiedRelease,
+  admissionHex: string,
+  opts: { readonly accountId?: string; readonly randomName?: () => string } = {},
+): Promise<DeployResult> {
+  if (!ADMISSION.test(admissionHex)) throw new Error("setup value must be 64 lowercase hex characters");
+  const call = async (method: string, path: string, body?: BodyInit, json = true): Promise<{ status: number; body: ApiBody | null }> => {
+    const headers: Record<string, string> = { authorization: `Bearer ${api.token}` };
+    if (json && body !== undefined) headers["content-type"] = "application/json";
+    try {
+      const res = await api.fetch(`${api.apiBase}${path}`, { method, headers, ...(body === undefined ? {} : { body }), credentials: "omit" });
+      let parsed: ApiBody | null = null;
+      try { parsed = await res.json() as ApiBody; } catch { parsed = null; }
+      return { status: res.status, body: parsed };
+    } catch { return { status: 0, body: null }; }
+  };
+  const ok = (r: { status: number; body: ApiBody | null }): boolean => r.status >= 200 && r.status < 300 && r.body?.success !== false;
+
+  // 1. which account
+  let accountId = opts.accountId;
+  if (accountId === undefined) {
+    const r = await call("GET", "/accounts?per_page=50");
+    if (!ok(r) || !Array.isArray(r.body?.result)) return { kind: "failed", step: "accounts", status: r.status };
+    const accounts = (r.body.result as unknown[]).filter((a): a is CloudflareAccount => isRecord(a) && typeof a.id === "string" && typeof a.name === "string").map((a) => ({ id: a.id, name: a.name }));
+    if (accounts.length === 0) return { kind: "no_account" };
+    if (accounts.length > 1) return { kind: "choose_account", accounts };
+    accountId = (accounts[0] as CloudflareAccount).id;
+  }
+  if (!/^[0-9a-f]{32}$/.test(accountId)) return { kind: "failed", step: "accounts", status: 0 };
+  const acct = `/accounts/${accountId}/workers`;
+
+  // 2. the account's workers.dev name, made if missing (PROVISIONING_AND_BOOTSTRAP section 9)
+  let sub: string | undefined;
+  const got = await call("GET", `${acct}/subdomain`);
+  const have = isRecord(got.body?.result) ? got.body.result.subdomain : undefined;
+  if (ok(got) && typeof have === "string" && have !== "") sub = have;
+  else {
+    const random = opts.randomName ?? (() => `om-${Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => (b % 36).toString(36)).join("")}`);
+    for (let i = 0; i < 3 && sub === undefined; i++) {
+      const name = random();
+      const put = await call("PUT", `${acct}/subdomain`, JSON.stringify({ subdomain: name }));
+      const made = isRecord(put.body?.result) ? put.body.result.subdomain : undefined;
+      if (ok(put)) sub = typeof made === "string" && made !== "" ? made : name;
+      else if (i === 2) return { kind: "failed", step: "subdomain", status: put.status };
+    }
+  }
+  if (sub === undefined || !/^[a-z0-9-]{1,63}$/.test(sub)) return { kind: "failed", step: "subdomain", status: 0 };
+
+  // 3. a script name nobody uses in this account
+  const list = await call("GET", `${acct}/scripts`);
+  if (!ok(list) || !Array.isArray(list.body?.result)) return { kind: "failed", step: "scripts", status: list.status };
+  const used = new Set((list.body.result as unknown[]).map((s) => (isRecord(s) && typeof s.id === "string" ? s.id : "")));
+  const scriptName = [SCRIPT_BASE, ...Array.from({ length: 8 }, (_, i) => `${SCRIPT_BASE}-${String(i + 2)}`)].find((n) => !used.has(n));
+  if (scriptName === undefined) return { kind: "no_free_name" };
+
+  // 4. upload the verified Worker with the signed configuration and the setup value
+  const form = new FormData();
+  form.append("metadata", new Blob([JSON.stringify(uploadMetadata(release.config, admissionHex))], { type: "application/json" }));
+  form.append("worker.js", new Blob([release.worker as BlobPart], { type: "application/javascript+module" }), "worker.js");
+  const up = await call("PUT", `${acct}/scripts/${scriptName}`, form, false);
+  if (!ok(up)) return { kind: "failed", step: "upload", status: up.status };
+
+  // 5. reachable on workers.dev, no preview addresses
+  const on = await call("POST", `${acct}/scripts/${scriptName}/subdomain`, JSON.stringify({ enabled: true, previews_enabled: false }));
+  if (!ok(on)) return { kind: "failed", step: "enable", status: on.status };
+  return { kind: "deployed", scriptName, baseUrl: `${SECURE}://${scriptName}.${sub}.workers.dev` };
+}
