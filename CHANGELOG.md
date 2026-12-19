@@ -1,3 +1,7 @@
+# 2026-12-19 PHT — Plugins and bridges checked for packaging: not ready
+
+- **Roadmap:** packaging plugins and bridges into release builds was the next item. Neither is built enough: nothing runs plugin code yet (no web plugin runtime on a separate site, no device vault signer, no install from a link), and no bridge endpoint exists for a person to run. Nothing was packaged; the roadmap rows now say what is missing. See `2026-12-19-plugins-and-bridges-not-packageable.md`.
+
 # 2026-12-19 PHT — Archive encryption reviewed by AI (ADR-0344)
 
 - **Review:** the protected-archive encryption (`OMA-ENC-1`, ADR-0310) had an AI cryptographic review at the operator's direction (as for group calls, ADR-0293); twelve findings, one fixed: Core now accepts a passphrase salt only once and only if it issued it, so no two archives can share a passphrase wrap key. That review replaces the independent-review criterion for the archive encryption in V-014. The beta still says "not independently audited; no security claims". V-014 still needs two independent implementations round-tripping the archive.

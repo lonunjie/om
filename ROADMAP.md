@@ -48,7 +48,8 @@ Status as the repository shows it on 2026-12-18. ✓ built, ◐ built but never 
 | Stickers and reactions | ◐ built, packaged in both release modules and on (ADR-0341); V-012 parser evidence (fuzz budget, two-implementation pack vectors) still due before the first real release |
 | History import and export (your chats as a file, plain or passphrase-protected; open an archive read-only) | ◐ built, packaged in both release modules and on (ADR-0342); archive encryption reviewed by AI (ADR-0344); V-014 still needs a second independent implementation round-tripping the archive before the first real release (foreign importers are not offered) |
 | Same-Wi-Fi delivery (messages, files, typing hints and key fetch with a nearby contact, each contact off until the person turns it on) | ◐ built, packaged in both release modules and on in release builds (ADR-0343); still owed: a run on two real devices over real Wi-Fi (operator) |
-| Plugins, bridges | ◐ built in the engineering build only; not packaged for a release build |
+| Plugins | ✗ not packageable yet (checked 2026-12-19): Core's policy engine and the settings screen are built, but nothing runs plugin code. Missing: the web plugin runtime on a separate site (which domain serves it is an open design question), the device vault signer, and a way to install a plugin from a link. A release build would show a screen with nothing to install |
+| Bridges | ✗ not packageable yet (checked 2026-12-19): Core's bridge control, the Room views and a Matrix test adapter are built, but no bridge endpoint exists for a person to run (build plan slice 6), so a release build would show bridge state with nothing to connect |
 | Phone apps people can install from a store | ✗ the web app installs as a PWA; no native or store apps |
 | Report a problem without OM sending anything itself | ✓ prefilled GitHub issue (version and browser only) |
 
