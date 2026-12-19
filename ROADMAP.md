@@ -46,7 +46,8 @@ Status as the repository shows it on 2026-12-18. ✓ built, ◐ built but never 
 | Calls, one-to-one and group | ◐ built, on (ADR-0340); never run on real phones or a second browser engine |
 | Alerts while the app is closed | ◐ built; never tried on real phones |
 | Stickers and reactions | ◐ built, packaged in both release modules and on (ADR-0341); V-012 parser evidence (fuzz budget, two-implementation pack vectors) still due before the first real release |
-| Same-Wi-Fi delivery, plugins, import and export, bridges | ◐ built in the engineering build only; not packaged for a release build |
+| History import and export (your chats as a file, plain or passphrase-protected; open an archive read-only) | ◐ built, packaged in both release modules and on (ADR-0342); V-014 evidence (archive-encryption review) still due before the first real release |
+| Same-Wi-Fi delivery, plugins, bridges | ◐ built in the engineering build only; not packaged for a release build |
 | Phone apps people can install from a store | ✗ the web app installs as a PWA; no native or store apps |
 | Report a problem without OM sending anything itself | ✓ prefilled GitHub issue (version and browser only) |
 

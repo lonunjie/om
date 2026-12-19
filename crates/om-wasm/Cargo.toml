@@ -36,8 +36,12 @@ groups-openmls = ["om-core/groups-openmls", "dep:getrandom02"]
 # Includes the opt-in expressive-media host commands in a separate engineering artifact.
 expressive-media = []
 
+# History export and import (`om-archive-v1`, ADR-0256): a stateless command over the archive reader and writer. Both release
+# modules carry it (ADR-0342); the engineering scope artifact carries it through `scope-engines`.
+portability = ["dep:om-archive-reader"]
+
 # Opt-in scope commands for the separate engineering artifact. Off in every release.
-scope-engines = ["dep:om-archive-reader", "om-core/scope-engines"]
+scope-engines = ["portability", "om-core/scope-engines"]
 
 [dev-dependencies]
 om-core = { path = "../om-core", features = ["insecure-test-rng", "test-loopback"] }

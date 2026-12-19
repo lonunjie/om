@@ -33,6 +33,8 @@ import { clearPendingSafetyCode, readPendingSafetyCode, savePendingSafetyCode } 
 import { Shell, type DraftSync } from "./Shell";
 import { composerCapture } from "./capture";
 import { createBackupServices, type BackupServices } from "./backupServices";
+import { createBrowserFileHost } from "./browserFiles";
+import { createCoreHistorySource, createPortabilityService } from "../host/portability/portability";
 import { createLockServices, type LockServices } from "./lockServices";
 import { readIdleMinutes, writeIdleMinutes, type IdleMinutes } from "./lockPrefs";
 import { readDisplay, writeDisplay, type DisplayPrefs } from "./displayPrefs";
@@ -378,6 +380,11 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
   }), [rt, registry, ctx]);
   // Engineering entry only: the scoped services for this identity, bound to its captured context.
   const scoped = useMemo<EngineeringServices>(() => (ctx === null || scopeFor === undefined ? {} : scopeFor(ctx)), [ctx, scopeFor]);
+  // Settings > Import and export (ADR-0342): over the release module's archive command, this identity's own chats through the public
+  // Core queries, and the browser's own picker and download. The engineering entry brings its own over the scope module.
+  const portability = useMemo<PortabilityService | undefined>(() => scoped.portability ?? (ctx === null || rt.history === undefined ? undefined
+    : createPortabilityService({ ctx, engine: rt.history, files: createBrowserFileHost(), history: createCoreHistorySource({ ctx, client: rt }) })),
+  [scoped.portability, ctx, rt]);
   const nearbyScan = useQrScanner(nearbyScannerCopy);
   const nearby = useMemo(() => withNearbyScanner(scoped.nearby, nearbyScan.scanQr), [scoped.nearby, nearbyScan.scanQr]);
   const shellServices = useMemo(() => (settingsServices === null || (nearby === undefined && scoped.typing === undefined) ? settingsServices
@@ -394,7 +401,7 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
     <>
     <DeviceNotices services={settingsServices} copy={devicesCopy} />
     <Shell
-      key={`${activeId}:${ctx.generation}`} services={shellServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} lock={lock} backup={backup} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(scoped.portability === undefined ? {} : { portability: scoped.portability })}
+      key={`${activeId}:${ctx.generation}`} services={shellServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} lock={lock} backup={backup} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(portability === undefined ? {} : { portability })}
       incoming={{ token, newChatAfter, onAccepted: (known) => { clearPendingInvite(); expectNewChat(known); }, onDeclined: clearPendingInvite, onNewChatOpened: clearExpectedNewChat }}
       {...(pending === null ? {} : { safetyCode: { keyOperationId: pending, platform, onResolved: resolve } })}
     />

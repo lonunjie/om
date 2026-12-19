@@ -16,7 +16,7 @@ import { RealApp, type EngineeringClient, type EngineeringScope, type Engineerin
 import { bindLanTyping, createScopeServices, type HostTypingService, type LocalLinkService } from "../host/scope";
 import { createIndexedDbCiphertextCache, createLanDirectTransport, type LanDirectTransport } from "../host/scope/lan-direct";
 import { QrCode } from "../qr/QrCode";
-import { createBrowserFileHost, pickAttachment } from "./browserFiles";
+import { createBrowserFileHost, pickAttachment } from "../core/browserFiles";
 import { engineeringProblem } from "./engineeringProblem";
 import { MemoryPluginStore, loadPluginCorpus, loadScopeModule, samplePluginSource, type PluginCorpus } from "./realPlugins";
 import "./dev.css";

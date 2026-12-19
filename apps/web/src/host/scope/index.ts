@@ -18,7 +18,7 @@ import { createNearbyService, type NearbyServiceOptions } from "./nearby";
 import { createTypingService, type HostTypingService, type TypingServiceOptions } from "./typing";
 import { createLocalLinkService, needsSession, type LocalLinkService, type LocalLinkServiceOptions } from "./local-link";
 import { createNearbyLinkService, type NearbyLinkOptions } from "./nearby-link";
-import { createCoreHistorySource, createPortabilityService, emptyHistory, type PortabilityServiceOptions } from "./portability";
+import { createCoreHistorySource, createPortabilityService, emptyHistory, type PortabilityServiceOptions } from "../portability/portability";
 import { DurablePendingStore, RoomSnapshotStore, roomPersistence, type RoomStorageOptions } from "./room-storage";
 
 export { DurablePendingStore, RoomSnapshotStore, type RoomStorageOptions } from "./room-storage";
@@ -28,7 +28,7 @@ export {
   communityChildLinkHandle, communitiesRoomLinkHandle, createCommunitiesService, type CommunitiesRoomDetails, type CommunitiesRoomViews,
   type CommunitiesServiceOptions, type FollowOperation, type FollowRecord, type FollowStore,
 } from "./communities";
-export { createCoreHistorySource, type FileHost, type HistorySource } from "./portability";
+export { createCoreHistorySource, type FileHost, type HistorySource } from "../portability/portability";
 export {
   createPluginsService, pluginHandle, type PluginOffer, type PluginRecord, type PluginSource, type PluginStore, type PluginsServiceOptions,
 } from "./plugins";

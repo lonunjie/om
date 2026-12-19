@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-#![cfg(feature = "scope-engines")]
+#![cfg(feature = "portability")]
 
 use om_archive_reader::{ArchiveError, EntryKind, Limits, ZipError, read_archive};
 use om_core::crypto::{hex, rng::insecure_test_rng::InsecureTestRng, unhex};

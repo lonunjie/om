@@ -280,7 +280,7 @@ enum Command {
         ctx: Option<ProfileExecutionContext>,
         request: serde_json::Value,
     },
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "portability")]
     Portability {
         request: serde_json::Value,
     },
@@ -2241,7 +2241,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                     request,
                 ))
             }
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "portability")]
             Command::Portability { request } => Ok(crate::portability::portability(request)),
             #[cfg(feature = "scope-engines")]
             Command::BridgeRoomDo {

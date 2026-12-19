@@ -1,3 +1,7 @@
+# 2026-12-19 PHT — History import and export in the release modules (ADR-0342)
+
+- **Release builds:** exporting your chats as a file (readable, or an OM archive, plain or protected with a passphrase or recovery key) and opening an archive read-only (ADR-0256) are now inside both release Core modules, and Settings > Import and export is on in production and signed release builds (ADR-0340). No public release is made. V-014 evidence (independent review of the archive encryption) stays due before the first real release.
+
 # 2026-12-19 PHT — Stickers and reactions in the release modules (ADR-0341)
 
 - **Release builds:** stickers, custom emoji and reactions (ADR-0250) are now inside both release Core modules and on in production and signed release builds, like the other built features (ADR-0340). One-to-one chats get them on the base module; Rooms on the groups module. The separate expressive artifact is no longer loaded by the web app. No public release is made. V-012 parser evidence stays due before the first real release.

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-// ENGINEERING BUILD ONLY (ADR-0299): the browser's own file picker and download for the history import and export host.
-// Nothing is kept: a picked file's bytes go to the caller, and a saved file is handed to the browser's download.
-import type { FileHost } from "../host/scope";
-import { downloadBytes } from "../core/backupServices";
+// The browser's own file picker and download for the history import and export host (ADR-0342: release builds use it for Settings >
+// Import and export; the engineering build also uses "Send again" below). Nothing is kept: a picked file's bytes go to the caller, and a
+// saved file is handed to the browser's download.
+import type { FileHost } from "../host/portability/portability";
+import { downloadBytes } from "./backupServices";
 
 /** Largest file the picker reads into memory; a larger one is treated as no file (the archive reader refuses big inputs anyway). */
 export const MAX_PICKED_BYTES = 64 * 1024 * 1024;

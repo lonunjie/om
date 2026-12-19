@@ -12,7 +12,9 @@ import type { ExpressiveHost } from "@om/ui";
 import { createEncryptedKv } from "@om/web-platform";
 import baseUrl from "@om/core-wasm/om_wasm.wasm?url";
 import { loadVerifiedModule, parseModuleTable, type ModuleFailure, type ModuleKind, type ModuleSource, type ModuleTable } from "../update/modules";
-import { CALLS_ON, EXPRESSIVE_MEDIA_ON, GROUP_CALLS_ON, LARGE_ROOMS_ON } from "./canary";
+import type { PortabilityEngine } from "../../../../packages/om-core-wasm/src/portability";
+import { releaseHistoryEngine } from "./historyEngine";
+import { CALLS_ON, EXPRESSIVE_MEDIA_ON, GROUP_CALLS_ON, LARGE_ROOMS_ON, PORTABILITY_ON } from "./canary";
 
 const MARK = "om.groups.v1";
 const OPEN_NEW = "om.groups.open-new";
@@ -55,7 +57,12 @@ export async function prepareGroups(): Promise<{ readonly ok: true } | { readonl
   return { ok: true };
 }
 
-export type WebCoreClient = WasmCoreClient & { readonly describeExpressive?: ExpressiveHost["describe"] };
+export type WebCoreClient = WasmCoreClient & {
+  readonly describeExpressive?: ExpressiveHost["describe"];
+  /** History import and export (ADR-0342): the release module's stateless archive command, when this build offers it and the module
+   *  carries it. The engineering entry composes its own over the scope module, so it never gets this one. */
+  readonly history?: PortabilityEngine;
+};
 
 export async function startCore(opts: { readonly vault: DeviceVault; readonly indexedDB: IDBFactory; readonly provider: Provider; readonly pollMs: number | (() => number); /** Direct file transfer (D120: no product transport exists, so only the e2e build passes one). */ readonly directDriver?: CoreRuntimeOptions["directDriver"];
   /** ENGINEERING ENTRY ONLY (ADR-0299): the engineering module's bytes, already checked by that entry. No release entry passes it. */
@@ -104,7 +111,8 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
     ...(groups ? { groupDriver: {} } : {}),
     ...(opts.directDriver === undefined ? {} : { directDriver: opts.directDriver }),
   });
-  if (!runtime.expressive.available()) return runtime;
+  const history = PORTABILITY_ON && opts.engineeringModule === undefined ? releaseHistoryEngine(core) : undefined;
+  if (!runtime.expressive.available()) return history === undefined ? runtime : Object.assign(runtime, { history });
   // The existing bridge exposes a local plan query. Keep the plan inside the host and
   // do not perform its provider call here. The visible Open control uses CoreClient.decode.
   const describeExpressive: ExpressiveHost["describe"] = (ctx, messageId, source) => Promise.resolve().then(() => {
@@ -113,5 +121,5 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
     } | null;
     return result === null ? null : { altText: result.altText, canOpen: result.call !== undefined };
   });
-  return Object.assign(runtime, { describeExpressive });
+  return Object.assign(runtime, { describeExpressive, ...(history === undefined ? {} : { history }) });
 }

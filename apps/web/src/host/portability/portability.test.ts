@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createPortabilityEngine } from "../../../../../packages/om-core-wasm/src/portability";
 import { connectPair, settle } from "../../../../../packages/om-core-wasm/src/test-support-lan-signal";
 import type { ExportIntent } from "../../../../../packages/om-ui/src/portability/portability";
-import { createCoreHistorySource, createScopeServices } from "./index";
+import { createCoreHistorySource, createScopeServices } from "../scope";
 import { emptyHistory, type FileHost } from "./portability";
 
 const ctx = captureProfileContext(asProfileId("profile"), asProfileGeneration("generation"));

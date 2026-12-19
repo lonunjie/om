@@ -20,7 +20,7 @@ import { createScopeServices, DurablePendingStore, RoomSnapshotStore } from "./i
 import { roomPersistence } from "./room-storage";
 import { createNearbyService } from "./nearby";
 import { createTypingService } from "./typing";
-import { createPortabilityService, type ArchiveKeyDerivation, type FileHost } from "./portability";
+import { createPortabilityService, type ArchiveKeyDerivation, type FileHost } from "../portability/portability";
 
 const ctx = captureProfileContext(asProfileId("one"), asProfileGeneration("generation-1"));
 const other = captureProfileContext(asProfileId("two"), asProfileGeneration("generation-2"));

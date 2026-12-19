@@ -30,6 +30,9 @@ if (groups || scope) features.push("groups-openmls");
 // Stickers and reactions (expressive media, ADR-0250) are packaged into both release modules (ADR-0341): the base module carries them for
 // one-to-one chats and the groups module for Rooms too. The runtime still turns them on only where the build asks (src/core/canary.ts).
 if (!scope) features.push("expressive-media");
+// History export and import (`portability`, ADR-0256) is packaged into both release modules (ADR-0342): a stateless command over the
+// archive reader and writer. The scope artifact already carries it through `scope-engines`.
+if (!scope) features.push("portability");
 // `--expressive` keeps its own file name for the browser-path fuzz suite (V-012); it is now the same build as `--groups`.
 if (expressive) features.push("groups-openmls");
 execFileSync("cargo", ["build", "-p", "om-wasm", "--target", "wasm32-unknown-unknown", "--release", "--locked", "--features", features.join(",")], { cwd: root, env, stdio: "inherit" });

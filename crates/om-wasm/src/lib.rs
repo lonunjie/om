@@ -21,5 +21,5 @@ mod communities;
 mod groups_selftest;
 #[cfg(feature = "scope-engines")]
 mod plugins;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "portability")]
 mod portability;

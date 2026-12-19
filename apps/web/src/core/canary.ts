@@ -17,5 +17,9 @@ export const GROUP_CALLS_ON = CANARY || import.meta.env.VITE_OM_GROUP_CALLS === 
  * VITE_OM_EXPRESSIVE_MEDIA=1. Both release Core modules carry the engine, so no separate module is loaded. */
 export const EXPRESSIVE_MEDIA_ON = CANARY || import.meta.env.VITE_OM_EXPRESSIVE_MEDIA === "1";
 
+/** History import and export (`om-archive-v1`, ADR-0256, ADR-0342): Settings > Import and export, on in production and release builds, or in
+ * a dev bundle built with VITE_OM_PORTABILITY=1. Both release Core modules carry the command. */
+export const PORTABILITY_ON = CANARY || import.meta.env.VITE_OM_PORTABILITY === "1";
+
 /** Larger Rooms on profile 4 (ADR-0324, ADR-0330): on in production and release builds; a phone measurement at 512 devices is post-release evidence. */
 export const LARGE_ROOMS_ON = CANARY;

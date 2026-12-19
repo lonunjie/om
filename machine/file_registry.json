@@ -1278,6 +1278,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/browserFiles.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/browserFiles.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/callTransport.ts",
       "class": "product_code",
       "domain": "calls_media",
@@ -1342,6 +1356,20 @@
     },
     {
       "path": "apps/web/src/core/groupCallTransport.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/historyEngine.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/historyEngine.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -1572,20 +1600,6 @@
       "authority": "product_implementation"
     },
     {
-      "path": "apps/web/src/dev/browserFiles.test.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "apps/web/src/dev/browserFiles.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
       "path": "apps/web/src/dev/dev.css",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1643,6 +1657,20 @@
     },
     {
       "path": "apps/web/src/dev/realPlugins.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/host/portability/portability.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/host/portability/portability.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -1734,20 +1762,6 @@
     },
     {
       "path": "apps/web/src/host/scope/plugins.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "apps/web/src/host/scope/portability.test.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "apps/web/src/host/scope/portability.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -6906,6 +6920,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0342-history-import-and-export-in-the-release-modules.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -8089,6 +8110,13 @@
       "authority": "canonical_normative"
     },
     {
+      "path": "docs/handoff/2026-12-18-disappearing-timer-line.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "docs/handoff/2026-12-18-room-archive.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
@@ -8103,14 +8131,14 @@
       "authority": "canonical_normative"
     },
     {
-      "path": "docs/handoff/2026-12-19-stickers-in-release-modules.md",
+      "path": "docs/handoff/2026-12-19-history-export-in-release-modules.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
       "authority": "canonical_normative"
     },
     {
-      "path": "docs/handoff/2026-12-18-disappearing-timer-line.md",
+      "path": "docs/handoff/2026-12-19-stickers-in-release-modules.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
@@ -13375,6 +13403,13 @@
     },
     {
       "path": "packages/om-core-wasm/src/plugins.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-core-wasm/src/portability-release.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
