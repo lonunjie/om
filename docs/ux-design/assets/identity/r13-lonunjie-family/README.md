@@ -1,6 +1,6 @@
 # R13 identity drafts: OM in the SeedLife (lonunjie) family
 
-**Status: drafts, 2026-12-19.** Not a frozen mark. These are new candidates beside the R11C/R12 shortlist, made at the
+**Status: drafts, 2026-12-19. Direction chosen by the operator the same night: the uncut ring (section "Uncut ring" below). Drafts A to D are kept for the record.** Not a frozen mark. These are new candidates beside the R11C/R12 shortlist, made at the
 operator's request so OM's mark shares the geometry of SeedLife's mark. The rules in
 [`OM_IDENTITY_AND_APP_ICON.md`](../../../specs/OM_IDENTITY_AND_APP_ICON.md) apply: silhouette before colour, no container
 baked into the core mark, no use of the sacred ॐ symbol. The human, device and similarity checks in
@@ -41,3 +41,37 @@ layer, not the core mark.
 - B: thick brackets can read as code or "loading" arcs.
 - C: geometric "OM" letterforms are a crowded category.
 - D: the inner C fills in below about 24 px.
+
+## Uncut ring (operator direction, 2026-12-19)
+
+The operator's direction: keep SeedLife's ring but **uncut**. The cut stands for carbon, which is SeedLife's; OM is about
+communication. An **inner circle** is the communicator and the **outer ring** is communication radiating outward, like
+an antenna. The ratios need a real basis. Each draft below states its basis and how solid it is. Core marks are one colour.
+
+| File | Disc : ring inner : outer | Basis | How solid |
+|---|---|---|---|
+| [`e1-wave-1-3-5.svg`](e1-wave-1-3-5.svg) | 1 : 3 : 5 | A snapshot of a circular wave leaving the centre: the shapes are exactly where cos(2πr/λ) is positive, out to 5λ/4 (the central crest and the first full crest). The ring is SeedLife's 5 : 3 ring unchanged. | Exact physics, simplest possible picture of a radiating source. |
+| [`e2-fibonacci-2-3-5.svg`](e2-fibonacci-2-3-5.svg) | 2 : 3 : 5 | Consecutive Fibonacci radii; SeedLife's ring with draft A's seed. | Exact maths; the family tie, not communication. |
+| [`e3-golden.svg`](e3-golden.svg) | 1/φ² : 1/φ : 1 | Each radius is the next divided by φ; disc radius equals ring width. | Exact maths; not specific to communication. |
+| [`e4-fresnel.svg`](e4-fresnel.svg) | 1 : √2 : √3 | The first three Fresnel zones of a wave (radii grow as √n): the pattern of a Fresnel zone plate, and the zones radio engineers keep clear on a link. | Real radio physics; the thin ring is the weakest at 16 px. |
+
+Colours ([`r13-uncut-contact-sheet.png`](r13-uncut-contact-sheet.png) shows every geometry in each, on white and on
+#0F172A, at 32 and 16 px, and as a white mark on a gradient app-icon square). Every colour has at least 3 : 1 contrast
+against its background (WCAG non-text contrast):
+
+| Palette | On light | On dark | Meaning |
+|---|---|---|---|
+| Calm | #0067C5 (5.6 : 1) | #68B4FF (8.1 : 1) | OM Calm, the app's own accent today |
+| Signal | disc #E8590C (3.6 : 1), ring #0067C5 | disc #FF8A5B (7.7 : 1), ring #68B4FF | a warm person, a cool signal going out |
+| Aurora | gradient #0891B2 to #7C3AED (3.7 and 5.7 : 1) | #22D3EE to #A78BFA (9.9 and 6.6 : 1) | lively; reads well as an app-icon background |
+
+The recommended geometry is also drawn in each palette with light and dark built in:
+[`e1-wave-1-3-5-signal.svg`](e1-wave-1-3-5-signal.svg), [`e1-wave-1-3-5-calm.svg`](e1-wave-1-3-5-calm.svg),
+[`e1-wave-1-3-5-aurora.svg`](e1-wave-1-3-5-aurora.svg).
+
+**Recommendation: Wave 1 : 3 : 5 in Signal colours.** It keeps SeedLife's ring exactly, its basis is a real radiating
+wave, and the small disc reads as a source sending outward rather than a target. Signal gives the communicator and the
+wave their own colours, and both survive 16 px.
+
+Risk for every uncut draft: concentric circles are a crowded category (targets, record buttons, radio and "broadcast"
+icons). The similarity check in the freeze gates matters more here than for the cut drafts.

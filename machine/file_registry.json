@@ -11274,7 +11274,63 @@
       "authority": "design_reference"
     },
     {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/e1-wave-1-3-5-aurora.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/e1-wave-1-3-5-calm.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/e1-wave-1-3-5-signal.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/e1-wave-1-3-5.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/e2-fibonacci-2-3-5.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/e3-golden.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/e4-fresnel.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
       "path": "docs/ux-design/assets/identity/r13-lonunjie-family/r13-contact-sheet.png",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/r13-uncut-contact-sheet.png",
       "class": "design_artifact",
       "domain": "ux_accessibility_personalization",
       "license": "CC-BY-SA-4.0",
