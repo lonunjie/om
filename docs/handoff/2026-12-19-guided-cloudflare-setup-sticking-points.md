@@ -210,3 +210,9 @@ dashboard), so the TXT record belongs there under the name the dashboard shows. 
 `https://om.lonunjie.org/icons/icon-512.png` can serve as the logo now; logo drafts in the SeedLife family are in
 `docs/ux-design/assets/identity/r13-lonunjie-family/`. A logo hosted on om.lonunjie.org is published through the signed web
 release.
+
+**Verification host (2026-12-20):** om.lonunjie.org is a CNAME (to the Pages project), and DNS does not allow a TXT
+record on the same name as a CNAME, so the client URL was set to the apex, `https://lonunjie.org/`, and the
+`cloudflare_oauth_client_publisher=` TXT record was added on the apex in `lonunjie/hq` `infra/dns.tf` (applied with
+`bin/lonunjie-tofu apply` on the operator's Mac). The client's logo is `https://lonunjie.org/images/om/om-logo-512.png`
+(OM mark v1, `docs/ux-design/assets/identity/om-mark-v1/`).
