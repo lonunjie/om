@@ -582,19 +582,19 @@ describe.skipIf(!existsSync(WITH_GROUPS))("the driver over two real wasm Cores w
     const friends: Party[] = [];
     const seenIntros = new Set<string>();
     for (let i = 0; i < 15; i++) {
-      const f = await boot(counted(`f${i}`), asProfileId(`f${i}`));
-      await f.rt.dispatch({ kind: "CreateIdentityProfile", ctx: f.ctx, operationId: op(`f${i}-create`), label: `Friend ${i}` });
+      const f = await boot(counted(`f${String(i)}`), asProfileId(`f${String(i)}`));
+      await f.rt.dispatch({ kind: "CreateIdentityProfile", ctx: f.ctx, operationId: op(`f${String(i)}-create`), label: `Friend ${String(i)}` });
       await settle(alice, f);
-      await alice.rt.dispatch({ kind: "CreateInvite", ctx: alice.ctx, operationId: op(`a-invite-${i}`) });
+      await alice.rt.dispatch({ kind: "CreateInvite", ctx: alice.ctx, operationId: op(`a-invite-${String(i)}`) });
       await settle(alice, f);
-      const invite = await alice.rt.query({ kind: "GetInvite", ctx: alice.ctx, operationId: op(`a-invite-${i}`) });
+      const invite = await alice.rt.query({ kind: "GetInvite", ctx: alice.ctx, operationId: op(`a-invite-${String(i)}`) });
       if (!invite) throw new Error("no invite");
-      await f.rt.dispatch({ kind: "AcceptInvitation", ctx: f.ctx, operationId: op(`f${i}-accept`), link: invite.link });
+      await f.rt.dispatch({ kind: "AcceptInvitation", ctx: f.ctx, operationId: op(`f${String(i)}-accept`), link: invite.link });
       await settle(alice, f);
       const intro = (await alice.rt.query({ kind: "GetIntroductions", ctx: alice.ctx })).find((x) => !seenIntros.has(x.id));
       if (!intro) throw new Error("no introduction");
       seenIntros.add(intro.id);
-      await alice.rt.dispatch({ kind: "AcceptIntroduction", ctx: alice.ctx, operationId: op(`a-intro-${i}`), requestId: intro.id });
+      await alice.rt.dispatch({ kind: "AcceptIntroduction", ctx: alice.ctx, operationId: op(`a-intro-${String(i)}`), requestId: intro.id });
       await settle(alice, f);
       const [fc] = await f.rt.query({ kind: "GetConversationList", ctx: f.ctx });
       if (!fc) throw new Error("no conversation");
