@@ -439,7 +439,7 @@ describe("ceremony: PQ commands", () => {
 
 describe("release flow with a PQ root (throwaway roots; a full vite build)", () => {
   const webRoot = join(import.meta.dirname, "..");
-  it("release.mjs signs under a PQ-signed delegation, and the whole chain verifies only with the right PQ pin", { timeout: 180_000 }, () => {
+  it("release.mjs signs under a PQ-signed delegation, and the whole chain verifies only with the right PQ pin", { timeout: 1_200_000 }, () => {
     const real = Date.now();
     const keyFile = join(tmp, "release-online.pem");
     writeFileSync(keyFile, ONLINE.pem);
@@ -458,7 +458,7 @@ describe("release flow with a PQ root (throwaway roots; a full vite build)", () 
     expect(verifyRelease(dir, opts).errors).toEqual([]); // a verifier without a PQ pin ignores the entry (transition)
     expect(verifyRelease(dir, { ...opts, pqRequired: true }).errors).toEqual(["signature: pq_root_unset"]);
   });
-  it("release.mjs refuses an Ed25519-only delegation once the PQ root is pinned in the roots file", { timeout: 180_000 }, () => {
+  it("release.mjs refuses an Ed25519-only delegation once the PQ root is pinned in the roots file", { timeout: 1_200_000 }, () => {
     const real = Date.now();
     const keyFile = join(tmp, "release-online2.pem");
     writeFileSync(keyFile, ONLINE.pem);

@@ -14,7 +14,10 @@
 #      already serves is checked against the log and kept. The vault may ask for its password once for each signing;
 #   3. tags the commit om-web-<version>, commits the new digest-log line to OM main and pushes both;
 #   4. stages the signed site on the branch release/om-web-<version> of the website checkout (default ../om.lonunjie.org,
-#      cloned if missing) and pushes that branch, so Pages builds a preview;
+#      cloned if missing): public/ and the setup pass-through's functions/ (ADR-0353), checking the commit holds every file of
+#      the release's functions/, and pushes that branch, so Pages builds a preview;
+#   4b. waits for the preview and requires /cf-setup/client/v4/accounts?per_page=50 to answer JSON 401 "Sign in again." (an HTML
+#      page means Pages is not running functions/); if it does not, it stops there and does not offer to go live;
 #   5. asks before going live: typing "go live" fast-forwards the website's main to that branch and pushes it (the production deploy).
 #      Anything else stops there; the preview branch stays for a later merge.
 # It never touches a root key, the PQ seed or a Ledger, and never writes the online key to disk.
@@ -34,7 +37,7 @@ om=$(git rev-parse --show-toplevel 2>/dev/null) || die "run this from an OM chec
 site=${3:-"$om/../om.lonunjie.org"}
 
 say "Checking tools"
-for t in git node pnpm zip; do command -v "$t" >/dev/null || die "$t is not installed"; done
+for t in git node pnpm zip curl; do command -v "$t" >/dev/null || die "$t is not installed"; done
 node_major=$(node -p 'process.versions.node.split(".")[0]')
 [ "$node_major" -ge 24 ] || die "Node 24 or newer is needed (found $(node -v))"
 [ -z "$(git -C "$om" status --porcelain)" ] || die "the OM checkout has uncommitted changes; commit or stash them first"
@@ -116,11 +119,36 @@ if [ -z "$relay_folder" ]; then
 fi
 node "$work/om/deploy/site-stage.mjs" "$folder" "$site" --relay "$relay_folder"
 git -C "$site" add -A public
+# The setup pass-through (ADR-0353) lives in functions/ at the website's root, outside public/. site-stage replaces it from the
+# release, so stage it too (also when a release no longer has one and an older copy must be deleted).
+if [ -e "$site/functions" ] || [ -n "$(git -C "$site" ls-files functions)" ]; then git -C "$site" add -A functions; fi
 git -C "$site" commit -q -m "om-web $version (signed), relay $relay_version: see docs/releases/$tag.md in the OM repository"
+# Every file of the release's functions/ must be in the commit: a missing one made 0.3.2's first preview serve the app's HTML page
+# where the pass-through should answer.
+if [ -d "$folder/functions" ]; then
+  while IFS= read -r f; do
+    git -C "$site" cat-file -e "HEAD:functions/${f#./}" 2>/dev/null || die "functions/${f#./} of the release is not in the staged commit; nothing was pushed"
+  done < <(cd "$folder/functions" && find . -type f)
+fi
 git -C "$site" push -q -u origin "$branch"
 alias=$(printf '%s' "$branch" | tr '/.' '--')
-printf '\nPreview: https://%s.om-lonunjie.pages.dev (Cloudflare Pages builds it within a few minutes)\n' "$alias"
+preview="https://$alias.om-lonunjie.pages.dev"
+printf '\nPreview: %s (Cloudflare Pages builds it within a few minutes)\n' "$preview"
 printf 'Check it as deploy/CUTOVER.md step 4 says: it loads, shows version %s in Help, and the update check passes.\n' "$version"
+
+if [ -d "$folder/functions" ]; then
+  say "Checking the setup pass-through on the preview (waits for Pages, up to 10 minutes)"
+  passed=""
+  for _ in $(seq 1 20); do
+    reply=$(curl -sS -m 30 -w '\n%{http_code} %{content_type}' "$preview/cf-setup/client/v4/accounts?per_page=50" 2>/dev/null || true)
+    case $reply in
+      *'Sign in again.'*$'\n401 application/json'*) passed=1; break;;
+    esac
+    sleep 30
+  done
+  [ -n "$passed" ] || die "the preview did not answer JSON 401 \"Sign in again.\" at /cf-setup/client/v4/accounts?per_page=50 (last: $(printf '%s' "$reply" | tail -n 1)); an HTML page means Pages is not running functions/. Not going live; the preview branch stays."
+  printf 'Pass-through answers JSON 401 "Sign in again." on the preview.\n'
+fi
 
 say "Go live?"
 printf 'Type "go live" to publish %s to om.lonunjie.org now. Anything else stops here; the preview branch stays.\n> ' "$version"
