@@ -8222,6 +8222,13 @@
       "authority": "normative_architecture"
     },
     {
+      "path": "docs/design/ui-direction.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
       "path": "docs/handoff/2026-12-12-crypto.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
@@ -9494,13 +9501,6 @@
       "domain": "security_crosscutting",
       "license": "CC-BY-SA-4.0",
       "authority": "normative_security_analysis"
-    },
-    {
-      "path": "docs/design/ui-direction.md",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
     },
     {
       "path": "docs/ux-design/AGENT_UX_BRIEF.md",
@@ -16629,6 +16629,27 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/shell/primitives/Loader.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/shell/primitives/Loader.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/shell/primitives/OmMark.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/shell/primitives/SkipLink.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -16658,6 +16679,13 @@
     },
     {
       "path": "packages/om-ui/src/shell/primitives/index.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/shell/primitives/mark.css",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
