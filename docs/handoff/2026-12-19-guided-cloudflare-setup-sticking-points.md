@@ -211,8 +211,8 @@ dashboard), so the TXT record belongs there under the name the dashboard shows. 
 `docs/ux-design/assets/identity/r13-lonunjie-family/`. A logo hosted on om.lonunjie.org is published through the signed web
 release.
 
-**Verification host (2026-12-20):** om.lonunjie.org is a CNAME (to the Pages project), and DNS does not allow a TXT
-record on the same name as a CNAME, so the client URL is to be the apex, `https://lonunjie.org/`, and the
-`cloudflare_oauth_client_publisher=` TXT record was added on the apex in `lonunjie/hq` `infra/dns.tf` (applied with
-`bin/lonunjie-tofu apply` on the operator's Mac). The client's logo is `https://lonunjie.org/images/om/om-logo-512.png`
-(OM mark v1, `docs/ux-design/assets/identity/om-mark-v1/`).
+**Verification host (2026-12-20):** the client URL is `https://om.lonunjie.org/` (operator: "OM is OM", kept apart
+from lonunjie.org). The `cloudflare_oauth_client_publisher=` TXT record sits on `om.lonunjie.org` beside its proxied
+CNAME (Cloudflare's DNS refuses only A/AAAA next to a CNAME) in `lonunjie/hq` `infra/dns.tf`, applied with
+`bin/lonunjie-tofu apply`, which now takes its token from the agent vault on any workstation. The logo was uploaded to
+the client directly as a PNG (OM mark v1, `docs/ux-design/assets/identity/om-mark-v1/`).
