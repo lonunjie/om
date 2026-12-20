@@ -9,7 +9,7 @@ import {
   GroupChat, GroupComposer, GroupInvites, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, digestOfGroup, groupApiOf, useGroupEvents, useGroups, useHeldGroupInvites,
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type OnboardingPlatform,
 } from "@om/ui";
-import { useScheduledSender } from "@om/ui";
+import { OmMark, useScheduledSender } from "@om/ui";
 import { PluginSettings, Portability, type SecretCopyResult } from "@om/ui";
 import { LinkPreviewSetting } from "@om/ui";
 import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
@@ -678,6 +678,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
             {list.status === "failed" ? <div className="om-page"><Text role="alert">{t.loadFailed}</Text></div> : null}
             {emptyInviteFirst ? (
               <div className="om-page">
+                <OmMark size="4rem" className="om-empty-mark" />
                 <InviteFirst
                   services={services} platform={invite.platform} copy={onboardingCopy.invite} renderQr={invite.renderQr} scanQr={inviteScan.scanQr} {...(invite.shareLink ? { shareLink: invite.shareLink } : {})}
                   onAccepted={() => undefined}
@@ -709,7 +710,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
           </>
         }
         detail={
-          selected === null ? <div className="om-page om-page--empty"><span className="om-empty-art" aria-hidden="true"><Icon name="chat" size={72} /></span></div> : selectedIsGroup(selected) ? (
+          selected === null ? <div className="om-page om-page--empty"><span className="om-empty-art om-empty-art--mark"><OmMark size="6rem" /></span></div> : selectedIsGroup(selected) ? (
             <GroupChat
               key={selected} services={services} copy={groupsCopy} groupId={asGroupId(selected)} chats={list.status === "ready" ? list.value : []}
               expressive={expressive} attachmentCopy={conversationCopy.attachments}

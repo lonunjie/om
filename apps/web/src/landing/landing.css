@@ -14,7 +14,7 @@
 .om-landing__eyebrow { margin-block-end: var(--om-space-2); font-size: var(--om-text-sm-size); font-weight: 650; letter-spacing: 0.12em; text-transform: uppercase; color: var(--om-color-text-muted); }
 
 .om-landing__topbar { display: flex; align-items: center; justify-content: space-between; padding-block: var(--om-space-5); }
-.om-landing__brand { display: flex; align-items: baseline; gap: var(--om-space-3); font-size: 1.5rem; font-weight: 800; letter-spacing: -0.04em; color: var(--om-color-accent); }
+.om-landing__brand { display: flex; align-items: center; gap: var(--om-space-3); font-size: 1.5rem; font-weight: 800; letter-spacing: -0.04em; color: var(--om-color-accent); }
 .om-landing__beta { align-self: baseline; translate: 0 calc(-0.2em - 2.6px); font-size: 0.6rem; line-height: 1; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 0.2em 0.35rem; border: 1px solid var(--om-color-border); border-radius: 4px; color: var(--om-color-text-secondary); }
 .om-landing__by { font-size: 0.9rem; }
 .om-landing .om-landing__by a { padding: 0; color: var(--om-color-text-secondary); text-decoration: none; }
@@ -119,3 +119,4 @@
 }
 .om-landing__own p a, .om-landing__intro a { padding-block: 0.25rem; }
 .om-landing .om-landing__cta { margin-block-start: var(--om-space-5); }
+.om-landing__logo { inline-size: 2rem; block-size: 2rem; }

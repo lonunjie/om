@@ -131,6 +131,7 @@
   background: var(--om-color-bg-surface);
 }
 .om-shell__topbar:empty { display: none; }
+.om-shell__brand { margin-inline: var(--om-space-1) var(--om-space-2); }
 
 @media (min-width: 600px) {
   .om-shell {

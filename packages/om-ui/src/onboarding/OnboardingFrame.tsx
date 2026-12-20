@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { IconButton } from "../shell/primitives/IconButton";
 import { Icon } from "../shell/primitives/icons";
+import { OmMark } from "../shell/primitives/OmMark";
 import type { OnboardingCopy } from "./copy";
 
 export interface OnboardingFrameProps {
@@ -24,7 +25,7 @@ export function OnboardingFrame({ copy, progress, stepKey, back, children }: Onb
       <header className="om-onb__top">
         <span className="om-onb__top-lead">
           {back ? <IconButton className="om-onb__back" label={back.label} icon={<Icon name="back" />} onClick={back.onBack} /> : null}
-          <span className="om-onb__brand" translate="no">{copy.brand}<span className="om-onb__beta">{copy.beta}</span></span>
+          <span className="om-onb__brand" translate="no"><OmMark size="1.75rem" />{copy.brand}<span className="om-onb__beta">{copy.beta}</span></span>
         </span>
         {progress ? (
           <div className="om-onb__progress" role="group" aria-label={copy.step(progress.n, progress.total)}>

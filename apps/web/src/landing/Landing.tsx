@@ -37,7 +37,7 @@ export function Landing({ onGetStarted, installSlot, inviteNotice }: LandingProp
 
       <div className="om-landing__wrap">
         <header className="om-landing__topbar">
-          <p className="om-landing__brand">{c.brand} <span className="om-landing__beta">{c.beta}</span></p>
+          <p className="om-landing__brand"><img className="om-landing__logo" src="/icons/icon.svg" alt="" width="32" height="32" />{c.brand} <span className="om-landing__beta">{c.beta}</span></p>
           <p className="om-landing__by"><a href={c.byline.url} rel="noopener noreferrer">{c.byline.label}</a></p>
         </header>
 

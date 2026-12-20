@@ -312,7 +312,7 @@
       "authority": "product_implementation"
     },
     {
-      "path": "apps/web/build/make-icons.sh",
+      "path": "apps/web/build/make-icons.mjs",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

@@ -3,6 +3,7 @@ import { useEdgeSwipeBack } from "./useEdgeSwipeBack";
 import { BREAKPOINTS, minWidthQuery, type LayoutMode } from "@om/design";
 import { useMediaQuery } from "../theme/useMediaQuery";
 import { SkipLink } from "../primitives/SkipLink";
+import { OmMark } from "../primitives/OmMark";
 import "../primitives/primitives.css";
 import "./shell.css";
 
@@ -128,6 +129,7 @@ export const AppShell = (p: AppShellProps) => {
       {rail ? <Rail {...tabs} footer={p.profileControl} /> : null}
       {!compact && (p.omnibarTrigger || (!rail && p.profileControl)) ? (
         <div className="om-shell__topbar">
+          <OmMark size="1.5rem" className="om-shell__brand" />
           {p.omnibarTrigger}
           {!rail ? p.profileControl : null}
         </div>

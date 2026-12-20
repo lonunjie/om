@@ -52,6 +52,8 @@ a.om-menu__row { text-decoration: none; }
 
 /* An empty pane is a quiet picture, not a sentence. */
 .om-empty-art { color: var(--om-color-text-muted); opacity: 0.45; }
+.om-empty-art--mark { opacity: 1; }
+.om-empty-mark { margin-inline: auto; margin-block-end: var(--om-space-3); }
 
 /* Settings > Lock */
 .om-lock { display: grid; gap: var(--om-space-4); }
