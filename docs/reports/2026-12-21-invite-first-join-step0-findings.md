@@ -3,9 +3,9 @@
 **Status: stopped before building.** The sponsored starter mailbox is specified on paper but not built anywhere, and two of the
 operator's decisions depart from audited text. Needs the operator's yes before Steps 1 to 3.
 
-**Design sources read:** ADR-0102, ADR-0112, `HOME_ONBOARDING_TIERS_AND_PROVIDER_DIVERSITY.md` sections 2 to 3.5 (+ the open-with-sponsorship
-lines of section 7/8), `2026-11-03-own-relay-onboarding-design-map.md` (all), `spec/protocol/home-api.md` sections 2 to 3, `spec/cddl/delivery.cddl`
-(`SponsoredMailboxGrant`), `spec/cddl/discovery.cddl` (Invite field 11), `infra/cloudflare-home/src/index.ts` and `capabilities.ts` (admission),
+**Design sources read:** ADR-0102, ADR-0112, [`HOME_ONBOARDING_TIERS_AND_PROVIDER_DIVERSITY.md`](../architecture/providers/HOME_ONBOARDING_TIERS_AND_PROVIDER_DIVERSITY.md) sections 2 to 3.5 (+ the open-with-sponsorship
+lines of section 7/8), [`2026-11-03-own-relay-onboarding-design-map.md`](2026-11-03-own-relay-onboarding-design-map.md) (all), [`spec/protocol/home-api.md`](../../spec/protocol/home-api.md) sections 2 to 3, [`spec/cddl/delivery.cddl`](../../spec/cddl/delivery.cddl)
+(`SponsoredMailboxGrant`), [`spec/cddl/discovery.cddl`](../../spec/cddl/discovery.cddl) (Invite field 11), `infra/cloudflare-home/src/index.ts` and `capabilities.ts` (admission),
 `apps/web/src/invite/pendingInvite.ts`. **Not read:** ADR-0130, ADR-0346/0350/0351/0352 and the update docs (Step 6), the constitution digest.
 
 ## What exists
@@ -46,6 +46,6 @@ It does need **provider-API design the audited text leaves open** (item 3), plus
 
 1. Operator confirms: (a) 7-day expiry with early warnings acceptable, or keep 30 days; (b) guest cap value (suggest 10 concurrent per Beacon);
    (c) the one-origin join screen departure.
-2. Then: ADR (Step 1) with mint/list/revoke added to `home-api.md`; relay slice (ticket + redeem + quotas + expiry, tests); Core slice (ticket in invite,
+2. Then: ADR (Step 1) with mint/list/revoke added to [`home-api.md`](../../spec/protocol/home-api.md); relay slice (ticket + redeem + quotas + expiry, tests); Core slice (ticket in invite,
    redeem, guest state, finish-setup migration); then web Steps 2, 3.
 3. Independent of all this, safe to do now: Step 4 (landing), Step 5 (drop page 2), Step 6 research. They do not need the sponsored mailbox.
