@@ -3960,6 +3960,15 @@
         "ADR-0206"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0353",
+      "title": "The web app reaches Cloudflare's API for the sign-in setup through a small, stateless pass-through on the site that serves it (operator decision, departs from ADR-0349's \"no server in the path\")",
+      "status": "Accepted by the operator (Majal, 2026-12-20: \"build the passthrough\"). This is a new element the operator chose, not an ADR by delegation; i",
+      "date": "2026-12-20",
+      "path": "decisions/ADR-0353-setup-pass-through-on-the-web-app-site.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

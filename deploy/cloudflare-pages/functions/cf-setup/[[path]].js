@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // OM's setup pass-through (ADR-0353). A Cloudflare Pages Function that ships next to site/ in every web release folder, so the
 // site that serves the web app answers on its own origin at /cf-setup/client/v4/... and forwards ONLY the few Cloudflare API
 // calls that the "Sign in with Cloudflare" setup makes (ADR-0349). Cloudflare's API refuses calls made from a web page (it sends

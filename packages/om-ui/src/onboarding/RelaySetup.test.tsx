@@ -59,7 +59,7 @@ describe("RelaySetup (first run, ADR-0186)", () => {
     const advanced = screen.getByRole("group", { name: copy.advancedHeading });
     const git = within(easy).getByRole("button", { name: copy.cloudflare.otherWay });
     expect(git.getAttribute("aria-describedby")).toBeTruthy();
-    for (const item of copy.later.items) expect((within(advanced).getByRole("button", { name: item }) as HTMLButtonElement).disabled).toBe(true);
+    for (const item of copy.later.items) expect(within(advanced).getByRole<HTMLButtonElement>("button", { name: item }).disabled).toBe(true);
     expect(screen.queryByRole("link")).toBeNull();
     // Details only behind the info button.
     const info = within(easy).getByRole("button", { name: copy.cloudflare.otherWayMore });

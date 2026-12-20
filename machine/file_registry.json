@@ -7132,8 +7132,8 @@
     {
       "path": "deploy/cloudflare-pages/functions/cf-setup/[[path]].js",
       "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
       "authority": "product_implementation"
     },
     {
@@ -8629,6 +8629,13 @@
     },
     {
       "path": "docs/releases/om-web-0.3.1.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "docs/releases/om-web-0.3.2.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

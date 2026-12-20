@@ -39,8 +39,8 @@ def license_for(path: str) -> str:
         return "upstream-license-text"
     if path.startswith(("spec/", "machine/", "tools/", ".github/", "deploy/ledger/", "conformance/")) or path in {"Makefile", "REUSE.toml", ".gitignore"}:
         return AP
-    if path.startswith(("infra/cloudflare-home/", "infra/sqlite-home/")):
-        return "AGPL-3.0-or-later"  # reference relay/Home and provisioning code (LICENSING_AND_CONTRIBUTION_POLICY.md section 1); REUSE.toml mirrors this
+    if path.startswith(("infra/cloudflare-home/", "infra/sqlite-home/", "deploy/cloudflare-pages/functions/")):
+        return "AGPL-3.0-or-later"  # reference relay/Home and provisioning code, incl. the site's setup pass-through (ADR-0353) (LICENSING_AND_CONTRIBUTION_POLICY.md section 1); REUSE.toml mirrors this
     if path.startswith(("packages/", "apps/", "crates/", "infra/")):
         return "MPL-2.0"  # shared client libraries and the reference web client (LICENSING_AND_CONTRIBUTION_POLICY.md)
     if path in WEB_PLUMBING:
@@ -98,7 +98,7 @@ def classify(path: str) -> dict:
         return e("verification_tool", "architecture_verification", "executable_verification_evidence")
     if p.startswith("crates/"):
         return e("product_code", "crypto_1to1", "product_implementation")
-    if p.startswith("infra/"):
+    if p.startswith(("infra/", "deploy/cloudflare-pages/functions/")):
         return e("product_code", "provider_deployment_supply_chain", "product_implementation")
     if p.startswith(("packages/", "apps/")):
         return e("product_code", "client_endpoint_distribution", "product_implementation")
