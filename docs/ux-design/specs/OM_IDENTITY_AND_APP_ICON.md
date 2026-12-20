@@ -194,3 +194,15 @@ carbon, which is SeedLife's, and OM is about communication.
   checks) still apply in the stability phase (ADR-0347). Concentric circles are a crowded category, so the similarity
   check matters here.
 - The R11C/R12 candidates and R13 drafts A to D and E1 to E3 are kept as records.
+
+## 11. Colour rules for the OM mark (operator, 2026-12-20)
+
+- **The ring starts in the circle's colour.** Whatever the palette, the colour at the ring's inner edge is the same as
+  the centre circle's colour (if the circle itself ever becomes a gradient, the ring starts with the circle's outermost
+  colour). Reason, in the operator's words: communication starts from you, the communicator, and changes along the way.
+  The ring then shifts toward its outer colour as a radial gradient, so every point at the same distance from the centre
+  has the same colour.
+- **Base form first:** the black-and-white mark is the reference; colours are applied on top and may change.
+- **Version 1 colours** (in [`om-mark-v1`](../assets/identity/om-mark-v1/README.md)): OM blue moves to ultramarine,
+  #2853F9 on light backgrounds and #7AA1FF on dark; the ring sweeps at even lightness from that blue to violet (hue 266°
+  to 306° in OKLCH). The decision history is in that folder's README.

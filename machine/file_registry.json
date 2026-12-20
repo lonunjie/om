@@ -10140,6 +10140,55 @@
       "authority": "design_reference"
     },
     {
+      "path": "docs/ux-design/assets/identity/om-mark-v1/README.md",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/om-mark-v1/om-logo-512.png",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/om-mark-v1/om-mark-color-dark.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/om-mark-v1/om-mark-color-light.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/om-mark-v1/om-mark-color.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/om-mark-v1/om-mark-preview.png",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/om-mark-v1/om-mark.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
       "path": "docs/ux-design/assets/identity/r11c/candidates/dialogue-fold/android/adaptive-preview-512.png",
       "class": "design_artifact",
       "domain": "ux_accessibility_personalization",
