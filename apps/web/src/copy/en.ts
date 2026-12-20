@@ -795,6 +795,7 @@ export interface AppStrings {
     readonly loopback: string;
   };
   readonly coreLoading: string;
+  readonly toastDismiss: string;
   readonly coreFailed: { readonly heading: string; readonly body: string };
   readonly appName: string;
   readonly settingsHeading: string;
@@ -1142,6 +1143,7 @@ export const appStrings: AppStrings = {
     loopback: "TEST LOOPBACK PROVIDER, NOT PRODUCTION. Messages never leave this page.",
   },
   coreLoading: "Getting OM ready",
+  toastDismiss: "Dismiss",
   coreFailed: {
     heading: "OM could not start",
     body: "The messaging engine did not load. Reload the page; if this keeps happening, your data is unchanged and safe on this device.",

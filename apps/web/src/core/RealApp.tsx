@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { asOperationId, asProfileId, webInviteLink, type ConversationId, type CoreClient, type DeviceVault, type EncryptedKv, type ProfileExecutionContext, type ProfileId, type PlatformAdapter } from "@om/platform-api";
 import { browserVaultEnv, createEncryptedKv, createWebDeviceVault, createWebPlatform } from "@om/web-platform";
 import {
-  DeviceNotices, Loader, OnboardingFlow, OnboardingFrame, ProfileProvider, RelaySetup, Text, ThemeProvider, UnlockVault, createActionRegistry, createMemoryKeyValue, createProfileScopedState, createSearchStore,
+  DeviceNotices, Loader, OnboardingFlow, ToastProvider, OnboardingFrame, ProfileProvider, RelaySetup, Text, ThemeProvider, UnlockVault, createActionRegistry, createMemoryKeyValue, createProfileScopedState, createSearchStore,
   useActiveProfile, useCaptureContext, useTheme, type ActionRegistry, type HomeSettingsServices, type OnboardingPlatform, type OnboardingResult, type RelaySetupServices,
 } from "@om/ui";
 import type { AlertsServices, ComposerCapture, PluginsService, PortabilityService } from "@om/ui";
@@ -179,6 +179,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
   return (
     <ThemeProvider appearance={display.appearance} textSize={display.textSize} density={display.density} motion={display.motion}>
       <DisplayContext.Provider value={displayServices}>
+      <ToastProvider dismissLabel={t.toastDismiss}>
       <div className="om-app">
       {banner}
       {boot.k === "loading" ? <Starting /> : null}
@@ -188,6 +189,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
         <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} {...(boot.scopeFor === undefined ? {} : { scopeFor: boot.scopeFor })} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} quietAlerts={pushQuieter(provider)} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} />
       ) : null}
       </div>
+      </ToastProvider>
       </DisplayContext.Provider>
     </ThemeProvider>
   );

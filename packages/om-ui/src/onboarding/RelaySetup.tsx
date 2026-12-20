@@ -4,6 +4,7 @@ import type { ActionRegistry } from "../actions/registry";
 import type { HomeProbeResult } from "../home/services";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
+import { useToast } from "../shell/layout/Toast";
 import { Text } from "../shell/primitives/Text";
 import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import type { OnboardingCopy, RelaySetupCopy } from "./copy";
@@ -82,6 +83,7 @@ function describe(copy: RelaySetupCopy, r: HomeProbeResult): string {
 export function RelaySetup({ services, copy, frame, platform, registry, ctx }: RelaySetupProps) {
   const [phase, setPhase] = useState<"choose" | "accounts" | "setup">("choose");
   const [otherWays, setOtherWays] = useState(false);
+  const toast = useToast();
   const [have, setHave] = useState<{ readonly cloudflare: boolean; readonly git: boolean }>({ cloudflare: false, git: false });
   const [value, setValue] = useState<Value>({ k: "loading" });
   const [text, setText] = useState("");
@@ -115,7 +117,11 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
     const clipboard = platform.clipboard();
     const r = registry.resolve({ actionId: "copy-text", params: { sensitive: false }, ctx, origin: "direct" });
     if (clipboard.state === "unavailable" || r.status !== "platform" || r.request.capability !== "Clipboard") { setCopied("failed"); return; }
-    try { setCopied((await clipboard.api.write(hex, { sensitive: false })) === "written" ? "done" : "failed"); } catch { setCopied("failed"); }
+    try {
+      const ok = (await clipboard.api.write(hex, { sensitive: false })) === "written";
+      setCopied(ok ? "done" : "failed");
+      if (ok) toast?.show(copy.setup.copied);
+    } catch { setCopied("failed"); }
   }
 
   function check(): void {
@@ -258,7 +264,7 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
             </details>
           </>
         )}
-        {copied === "done" ? <Text as="p" role="status" className="om-onb__copied">{s.copied}</Text> : null}
+        {copied === "done" && toast === null ? <Text as="p" role="status" className="om-onb__copied">{s.copied}</Text> : null}
         {copied === "failed" ? <Text as="p" role="alert">{s.copyFailed}</Text> : null}
         {services.deployUrl === undefined ? <Text as="p" role="note">{copy.cloudflare.notReady}</Text> : null}
         <form className="om-onb__invite" onSubmit={(e) => { e.preventDefault(); check(); }}>

@@ -1,0 +1,25 @@
+/* In-app notifications: top centre, below the safe area, one at a time. Arrival is a soft spring (CSS linear() easing, one small overshoot),
+   departure a quick plain fade-up. Reduced motion (the system setting or OM's own, unless the person chose full motion) is a plain fade. */
+.om-toast-region { position: fixed; inset-block-start: max(var(--om-space-3), env(safe-area-inset-top)); inset-inline: 0; z-index: var(--om-z-toast); display: flex; justify-content: center; padding-inline: var(--om-space-3); pointer-events: none; }
+.om-toast { pointer-events: auto; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--om-space-2); max-inline-size: min(28rem, 100%); padding: var(--om-space-1) var(--om-space-1) var(--om-space-1) var(--om-space-3); border: 1px solid var(--om-color-border-subtle); border-radius: var(--om-radius-pill); background: var(--om-color-bg-overlay); color: var(--om-color-text-primary); box-shadow: var(--om-elevation-3); font-size: var(--om-text-md-size); line-height: var(--om-text-md-line); }
+.om-toast__icon { display: inline-grid; place-items: center; flex: none; inline-size: 1.5rem; block-size: 1.5rem; border-radius: 50%; background: var(--om-color-info-bg); color: var(--om-color-info-fg); }
+.om-toast[data-tone="success"] .om-toast__icon { background: var(--om-color-success-bg); color: var(--om-color-success-fg); }
+.om-toast__text { padding-block: var(--om-space-2); overflow-wrap: anywhere; }
+.om-toast__close { flex: none; min-inline-size: var(--om-target-min); min-block-size: var(--om-target-min); padding: 0; border: 0; background: none; color: var(--om-color-text-secondary); }
+
+@keyframes om-toast-spring { from { transform: translateY(-140%) scale(0.94); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes om-toast-leave { to { transform: translateY(-40%) scale(0.98); opacity: 0; } }
+@keyframes om-toast-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes om-toast-fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .om-toast { animation: om-toast-spring 520ms linear(0, 0.4 7%, 0.84 14%, 1.06 22%, 1.1 28%, 1.06 34%, 1.01 45%, 0.995 58%, 1) both; }
+  :root:not([data-motion="reduced"]) .om-toast[data-leaving] { animation: om-toast-leave 180ms var(--om-ease-exit) both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .om-toast { animation: om-toast-fade 120ms linear both; }
+  :root:not([data-motion="full"]) .om-toast[data-leaving] { animation: om-toast-fade-out 120ms linear both; }
+}
+:root[data-motion="reduced"] .om-toast { animation: om-toast-fade 120ms linear both; }
+:root[data-motion="reduced"] .om-toast[data-leaving] { animation: om-toast-fade-out 120ms linear both; }
+:root[data-motion="full"] .om-toast { animation: om-toast-spring 520ms linear(0, 0.4 7%, 0.84 14%, 1.06 22%, 1.1 28%, 1.06 34%, 1.01 45%, 0.995 58%, 1) both; }
+:root[data-motion="full"] .om-toast[data-leaving] { animation: om-toast-leave 180ms var(--om-ease-exit) both; }

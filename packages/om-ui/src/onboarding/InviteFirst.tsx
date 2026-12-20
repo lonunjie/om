@@ -6,6 +6,7 @@ import { resolveIntent, settledOutcome } from "../conversations/services";
 import type { ConversationServices } from "../conversations/services";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
+import { useToast } from "../shell/layout/Toast";
 import { Text } from "../shell/primitives/Text";
 import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import type { InviteUnavailableCode, OnboardingCopy } from "./copy";
@@ -55,7 +56,12 @@ export function InviteFirst({ services, platform, copy, renderQr, scanQr, shareL
     return () => { mounted.current = false; mine.abort(); };
   }, []);
   const settle = (id: Parameters<typeof settledOutcome>[1]) => settledOutcome(services, id, { signal: abort.current.signal, ...(settleTimeoutMs !== undefined ? { timeoutMs: settleTimeoutMs } : {}) });
-  const say = (kind: "status" | "alert" | "done", text: string): void => { if (mounted.current) setStatus({ kind, text }); };
+  const toast = useToast();
+  const say = (kind: "status" | "alert" | "done", text: string): void => {
+    if (!mounted.current) return;
+    if (kind === "done" && toast !== null) { setStatus(null); toast.show(text); return; } // a confirmation is a toast when the app has one
+    setStatus({ kind, text });
+  };
   // A confirmation is a green tick that fades by itself; it is not text to read or dismiss.
   useEffect(() => {
     if (status?.kind !== "done") return;
