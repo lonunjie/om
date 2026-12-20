@@ -32,3 +32,14 @@ body {
   background: var(--om-color-selection-bg);
   color: var(--om-color-selection-text);
 }
+
+/* Small finish (2026-12-20): native controls and scrollbars follow OM's own light/dark choice (not only the system's), taps do not flash the
+   browser's grey box (press feedback is OM's own), headings and short paragraphs wrap evenly, and text is drawn smoothly on every platform. */
+:root { color-scheme: light dark; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:root[data-appearance="light"] { color-scheme: light; }
+:root[data-appearance="dark"] { color-scheme: dark; }
+html { -webkit-tap-highlight-color: transparent; }
+body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+h1, h2, h3, h4 { text-wrap: balance; }
+p, li { text-wrap: pretty; }
+* { scrollbar-width: thin; scrollbar-color: var(--om-color-border) transparent; }
