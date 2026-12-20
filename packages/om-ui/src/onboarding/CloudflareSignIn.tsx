@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../shell/primitives/Button";
+import { Loader } from "../shell/primitives/Loader";
 import { Text } from "../shell/primitives/Text";
 import { SetupChoice } from "./SetupChoice";
 
@@ -72,6 +73,8 @@ export interface CloudflareSignInCopy {
   readonly ready: string;
   readonly continue: string;
   readonly again: string;
+  /** After a failure: back to the choices (the page the person started from). */
+  readonly back: string;
 }
 
 export interface CloudflareSignInProps {
@@ -81,6 +84,13 @@ export interface CloudflareSignInProps {
   readonly onConnected: () => void;
   /** Unique id prefix: the block can appear on two screens. */
   readonly idPrefix: string;
+  /**
+   * First run: the page owns the whole screen. While the setup works it shows the loading screen (the live mark, the real step and these
+   * playful lines) instead of the page, so nothing else stays beside it; `layout` wraps every other state (the card itself when idle,
+   * an answer that needs the person when not) in the page. Left out (Settings), the block stays inline with a plain status line.
+   */
+  readonly waiting?: { readonly lines: readonly string[]; readonly label: string };
+  readonly layout?: (kind: "idle" | "attention", body: ReactNode) => ReactNode;
 }
 
 type State =
@@ -91,7 +101,7 @@ type State =
   | { readonly k: "ready_revoke_failed" }
   | { readonly k: "failed"; readonly reason: CloudflareSetupFailure; readonly revokeFailed: boolean };
 
-export function CloudflareSignIn({ services, copy, onConnected, idPrefix }: CloudflareSignInProps) {
+export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waiting, layout }: CloudflareSignInProps) {
   const [state, setState] = useState<State>(() => (services.isReturn() ? { k: "working", step: "signing_in" } : { k: "idle" }));
   const mounted = useRef(true);
   const ran = useRef(false);
@@ -130,13 +140,14 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix }: Clou
 
   const h = `${idPrefix}-cf-h`;
   const startButton = (label: string) => <Button variant="primary" onClick={start}>{label}</Button>;
-  return (
+  if (state.k === "working" && waiting !== undefined) {
+    return <Loader label={waiting.label} status={state.step === "opening" ? copy.opening : copy.steps[state.step]} lines={waiting.lines} start={0} />;
+  }
+  const body = (
     <section className="om-onb__easy" aria-labelledby={h} data-cloudflare-signin="">
       <h3 id={h} className="om-visually-hidden">{copy.heading}</h3>
       {state.k === "idle" ? (
-        <>
-          <SetupChoice label={copy.start} line={copy.line} info={[copy.intro, copy.permission, copy.account]} infoLabel={copy.learnMore} onChoose={start} />
-        </>
+        <SetupChoice primary label={copy.start} line={copy.line} info={[copy.intro, copy.permission, copy.account]} infoLabel={copy.learnMore} onChoose={start} />
       ) : null}
       {state.k === "working" ? <Text as="p" role="status">{state.step === "opening" ? copy.opening : copy.steps[state.step]}</Text> : null}
       {state.k === "choose" ? (
@@ -172,8 +183,10 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix }: Clou
           {state.revokeFailed ? <Text as="p" role="note">{copy.revokeFailed}</Text> : null}
           {/* Trying again cannot help when this browser cannot reach the vendor at all; the other way is right below. */}
           {state.reason === "blocked" ? null : <div className="om-onb__actions">{startButton(copy.again)}</div>}
+          {layout === undefined ? null : <div className="om-onb__actions"><Button variant="quiet" onClick={() => { setState({ k: "idle" }); }}>{copy.back}</Button></div>}
         </>
       ) : null}
     </section>
   );
+  return layout === undefined ? body : layout(state.k === "idle" ? "idle" : "attention", body);
 }

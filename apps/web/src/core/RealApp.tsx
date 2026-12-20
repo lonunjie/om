@@ -444,9 +444,12 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   // Setting up the delivery service restarts the app against it, and the Cloudflare sign-in returns to this page: the person has already seen the landing page by then.
   const [started, setStarted] = useState(!first || token !== null || relayJustConnected() || relaySetup?.cloudflare?.isReturn() === true);
   const registry = useMemo<ActionRegistry>(() => createActionRegistry(), []);
+  const { theme } = useTheme();
+  const waitingLines = loadingLines[theme.loader ?? "calm"];
+  const waitingServices = useMemo(() => (relaySetup === undefined ? undefined : { ...relaySetup, waitingLines }), [relaySetup, waitingLines]);
   if (!started) return <Landing onGetStarted={() => { setStarted(true); }} installSlot={<InstallAffordance />} />;
   // ADR-0186: nobody starts without a delivery service of their own, not even someone who opened an invite link.
-  if (first && relaySetup !== undefined) return <RelaySetup services={relaySetup} copy={onboardingCopy.relay} frame={onboardingCopy.frame} platform={platform} registry={registry} ctx={pending.ctx} />;
+  if (first && waitingServices !== undefined) return <RelaySetup services={waitingServices} copy={onboardingCopy.relay} frame={onboardingCopy.frame} platform={platform} registry={registry} ctx={pending.ctx} />;
   return (
     <>
       <OnboardingFlow

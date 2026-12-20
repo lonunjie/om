@@ -12,6 +12,8 @@ export interface SetupChoiceProps {
   readonly info?: readonly string[];
   /** Accessible name of the info button. Required when `info` is given. */
   readonly infoLabel?: string;
+  /** The one big card of a page: larger, accent-bordered. */
+  readonly primary?: boolean;
   /** `undefined`: listed, not built yet (a card that cannot be pressed). */
   readonly onChoose?: () => void;
 }
@@ -20,12 +22,12 @@ export interface SetupChoiceProps {
  * One way to set up the delivery service, as a large card that is the button (easy to hit on a phone, one column on any screen),
  * with an optional info button beside it that opens the details in place. A choice that is not built is shown, never pressable.
  */
-export function SetupChoice({ label, line, info, infoLabel, onChoose }: SetupChoiceProps) {
+export function SetupChoice({ label, line, info, infoLabel, primary, onChoose }: SetupChoiceProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const hasInfo = info !== undefined && info.length > 0;
   return (
-    <div className="om-onb__choice" data-disabled={onChoose === undefined ? "" : undefined}>
+    <div className="om-onb__choice" data-disabled={onChoose === undefined ? "" : undefined} data-primary={primary === true ? "" : undefined}>
       <button
         type="button" className="om-onb__choice-main" disabled={onChoose === undefined} onClick={onChoose}
         aria-labelledby={`${id}-l`} aria-describedby={line === undefined ? undefined : `${id}-d`}

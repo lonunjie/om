@@ -115,3 +115,14 @@
 .om-onb__choice-more[hidden] { display: none; }
 .om-onb__choice[data-disabled] .om-onb__choice-main { cursor: default; color: var(--om-color-text-secondary); }
 .om-onb__choice[data-disabled] { border-style: dashed; background: none; }
+
+/* The one big card (the Cloudflare sign-in) and the small "Other ways" link under it (operator, 2026-12-20). */
+.om-onb__choice[data-primary] { border-color: var(--om-color-accent); background: var(--om-color-accent-soft); border-width: 2px; }
+.om-onb__choice[data-primary] .om-onb__choice-main { min-block-size: 6rem; justify-content: center; }
+.om-onb__choice[data-primary] .om-onb__choice-label { font-size: var(--om-text-xl-size); line-height: var(--om-text-xl-line); }
+.om-onb__choice[data-primary] .om-onb__choice-line { color: var(--om-color-text-primary); }
+.om-onb__others { display: flex; flex-direction: column; gap: var(--om-space-2); align-items: stretch; }
+.om-onb__others-toggle { align-self: center; display: inline-flex; align-items: center; gap: var(--om-space-1); min-block-size: var(--om-target-min); padding-inline: var(--om-space-3); border: 0; background: none; color: var(--om-color-accent); font: inherit; font-weight: var(--om-weight-medium); cursor: pointer; }
+.om-onb__others-toggle svg { inline-size: 1rem; block-size: 1rem; transform: rotate(90deg); transition: transform var(--om-motion-quick) var(--om-ease-move); }
+.om-onb__others-toggle[aria-expanded="true"] svg { transform: rotate(-90deg); }
+.om-onb__others > .om-onb__choices[hidden] { display: none; }

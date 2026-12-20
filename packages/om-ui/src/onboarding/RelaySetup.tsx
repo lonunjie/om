@@ -3,6 +3,7 @@ import type { ProfileExecutionContext } from "@om/platform-api";
 import type { ActionRegistry } from "../actions/registry";
 import type { HomeProbeResult } from "../home/services";
 import { Button } from "../shell/primitives/Button";
+import { Icon } from "../shell/primitives/icons";
 import { Text } from "../shell/primitives/Text";
 import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import type { OnboardingCopy, RelaySetupCopy } from "./copy";
@@ -28,6 +29,8 @@ export interface RelaySetupServices {
   readonly resume?: () => Promise<boolean>;
   /** Setup with a vendor sign-in and no code-host account (ADR-0349). Offered first when present; the deploy button stays as the other way. */
   readonly cloudflare?: CloudflareSignInServices;
+  /** The theme's playful waiting lines, shown under the real step while the sign-in setup works. */
+  readonly waitingLines?: readonly string[];
 }
 
 export interface RelaySetupProps {
@@ -78,6 +81,7 @@ function describe(copy: RelaySetupCopy, r: HomeProbeResult): string {
  */
 export function RelaySetup({ services, copy, frame, platform, registry, ctx }: RelaySetupProps) {
   const [phase, setPhase] = useState<"choose" | "accounts" | "setup">("choose");
+  const [otherWays, setOtherWays] = useState(false);
   const [have, setHave] = useState<{ readonly cloudflare: boolean; readonly git: boolean }>({ cloudflare: false, git: false });
   const [value, setValue] = useState<Value>({ k: "loading" });
   const [text, setText] = useState("");
@@ -147,23 +151,40 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
 
   const s = copy.setup;
   if (phase === "choose") {
-    return (
+    // Operator, 2026-12-19 and 2026-12-20: clean, no explanations on the screen, one big card; the other ways sit under a small link.
+    const githubWay = (primary: boolean) => (
+      <SetupChoice primary={primary} label={copy.cloudflare.otherWay} line={copy.cloudflare.otherWayLine} info={copy.cloudflare.otherWayInfo} infoLabel={copy.cloudflare.otherWayMore} onChoose={() => { setPhase("accounts"); }} />
+    );
+    const hasSignIn = services.cloudflare !== undefined;
+    const others = (
+      <div className="om-onb__others">
+        {hasSignIn || copy.later.items.length > 0 ? (
+          <button type="button" className="om-onb__others-toggle" aria-expanded={otherWays} aria-controls="om-onb-relay-others" onClick={() => { setOtherWays((v) => !v); }}>
+            {copy.otherWays}<Icon name="chevron" />
+          </button>
+        ) : null}
+        <div className="om-onb__choices" id="om-onb-relay-others" hidden={!otherWays}>
+          {hasSignIn ? githubWay(false) : null}
+          {/* Not built yet: shown as choices that cannot be pressed. */}
+          {copy.later.items.map((item) => <SetupChoice key={item} label={item} line={copy.advancedIntro} />)}
+        </div>
+      </div>
+    );
+    const page = (kind: "idle" | "attention", body: ReactNode): ReactNode => (
       <OnboardingFrame copy={frame} stepKey="relay-choose">
         <section className="om-onb__step" aria-labelledby="om-onb-relay-h">
           <StepHeading id="om-onb-relay-h">{copy.heading}</StepHeading>
-          {/* Operator, 2026-12-19: clean, no explanations on the screen; each way is a big choice, details behind its info button. */}
-          <Text as="h3" className="om-onb__group" id="om-onb-relay-easy-h">{copy.easyHeading}</Text>
-          <div className="om-onb__choices" role="group" aria-labelledby="om-onb-relay-easy-h">
-            {services.cloudflare === undefined ? null : <CloudflareSignIn services={services.cloudflare} copy={copy.cloudflare.signIn} onConnected={services.done} idPrefix="om-onb" />}
-            <SetupChoice label={copy.cloudflare.otherWay} line={copy.cloudflare.otherWayLine} info={copy.cloudflare.otherWayInfo} infoLabel={copy.cloudflare.otherWayMore} onChoose={() => { setPhase("accounts"); }} />
-          </div>
-          <Text as="h3" className="om-onb__group" id="om-onb-relay-advanced-h">{copy.advancedHeading}</Text>
-          {/* Not built yet: shown as choices that cannot be pressed. */}
-          <div className="om-onb__choices" role="group" aria-labelledby="om-onb-relay-advanced-h">
-            {copy.later.items.map((item) => <SetupChoice key={item} label={item} line={copy.advancedIntro} />)}
-          </div>
+          <div className="om-onb__choices">{body}</div>
+          {kind === "idle" ? others : null}
         </section>
       </OnboardingFrame>
+    );
+    if (services.cloudflare === undefined) return page("idle", githubWay(true));
+    return (
+      <CloudflareSignIn
+        services={services.cloudflare} copy={copy.cloudflare.signIn} onConnected={services.done} idPrefix="om-onb"
+        waiting={{ lines: services.waitingLines ?? [], label: copy.cloudflare.signIn.heading }} layout={page}
+      />
     );
   }
   if (phase === "accounts") {

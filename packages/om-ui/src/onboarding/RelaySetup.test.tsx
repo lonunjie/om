@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -29,14 +29,14 @@ function platformWith(written: string[], clipboard: boolean): OnboardingPlatform
 }
 
 interface Rig { readonly services: RelaySetupServices; readonly written: string[]; readonly done: ReturnType<typeof vi.fn>; readonly connect: ReturnType<typeof vi.fn>; readonly probe: ReturnType<typeof vi.fn> }
-function mount(over: { cloudflare?: RelaySetupServices["cloudflare"]; probe?: HomeProbeResult; deployUrl?: string | undefined; connect?: boolean; clipboard?: boolean; prepare?: () => Promise<string>; resume?: () => Promise<boolean> } = {}): Rig {
+function mount(over: { waitingLines?: readonly string[]; cloudflare?: RelaySetupServices["cloudflare"]; probe?: HomeProbeResult; deployUrl?: string | undefined; connect?: boolean; clipboard?: boolean; prepare?: () => Promise<string>; resume?: () => Promise<boolean> } = {}): Rig {
   const h = createHarness({ env: {}, clock: () => 1000 });
   const ctx = h.seedProfile({ profileId: asProfileId("me"), label: "pending" });
   const done = vi.fn();
   const connect = vi.fn(() => Promise.resolve(over.connect ?? true));
   const healthy: HomeProbeResult = { kind: "ok", baseUrl: "https://mine.example", providerId: "mine", health: "healthy", admission: true };
   const probe = vi.fn((): Promise<HomeProbeResult> => Promise.resolve(over.probe ?? healthy));
-  const services: RelaySetupServices = { deployUrl: "deployUrl" in over ? over.deployUrl : DEPLOY, prepare: over.prepare ?? (() => Promise.resolve(HEX)), probe, connect, done, ...(over.resume === undefined ? {} : { resume: over.resume }), ...(over.cloudflare === undefined ? {} : { cloudflare: over.cloudflare }) };
+  const services: RelaySetupServices = { ...(over.waitingLines === undefined ? {} : { waitingLines: over.waitingLines }), deployUrl: "deployUrl" in over ? over.deployUrl : DEPLOY, prepare: over.prepare ?? (() => Promise.resolve(HEX)), probe, connect, done, ...(over.resume === undefined ? {} : { resume: over.resume }), ...(over.cloudflare === undefined ? {} : { cloudflare: over.cloudflare }) };
   const written: string[] = [];
   render(<RelaySetup services={services} copy={copy} frame={testCopy.frame} platform={platformWith(written, over.clipboard ?? true)} registry={createActionRegistry()} ctx={ctx} />);
   return { services, written, done, connect, probe };
@@ -52,17 +52,19 @@ const pickOwn = async (): Promise<void> => {
 };
 
 describe("RelaySetup (first run, ADR-0186)", () => {
-  it("page one is a title and big choices: the deploy-button way, and the own-server way listed but not pressable; no explanations on the screen", async () => {
+  it("without the sign-in, page one is a title and one big card (the deploy-button way); the own-server way is listed, not pressable, under Other ways; no explanations on the screen", async () => {
     mount();
     expect(screen.getByRole("heading", { name: copy.heading })).toBeTruthy();
-    const easy = screen.getByRole("group", { name: copy.easyHeading });
-    const advanced = screen.getByRole("group", { name: copy.advancedHeading });
-    const git = within(easy).getByRole("button", { name: copy.cloudflare.otherWay });
+    const git = screen.getByRole("button", { name: copy.cloudflare.otherWay });
     expect(git.getAttribute("aria-describedby")).toBeTruthy();
-    for (const item of copy.later.items) expect(within(advanced).getByRole<HTMLButtonElement>("button", { name: item }).disabled).toBe(true);
+    const toggle = screen.getByRole("button", { name: copy.otherWays });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    for (const item of copy.later.items) expect(screen.getByRole<HTMLButtonElement>("button", { name: item, hidden: true }).disabled).toBe(true);
+    await userEvent.click(toggle);
+    for (const item of copy.later.items) expect(screen.getByRole<HTMLButtonElement>("button", { name: item }).disabled).toBe(true);
     expect(screen.queryByRole("link")).toBeNull();
     // Details only behind the info button.
-    const info = within(easy).getByRole("button", { name: copy.cloudflare.otherWayMore });
+    const info = screen.getByRole("button", { name: copy.cloudflare.otherWayMore });
     const detail = screen.getByText(copy.cloudflare.otherWayInfo[0] ?? "");
     expect(detail.closest("[hidden]")).not.toBeNull();
     await userEvent.click(info);
@@ -70,18 +72,36 @@ describe("RelaySetup (first run, ADR-0186)", () => {
     expect(detail.closest("[hidden]")).toBeNull();
   });
 
-  it("with the Cloudflare sign-in offered (ADR-0349), page one leads with it, the account-wide permission is behind its info button, and the deploy-button way stays", async () => {
+  it("with the Cloudflare sign-in offered (ADR-0349), it is the one big card; the GitHub way is under Other ways; the account-wide permission is behind its info button", async () => {
     const start = vi.fn(() => Promise.resolve(true));
     mount({ cloudflare: { start, isReturn: () => false, finish: vi.fn(), check: vi.fn() } });
-    const easy = screen.getByRole("group", { name: copy.easyHeading });
-    const choices = within(easy).getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded"));
-    expect(choices.map((b) => b.getAttribute("aria-labelledby") === null ? b.textContent : document.getElementById(b.getAttribute("aria-labelledby") ?? "")?.textContent)).toEqual([copy.cloudflare.signIn.start, copy.cloudflare.otherWay]);
+    expect(screen.getByRole("button", { name: copy.cloudflare.signIn.start })).toBeTruthy();
+    const git = screen.getByRole("button", { name: copy.cloudflare.otherWay, hidden: true });
+    expect(git.closest("[hidden]")).not.toBeNull(); // folded away until "Other ways" is pressed
     expect(screen.getByText(copy.cloudflare.signIn.line).closest("[hidden]")).toBeNull();
     // Operator, 2026-12-20: clean cards; ADR-0130 rule 2's account-wide line is behind the info button, before any sign-in.
     for (const line of [copy.cloudflare.signIn.intro, copy.cloudflare.signIn.permission, copy.cloudflare.signIn.account]) expect(screen.getByText(line).closest("[hidden]")).not.toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: copy.otherWays }));
     await userEvent.click(screen.getByRole("button", { name: copy.cloudflare.otherWay }));
     expect(screen.getByRole("heading", { name: a.heading })).toBeTruthy();
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it("tapping the Cloudflare sign-in leaves only the loading screen (no other card stays behind); a failure brings the page back", async () => {
+    let fail: (ok: boolean) => void = () => undefined;
+    const start = vi.fn(() => new Promise<boolean>((r) => { fail = r; }));
+    mount({ cloudflare: { start, isReturn: () => false, finish: vi.fn(), check: vi.fn() }, waitingLines: ["a playful line"] });
+    await userEvent.click(screen.getByRole("button", { name: copy.cloudflare.signIn.start }));
+    expect(screen.getByRole("status").textContent).toContain(copy.cloudflare.signIn.opening);
+    expect(screen.getByText("a playful line")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: copy.heading })).toBeNull();
+    expect(screen.queryByRole("button", { name: copy.cloudflare.otherWay, hidden: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: copy.otherWays })).toBeNull();
+    fail(false);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: copy.cloudflare.signIn.back }));
+    expect(screen.getByRole("button", { name: copy.cloudflare.signIn.start })).toBeTruthy();
+    expect(screen.getByRole("button", { name: copy.otherWays })).toBeTruthy();
   });
 
   it("choosing it first asks for the two accounts, each its own step with its own confirmation, and says what is unverified", async () => {

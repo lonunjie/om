@@ -197,12 +197,10 @@ export interface RelayAccountStepCopy {
 
 export interface RelaySetupCopy {
   readonly heading: string;
-  /** Label of the group of built ways. */
-  readonly easyHeading: string;
+  /** The small link under the one big card that opens the other ways. */
+  readonly otherWays: string;
   /** The small disclosure that holds details a person does not need to go on. */
   readonly learnMore: string;
-  /** Label of the group of ways not built yet. */
-  readonly advancedHeading: string;
   /** The line under each not-built way: it is coming later. */
   readonly advancedIntro: string;
   /** Ways that are listed and not built yet: shown as choices that cannot be pressed. */

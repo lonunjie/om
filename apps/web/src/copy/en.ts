@@ -641,9 +641,8 @@ const onboardingBase: OnboardingCopy = {
   relay: {
     // Operator, 2026-12-19: "the onboarding should be clean": a title and big choices, explanations only behind each choice's info button.
     heading: "Set up your delivery service",
-    easyHeading: "Easy",
+    otherWays: "Other ways",
     learnMore: "Learn more",
-    advancedHeading: "Advanced",
     advancedIntro: "Coming later",
     later: { items: ["Install on your own server"] },
     // ADR-0186 decision 2: the only place a vendor is named. The copy test (en.test.ts) allows provider names in this group and nowhere else.
@@ -696,13 +695,14 @@ const onboardingBase: OnboardingCopy = {
         account: "No Cloudflare account yet? You can make a free one on the sign-in page. Stop if Cloudflare asks for payment details.",
         learnMore: "More about signing in with Cloudflare",
         start: "Sign in with Cloudflare",
-        opening: "Opening the Cloudflare sign-in page",
+        // Shown on the loading screen while it works (operator, 2026-12-20): light wording, one line per real step, no jargon.
+        opening: "Taking you to Cloudflare",
         steps: {
-          signing_in: "Finishing your Cloudflare sign-in",
-          release: "Checking that the delivery service files are signed by OM",
-          deploying: "Setting up your delivery service in your Cloudflare account. This can take a minute.",
-          checking: "Checking your new delivery service",
-          saving: "Saving it on this device",
+          signing_in: "Signing you in",
+          release: "Making sure it's the real deal",
+          deploying: "Finding your account, then setting up your spot. This part takes a minute",
+          checking: "Checking that it works",
+          saving: "Locking it in. Almost done",
         },
         chooseHeading: "Your Cloudflare accounts",
         chooseIntro: "You can use more than one Cloudflare account. Choose the one for your delivery service.",
@@ -727,6 +727,7 @@ const onboardingBase: OnboardingCopy = {
         ready: "Your delivery service is ready.",
         continue: "Continue",
         again: "Try signing in again",
+        back: "Back",
       },
       otherWay: "Set up with Cloudflare and GitHub",
       otherWayLine: "Free. Needs a free GitHub account too.",
