@@ -152,6 +152,7 @@ Existing detailed documents remain canonical where not superseded. Machine-reada
 - `machine/resolved_questions.jsonl + typed gate ledgers`
 - [`docs/research/CURRENT_REFERENCES_20260921.md`](research/CURRENT_REFERENCES_20260921.md)
 - [`docs/research/CURRENT_UI_REFERENCES_20260922.md`](research/CURRENT_UI_REFERENCES_20260922.md)
+- `docs/design/` — short design-direction notes for the current UI pass (non-normative; the UX architecture documents win)
 - `docs/ux-design/` — canonical detailed UI/UX contracts, component/journey specs, semantic tokens, icons/media, prototypes and validation artifacts under the architecture UX rules
 - [`docs/threat-model/README.md`](threat-model/README.md) + [`machine/threat_register.jsonl`](../machine/threat_register.jsonl) — narrative and structured threat model
 - [`machine/requirement_traceability.json`](../machine/requirement_traceability.json) — every requirement mapped to its proof obligation

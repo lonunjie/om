@@ -9496,6 +9496,13 @@
       "authority": "normative_security_analysis"
     },
     {
+      "path": "docs/design/ui-direction.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
       "path": "docs/ux-design/AGENT_UX_BRIEF.md",
       "class": "design_artifact",
       "domain": "ux_accessibility_personalization",
