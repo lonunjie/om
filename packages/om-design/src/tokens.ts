@@ -23,9 +23,19 @@ export type ReservedColorRole = (typeof RESERVED_COLOR_ROLES)[number];
 export type ThemePalette = Readonly<Record<ThemeColorRole, string>>;
 export type ReservedPalette = Readonly<Record<ReservedColorRole, string>>;
 
+/**
+ * How waiting looks and sounds (the loading screen's animation and its set of waiting lines). Declarative: a theme names one of these
+ * styles, trusted code draws it (`data-loader` on the root; the line sets are copy). Only "calm" is drawn today; "fun" and "hitech" are
+ * the hooks for later and draw as calm until their animation exists, while their line sets are already written.
+ */
+export const LOADER_STYLES = ["calm", "fun", "hitech"] as const;
+export type LoaderStyle = (typeof LOADER_STYLES)[number];
+
 export interface Theme {
   readonly id: string;
   readonly name: string;
+  /** Waiting style; absent means "calm". The person's reduced-motion choice always wins over it. */
+  readonly loader?: LoaderStyle;
   readonly light: ThemePalette;
   readonly dark: ThemePalette;
 }
@@ -77,6 +87,7 @@ const tint = (status: string, surface: string, weight: number): string => {
 export const OM_CALM: Theme = {
   id: "om-calm",
   name: "OM Calm",
+  loader: "calm",
   light: {
     "bg-canvas": "#F7F9FC", "bg-surface": "#FFFFFF", "bg-raised": "#FFFFFF", "bg-sunken": "#EFF3F8", "bg-overlay": "#FFFFFF",
     "text-primary": "#172033", "text-secondary": "#566176", "text-muted": "#627085",

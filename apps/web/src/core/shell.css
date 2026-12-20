@@ -83,15 +83,6 @@ a.om-menu__row { text-decoration: none; }
   .om-lock__done-mark { animation: om-onb-done 2600ms var(--om-ease-enter) both; }
 }
 
-/* The app is starting: the OM mark, round, with a ring that turns while Core loads. */
-.om-starting { min-block-size: 100dvh; box-sizing: border-box; display: grid; place-content: center; justify-items: center; gap: var(--om-space-4); padding: var(--om-space-4); text-align: center; }
-.om-starting__mark { position: relative; display: grid; place-items: center; inline-size: 5rem; block-size: 5rem; border-radius: 50%; background: var(--om-color-accent); color: var(--om-color-accent-text); font-size: 1.75rem; font-weight: 800; letter-spacing: -0.04em; }
-.om-starting__mark::after { content: ""; position: absolute; inset: -0.5rem; border-radius: 50%; border: 3px solid transparent; border-block-start-color: var(--om-color-accent); }
-.om-starting__text { margin: 0; color: var(--om-color-text-secondary); }
-@media (prefers-reduced-motion: no-preference) {
-  .om-starting__mark::after { animation: om-onb-spin 1100ms linear infinite; }
-  .om-starting__mark { animation: om-starting-breathe 2200ms ease-in-out infinite; }
-  @keyframes om-starting-breathe { 50% { transform: scale(0.94); } }
 }
 
 

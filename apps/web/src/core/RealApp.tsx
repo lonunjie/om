@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { asOperationId, asProfileId, webInviteLink, type ConversationId, type CoreClient, type DeviceVault, type EncryptedKv, type ProfileExecutionContext, type ProfileId, type PlatformAdapter } from "@om/platform-api";
 import { browserVaultEnv, createEncryptedKv, createWebDeviceVault, createWebPlatform } from "@om/web-platform";
 import {
-  DeviceNotices, OnboardingFlow, OnboardingFrame, ProfileProvider, RelaySetup, Text, ThemeProvider, UnlockVault, createActionRegistry, createMemoryKeyValue, createProfileScopedState, createSearchStore,
-  useActiveProfile, useCaptureContext, type ActionRegistry, type HomeSettingsServices, type OnboardingPlatform, type OnboardingResult, type RelaySetupServices,
+  DeviceNotices, Loader, OnboardingFlow, OnboardingFrame, ProfileProvider, RelaySetup, Text, ThemeProvider, UnlockVault, createActionRegistry, createMemoryKeyValue, createProfileScopedState, createSearchStore,
+  useActiveProfile, useCaptureContext, useTheme, type ActionRegistry, type HomeSettingsServices, type OnboardingPlatform, type OnboardingResult, type RelaySetupServices,
 } from "@om/ui";
 import type { AlertsServices, ComposerCapture, PluginsService, PortabilityService } from "@om/ui";
 import type { NearbyLinkService, NearbyService } from "../../../../packages/om-ui/src/conversations/nearby";
@@ -14,7 +14,7 @@ import type { TypingService } from "../../../../packages/om-ui/src/conversations
 import { InstallAffordance } from "../install/InstallAffordance";
 import { clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, deviceScannerCopy, devicesCopy, nearbyScannerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, scannerCopy, unlockCopy } from "../copy/en";
+import { appStrings as t, loadingLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, scannerCopy, unlockCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
@@ -193,15 +193,12 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
   );
 }
 
-/** The wait while Core loads: the round OM mark, a ring that turns, and one calm line. */
+/** The wait while Core loads: the OM mark breathing, and a slow rotation of playful lines from the theme. */
 function Starting() {
-  return (
-    <main className="om-starting" role="status" aria-live="polite">
-      <span className="om-starting__mark" aria-hidden="true" translate="no">OM</span>
-      <p className="om-starting__text">{t.coreLoading}</p>
-      <p className="om-starting__text om-starting__note">{t.coreLoadingNote}</p>
-    </main>
-  );
+  const { theme } = useTheme();
+  const lines = loadingLines[theme.loader ?? "calm"];
+  const [start] = useState(() => Math.floor(Math.random() * lines.length));
+  return <Loader label={t.coreLoading} lines={lines} start={start} />;
 }
 
 function Notice({ heading, body }: { readonly heading: string; readonly body: string }) {

@@ -1,6 +1,6 @@
 import { contrastRatio, isHexColor } from "./contrast";
 import {
-  RESERVED_COLOR_ROLES, THEME_COLOR_ROLES, THEME_CONTRAST_PAIRS, type Theme, type ThemeColorRole,
+  LOADER_STYLES, RESERVED_COLOR_ROLES, THEME_COLOR_ROLES, THEME_CONTRAST_PAIRS, type LoaderStyle, type Theme, type ThemeColorRole,
 } from "./tokens";
 
 export type ThemeValidation = { readonly ok: true; readonly theme: Theme } | { readonly ok: false; readonly errors: readonly string[] };
@@ -35,8 +35,10 @@ export const validateTheme = (raw: unknown): ThemeValidation => {
   const { id, name } = raw;
   if (typeof id !== "string" || !/^[a-z][a-z0-9-]{1,63}$/.test(id)) errors.push("id must be a lowercase slug");
   if (typeof name !== "string" || name.length === 0 || name.length > 80) errors.push("name must be 1-80 characters");
+  const loader = raw["loader"];
+  if (loader !== undefined && !(LOADER_STYLES as readonly unknown[]).includes(loader)) errors.push("loader must be one of calm, fun, hitech");
   const light = checkPalette("light", raw["light"], errors);
   const dark = checkPalette("dark", raw["dark"], errors);
   if (errors.length > 0 || !light || !dark) return { ok: false, errors };
-  return { ok: true, theme: { id: id as string, name: name as string, light, dark } };
+  return { ok: true, theme: { id: id as string, name: name as string, ...(loader === undefined ? {} : { loader: loader as LoaderStyle }), light, dark } };
 };

@@ -52,6 +52,7 @@ export const ThemeProvider = ({ theme = OM_CALM, appearance = "auto", motion = "
     const root = document.documentElement;
     root.setAttribute("data-theme", active.id);
     root.setAttribute("data-appearance", appearance);
+    root.setAttribute("data-loader", active.loader ?? "calm");
     if (motion === "system") root.removeAttribute("data-motion");
     else root.setAttribute("data-motion", motion);
     if (textSize === "default") root.removeAttribute("data-text");

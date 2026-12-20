@@ -794,7 +794,6 @@ export interface AppStrings {
     readonly loopback: string;
   };
   readonly coreLoading: string;
-  readonly coreLoadingNote: string;
   readonly coreFailed: { readonly heading: string; readonly body: string };
   readonly appName: string;
   readonly settingsHeading: string;
@@ -1076,6 +1075,47 @@ export const groupsCopy: GroupsCopy = {
 };
 export const groupsKeywords = "group chat people team family friends create start";
 
+/**
+ * Waiting lines for the loading screen, one set per loader style (the theme picks the set; "calm" is the default, "fun" and "hitech" are
+ * ready for when those styles get their own animation). Playful, original, never a claim about security and never a promise about timing.
+ */
+export const loadingLines = {
+  calm: [
+    "Warming up the circle",
+    "Asking the ring to ripple politely",
+    "Teaching your messages to whisper",
+    "Folding very small envelopes",
+    "Polishing the lock until it squeaks",
+    "Tucking your chats in",
+    "Letting the quiet settle",
+    "Untangling the string between two cups",
+    "Counting to one, carefully",
+    "Brewing something warm",
+    "Smoothing out the ripples",
+    "No rush. We like it slow",
+  ],
+  fun: [
+    "Herding the emoji",
+    "Bribing the pixels with snacks",
+    "Doing the thing with the other thing",
+    "Waking up the group chat (gently)",
+    "Practising our best typing dots",
+    "Locating your good vibes",
+    "Rehearsing the perfect reply",
+    "Stretching before the big load",
+  ],
+  hitech: [
+    "Aligning the wavefront",
+    "Negotiating with the Fresnel zones",
+    "Spooling the silence",
+    "Tuning the ring to your frequency",
+    "Compiling a very small universe",
+    "Calibrating the quiet",
+    "Phasing in",
+    "Syncing with the circle",
+  ],
+} as const;
+
 export const appStrings: AppStrings = {
   chats: "Chats",
   back: "Back to chats",
@@ -1101,7 +1141,6 @@ export const appStrings: AppStrings = {
     loopback: "TEST LOOPBACK PROVIDER, NOT PRODUCTION. Messages never leave this page.",
   },
   coreLoading: "Getting OM ready",
-  coreLoadingNote: "Your chats stay on this device.",
   coreFailed: {
     heading: "OM could not start",
     body: "The messaging engine did not load. Reload the page; if this keeps happening, your data is unchanged and safe on this device.",
