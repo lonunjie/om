@@ -11,7 +11,7 @@ const ENV: CloudflareInstallEnv = {
   VITE_OM_CF_OAUTH_TOKEN_URL: "https://auth.example/oauth2/token",
   VITE_OM_CF_OAUTH_REVOKE_URL: "https://auth.example/oauth2/revoke",
   VITE_OM_CF_API_URL: "https://api.example/client/v4/",
-  VITE_OM_CF_OAUTH_SCOPES: "workers-scripts.edit account-settings.read",
+  VITE_OM_CF_OAUTH_SCOPES: "workers-scripts.admin account-settings.read",
   VITE_OM_RELAY_RELEASE_URL: "https://app.example/relay/0.3.0",
 };
 const APP = "https://app.example/?x=1#y";
@@ -49,7 +49,7 @@ describe("sign-in (Authorization Code + PKCE, public client)", () => {
     const pending = JSON.parse(store.m.get("om-cf-signin-v1") ?? "{}") as { verifier: string; state: string };
     expect(url.origin + url.pathname).toBe("https://auth.example/oauth2/auth");
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      response_type: "code", client_id: "om-client", redirect_uri: "https://app.example/", scope: "workers-scripts.edit account-settings.read",
+      response_type: "code", client_id: "om-client", redirect_uri: "https://app.example/", scope: "workers-scripts.admin account-settings.read",
       state: pending.state, code_challenge: await pkceChallenge(pending.verifier), code_challenge_method: "S256",
     });
     expect(url.searchParams.has("client_secret")).toBe(false);

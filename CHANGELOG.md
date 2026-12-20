@@ -1,3 +1,8 @@
+# 2026-12-20 PHT — Web app 0.3.3: "Sign in with Cloudflare" can create the delivery service (Workers Admin scope)
+
+- **Cause (from the operator's HAR of the first live sign-in):** sign-in, token exchange and the pass-through's first three calls worked; the Worker upload (`PUT .../workers/scripts/om-relay`) then got Cloudflare's `403 "No access to the specified resource."`. OM's client asked for `workers-scripts.edit`, the Editor role, which cannot create Workers (Cloudflare's consent text: "use Workers Admin for that"), and the account had no `om-relay` yet.
+- **Fix (operator):** OM's OAuth client now lists `workers-scripts.admin` (Workers Admin) and `account-settings.read`; `apps/web/.env.production` asks for exactly those. The grant stays account-wide and is revoked right after setup (ADR-0130 rule 2, ADR-0349 follow-up 2026-12-20). Notes: [`docs/releases/om-web-0.3.3.md`](docs/releases/om-web-0.3.3.md).
+
 # 2026-12-20 PHT — Web app 0.3.2: "Sign in with Cloudflare" works from the web through a setup pass-through (ADR-0353)
 
 - **Cause:** a real sign-in on om.lonunjie.org showed Cloudflare's API refuses calls made from a web page (CORS preflight 400, no allow-origin) while sign-in, token exchange and revocation work. **Fix (operator: "build the passthrough"):** a Pages Function on the site that serves the web app, at `/cf-setup/client/v4`, forwards only the installer's six API calls, only for OM's delivery-service names, only from OM's own page, and keeps and logs nothing. It ships in every release folder (`functions/`, covered by `SHA256SUMS` and the provenance) and `deploy/site-stage.mjs` puts it at the website repository's root. Licence AGPL-3.0-or-later (OM-operated provisioning code, LICENSING_AND_CONTRIBUTION_POLICY section 1).

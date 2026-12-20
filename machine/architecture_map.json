@@ -1041,6 +1041,11 @@
       "read": ["relay_reachability", "time_ordering_events"],
       "departures": "none",
       "note": "ADR-0337 large frame bodies in pieces; both domains left out of Design-Read at commit time; recorded 2026-12-19 under the operator's standing rule of 2026-12-19 after reading RELAY_AND_DELIVERY_ARCHITECTURE.md, MULTI_RELAY_AND_DELIVERY_RESILIENCE.md, REACHABILITY_AND_OBJECT_REPAIR.md, CANONICAL_ENCODING.md and TIME_AND_EXPIRY_SEMANTICS.md in full and the attachment and blob passages of EVENT_MODEL.md; MESSENGER_BASELINE_V1.md, SCOPED_PERMISSIONS_AND_CONVERSATION_ORGANIZATION.md and the domains' ADRs not read; each piece is an ordinary random-BlobID encrypted BlobStore object, the new frame-body-large field 7 is a fresh registered number with its count bounded before fetch, and no time field is added"
+    },
+    "591148ef": {
+      "read": ["client_endpoint_distribution", "constitution_governance", "discovery_first_contact", "metadata_privacy", "provider_deployment_supply_chain", "relay_reachability", "ux_accessibility_personalization"],
+      "departures": "none",
+      "note": "release script stages functions/ and checks the preview's pass-through; test limits; Design-Read was written as its own paragraph so git did not parse it as a trailer; recorded 2026-12-20 after reading in full every document and ADR the gate lists for the seven domains of the touched deploy/ and apps/web/build paths (for constitution_governance the CONSTITUTION_DIGEST.md instead of the nine originals, as the AGENTS rule allows, plus ARCHITECTURE_RESOLUTIONS_20260923.md, MESSENGER_BASELINE_AND_ECOSYSTEM_QUEUE.md, SERVICE_CREATION_DISCOVERY_AND_DELEGATED_AGENCY.md and its ADRs); the change adds a missing file to a commit and a preview check and raises two test timeouts, no design behaviour"
     }
   }
 }

@@ -12,7 +12,7 @@ const ENV: engine.CloudflareInstallEnv = {
   VITE_OM_CF_OAUTH_TOKEN_URL: "https://auth.example/oauth2/token",
   VITE_OM_CF_OAUTH_REVOKE_URL: "https://auth.example/oauth2/revoke",
   VITE_OM_CF_API_URL: "https://api.example/client/v4",
-  VITE_OM_CF_OAUTH_SCOPES: "workers-scripts.edit account-settings.read",
+  VITE_OM_CF_OAUTH_SCOPES: "workers-scripts.admin account-settings.read",
   VITE_OM_RELAY_RELEASE_URL: "https://app.example/relay-release/",
 };
 const readProfile = (): engine.CloudflareInstallProfile => { const p = engine.readInstallProfile(ENV, "https://app.example/"); if (p === undefined) throw new Error("no profile"); return p; };
