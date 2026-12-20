@@ -70,14 +70,15 @@ describe("RelaySetup (first run, ADR-0186)", () => {
     expect(detail.closest("[hidden]")).toBeNull();
   });
 
-  it("with the Cloudflare sign-in offered (ADR-0349), page one leads with it, its line says the permission covers every Worker, and the deploy-button way stays", async () => {
+  it("with the Cloudflare sign-in offered (ADR-0349), page one leads with it, the account-wide permission is behind its info button, and the deploy-button way stays", async () => {
     const start = vi.fn(() => Promise.resolve(true));
     mount({ cloudflare: { start, isReturn: () => false, finish: vi.fn(), check: vi.fn() } });
     const easy = screen.getByRole("group", { name: copy.easyHeading });
     const choices = within(easy).getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded"));
     expect(choices.map((b) => b.getAttribute("aria-labelledby") === null ? b.textContent : document.getElementById(b.getAttribute("aria-labelledby") ?? "")?.textContent)).toEqual([copy.cloudflare.signIn.start, copy.cloudflare.otherWay]);
-    expect(screen.getByText(copy.cloudflare.signIn.permission).closest("[hidden]")).toBeNull(); // ADR-0130 rule 2: always shown
-    for (const line of [copy.cloudflare.signIn.intro, copy.cloudflare.signIn.account]) expect(screen.getByText(line).closest("[hidden]")).not.toBeNull();
+    expect(screen.getByText(copy.cloudflare.signIn.line).closest("[hidden]")).toBeNull();
+    // Operator, 2026-12-20: clean cards; ADR-0130 rule 2's account-wide line is behind the info button, before any sign-in.
+    for (const line of [copy.cloudflare.signIn.intro, copy.cloudflare.signIn.permission, copy.cloudflare.signIn.account]) expect(screen.getByText(line).closest("[hidden]")).not.toBeNull();
     await userEvent.click(screen.getByRole("button", { name: copy.cloudflare.otherWay }));
     expect(screen.getByRole("heading", { name: a.heading })).toBeTruthy();
     expect(start).not.toHaveBeenCalled();

@@ -23,13 +23,15 @@ function rig(over: Partial<CloudflareSignInServices> & { outcomes?: CloudflareSe
 }
 
 describe("CloudflareSignIn (ADR-0349)", () => {
-  it("says the permission covers every Worker in the account before the person signs in, and opens the sign-in on a press", async () => {
+  it("keeps the card to one short line, has the account-wide permission behind its info button before any sign-in, and opens the sign-in on a press", async () => {
     const start = vi.fn(() => Promise.resolve(true));
     rig({ start });
-    expect(screen.getByText(copy.permission)).toBeTruthy();
+    expect(screen.getByText(copy.line).closest("[hidden]")).toBeNull();
+    const info = screen.getByRole("button", { name: copy.learnMore });
+    expect(info.getAttribute("aria-expanded")).toBe("false");
+    for (const p of [copy.intro, copy.permission, copy.account]) expect(screen.getByText(p).closest("[hidden]")).not.toBeNull();
+    await userEvent.click(info);
     expect(screen.getByText(copy.permission).closest("[hidden]")).toBeNull();
-    expect(screen.getByRole("button", { name: copy.learnMore }).getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByText(copy.intro).closest("[hidden]")).not.toBeNull();
     expect(screen.getByRole("region", { name: copy.heading })).toBeTruthy(); // named for screen readers; the button says it on screen
     await userEvent.click(screen.getByRole("button", { name: copy.start }));
     expect(start).toHaveBeenCalledOnce();
@@ -49,6 +51,12 @@ describe("CloudflareSignIn (ADR-0349)", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(copy.failed.declined);
     expect(screen.getByRole("note").textContent).toBe(copy.revokeFailed);
     expect(screen.getByRole("button", { name: copy.again })).toBeTruthy();
+  });
+
+  it("when this browser cannot reach the vendor, says what happened and offers no pointless retry", async () => {
+    rig({ isReturn: () => true, outcomes: [{ kind: "failed", reason: "blocked", revokeFailed: false }] });
+    expect((await screen.findByRole("alert")).textContent).toBe(copy.failed.blocked);
+    expect(screen.queryByRole("button", { name: copy.again })).toBeNull();
   });
 
   it("says plainly when the sign-in page refused OM's request without asking the person", async () => {

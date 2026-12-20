@@ -133,7 +133,8 @@ describe("English copy catalog", () => {
     expect(c.accounts.git.body).toMatch(/GitLab if Cloudflare offers it/);
     expect(c.accounts.git.shareAdvice).toMatch(/GitLab has not been tested yet/);
     expect(c.openAgain).toMatch(/Check what the new tab asks you to do/);
-    expect(c.signIn.permission).toMatch(/every Worker in your Cloudflare account, not only OM's/);
+    expect(c.signIn.permission).toMatch(/every Worker .* in your account, not only OM's/); // ADR-0130 rule 2, behind the info button
+    expect(c.signIn.line.length).toBeLessThan(40); // operator, 2026-12-20: short, nothing technical on the card
     // Operator, 2026-12-19 ("too many words"): one short line on page one, the rest behind Learn more.
     expect(onboardingCopy.relay.heading).toBe("Set up your delivery service");
     expect(c.otherWay).toMatch(/GitHub/);

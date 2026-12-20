@@ -50,7 +50,9 @@ export interface CloudflareSignInCopy {
   readonly heading: string;
   /** Behind the info button: what happens. */
   readonly intro: string;
-  /** ADR-0130 rule 2: the permission covers every Worker in the account, never described as limited to OM. Always shown, as the choice's line. */
+  /** The choice's one short line (operator, 2026-12-20: clean cards, no technical lines on them). */
+  readonly line: string;
+  /** ADR-0130 rule 2: the permission covers every Worker in the account, never described as limited to OM. Behind the info button, before the sign-in (Cloudflare's own page lists it again before the person allows it). */
   readonly permission: string;
   /** Behind the info button: the free account, and to stop if payment details are asked. */
   readonly account: string;
@@ -133,7 +135,7 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix }: Clou
       <h3 id={h} className="om-visually-hidden">{copy.heading}</h3>
       {state.k === "idle" ? (
         <>
-          <SetupChoice label={copy.start} line={copy.permission} info={[copy.intro, copy.account]} infoLabel={copy.learnMore} onChoose={start} />
+          <SetupChoice label={copy.start} line={copy.line} info={[copy.intro, copy.permission, copy.account]} infoLabel={copy.learnMore} onChoose={start} />
         </>
       ) : null}
       {state.k === "working" ? <Text as="p" role="status">{state.step === "opening" ? copy.opening : copy.steps[state.step]}</Text> : null}
@@ -168,7 +170,8 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix }: Clou
         <>
           <Text as="p" role="alert">{copy.failed[state.reason]}</Text>
           {state.revokeFailed ? <Text as="p" role="note">{copy.revokeFailed}</Text> : null}
-          <div className="om-onb__actions">{startButton(copy.again)}</div>
+          {/* Trying again cannot help when this browser cannot reach the vendor at all; the other way is right below. */}
+          {state.reason === "blocked" ? null : <div className="om-onb__actions">{startButton(copy.again)}</div>}
         </>
       ) : null}
     </section>
