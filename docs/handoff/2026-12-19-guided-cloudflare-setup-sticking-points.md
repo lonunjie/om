@@ -212,7 +212,7 @@ dashboard), so the TXT record belongs there under the name the dashboard shows. 
 release.
 
 **Verification host (2026-12-20):** om.lonunjie.org is a CNAME (to the Pages project), and DNS does not allow a TXT
-record on the same name as a CNAME, so the client URL was set to the apex, `https://lonunjie.org/`, and the
+record on the same name as a CNAME, so the client URL is to be the apex, `https://lonunjie.org/`, and the
 `cloudflare_oauth_client_publisher=` TXT record was added on the apex in `lonunjie/hq` `infra/dns.tf` (applied with
 `bin/lonunjie-tofu apply` on the operator's Mac). The client's logo is `https://lonunjie.org/images/om/om-logo-512.png`
 (OM mark v1, `docs/ux-design/assets/identity/om-mark-v1/`).
