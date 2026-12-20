@@ -1,6 +1,6 @@
 # R13 identity drafts: OM in the SeedLife (lonunjie) family
 
-**Status: drafts, 2026-12-19. Direction chosen by the operator the same night: the uncut ring (section "Uncut ring" below). Drafts A to D are kept for the record.** Not a frozen mark. These are new candidates beside the R11C/R12 shortlist, made at the
+**Status: drafts, 2026-12-19. Operator's choice (2026-12-20): **E4 Fresnel, in black and white, is OM's base mark** (see section 10 of the identity spec). The other drafts are kept for the record.** Not a frozen mark. These are new candidates beside the R11C/R12 shortlist, made at the
 operator's request so OM's mark shares the geometry of SeedLife's mark. The rules in
 [`OM_IDENTITY_AND_APP_ICON.md`](../../../specs/OM_IDENTITY_AND_APP_ICON.md) apply: silhouette before colour, no container
 baked into the core mark, no use of the sacred ॐ symbol. The human, device and similarity checks in
@@ -75,3 +75,27 @@ wave their own colours, and both survive 16 px.
 
 Risk for every uncut draft: concentric circles are a crowded category (targets, record buttons, radio and "broadcast"
 icons). The similarity check in the freeze gates matters more here than for the cut drafts.
+
+## Colour samples for the chosen Fresnel mark (2026-12-20)
+
+Operator direction: the inner circle in OM blue; the ring a radial gradient from its inner to its outer edge, reading as
+an expanding wave. [`r13-fresnel-gradients-contact-sheet.png`](r13-fresnel-gradients-contact-sheet.png) shows each on
+white and on #0F172A, at 32 and 16 px. Ring colours are computed in OKLCH (a perceptually even colour space) with at
+least 3 : 1 contrast on their background; the dark versions use brighter steps of the same hues.
+
+| File | Gradient (inner to outer) | Basis |
+|---|---|---|
+| [`f-fresnel-ripple.svg`](f-fresnel-ripple.svg) | OM blue to cyan | a wave fading as it spreads (intensity falls with distance) |
+| [`f-fresnel-aurora.svg`](f-fresnel-aurora.svg) | green to violet | the aurora's oxygen 557.7 nm and nitrogen 427.8 nm emission lines |
+| [`f-fresnel-redshift.svg`](f-fresnel-redshift.svg) | blue through magenta to red | waves stretching as they travel (Doppler and cosmological redshift) |
+| [`f-fresnel-sweep.svg`](f-fresnel-sweep.svg) | blue to violet at even lightness | an even hue step in OKLCH |
+
+The sheet also tries two other centre colours with the aurora ring: ultramarine and teal.
+
+**Recommendation: Ripple.** It continues OM blue outward instead of fighting it, stays clean at 16 px, and works on both
+backgrounds. Redshift is the most striking but sits close to the blue-to-pink gradients other messaging apps already use.
+
+**About OM blue (#0067C5):** it is a good, accessible blue (5.6 : 1 on white, fine for text), but it is almost exactly
+LinkedIn's blue (#0A66C2 as published; the two differ by 0.5 in OKLab ×100, which no one can see), and it sits in the
+crowded messaging blue range near Facebook, Messenger, Signal and Apple's system blue (8 to 11 apart). Brand values for
+other apps are as commonly published, not re-checked here.

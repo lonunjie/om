@@ -11323,7 +11323,42 @@
       "authority": "design_reference"
     },
     {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/f-fresnel-aurora.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/f-fresnel-redshift.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/f-fresnel-ripple.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/f-fresnel-sweep.svg",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
       "path": "docs/ux-design/assets/identity/r13-lonunjie-family/r13-contact-sheet.png",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/assets/identity/r13-lonunjie-family/r13-fresnel-gradients-contact-sheet.png",
       "class": "design_artifact",
       "domain": "ux_accessibility_personalization",
       "license": "CC-BY-SA-4.0",

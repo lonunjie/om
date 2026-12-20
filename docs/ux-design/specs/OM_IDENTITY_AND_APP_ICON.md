@@ -175,3 +175,22 @@ Revision 12 does not alter the three shortlist geometries. It adds synthetic iOS
 Important naming consequence: `OpenMessenger` / `Open Messenger` and especially `OMessenger` already have prior/current messaging-software uses in public app/software listings. Internal visual-candidate names (`One Thread`, `Open Loop`, `Peer Link`) also collide with active software/service names. These findings are **warning signals, not legal conclusions**. The final public word mark remains provisional until qualified clearance.
 
 Human identity tests therefore display **Candidate A/B/C** until the reveal stage. Internal candidate names must not prime the participant.
+
+## 10. Revision 13 operator choice (2026-12-20)
+
+The operator chose the **Fresnel uncut ring** from the R13 SeedLife-family drafts
+(`docs/ux-design/assets/identity/r13-lonunjie-family/e4-fresnel.svg`): a solid inner circle (the person communicating) and
+one outer ring (communication going out), with radii in the ratio 1 : √2 : √3 (circle : ring inner edge : ring outer
+edge), the first three Fresnel zones of a wave. The ring shares SeedLife's circle but is not cut: the cut stands for
+carbon, which is SeedLife's, and OM is about communication.
+
+- **The black-and-white form is the base mark.** Colour is applied on top and may change over time (SeedLife rule:
+  child projects start in black and white and ship in colour).
+- **Colour direction for now:** the inner circle in OM blue; the ring as a radial gradient from its inner edge to its
+  outer edge, so every point at the same distance from the centre has the same colour and the ring reads as an
+  expanding wave. Gradient samples are in the same folder; none is chosen yet.
+- This is the chosen direction, not a frozen mark. The freeze gates in
+  [`IDENTITY_VALIDATION_AND_FREEZE_GATES.md`](IDENTITY_VALIDATION_AND_FREEZE_GATES.md) (similarity, human and device
+  checks) still apply in the stability phase (ADR-0347). Concentric circles are a crowded category, so the similarity
+  check matters here.
+- The R11C/R12 candidates and R13 drafts A to D and E1 to E3 are kept as records.
