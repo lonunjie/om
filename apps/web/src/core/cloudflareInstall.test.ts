@@ -32,6 +32,14 @@ describe("profile", () => {
     expect(readInstallProfile({ ...ENV, VITE_OM_RELAY_RELEASE_URL: undefined }, APP)).toBeUndefined();
     expect(readInstallProfile(ENV, "http://app.example/")).toBeUndefined();
   });
+
+  it("takes a path on the app's own origin as the API base (ADR-0353: the web app's setup pass-through), and nothing looser", () => {
+    expect(readInstallProfile({ ...ENV, VITE_OM_CF_API_URL: "/cf-setup/client/v4" }, APP)?.apiBase).toBe("https://app.example/cf-setup/client/v4");
+    expect(readInstallProfile({ ...ENV, VITE_OM_CF_API_URL: "/cf-setup/client/v4" }, "http://localhost:5173/")?.apiBase).toBe("http://localhost:5173/cf-setup/client/v4");
+    for (const bad of ["//evil.example/client/v4", "cf-setup/client/v4", "/cf-setup/../x", "/cf-setup?x=1"]) {
+      expect(readInstallProfile({ ...ENV, VITE_OM_CF_API_URL: bad }, APP)).toBeUndefined();
+    }
+  });
 });
 
 describe("sign-in (Authorization Code + PKCE, public client)", () => {

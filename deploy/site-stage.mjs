@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Stages a VERIFIED, signed OM release folder into a checkout of the public website repo (lonunjie/om.lonunjie.org)
-// on a non-main branch, for a Cloudflare Pages preview. Only public/ is written; the site repo has no release/ (ADR-0186). Never commits, pushes or touches main. See CUTOVER.md.
+// on a non-main branch, for a Cloudflare Pages preview. Only public/ and functions/ (the setup pass-through, ADR-0353) are written; the site repo has no release/ (ADR-0186). Never commits, pushes or touches main. See CUTOVER.md.
 //   node deploy/site-stage.mjs <release-folder> <website-repo> [--relay <relay-release-folder>] [--allow-unsigned]   (--allow-unsigned: DEV bundles only, never main)
 // --relay also stages a signed relay release under public/relay-release/, where the "Sign in to Cloudflare" setup fetches it (ADR-0349);
 // it is verified first (signature chain, digests) and copied as is.
@@ -39,4 +39,8 @@ const clear = (d) => { if (existsSync(d)) for (const e of readdirSync(d)) rmSync
 clear(join(repo, "public"));
 cpSync(join(rel, "site"), join(repo, "public"), { recursive: true });
 if (relay !== undefined) cpSync(relay, join(repo, "public", "relay-release"), { recursive: true });
-console.log(`staged ${rel} into ${repo} on branch ${b}: public/ (Pages). There is no release/ folder (ADR-0186). Review, commit and push this branch for a preview; do not merge to main without the operator.`);
+// The setup pass-through (ADR-0353): Pages runs functions/ at the repository root, outside public/. It comes from the verified
+// release folder and replaces whatever was there, so the site never runs a function that is not part of this release.
+rmSync(join(repo, "functions"), { recursive: true, force: true });
+if (existsSync(join(rel, "functions"))) cpSync(join(rel, "functions"), join(repo, "functions"), { recursive: true });
+console.log(`staged ${rel} into ${repo} on branch ${b}: public/ and functions/ (Pages). There is no release/ folder (ADR-0186). Review, commit and push this branch for a preview; do not merge to main without the operator.`);

@@ -12,9 +12,9 @@ test("without a delivery service first run stops at the setup page, and says so 
   await page.getByRole("button", { name: "Get started" }).click();
   await expect(page.getByRole("heading", { name: "Set up your delivery service" })).toBeVisible();
   await expect(page.getByText("You own your data, and you own your delivery service.")).toBeVisible();
-  // The web build leaves the Cloudflare sign-in out (2026-12-20: a browser page cannot call Cloudflare's API, ADR-0349's
-  // fallback), so the deploy-button way is the one easy choice.
-  await expect(page.getByRole("button", { name: "Sign in with Cloudflare" })).toHaveCount(0);
+  // The web build carries the Cloudflare sign-in (ADR-0349), reaching Cloudflare's API through the site's setup pass-through
+  // (ADR-0353): it leads, and the deploy-button way stays beside it.
+  await expect(page.getByRole("button", { name: "Sign in with Cloudflare" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Set up with Cloudflare and GitHub" })).toBeVisible();
   // The other ways are listed, not offered: no control for them exists.
   await expect(page.getByRole("heading", { name: "Advanced" })).toBeVisible();

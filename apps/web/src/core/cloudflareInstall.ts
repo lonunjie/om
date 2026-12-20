@@ -44,6 +44,18 @@ const httpsUrl = (v: string | undefined): string | undefined => {
   try { const u = new URL(v.trim()); return u.protocol === "https:" && u.username === "" && u.password === "" && u.hash === "" ? u.href : undefined; } catch { return undefined; }
 };
 const noSlash = (u: string): string => u.replace(/\/+$/, "");
+/**
+ * The API base: an https address (a native shell calls Cloudflare directly), or a path on this app's own origin (ADR-0353: the
+ * web app goes through its site's setup pass-through, because Cloudflare's API refuses calls made from a web page).
+ */
+const apiUrl = (v: string | undefined, appUrl: string): string | undefined => {
+  const t = v?.trim() ?? "";
+  if (!/^\/[A-Za-z0-9/_-]+$/.test(t) || t.startsWith("//")) return httpsUrl(v);
+  try {
+    const u = new URL(t, appUrl);
+    return u.protocol === "https:" || u.hostname === "localhost" ? u.href : undefined;
+  } catch { return undefined; }
+};
 
 /** The profile, or `undefined` (the sign-in path is then not offered) unless every piece is set and every endpoint is https. */
 export function readInstallProfile(env: CloudflareInstallEnv, appUrl: string): CloudflareInstallProfile | undefined {
@@ -51,7 +63,7 @@ export function readInstallProfile(env: CloudflareInstallEnv, appUrl: string): C
   const authorizeUrl = httpsUrl(env.VITE_OM_CF_OAUTH_AUTHORIZE_URL);
   const tokenUrl = httpsUrl(env.VITE_OM_CF_OAUTH_TOKEN_URL);
   const revokeUrl = httpsUrl(env.VITE_OM_CF_OAUTH_REVOKE_URL);
-  const apiBase = httpsUrl(env.VITE_OM_CF_API_URL);
+  const apiBase = apiUrl(env.VITE_OM_CF_API_URL, appUrl);
   const releaseBase = httpsUrl(env.VITE_OM_RELAY_RELEASE_URL);
   const scopes = (env.VITE_OM_CF_OAUTH_SCOPES ?? "").split(/\s+/).filter(Boolean);
   let redirectUri: string | undefined;

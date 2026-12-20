@@ -126,6 +126,9 @@ try {
     const src = join(repoRoot, "deploy/cloudflare-pages", f);
     if (existsSync(src)) copyFileSync(src, join(dir, f));
   }
+  // The setup pass-through (ADR-0353): a Pages Function next to site/, covered by SHA256SUMS like every other file here.
+  const fns = join(repoRoot, "deploy/cloudflare-pages/functions");
+  if (existsSync(fns)) cpSync(fns, join(dir, "functions"), { recursive: true });
   writeFileSync(join(dir, "README.txt"),
     `OM web release ${manifest.version}${dev ? " (DEV BUILD: UNSIGNED, NOT FOR PRODUCTION)" : ""}\n\n` +
     `1. node verify.mjs${dev ? "           " : (signerPem === undefined ? " --require-signed" : " --require-signed --require-provenance")}   # checks SHA256SUMS, every file in site/bundle-manifest.json${dev ? "" : " and the release signature" + (signerPem === undefined ? "" : ", provenance.intoto.jsonl")}\n` +

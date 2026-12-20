@@ -1313,6 +1313,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/cfSetupPassthrough.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/cloudflareInstall.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -7067,6 +7074,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0353-setup-pass-through-on-the-web-app-site.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -7114,6 +7128,13 @@
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
       "authority": "canonical_normative"
+    },
+    {
+      "path": "deploy/cloudflare-pages/functions/cf-setup/[[path]].js",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
     },
     {
       "path": "deploy/cloudflare-pages/wrangler.toml",
@@ -8349,6 +8370,13 @@
     },
     {
       "path": "docs/handoff/2026-12-19-stickers-in-release-modules.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "docs/handoff/2026-12-20-cloudflare-setup-pass-through.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

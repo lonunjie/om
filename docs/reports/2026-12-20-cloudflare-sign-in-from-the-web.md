@@ -42,3 +42,15 @@ deploy button stays the web path").
    helper sees the person's account-wide token for the few minutes of setup. Run by SeedLife it becomes a dependency on
    SeedLife's account (design gate rule 5), so it would need an ADR, a clear label like the default Home's beta label
    (ADR-0183) and the operator's yes. Not built.
+
+## Update, same day: confirmed CORS, and the pass-through is built
+
+The operator recorded a real sign-in (browser network log). The token exchange answered 200 with `access-control-allow-origin`
+for OM's origin (bearer token, `expires_in` 3599, scopes `workers-scripts.edit account-settings.read`, no refresh token). The
+preflight for `GET api.cloudflare.com/client/v4/accounts` answered **400 with no `access-control-allow-origin`**, so the browser
+refused the call; OM then revoked the token (200). So it is CORS (way 1 above does not apply), not the scope.
+
+The operator chose way 3, run on the web app's own site: [ADR-0353](../../decisions/ADR-0353-setup-pass-through-on-the-web-app-site.md). The sign-in
+card is back as the first choice. What passes through, its lifetime, the remaining risk and the mitigations are in the ADR;
+release steps and what is unchecked are in [`2026-12-20-cloudflare-setup-pass-through.md`](../handoff/2026-12-20-cloudflare-setup-pass-through.md).
+
