@@ -60,6 +60,9 @@ Oops! Something went wrong 😅
 8. **Use sentence case for ordinary UI copy.** Preserve proper names and platform conventions.
 9. **Accessible names and visible labels describe the same action.** Do not call a visible button `Review` while its accessibility label says `Confirm identity` unless that distinction is intentional and accurate.
 
+### Full stops (operator, 2026-12-21)
+No full stop on headlines, taglines, buttons, labels, toasts or single-line rotating loader lines. Full stops belong in body text that has two or more sentences. Loader lines mix short playful ones with short true ones about OM (ownership, open source, where chats live), about one in three on the general loader and mostly the true ones during the 30 to 60 second setup, each readable in about five seconds. They make no security claims and name no other app. An emoji only where it adds something, and always inside text a screen reader skips (the loader line is `aria-hidden`).
+
 ## Empty states
 
 Empty states explain the immediate next possibility rather than marketing OM.

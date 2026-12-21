@@ -14,7 +14,7 @@ import type { TypingService } from "../../../../packages/om-ui/src/conversations
 import { InstallAffordance } from "../install/InstallAffordance";
 import { getPendingInviteExtras, clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, joinInviteCopy, loadingLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy } from "../copy/en";
+import { appStrings as t, joinInviteCopy, loadingLines, mixLines, ownershipLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
@@ -202,7 +202,8 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
 /** The wait while Core loads: the OM mark breathing, and a slow rotation of playful lines from the theme. */
 function Starting() {
   const { theme } = useTheme();
-  const lines = loadingLines[theme.loader ?? "calm"];
+  const playful = loadingLines[theme.loader ?? "calm"];
+  const lines = useMemo(() => mixLines(playful, ownershipLines, 3), [playful]); // about one in three says why OM is good
   const [start] = useState(() => Math.floor(Math.random() * lines.length));
   return <Loader label={t.coreLoading} lines={lines} start={start} />;
 }
@@ -472,7 +473,8 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   const pass = getPendingInviteExtras().pass;
   const inviterBeacon = token !== null && joinHost !== undefined ? joinHost.beacon(token) : null;
   const joinMode = first && relaySetup !== undefined && joinHost !== undefined && pass !== null && inviterBeacon !== null && !normalSetup && joinedAs === undefined;
-  const waitingLines = loadingLines[theme.loader ?? "calm"];
+  const playfulLines = loadingLines[theme.loader ?? "calm"];
+  const waitingLines = useMemo(() => mixLines(ownershipLines, playfulLines.slice(0, 4), 3), [playfulLines]); // setup takes up to a minute: mostly why OM is good, a few playful ones
   const waitingServices = useMemo(() => (relaySetup === undefined ? undefined : { ...relaySetup, waitingLines }), [relaySetup, waitingLines]);
   if (joinMode) {
     return (

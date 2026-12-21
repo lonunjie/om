@@ -8,7 +8,7 @@ test("index.html carries the landing text and metadata without running any JavaS
   const html = await res.text();
   const root = /<div id="root">([\s\S]*)<\/body>/.exec(html)?.[1] ?? "";
   for (const text of [
-    "Private messages with the people you love.", "The messaging app you own", "no single company, server, or app store is indispensable", "Another app?!", "What’s in a name?",
+    "Private chats with your people", "The messaging app you own", "no single company, server, or app store is indispensable", "Another app?!", "What’s in a name?",
     "Beta", "Security &amp; privacy", "Add to Home Screen", "Install app", "Run your own copy", "https://github.com/lonunjie/om", "Say hi",
   ]) expect(root, text).toContain(text);
   expect(html).toMatch(/<meta name="description" content="[^"]{40,}"/);
@@ -22,7 +22,7 @@ test("index.html carries the landing text and metadata without running any JavaS
 
 test("with JavaScript the app replaces the landing page only after Say hi", async ({ page }) => {
   await page.goto(BUNDLE_URL + "/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Private messages with the people you love.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Private chats with your people");
   await page.getByRole("button", { name: "Say hi" }).click();
   // The real Core starts, and the first run opens the delivery-service setup (no relay is built in, ADR-0186) before device setup.
   await expect(page.getByRole("heading", { name: "Let’s get you set up" })).toBeVisible();
@@ -32,7 +32,7 @@ test("with JavaScript the app replaces the landing page only after Say hi", asyn
 
 test("the dev harness shows the landing page first and Say hi opens onboarding", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Private messages with the people you love.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Private chats with your people");
   await page.getByRole("button", { name: "Say hi" }).click();
   await expect(page.getByRole("heading", { name: "What should we call you?" })).toBeVisible();
 });

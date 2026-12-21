@@ -1,7 +1,7 @@
 import type { AccountControlStateCode, DeviceCautionCode, DeviceRole, DeviceStateCode, LastSeenClass, LinkOfferState, LinkRequestState, RecoveryCustodianCode, RecoveryPolicyState, RecoveryRequestState, RecoveryScope } from "@om/platform-api";
 import type { ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { describe, expect, it } from "vitest";
-import { appStrings, backupCopy, conversationCopy, deviceScannerCopy, expressiveCopy, groupsCopy, landingCopy, devicesCopy, homeCopy, joinCopy, onboardingCopy, protectionCopy, recoveryCopy, scannerCopy, shellLabels, switcherLabels, unlockCopy } from "./en";
+import { appStrings, loadingLines, mixLines, ownershipLines, backupCopy, conversationCopy, deviceScannerCopy, expressiveCopy, groupsCopy, landingCopy, devicesCopy, homeCopy, joinCopy, onboardingCopy, protectionCopy, recoveryCopy, scannerCopy, shellLabels, switcherLabels, unlockCopy } from "./en";
 
 /** Every leaf must be a non-empty string; functions are called with sample arguments. */
 function leaves(v: unknown, path: string, out: [string, string][]): void {
@@ -203,4 +203,19 @@ it("uses plain expressive-media copy and limits provenance to signer evidence", 
   const strings = all("expressive", expressiveCopy).map(([, value]) => value).join("\n");
   expect(strings).not.toMatch(/\b(?:codec|blob|signature|webp|verified|official|licensed)\b/i);
   expect(expressiveCopy.signedBy).toBe("Signed by");
+});
+
+describe("waiting lines (operator, 2026-12-21)", () => {
+  it("have no full stop, name no other app and make no security claim words", () => {
+    const all = [...Object.values(loadingLines).flat(), ...ownershipLines, ...landingCopy.taglines];
+    for (const line of all) {
+      expect(line, line).not.toMatch(/[.!?]$/);
+      expect(line, line).not.toMatch(/\b(WhatsApp|Signal|Telegram|Messenger|iMessage)\b/);
+      expect(line, line).not.toMatch(/\b(secure|unhackable|military|audited)\b/i);
+    }
+  });
+  it("mixes one line in three from the other list", () => {
+    const mixed = mixLines(["a", "b", "c", "d"], ["X"], 3);
+    expect(mixed).toEqual(["a", "b", "X", "c", "d", "X"]);
+  });
 });

@@ -83,7 +83,15 @@ Focus is frictionless Cloudflare Beacons first; other providers later. These are
 - **Native apps.** Android first, then iOS.
 - **Second invite origin and app choice** (ADR-0130): an invite landing that offers the native app and a second independent web origin.
 - **Opt-in first-run measurement** of button wording, off by default, consent before anything leaves the device.
-- **Translations.** Filipino (Tagalog) first, then Hiligaynon.
+- **Translations made easy and crowd-sourced (later, not now).** Move all UI text out of the `copy/en.ts` functions into a standard message format (ICU MessageFormat in JSON, with plurals and placeholders), keyed so a translator never touches code. Host it on Hosted Weblate (free libre plan), synced to the repo by pull requests, open to anyone, with trusted reviewers approving each language. First languages: Spanish and Chinese (Simplified), then other large ones (Hindi, Arabic with right-to-left layout, Portuguese, French). Safeguards, because a bad translation could mislead people:
+  - AI first drafts are allowed but marked for review.
+  - Security and consent strings (keys, recovery, warnings, what your Beacon can see, guest disclosure) need two independent native-speaker approvals from trusted reviewers; trust is earned by a track record of accepted translations.
+  - An automated AI back-translation compares each sensitive string's meaning with the English and blocks mismatches; machine checks reject any translation that adds or changes a link, number, placeholder or code.
+  - An unreviewed sensitive string shows in English, never in an unchecked translation.
+  - Operators approve the release diff using the back-translations; people can report a bad translation from the app.
+  - An in-app "Improve this translation" link opens the string in Weblate. The best wording is chosen by Weblate suggestions and votes plus per-language reviewers, so no usage data is needed.
+  - Anyone may request a new language. It stays hidden behind "Show languages in progress" until most strings are translated and all sensitive strings are reviewed.
+- **Profile photo, never required.** Guest join stays name only. After the guest's first sent message, one gentle in-chat card ("Add a photo so <inviter> knows it's you", big Add photo, small Not now; it does not return for a week after Not now). On a person's own setup, the name screen gets an optional tappable avatar circle on the same screen. The default avatar stays initials on a colour taken from the name. Needs a profile-photo field in Core first (none exists today).
 - **Screen-reader pass** over the new screens (landing, join, loader, guest bar, Guests list, alerts ask) with a real screen reader.
 - **Two-phone test of the guest journey** on om.lonunjie.org after release: one phone invites, another opens the link.
 

@@ -1094,7 +1094,7 @@ export const loadingLines = {
     "Counting to one, carefully",
     "Brewing something warm",
     "Smoothing out the ripples",
-    "No rush. We like it slow",
+    "No rush, we like it slow",
   ],
   fun: [
     "Herding the emoji",
@@ -1117,6 +1117,32 @@ export const loadingLines = {
     "Syncing with the circle",
   ],
 } as const;
+
+/**
+ * Short true lines about OM, for the waits (operator, 2026-12-21). No full stops, no security claims, no other app named. The emoji sit only on the
+ * lines where they add something; the loader hides the whole line from screen readers. Setup is the long wait, so it leans on these.
+ */
+export const ownershipLines: readonly string[] = [
+  "Who owns OM? You \u{1FAF5}",
+  "The messenger you own",
+  "No company owns your chats",
+  "Built so only you and them can read it",
+  "Your space, your rules",
+  "Your chats live on your devices",
+  "Open source, so anyone can peek inside \u{1F440}",
+  "Made by volunteers \u2764\uFE0F, owned by you \u{1F91D}",
+];
+
+/** Interleaves two small arrays: `every - 1` lines of `main`, then one of `other`. Pure, so the mix is testable. */
+export function mixLines(main: readonly string[], other: readonly string[], every: number): readonly string[] {
+  const out: string[] = [];
+  let o = 0;
+  main.forEach((line, i) => {
+    out.push(line);
+    if (other.length > 0 && (i + 1) % Math.max(1, every - 1) === 0) { out.push(other[o % other.length] ?? ""); o++; }
+  });
+  return out;
+}
 
 export const appStrings: AppStrings = {
   chats: "Chats",
@@ -1833,7 +1859,7 @@ export const landingCopy: LandingCopy = {
   headline: "The messaging app you own",
   lead: "OM is a fast, uncluttered, open-source messenger with strong end-to-end encryption, designed so that no single company, server, or app store is indispensable. It is simple enough for your grandma to use, with advanced controls for anyone who wants them.",
   buttons: ["Say hi"],
-  taglines: ["Private messages with the people you love."],
+  taglines: ["Private chats with your people"],
   aboutLink: "What\u2019s OM?",
   startUsing: "Say hi",
   chat: { label: "What using OM should feel like", incoming: ["Install OM", "Pick a name", "Say hello"], reply: "That\u2019s it? \u{1F642}" },
