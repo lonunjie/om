@@ -14,7 +14,7 @@ import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, me
 import type { Env } from "./env";
 import { bearer, fail, fromReply, json, ok, okEtag, preflight, privateJson, readBody } from "./http";
 import { DAY, GUEST_LIMITS, LIMITS } from "./limits";
-import { UsageMeter, ceilings, classify, usageDocument, usageOn, type LeaseOutcome, type LeaseRecord, type UsageSnapshot } from "./usage";
+import { UsageMeter, ceilings, classify, shedLevel, usageDocument, usageOn, type LeaseOutcome, type LeaseRecord, type ShedLevel, type UsageSnapshot } from "./usage";
 import { UsageBatch, batchSizeOf } from "./usage-batch";
 import type { Reply } from "./util";
 import { BlobSpool } from "./blobs";
@@ -244,12 +244,22 @@ async function chargeCalls(env: Env, made: number): Promise<void> {
   try { await env.USAGE.get(env.USAGE.idFromName("meter")).charge(made + 1); } catch { /* unknown never sheds */ }
 }
 
-/** Work that adds to what the Home holds. At `hard` these are shed with a typed `quota`; drains, acks, rotations, reads and revocations never are. */
-function addsWork(request: Request, path: string): boolean {
-  return request.method === "POST" && (path === "/v1/relay/queues" || path === "/v1/relay/deposit" || path === "/v1/intro/requests" || path === "/v1/blobs");
+/**
+ * The shed level (usage.ts `shedLevel`) from which the front door holds a request with a typed `quota`, or 0 for never. Drains, acks,
+ * rotations, reads and revocations are never held, so the last 3% is the owner's. Level 1 (extras) holds nothing yet: typing hints and read
+ * signals do not pass through a Beacon today, and a deposit is sealed, so the Beacon cannot tell one from a message (ADR-0356 amendment).
+ * A new queue is held from level 2 unless a guest makes it (inside the queue route, where the caller is known), and from level 3 always.
+ */
+function heldFrom(request: Request, path: string): ShedLevel {
+  if (request.method !== "POST") return 0;
+  if (path === "/v1/blobs") return 2;
+  return path === "/v1/relay/queues" || path === "/v1/relay/deposit" || path === "/v1/intro/requests" ? 3 : 0;
 }
 
-interface Counted { readonly state: UsageStateName; readonly snapshot: UsageSnapshot | undefined }
+/** How a held request is answered: `quota`, detail class 3 with `hard` set, so the sender keeps it and retries after the reset. */
+const held = (): Response => fail("quota", { detail: quotaDetail(3, true) });
+
+interface Counted { readonly state: UsageStateName; readonly level: ShedLevel; readonly snapshot: UsageSnapshot | undefined }
 
 /** This running copy's tally (usage-batch.ts, ADR-0356); made on first use with the deployment's batch size. */
 let tally: UsageBatch | undefined;
@@ -271,17 +281,17 @@ async function count(request: Request, env: Env): Promise<Counted | undefined> {
   const send = b.add(now, routedCalls(request, path, env), path === USAGE_PATH, near);
   if (send === undefined) {
     const snapshot = b.view(day);
-    return snapshot === undefined ? { state: "unknown", snapshot: undefined } : { state: classify(snapshot, ceilings(env)), snapshot };
+    return snapshot === undefined ? { state: "unknown", level: 0, snapshot: undefined } : { state: classify(snapshot, ceilings(env)), level: shedLevel(snapshot, ceilings(env)), snapshot };
   }
   // The send itself is one Durable Object call, charged to today.
   const entries = send.map((e) => (e.day === day ? { ...e, durable: e.durable + 1 } : e));
   try {
     const snapshot = await env.USAGE.get(env.USAGE.idFromName("meter")).noteBatch(entries);
     b.settle(snapshot);
-    return { state: classify(snapshot, ceilings(env)), snapshot };
+    return { state: classify(snapshot, ceilings(env)), level: shedLevel(snapshot, ceilings(env)), snapshot };
   } catch {
     b.restore(send);
-    return { state: "unknown", snapshot: undefined };
+    return { state: "unknown", level: 0, snapshot: undefined };
   }
 }
 
@@ -298,7 +308,8 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     if (env.OM_DISCOVERY === "0") return fail("not_found");
     return m === "GET" ? json({ om_discovery: 1, directory: url.origin }) : fail("invalid_request");
   }
-  if (counted?.state === "hard" && addsWork(request, path)) return fail("quota", { detail: quotaDetail(3, true) });
+  const from = heldFrom(request, path);
+  if (from > 0 && (counted?.level ?? 0) >= from) return held();
   if (SFU_PATHS.has(path)) return sfuRoute(request, env, path);
   if (path === MEDIA_TURN_PATH) {
     const backend = turnBackendOf(env);
@@ -383,6 +394,8 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     const req = parse(decodeQueueCreate, await body(request, 1024));
     const who = await admittedAs(request, env, `q:${hex(req.receiveCap.slice(0, 16))}`);
     if (who === false) return fail("unauthorized");
+    // From 90% only a guest's first setup (ADR-0354, an invite) may still make a queue; the front door holds every new queue from 97%.
+    if (who !== "guest" && (counted?.level ?? 0) >= 2) return held();
     if (![req.receiveCap, req.depositCap, ...(req.adminCap ? [req.adminCap] : [])].every((c) => wellFormed(c, 16))) return fail("invalid_request");
     const prefix = hex(req.receiveCap.slice(0, 16));
     if (hex(req.depositCap.slice(0, 16)) !== prefix || (req.adminCap && hex(req.adminCap.slice(0, 16)) !== prefix)) return fail("invalid_request");

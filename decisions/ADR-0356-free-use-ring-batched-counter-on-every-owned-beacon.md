@@ -1,7 +1,7 @@
 # ADR-0356 — Free use ring: every owned Beacon counts its own daily use in batches, and only its owner reads it
 
 - **Status:** Accepted by operator delegation (Majal, 2026-12-21, [`ROADMAP.md`](../ROADMAP.md) "Planned next": "Free-usage tracker. The Beacon counts its own requests and storage for the day (it never holds a Cloudflare token). Settings shows a ring, 'Today: 12% of your free use', and a tap opens the details. A quiet warning at 80%, a plain choice at 100%."; standing direction of 2026-12-19 to push good work). It amends no audited text: it binds an optional capability that [`home-api.md`](../spec/protocol/home-api.md) section 3 already permits and that the relay status records as D29. No release: OM is in construction (ADR-0340), and the beta line "not independently audited; no security claims" stands.
-- **Date:** 2026-12-21
+- **Date:** 2026-12-21 (amended the same day: steps in place of one 95% pause, see "Amendment 2026-12-21: steps")
 - **Decided by:** agent under operator delegation
 - **Builds on:** D29 and [`2026-11-13-limits-profile.md`](../docs/reports/2026-11-13-limits-profile.md) (the counter and the read, built for the personal profile only), ADR-0018 (vendor figures stay out of the protocol), ADR-0304 (OM's own hard stop where a provider has none; the owner's choice past the free allowance), ADR-0354 (guests on the inviter's Beacon), ADR-UIUX-0019 (settings registry and tiers).
 - **Design sources read:** every document and ADR that `python3 tools/design_gate.py needs` lists for the changed paths (domains `client_endpoint_distribution`, `discovery_first_contact`, `metadata_privacy`, `provider_deployment_supply_chain`, `relay_reachability`, `ux_accessibility_personalization` in full; `constitution_governance` through [`CONSTITUTION_DIGEST.md`](../docs/constitution/CONSTITUTION_DIGEST.md) and `constitution.py find`, as the digest-first rule allows), plus the limits-profile report and [`ROADMAP.md`](../ROADMAP.md). **Not read in full:** the original constitution documents, ADR-UIUX-0019 and the settings spec, [`AGENT_UX_BRIEF.md`](../docs/ux-design/AGENT_UX_BRIEF.md).
@@ -22,16 +22,28 @@ The counter of D29 counted every request with one call to a single meter Durable
 
 ## Consequences
 
-- Real Beacons now advertise `om.relay.usage.v1` and pause new deposits at 95% of the free daily allowance instead of failing at Cloudflare's own limit, as RELAY_AND_DELIVERY_ARCHITECTURE requires ("track usage and fail over before hard failure").
+- Real Beacons now advertise `om.relay.usage.v1` and hold work back in steps (amendment below) instead of failing at Cloudflare's own limit, as RELAY_AND_DELIVERY_ARCHITECTURE requires ("track usage and fail over before hard failure").
 - The meter costs about one Durable Object request and one row write per 16 requests instead of one per request.
 - Media features gated on the counter (ADR-0304, ADR-0305) can now appear on default-profile Beacons that have the forwarder configured; nothing else about them changes.
 - The ring sits at tier 1 of the Beacon page, not one tier deeper as the settings rule's default asks: the operator's roadmap line puts the ring in Settings itself, and its notices are how the owner learns of a pause. Recorded here as the reason.
 - The client maps only the two metric names it has words for (`worker_requests`, `durable_object_requests`); any other name is left out of the details, so the screen does not depend on a vendor's name for anything else.
+
+## Amendment 2026-12-21: steps in place of one 95% pause
+
+Operator's choice, 2026-12-21 ("make it dynamic buffer", on the proposal to drop extras first, then uploads, then new messages, keeping the last few percent for reading). Decision 3's "the 95% pause" and decision 6's `hard` notice are replaced as follows; the rest stands.
+
+1. **Steps by the worse metric** (`USAGE_CONFIG` in `infra/cloudflare-home/src/limits.ts`, operational values): from 80% (`soft`) the Beacon holds extras; from 90% it also holds blob puts (photos and files) and queue creation that is not made under a live guest admission; from 97% (`hard`) it also holds new deposits, introduction requests and every queue creation. Held work is answered `quota`, detail class 3, `hard = true`, as before, and the sender keeps it and retries. Drains, acks and reads are never held, so the last 3% is the owner's.
+2. **Extras are empty today.** Typing hints run only between devices on the same network, read signals do not travel through a Beacon yet, and a deposit is sealed, so the Beacon cannot tell a transient signal from a message. The 80% step therefore holds nothing at the Beacon; it stays the point where every request is counted at once and the owner gets the quiet notice. If a transient class is ever added to the wire, it is held here. No new wire field was invented for this (design gate rule 4).
+3. **Invites keep working longest (R-195, ADR-0354).** Introduction requests (each names an invite's ticket) and a guest's queue creation after redeeming a pass are held only from 97%. The owner's own queue creation is held from 90%; an owner who makes a new invite between 90% and 97% waits for the reset.
+4. **The wire is unchanged.** `state` keeps its four values; `hard` now starts at 97%. The client reads the 90% step from `metrics` (the ring's percent), so no reader needs a new state.
+5. **The ring's notices.** From 80%: "Most of today's free use is gone", saying photos and files wait first, then new messages. From 90%: "Photos and files are waiting", saying messages keep arriving. At `hard`: "New messages are waiting", saying they wait on the sender's phone and arrive by themselves after the reset, and everything already there can still be read.
+
+Bound in [`home-api.md`](../spec/protocol/home-api.md) section 3.5 rule 2 and D29 of the relay status. Tests: `infra/cloudflare-home/test/usage.test.ts` (each step against the real Worker bundle), `packages/om-ui/src/home/FreeUse.test.tsx` and `apps/web/src/core/freeUseCopy.test.ts`.
 
 ## Not covered (open)
 
 - Whether to offer the paid path of decision 7, and how a Beacon on a paid Cloudflare plan should report cost (it still says `billable_overage: never`; with the meter `unknown` it keeps serving, which is zero-cost only on the free plan).
 - Counting rows written, likely the first limit to bite on a busy Beacon, at the cost of a report from each Durable Object. From `soft` every request is sent to the meter at once, so the meter's own cost rises to one call and one row write per request in the last fifth of the day's allowance.
 - The notices show only when the owner opens Settings > Your Beacon; no alert reaches the owner otherwise, and guests are not told the Beacon paused (their traffic counts toward the owner's figure).
-- At `hard`, the D29 shed set (deposits, queue creation, introduction requests, blob puts) also refuses invite-bound introduction tickets, which R-195 ([`INVITES_INTROGATE_AND_SPAM.md`](../docs/architecture/discovery/INVITES_INTROGATE_AND_SPAM.md) section 11) wants capacity reserved for, and a guest's first queue creation under ADR-0354, which should then fall back to normal setup. A reserve below the 95% pause for those is the next step.
+- At `hard` (97%), invite-bound introduction requests and a guest's first queue creation are held too; R-195 ([`INVITES_INTROGATE_AND_SPAM.md`](../docs/architecture/discovery/INVITES_INTROGATE_AND_SPAM.md) section 11) is met only up to that point (amendment rule 3). A guest held then falls back to normal setup.
 - Senders whose deposit is shed retry later; moving them to another route before the pause (RELAY_AND_DELIVERY_ARCHITECTURE "fail over before hard failure") works only for contacts who already have a backup route (ADR-0022).

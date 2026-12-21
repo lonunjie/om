@@ -3493,9 +3493,11 @@ export const freeUseCopy: FreeUseCopy = {
   startsAgain: (resetsAt) => `Starts again at ${freeUseClock(resetsAt)}`,
   counted: "Your Beacon counts this itself, so it can run a little behind",
   nearTitle: "Most of today's free use is gone",
-  nearBody: (resetsAt) => `It starts again at ${freeUseClock(resetsAt)}. If it runs out first, new messages and contact requests wait until then.`,
-  fullTitle: "Today's free use is used up",
-  fullBody: (resetsAt) => `New messages and contact requests to you and your guests wait until ${freeUseClock(resetsAt)}, then arrive by themselves. Messages already here are safe.`,
+  nearBody: (resetsAt) => `It starts again at ${freeUseClock(resetsAt)}. If it runs low before then, photos and files wait first, then new messages.`,
+  uploadsTitle: "Photos and files are waiting",
+  uploadsBody: (resetsAt) => `Your Beacon holds new photos and files until ${freeUseClock(resetsAt)}, so messages keep arriving. Messages already here are safe.`,
+  fullTitle: "New messages are waiting",
+  fullBody: (resetsAt) => `New messages and contact requests to you and your guests wait on the sender's phone until ${freeUseClock(resetsAt)}, then arrive by themselves. You can still read everything already here.`,
 };
 
 /**

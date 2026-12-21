@@ -7,7 +7,7 @@ import "./free-use.css";
 export interface FreeUseMetric { readonly name: "requests" | "storage"; readonly used: number; readonly ceiling: number }
 /**
  * Today's use of the owner's own Beacon against its free daily allowance (ADR-0356). `percent` is the worse allowance, 0 to 100.
- * `state` is the Beacon's own: `soft` from 80%, `hard` once it pauses new messages to keep inside the free plan.
+ * `state` is the Beacon's own: `soft` from 80%, `hard` from 97%, when it holds new messages to keep inside the free plan (home-api.md 3.5).
  */
 export interface FreeUseView {
   readonly percent: number;
@@ -36,10 +36,17 @@ export interface FreeUseCopy {
   /** From 80%. */
   readonly nearTitle: string;
   readonly nearBody: (resetsAt: number) => string;
-  /** When the Beacon pauses new messages. */
+  /** From 90%, when the Beacon holds new photos and files. */
+  readonly uploadsTitle: string;
+  readonly uploadsBody: (resetsAt: number) => string;
+  /** At `hard` (from 97%), when the Beacon holds new messages. */
   readonly fullTitle: string;
   readonly fullBody: (resetsAt: number) => string;
 }
+
+/** The Beacon's steps (ADR-0356 as amended): extras from 80%, photos and files from 90%, new messages at `hard` (97%). */
+const NEAR_PERCENT = 80;
+const UPLOADS_PERCENT = 90;
 
 type Read = { readonly k: "loading" } | { readonly k: "failed" } | { readonly k: "hidden" } | { readonly k: "ok"; readonly view: FreeUseView };
 
@@ -49,7 +56,7 @@ const count = (n: number): string => n.toLocaleString("en");
 
 /**
  * Settings > Your Beacon: a ring with today's share of the free daily allowance; a tap opens the figures behind it. A quiet notice
- * from 80%, and a plain one when the Beacon pauses new messages until the allowance starts again. Only the person who set the Beacon
+ * from 80%, another from 90% when photos and files wait, and a plain one when the Beacon holds new messages until the allowance starts again. Only the person who set the Beacon
  * up sees it (the host offers `services` only with that device's setup secret).
  */
 export function FreeUse({ services, copy }: { readonly services: FreeUseServices; readonly copy: FreeUseCopy }) {
@@ -69,7 +76,7 @@ export function FreeUse({ services, copy }: { readonly services: FreeUseServices
   if (read.k === "hidden") return null;
   const v = read.k === "ok" ? read.view : undefined;
   const percent = v === undefined ? 0 : Math.max(0, Math.min(100, Math.floor(v.percent)));
-  const level = v === undefined ? "healthy" : v.state === "hard" ? "full" : v.state === "soft" || percent >= 80 ? "near" : "healthy";
+  const level = v === undefined ? "healthy" : v.state === "hard" ? "full" : percent >= UPLOADS_PERCENT ? "uploads" : v.state === "soft" || percent >= NEAR_PERCENT ? "near" : "healthy";
 
   return (
     <section className="om-settings__group om-free-use" data-level={level} aria-labelledby="om-free-use-h">
@@ -94,6 +101,12 @@ export function FreeUse({ services, copy }: { readonly services: FreeUseServices
             <div className="om-free-use__notice" role="status">
               <Text as="p" weight="bold">{copy.nearTitle}</Text>
               <Text as="p" size="sm">{copy.nearBody(v.resetsAt)}</Text>
+            </div>
+          ) : null}
+          {level === "uploads" ? (
+            <div className="om-free-use__notice" role="status">
+              <Text as="p" weight="bold">{copy.uploadsTitle}</Text>
+              <Text as="p" size="sm">{copy.uploadsBody(v.resetsAt)}</Text>
             </div>
           ) : null}
           {level === "full" ? (

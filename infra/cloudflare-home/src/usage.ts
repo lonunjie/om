@@ -35,15 +35,31 @@ const ceilingOf = (raw: string | undefined, fallback: number): number => {
   return raw !== undefined && Number.isSafeInteger(n) && n > 0 ? n : fallback;
 };
 
-export const ceilings = (env: Env): { readonly worker: number; readonly durable: number } => ({
+export const ceilings = (env: Env): Ceilings => ({
   worker: ceilingOf(env.OM_USAGE_CEILING_WORKER, USAGE_CONFIG.workerRequestsPerDay),
   durable: ceilingOf(env.OM_USAGE_CEILING_DO, USAGE_CONFIG.durableObjectRequestsPerDay),
 });
 
+type Ceilings = { readonly worker: number; readonly durable: number };
+
+/** The worse metric's share of its ceiling. */
+const ratioOf = (s: UsageSnapshot, c: Ceilings): number => Math.max(s.worker / c.worker, s.durable / c.durable);
+
 /** The worst of the two metrics decides. */
-export function classify(s: UsageSnapshot, c: { readonly worker: number; readonly durable: number }): Exclude<UsageStateName, "unknown"> {
-  const ratio = Math.max(s.worker / c.worker, s.durable / c.durable);
+export function classify(s: UsageSnapshot, c: Ceilings): Exclude<UsageStateName, "unknown"> {
+  const ratio = ratioOf(s, c);
   return ratio >= USAGE_CONFIG.hardRatio ? "hard" : ratio >= USAGE_CONFIG.softRatio ? "soft" : "healthy";
+}
+
+/**
+ * How much the Beacon holds back today (ADR-0356 as amended): 0 nothing; 1 (from 80%, `soft`) extras; 2 (from 90%) also photo and file
+ * uploads and new queues that are not a guest's; 3 (from 97%, `hard`) also new incoming messages, introduction requests and every new
+ * queue. The owner's own drains, acks and reads are never held: the last 3% is kept for them.
+ */
+export type ShedLevel = 0 | 1 | 2 | 3;
+export function shedLevel(s: UsageSnapshot, c: Ceilings): ShedLevel {
+  const ratio = ratioOf(s, c);
+  return ratio >= USAGE_CONFIG.hardRatio ? 3 : ratio >= USAGE_CONFIG.uploadRatio ? 2 : ratio >= USAGE_CONFIG.softRatio ? 1 : 0;
 }
 
 /** The wire form read by `parseUsageState` (snake_case JSON). */

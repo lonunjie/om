@@ -148,13 +148,17 @@ export const MAILBOX_CLOSES_HEADER = "OM-Mailbox-Closes-At";
  * allowances). CHECK THESE AGAINST CLOUDFLARE'S PUBLISHED FREE-PLAN NUMBERS ON THE DAY THEY ARE DEPLOYED: they are copied from
  * the plan as last known (Workers 100,000 requests/day; Durable Objects 100,000 requests/day) and Cloudflare changes them. A
  * deployment may override either with OM_USAGE_CEILING_WORKER / OM_USAGE_CEILING_DO (positive integers).
- * `soft` from softRatio of a ceiling, `hard` from hardRatio (new deposits are shed below the real limit so drains and acks still fit).
+ * The Beacon holds work back in steps as the worse metric nears its ceiling (ADR-0356 as amended 2026-12-21, home-api.md 3.5):
+ * from softRatio (`soft`) extras, from uploadRatio also photo and file uploads and new queues that are not a guest's, from hardRatio
+ * (`hard`) also new incoming messages, introduction requests and every new queue. What is left above hardRatio is kept for the owner's
+ * own drains, acks and reads. The steps are operational values, not protocol constants.
  */
 export const USAGE_CONFIG = {
   workerRequestsPerDay: 100_000,
   durableObjectRequestsPerDay: 100_000,
   softRatio: 0.8,
-  hardRatio: 0.95,
+  uploadRatio: 0.9,
+  hardRatio: 0.97,
 } as const;
 
 /** The only binding the limits read; a structural subset of Env so this module (and the tests of the pure rules) does not pull in the Durable Object classes. */

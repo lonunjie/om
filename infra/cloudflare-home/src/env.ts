@@ -28,7 +28,7 @@ export interface Env {
   readonly GUESTS?: DurableObjectNamespace<GuestRegistry>;
   /** `0` turns guest hosting off even where it is bound and admission is configured. */
   readonly OM_SPONSORSHIP?: string;
-  /** `personal` selects the personal limits profile (smaller limits, usage counter, deposits shed at `hard`). Unset or `default`: the ordinary limits. */
+  /** `personal` selects the personal limits profile (smaller limits, usage counter, work held in steps from 80%, ADR-0356). Unset or `default`: the ordinary limits. */
   readonly OM_PROFILE?: string;
   /** Optional trusted issuer and byte-budget enforcement at the media plane. Never a public URL. */
   readonly MEDIA_TURN?: { fetch(request: Request): Promise<Response> };

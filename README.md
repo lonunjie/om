@@ -143,3 +143,7 @@ disclosure works are in [`SECURITY.md`](SECURITY.md).
 OM is open source. The core and shared client libraries are MPL-2.0, the reference network services are
 AGPL-3.0-or-later, specifications, schemas and tooling are Apache-2.0, and documentation is CC-BY-SA-4.0. Which licence
 applies to which file: [`LICENSE.md`](LICENSE.md) and [`REUSE.toml`](REUSE.toml).
+
+## Thanks
+
+This project is tested with BrowserStack. [browserstack.com](https://www.browserstack.com)

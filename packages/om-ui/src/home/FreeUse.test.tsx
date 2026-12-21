@@ -19,7 +19,9 @@ const copy: FreeUseCopy = {
   counted: "Counted by your Beacon",
   nearTitle: "Most of today's free use is gone",
   nearBody: (t) => `Near ${String(t)}`,
-  fullTitle: "Today's free use is used up",
+  uploadsTitle: "Photos and files are waiting",
+  uploadsBody: (t) => `Uploads ${String(t)}`,
+  fullTitle: "New messages are waiting",
   fullBody: (t) => `Full ${String(t)}`,
 };
 
@@ -50,10 +52,19 @@ describe("Free use ring", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("says plainly when the Beacon pauses new messages", async () => {
-    render(<FreeUse services={services(view(95, "hard"))} copy={copy} />);
+  it("says quietly from 90% that photos and files wait, while messages still arrive", async () => {
+    render(<FreeUse services={services(view(92, "soft"))} copy={copy} />);
+    expect(await screen.findByText("Photos and files are waiting")).toBeTruthy();
+    expect(screen.getByText("Uploads 86400")).toBeTruthy();
+    expect(screen.queryByText("Most of today's free use is gone")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says plainly when the Beacon holds new messages", async () => {
+    render(<FreeUse services={services(view(97, "hard"))} copy={copy} />);
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByText("Today's free use is used up")).toBeTruthy();
+    expect(screen.getByText("New messages are waiting")).toBeTruthy();
+    expect(screen.queryByText("Photos and files are waiting")).toBeNull();
     expect(screen.getByText("Full 86400")).toBeTruthy();
   });
 

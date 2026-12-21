@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The personal limits profile (OM_PROFILE=personal) and its self-kept usage counter, against the real Worker bundle in workerd:
-// PC-C03 (usage_state honesty), the healthy/soft/hard state machine, the admin gate of the read, and what a hard stop sheds.
+// PC-C03 (usage_state honesty), the healthy/soft/hard state machine, the admin gate of the read, and what each step toward the allowance holds.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { USAGE_FEATURE, USAGE_PATH, admissionHash, toBase64Url, encode, encodeKeyFetch, encodeKeyFetchGrant, encodeKeyPublish, map, parseUsageState, toHex } from "@om/home-wire";
+import { ADMISSION_HEADER, USAGE_FEATURE, USAGE_PATH, admissionHash, decodeHomeError, encodeQueueCreate, toBase64Url, encode, encodeKeyFetch, encodeKeyFetchGrant, encodeKeyPublish, map, parseUsageState, toHex } from "@om/home-wire";
 import { startHome, type Home } from "./harness";
-import { asBody, bearer, drainAll, errorOf, newCaps, nowS, rand, relay, sealed, type Caps } from "./kit";
+import { asBody, bearer, blobs, drainAll, errorOf, newCaps, nowS, rand, relay, sealed, type Caps } from "./kit";
 
 /** The test's own accounting, independent of the Home's: one Worker request per call, and (Worker, meter + routed object) = 2 Durable Object calls for a /v1 call, 1 for anything else (a key fetch is charged separately, below). */
 interface Tally { worker: number; durable: number }
@@ -121,38 +121,62 @@ describe("PC-C03 usage_state honesty (personal profile)", () => {
   });
 });
 
-describe("healthy, soft and hard (small ceiling)", () => {
+describe("the steps toward the free allowance (small ceiling, owner admission; ADR-0356 as amended)", () => {
+  const owner = rand(32);
+  const guest = rand(32);
+  const adm = (s: Uint8Array): Record<string, string> => ({ [ADMISSION_HEADER]: toBase64Url(s) });
+  const J = { "content-type": "application/json" };
   let raw: Home;
-  beforeAll(async () => { raw = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_BATCH: "1", OM_USAGE_CEILING_WORKER: "40" } }); }, 120_000);
+  beforeAll(async () => { raw = await startHome({ vars: { OM_ADMISSION: await admissionHash(owner), OM_USAGE_BATCH: "1", OM_USAGE_CEILING_WORKER: "100" } }); }, 120_000);
   afterAll(async () => { await raw.dispose(); });
 
-  it("goes soft at 80% and hard at 95%; hard sheds deposits and new queues but still serves drains, acks and reads", async () => {
+  it("80% holds nothing yet, 90% holds uploads and the owner's new queues but not a guest's, 97% holds new incoming; drains, acks and reads always work", async () => {
     const t: Tally = { worker: 0, durable: 0 };
     const home = counted(raw, t);
-    const stateNow = async (cap: Uint8Array) => parseUsageState(await (await read(home, cap)).json());
-    const c = await queue(home); // 1
-    for (let i = 0; i < 2; i++) expect((await relay.deposit(home, c.deposit, sealed())).ok).toBe(true); // 3
-    expect((await stateNow(c.admin)).state).toBe("healthy"); // 4
-    while (t.worker < 31) await home.fetch("/healthz"); // 31 of 40 is below 80% (32)
-    expect((await stateNow(c.admin)).state).toBe("soft"); // 32 = 80%
-    expect((await relay.deposit(home, c.deposit, sealed())).ok).toBe(true); // 33, soft still serves everything
-    while (t.worker < 37) await home.fetch("/healthz"); // 37 = 92.5%
-    const hardDeposit = await relay.deposit(home, c.deposit, sealed()); // 38 = 95%: hard
-    expect(hardDeposit.ok).toBe(false);
-    const e = errorOf(hardDeposit);
+    const createQueue = async (secret: Uint8Array): Promise<{ status: number; caps: Caps; error?: string }> => {
+      const caps = newCaps();
+      const r = await home.fetch("/v1/relay/queues", { method: "POST", headers: { "content-type": "application/cbor", ...adm(secret) }, body: asBody(encodeQueueCreate({ requestId: rand(16), receiveCap: caps.receive, depositCap: caps.deposit, adminCap: caps.admin })) });
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      return r.status < 300 ? { status: r.status, caps } : { status: r.status, caps, error: decodeHomeError(bytes).name };
+    };
+    const upload = async () => (await blobs.put(home, { ciphertext: rand(64), admission: adm(owner) })).result;
+    const state = async () => parseUsageState(await (await home.fetch(USAGE_PATH, { headers: adm(owner) })).json()).state;
+    const upTo = async (n: number) => { while (t.worker < n) await home.fetch("/healthz"); };
+
+    const pass = ((await (await home.fetch("/v1/sponsorship/passes", { method: "POST", headers: { ...J, ...adm(owner) }, body: JSON.stringify({ request_id: toBase64Url(rand(16)), expires_at: nowS() + 3600 }) })).json()) as { pass: string }).pass; // 1
+    expect((await home.fetch("/v1/sponsorship/redeem", { method: "POST", headers: J, body: JSON.stringify({ pass, admission_hash: await admissionHash(guest) }) })).status).toBe(200); // 2
+    const c = await createQueue(owner); // 3
+    expect(c.status).toBeLessThan(300);
+
+    await upTo(79);
+    expect(await state()).toBe("soft"); // 80 = 80%: extras only, and nothing the Beacon can tell apart is an extra yet
+    expect((await relay.deposit(home, c.caps.deposit, sealed())).ok).toBe(true); // 81
+    expect((await createQueue(owner)).status).toBeLessThan(300); // 82
+    expect((await upload()).ok).toBe(true); // 83
+
+    await upTo(89);
+    expect(await createQueue(owner)).toMatchObject({ status: 429, error: "quota" }); // 90 = 90%: the owner's new queue waits
+    const heldUpload = await upload(); // 91: photos and files wait
+    expect(!heldUpload.ok && heldUpload.error.name).toBe("quota");
+    expect((await createQueue(guest)).status).toBeLessThan(300); // 92: a guest's first setup (an invite) still goes through
+    expect((await relay.deposit(home, c.caps.deposit, sealed())).ok).toBe(true); // 93: messages still arrive
+    expect(await state()).toBe("soft"); // 94
+
+    await upTo(96);
+    const heldDeposit = await relay.deposit(home, c.caps.deposit, sealed()); // 97 = 97%: new incoming waits on the sender
+    expect(heldDeposit.ok).toBe(false);
+    const e = errorOf(heldDeposit);
     expect(e.name).toBe("quota");
     expect(Array.from(e.detail ?? [])).toEqual(Array.from(decodeDetail(3)));
-    expect(hardDeposit.status).toBe(429);
-    const shedQueue = await relay.create(home, newCaps()); // 39: a new queue is new work too
-    expect(!shedQueue.ok && shedQueue.error.name).toBe("quota");
-    // Mail already held is never trapped: drain, ack and the owner's read still work at hard.
-    const items = await drainAll(home, c.receive); // 40 (one page)
-    expect(items).toHaveLength(3);
-    expect((await relay.ack(home, c.receive, items.map((x) => x.id))).ok).toBe(true); // 41
-    expect((await home.fetch("/.well-known/om-provider-capabilities")).status).toBe(200); // 42
-    const u = await stateNow(c.admin); // 43
+    expect(heldDeposit.status).toBe(429);
+    expect(await createQueue(guest)).toMatchObject({ status: 429, error: "quota" }); // 98: every new queue waits now
+    // The last 3% is the owner's: what has arrived can still be read and acknowledged.
+    const items = await drainAll(home, c.caps.receive); // 99
+    expect(items).toHaveLength(2);
+    expect((await relay.ack(home, c.caps.receive, items.map((x) => x.id))).ok).toBe(true); // 100
+    const u = parseUsageState(await (await home.fetch(USAGE_PATH, { headers: adm(owner) })).json()); // 101
     expect(u).toMatchObject({ state: "hard", healthy: false, billableOverage: "never", budgetRemaining: 0 });
-    expect(u.metrics.find((m) => m.name === "worker_requests")).toEqual({ name: "worker_requests", used: t.worker, ceiling: 40 });
+    expect(u.metrics.find((m) => m.name === "worker_requests")).toEqual({ name: "worker_requests", used: t.worker, ceiling: 100 });
   });
 });
 

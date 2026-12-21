@@ -93,7 +93,7 @@ describe("exact lease retries and the hard meter", () => {
   const hex16 = (n: number): string => n.toString(16).padStart(32, "0");
   const lease = async (reply: Response) => decodeTurnLease(new Uint8Array(await reply.arrayBuffer()), Math.floor(Date.now() / 1000));
   const errorOf = async (reply: Response) => decodeHomeError(new Uint8Array(await reply.arrayBuffer())).name;
-  /** Counted requests until the Home's own worker budget is hard (ceiling 40, hard from 38). */
+  /** Counted requests until the Home's own worker budget is hard (ceiling 40, hard from 39, 97%). */
   const exhaust = async (home: Home, n = 45) => { for (let i = 0; i < n; i++) await home.fetch("/healthz"); };
   const withCeiling = async (ceiling: string) => ({ ...(await vars()), OM_MEDIA_STUN: "stun:turn.example:3478", OM_USAGE_CEILING_WORKER: ceiling });
 
