@@ -129,8 +129,8 @@ export const GUEST_LIMITS = {
   resources: 24,
   maxQueueItems: 64,
   maxQueueBytes: 1024 * 1024,
-  /** Up to the 16400-byte padding bucket and its framing: no large attachments until setup. */
-  maxDepositBytes: 20_000,
+  /** The ordinary single-deposit size: a first-contact reply carries key material and is larger than a padded chat message (found by the guest-journey e2e: a 20 000 byte cap refused the owner's acceptance). The 1 MiB queue cap and the blob spool (owners only) keep a guest small. */
+  maxDepositBytes: 133_000,
   maxDepositCapabilities: 8,
   retentionSeconds: 7 * DAY,
 } as const;
