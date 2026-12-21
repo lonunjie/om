@@ -364,3 +364,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0355 — Android first: a thin host that packages the signed web bundle; iOS stays the Home Screen PWA for now (native distribution, by delegation; implements ADR-0178, amends nothing)](ADR-0355-android-first-a-thin-host-that-packages-the-web-bundle.md)
 - [ADR-0356 — Free use ring: every owned Beacon counts its own daily use in batches, and only its owner reads it](ADR-0356-free-use-ring-batched-counter-on-every-owned-beacon.md)
 - [ADR-0357 — Optional profile photo: made small on the device, sent only to contacts inside their 1:1 sessions](ADR-0357-optional-profile-photo-sent-only-to-contacts-in-session.md)
+- [ADR-0358 — A Beacon is updated from the person's OM app with the setup sign-in: no Worker Loader, no stored Cloudflare credential, no paid plan](ADR-0358-update-your-beacon-from-the-app-with-the-setup-sign-in.md)

@@ -1495,6 +1495,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/beaconUpdate.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/beaconUpdate.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/browserFiles.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -7480,6 +7494,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0358-update-your-beacon-from-the-app-with-the-setup-sign-in.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -9888,13 +9909,6 @@
       "authority": "working_record_non_normative"
     },
     {
-      "path": "docs/reports/2026-12-21-beacon-updates-plan.md",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
-    },
-    {
       "path": "docs/reports/2026-12-21-invite-first-join-step0-findings.md",
       "class": "report",
       "domain": "architecture_process",
@@ -9931,6 +9945,13 @@
     },
     {
       "path": "docs/reports/completed/2026-10-28-h2-first-contact-open-questions.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/completed/2026-12-21-beacon-updates-plan.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
@@ -13710,6 +13731,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "infra/cloudflare-home/test/release.test.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
       "path": "infra/cloudflare-home/test/rules.test.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
@@ -14809,6 +14837,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-home-wire/src/release.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-home-wire/src/release.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-home-wire/src/route.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -15356,6 +15398,20 @@
     },
     {
       "path": "packages/om-provider-http/src/recovery.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-provider-http/src/release.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-provider-http/src/release.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -16455,6 +16511,20 @@
     },
     {
       "path": "packages/om-ui/src/groups/services.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/home/BeaconUpdate.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/home/BeaconUpdate.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

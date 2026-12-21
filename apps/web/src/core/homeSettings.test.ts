@@ -234,3 +234,29 @@ describe("Settings > Message delivery > calls past the free allowance over the r
     expect(createHomeSettings({ env, choice: null, provider: null, reconnect: () => undefined }).media).toBeUndefined();
   });
 });
+
+describe("Settings > Your Beacon > Update your Beacon over the real configuration (ADR-0358)", () => {
+  const host = { profile: { release: "https://app.example/relay-release/" }, trustRoot: { roots: { keys: [], threshold: 1 }, now: () => 0 }, store: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }, fetch: () => Promise.reject(new Error("no release here")), go: () => undefined, pageUrl: () => "https://app.example/", clearReturn: () => undefined } as unknown as NonNullable<Parameters<typeof createHomeSettings>[0]["signIn"]>;
+  const at = (baseUrl: string, env: ProviderEnv) => createHomeSettings({ env, choice: { config: { baseUrl }, source: "chosen" }, provider: null, reconnect: () => undefined, signIn: host });
+  const MINE = "https://om-relay.mine.workers.dev";
+
+  it("is wired for the main Beacon that setup made, and for nothing else", () => {
+    const env = { indexedDB: new IDBFactory() };
+    expect(at(MINE, env).update).toBeDefined();
+    expect(at(MINE, env).bindCore?.(() => Promise.resolve(0)).update).toBeDefined();
+    expect(at("https://home.example", env).update).toBeUndefined();
+    expect(createHomeSettings({ env, choice: { config: { baseUrl: MINE }, source: "chosen" }, provider: null, reconnect: () => undefined }).update).toBeUndefined();
+  });
+
+  it("asks the Beacon only with the setup secret bound to its own address; without one it asks nothing and offers nothing", async () => {
+    const asked: string[] = [];
+    const env = { indexedDB: new IDBFactory(), fetch: ((i: RequestInfo | URL, init?: RequestInit) => { asked.push(`${urlOf(i)} ${new Headers(init?.headers).has(ADMISSION_HEADER) ? "owner" : "stranger"}`); return Promise.resolve(new Response('{"version":"0.5.0"}')); }) as typeof fetch };
+    expect(await at(MINE, env).update?.available()).toBe(false);
+    expect(asked).toEqual([]);
+    const secrets = createIndexedDbSecretStore(env.indexedDB);
+    await pendingAdmissionHash(secrets);
+    await adoptAdmission(secrets, MINE);
+    expect(await at(MINE, env).update?.available()).toBe(false); // the signed release could not be read
+    expect(asked).toEqual([`${MINE}/v1/relay/release owner`]);
+  });
+});

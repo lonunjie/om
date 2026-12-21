@@ -12,7 +12,7 @@ import {
 import { OmMark, useScheduledSender } from "@om/ui";
 import { PhotoPicker, PhotoSourceContext, type PreparedPhoto } from "@om/ui";
 import { GuestPhotoCard, photoCardDue, snoozePhotoCard, useMyPhoto, usePhotoCache } from "./photos";
-import { FreeUse, MoreServices, PluginSettings, Portability, type FreeUseServices, type SecretCopyResult } from "@om/ui";
+import { BeaconUpdate, FreeUse, MoreServices, PluginSettings, Portability, type BeaconUpdateServices, type FreeUseServices, type SecretCopyResult } from "@om/ui";
 import { HeadingShift, LinkPreviewSetting } from "@om/ui";
 import { NotificationTypes } from "./NotificationTypes";
 import { quietSet, readNotifyTypes, writeNotifyTypes, type NotifyTypes } from "./notifyPrefs";
@@ -21,7 +21,7 @@ import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
-import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, freeUseCopy, protectionCopy, alertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy } from "../copy/en";
+import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { CopyNotice } from "../CopyNotice";
@@ -115,7 +115,7 @@ export interface ShellProps {
   /** After Core closed the active identity (ADR-0294): retire its Home queues and wipe it from this device. */
   readonly onIdentityClosed?: () => Promise<void>;
   /** Settings > Your Home, when the host can configure its Home (the production entry; not the dev harness). */
-  readonly home?: HomeSettingsServices & { readonly freeUse?: FreeUseServices };
+  readonly home?: HomeSettingsServices & { readonly freeUse?: FreeUseServices; readonly update?: BeaconUpdateServices };
   readonly safetyCode?: SafetyCodeOffer;
   /** Settings > Lock, when the host can read how this device opens OM (the production entry). */
   readonly lock?: LockServices;
@@ -472,7 +472,7 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
   };
   // A registered setting is offered when its section is, and (for these) when the host supplies what it needs.
   const keyNeeds: Readonly<Partial<Record<SettingKey, boolean>>> = {
-    "beacon.guests": home?.guests !== undefined, "beacon.freeUse": home?.freeUse !== undefined, "beacon.moreServices": home?.more !== undefined, "privacy.safetyCode": safetyCode !== undefined,
+    "beacon.guests": home?.guests !== undefined, "beacon.freeUse": home?.freeUse !== undefined, "beacon.update": home?.update !== undefined, "beacon.moreServices": home?.more !== undefined, "privacy.safetyCode": safetyCode !== undefined,
     // Install OM shows only while OM is not installed and this browser can install it (or, on iOS, be told how).
     "help.install": installState.kind === "promptable" || installState.kind === "ios-manual",
     // The personal invite opens the usual invite sheet; "Support development" shows only when the build carries a link.
@@ -719,6 +719,7 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
         );
         case "delivery": return home === undefined ? null : (
           <>
+            {home.update === undefined ? null : <Tiered setting="beacon.update"><BeaconUpdate services={home.update} copy={beaconUpdateCopy} /></Tiered>}
             {home.freeUse === undefined ? null : <Tiered setting="beacon.freeUse"><FreeUse services={home.freeUse} copy={freeUseCopy} /></Tiered>}
             <Tiered setting="beacon.service"><HomeScreen services={home} copy={homeCopy} showMore={false} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} /></Tiered>
             {home.guests === undefined ? null : <Tiered setting="beacon.guests"><GuestsList services={home.guests} /></Tiered>}

@@ -9,12 +9,14 @@ export * from "./sealed";
 export * from "./bundle";
 export * from "./blob";
 export * from "./usage";
+export * from "./release";
 export * from "./media-settings";
 export * from "./recovery";
 export * from "./push";
 export * from "./media";
 export * from "./media-sfu";
 import { USAGE_FEATURE } from "./usage";
+import { RELEASE_FEATURE } from "./release";
 import { RECOVERY_FEATURE } from "./recovery";
 import { PUSH_FEATURE } from "./push";
 import { MEDIA_FEATURE } from "./media";
@@ -40,6 +42,8 @@ export const FEATURES = {
   blobSpool: "om.blob.spool.v1",
   /** The usage read of the personal limits profile (admin capability; see usage.ts). */
   relayUsage: USAGE_FEATURE,
+  /** The owner reads which signed release the Home runs (ADR-0358, home-api.md section 3.6); offered only where the Home has owner admission. */
+  relayRelease: RELEASE_FEATURE,
   /** RecoveryRecord store, recovery inbox and veto board (ADR-0201); offered only where the Home has owner admission. */
   recoveryStore: RECOVERY_FEATURE,
   /** Optional push wake: an empty, signed push to a browser endpoint the owner registered, only when nobody is listening (ADR-0210). Offered only where the Home has owner admission. */

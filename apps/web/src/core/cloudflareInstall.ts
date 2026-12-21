@@ -5,13 +5,15 @@
 // roots as the web release (R-261: no method activates code that is not a verified release).
 //
 // The grant is account-wide (Workers Scripts Write covers every Worker in the account), so the UI must never call it limited to
-// OM (ADR-0130 rule 2), and this code never overwrites a Worker it did not make: it picks a free script name.
+// OM (ADR-0130 rule 2), and setup never overwrites a Worker: it picks a free script name. Only `updateRelay` (ADR-0358) replaces one, and
+// only the person's own Beacon, found by its own address and holding this device's setup secret.
 //
 // Nothing here is vendor protocol semantics: the profile (client id, endpoints, scopes, release location) comes from the build's
 // configuration, so another distribution swaps it or leaves it unset (then only the deploy-button path is offered).
 import { verifyBundleSignature, type TrustRoot } from "../update/signature";
 import type { BundleManifest } from "../update/manifest";
 import { sha256Hex } from "../update/hash";
+import { isReleaseVersion } from "@om/home-wire";
 
 export interface CloudflareInstallProfile {
   readonly clientId: string;
@@ -110,14 +112,14 @@ export async function beginSignIn(profile: CloudflareInstallProfile, store: Pend
   return u.href;
 }
 
-/** Which screen started the sign-in, so the return reopens it: first run, or Settings > Message delivery (adding a backup). */
-export type SignInOrigin = "first_run" | "settings";
+/** What started the sign-in, so the return reopens it: first run, Settings > Your Beacon (adding a backup), or its "Update your Beacon" card (ADR-0358). */
+export type SignInOrigin = "first_run" | "settings" | "beacon_update";
 
 /** The screen that started the sign-in waiting in `store`, or `undefined` when none is waiting. Read only: the entry stays for `finishSignIn`. */
 export function pendingOrigin(store: PendingStore): SignInOrigin | undefined {
   const raw = store.getItem(PENDING);
   if (raw === null) return undefined;
-  try { const p: unknown = JSON.parse(raw); return isRecord(p) && p.origin === "settings" ? "settings" : "first_run"; } catch { return undefined; }
+  try { const p: unknown = JSON.parse(raw); return isRecord(p) && (p.origin === "settings" || p.origin === "beacon_update") ? p.origin : "first_run"; } catch { return undefined; }
 }
 
 /**
@@ -238,15 +240,18 @@ function relayConfig(w: unknown): RelayConfig | null {
   return w as unknown as RelayConfig;
 }
 
-/** Fetches `relay-manifest.json` and the Worker, checks the signature chain (pinned root, delegation, release key) and the Worker's digest and size. Fails closed. */
-export async function fetchVerifiedRelease(profile: CloudflareInstallProfile, fetchFn: typeof fetch, trustRoot: TrustRoot, delegationFloor: number | null = null): Promise<ReleaseResult> {
+interface VerifiedManifest { readonly version: string; readonly config: RelayConfig; readonly sha256: string; readonly bytes: number }
+export type ManifestResult = { readonly ok: true; readonly manifest: VerifiedManifest } | { readonly ok: false; readonly reason: string };
+
+/** Fetches `relay-manifest.json` and checks its signature chain (pinned root, delegation, release key), without the Worker itself. Fails closed. */
+export async function fetchVerifiedManifest(profile: CloudflareInstallProfile, fetchFn: typeof fetch, trustRoot: TrustRoot, delegationFloor: number | null = null): Promise<ManifestResult> {
   let manifest: unknown;
   try {
     const res = await fetchFn(new URL("relay-manifest.json", profile.releaseBase).href, { credentials: "omit", cache: "no-store" });
     if (!res.ok) return { ok: false, reason: "manifest_unavailable" };
     manifest = await res.json();
   } catch { return { ok: false, reason: "manifest_unavailable" }; }
-  if (!isRecord(manifest) || manifest.format !== "om.relay-release/1" || typeof manifest.version !== "string" || !/^\d+\.\d+\.\d+$/.test(manifest.version) || manifest.worker !== WORKER_FILE || !Array.isArray(manifest.files) || !isRecord(manifest.config)) return { ok: false, reason: "manifest_malformed" };
+  if (!isRecord(manifest) || manifest.format !== "om.relay-release/1" || !isReleaseVersion(manifest.version) || manifest.worker !== WORKER_FILE || !Array.isArray(manifest.files) || !isRecord(manifest.config)) return { ok: false, reason: "manifest_malformed" };
   const entry = manifest.files.find((f): f is { path: string; sha256: string; bytes: number } => isRecord(f) && f.path === WORKER_FILE && typeof f.sha256 === "string" && /^[0-9a-f]{64}$/.test(f.sha256) && Number.isSafeInteger(f.bytes));
   if (entry === undefined) return { ok: false, reason: "manifest_malformed" };
   const config = relayConfig(manifest.config.wrangler);
@@ -254,34 +259,67 @@ export async function fetchVerifiedRelease(profile: CloudflareInstallProfile, fe
   // The relay manifest is signed exactly like the web manifest: canonical JSON with the signature slot empty (verify-chain.mjs verifyManifestSignature). Never unsigned dev.
   const sig = await verifyBundleSignature(manifest as unknown as BundleManifest, { ...trustRoot, allowUnsignedDev: false }, delegationFloor);
   if (!sig.ok) return { ok: false, reason: `signature_${sig.reason}` };
+  return { ok: true, manifest: { version: manifest.version, config, sha256: entry.sha256, bytes: entry.bytes } };
+}
+
+/** The verified manifest (above) and the Worker it names, whose digest and size must match. Fails closed. */
+export async function fetchVerifiedRelease(profile: CloudflareInstallProfile, fetchFn: typeof fetch, trustRoot: TrustRoot, delegationFloor: number | null = null): Promise<ReleaseResult> {
+  const m = await fetchVerifiedManifest(profile, fetchFn, trustRoot, delegationFloor);
+  if (!m.ok) return m;
+  const { version, config, sha256, bytes } = m.manifest;
   let worker: Uint8Array;
   try {
     const res = await fetchFn(new URL(WORKER_FILE, profile.releaseBase).href, { credentials: "omit", cache: "no-store" });
     if (!res.ok) return { ok: false, reason: "worker_unavailable" };
     worker = new Uint8Array(await res.arrayBuffer());
   } catch { return { ok: false, reason: "worker_unavailable" }; }
-  if (worker.byteLength !== entry.bytes || (await sha256Hex(worker)) !== entry.sha256) return { ok: false, reason: "worker_mismatch" };
-  return { ok: true, release: { version: manifest.version, worker, config } };
+  if (worker.byteLength !== bytes || (await sha256Hex(worker)) !== sha256) return { ok: false, reason: "worker_mismatch" };
+  return { ok: true, release: { version, worker, config } };
 }
 
 // ---- Deployment into the person's own account ----
 
-/** The Script Upload metadata for the signed configuration plus the person's setup value (a secret binding, never a plain variable). */
-export function uploadMetadata(config: RelayConfig, admissionHex: string): Record<string, unknown> {
-  const bindings: Record<string, unknown>[] = [
+/** What every upload carries from the signed configuration: the module, compatibility settings and the release's own bindings. */
+const releaseMetadata = (config: RelayConfig, extra: readonly Record<string, unknown>[] = []): Record<string, unknown> => ({
+  main_module: "worker.js",
+  compatibility_date: config.compatibility_date,
+  ...(config.compatibility_flags === undefined ? {} : { compatibility_flags: config.compatibility_flags }),
+  bindings: [
     ...(config.durable_objects?.bindings ?? []).map((b) => ({ type: "durable_object_namespace", name: b.name, class_name: b.class_name })),
     ...Object.entries(config.vars ?? {}).map(([name, text]) => ({ type: "plain_text", name, text })),
-    { type: "secret_text", name: "OM_ADMISSION", text: admissionHex },
-  ];
+    ...extra,
+  ],
+  observability: { enabled: false },
+});
+const stepsOf = (migrations: readonly RelayMigration[]): Record<string, unknown>[] => migrations.map((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== "tag")));
+
+/** The Script Upload metadata for the signed configuration plus the person's setup value (a secret binding, never a plain variable). */
+export function uploadMetadata(config: RelayConfig, admissionHex: string): Record<string, unknown> {
   const migrations = config.migrations ?? [];
   const last = migrations[migrations.length - 1];
   return {
-    main_module: "worker.js",
-    compatibility_date: config.compatibility_date,
-    ...(config.compatibility_flags === undefined ? {} : { compatibility_flags: config.compatibility_flags }),
-    bindings,
-    ...(last === undefined ? {} : { migrations: { new_tag: last.tag, steps: migrations.map((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== "tag"))) } }),
-    observability: { enabled: false },
+    ...releaseMetadata(config, [{ type: "secret_text", name: "OM_ADMISSION", text: admissionHex }]),
+    ...(last === undefined ? {} : { migrations: { new_tag: last.tag, steps: stepsOf(migrations) } }),
+  };
+}
+
+/**
+ * The Script Upload metadata for putting a newer release over a Beacon whose last applied Durable Object migration is `appliedTag`
+ * (ADR-0358), or `null` when that must not be done: the tag is not in this release's list (the Beacon is newer, or not this relay), or a
+ * step still to run does anything but add a SQLite class (deleting, renaming or moving one could lose stored messages).
+ * The setup value and whatever the owner set themselves (call settings, their tokens) stay as they are: OM never reads or resends them.
+ */
+export function updateMetadata(config: RelayConfig, appliedTag: string): Record<string, unknown> | null {
+  const migrations = config.migrations ?? [];
+  const at = migrations.findIndex((m) => m.tag === appliedTag);
+  if (at < 0) return null;
+  const pending = migrations.slice(at + 1);
+  if (!pending.every((m) => Object.keys(m).every((k) => k === "tag" || k === "new_sqlite_classes"))) return null;
+  const last = pending[pending.length - 1];
+  return {
+    ...releaseMetadata(config),
+    keep_bindings: ["secret_text", "secret_key", "plain_text", "json"],
+    ...(last === undefined ? {} : { migrations: { old_tag: appliedTag, new_tag: last.tag, steps: stepsOf(pending) } }),
   };
 }
 
@@ -300,35 +338,49 @@ const SECURE = "https";
 
 interface ApiBody { readonly success?: boolean; readonly result?: unknown }
 
+interface ApiAccess { readonly apiBase: string; readonly token: string; readonly fetch: typeof fetch }
+interface ApiAnswer { readonly status: number; readonly body: ApiBody | null }
+const isOk = (r: ApiAnswer): boolean => r.status >= 200 && r.status < 300 && r.body?.success !== false;
+/** One call to the provider's API with the person's short-lived token. Status 0: no answer came back. */
+const caller = (api: ApiAccess) => async (method: string, path: string, body?: BodyInit, json = true): Promise<ApiAnswer> => {
+  const headers: Record<string, string> = { authorization: `Bearer ${api.token}` };
+  if (json && body !== undefined) headers["content-type"] = "application/json";
+  try {
+    const res = await api.fetch(`${api.apiBase}${path}`, { method, headers, ...(body === undefined ? {} : { body }), credentials: "omit" });
+    let parsed: ApiBody | null = null;
+    try { parsed = await res.json() as ApiBody; } catch { parsed = null; }
+    return { status: res.status, body: parsed };
+  } catch { return { status: 0, body: null }; }
+};
+const accountsIn = (r: ApiAnswer): CloudflareAccount[] | null => (isOk(r) && Array.isArray(r.body?.result)
+  ? (r.body.result as unknown[]).filter((a): a is CloudflareAccount => isRecord(a) && typeof a.id === "string" && typeof a.name === "string").map((a) => ({ id: a.id, name: a.name })) : null);
+const uploadForm = (metadata: Record<string, unknown>, worker: Uint8Array): FormData => {
+  const form = new FormData();
+  form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+  form.append("worker.js", new Blob([worker as BlobPart], { type: "application/javascript+module" }), "worker.js");
+  return form;
+};
+
 /**
  * Deploys the verified release under a script name not already used in the account (never replacing a Worker it did not make),
  * creates the account's workers.dev name if it has none, and turns the Worker on there. The token is only passed through.
  */
 export async function deployRelay(
-  api: { readonly apiBase: string; readonly token: string; readonly fetch: typeof fetch },
+  api: ApiAccess,
   release: VerifiedRelease,
   admissionHex: string,
   opts: { readonly accountId?: string; readonly randomName?: () => string } = {},
 ): Promise<DeployResult> {
   if (!ADMISSION.test(admissionHex)) throw new Error("setup value must be 64 lowercase hex characters");
-  const call = async (method: string, path: string, body?: BodyInit, json = true): Promise<{ status: number; body: ApiBody | null }> => {
-    const headers: Record<string, string> = { authorization: `Bearer ${api.token}` };
-    if (json && body !== undefined) headers["content-type"] = "application/json";
-    try {
-      const res = await api.fetch(`${api.apiBase}${path}`, { method, headers, ...(body === undefined ? {} : { body }), credentials: "omit" });
-      let parsed: ApiBody | null = null;
-      try { parsed = await res.json() as ApiBody; } catch { parsed = null; }
-      return { status: res.status, body: parsed };
-    } catch { return { status: 0, body: null }; }
-  };
-  const ok = (r: { status: number; body: ApiBody | null }): boolean => r.status >= 200 && r.status < 300 && r.body?.success !== false;
+  const call = caller(api);
+  const ok = isOk;
 
   // 1. which account
   let accountId = opts.accountId;
   if (accountId === undefined) {
     const r = await call("GET", "/accounts?per_page=50");
-    if (!ok(r) || !Array.isArray(r.body?.result)) return { kind: "failed", step: "accounts", status: r.status };
-    const accounts = (r.body.result as unknown[]).filter((a): a is CloudflareAccount => isRecord(a) && typeof a.id === "string" && typeof a.name === "string").map((a) => ({ id: a.id, name: a.name }));
+    const accounts = accountsIn(r);
+    if (accounts === null) return { kind: "failed", step: "accounts", status: r.status };
     if (accounts.length === 0) return { kind: "no_account" };
     if (accounts.length > 1) return { kind: "choose_account", accounts };
     accountId = (accounts[0] as CloudflareAccount).id;
@@ -361,14 +413,62 @@ export async function deployRelay(
   if (scriptName === undefined) return { kind: "no_free_name" };
 
   // 4. upload the verified Worker with the signed configuration and the setup value
-  const form = new FormData();
-  form.append("metadata", new Blob([JSON.stringify(uploadMetadata(release.config, admissionHex))], { type: "application/json" }));
-  form.append("worker.js", new Blob([release.worker as BlobPart], { type: "application/javascript+module" }), "worker.js");
-  const up = await call("PUT", `${acct}/scripts/${scriptName}`, form, false);
+  const up = await call("PUT", `${acct}/scripts/${scriptName}`, uploadForm(uploadMetadata(release.config, admissionHex), release.worker), false);
   if (!ok(up)) return { kind: "failed", step: "upload", status: up.status };
 
   // 5. reachable on workers.dev, no preview addresses
   const on = await call("POST", `${acct}/scripts/${scriptName}/subdomain`, JSON.stringify({ enabled: true, previews_enabled: false }));
   if (!ok(on)) return { kind: "failed", step: "enable", status: on.status };
   return { kind: "deployed", scriptName, baseUrl: `${SECURE}://${scriptName}.${sub}.workers.dev` };
+}
+
+// ---- Putting a newer release over the person's own Beacon (ADR-0358) ----
+
+/** The script and account name in a Beacon's own workers.dev address, or `undefined` when it is not one the setup could have made (another host, a custom domain, another script name). */
+export function relayAddress(baseUrl: string): { readonly scriptName: string; readonly subdomain: string } | undefined {
+  let u: URL;
+  try { u = new URL(baseUrl); } catch { return undefined; }
+  const m = /^(om-relay(?:-[2-9])?)\.([a-z0-9-]{1,63})\.workers\.dev$/.exec(u.hostname);
+  return u.protocol !== "https:" || u.port !== "" || u.pathname !== "/" || m === null ? undefined : { scriptName: m[1] as string, subdomain: m[2] as string };
+}
+
+export type UpdateResult =
+  | { readonly kind: "uploaded" }
+  /** None of the accounts of this sign-in is the one the Beacon's address belongs to, or it holds no such Worker. */
+  | { readonly kind: "wrong_account" }
+  /** Its stored data is not something this release can take over safely. Nothing was changed. */
+  | { readonly kind: "cannot_update" }
+  /** `upload` with status 0 or 5xx: the answer was lost, so the new release may be in place all the same; ask the Beacon. */
+  | { readonly kind: "failed"; readonly step: "accounts" | "subdomain" | "scripts" | "upload"; readonly status: number };
+
+/**
+ * Replaces the code of the Worker that answers at `baseUrl` with the verified release. The account is found by its workers.dev name,
+ * which must be the one in the address, so a sign-in to another account changes nothing. The upload is one step at the provider: it is
+ * taken whole or the old release keeps running.
+ */
+export async function updateRelay(api: ApiAccess, release: VerifiedRelease, baseUrl: string): Promise<UpdateResult> {
+  const at = relayAddress(baseUrl);
+  if (at === undefined) return { kind: "cannot_update" };
+  const call = caller(api);
+  const listed = await call("GET", "/accounts?per_page=50");
+  const accounts = accountsIn(listed);
+  if (accounts === null) return { kind: "failed", step: "accounts", status: listed.status };
+  let acct: string | undefined;
+  let unread: number | undefined;
+  for (const a of accounts) {
+    if (!/^[0-9a-f]{32}$/.test(a.id)) continue;
+    const r = await call("GET", `/accounts/${a.id}/workers/subdomain`);
+    if (isOk(r) && isRecord(r.body?.result) && r.body.result.subdomain === at.subdomain) { acct = `/accounts/${a.id}/workers`; break; }
+    if (r.status === 0 || r.status >= 500) unread = r.status;
+  }
+  // An account that could not be read is not "the wrong account": the person is told to try again.
+  if (acct === undefined) return unread === undefined ? { kind: "wrong_account" } : { kind: "failed", step: "subdomain", status: unread };
+  const scripts = await call("GET", `${acct}/scripts`);
+  if (!isOk(scripts) || !Array.isArray(scripts.body?.result)) return { kind: "failed", step: "scripts", status: scripts.status };
+  const script = (scripts.body.result as unknown[]).find((x) => isRecord(x) && x.id === at.scriptName);
+  if (!isRecord(script)) return { kind: "wrong_account" };
+  const metadata = typeof script.migration_tag === "string" ? updateMetadata(release.config, script.migration_tag) : null;
+  if (metadata === null) return { kind: "cannot_update" };
+  const up = await call("PUT", `${acct}/scripts/${at.scriptName}`, uploadForm(metadata, release.worker), false);
+  return isOk(up) ? { kind: "uploaded" } : { kind: "failed", step: "upload", status: up.status };
 }

@@ -3,7 +3,7 @@
 import type { SettingKey, SettingsPageId } from "../core/settingsRegistry.ts";
 import type { AddressErrorCode, ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { createElement, Fragment } from "react";
-import type { PhotoPickerCopy, BridgeCopy, CommunitiesCopy, HomeScreenFirstCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
+import type { PhotoPickerCopy, BeaconUpdateCopy, BridgeCopy, CommunitiesCopy, HomeScreenFirstCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
 
 /** Names of the offered disappearing timers (ADR-0318), by seconds. */
 const DISAPPEAR_NAMES: Readonly<Record<number, string>> = { 300: "5 minutes", 3600: "1 hour", 28800: "8 hours", 86400: "1 day", 604800: "1 week", 2419200: "4 weeks" };
@@ -730,6 +730,8 @@ const onboardingBase: OnboardingCopy = {
           release: "OM could not check that its files are signed, so nothing was set up. Try again later, or use Other ways.",
           no_account: "The sign-in did not show an account to set it up in. Sign in at cloudflare.com once, then try again.",
           no_free_name: "Your account already has many OM delivery services. Remove one you do not use at cloudflare.com, then try again.",
+          wrong_account: "That sign-in is for a different Cloudflare account. Sign in with the one your Beacon is in.",
+          cannot_update: "This can't be updated from here, so nothing was changed.",
           deploy: "Setup did not finish. Nothing you already had was changed. Try again in a minute, or use Other ways.",
           save: "Your delivery service is set up, but it could not be saved on this device. Try again.",
           start: "The sign-in page could not be opened. Try again.",
@@ -1308,6 +1310,7 @@ export const appStrings: AppStrings = {
     "beacon.service": "beacon message delivery service address relay setup",
     "beacon.moreServices": "backup beacon move another delivery service more than one",
     "beacon.guests": "guests people using my beacon invited",
+    "beacon.update": "update upgrade new version beacon outdated old release",
     "beacon.freeUse": "free use today usage limit quota allowance ring requests storage full paused cloudflare",
     "help.report": "help report problem feedback idea bug version",
     "help.diagnosticLog": "diagnostic log logs debug report problem bug troubleshoot copy",
@@ -1349,6 +1352,7 @@ export const appStrings: AppStrings = {
     "beacon.service": "Your Beacon",
     "beacon.moreServices": "More than one Beacon",
     "beacon.guests": "Guests",
+    "beacon.update": "Update your Beacon",
     "beacon.freeUse": "Free use today",
     "help.report": "Report a problem",
     "help.diagnosticLog": "Add a diagnostic log",
@@ -3612,6 +3616,39 @@ export const freeUseCopy: FreeUseCopy = {
   uploadsBody: (resetsAt) => `Your Beacon holds new photos and files until ${freeUseClock(resetsAt)}, so messages keep arriving. Messages already here are safe.`,
   fullTitle: "New messages are waiting",
   fullBody: (resetsAt) => `New messages and contact requests to you and your guests wait on the sender's phone until ${freeUseClock(resetsAt)}, then arrive by themselves. You can still read everything already here.`,
+};
+
+const setupSignIn = onboardingCopy.relay.cloudflare.signIn;
+/**
+ * Settings > Your Beacon: the update card (ADR-0358). It reuses the setup sign-in's words where they stay true, and keeps the
+ * account-wide permission and the pass-through line behind the info button (ADR-0130 rule 2, ADR-0353 decision 8).
+ */
+export const beaconUpdateCopy: BeaconUpdateCopy = {
+  heading: "A new version is ready",
+  body: "Your chats, contacts and settings stay as they are.",
+  done: "Your Beacon is up to date",
+  signIn: {
+    ...setupSignIn,
+    heading: "Update your Beacon",
+    start: "Update your Beacon",
+    line: "Sign in once. It takes a minute",
+    intro: "OM checks that the new version is signed, then puts it in place of the old one in your own Cloudflare account. Your Beacon may pause for a few seconds. The signature shows the version comes from OM. Nobody independent has checked it yet.",
+    permission: "While it updates, Cloudflare lets OM manage every Worker (small online program) in your account, not only OM's. OM changes only your Beacon, and hands the permission back when it is done. Cloudflare only lets OM's own website talk to it, so the update passes through OM's website for that minute. It keeps nothing.",
+    account: "Sign in with the same account you used to set up your Beacon.",
+    steps: { ...setupSignIn.steps, deploying: "Updating your Beacon. This part takes a minute", checking: "Checking that it works" },
+    notAnswering: "OM sent the update, but your Beacon has not confirmed it yet. This can take a minute or two. Wait a little, then press Check again.",
+    failed: {
+      ...setupSignIn.failed,
+      declined: "You did not allow it on the sign-in page, so nothing was changed. Your Beacon keeps working as it is.",
+      refused: "The sign-in turned OM down. That is a problem on our side, not yours. Your Beacon keeps working as it is.",
+      sign_in: "The sign-in did not finish, so nothing was changed. Try again in a minute.",
+      blocked: "You signed in, but OM could not finish from this browser, so nothing was changed. Your Beacon keeps working as it is.",
+      release: "OM could not check that the new version is signed, so nothing was changed. Try again later.",
+      no_account: "That sign-in did not show your Beacon's account. Sign in with the one you used to set it up.",
+      cannot_update: "Your Beacon can't be updated from here right now, so nothing was changed. It keeps working as it is.",
+      deploy: "The update did not finish. Your Beacon keeps working as it is. Try again in a minute.",
+    },
+  },
 };
 
 /**

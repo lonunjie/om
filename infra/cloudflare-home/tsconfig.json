@@ -4,10 +4,11 @@
     "lib": ["ES2023"],
     "types": ["@cloudflare/workers-types/2023-07-01"],
     "composite": false,
+    "resolveJsonModule": true,
     "declaration": false,
     "noEmit": true,
     "rootDir": "../.."
   },
-  "include": ["src", "../../packages/om-home-wire/src"],
+  "include": ["src", "package.json", "../../packages/om-home-wire/src"],
   "exclude": ["../../packages/om-home-wire/src/**/*.test.ts"]
 }

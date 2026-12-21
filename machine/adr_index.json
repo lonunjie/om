@@ -4006,6 +4006,15 @@
       "path": "decisions/ADR-0357-optional-profile-photo-sent-only-to-contacts-in-session.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0358",
+      "title": "A Beacon is updated from the person's OM app with the setup sign-in: no Worker Loader, no stored Cloudflare credential, no paid plan",
+      "status": "Accepted by operator delegation (Majal, 2026-12-22: \"study the possibility and build the thin shell/loader for Beacons without using Worker ",
+      "date": "2026-12-22",
+      "path": "decisions/ADR-0358-update-your-beacon-from-the-app-with-the-setup-sign-in.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

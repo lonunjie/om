@@ -17,6 +17,8 @@ export type CloudflareSetupFailure =
   | "release" // the signed delivery-service files could not be fetched or did not verify
   | "no_account"
   | "no_free_name"
+  | "wrong_account" // an update (ADR-0358): the sign-in is not for the account the Beacon is in
+  | "cannot_update" // an update: this Beacon cannot take the release safely, so nothing was changed
   | "deploy"
   | "save"
   | "start"; // the sign-in page could not be opened

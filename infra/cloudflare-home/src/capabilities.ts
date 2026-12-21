@@ -62,7 +62,7 @@ export function capabilitiesDocument(env: Env, recoveryScopeId?: string): Record
     provider_id: env.OM_PROVIDER_ID ?? "om-reference-home",
     provider_kinds: ["relay", "key_material", "discovery_relay", "intro_gate", ...(blobsOn(env) ? ["blob"] : []), ...(recoveryOn(env) ? ["recovery"] : []), ...(media === undefined ? [] : ["media"])],
     durability_class: "durable",
-    features: Object.values(FEATURES).filter((f) => (f !== FEATURES.relayWake || wakeOn(env)) && (f !== FEATURES.admission || admissionHashes(env).length > 0) && (f !== FEATURES.blobSpool || blobsOn(env)) && (f !== FEATURES.relayPush || pushOn(env)) && (f !== FEATURES.relayUsage || usageOn(env)) && (f !== FEATURES.recoveryStore || recoveryOn(env)) && (f !== FEATURES.mediaTurn || media !== undefined) && (f !== FEATURES.mediaSfu || sfuOn(env)) && (f !== FEATURES.sponsorship || sponsorshipOn(env))).sort(),
+    features: Object.values(FEATURES).filter((f) => (f !== FEATURES.relayWake || wakeOn(env)) && ((f !== FEATURES.admission && f !== FEATURES.relayRelease) || admissionHashes(env).length > 0) && (f !== FEATURES.blobSpool || blobsOn(env)) && (f !== FEATURES.relayPush || pushOn(env)) && (f !== FEATURES.relayUsage || usageOn(env)) && (f !== FEATURES.recoveryStore || recoveryOn(env)) && (f !== FEATURES.mediaTurn || media !== undefined) && (f !== FEATURES.mediaSfu || sfuOn(env)) && (f !== FEATURES.sponsorship || sponsorshipOn(env))).sort(),
     ...(media === undefined ? {} : { media }),
     api_versions: ["1"],
     health: "healthy",

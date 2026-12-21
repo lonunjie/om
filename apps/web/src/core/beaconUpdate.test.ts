@@ -1,0 +1,210 @@
+// "Update your Beacon" (ADR-0358) end to end over a stand-in for Cloudflare's API: a really signed release (throwaway root), the real
+// pass-through function in front of the API (so every call the update makes is one it lets through), and a stand-in Beacon that runs
+// whatever was uploaded last.
+import { createHash } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+import type { CloudflareSetupOutcome } from "@om/ui";
+import type { RunningRelease } from "@om/provider-http";
+import { NOW, delegate, mkOnline, mkRoot, pinOf, signWith } from "../../build/testkit";
+import type { BundleManifest } from "../update/manifest";
+import { beaconUpdateCopy } from "../copy/en";
+import { createBeaconUpdate } from "./beaconUpdate";
+import { pendingOrigin, readInstallProfile, relayAddress, updateMetadata, type PendingStore, type RelayConfig } from "./cloudflareInstall";
+import { routeSignInReturn } from "./cloudflareSetup";
+// @ts-expect-error plain JavaScript that ships in the release folder
+import { handleSetupCall as passThrough } from "../../../../deploy/cloudflare-pages/functions/cf-setup/[[path]].js";
+
+const handleSetupCall = passThrough as (request: Request, upstream: typeof fetch) => Promise<Response>;
+const APP = "https://app.example";
+const BEACON = "https://om-relay-2.mine.workers.dev";
+const MINE = "a".repeat(32);
+const OTHER = "b".repeat(32);
+const TOKEN = "tok_0123456789abcdefghij";
+const readProfile = () => {
+  const p = readInstallProfile({
+    VITE_OM_CF_OAUTH_CLIENT_ID: "om-client", VITE_OM_CF_OAUTH_AUTHORIZE_URL: "https://auth.example/auth", VITE_OM_CF_OAUTH_TOKEN_URL: "https://auth.example/token",
+    VITE_OM_CF_OAUTH_REVOKE_URL: "https://auth.example/revoke", VITE_OM_CF_API_URL: "/cf-setup/client/v4", VITE_OM_CF_OAUTH_SCOPES: "a b", VITE_OM_RELAY_RELEASE_URL: `${APP}/relay-release/`,
+  }, `${APP}/`);
+  if (p === undefined) throw new Error("no profile");
+  return p;
+};
+const ROOT = mkRoot();
+const ONLINE = mkOnline();
+const DELEGATION = delegate({ roots: [ROOT], online: ONLINE });
+const TRUST = { roots: pinOf([ROOT]), now: () => NOW };
+const WORKER = new TextEncoder().encode("export default {};");
+const CONFIG = {
+  main: "relay/worker.js", no_bundle: true, compatibility_date: "2026-06-01", vars: { OM_ADMISSION_REQUIRED: "1" },
+  durable_objects: { bindings: [{ name: "QUEUES", class_name: "MailboxQueue" }] },
+  migrations: [{ tag: "v1", new_sqlite_classes: ["MailboxQueue"] }, { tag: "v2", new_sqlite_classes: ["BlobSpool"] }, { tag: "v3", new_sqlite_classes: ["GuestRegistry"] }],
+} satisfies RelayConfig & Record<string, unknown>;
+const manifestOf = (version: string) => signWith({
+  format: "om.relay-release/1", version, worker: "relay/worker.js", files: [{ path: "relay/worker.js", sha256: createHash("sha256").update(WORKER).digest("hex"), bytes: WORKER.byteLength }],
+  config: { wrangler: CONFIG, package: {} }, createdFrom: { gitCommit: "abc" }, signature: null,
+} as unknown as BundleManifest, DELEGATION, ONLINE);
+const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const memStore = (): PendingStore => { const m = new Map<string, string>(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
+
+interface World {
+  running?: RunningRelease;
+  tag?: string | undefined;
+  newest?: string;
+  manifest?: unknown;
+  accounts?: { id: string; subdomain: string; status?: number }[];
+  /** What the API answers the upload; `lost`: it is applied but no answer comes back. */
+  upload?: "ok" | "refused" | "lost";
+  /** The Beacon keeps answering with the old code after the upload. */
+  slow?: boolean;
+}
+function rig(w: World = {}) {
+  let running: RunningRelease = w.running ?? { kind: "silent" };
+  const newest = w.newest ?? "0.5.0";
+  const calls: string[] = [];
+  const uploads: Record<string, unknown>[] = [];
+  let revoked = 0;
+  const accounts = w.accounts ?? [{ id: OTHER, subdomain: "work" }, { id: MINE, subdomain: "mine" }];
+  const cloudflare = (async (url: string, init: RequestInit) => {
+    const path = url.replace("https://api.cloudflare.com/client/v4", "");
+    calls.push(`${init.method ?? "GET"} ${path}`);
+    if (path === "/accounts?per_page=50") return json({ success: true, result: accounts.map((a) => ({ id: a.id, name: a.subdomain })) });
+    const a = accounts.find((x) => path.startsWith(`/accounts/${x.id}/workers/`));
+    if (a?.status !== undefined) return json({ success: false }, a.status);
+    if (path.endsWith("/workers/subdomain")) return json({ success: true, result: { subdomain: a?.subdomain } });
+    if (path.endsWith("/workers/scripts")) return json({ success: true, result: [{ id: "my-site" }, { id: "om-relay", migration_tag: "v1" }, { id: "om-relay-2", ...("tag" in w ? { migration_tag: w.tag } : { migration_tag: "v2" }) }] });
+    if (init.method === "PUT") {
+      if (w.upload === "refused") return json({ success: false }, 400);
+      const form = await new Response(init.body, { headers: init.headers ?? {} }).formData();
+      uploads.push(JSON.parse(await (form.get("metadata") as File).text()) as Record<string, unknown>);
+      expect(new Uint8Array(await (form.get("worker.js") as File).arrayBuffer())).toEqual(WORKER);
+      if (w.slow !== true) running = { kind: "ok", version: newest };
+      if (w.upload === "lost") throw new Error("connection lost");
+      return json({ success: true, result: {} });
+    }
+    return json({ success: false }, 404);
+  }) as unknown as typeof fetch;
+  const fetchFn = (async (url: string, init?: RequestInit) => {
+    if (url === `${APP}/relay-release/relay-manifest.json`) return json(w.manifest ?? manifestOf(newest));
+    if (url === `${APP}/relay-release/relay/worker.js`) return new Response(WORKER);
+    if (url === "https://auth.example/token") return json({ access_token: TOKEN, token_type: "bearer" });
+    if (url === "https://auth.example/revoke") { revoked++; return new Response(null, { status: 200 }); }
+    return handleSetupCall(new Request(url, init), cloudflare);
+  }) as unknown as typeof fetch;
+  const store = memStore();
+  let page = `${APP}/`;
+  const update = createBeaconUpdate({
+    profile: readProfile(), store, fetch: fetchFn, trustRoot: TRUST, baseUrl: BEACON, pageUrl: () => page, clearReturn: () => { page = `${APP}/`; },
+    go: (u) => { page = `${APP}/?code=c0de&state=${new URL(u).searchParams.get("state") ?? ""}`; }, running: () => Promise.resolve(running), wait: () => Promise.resolve(), tries: 2,
+  });
+  if (update === undefined) throw new Error("not offered");
+  const run = async (): Promise<CloudflareSetupOutcome> => { expect(await update.signIn.start()).toBe(true); expect(update.signIn.isReturn()).toBe(true); return update.signIn.finish(() => undefined); };
+  return { update, run, calls, uploads, store, revoked: () => revoked, setRunning: (r: RunningRelease) => { running = r; }, page: () => page };
+}
+const puts = (calls: readonly string[]): string[] => calls.filter((c) => !c.startsWith("GET "));
+
+describe("when the card shows", () => {
+  it("only for a newer signed release, and never when the Beacon cannot be asked", async () => {
+    const offered = async (w: World) => rig(w).update.available();
+    expect(await offered({ running: { kind: "silent" } })).toBe(true);
+    expect(await offered({ running: { kind: "ok", version: "0.4.9" } })).toBe(true);
+    expect(await offered({ running: { kind: "ok", version: "0.5.0" } })).toBe(false);
+    expect(await offered({ running: { kind: "ok", version: "0.10.0" } })).toBe(false);
+    expect(await offered({ running: { kind: "failed" } })).toBe(false);
+    expect(await offered({ running: { kind: "silent" }, newest: "0.4.0" })).toBe(false); // that release could not confirm itself afterwards
+    expect(await offered({ manifest: { ...manifestOf("0.5.0"), version: "0.9.0" } })).toBe(false);
+  });
+
+  it("only for an address the setup makes", () => {
+    expect(relayAddress(BEACON)).toEqual({ scriptName: "om-relay-2", subdomain: "mine" });
+    for (const other of ["https://home.example", "https://my-site.mine.workers.dev", "https://om-relay.mine.workers.dev.evil.example", "http://om-relay.mine.workers.dev", "https://om-relay.a.b.workers.dev", "https://om-relay.mine.workers.dev:8443", "nope"]) expect(relayAddress(other), other).toBeUndefined();
+  });
+});
+
+describe("updating", () => {
+  it("finds the Beacon's own account, replaces only its code, keeps the setup value unread, hands the permission back, and is done when the Beacon says so", async () => {
+    const r = rig();
+    expect(await r.run()).toEqual({ kind: "connected", revokeFailed: false });
+    expect(puts(r.calls)).toEqual([`PUT /accounts/${MINE}/workers/scripts/om-relay-2`]);
+    expect(r.uploads[0]).toEqual({
+      main_module: "worker.js", compatibility_date: "2026-06-01", observability: { enabled: false },
+      bindings: [{ type: "durable_object_namespace", name: "QUEUES", class_name: "MailboxQueue" }, { type: "plain_text", name: "OM_ADMISSION_REQUIRED", text: "1" }],
+      keep_bindings: ["secret_text", "secret_key", "plain_text", "json"],
+      migrations: { old_tag: "v2", new_tag: "v3", steps: [{ new_sqlite_classes: ["GuestRegistry"] }] },
+    });
+    expect(r.revoked()).toBe(1);
+    expect(await r.update.available()).toBe(false);
+  });
+
+  it("an upload whose answer was lost is settled by asking the Beacon; a refused one changed nothing", async () => {
+    expect(await rig({ upload: "lost" }).run()).toMatchObject({ kind: "connected" });
+    const refused = rig({ upload: "refused" });
+    expect(await refused.run()).toEqual({ kind: "failed", reason: "deploy", revokeFailed: false });
+    expect(refused.revoked()).toBe(1);
+  });
+
+  it("changes nothing for another account's sign-in, and does not call an unreadable account the wrong one", async () => {
+    const wrong = rig({ accounts: [{ id: OTHER, subdomain: "work" }] });
+    expect(await wrong.run()).toEqual({ kind: "failed", reason: "wrong_account", revokeFailed: false });
+    const down = rig({ accounts: [{ id: MINE, subdomain: "mine", status: 503 }] });
+    expect(await down.run()).toEqual({ kind: "failed", reason: "deploy", revokeFailed: false });
+    for (const r of [wrong, down]) { expect(puts(r.calls)).toEqual([]); expect(r.revoked()).toBe(1); }
+  });
+
+  it("changes nothing when the stored data is not this release's to take over, the release is not signed, or the Beacon refuses this device", async () => {
+    for (const w of [{ tag: "v9" }, { tag: undefined }] satisfies World[]) {
+      const r = rig(w);
+      expect(await r.run()).toEqual({ kind: "failed", reason: "cannot_update", revokeFailed: false });
+      expect(puts(r.calls)).toEqual([]);
+    }
+    const unsigned = rig({ manifest: { ...manifestOf("0.5.0"), version: "0.9.0" } });
+    expect(await unsigned.run()).toMatchObject({ kind: "failed", reason: "release" });
+    const refused = rig({ running: { kind: "failed" } });
+    expect(await refused.run()).toMatchObject({ kind: "failed", reason: "cannot_update" });
+    for (const r of [unsigned, refused]) { expect(r.calls).toEqual([]); expect(r.revoked()).toBe(1); }
+  });
+
+  it("never puts an older or equal release over the Beacon, even if the sign-in was already under way", async () => {
+    const r = rig({ running: { kind: "ok", version: "0.6.0" } });
+    expect(await r.run()).toEqual({ kind: "connected", revokeFailed: false });
+    expect(r.calls).toEqual([]);
+  });
+
+  it("says it is not confirmed when the Beacon does not report the new release yet, and Check again settles it without a sign-in", async () => {
+    const r = rig({ slow: true });
+    expect(await r.run()).toEqual({ kind: "not_answering", baseUrl: BEACON, revokeFailed: false });
+    r.setRunning({ kind: "ok", version: "0.5.0" });
+    expect(await r.update.signIn.check(BEACON, () => undefined)).toEqual({ kind: "connected", revokeFailed: false });
+    expect(r.revoked()).toBe(1);
+  });
+});
+
+describe("what an update may do to stored data", () => {
+  it("sends no migration when none is pending, and refuses any step that is not a new SQLite class", () => {
+    expect(updateMetadata(CONFIG, "v3")).not.toHaveProperty("migrations");
+    for (const step of [{ deleted_classes: ["MailboxQueue"] }, { renamed_classes: [{ from: "A", to: "B" }] }, { transferred_classes: [] }, { new_classes: ["X"] }]) {
+      expect(updateMetadata({ ...CONFIG, migrations: [...CONFIG.migrations, { tag: "v4", ...step }] }, "v3")).toBeNull();
+    }
+    expect(updateMetadata({ ...CONFIG, migrations: [{ tag: "v1", deleted_classes: ["Old"] }, { tag: "v2", new_sqlite_classes: ["B"] }] }, "v1")).not.toBeNull(); // already applied: not run again
+  });
+});
+
+describe("the way back from the sign-in page", () => {
+  it("lands on Settings > Your Beacon, and only the update card takes it", async () => {
+    const r = rig();
+    await r.update.signIn.start();
+    expect(pendingOrigin(r.store)).toBe("beacon_update");
+    const u = new URL(r.page());
+    const replace = vi.fn();
+    routeSignInReturn(r.store, u, replace);
+    expect(replace).toHaveBeenCalledWith(`/settings/beacon${u.search}`);
+  });
+});
+
+describe("words", () => {
+  it("says the permission covers the whole account, and never that nothing changed when that is not known", () => {
+    expect(beaconUpdateCopy.signIn.permission).toMatch(/every Worker .* in your account, not only OM's/);
+    expect(beaconUpdateCopy.signIn.intro).toMatch(/Nobody independent has checked it yet/); // ADR-0133 section 2: said while no transparency monitor exists
+    expect(beaconUpdateCopy.signIn.notAnswering).not.toMatch(/nothing was changed/);
+    for (const line of [beaconUpdateCopy.heading, beaconUpdateCopy.done, beaconUpdateCopy.signIn.line]) expect(line.endsWith(".")).toBe(false);
+    for (const text of Object.values(beaconUpdateCopy.signIn.failed)) expect(text).not.toMatch(/Other ways/);
+  });
+});

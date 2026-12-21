@@ -1,6 +1,8 @@
 # Updating Beacons made by the sign-in setup: findings and plan (2026-12-21)
 
-**Design sources read:** `apps/web/src/core/cloudflareInstall.ts` and `cloudflareSetup.ts` (what the sign-in deploys), ADR-0354 decision 12, Cloudflare's own Dynamic Workers pages (changelog 2026-03-24, pricing, limits, Durable Object facets). **Not read this session:** [`CLOUDFLARE_REFERENCE_DEPLOYMENT.md`](../architecture/providers/CLOUDFLARE_REFERENCE_DEPLOYMENT.md), [`PROVISIONING_AND_BOOTSTRAP.md`](../architecture/providers/PROVISIONING_AND_BOOTSTRAP.md) section 10 and [`CLIENTHOST_UPDATE_LIFECYCLE.md`](../architecture/client/CLIENTHOST_UPDATE_LIFECYCLE.md) in full; the plan below must be checked against them before anything is built.
+> **Applied 2026-12-22 by ADR-0358**, which replaces this plan. The card was built. Two corrections: the capabilities document does not name the release a Beacon runs (a new owner-only read does, home-api.md section 3.6), and a Worker made by the deploy button is updated too when its name matches.
+
+**Design sources read:** `apps/web/src/core/cloudflareInstall.ts` and `cloudflareSetup.ts` (what the sign-in deploys), ADR-0354 decision 12, Cloudflare's own Dynamic Workers pages (changelog 2026-03-24, pricing, limits, Durable Object facets). **Not read this session:** [`CLOUDFLARE_REFERENCE_DEPLOYMENT.md`](../../architecture/providers/CLOUDFLARE_REFERENCE_DEPLOYMENT.md), [`PROVISIONING_AND_BOOTSTRAP.md`](../../architecture/providers/PROVISIONING_AND_BOOTSTRAP.md) section 10 and [`CLIENTHOST_UPDATE_LIFECYCLE.md`](../../architecture/client/CLIENTHOST_UPDATE_LIFECYCLE.md) in full; the plan below must be checked against them before anything is built.
 
 ## Do Beacons made by the sign-in get updates at all?
 

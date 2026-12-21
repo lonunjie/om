@@ -1,0 +1,67 @@
+# ADR-0358 — A Beacon is updated from the person's OM app with the setup sign-in: no Worker Loader, no stored Cloudflare credential, no paid plan
+
+- **Status:** Accepted by operator delegation (Majal, 2026-12-22: "study the possibility and build the thin shell/loader for Beacons without using Worker Loader. We want normal users to stay on free Cloudflare accounts as far as possible", and to build and push it when the path is sound). It amends no audited text: it is the approval-required mode that [`CLIENTHOST_UPDATE_LIFECYCLE.md`](../docs/architecture/client/CLIENTHOST_UPDATE_LIFECYCLE.md) section 4 rule 4 already allows, applied to the Beacon. Nothing here is released. No security claim: the beta keeps saying "not independently audited; no security claims".
+- **Date:** 2026-12-22
+- **Decided by:** agent under operator delegation
+- **Builds on:** ADR-0349 and ADR-0353 (the short-lived Cloudflare sign-in and its pass-through), ADR-0354 (Beacons, guests), ADR-0178 (no running live-served code), ADR-0129 rule 12 and ADR-0133 section 2 (who decides an update; what must be said while no monitor exists), ADR-0186 and ADR-0304 (a Beacon stays free by default), ADR-UIUX-0019 (settings).
+- **Replaces:** the plan in [`2026-12-21-beacon-updates-plan.md`](../docs/reports/completed/2026-12-21-beacon-updates-plan.md).
+- **Design sources read in full:** ADR-0129, 0133, 0178, 0186, 0304, 0354, 0356 (0349 from its decision on, 0353 nearly all); [`CLOUDFLARE_REFERENCE_DEPLOYMENT.md`](../docs/architecture/providers/CLOUDFLARE_REFERENCE_DEPLOYMENT.md), [`PROVISIONING_AND_BOOTSTRAP.md`](../docs/architecture/providers/PROVISIONING_AND_BOOTSTRAP.md), [`SOFTWARE_SUPPLY_CHAIN_AND_UPDATES.md`](../docs/architecture/providers/SOFTWARE_SUPPLY_CHAIN_AND_UPDATES.md), [`VULNERABILITY_RESPONSE_AND_SECURITY_ADVISORIES.md`](../docs/architecture/providers/VULNERABILITY_RESPONSE_AND_SECURITY_ADVISORIES.md), [`CLIENTHOST_UPDATE_LIFECYCLE.md`](../docs/architecture/client/CLIENTHOST_UPDATE_LIFECYCLE.md), [`UI_CORE_PLATFORM_CONTRACT.md`](../docs/architecture/ux/UI_CORE_PLATFORM_CONTRACT.md), [`AGENT_ARCHITECTURE_RULES.md`](../docs/process/AGENT_ARCHITECTURE_RULES.md), [`CONSTITUTION_DIGEST.md`](../docs/constitution/CONSTITUTION_DIGEST.md), the settings brief of 2026-12-21; [`home-api.md`](../spec/protocol/home-api.md) sections 3 to 5. **Not read in full:** the other documents and ADRs that `tools/design_gate.py needs` lists for these paths (discovery, delivery, metadata, most UX and client documents, HOME_ONBOARDING_TIERS), and most of [`AGENT_UX_BRIEF.md`](../docs/ux-design/AGENT_UX_BRIEF.md) was read but not all.
+
+## Context
+
+The sign-in setup deploys one signed release into the person's own Cloudflare account and stops. Nothing updates it afterwards. The obvious shape, a thin Worker that loads OM's newest signed release, needs a way to run code that was not deployed with it.
+
+What Cloudflare documents (read 2026-12-22):
+
+- **Worker Loader is paid-only.** Dynamic Workers are "currently only available on the Workers Paid plan" ([pricing](https://developers.cloudflare.com/dynamic-workers/pricing/)).
+- **Nothing else runs loaded code.** `eval()`, `new Function` and compiling WebAssembly from bytes are not available in a Worker ([web standards](https://developers.cloudflare.com/workers/runtime-apis/web-standards/)). So on the free plan **a loader is not possible**; new code reaches a Beacon only as a new deployment, and the question becomes who deploys it, with which permission.
+- **Free limits:** 10 ms of CPU for an HTTP request or a scheduled run, and five scheduled triggers per account ([limits](https://developers.cloudflare.com/workers/platform/limits/)).
+- **Tokens for one Worker exist since 2026-09-15** ([authorization](https://developers.cloudflare.com/workers/authorization/workers/)): an "Editor" token can deploy one named Worker and touch nothing else. It can be made only after that Worker exists, by hand in the dashboard or by a credential that may itself create tokens.
+- **Uploading over a Worker** can keep its secrets without reading them (`keep_bindings`), and takes the pending Durable Object migrations in the same step ([upload metadata](https://developers.cloudflare.com/workers/configuration/multipart-upload-metadata/)). A rollback across a Durable Object class change is refused ([rollbacks](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)).
+
+## The ways, compared
+
+| Way | Free plan | Signature check | Credential at rest | What the person does | Verdict |
+|---|---|---|---|---|---|
+| Worker Loader shell | no | in the shell | none | nothing | out: paid |
+| Shell that interprets signed code (a JavaScript engine in WebAssembly) | in name only: 10 ms of CPU | in the shell | none | nothing | out: too slow, and a second sandbox to audit |
+| Beacon redeploys itself with a stored one-Worker token | yes | in the Beacon | yes, in the Worker strangers can reach | makes a token by hand, or grants OM the right to create tokens | not now: needs the operator, see below |
+| App holds a stored one-Worker token | yes | in the app | yes, on the device | the same as above, then one tap | out: the same minting problem, and a lasting secret on a phone |
+| **App signs in again for each update** | yes | in the app, against pinned roots | **none** | one tap and the sign-in they know | **chosen** |
+| Deploy button or Workers Builds | yes | none by OM | a Git connection | keeps a GitHub account and copy | stays under "Other ways" |
+
+## Decision
+
+1. **The person's OM app is the update controller.** Settings > Your Beacon shows a card, "A new version is ready", with one button, **Update your Beacon**. It runs the same Cloudflare sign-in as setup, verifies the signed release against the roots built into the app, replaces the Beacon's code, hands the permission back, and is done only when the Beacon itself says it runs the new release. No bar, badge or background check: the question is asked when that page opens.
+2. **Always the owner's choice, and honest about it.** Automatic deployment needs two independent transparency monitors and a delay (ADR-0129 rule 12, ADR-0133), and no monitor exists yet. So every update is approved by the owner, and the information text says that nobody independent has checked the version yet.
+3. **The Beacon says what it runs, to its owner only.** New optional read `GET /v1/relay/release`, feature `om.relay.release.v1` ([`home-api.md`](../spec/protocol/home-api.md) section 3.6). The public capabilities document does not carry the version, so strangers cannot search for Beacons that are behind. A Beacon that cannot answer counts as 0.4.0, the last release without this read.
+4. **What is replaced, and what is not.** The account is found by its own workers.dev name, which must match the Beacon's address, and the Worker's name must be one that setup gives out. The Beacon must accept this device's setup secret. A sign-in to another account changes nothing. The setup value and anything the owner set (call settings and their tokens) stay in place and are never read or resent.
+5. **Refusals, all before anything is changed:** a release that does not verify; one that is not newer than what the Beacon reports (asked again right before the upload); a Beacon whose last Durable Object migration this release does not know; and any pending migration step that does more than add a SQLite class. Deleting, renaming or moving a class could lose stored messages and will need its own decision.
+6. **No automatic rollback.** The upload is taken whole or not at all, so a failed one leaves the old release running. If the answer to the upload is lost, the Beacon is asked. OM does not put an older release back by itself: a brief slow start would look like a fault, Cloudflare refuses it across a Durable Object change, and it needs calls the pass-through does not allow. A faulty release is answered with a newer signed one; the owner can also use Cloudflare's own version list where no class changed.
+7. **Nothing new in the path.** The update uses only the calls ADR-0353 already lets through. Relay releases are versioned from 0.5.0 on for the new read.
+
+## The self-updating Beacon: possible, not chosen
+
+A stored one-Worker token is now a small power: it can change that Beacon and nothing else. It is still not built, for these reasons:
+
+- **Getting the token.** A person must create it by hand, or OM's sign-in must ask for the right to create tokens, a larger power than today's, passing through OM's site. Whether Cloudflare offers that right to OAuth clients was not verified.
+- **Keeping it.** The Beacon answers strangers. A fault in it would let an attacker replace the Beacon for good instead of for one request. R-262 ([`PROVISIONING_AND_BOOTSTRAP.md`](../docs/architecture/providers/PROVISIONING_AND_BOOTSTRAP.md) section 4) keeps provisioning credentials out of a Home. A second, private Worker would hold it more safely, but then nothing updates that one.
+- **It would not save the tap yet.** Without two monitors the owner must still approve every update.
+
+Revisit when transparency monitors exist. It then needs the operator's decision, because it departs from R-262.
+
+## Where did authority go?
+
+Nowhere new. The app already had this account-wide permission for the minute of a setup; it now asks for it again for the minute of an update and gives it back. OM's website, which serves the app and relays these calls, can see and could misuse that permission during that minute, as with setup (ADR-0353). The release signers decide what counts as a release; the owner decides whether it is installed. The Beacon gains no power over itself.
+
+## Consequences
+
+- A normal person stays on Cloudflare's free plan and needs no token, GitHub account or command line.
+- Beacons that nobody updates stay old. An owner who never opens Settings > Your Beacon is not told. A notice elsewhere was left out, because it would be new product behaviour.
+- The card appears only once a signed relay release of 0.5.0 or later is published. This change signs and releases nothing.
+- No card for a Beacon on a custom domain or another host, for a guest, on a device without the setup secret, or while the Beacon cannot be reached (so a broken Beacon is not repaired from here).
+- A Beacon made with the deploy button is updated too when its name matches. Its GitHub copy stays old, and a later push there would put the old code back.
+- A new release can add plain settings and storage classes, but a plain setting a later release drops stays on the Worker, unused.
+- **Not tried on a real Cloudflare account.** The tests use a stand-in for Cloudflare's API and the real Worker bundle in Miniflare. `migration_tag` in the script list, and `keep_bindings` together with migrations, are taken from Cloudflare's documentation and wrangler's source. The first real update should be made on a test Beacon.
+
+Tests: `apps/web/src/core/beaconUpdate.test.ts` (through the real pass-through function), `apps/web/src/core/homeSettings.test.ts`, `packages/om-ui/src/home/BeaconUpdate.test.tsx`, `packages/om-provider-http/src/release.test.ts`, `packages/om-home-wire/src/release.test.ts`, `infra/cloudflare-home/test/release.test.ts` (old release to new over the same storage).

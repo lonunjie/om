@@ -46,6 +46,9 @@ The updater is manual in this version. A new signed release is a new version of 
 `SHA256SUMS`, `provenance.intoto.jsonl`, `release.lock`, `verify*.mjs`, [`wrangler.json`](wrangler.json), [`package.json`](../../../../package.json) and `pnpm-lock.yaml` with the new ones, run
 `node verify.mjs`, commit. `release.lock` also takes a `minVersion` floor that refuses older releases. An automatic, staged updater
 that checks independent transparency monitors is specified (CLIENTHOST_UPDATE_LIFECYCLE section 4) and not built yet.
+
+If your delivery service still has the name this template gave it and its workers.dev address, the OM app that set it up can also update it: Settings > Your Beacon > Update
+your Beacon. That does not change this repository, so bring the files here up to date as above before your next push, or the push puts the old release back.
 Taking release 0.2.0 over 0.1.x adds the temporary file storage (a second Durable Object migration, `v2`); your queues, messages and keys are kept.
 Taking release 0.3.0 over 0.2.x adds three more migrations (`v3` usage counter, `v4` recovery store, `v5` push alerts); your queues, messages, blobs and keys are kept. Alerts need the Home's admission value to be set, as for the other owner features.
 Taking release 0.4.0 over 0.3.x adds one more migration (`v6`, the call room for calls past four devices); everything else is kept.

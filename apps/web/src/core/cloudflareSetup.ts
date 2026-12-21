@@ -12,7 +12,8 @@ import {
 /** How storing a checked address went: first run saves the main service, Settings adds a backup. */
 export type SaveResult = "ok" | "failed";
 
-export interface CloudflareSetupInput {
+/** What signing in needs, whatever is done with the permission afterwards. */
+export interface SignInInput {
   readonly profile: CloudflareInstallProfile;
   /** Which screen this block is on; the return reopens the same screen. */
   readonly origin: SignInOrigin;
@@ -30,6 +31,9 @@ export interface CloudflareSetupInput {
    * Cloudflare then refuses at once with `invalid_scope` (phones, 2026-12-21). Left out, or `false`, the sign-in opens as before.
    */
   readonly freshen?: () => Promise<boolean>;
+}
+
+export interface CloudflareSetupInput extends SignInInput {
   /** The setup value for the new delivery service (the same one the deploy-button path shows). */
   readonly prepare: () => Promise<string>;
   readonly probe: (baseUrl: string) => Promise<HomeProbeResult>;
@@ -55,20 +59,56 @@ const readStartFlag = (store: PendingStore, origin: SignInOrigin, now = Date.now
   } catch { return false; }
 };
 
-export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSignInServices {
+type Failed = Extract<CloudflareSetupOutcome, { kind: "failed" }>;
+
+/** The sign-in itself, shared by setup and by the Beacon update (ADR-0358): one short-lived permission, held only in this closure. */
+export function createSignInSession(input: SignInInput) {
   const { profile, store } = input;
+  let token: string | undefined;
+  return {
+    start: async (): Promise<boolean> => {
+      try {
+        // Updated once already for this press (the flag is there): never a second time, so a release that keeps offering itself cannot loop.
+        const resumed = store.getItem(START_AFTER_UPDATE) !== null;
+        store.removeItem(START_AFTER_UPDATE);
+        if (!resumed && input.freshen !== undefined && await input.freshen().catch(() => false)) {
+          store.setItem(START_AFTER_UPDATE, JSON.stringify({ origin: input.origin, at: Date.now() }));
+          return true; // the page reloads into the newer release and starts the sign-in there
+        }
+        input.go(await beginSignIn(profile, store, Date.now(), input.origin));
+        return true;
+      } catch { return false; }
+    },
+    startPending: (): boolean => token === undefined && readStartFlag(store, input.origin),
+    // A return with no pending entry (started in another window, or already used) is first run's to explain: Settings is reached only with an identity.
+    isReturn: (): boolean => token === undefined && isSignInReturn(input.pageUrl()) && (pendingOrigin(store) ?? "first_run") === input.origin,
+    /** The permission of this session, trading the return for it the first time. */
+    async permission(progress: (s: CloudflareSetupStep) => void): Promise<string | Failed> {
+      if (token !== undefined) return token;
+      progress("signing_in");
+      const r = await finishSignIn(profile, store, input.pageUrl(), input.fetch);
+      input.clearReturn();
+      if (!r.ok) return { kind: "failed", reason: r.reason === "declined" || r.reason === "refused" ? r.reason : r.reason === "token_failed" ? "sign_in" : "expired", revokeFailed: false, ...(r.detail === undefined ? {} : { detail: r.detail }) };
+      token = r.token;
+      return token;
+    },
+    held: (): boolean => token !== undefined,
+    /** Hands the permission back. `true` when it could not be (the person is told where to remove it). */
+    giveBack: async (): Promise<boolean> => {
+      const t = token;
+      token = undefined;
+      return t === undefined ? false : !(await revokeToken(profile, t, input.fetch));
+    },
+  };
+}
+
+export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSignInServices {
+  const { profile } = input;
   const wait = input.wait ?? sleep;
   const tries = Math.max(1, input.tries ?? 4);
-  let token: string | undefined;
+  const session = createSignInSession(input);
+  const { giveBack } = session;
   let release: VerifiedRelease | undefined;
-
-  /** Hands the permission back. `true` when it could not be (the person is told where to remove it). */
-  const giveBack = async (): Promise<boolean> => {
-    const t = token;
-    token = undefined;
-    if (t === undefined) return false;
-    return !(await revokeToken(profile, t, input.fetch));
-  };
 
   const check = async (baseUrl: string, progress: (s: CloudflareSetupStep) => void, revokeFailed: boolean): Promise<CloudflareSetupOutcome> => {
     progress("checking");
@@ -86,31 +126,13 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
   };
 
   return {
-    async start() {
-      try {
-        // Updated once already for this press (the flag is there): never a second time, so a release that keeps offering itself cannot loop.
-        const resumed = store.getItem(START_AFTER_UPDATE) !== null;
-        store.removeItem(START_AFTER_UPDATE);
-        if (!resumed && input.freshen !== undefined && await input.freshen().catch(() => false)) {
-          store.setItem(START_AFTER_UPDATE, JSON.stringify({ origin: input.origin, at: Date.now() }));
-          return true; // the page reloads into the newer release and starts the sign-in there
-        }
-        input.go(await beginSignIn(profile, store, Date.now(), input.origin));
-        return true;
-      } catch { return false; }
-    },
-    startPending: () => token === undefined && readStartFlag(store, input.origin),
-    // A return with no pending entry (started in another window, or already used) is first run's to explain: Settings is reached only with an identity.
-    isReturn: () => token === undefined && isSignInReturn(input.pageUrl()) && (pendingOrigin(store) ?? "first_run") === input.origin,
+    start: session.start,
+    startPending: session.startPending,
+    isReturn: session.isReturn,
     async finish(progress, accountId) {
-      if (token === undefined) {
-        if (accountId !== undefined) return { kind: "failed", reason: "expired", revokeFailed: false };
-        progress("signing_in");
-        const r = await finishSignIn(profile, store, input.pageUrl(), input.fetch);
-        input.clearReturn();
-        if (!r.ok) return { kind: "failed", reason: r.reason === "declined" || r.reason === "refused" ? r.reason : r.reason === "token_failed" ? "sign_in" : "expired", revokeFailed: false, ...(r.detail === undefined ? {} : { detail: r.detail }) };
-        token = r.token;
-      }
+      if (!session.held() && accountId !== undefined) return { kind: "failed", reason: "expired", revokeFailed: false };
+      const token = await session.permission(progress);
+      if (typeof token !== "string") return token;
       if (release === undefined) {
         progress("release");
         const v = await fetchVerifiedRelease(profile, input.fetch, input.trustRoot);
@@ -143,11 +165,11 @@ export function installProfile(env: CloudflareInstallEnv, pageUrl: string): Clou
 
 /**
  * Cloudflare sends the person back to this app's root page. When the sign-in was started in Settings, the address is moved to
- * Settings > Your Beacon before the app reads it, so the add steps reopen there. Call once, before the app first renders.
+ * Settings > Your Beacon before the app reads it, so the add steps or the update card reopen there. Call once, before the app first renders.
  */
 export function routeSignInReturn(store: PendingStore, loc: { readonly href: string; readonly pathname: string; readonly search: string }, replace: (url: string) => void): void {
   try {
-    if (!isSignInReturn(loc.href) || pendingOrigin(store) !== "settings" || loc.pathname !== "/") return;
+    if (!isSignInReturn(loc.href) || (pendingOrigin(store) ?? "first_run") === "first_run" || loc.pathname !== "/") return;
     replace(`/settings/beacon${loc.search}`); // the page's own address: an old one would be rewritten and lose the query
   } catch { /* storage refused: the return is handled where it lands */ }
 }
