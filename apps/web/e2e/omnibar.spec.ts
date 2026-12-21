@@ -20,7 +20,7 @@ test("Omnibar: open from a chat, find a setting, Ctrl+K from anywhere; new conve
   await alice.keyboard.type("deliv");
   await expect(alice.getByRole("option", { name: /Message delivery/ })).toBeVisible();
   await alice.keyboard.press("Enter");
-  await expect(alice.getByRole("heading", { name: "Message delivery" }).first()).toBeVisible();
+  await expect(alice.getByRole("heading", { name: "How your messages travel" }).first()).toBeVisible();
   expect(new URL(alice.url()).pathname).toBe("/settings/beacon");
 
   // Escape closes it and gives the focus back; the draft is exactly as it was.

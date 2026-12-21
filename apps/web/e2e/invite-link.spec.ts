@@ -23,16 +23,16 @@ test("an unsent draft is still there after the page is reloaded, and a sent one 
   await expect(box).toHaveValue("");
 });
 
-test("Settings has a Help and feedback page that points at GitHub", async ({ browser }) => {
+test("Settings has a Get help part that points at GitHub", async ({ browser }) => {
   const alice = await newDevice(browser, BASE);
   await alice.goto("/");
   await alice.getByRole("button", { name: "Say hi" }).first().click();
   await walkSetup(alice, { stopAt: "invite", name: "Alice" });
   await alice.getByRole("button", { name: "Settings" }).click();
   await alice.getByRole("button", { name: /Help and about/ }).click();
-  await expect(alice.getByRole("heading", { name: "Help and feedback", level: 1 })).toBeVisible();
+  await expect(alice.getByRole("heading", { name: "Get help", level: 2 })).toBeVisible();
   const report = alice.getByRole("link", { name: /Report a problem/ });
-  await expect(report).toHaveAttribute("href", /^https:\/\/github\.com\/lonunjie\/om\/issues\/new\?template=bug\.yml&version=\d+\.\d+\.\d+/);
+  await expect(report).toHaveAttribute("href", /^https:\/\/github\.com\/lonunjie\/om\/issues\/new\?template=bug\.yml&version=\d+\.\d+\.\d+&build=/);
   await expect(alice.getByRole("link", { name: /Suggest an idea/ })).toHaveAttribute("target", "_blank");
 });
 

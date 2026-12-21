@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Reports here are public. Please do not paste your messages, your safety code or your password.
+        Reports here are public. Please do not paste your messages, your safety code or your password. The version, build and device below are filled in for you when you open this from Settings > Help and about; change or delete them as you like.
   - type: textarea
     id: what
     attributes:
@@ -17,9 +17,20 @@ body:
     id: version
     attributes:
       label: OM version
-      description: Filled in for you when you open this from Settings > Help and feedback.
+      description: Filled in for you when you open this from Settings > Help and about.
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: Filled in for you too. It tells us exactly which copy of OM you have.
   - type: input
     id: device
     attributes:
       label: Phone or computer, and browser
       placeholder: "iPhone, Safari / Windows, Chrome / installed app"
+  - type: textarea
+    id: log
+    attributes:
+      label: Diagnostic log (optional)
+      description: In OM, open Settings > Help and about > Add a diagnostic log, read it, then Copy log and paste it here. It holds no names, messages, addresses or keys.
+      render: text

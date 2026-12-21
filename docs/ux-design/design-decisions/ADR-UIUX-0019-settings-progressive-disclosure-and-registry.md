@@ -117,3 +117,62 @@ habits and links keep working. The cost is one registry entry per new setting, a
 - **Chats and storage > Space used** (Tier 2) reads this browser's own estimate. There is no separate store of downloaded
   files: photos and files live inside their chats. So it offers no "clear old files" action rather than one that could
   remove messages; the design is silent on a media cache, and one is not invented here.
+
+## Amendment: the polish pass (2026-12-21, operator's review of Help and about and Notifications)
+
+Sources: the operator's message of 2026-12-21 13:16 (icons, "Notifications" not "Alerts", fewer words, notifications as a main
+thing with per-kind control, a one-click prefilled bug report and an optional cleaned log, "group chat" rather than "Room" in
+people-facing words) and the coordinator's agreed direction. Presentation only; no Core, protocol or consent rule changes.
+
+- **Icons.** Every row in Settings has its own glyph and none repeats (a test holds the main list and the Get help rows to that):
+  Notifications a bell, Privacy and safety a shield, Chats and storage an archive box, Devices a laptop and phone, Appearance the
+  half-filled circle, Your Beacon a point sending out rings, Help and about a question mark, Advanced sliders; Report a problem a
+  bug, Suggest an idea a light bulb, See what others reported an eye, Report a security problem a shield with an X (never the
+  "protected" shield with a tick); on Lock: a key (add or change the password), a struck key (remove it), a fingerprint (use this
+  device's prompt), an open padlock (stop locking, in the danger tint); the safety-code reminder a page. A row that opens another
+  site ends in an arrow leaving a box, not a chevron, and says "opens GitHub in a new tab" to screen readers.
+- **Colour groups.** The main list is three groups with a gap and a hairline between them, in their existing order: your messages
+  (Notifications, Privacy and safety, Chats and storage) in the accent blue, this device (Devices, Appearance) in teal, OM and
+  its service (Your Beacon, Help and about) in violet. Each page's own icon rows take its group's tint. The teal and violet are the
+  theme's own accent and accent-soft turned 45 degrees round the OKLCH hue circle (CSS relative colours), so they follow any theme
+  and light or dark; on OM Calm the icon keeps at least 4.5:1 on its tint in both (checked by computation; the browser's own
+  gamut mapping may differ by a little). A browser without relative colours shows the plain accent. Advanced is neutral (secondary
+  text on the sunken surface). "Report a security problem" is orange-red, mixed from the theme's danger and warning colours. No tint
+  carries meaning by itself: each row's name says what it is (VISUAL_LANGUAGE_COLOR_ICONS_AND_ASSETS, "never the only carrier").
+- **Headings.** A screen written as a page (its title an h1) shown as one section of a titled Settings page now renders one level
+  down (`HeadingShift` in om-ui's `Text`), so a page has one h1 and no skipped level.
+- **Words.** "Notifications" everywhere ("Alerts" is gone from people-facing text, including the mute hints); a section is a line
+  or two, and the rest sits behind an info button that opens in place (`InfoMore` in om-ui). On the Beacon page the service is
+  "your Beacon" throughout (Settings is the Beacon's home); "Delete this profile" and "Add another profile" replace "identity" in
+  Settings; Appearance's own heading is "Appearance"; Help's part is "Get help"; row hints have no full stop. Group chats are "group
+  chats" in the new Settings words (the app-wide rename from "Room" is a separate job; code, specs and ADRs keep "Room").
+- **Notifications page.** One line, one clear state ("On for this device" or "Off on this device", announced when it changes), one
+  button. Who learns what, the iPhone condition, the honest limit and "calls ring only while OM is open" sit behind the info button.
+  It stays **off until the person turns it on**: a browser shows no notification without the person's own tap, and the push
+  service (Google, Apple or Mozilla) learns when this device is woken, which is something revealed to others, so it starts off
+  (ADR-0210; NOTIFICATIONS_AND_PUSH; the constitution's consent before anything leaves a device). The Maximum Privacy question
+  and pause stay as they were.
+- **The early ask.** So that nearly everyone turns them on, OM asks early, in first run's natural moment: once the person has a chat
+  or a message has arrived, a card at the top of the chat list says "Know when someone writes" with one big "Turn on notifications"
+  button and "Not now". One tap asks the browser. "Not now" asks again a week later at the earliest, and after the third "Not now"
+  it stops (Settings stays the place). Where the browser needs OM on the Home Screen first, it says so once.
+- **Which chats notify you** (Tier 2, under More): "Chats" and "Group chats" (the second only where groups are offered), both on by
+  default (`notifications.chats`, `notifications.rooms`). A kind that is off is applied the way a mute is (ADR-0311): the chats'
+  mailboxes are quieted at the Beacon, so no wake comes for them; messages still arrive. **Calls and mentions are not offered:** a
+  wake carries nothing (NOTIFICATIONS_AND_PUSH sections 1 and 4, ADR-0210), so while OM is closed this device cannot tell a call or
+  a mention from any other message, and a switch for them would promise what OM cannot do. Offering them needs a design decision
+  first (for example, the page decrypting in the background and showing typed local notices, or a typed wake class): owed to the
+  operator, not invented here.
+- **Report a problem** opens GitHub's form already filled in with the version, the build and a coarse device (browser and system
+  family, and "installed app" when it runs from its icon); each is an ordinary field the person can change or delete. The form
+  (`.github/ISSUE_TEMPLATE/bug.yml`) gains Build and an optional Diagnostic log field.
+- **Add a diagnostic log** (`help.diagnosticLog`, Tier 1 on the operator's request): a ring of the last 150 app events kept in this
+  browser (`apps/web/src/core/diagLog.ts`): start-up, going on or off line, which part of the app opened (never which chat),
+  notification results, and uncaught errors (the error's name, its cleaned message and the file and line it came from). Every
+  field is a short plain word, a number or yes/no; free text exists only in an error message and is cleaned (quoted text, links,
+  email and OM addresses, IP addresses, key-like strings and long numbers are replaced) and cut to 140 characters. The person sees
+  the whole log, with the version, build and device on top, before Copy; Clear empties it. Nothing is sent (CONSTITUTION C-31:
+  diagnostics stay local, redacted and exported by the person). A web link is too short to carry a log, so it is pasted.
+
+Not checked in a browser here: screenshots at 390x844 and 1280x800 in light and dark, the end-to-end specs, and how a real browser
+maps the rotated tints; these are batched for the next run on a machine with a browser.

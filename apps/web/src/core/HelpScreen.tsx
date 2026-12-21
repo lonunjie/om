@@ -1,8 +1,13 @@
-// Settings > Help and feedback: where to report a problem or suggest an idea. Both go to GitHub issues, which are public, so the page
-// says so and says what never to paste. The only things added to a report are the version number and a coarse platform (browser and
-// system family, no versions), as visible parts of the link. Nothing is sent by OM itself: the person's browser opens the form (ADR-0340).
-import { Icon, Text, type IconName } from "@om/ui";
+// Settings > Help and about, the "Get help" part: report a problem, suggest an idea, see what others reported, report a security
+// problem privately. All go to GitHub, which is public, so the page says what never to paste (behind its info button). A problem
+// report opens GitHub's form already filled in with the version, the build and a coarse device (browser and system family, and
+// whether OM is installed); the person can edit or delete any of it. Nothing is sent by OM itself: the browser opens the form
+// (ADR-0340). The diagnostic log is shown here first and copied only when the person asks (diagLog.ts, CONSTITUTION C-31).
+import { useState } from "react";
+import { Button, Icon, InfoMore, Text, type IconName } from "@om/ui";
 import { helpCopy as c } from "../copy/en";
+import { diagLines, diagLog as defaultLog, type DiagLog } from "./diagLog";
+import { Tiered } from "./settingsTiers";
 
 declare const __OM_VERSION__: string | undefined;
 export const appVersion = (): string => (typeof __OM_VERSION__ === "string" ? __OM_VERSION__ : "dev");
@@ -19,40 +24,101 @@ export const platformLabel = (ua: string = typeof navigator === "undefined" ? ""
   return `${browser} on ${system}`;
 };
 
-/** A report link that opens the form with the version (and, when given, the platform) already filled in. Other links stay as they are. */
-export const withVersion = (url: string, version: string, platform?: string): string => {
+/** Whether OM runs from its own icon (installed) rather than a browser tab; undefined where the browser cannot say. */
+export const runsInstalled = (): boolean | undefined => {
+  try { return globalThis.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true; } catch { return undefined; }
+};
+
+/** What the problem form is filled in with: version, build and device. Each is a visible, editable field on GitHub's form. */
+export interface ReportFacts { readonly version: string; readonly build?: string; readonly platform?: string; readonly installed?: boolean }
+
+/** A report link that opens the form already filled in. Other links (ideas, the list, the private security form) stay as they are. */
+export const withVersion = (url: string, version: string, platform?: string, more: Omit<ReportFacts, "version" | "platform"> = {}): string => {
   const u = new URL(url);
   if (u.searchParams.has("template")) {
     u.searchParams.set("version", version);
-    if (platform !== undefined) u.searchParams.set("device", platform);
+    if (more.build !== undefined) u.searchParams.set("build", more.build);
+    if (platform !== undefined) u.searchParams.set("device", more.installed === true ? `${platform}, installed app` : platform);
   }
   return u.toString();
 };
 
-export function HelpScreen({ version = appVersion(), platform = platformLabel() }: { readonly version?: string; readonly platform?: string }) {
-  const rows: readonly { readonly icon: IconName; readonly row: { readonly title: string; readonly hint: string; readonly url: string } }[] = [
-    { icon: "settings", row: c.actions.problem },
-    { icon: "plus", row: c.actions.idea },
-    { icon: "search", row: c.actions.browse },
-    { icon: "shield", row: c.actions.security },
-  ];
+/** Each row's glyph: its own, never repeated elsewhere in Settings; the security report is tinted as a warning. */
+export const HELP_ICONS: Readonly<Record<keyof typeof c.actions, IconName>> = { problem: "bug", idea: "lightbulb", browse: "eye", security: "shieldX" };
+
+export function HelpScreen({ version = appVersion(), build = appBuild(), platform = platformLabel(), installed = runsInstalled(), log = defaultLog, copyText }: {
+  readonly version?: string; readonly build?: string; readonly platform?: string; readonly installed?: boolean | undefined;
+  readonly log?: DiagLog; readonly copyText?: (text: string) => Promise<boolean>;
+}) {
+  const keys = Object.keys(c.actions) as (keyof typeof c.actions)[];
   return (
     <section className="om-lock" aria-labelledby="om-help-h">
-      <Text as="h1" size="xl" weight="bold" id="om-help-h">{c.heading}</Text>
-      <Text as="p">{c.intro}</Text>
-      <ul className="om-menu__list om-help__list">
-        {rows.map(({ icon, row }) => (
-          <li key={row.url}>
-            <a className="om-menu__row" href={withVersion(row.url, version, platform)} target="_blank" rel="noopener noreferrer">
-              <span className="om-menu__icon" aria-hidden="true"><Icon name={icon} size={22} /></span>
-              <span className="om-menu__text"><span className="om-menu__title">{row.title}</span><span className="om-menu__hint">{row.hint} {c.newTab}</span></span>
-              <Icon name="chevron" size={20} />
-            </a>
-          </li>
-        ))}
-      </ul>
-      <Text as="p" size="sm" role="note">{c.privacy}</Text>
-      <Text as="p" size="sm" tone="secondary">{c.version(version)}</Text>
+      <Tiered setting="help.report">
+        <Text as="h1" size="xl" weight="bold" id="om-help-h">{c.heading}</Text>
+        <InfoMore label={c.infoLabel} line={c.intro} more={[c.public, c.privacy]} />
+        <ul className="om-menu__list om-help__list">
+          {keys.map((k) => {
+            const row = c.actions[k];
+            return (
+              <li key={k}>
+                <a className="om-menu__row" data-tint={k === "security" ? "warning" : undefined} href={withVersion(row.url, version, platform, { build, ...(installed === undefined ? {} : { installed }) })} target="_blank" rel="noopener noreferrer">
+                  <span className="om-menu__icon" aria-hidden="true"><Icon name={HELP_ICONS[k]} size={22} /></span>
+                  <span className="om-menu__text"><span className="om-menu__title">{row.title}</span><span className="om-menu__hint">{row.hint}</span></span>
+                  <span className="om-visually-hidden">{c.newTab}</span>
+                  <Icon name="external" size={18} />
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      </Tiered>
+      <Tiered setting="help.diagnosticLog"><DiagnosticLog log={log} version={version} build={build} platform={platform} installed={installed} {...(copyText === undefined ? {} : { copyText })} /></Tiered>
     </section>
+  );
+}
+
+/**
+ * "Add a diagnostic log": the recent events this browser kept (cleaned as they were kept), with the version, build and device on
+ * top. Shown in full before anything is copied; Copy puts it on the clipboard for the person to paste into their report; Clear
+ * empties it. Nothing is sent by OM.
+ */
+export function DiagnosticLog({ log, version, build, platform, installed, copyText }: {
+  readonly log: DiagLog; readonly version: string; readonly build: string; readonly platform: string; readonly installed: boolean | undefined;
+  readonly copyText?: (text: string) => Promise<boolean>;
+}) {
+  const d = c.log;
+  const [open, setOpen] = useState(false);
+  const [said, setSaid] = useState<"no" | "copied" | "failed" | "cleared">("no");
+  const [tick, setTick] = useState(0);
+  const events = open ? log.events() : [];
+  const text = [d.header(version, build, platform, installed), "", ...(events.length === 0 ? [d.empty] : diagLines(events))].join("\n");
+  const copy = async (): Promise<void> => {
+    let ok: boolean;
+    try { ok = copyText !== undefined ? await copyText(text) : (await navigator.clipboard.writeText(text), true); } catch { ok = false; }
+    setSaid(ok ? "copied" : "failed");
+  };
+  return (
+    <div className="om-settings__group" data-tick={tick}>
+      <ul className="om-menu__list">
+        <li>
+          <button type="button" className="om-menu__row" aria-expanded={open} onClick={() => { setOpen((v) => !v); setSaid("no"); }}>
+            <span className="om-menu__icon" aria-hidden="true"><Icon name="log" size={22} /></span>
+            <span className="om-menu__text"><span className="om-menu__title">{d.title}</span><span className="om-menu__hint">{d.hint}</span></span>
+            <Icon name="chevron" size={20} />
+          </button>
+        </li>
+      </ul>
+      {open ? (
+        <div className="om-stack">
+          <Text as="p" size="sm" tone="secondary">{d.intro}</Text>
+          <pre className="om-diag" tabIndex={0} aria-label={d.title}>{text}</pre>
+          <div className="om-onb__actions">
+            <Button variant="primary" onClick={() => { void copy(); }}>{d.copy}</Button>
+            <Button variant="quiet" onClick={() => { log.clear(); setSaid("cleared"); setTick((n) => n + 1); }}>{d.clear}</Button>
+          </div>
+          {said === "no" ? null : <p role="status">{said === "copied" ? d.copied : said === "failed" ? d.copyFailed : d.cleared}</p>}
+        </div>
+      ) : null}
+    </div>
   );
 }

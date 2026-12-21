@@ -28,6 +28,35 @@ a.om-menu__row { text-decoration: none; }
 .om-menu__row > .om-icon { color: var(--om-color-text-muted); }
 .om-menu__icon { flex: none; display: grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem; border-radius: var(--om-radius-md); background: var(--om-color-accent-soft); color: var(--om-color-accent); }
 .om-menu__row[aria-current="page"] .om-menu__icon { background: var(--om-color-accent); color: var(--om-color-accent-text); }
+/* Settings icon groups (ADR-UIUX-0019 amendment): blue for your messages, teal for this device, violet for OM and its service, each
+   the theme's own accent turned round the colour wheel (so any theme, light or dark, keeps its contrast: about 4.5:1 or more on
+   OM Calm), neutral for Advanced, and an orange-red mixed from the theme's danger and warning colours for "Report a security
+   problem". A browser without relative colours keeps the plain accent. Names always say what a row is; the tint only groups. */
+@supports (color: oklch(from red l c h)) {
+  .om-menu__row[data-tint="teal"], [data-settings-page="devices"], [data-settings-page="appearance"] {
+    --om-tint-fg: oklch(from var(--om-color-accent) l c calc(h - 45)); --om-tint-bg: oklch(from var(--om-color-accent-soft) l c calc(h - 45));
+  }
+  .om-menu__row[data-tint="violet"], [data-settings-page="beacon"], [data-settings-page="help"] {
+    --om-tint-fg: oklch(from var(--om-color-accent) l c calc(h + 45)); --om-tint-bg: oklch(from var(--om-color-accent-soft) l c calc(h + 45));
+  }
+  .om-menu__row[data-tint] .om-menu__icon, [data-settings-page] .om-menu__icon { background: var(--om-tint-bg, var(--om-color-accent-soft)); color: var(--om-tint-fg, var(--om-color-accent)); }
+  .om-menu__row[data-tint][aria-current="page"] .om-menu__icon { background: var(--om-tint-fg, var(--om-color-accent)); color: var(--om-color-accent-text); }
+}
+.om-menu__row[data-tint="warning"] .om-menu__icon, [data-settings-page] .om-menu__row[data-tint="warning"] .om-menu__icon {
+  background: color-mix(in oklab, var(--om-color-danger-bg) 65%, var(--om-color-warning-bg)); color: color-mix(in oklab, var(--om-color-danger-fg) 65%, var(--om-color-warning-fg));
+}
+.om-menu__row--small .om-menu__icon { background: var(--om-color-bg-sunken); color: var(--om-color-text-secondary); }
+.om-menu__row--small[aria-current="page"] .om-menu__icon { background: var(--om-color-text-secondary); color: var(--om-color-bg-surface); }
+/* The main list's groups sit apart, a small gap and a hairline between them. */
+.om-menu__list--group { border-block-start: 1px solid var(--om-hairline); }
+.om-menu__list--group + .om-menu__list--group { margin-block-start: var(--om-space-3); }
+/* A row that opens another site ends in an arrow leaving a box, not a chevron. */
+.om-menu__row > .om-icon:last-child { flex: none; }
+/* The early notifications ask: one card, the bell, one big button. */
+.om-notify-ask { justify-items: start; }
+.om-notify-ask__icon { display: grid; place-items: center; inline-size: 3rem; block-size: 3rem; border-radius: 50%; background: var(--om-color-accent-soft); color: var(--om-color-accent); }
+.om-notify-ask__actions { display: grid; gap: var(--om-space-2); inline-size: 100%; }
+.om-notify-ask__yes { inline-size: 100%; min-block-size: var(--om-target-min); }
 .om-menu__search { padding-block: var(--om-space-2); }
 .om-menu__none { color: var(--om-color-text-secondary); }
 

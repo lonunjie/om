@@ -6,6 +6,7 @@ import { alertsNotice } from "../copy/en";
 import { idbKv } from "../sw/idb-kv";
 import { NOTICE_KEY } from "../sw/push";
 import { createAlertsServices, matchesPushKey, type RegistrationLike } from "./pushAlerts";
+import { diagLog } from "./diagLog";
 
 type Win = typeof globalThis & { navigator: Navigator & { standalone?: boolean }; Notification?: { readonly permission: string; requestPermission(): Promise<string> } };
 
@@ -30,7 +31,7 @@ export function browserAlerts(provider: { readonly push: PushClient } | null, pr
   const ua = nav.userAgent;
   const store = (() => { try { return w.localStorage; } catch { return undefined; } })();
   const sw = "serviceWorker" in nav && typeof PushManager !== "undefined" ? { ready: nav.serviceWorker.ready as unknown as Promise<RegistrationLike> } : undefined;
-  return createAlertsServices({
+  const services = createAlertsServices({
     provider,
     serviceWorker: sw,
     notification: typeof w.Notification === "undefined" ? undefined : w.Notification,
@@ -45,4 +46,10 @@ export function browserAlerts(provider: { readonly push: PushClient } | null, pr
     saveNotice: async (json) => { await idbKv.set(NOTICE_KEY, json); },
     noticeText: alertsNotice,
   });
+  // The diagnostic log keeps the outcome word only ("enabled", "denied"), never an address or a token.
+  return {
+    ...services,
+    enable: async (o) => { const r = await services.enable(o); diagLog.add("notifications", { result: r }); return r; },
+    disable: async () => { await services.disable(); diagLog.add("notifications", { result: "off" }); },
+  };
 }

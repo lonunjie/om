@@ -86,10 +86,10 @@ export function LockScreen({ services }: { readonly services: LockServices }) {
         <section className="om-lock__section" aria-labelledby="om-lock-change-h">
           <Text as="h2" size="lg" weight="bold" id="om-lock-change-h">{c.changeHeading}</Text>
           <ul className="om-menu__list">
-            <ActionRow icon="lock" {...(w.passphraseProtected ? c.actions.changePassword : c.actions.addPassword)} onClick={() => { setView(w.passphraseProtected ? "change" : "set"); }} />
-            {w.passphraseProtected && w.method === "webauthn-prf" ? <ActionRow icon="lock" {...c.actions.removePassword} onClick={() => { setView("remove"); }} /> : null}
-            {w.method === "device-key" ? <ActionRow icon="shield" {...c.actions.devicePrompt} onClick={() => { setView("device"); }} /> : null}
-            {locked ? <ActionRow icon="close" danger {...c.actions.stop} onClick={() => { setView("stop"); }} /> : null}
+            <ActionRow icon="key" {...(w.passphraseProtected ? c.actions.changePassword : c.actions.addPassword)} onClick={() => { setView(w.passphraseProtected ? "change" : "set"); }} />
+            {w.passphraseProtected && w.method === "webauthn-prf" ? <ActionRow icon="keyOff" {...c.actions.removePassword} onClick={() => { setView("remove"); }} /> : null}
+            {w.method === "device-key" ? <ActionRow icon="fingerprint" {...c.actions.devicePrompt} onClick={() => { setView("device"); }} /> : null}
+            {locked ? <ActionRow icon="lockOpen" danger {...c.actions.stop} onClick={() => { setView("stop"); }} /> : null}
           </ul>
         </section>
       ) : null}

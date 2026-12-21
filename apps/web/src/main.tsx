@@ -4,10 +4,15 @@ import { ConfiguredApp } from "./core/ConfiguredApp";
 import { watchInviteAddress } from "./invite/pendingInvite";
 import { browserSignInStore, routeSignInReturn } from "./core/cloudflareSetup";
 import { applyWhenIdle, registerServiceWorker } from "./sw/register";
+import { startDiagLog, diagLog } from "./core/diagLog";
+import { appVersion } from "./core/HelpScreen";
 import "./landing/landing.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
+
+// The local diagnostic log (Settings > Help and about): start-up, going on or off line, uncaught errors. Never sent.
+startDiagLog(diagLog, appVersion());
 
 // An invitation link opened in this tab: read the token from the address fragment before anything renders.
 watchInviteAddress();

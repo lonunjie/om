@@ -58,7 +58,11 @@ export const SETTINGS_REGISTRY = [
   { key: "profile.addProfile", kind: "action", page: "profile", section: "addProfile", tier: 1, adr: "ADR-UIUX-0019" },
   { key: "profile.delete", kind: "action", page: "profile", section: "delete", tier: 2, adr: "ADR-0294" },
 
+  // Off until the person turns it on: the browser needs their tap, and the push service learns when this device is woken (ADR-0210).
   { key: "notifications.closedAppAlerts", kind: "setting", default: false, page: "notifications", section: "alerts", tier: 1, adr: "ADR-0210" },
+  // Which chats may wake this device (ADR-UIUX-0019 amendment): applied by quieting their mailboxes at the Beacon, as a mute does (ADR-0311).
+  { key: "notifications.chats", kind: "setting", default: true, page: "notifications", section: "alerts", tier: 2, adr: "ADR-UIUX-0019" },
+  { key: "notifications.rooms", kind: "setting", default: true, page: "notifications", section: "alerts", tier: 2, adr: "ADR-UIUX-0019" },
 
   { key: "privacy.lockMethod", kind: "setting", default: null, page: "privacy", section: "lock", tier: 1, adr: "ADR-0180" },
   { key: "privacy.idleLock", kind: "setting", default: null, page: "privacy", section: "lock", tier: 2, adr: "ADR-UIUX-0019" },
@@ -87,6 +91,8 @@ export const SETTINGS_REGISTRY = [
   { key: "beacon.whatItSees", kind: "action", page: "beacon", section: "beaconSees", tier: 2, adr: "ADR-UIUX-0019" },
 
   { key: "help.report", kind: "action", page: "help", section: "help", tier: 1, adr: "ADR-0340" },
+  // Shown in full first, copied only when the person asks, never sent (CONSTITUTION C-31). Tier 1 by the operator's request (2026-12-21).
+  { key: "help.diagnosticLog", kind: "action", page: "help", section: "help", tier: 1, adr: "ADR-UIUX-0019" },
   { key: "help.version", kind: "action", page: "help", section: "about", tier: 1, adr: "ADR-UIUX-0019" },
   { key: "help.install", kind: "action", page: "help", section: "about", tier: 1, adr: "ADR-UIUX-0019" },
   { key: "help.whatsNew", kind: "action", page: "help", section: "about", tier: 2, adr: "ADR-UIUX-0019" },

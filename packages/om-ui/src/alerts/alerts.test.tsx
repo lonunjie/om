@@ -43,22 +43,28 @@ function alerts(over: { enable?: AlertsServices["enable"]; on?: boolean; maxOk?:
   return { a, calls };
 }
 
-describe("Settings > Alerts", () => {
+describe("Settings > Notifications", () => {
   it("explains what it does, who learns what, the iPhone condition and its limit, with no axe violations", async () => {
     const { a } = alerts();
     const { container } = render(<AlertsScreen services={await core()} alerts={a} copy={testAlertsCopy} />);
     expect(await screen.findByText(testAlertsCopy.off)).toBeTruthy();
-    for (const t of [testAlertsCopy.intro, testAlertsCopy.privacy, testAlertsCopy.ios, testAlertsCopy.limit]) expect(screen.getByText(t)).toBeTruthy();
+    expect(screen.getByText(testAlertsCopy.intro)).toBeTruthy();
+    // The details sit behind the info button, closed until it is pressed.
+    const info = screen.getByRole("button", { name: testAlertsCopy.infoLabel });
+    expect(info.getAttribute("aria-expanded")).toBe("false");
+    for (const t of [testAlertsCopy.privacy, testAlertsCopy.ios, testAlertsCopy.limit]) expect(screen.getByText(t).closest("[hidden]")).not.toBeNull();
+    await userEvent.click(info);
+    for (const t of [testAlertsCopy.privacy, testAlertsCopy.ios, testAlertsCopy.limit]) expect(screen.getByText(t).closest("[hidden]")).toBeNull();
     expect(await axeViolations(container)).toEqual([]);
   });
   it("is off until the person turns it on, then on and says so", async () => {
     const { a, calls } = alerts();
     render(<AlertsScreen services={await core()} alerts={a} copy={testAlertsCopy} />);
     await userEvent.click(await screen.findByRole("button", { name: testAlertsCopy.turnOn }));
-    expect(await screen.findByText(testAlertsCopy.turnedOn)).toBeTruthy();
+    expect(await screen.findByText(testAlertsCopy.on)).toBeTruthy();
     expect(calls).toEqual(["enable max=false"]);
     await userEvent.click(screen.getByRole("button", { name: testAlertsCopy.turnOff }));
-    expect(await screen.findByText(testAlertsCopy.turnedOff)).toBeTruthy();
+    expect(await screen.findByText(testAlertsCopy.off)).toBeTruthy();
     expect(calls).toEqual(["enable max=false", "disable"]);
   });
   it("at Maximum Privacy asks first, says the cost, and registers nothing until confirmed", async () => {

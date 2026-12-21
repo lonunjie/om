@@ -139,15 +139,15 @@ describe("Settings pages from the engineering entry only (ADR-0299)", () => {
     cleanup();
     await mount([], [], undefined, undefined, "/settings/display");
     await vi.waitFor(() => { expect(window.location.pathname).not.toBe("/settings/display"); });
-    expect(screen.queryByRole("heading", { name: "Display", level: 1 })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Appearance", level: 1 })).toBeNull();
     cleanup();
     await mount([], [], undefined, undefined, "/settings", undefined, { value: DEFAULT_DISPLAY, set: vi.fn() });
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /Appearance/ }));
-    expect(await screen.findByRole("heading", { name: "Display", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Appearance", level: 1 })).toBeTruthy();
     cleanup();
     await mount([], [], undefined, undefined, "/settings/display", undefined, { value: DEFAULT_DISPLAY, set: vi.fn() });
-    expect(await screen.findByRole("heading", { name: "Display", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Appearance", level: 1 })).toBeTruthy();
     await vi.waitFor(() => { expect(window.location.pathname).toBe("/settings/appearance"); });
   });
 });

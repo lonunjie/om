@@ -138,3 +138,11 @@ input[type="checkbox"], input[type="radio"] {
 @media (forced-colors: active) {
   .om-button[data-variant="primary"], .om-shell__dest[aria-selected="true"], .om-shell__dest[aria-current="page"] { border: 2px solid ButtonText; }
 }
+
+/* InfoMore: one line with an info button beside it; the rest opens in place under it. */
+.om-info-more { display: grid; gap: var(--om-space-2); }
+.om-info-more__line { display: flex; align-items: flex-start; gap: var(--om-space-2); }
+.om-info-more__line > .om-text { flex: 1; margin: 0; padding-block-start: var(--om-space-2); }
+.om-info-more__button { flex: none; }
+.om-info-more__body { display: grid; gap: var(--om-space-2); padding: var(--om-space-3); border-radius: var(--om-radius-md); background: var(--om-color-bg-sunken); }
+.om-info-more__body > .om-text { margin: 0; }

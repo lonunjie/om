@@ -7,3 +7,4 @@ export * from "./SkipLink";
 export * from "./icons";
 export * from "./OmMark";
 export * from "./Loader";
+export * from "./InfoMore";

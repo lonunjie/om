@@ -11,7 +11,10 @@ import {
 } from "@om/ui";
 import { OmMark, useScheduledSender } from "@om/ui";
 import { FreeUse, MoreServices, PluginSettings, Portability, type FreeUseServices, type SecretCopyResult } from "@om/ui";
-import { LinkPreviewSetting } from "@om/ui";
+import { HeadingShift, LinkPreviewSetting } from "@om/ui";
+import { NotificationTypes } from "./NotificationTypes";
+import { quietSet, readNotifyTypes, writeNotifyTypes, type NotifyTypes } from "./notifyPrefs";
+import { diagLog } from "./diagLog";
 import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
@@ -254,8 +257,20 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     const t = setTimeout(() => { setMuteTick((n) => n + 1); }, Math.min(end - Date.now() + 50, 2_147_000_000));
     return () => { clearTimeout(t); };
   }, [mutedUntil, muteTick]);
+  // Which kinds of chat may wake this device (Settings > Notifications > More): a kind that is off is quieted like a mute.
+  const [notifyTypes, setNotifyTypesState] = useState<NotifyTypes>(readNotifyTypes);
+  const setNotifyTypes = (next: NotifyTypes): void => { writeNotifyTypes(next); setNotifyTypesState(next); };
   const onMutedNow = draftSync?.onMutedNow;
-  useEffect(() => { if (mutedUntil !== null) onMutedNow?.(mutedNow); }, [mutedNow, mutedUntil, onMutedNow]);
+  // The chats that stay quiet when OM is closed: the muted ones, and every chat of a kind turned off under Notifications.
+  const quietKey = useMemo(() => {
+    const oneToOne = chatIds.filter((id) => !groupRows.marks.has(id));
+    const inGroups = chatIds.filter((id) => groupRows.marks.has(id));
+    return [...quietSet(mutedNow, oneToOne, inGroups, notifyTypes)].sort().join("\n");
+  }, [chatIds, groupRows.marks, mutedNow, notifyTypes]);
+  useEffect(() => {
+    if (mutedUntil === null) return;
+    onMutedNow?.(new Set(quietKey === "" ? [] : quietKey.split("\n").map(asConversationId)));
+  }, [quietKey, mutedUntil, onMutedNow]);
   const muteFor = (id: ConversationId): MuteControl | undefined => {
     const save = draftSync?.saveMuted;
     if (save === undefined || mutedUntil === null) return undefined;
@@ -438,6 +453,8 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     "beacon.guests": home?.guests !== undefined, "beacon.freeUse": home?.freeUse !== undefined, "beacon.moreServices": home?.more !== undefined, "privacy.safetyCode": safetyCode !== undefined,
     // Install OM shows only while OM is not installed and this browser can install it (or, on iOS, be told how).
     "help.install": installState.kind === "promptable" || installState.kind === "ios-manual",
+    // Kinds of chat can be quieted only where muting reaches the Beacon; group chats only where groups are offered.
+    "notifications.chats": draftSync?.onMutedNow !== undefined, "notifications.rooms": draftSync?.onMutedNow !== undefined && groupsOffered,
   };
   const keyOn = (key: SettingKey): boolean => {
     const e = settingEntry(key);
@@ -473,6 +490,8 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
   const first = useRef(true);
   useEffect(() => {
     document.title = placeTitle(place, { app: t.appName, chats: t.chats, settings: t.settingsHeading, safetyCode: t.safetyCode.action });
+    // The diagnostic log keeps which part of the app opened, never which chat.
+    diagLog.add("open", { place: place.kind === "settings" ? `settings/${place.page}` : place.kind === "chats" ? (place.chat === null ? "chats" : "chat") : place.kind });
     if (first.current) { first.current = false; return; }
     document.getElementById("om-main")?.focus({ preventScroll: true });
   }, [placeKey]);
@@ -692,10 +711,15 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
         case "lock": return lock === undefined ? null : <LockScreen services={lock} />;
         case "display": return display === undefined ? null : <DisplayScreen services={display} />;
         case "backup": return backup === undefined ? null : <Tiered setting="storage.backupFile"><BackupScreen services={backup} /></Tiered>;
-        case "alerts": return alerts === undefined ? null : <Tiered setting="notifications.closedAppAlerts"><AlertsScreen services={services} alerts={alerts} copy={alertsCopy} />{calls ? <Text as="p">{callCopy.openApp}</Text> : null}</Tiered>;
+        case "alerts": return alerts === undefined ? null : (
+          <>
+            <Tiered setting="notifications.closedAppAlerts"><AlertsScreen services={services} alerts={alerts} copy={alertsCopy} calls={calls !== undefined} /></Tiered>
+            {keyOn("notifications.chats") ? <Tiered setting="notifications.chats"><NotificationTypes value={notifyTypes} onChange={setNotifyTypes} groups={keyOn("notifications.rooms")} /></Tiered> : null}
+          </>
+        );
         case "plugins": return plugins === undefined ? null : <Tiered setting="advanced.plugins"><PluginSettings service={plugins} copy={pluginsCopy} /></Tiered>;
         case "history": return portability === undefined ? null : <Tiered setting="storage.importExport"><Portability service={portability} copy={portabilityCopy} {...(canCopySecret ? { copySecret } : {})} /></Tiered>;
-        case "help": return <Tiered setting="help.report"><HelpScreen /></Tiered>;
+        case "help": return <HelpScreen {...(invite === undefined ? {} : { copyText })} />;
         case "about": return <AboutApp install={installState} {...(invite === undefined ? {} : { copyText })} />;
         case "beaconSees": return home === undefined ? null : <Tiered setting="beacon.whatItSees"><BeaconSees /></Tiered>;
         case "storageUsed": return <Tiered setting="storage.used"><StorageUsed /></Tiered>;
@@ -726,7 +750,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     // Every part carries its own heading, so a section adds none (two headings with one name would read twice).
     const passSection = (pass: SettingsPass, section: SettingsSection) => (
       <section key={section} className={section === "delete" ? "om-settings-section om-settings-section--danger" : "om-settings-section"} data-settings-section={section} aria-label={sectionTitles()[section].title}>
-        <SettingsPassProvider value={pass}>{sectionBody(section)}</SettingsPassProvider>
+        <SettingsPassProvider value={pass}><HeadingShift value={titled ? 1 : 0}>{sectionBody(section)}</HeadingShift></SettingsPassProvider>
       </section>
     );
     // A return from the vendor's sign-in (ADR-0349) finishes in "More than one Beacon", which lives in the fold: open it then.
@@ -807,7 +831,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
                 onDismissUndeliverable={groupEvents.dismissUndeliverable} onDismissSettingBlocked={groupEvents.dismissSettingBlocked} onDismissAdmitBlocked={groupEvents.dismissAdmitBlocked}
               />
             ) : null}
-            {alerts === undefined ? null : <AlertsAsk alerts={alerts} messageArrived={[...digests.values()].some((d) => d.incomingAt.length > 0)} />}
+            {alerts === undefined ? null : <AlertsAsk alerts={alerts} ready={(chatRows?.length ?? 0) > 0 || [...digests.values()].some((d) => d.incomingAt.length > 0)} />}
             {guest !== undefined && (guest.stage === "bar" || (guest.closesAt !== undefined && guest.stage !== "send_waits")) ? <GuestBar variant="bar" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} /> : null}
             {incoming?.token != null ? (
               <section className="om-page om-stack">
@@ -1002,9 +1026,20 @@ function settingsSearchWords(page: SettingsPageId, on: Readonly<Record<SettingsS
   return [c.hint, c.words, ...sections, ...settings].join(" ");
 }
 
-const PAGE_ICON: Readonly<Record<SettingsPageId, IconName>> = {
-  profile: "user", notifications: "chat", privacy: "shield", storage: "download", devices: "devices", appearance: "display", beacon: "delivery", help: "info", advanced: "settings",
+/** Each page's own glyph: none repeats anywhere in Settings (settingsIcons.test.ts). */
+export const PAGE_ICON: Readonly<Record<SettingsPageId, IconName>> = {
+  profile: "user", notifications: "bell", privacy: "shield", storage: "archive", devices: "devices", appearance: "display", beacon: "beacon", help: "help", advanced: "sliders",
 };
+
+/**
+ * The main list in three tinted groups, so it scans at a glance (ADR-UIUX-0019 amendment): your messages (blue), this device
+ * (teal) and OM and its service (violet). The tints are the theme's accent turned round the colour wheel, so they follow any
+ * theme and light or dark; Profile and Advanced stay neutral. The names always carry the meaning, never the colour.
+ */
+export const PAGE_GROUPS: readonly (readonly SettingsPageId[])[] = [["notifications", "privacy", "storage"], ["devices", "appearance"], ["beacon", "help"]];
+const TINTS = ["blue", "teal", "violet"] as const;
+export const PAGE_TINT: Readonly<Partial<Record<SettingsPageId, (typeof TINTS)[number]>>> =
+  Object.fromEntries(PAGE_GROUPS.flatMap((g, i) => g.map((p) => [p, TINTS[i] ?? "blue"])));
 
 /**
  * Settings (ADR-UIUX-0019): the profile card, the seven main-list rows and a small Advanced row. Reached from the profile area,
@@ -1045,7 +1080,7 @@ function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, onSafetyC
   };
   const row = (p: SettingsPageId, small = false) => (
     <li key={p}>
-      <button type="button" className={small ? "om-menu__row om-menu__row--small" : "om-menu__row"} aria-current={page === p ? "page" : undefined} onClick={() => { onOpen(p); }}>
+      <button type="button" className={small ? "om-menu__row om-menu__row--small" : "om-menu__row"} data-tint={PAGE_TINT[p]} aria-current={page === p ? "page" : undefined} onClick={() => { onOpen(p); }}>
         <span className="om-menu__icon" aria-hidden="true"><Icon name={PAGE_ICON[p]} size={22} /></span>
         <span className="om-menu__text"><span className="om-menu__title">{t.settingsPages[p].title}</span><span className="om-menu__hint">{t.settingsPages[p].hint}</span></span>
         <Icon name="chevron" size={20} />
@@ -1077,11 +1112,14 @@ function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, onSafetyC
         <section className="om-page" aria-label={t.safetyCode.action}>
           <div className="om-card">
             <Text as="p">{t.safetyCode.reminder}</Text>
-            <Button variant="primary" onClick={onSafetyCode} data-setting="privacy.safetyCode"><Icon name="shield" size={20} />{t.safetyCode.action}</Button>
+            <Button variant="primary" onClick={onSafetyCode} data-setting="privacy.safetyCode"><Icon name="file" size={20} />{t.safetyCode.action}</Button>
           </div>
         </section>
       ) : null}
-      <ul className="om-menu__list">{shown.map((p) => row(p))}</ul>
+      {searching ? <ul className="om-menu__list">{shown.map((p) => row(p))}</ul> : PAGE_GROUPS.map((group) => {
+        const rows = group.filter((p) => shown.includes(p));
+        return rows.length === 0 ? null : <ul key={group.join()} className="om-menu__list om-menu__list--group">{rows.map((p) => row(p))}</ul>;
+      })}
       {!searching && pages.includes("advanced") ? <ul className="om-menu__list om-menu__list--advanced">{row("advanced", true)}</ul> : null}
       {nothing ? <p className="om-page om-menu__none" role="status">{t.settingsSearch.none(query.trim())}</p> : null}
       <div className="om-page om-stack">

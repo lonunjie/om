@@ -102,16 +102,18 @@ test("the alerts switch: off until turned on, registers at the Home, renews on r
 
   await page.goto("/settings/alerts");
   await reopen(page);
-  await expect(page.getByRole("heading", { name: "Alerts" }).first()).toBeVisible();
-  await expect(page.getByText("The notice only says New message.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Notifications" }).first()).toBeVisible();
+  // The details sit behind the info button.
+  await page.getByRole("button", { name: "More about notifications" }).click();
+  await expect(page.getByText("A notification only says New message.", { exact: false })).toBeVisible();
   await expect(page.getByText("Add to Home Screen", { exact: false })).toBeVisible();
-  await expect(page.getByText("Alerts are off.")).toBeVisible();
+  await expect(page.getByText("Off on this device")).toBeVisible();
   expect((await stand(page)).asked).toBe(0);
   expect(wire).toEqual([]);
 
   // On: permission asked from the tap, a subscription made for the Home's key, the endpoint registered with the owner's admission.
-  await page.getByRole("button", { name: "Turn on alerts" }).click();
-  await expect(page.getByText("Alerts are on for this device.")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Turn on notifications" }).click();
+  await expect(page.getByText("On for this device")).toBeVisible({ timeout: 30_000 });
   const after = await stand(page);
   expect(after.asked).toBe(1);
   expect(after.subscribed).toBe(1);
@@ -129,13 +131,13 @@ test("the alerts switch: off until turned on, registers at the Home, renews on r
   const before = puts.length;
   await page.goto("/settings/alerts");
   await reopen(page);
-  await expect(page.getByText("Alerts are on.")).toBeVisible();
+  await expect(page.getByText("On for this device")).toBeVisible();
   await expect.poll(() => wire.filter((w) => w.method === "PUT").length, { timeout: 15_000 }).toBeGreaterThan(before);
   expect((await stand(page)).asked).toBe(1);
 
   // Off: the Home is told, the browser subscription is dropped, nothing is renewed after.
-  await page.getByRole("button", { name: "Turn off alerts" }).click();
-  await expect(page.getByText("Alerts are off for this device.")).toBeVisible();
+  await page.getByRole("button", { name: "Turn off" }).click();
+  await expect(page.getByText("Off on this device")).toBeVisible();
   await expect.poll(() => wire.filter((w) => w.method === "DELETE").length, { timeout: 15_000 }).toBeGreaterThan(0);
   for (const w of wire.filter((w) => w.method === "DELETE")) { expect(w.admission).toBe(false); expect(w.status).toBe(204); }
   expect((await stand(page)).sub).toBeNull();
@@ -149,13 +151,13 @@ test("the alerts switch: off until turned on, registers at the Home, renews on r
   await page.getByRole("button", { name: "Settings" }).click();
   await page.goto("/settings/alerts");
   await reopen(page);
-  await page.getByRole("button", { name: "Turn on alerts" }).click();
-  await expect(page.getByText("Alerts let your browser's push service see the time of each wake.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Turn on notifications" }).click();
+  await expect(page.getByText("Notifications let your browser's push service see when each one arrives.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Keep off" }).click();
-  await expect(page.getByText("Alerts are off.")).toBeVisible();
+  await expect(page.getByText("Off on this device")).toBeVisible();
   expect(wire.filter((w) => w.method === "PUT").length).toBe(puts2);
-  await page.getByRole("button", { name: "Turn on alerts" }).click();
+  await page.getByRole("button", { name: "Turn on notifications" }).click();
   await page.getByRole("button", { name: "Turn on anyway" }).click();
-  await expect(page.getByText("Alerts are on for this device.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("On for this device")).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => wire.filter((w) => w.method === "PUT").length, { timeout: 15_000 }).toBeGreaterThan(puts2);
 });

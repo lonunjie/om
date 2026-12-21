@@ -48,7 +48,7 @@ const row = (page: Page, role: "Main" | "Backup" | "Moving away"): Locator => pa
 async function openAdvanced(page: Page): Promise<void> {
   await page.goto("/settings/delivery"); // a fresh load: the key kept in this browser opens by itself
   await reopen(page);
-  await expect(page.getByRole("heading", { name: "Message delivery" }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "How your messages travel" }).first()).toBeVisible();
   // ADR-UIUX-0019: more than one service is a Tier 2 setting, in the Beacon page's folded "More".
   const more = page.locator("details[data-settings-pass=more]");
   if (await more.getAttribute("open") === null) await more.locator("summary").click();

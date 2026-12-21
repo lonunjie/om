@@ -3,6 +3,8 @@ import type { AlertsCopy } from "../copy";
 export const testAlertsCopy: AlertsCopy = {
   heading: "Alerts",
   intro: "Get a notice on this device when a message arrives while OM is closed.",
+  infoLabel: "More about notifications",
+  calls: "Calls ring only while OM is open.",
   privacy: "Your browser's push service learns that this device was woken, and when. It never learns who wrote or what was said. The notice only says New message.",
   ios: "On iPhone and iPad this works only after you add OM to your Home Screen.",
   limit: "Alerts can arrive late or not at all. Opening OM always gets everything.",
