@@ -145,4 +145,5 @@ input[type="checkbox"], input[type="radio"] {
 .om-info-more__line > .om-text { flex: 1; margin: 0; padding-block-start: var(--om-space-2); }
 .om-info-more__button { flex: none; }
 .om-info-more__body { display: grid; gap: var(--om-space-2); padding: var(--om-space-3); border-radius: var(--om-radius-md); background: var(--om-color-bg-sunken); }
+.om-info-more__body[hidden] { display: none; }
 .om-info-more__body > .om-text { margin: 0; }

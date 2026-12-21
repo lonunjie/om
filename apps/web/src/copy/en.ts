@@ -3560,7 +3560,7 @@ export const joinInviteCopy = {
 
 /** The gentle bar a guest sees after an hour, and what replaces the writing box after a day (reading always works). */
 export const guestCopy = {
-  bar: "Finish setting up. It takes a minute.",
+  bar: "Finish setting up. It takes a minute",
   waits: "Sending waits until you finish setting up. You can still read everything.",
   /** The inviter's service said this guest place ends (R-266). `date` is the day new messages stop reaching this person. */
   closing: (date: string): string => `Finish setting up by ${date}. After that, new messages can\u2019t reach you.`,
@@ -3592,6 +3592,15 @@ export const alertsAskCopy = {
   install: "To get notifications on this iPhone or iPad, add OM to your Home Screen (Share, then Add to Home Screen)",
   gotIt: "Got it",
   label: "Notifications",
+} as const;
+
+/** OM's alerts at the top of the chat list (ADR-0359). One line each and no full stop; the rest sits behind the info button. */
+export const systemAlertsCopy = {
+  label: "From OM",
+  more: "More about this",
+  later: "Not now",
+  updateLine: "Beacon update is ready",
+  updateAction: "Update",
 } as const;
 
 /** When the service that carries messages cannot be reached. Calm, no blame, nothing to do. */

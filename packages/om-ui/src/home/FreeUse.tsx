@@ -48,6 +48,14 @@ export interface FreeUseCopy {
 const NEAR_PERCENT = 80;
 const UPLOADS_PERCENT = 90;
 
+/** Which step a reading is at. One rule for this card and for OM's alerts area. */
+export type FreeUseLevel = "healthy" | "near" | "uploads" | "full";
+export function freeUseLevel(view: FreeUseView): FreeUseLevel {
+  if (view.state === "hard") return "full";
+  if (view.percent >= UPLOADS_PERCENT) return "uploads";
+  return view.state === "soft" || view.percent >= NEAR_PERCENT ? "near" : "healthy";
+}
+
 type Read = { readonly k: "loading" } | { readonly k: "failed" } | { readonly k: "hidden" } | { readonly k: "ok"; readonly view: FreeUseView };
 
 const RADIUS = 16;
@@ -76,7 +84,7 @@ export function FreeUse({ services, copy }: { readonly services: FreeUseServices
   if (read.k === "hidden") return null;
   const v = read.k === "ok" ? read.view : undefined;
   const percent = v === undefined ? 0 : Math.max(0, Math.min(100, Math.floor(v.percent)));
-  const level = v === undefined ? "healthy" : v.state === "hard" ? "full" : percent >= UPLOADS_PERCENT ? "uploads" : v.state === "soft" || percent >= NEAR_PERCENT ? "near" : "healthy";
+  const level = v === undefined ? "healthy" : freeUseLevel(v);
 
   return (
     <section className="om-settings__group om-free-use" data-level={level} aria-labelledby="om-free-use-h">

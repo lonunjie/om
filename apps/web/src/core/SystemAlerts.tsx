@@ -1,0 +1,115 @@
+// The one alerts area at the top of the chat list (ADR-0359): one line, at most one button, the rest behind the info button. It reads
+// what each source knows and shows the first alert in the registry's order (`systemAlerts.ts`). Calm and in the flow, never over chats.
+import { useEffect, useState, type ReactNode } from "react";
+import { Button, Icon, IconButton, InfoMore, freeUseLevel, type BeaconUpdateServices, type FreeUseServices, type FreeUseView } from "@om/ui";
+import { freeUseCopy, systemAlertsCopy as c, beaconUpdateCopy } from "../copy/en";
+import { pickAlert, putAway, entryOf, type ActiveAlert } from "./systemAlerts";
+
+// Both reads cost the person's own Beacon a request, so they are kept between visits to the chat list and asked again only when old.
+export const FREE_USE_EVERY_MS = 15 * 60 * 1000;
+export const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
+const TICK_MS = 60 * 1000;
+
+interface Kept<T> { at: number; value: T }
+const freeUseKept = new WeakMap<FreeUseServices, Kept<FreeUseView | null>>();
+const updateKept = new WeakMap<BeaconUpdateServices, Kept<boolean>>();
+
+/** The clock, moving once a minute, and at once when OM comes back to the front: that is when a put-away alert may return. */
+function useClock(now: () => number): number {
+  const [at, setAt] = useState(now);
+  useEffect(() => {
+    const tick = (): void => { if (document.visibilityState !== "hidden") setAt(now()); };
+    const t = setInterval(tick, TICK_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", tick); };
+  }, [now]);
+  return at;
+}
+
+function useFreeUse(services: FreeUseServices | undefined, at: number): FreeUseView | null {
+  const [view, setView] = useState<FreeUseView | null>(() => (services === undefined ? null : freeUseKept.get(services)?.value ?? null));
+  useEffect(() => {
+    if (services === undefined) { setView(null); return; }
+    const kept = freeUseKept.get(services);
+    // A reading whose day has ended says nothing about today.
+    const over = kept?.value != null && at >= kept.value.resetsAt * 1000;
+    if (kept !== undefined && !over && at - kept.at < FREE_USE_EVERY_MS) { setView(kept.value); return; }
+    const next: Kept<FreeUseView | null> = { at, value: over ? null : kept?.value ?? null };
+    freeUseKept.set(services, next);
+    setView(next.value);
+    services.read().then(
+      (r) => { if (r.kind === "failed") return; next.value = r.kind === "ok" ? r.view : null; if (freeUseKept.get(services) === next) setView(next.value); },
+      () => undefined,
+    );
+  }, [services, at]);
+  return view;
+}
+
+function useUpdateReady(services: BeaconUpdateServices | undefined, at: number): boolean {
+  const [ready, setReady] = useState<boolean>(() => (services === undefined ? false : updateKept.get(services)?.value ?? false));
+  const [opened] = useState(at);
+  useEffect(() => {
+    if (services === undefined) { setReady(false); return; }
+    const kept = updateKept.get(services);
+    // An offer is asked about again each time the chat list opens, so it goes as soon as the update is done.
+    const recheck = kept?.value === true && at === opened && kept.at !== opened;
+    if (kept !== undefined && !recheck && at - kept.at < UPDATE_EVERY_MS) { setReady(kept.value); return; }
+    const next: Kept<boolean> = { at, value: kept?.value ?? false };
+    updateKept.set(services, next);
+    services.available().then(
+      (yes) => { next.value = yes; if (updateKept.get(services) === next) setReady(yes); },
+      () => undefined,
+    );
+  }, [services, at, opened]);
+  return ready;
+}
+
+interface Shown extends ActiveAlert {
+  readonly line?: string;
+  readonly more?: readonly string[];
+  readonly action?: { readonly label: string; readonly run: () => void };
+  /** A source with its own one-button control (the guest's sign-in) brings it whole. */
+  readonly body?: ReactNode;
+}
+
+export interface SystemAlertsProps {
+  readonly freeUse?: FreeUseServices | undefined;
+  readonly update?: BeaconUpdateServices | undefined;
+  /** Opens where the Beacon is updated. */
+  readonly onUpdate: () => void;
+  /** The guest's finish-setting-up bar (ADR-0354): `closing` once the inviter's service has said when the place ends. */
+  readonly guest?: { readonly closing: boolean; readonly occurrence: string; readonly body: ReactNode } | undefined;
+  readonly now?: () => number;
+}
+
+export function SystemAlerts({ freeUse, update, onUpdate, guest, now = Date.now }: SystemAlertsProps) {
+  const at = useClock(now);
+  const [, setPutCount] = useState(0);
+  const use = useFreeUse(freeUse, at);
+  const updateReady = useUpdateReady(update, at);
+
+  const active: Shown[] = [];
+  if (use !== null) {
+    const level = freeUseLevel(use);
+    const occurrence = String(use.resetsAt);
+    if (level === "full") active.push({ id: "beacon.full", occurrence, line: freeUseCopy.fullTitle, more: [freeUseCopy.fullBody(use.resetsAt)] });
+    if (level === "uploads") active.push({ id: "beacon.uploadsWait", occurrence, line: freeUseCopy.uploadsTitle, more: [freeUseCopy.uploadsBody(use.resetsAt)] });
+    if (level === "near") active.push({ id: "beacon.near", occurrence, line: freeUseCopy.nearTitle, more: [freeUseCopy.nearBody(use.resetsAt)] });
+  }
+  if (updateReady) active.push({ id: "beacon.update", occurrence: "ready", line: c.updateLine, more: [beaconUpdateCopy.body], action: { label: c.updateAction, run: onUpdate } });
+  if (guest !== undefined) active.push({ id: guest.closing ? "guest.closing" : "guest.finish", occurrence: guest.occurrence, body: guest.body });
+
+  const alert = pickAlert(active, now());
+  if (alert === undefined) return null;
+  return (
+    <div className="om-system-alert" role="region" aria-label={c.label} data-alert={alert.id}>
+      <div className="om-system-alert__text">
+        {alert.line === undefined ? alert.body : <div role="status"><InfoMore line={alert.line} more={alert.more ?? []} label={c.more} /></div>}
+      </div>
+      {alert.action === undefined ? null : <Button variant="primary" onClick={alert.action.run}>{alert.action.label}</Button>}
+      {entryOf(alert.id).hideFor === null ? null : (
+        <IconButton label={c.later} icon={<Icon name="close" />} onClick={() => { putAway(alert, now()); setPutCount((n) => n + 1); }} />
+      )}
+    </div>
+  );
+}

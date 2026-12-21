@@ -118,6 +118,13 @@ a.om-menu__row { text-decoration: none; }
 
 /* Status bars: the build's own notices (not connected, test loopback). Calm and in the flow, never covering the page. */
 .om-notice-bar { box-sizing: border-box; padding: var(--om-space-2) var(--om-space-4); background: var(--om-color-warning-bg); color: var(--om-color-warning-fg); font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); text-align: center; }
+/* OM's alerts at the top of the chat list (ADR-0359): one line, one button at most, in the flow. */
+.om-system-alert { box-sizing: border-box; display: flex; align-items: center; gap: var(--om-space-2); padding: var(--om-space-2) max(var(--om-space-4), env(safe-area-inset-right)) var(--om-space-2) max(var(--om-space-4), env(safe-area-inset-left)); background: var(--om-color-warning-bg); color: var(--om-color-warning-fg); font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); }
+.om-system-alert__text { flex: 1 1 auto; min-inline-size: 0; }
+.om-system-alert__text .om-text { color: inherit; margin: 0; }
+.om-system-alert > .om-button { flex: none; min-block-size: var(--om-target-min); }
+.om-system-alert .om-guest { padding: 0; border: 0; background: transparent; }
+.om-system-alert .om-info-more__body { padding: 0; background: transparent; } /* stays on the warning pair, so the text keeps its contrast */
 /* A test or development build says so loudly; it must never be mistaken for the real thing. */
 .om-dev-banner { box-sizing: border-box; padding: 4px 12px; background: #5a1a00; color: #fff; font: 600 12px/1.4 system-ui, sans-serif; text-align: center; overflow-wrap: anywhere; }
 .om-dev-fail { max-inline-size: 36rem; margin: 10vh auto; padding: 0 var(--om-space-4); }

@@ -4015,6 +4015,15 @@
       "path": "decisions/ADR-0358-update-your-beacon-from-the-app-with-the-setup-sign-in.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0359",
+      "title": "One alerts area at the top of the chat list, fed by one registry with priorities",
+      "status": "Accepted by operator direction (Majal, 2026-12-22: \"we should have this banner system where system messages (this time we could really call ",
+      "date": "2026-12-22",
+      "path": "decisions/ADR-0359-one-alerts-area-at-the-top-of-the-chat-list.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

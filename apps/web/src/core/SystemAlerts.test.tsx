@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import axe from "axe-core";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { BeaconUpdateServices, FreeUseServices, FreeUseView } from "@om/ui";
+import { freeUseCopy, systemAlertsCopy as c } from "../copy/en";
+import { SystemAlerts } from "./SystemAlerts";
+import { resetSystemAlertsForTest } from "./systemAlerts";
+
+afterEach(cleanup);
+beforeEach(() => { globalThis.localStorage.clear(); resetSystemAlertsForTest(); });
+
+const view = (percent: number, state: FreeUseView["state"]): FreeUseView => ({ percent, state, metrics: [], resetsAt: 4_000_000_000 });
+const use = (v: FreeUseView, reads: number[] = []): FreeUseServices => ({ read: () => { reads.push(1); return Promise.resolve({ kind: "ok", view: v }); } });
+const update = (answer: () => boolean): BeaconUpdateServices => ({
+  available: () => Promise.resolve(answer()),
+  signIn: { start: () => Promise.resolve(), isReturn: () => false, finish: () => Promise.resolve({ kind: "connected", revokeFailed: false }), check: () => Promise.resolve({ kind: "connected", revokeFailed: false }) } as unknown as BeaconUpdateServices["signIn"],
+});
+const passes = async (el: Element) => (await axe.run(el, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } })).violations;
+
+describe("the alerts area", () => {
+  it("says nothing when nothing is true", async () => {
+    const { container } = render(<SystemAlerts onUpdate={() => undefined} freeUse={use(view(10, "healthy"))} update={update(() => false)} />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("shows one at a time with one button, details behind the info button, and the next once put away", async () => {
+    let opened = 0;
+    const { container } = render(<SystemAlerts onUpdate={() => { opened += 1; }} freeUse={use(view(82, "soft"))} update={update(() => true)} />);
+    await userEvent.click(await screen.findByRole("button", { name: c.updateAction }));
+    expect(opened).toBe(1);
+    expect(screen.queryByText(freeUseCopy.nearTitle)).toBeNull();
+    expect(await passes(container)).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: c.later }));
+    expect(await screen.findByText(freeUseCopy.nearTitle)).toBeTruthy();
+    const info = screen.getByRole("button", { name: c.more });
+    expect(info.getAttribute("aria-expanded")).toBe("false");
+    await userEvent.click(info);
+    expect(info.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("cannot put away the step where new messages wait", async () => {
+    render(<SystemAlerts onUpdate={() => undefined} freeUse={use(view(98, "hard"))} update={update(() => true)} />);
+    expect(await screen.findByText(freeUseCopy.fullTitle)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: c.later })).toBeNull();
+    expect(screen.queryByRole("button", { name: c.updateAction })).toBeNull();
+  });
+
+  it("does not ask the Beacon again on each visit, but does ask whether an offered update is still needed", async () => {
+    const reads: number[] = [];
+    const freeUse = use(view(10, "healthy"), reads);
+    let ready = true;
+    const up = update(() => ready);
+    let now = 1_000;
+    const first = render(<SystemAlerts onUpdate={() => undefined} freeUse={freeUse} update={up} now={() => now} />);
+    await screen.findByRole("button", { name: c.updateAction });
+    first.unmount();
+    ready = false;
+    now += 60_000;
+    render(<SystemAlerts onUpdate={() => undefined} freeUse={freeUse} update={up} now={() => now} />);
+    await waitFor(() => { expect(screen.queryByRole("button", { name: c.updateAction })).toBeNull(); });
+    expect(reads).toHaveLength(1);
+  });
+
+  it("gives a guest their bar, which can be put away until the next launch", async () => {
+    render(<SystemAlerts onUpdate={() => undefined} guest={{ closing: false, occurrence: "setup", body: <p>guest bar</p> }} />);
+    await userEvent.click(screen.getByRole("button", { name: c.later }));
+    expect(screen.queryByText("guest bar")).toBeNull();
+  });
+});

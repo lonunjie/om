@@ -33,6 +33,7 @@ import { AboutApp, WhatsNewCard } from "./AboutScreen";
 import { BeaconSees, StorageUsed } from "./SettingsInfo";
 import { useInstall } from "../install/useInstall";
 import { useWhatsNewOnce } from "../update/whatsNew";
+import { SystemAlerts } from "./SystemAlerts";
 import { appVersion } from "./HelpScreen";
 import { APPEARANCES, DENSITIES, MOTIONS, TEXT_SIZES, type DisplayPrefs } from "./displayPrefs";
 import "./shell.css";
@@ -852,6 +853,13 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
                 {invite !== undefined && !emptyInviteFirst ? <Button variant="quiet" onClick={() => { openNew("share"); }}><Icon name="plus" size={20} />{t.newConversation.action}</Button> : null}
               </span>
             </header>
+            <SystemAlerts
+              freeUse={home?.freeUse} update={home?.update} onUpdate={() => { openSettings("beacon", "delivery", "beacon.update"); }}
+              guest={guest !== undefined && (guest.stage === "bar" || (guest.closesAt !== undefined && guest.stage !== "send_waits")) ? {
+                closing: guest.closesAt !== undefined, occurrence: String(guest.closesAt ?? "setup"),
+                body: <GuestBar variant="bar" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />,
+              } : undefined}
+            />
             {expressive === undefined ? null : <div className="om-page"><ExpressivePackImport services={services} surface={expressive} /></div>}
             {ROOMS_OFFERED ? <HeldGroupInvites
               copy={groupsCopy} chats={list.status === "ready" ? list.value : []} groupsReady={groups.available || groupsSetup === undefined}
@@ -871,7 +879,6 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
               />
             ) : null}
             {alerts === undefined ? null : <AlertsAsk alerts={alerts} ready={(chatRows?.length ?? 0) > 0 || [...digests.values()].some((d) => d.incomingAt.length > 0)} />}
-            {guest !== undefined && (guest.stage === "bar" || (guest.closesAt !== undefined && guest.stage !== "send_waits")) ? <GuestBar variant="bar" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} /> : null}
             {incoming?.token != null ? (
               <section className="om-page om-stack">
                 <AcceptInvite

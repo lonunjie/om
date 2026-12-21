@@ -1,3 +1,8 @@
+# 2026-12-22 PHT — One alerts area at the top of the chat list (ADR-0359)
+
+- **Direction (operator):** system alerts and their actions come out in one place. One registry with priorities (`apps/web/src/core/systemAlerts.ts`): one alert at a time, at most one button, "Not now" where safe, back later if still true.
+- **First alerts:** new messages waiting, photos and files waiting and most of today's free use gone (ADR-0356); a Beacon update ready, with "Update" (ADR-0358); the guest's finish-setting-up bar (ADR-0354), which now has "Not now". Not released.
+
 # 2026-12-20 PHT — Web app 0.3.3: "Sign in with Cloudflare" can create the delivery service (Workers Admin scope)
 
 - **Cause (from the operator's HAR of the first live sign-in):** sign-in, token exchange and the pass-through's first three calls worked; the Worker upload (`PUT .../workers/scripts/om-relay`) then got Cloudflare's `403 "No access to the specified resource."`. OM's client asked for `workers-scripts.edit`, the Editor role, which cannot create Workers (Cloudflare's consent text: "use Workers Admin for that"), and the account had no `om-relay` yet.

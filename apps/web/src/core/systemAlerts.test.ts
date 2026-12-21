@@ -1,0 +1,38 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from "vitest";
+import { SYSTEM_ALERTS, entryOf, isPutAway, pickAlert, putAway, resetSystemAlertsForTest, type ActiveAlert } from "./systemAlerts";
+
+beforeEach(() => { globalThis.localStorage.clear(); resetSystemAlertsForTest(); });
+const a = (id: ActiveAlert["id"], occurrence = "1"): ActiveAlert => ({ id, occurrence });
+
+describe("the alert registry", () => {
+  it("registers each alert once, and what is not working cannot be put away", () => {
+    expect(new Set(SYSTEM_ALERTS.map((e) => e.id)).size).toBe(SYSTEM_ALERTS.length);
+    expect(entryOf("beacon.full").hideFor).toBeNull();
+    expect(entryOf("guest.closing").hideFor).toBeNull();
+    putAway(a("beacon.full"), 10);
+    expect(isPutAway(a("beacon.full"), 11)).toBe(false);
+  });
+
+  it("shows the highest first, and the next one once that is put away", () => {
+    const active = [a("guest.finish"), a("beacon.near"), a("beacon.update")];
+    expect(pickAlert(active, 0)?.id).toBe("beacon.update");
+    putAway(a("beacon.update"), 0);
+    expect(pickAlert(active, 1)?.id).toBe("beacon.near");
+  });
+
+  it("brings an alert back once its time is up, and at once when it is a new occurrence", () => {
+    const day = entryOf("beacon.near").hideFor as number;
+    putAway(a("beacon.near", "monday"), 100);
+    expect(isPutAway(a("beacon.near", "monday"), 100 + day - 1)).toBe(true);
+    expect(isPutAway(a("beacon.near", "monday"), 100 + day)).toBe(false);
+    expect(isPutAway(a("beacon.near", "tuesday"), 101)).toBe(false);
+  });
+
+  it("keeps the guest bar away until OM is next opened", () => {
+    putAway(a("guest.finish"), 0);
+    expect(isPutAway(a("guest.finish"), Number.MAX_SAFE_INTEGER)).toBe(true);
+    resetSystemAlertsForTest(); // what a new launch does
+    expect(isPutAway(a("guest.finish"), 0)).toBe(false);
+  });
+});

@@ -1,0 +1,38 @@
+# ADR-0359 — One alerts area at the top of the chat list, fed by one registry with priorities
+
+- **Status:** Accepted by operator direction (Majal, 2026-12-22: "we should have this banner system where system messages (this time we could really call them alerts) and actions can come out"). It amends no audited text. It changes decision 1 of [`ADR-0358`](ADR-0358-update-your-beacon-from-the-app-with-the-setup-sign-in.md) ("no bar ... or background check") and closes the open point of [`ADR-0356`](ADR-0356-free-use-ring-batched-counter-on-every-owned-beacon.md) that its notices show only inside Settings. Nothing here is released.
+- **Date:** 2026-12-22
+- **Decided by:** operator (the area, one at a time by priority, one button, dismissible where safe, returning if still true, short copy); the agent (the sources, the times, what stays where).
+- **Builds on:** ADR-UIUX-0019 (one registry), ADR-0354 (guest bar), ADR-0356, ADR-0358, ADR-0340 (construction phase).
+- **Design sources read in full:** the documents and ADRs `tools/design_gate.py needs` lists for `apps/web/src/{core,copy,join}` and `packages/om-ui/src/home` (client, discovery, delivery and UX domains), [`CONSTITUTION_DIGEST.md`](../docs/constitution/CONSTITUTION_DIGEST.md), [`AGENT_ARCHITECTURE_RULES.md`](../docs/process/AGENT_ARCHITECTURE_RULES.md), [`AGENT_UX_BRIEF.md`](../docs/ux-design/AGENT_UX_BRIEF.md), ADR-UIUX-0019, ADR-0340, 0347, 0354, 0356, 0358. **Not read:** the original constitution documents (digest used).
+
+## Context
+
+An owner learned that a Beacon update was ready, or that the free daily allowance was running out, only by opening Settings > Your Beacon.
+
+## Decision
+
+1. **One area** at the top of the chat list carries the alerts OM itself raises. It is in the flow, never over chats. It shows **one** alert: a line without a full stop, at most one action button, details behind an info button, and "Not now" where putting it away is safe.
+2. **One registry**, `apps/web/src/core/systemAlerts.ts`. Its order is the priority. A new system alert is a new row there, with how long it may be put away and the decision that owns it.
+
+| Priority | Alert | Button | "Not now" |
+|---|---|---|---|
+| 1 | New messages are waiting (free use 97%) | none | no |
+| 2 | Guest: finish setting up by a day, or the place has ended | the setup sign-in | no |
+| 3 | Photos and files are waiting (90%) | none | 4 hours |
+| 4 | Beacon update is ready | Update (opens Settings > Your Beacon) | 3 days |
+| 5 | Most of today's free use is gone (80%) | none | 1 day |
+| 6 | Guest: finish setting up | the setup sign-in | until OM is next opened |
+
+A new day's free-use reading is a new occurrence, so yesterday's "Not now" does not hide it.
+
+3. **What it costs.** The area reads only the owner's own Beacon, with the setup secret already on the device, and only while the chat list is on screen: free use at most every 15 minutes, the update check at most every 6 hours (and again when the list is reopened while an update is offered, so the offer goes once done). The update check also reads OM's signed release list, as the Settings card does. Nothing new leaves the device and nothing is pushed. Guests are never asked to read either.
+4. **What stays where it is.** Security notices (the linked-device strip) are reserved interface and are never queued or put away. What other people send (requests, invites, group invitations) is not OM speaking. These would need a redesign and stay: the notifications ask (one card, two choices, ADR-UIUX-0019 amendment), What's new (a list), the stranger-pressure notice, and the "messages are waiting to send" and "not connected" bars, which belong on every screen and not only the chat list.
+
+## Consequences
+
+- An owner is told about an update and about free use without opening Settings. The Settings cards are unchanged.
+- The guest bar moved into the area and now has "Not now", as ADR-0354 decision 7 describes it ("dismissible, back at next launch"). Its first line lost its full stop.
+- The area and the notifications card can both be on screen.
+- The info button's details (`InfoMore`) never actually hid, on every screen that uses it, because a style rule overrode `hidden`. Fixed with this change.
+- A free-use step reached while OM is closed is shown at the next open; there is no push for it.
