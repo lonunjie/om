@@ -8467,6 +8467,13 @@
       "authority": "canonical_normative"
     },
     {
+      "path": "docs/handoff/2026-12-21-settings-progressive-disclosure.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "docs/handoff/screens-2026-12-21/join-desktop-dark.png",
       "class": "architecture_doc",
       "domain": "architecture_process",
