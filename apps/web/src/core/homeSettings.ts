@@ -5,14 +5,14 @@
 // Advanced: more than one delivery service. Adding a backup reuses the first-run setup (a setup secret made on this device, bound to the typed
 // address once it answers as a delivery service that asks for it). Moving away calls Core's `retire_home` for every unlocked identity and then
 // records the service as leaving, so the next connection passes it to the provider as "draining" and Core does not add a route there again.
-import { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX, freeUsePercent, readFreeUse, readRelease, adoptAdmission, hasPendingAdmission, checkProviderUrl, createIndexedDbSecretStore, createMediaSettingsClient, pendingAdmissionHash, probeHome, readAdmission, type HttpProvider, type MediaSettingsResult } from "@om/provider-http";
+import { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX, freeUsePercent, readFreeUse, readRelease, adoptAdmission, hasPendingAdmission, checkProviderUrl, createIndexedDbSecretStore, createMediaSettingsClient, pendingAdmissionHash, probeHome, readAdmission, type HttpProvider, type MediaSettingsResult, type RunningRelease } from "@om/provider-http";
 import { toBase64Url } from "@om/home-wire";
 import type { BeaconUpdateServices, DeliveryServiceItem, FreeUseMetric, FreeUseResult, FreeUseServices, GuestItem, GuestsServices, HomeSettingsServices, MediaChoiceServices, MoreHomesServices } from "@om/ui";
 import { MAX_HOMES, addBackupHome, hasBuildDefault, markHomeLeaving, resolveHomeSet, saveRelayUrl, type HomeSet, type ProviderChoice, type ProviderEnv } from "./providerConfig";
 import { httpsOnly } from "./relaySetup";
 import { clearGuest, readGuest, releaseGuestPlace } from "../join/guest";
 import { createCloudflareSetup, type SignInHost } from "./cloudflareSetup";
-import { createBeaconUpdate } from "./beaconUpdate";
+import { createBeaconRepair, createBeaconUpdate } from "./beaconUpdate";
 
 /** Core's `retire_home` for the route name of one service, over every unlocked identity: how many chats had no other service and so stay on it. */
 export type RetireHome = (relayUri: string) => Promise<number>;
@@ -37,11 +37,13 @@ const ADD_SHOWN = "relay-add-shown-v1";
 
 /** The services the screen uses, plus the way to give "move away" its Core once an identity is open. */
 export type HomeHost = HomeSettingsServices & {
-  readonly bindCore?: (retire: RetireHome) => HomeSettingsServices & { readonly freeUse?: FreeUseServices; readonly update?: BeaconUpdateServices };
+  readonly bindCore?: (retire: RetireHome) => HomeSettingsServices & { readonly freeUse?: FreeUseServices; readonly update?: BeaconUpdateServices; readonly repair?: BeaconUpdateServices };
   /** Present when this device holds the owner's setup secret for the main Beacon: today's share of its free daily allowance (ADR-0356). */
   readonly freeUse?: FreeUseServices;
   /** Present when the main Beacon is one the sign-in can update and this device is not a guest there (ADR-0358). It offers nothing without the owner's setup secret. */
   readonly update?: BeaconUpdateServices;
+  /** The same, for when that Beacon gives no answer at all (ADR-0358 amendment). */
+  readonly repair?: BeaconUpdateServices;
 };
 
 export function createHomeSettings({ env, choice, set, provider, deployUrl, reconnect, signIn }: HomeSettingsInput): HomeHost {
@@ -156,13 +158,15 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
   };
 
   // One instance per screen setup, like `cloudflare` above. The Beacon is asked with the setup secret bound to exactly its address.
-  const update: BeaconUpdateServices | undefined = main === undefined || signIn === undefined || readGuest() !== null ? undefined : createBeaconUpdate({
+  const beaconInput = main === undefined || signIn === undefined || readGuest() !== null ? undefined : {
     ...signIn, baseUrl: main,
-    running: async () => {
+    running: async (): Promise<RunningRelease> => {
       const admission = await readAdmission(secrets, main);
       return admission === undefined ? { kind: "failed" } : readRelease(main, { fetch: env.fetch ?? globalThis.fetch.bind(globalThis), timeoutMs: 8000, admission });
     },
-  });
+  };
+  const update = beaconInput === undefined ? undefined : createBeaconUpdate(beaconInput);
+  const repair = beaconInput === undefined ? undefined : createBeaconRepair(beaconInput);
 
   // Guests of the owner's own Beacon (ADR-0354): asked with the setup secret for the main service; a guest holds no such secret there.
   const guests: GuestsServices | undefined = main === undefined || readGuest() !== null ? undefined : {
@@ -186,7 +190,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
     },
   };
 
-  const build = (retire: RetireHome | undefined): HomeSettingsServices & { readonly freeUse?: FreeUseServices; readonly update?: BeaconUpdateServices } => {
+  const build = (retire: RetireHome | undefined): HomeSettingsServices & { readonly freeUse?: FreeUseServices; readonly update?: BeaconUpdateServices; readonly repair?: BeaconUpdateServices } => {
     const m = more(retire);
     return {
       current: { baseUrl: choice?.config.baseUrl, source: choice === null ? "none" : choice.source, hasDefault: hasBuildDefault(env) },
@@ -204,6 +208,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
       ...(guests === undefined ? {} : { guests }),
       ...(freeUse === undefined ? {} : { freeUse }),
       ...(update === undefined ? {} : { update }),
+      ...(repair === undefined ? {} : { repair }),
     };
   };
   return { ...build(undefined), bindCore: (retire) => build(retire) };

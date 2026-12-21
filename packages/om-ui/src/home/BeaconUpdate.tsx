@@ -16,10 +16,10 @@ export interface BeaconUpdateCopy {
 }
 
 /**
- * Settings > Your Beacon: "Update your Beacon" (ADR-0358). Shows nothing while the Beacon is up to date or cannot be asked: no badge, no
+ * Settings > Your Beacon: "Update your Beacon" (ADR-0358), and with its own services and words "Repair your Beacon". Shows nothing while the Beacon is up to date or cannot be asked: no badge, no
  * bar, no pressure. The page never fetches, verifies or deploys anything itself; the host does.
  */
-export function BeaconUpdate({ services, copy }: { readonly services: BeaconUpdateServices; readonly copy: BeaconUpdateCopy }) {
+export function BeaconUpdate({ services, copy, idPrefix = "om-beacon-update" }: { readonly services: BeaconUpdateServices; readonly copy: BeaconUpdateCopy; readonly idPrefix?: string }) {
   const [state, setState] = useState<"hidden" | "offer" | "done">(() => (services.signIn.isReturn() || services.signIn.startPending?.() === true ? "offer" : "hidden"));
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
@@ -30,12 +30,12 @@ export function BeaconUpdate({ services, copy }: { readonly services: BeaconUpda
 
   if (state === "hidden") return null;
   return (
-    <section className="om-settings__group" aria-labelledby="om-beacon-update-h">
-      <Text as="h2" size="lg" weight="bold" id="om-beacon-update-h">{copy.heading}</Text>
+    <section className="om-settings__group" aria-labelledby={`${idPrefix}-h`}>
+      <Text as="h2" size="lg" weight="bold" id={`${idPrefix}-h`}>{copy.heading}</Text>
       {state === "done" ? <Text as="p" role="status">{copy.done}</Text> : (
         <>
           <Text as="p">{copy.body}</Text>
-          <CloudflareSignIn services={services.signIn} copy={copy.signIn} idPrefix="om-beacon-update" onConnected={() => { setState("done"); }} />
+          <CloudflareSignIn services={services.signIn} copy={copy.signIn} idPrefix={idPrefix} onConnected={() => { setState("done"); }} />
         </>
       )}
     </section>

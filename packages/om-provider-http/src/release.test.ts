@@ -15,9 +15,11 @@ describe("readRelease", () => {
     expect(seen[0]?.headers.get("om-admission")).not.toBeNull();
   });
 
-  it("a Beacon from before this read is silent; everything else that is no answer is failed", async () => {
+  it("a Beacon from before this read is silent; no answer or a gateway page is unreachable; a refusal or nonsense is failed", async () => {
     expect(await readRelease(BASE, http(homeError("not_found", 404)))).toEqual({ kind: "silent" });
-    for (const reply of [homeError("unauthorized", 401), () => new Response("{}"), () => new Response("not json"), () => new Response("<html>", { status: 404 })]) expect((await readRelease(BASE, http(reply))).kind).toBe("failed");
-    expect((await readRelease(BASE, { timeoutMs: 1000, fetch: () => Promise.reject(new Error("never")) })).kind).toBe("failed");
+    for (const reply of [homeError("unauthorized", 401), () => new Response("{}"), () => new Response("not json")]) expect((await readRelease(BASE, http(reply))).kind).toBe("failed");
+    expect((await readRelease(BASE, http(() => new Response("<html>", { status: 500 })))).kind).toBe("unreachable");
+    expect((await readRelease(BASE, { ...http(() => new Response()), fetch: () => Promise.reject(new Error("down")) })).kind).toBe("unreachable");
+    expect((await readRelease(BASE, { timeoutMs: 1000, fetch: () => Promise.reject(new Error("never")) })).kind).toBe("failed"); // no secret on this device: not asked
   });
 });

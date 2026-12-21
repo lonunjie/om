@@ -1,7 +1,7 @@
 # ADR-0358 — A Beacon is updated from the person's OM app with the setup sign-in: no Worker Loader, no stored Cloudflare credential, no paid plan
 
 - **Status:** Accepted by operator delegation (Majal, 2026-12-22: "study the possibility and build the thin shell/loader for Beacons without using Worker Loader. We want normal users to stay on free Cloudflare accounts as far as possible", and to build and push it when the path is sound). It amends no audited text: it is the approval-required mode that [`CLIENTHOST_UPDATE_LIFECYCLE.md`](../docs/architecture/client/CLIENTHOST_UPDATE_LIFECYCLE.md) section 4 rule 4 already allows, applied to the Beacon. Nothing here is released. No security claim: the beta keeps saying "not independently audited; no security claims".
-- **Date:** 2026-12-22
+- **Date:** 2026-12-22 (amended the same day: "Repair your Beacon", see the end)
 - **Decided by:** agent under operator delegation
 - **Builds on:** ADR-0349 and ADR-0353 (the short-lived Cloudflare sign-in and its pass-through), ADR-0354 (Beacons, guests), ADR-0178 (no running live-served code), ADR-0129 rule 12 and ADR-0133 section 2 (who decides an update; what must be said while no monitor exists), ADR-0186 and ADR-0304 (a Beacon stays free by default), ADR-UIUX-0019 (settings).
 - **Replaces:** the plan in [`2026-12-21-beacon-updates-plan.md`](../docs/reports/completed/2026-12-21-beacon-updates-plan.md).
@@ -59,9 +59,26 @@ Nowhere new. The app already had this account-wide permission for the minute of 
 - A normal person stays on Cloudflare's free plan and needs no token, GitHub account or command line.
 - Beacons that nobody updates stay old. An owner who never opens Settings > Your Beacon is not told. A notice elsewhere was left out, because it would be new product behaviour.
 - The card appears only once a signed relay release of 0.5.0 or later is published. This change signs and releases nothing.
-- No card for a Beacon on a custom domain or another host, for a guest, on a device without the setup secret, or while the Beacon cannot be reached (so a broken Beacon is not repaired from here).
+- No card for a Beacon on a custom domain or another host, for a guest, on a device without the setup secret, or while the Beacon cannot be reached (then the repair card of the amendment below).
 - A Beacon made with the deploy button is updated too when its name matches. Its GitHub copy stays old, and a later push there would put the old code back.
 - A new release can add plain settings and storage classes, but a plain setting a later release drops stays on the Worker, unused.
 - **Not tried on a real Cloudflare account.** The tests use a stand-in for Cloudflare's API and the real Worker bundle in Miniflare. `migration_tag` in the script list, and `keep_bindings` together with migrations, are taken from Cloudflare's documentation and wrangler's source. The first real update should be made on a test Beacon.
 
 Tests: `apps/web/src/core/beaconUpdate.test.ts` (through the real pass-through function), `apps/web/src/core/homeSettings.test.ts`, `packages/om-ui/src/home/BeaconUpdate.test.tsx`, `packages/om-provider-http/src/release.test.ts`, `packages/om-home-wire/src/release.test.ts`, `infra/cloudflare-home/test/release.test.ts` (old release to new over the same storage).
+
+## Amendment 2026-12-22: "Repair your Beacon"
+
+Operator's yes, 2026-12-22 ("yes, write the amendment and build Repair your Beacon"). Decision 4's "The Beacon must accept this device's setup secret" and decision 5's comparison with what the Beacon reports cannot hold for a Beacon that gives no answer, which is exactly when a fixed release is needed most. For that case only:
+
+1. **When it is offered.** The Beacon gives no answer (or only a gateway's error page) twice, a few seconds apart, and OM's own site can be read at that moment, so the device is online. A Beacon that answers, even to refuse this device, is never repaired this way. The card in Settings > Your Beacon says "Your Beacon isn't answering", with one button, **Repair your Beacon**. The alerts area (ADR-0359) shows the same after two missed checks at least two minutes apart; "Not now" puts it away for a day.
+2. **What proves it is the owner's.** Two things, both needed: this device holds the setup secret bound to exactly that address, which it stored only after the Beacon accepted it; and the Cloudflare sign-in is for the account whose workers.dev name is in the address, holding a Worker of that name. Whoever controls that account can replace the Worker anyway, so this gives nobody a new power.
+3. **What prevents an older release.** The app keeps the newest release it has seen the Beacon run (address and version, on the device only) and refuses anything older. The same release again is allowed. The migration rules of decision 5 stand, so a release that does not know the Beacon's stored data is refused. **Remaining gap:** if another device updated the Beacon and this one never saw it, and OM's site then offered an older signed release with the same storage classes, the older one would be accepted. That needs OM's site to go backwards; the signature still holds.
+4. **Consent is separate.** A sign-in started by "Update" never repairs. If the Beacon answers again by the time the person returns, nothing is replaced, unless it then reports an older release, which is an ordinary update.
+5. **Done only when it answers.** The Beacon must report the release, as before. Otherwise the card says it still isn't answering and offers Check again.
+6. **What it cannot tell or fix.** From a web page, a broken Beacon, a used-up free day (Cloudflare's [error 1027](https://developers.cloudflare.com/workers/platform/limits/)) and an outage at Cloudflare look the same. The card says so and gives the time the free use starts again. A repair does not restore a deleted Beacon, a removed setup value, or a workers.dev address that was switched off, and it cannot help when the newest release is itself the faulty one, until a newer one is signed.
+
+No new call passes through OM's site, nothing is stored at Cloudflare, and no new permission is asked. Design sources: those above, plus ADR-0359. Tests: `beaconUpdate.test.ts` ("repairing a Beacon that does not answer"), `SystemAlerts.test.tsx`, `release.test.ts` of `om-provider-http`. Not tried on a real Cloudflare account.
+
+### Updates without the tap: what the two monitors are
+
+Recorded because the operator asked. A monitor does not judge whether a release is good. It watches a public, append-only log of releases and signs a statement that it saw this release there, the same one everybody else sees. That stops a stolen release key from being used quietly against a few people. OM has neither the public log (its [release log](../deploy/release-log/README.md) is written by one operator and says so) nor any monitor. The two must be run by different, independent parties (ADR-0133), so two monitors run by SeedLife would not count. An unattended update would also need the stored one-Worker token above and the operator's yes to depart from R-262. Under ADR-0347 outside parties belong to the stability phase.

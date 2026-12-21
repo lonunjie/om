@@ -7,8 +7,8 @@ import type { CloudflareSetupOutcome } from "@om/ui";
 import type { RunningRelease } from "@om/provider-http";
 import { NOW, delegate, mkOnline, mkRoot, pinOf, signWith } from "../../build/testkit";
 import type { BundleManifest } from "../update/manifest";
-import { beaconUpdateCopy } from "../copy/en";
-import { createBeaconUpdate } from "./beaconUpdate";
+import { beaconRepairCopy, beaconUpdateCopy } from "../copy/en";
+import { createBeaconRepair, createBeaconUpdate } from "./beaconUpdate";
 import { pendingOrigin, readInstallProfile, relayAddress, updateMetadata, type PendingStore, type RelayConfig } from "./cloudflareInstall";
 import { routeSignInReturn } from "./cloudflareSetup";
 // @ts-expect-error plain JavaScript that ships in the release folder
@@ -55,6 +55,10 @@ interface World {
   upload?: "ok" | "refused" | "lost";
   /** The Beacon keeps answering with the old code after the upload. */
   slow?: boolean;
+  /** Press "Repair" instead of "Update". */
+  repair?: boolean;
+  /** The Beacon was removed from the account. */
+  gone?: boolean;
 }
 function rig(w: World = {}) {
   let running: RunningRelease = w.running ?? { kind: "silent" };
@@ -70,7 +74,7 @@ function rig(w: World = {}) {
     const a = accounts.find((x) => path.startsWith(`/accounts/${x.id}/workers/`));
     if (a?.status !== undefined) return json({ success: false }, a.status);
     if (path.endsWith("/workers/subdomain")) return json({ success: true, result: { subdomain: a?.subdomain } });
-    if (path.endsWith("/workers/scripts")) return json({ success: true, result: [{ id: "my-site" }, { id: "om-relay", migration_tag: "v1" }, { id: "om-relay-2", ...("tag" in w ? { migration_tag: w.tag } : { migration_tag: "v2" }) }] });
+    if (path.endsWith("/workers/scripts")) return json({ success: true, result: [{ id: "my-site" }, { id: "om-relay", migration_tag: "v1" }, ...(w.gone === true ? [] : [{ id: "om-relay-2", ...("tag" in w ? { migration_tag: w.tag } : { migration_tag: "v2" }) }])] });
     if (init.method === "PUT") {
       if (w.upload === "refused") return json({ success: false }, 400);
       const form = await new Response(init.body, { headers: init.headers ?? {} }).formData();
@@ -91,7 +95,7 @@ function rig(w: World = {}) {
   }) as unknown as typeof fetch;
   const store = memStore();
   let page = `${APP}/`;
-  const update = createBeaconUpdate({
+  const update = (w.repair === true ? createBeaconRepair : createBeaconUpdate)({
     profile: readProfile(), store, fetch: fetchFn, trustRoot: TRUST, baseUrl: BEACON, pageUrl: () => page, clearReturn: () => { page = `${APP}/`; },
     go: (u) => { page = `${APP}/?code=c0de&state=${new URL(u).searchParams.get("state") ?? ""}`; }, running: () => Promise.resolve(running), wait: () => Promise.resolve(), tries: 2,
   });
@@ -174,6 +178,78 @@ describe("updating", () => {
     r.setRunning({ kind: "ok", version: "0.5.0" });
     expect(await r.update.signIn.check(BEACON, () => undefined)).toEqual({ kind: "connected", revokeFailed: false });
     expect(r.revoked()).toBe(1);
+  });
+});
+
+describe("repairing a Beacon that does not answer", () => {
+  const down = { running: { kind: "unreachable" }, repair: true } as const;
+
+  it("is offered only when the Beacon gives no answer twice and OM's own site can be read", async () => {
+    const offered = async (w: World) => rig({ repair: true, ...w }).update.available();
+    expect(await offered(down)).toBe(true);
+    for (const running of [{ kind: "ok", version: "0.4.9" }, { kind: "silent" }, { kind: "failed" }] satisfies RunningRelease[]) expect(await offered({ running })).toBe(false);
+    expect(await offered({ ...down, manifest: {} })).toBe(false);
+    expect(await offered({ ...down, newest: "0.4.0" })).toBe(false);
+    expect(await rig({ running: { kind: "unreachable" } }).update.available()).toBe(false); // the update card stays away
+  });
+
+  it("puts the newest signed release in place in the same way as an update, and is done when the Beacon answers", async () => {
+    const r = rig(down);
+    expect(await r.run()).toEqual({ kind: "connected", revokeFailed: false });
+    expect(puts(r.calls)).toEqual([`PUT /accounts/${MINE}/workers/scripts/om-relay-2`]);
+    expect(r.uploads[0]).toMatchObject({ keep_bindings: ["secret_text", "secret_key", "plain_text", "json"], migrations: { old_tag: "v2", new_tag: "v3" } });
+    expect(JSON.stringify(r.uploads[0])).not.toContain("OM_ADMISSION\"");
+    expect(r.revoked()).toBe(1);
+    expect(await r.update.available()).toBe(false);
+  });
+
+  it("never goes below the newest release this device saw it run; the same one again is fine", async () => {
+    const r = rig({ ...down, running: { kind: "ok", version: "0.6.0" } });
+    await r.update.available();
+    r.setRunning({ kind: "unreachable" });
+    expect(await r.update.available()).toBe(false);
+    expect(await r.run()).toMatchObject({ kind: "failed", reason: "cannot_update" });
+    expect(r.calls).toEqual([]);
+    const same = rig({ ...down, running: { kind: "ok", version: "0.5.0" } });
+    await same.update.available();
+    same.setRunning({ kind: "unreachable" });
+    expect(await same.run()).toMatchObject({ kind: "connected" });
+    expect(same.uploads).toHaveLength(1);
+  });
+
+  it("changes nothing when it came back by itself, refuses this device, is in another account, was removed, or holds newer data", async () => {
+    const back = rig({ repair: true, running: { kind: "ok", version: "0.5.0" } });
+    expect(await back.run()).toEqual({ kind: "connected", revokeFailed: false });
+    const cases = [
+      [{ repair: true, running: { kind: "failed" } }, "cannot_update"], [{ ...down, accounts: [{ id: OTHER, subdomain: "work" }] }, "wrong_account"],
+      [{ ...down, gone: true }, "cannot_update"], [{ ...down, tag: "v9" }, "cannot_update"],
+    ] satisfies [World, string][];
+    for (const [w, reason] of cases) {
+      const r = rig(w);
+      expect(await r.run()).toEqual({ kind: "failed", reason, revokeFailed: false });
+      expect(puts(r.calls)).toEqual([]);
+      expect(r.revoked()).toBe(1);
+    }
+    expect(puts(back.calls)).toEqual([]);
+  });
+
+  it("a return from an Update sign-in never repairs", async () => {
+    const r = rig({ running: { kind: "unreachable" } });
+    expect(await r.run()).toMatchObject({ kind: "failed", reason: "cannot_update" });
+    expect(r.calls).toEqual([]);
+    const p = rig(down);
+    await p.update.signIn.start();
+    expect(pendingOrigin(p.store)).toBe("beacon_repair");
+  });
+
+  it("does not claim success while the Beacon stays silent", async () => {
+    expect((await rig({ ...down, slow: true }).run()).kind).toBe("not_answering");
+  });
+
+  it("says what a repair does not fix, and never that a silent Beacon keeps working", () => {
+    expect(beaconRepairCopy.body).toMatch(/free use ran out.*won't help/);
+    expect(beaconRepairCopy.signIn.permission).toMatch(/While it repairs.*every Worker.*so the repair passes/);
+    for (const text of [beaconRepairCopy.signIn.intro, beaconRepairCopy.signIn.notAnswering, ...Object.values(beaconRepairCopy.signIn.failed)]) expect(text).not.toMatch(/keeps working|Other ways/);
   });
 });
 

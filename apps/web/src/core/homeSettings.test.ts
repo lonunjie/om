@@ -244,7 +244,9 @@ describe("Settings > Your Beacon > Update your Beacon over the real configuratio
     const env = { indexedDB: new IDBFactory() };
     expect(at(MINE, env).update).toBeDefined();
     expect(at(MINE, env).bindCore?.(() => Promise.resolve(0)).update).toBeDefined();
+    expect(at(MINE, env).repair).toBeDefined();
     expect(at("https://home.example", env).update).toBeUndefined();
+    expect(at("https://home.example", env).repair).toBeUndefined();
     expect(createHomeSettings({ env, choice: { config: { baseUrl: MINE }, source: "chosen" }, provider: null, reconnect: () => undefined }).update).toBeUndefined();
   });
 

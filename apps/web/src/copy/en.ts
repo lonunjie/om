@@ -1310,6 +1310,7 @@ export const appStrings: AppStrings = {
     "beacon.service": "beacon message delivery service address relay setup",
     "beacon.moreServices": "backup beacon move another delivery service more than one",
     "beacon.guests": "guests people using my beacon invited",
+    "beacon.repair": "repair fix broken beacon down not answering not working reinstall",
     "beacon.update": "update upgrade new version beacon outdated old release",
     "beacon.freeUse": "free use today usage limit quota allowance ring requests storage full paused cloudflare",
     "help.report": "help report problem feedback idea bug version",
@@ -1352,6 +1353,7 @@ export const appStrings: AppStrings = {
     "beacon.service": "Your Beacon",
     "beacon.moreServices": "More than one Beacon",
     "beacon.guests": "Guests",
+    "beacon.repair": "Repair your Beacon",
     "beacon.update": "Update your Beacon",
     "beacon.freeUse": "Free use today",
     "help.report": "Report a problem",
@@ -3601,6 +3603,8 @@ export const systemAlertsCopy = {
   later: "Not now",
   updateLine: "Beacon update is ready",
   updateAction: "Update",
+  repairLine: "Your Beacon isn't answering",
+  repairAction: "Repair",
 } as const;
 
 /** When the service that carries messages cannot be reached. Calm, no blame, nothing to do. */
@@ -3656,6 +3660,32 @@ export const beaconUpdateCopy: BeaconUpdateCopy = {
       no_account: "That sign-in did not show your Beacon's account. Sign in with the one you used to set it up.",
       cannot_update: "Your Beacon can't be updated from here right now, so nothing was changed. It keeps working as it is.",
       deploy: "The update did not finish. Your Beacon keeps working as it is. Try again in a minute.",
+    },
+  },
+};
+
+/** When the free daily allowance starts again (midnight UTC), on this device's clock. */
+const freeUseRestart = freeUseClock((Math.floor(Date.now() / 86_400_000) + 1) * 86_400);
+/** Settings > Your Beacon while the Beacon gives no answer (ADR-0358 amendment). OM cannot tell why, so the words name the causes a repair does not fix. */
+export const beaconRepairCopy: BeaconUpdateCopy = {
+  heading: "Your Beacon isn't answering",
+  body: `It may come back by itself. If today's free use ran out, it starts again at ${freeUseRestart} and a repair won't help. If it has been down for a while, OM can put its newest version in place. Your chats, contacts and settings stay as they are.`,
+  done: "Your Beacon is working again",
+  signIn: {
+    ...beaconUpdateCopy.signIn,
+    heading: "Repair your Beacon",
+    start: "Repair your Beacon",
+    intro: "OM checks that its newest version is signed, then puts it in place of the one in your own Cloudflare account. The signature shows the version comes from OM. Nobody independent has checked it yet.",
+    permission: beaconUpdateCopy.signIn.permission.replace("While it updates", "While it repairs").replace("so the update passes", "so the repair passes"),
+    steps: { ...beaconUpdateCopy.signIn.steps, deploying: "Repairing your Beacon. This part takes a minute" },
+    notAnswering: `OM sent its newest version, but your Beacon still isn't answering. Wait a minute or two, then press Check again. If today's free use ran out, it starts again at ${freeUseRestart}.`,
+    failed: {
+      ...beaconUpdateCopy.signIn.failed,
+      declined: "You did not allow it on the sign-in page, so nothing was changed.",
+      refused: "The sign-in turned OM down. That is a problem on our side, not yours. Nothing was changed.",
+      blocked: "You signed in, but OM could not finish from this browser, so nothing was changed.",
+      cannot_update: "OM can't repair this Beacon safely, so nothing was changed. It may have been removed from that account, or it may already have a newer version than OM can offer right now.",
+      deploy: "The repair did not finish. Try again in a minute.",
     },
   },
 };

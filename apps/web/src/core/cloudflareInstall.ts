@@ -112,14 +112,14 @@ export async function beginSignIn(profile: CloudflareInstallProfile, store: Pend
   return u.href;
 }
 
-/** What started the sign-in, so the return reopens it: first run, Settings > Your Beacon (adding a backup), or its "Update your Beacon" card (ADR-0358). */
-export type SignInOrigin = "first_run" | "settings" | "beacon_update";
+/** What started the sign-in, so the return reopens it: first run, Settings > Your Beacon (adding a backup), or its "Update your Beacon" and "Repair your Beacon" cards (ADR-0358). */
+export type SignInOrigin = "first_run" | "settings" | "beacon_update" | "beacon_repair";
 
 /** The screen that started the sign-in waiting in `store`, or `undefined` when none is waiting. Read only: the entry stays for `finishSignIn`. */
 export function pendingOrigin(store: PendingStore): SignInOrigin | undefined {
   const raw = store.getItem(PENDING);
   if (raw === null) return undefined;
-  try { const p: unknown = JSON.parse(raw); return isRecord(p) && (p.origin === "settings" || p.origin === "beacon_update") ? p.origin : "first_run"; } catch { return undefined; }
+  try { const p: unknown = JSON.parse(raw); return isRecord(p) && (p.origin === "settings" || p.origin === "beacon_update" || p.origin === "beacon_repair") ? p.origin : "first_run"; } catch { return undefined; }
 }
 
 /**
@@ -434,9 +434,9 @@ export function relayAddress(baseUrl: string): { readonly scriptName: string; re
 
 export type UpdateResult =
   | { readonly kind: "uploaded" }
-  /** None of the accounts of this sign-in is the one the Beacon's address belongs to, or it holds no such Worker. */
+  /** None of the accounts of this sign-in is the one the Beacon's address belongs to. */
   | { readonly kind: "wrong_account" }
-  /** Its stored data is not something this release can take over safely. Nothing was changed. */
+  /** The Beacon is no longer in its account, or its stored data is not something this release can take over safely. Nothing was changed. */
   | { readonly kind: "cannot_update" }
   /** `upload` with status 0 or 5xx: the answer was lost, so the new release may be in place all the same; ask the Beacon. */
   | { readonly kind: "failed"; readonly step: "accounts" | "subdomain" | "scripts" | "upload"; readonly status: number };
@@ -466,7 +466,7 @@ export async function updateRelay(api: ApiAccess, release: VerifiedRelease, base
   const scripts = await call("GET", `${acct}/scripts`);
   if (!isOk(scripts) || !Array.isArray(scripts.body?.result)) return { kind: "failed", step: "scripts", status: scripts.status };
   const script = (scripts.body.result as unknown[]).find((x) => isRecord(x) && x.id === at.scriptName);
-  if (!isRecord(script)) return { kind: "wrong_account" };
+  if (!isRecord(script)) return { kind: "cannot_update" }; // the right account, but the Beacon was removed from it
   const metadata = typeof script.migration_tag === "string" ? updateMetadata(release.config, script.migration_tag) : null;
   if (metadata === null) return { kind: "cannot_update" };
   const up = await call("PUT", `${acct}/scripts/${at.scriptName}`, uploadForm(metadata, release.worker), false);

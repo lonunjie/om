@@ -64,6 +64,27 @@ describe("the alerts area", () => {
     expect(reads).toHaveLength(1);
   });
 
+  it("offers a repair only after two missed checks in a row, minutes apart", async () => {
+    let asked = 0;
+    let down = true;
+    const repair = update(() => { asked += 1; return down; });
+    let now = 1_000;
+    let opened = 0;
+    const show = () => render(<SystemAlerts onUpdate={() => undefined} repair={repair} onRepair={() => { opened += 1; }} now={() => now} />);
+    let r = show();
+    await waitFor(() => { expect(asked).toBe(1); });
+    r.unmount(); now += 60_000; r = show();
+    await new Promise((d) => setTimeout(d, 20));
+    expect(asked).toBe(1);
+    expect(screen.queryByText(c.repairLine)).toBeNull();
+    r.unmount(); now += 120_000; r = show();
+    await userEvent.click(await screen.findByRole("button", { name: c.repairAction }));
+    expect(opened).toBe(1);
+    down = false;
+    r.unmount(); now += 60_000; show();
+    await waitFor(() => { expect(screen.queryByText(c.repairLine)).toBeNull(); });
+  });
+
   it("gives a guest their bar, which can be put away until the next launch", async () => {
     render(<SystemAlerts onUpdate={() => undefined} guest={{ closing: false, occurrence: "setup", body: <p>guest bar</p> }} />);
     await userEvent.click(screen.getByRole("button", { name: c.later }));

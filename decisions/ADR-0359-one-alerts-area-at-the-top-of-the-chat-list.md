@@ -18,11 +18,12 @@ An owner learned that a Beacon update was ready, or that the free daily allowanc
 | Priority | Alert | Button | "Not now" |
 |---|---|---|---|
 | 1 | New messages are waiting (free use 97%) | none | no |
-| 2 | Guest: finish setting up by a day, or the place has ended | the setup sign-in | no |
-| 3 | Photos and files are waiting (90%) | none | 4 hours |
-| 4 | Beacon update is ready | Update (opens Settings > Your Beacon) | 3 days |
-| 5 | Most of today's free use is gone (80%) | none | 1 day |
-| 6 | Guest: finish setting up | the setup sign-in | until OM is next opened |
+| 2 | Your Beacon isn't answering (added 2026-12-22, ADR-0358 amendment) | Repair (opens Settings > Your Beacon) | 1 day |
+| 3 | Guest: finish setting up by a day, or the place has ended | the setup sign-in | no |
+| 4 | Photos and files are waiting (90%) | none | 4 hours |
+| 5 | Beacon update is ready | Update (opens Settings > Your Beacon) | 3 days |
+| 6 | Most of today's free use is gone (80%) | none | 1 day |
+| 7 | Guest: finish setting up | the setup sign-in | until OM is next opened |
 
 A new day's free-use reading is a new occurrence, so yesterday's "Not now" does not hide it.
 

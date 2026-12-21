@@ -2,11 +2,13 @@
 // what each source knows and shows the first alert in the registry's order (`systemAlerts.ts`). Calm and in the flow, never over chats.
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Icon, IconButton, InfoMore, freeUseLevel, type BeaconUpdateServices, type FreeUseServices, type FreeUseView } from "@om/ui";
-import { freeUseCopy, systemAlertsCopy as c, beaconUpdateCopy } from "../copy/en";
+import { freeUseCopy, systemAlertsCopy as c, beaconRepairCopy, beaconUpdateCopy } from "../copy/en";
 import { pickAlert, putAway, entryOf, type ActiveAlert } from "./systemAlerts";
 
 // Both reads cost the person's own Beacon a request, so they are kept between visits to the chat list and asked again only when old.
 export const FREE_USE_EVERY_MS = 15 * 60 * 1000;
+export const REPAIR_EVERY_MS = 15 * 60 * 1000;
+export const REPAIR_AGAIN_MS = 2 * 60 * 1000;
 export const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
 const TICK_MS = 60 * 1000;
 
@@ -64,6 +66,26 @@ function useUpdateReady(services: BeaconUpdateServices | undefined, at: number):
   return ready;
 }
 
+/** True once two checks in a row, at least two minutes apart, got no answer: a short outage raises nothing. */
+const repairKept = new WeakMap<BeaconUpdateServices, Kept<number>>();
+function useRepairNeeded(services: BeaconUpdateServices | undefined, at: number): boolean {
+  const [missed, setMissed] = useState<number>(() => (services === undefined ? 0 : repairKept.get(services)?.value ?? 0));
+  const [opened] = useState(at);
+  useEffect(() => {
+    if (services === undefined) { setMissed(0); return; }
+    const kept = repairKept.get(services);
+    const recheck = (kept?.value ?? 0) >= 2 && at === opened && kept?.at !== opened;
+    if (kept !== undefined && !recheck && at - kept.at < (kept.value === 1 ? REPAIR_AGAIN_MS : REPAIR_EVERY_MS)) { setMissed(kept.value); return; }
+    const next: Kept<number> = { at, value: kept?.value ?? 0 };
+    repairKept.set(services, next);
+    services.available().then(
+      (down) => { next.value = down ? next.value + 1 : 0; if (repairKept.get(services) === next) setMissed(next.value); },
+      () => undefined,
+    );
+  }, [services, at, opened]);
+  return missed >= 2;
+}
+
 interface Shown extends ActiveAlert {
   readonly line?: string;
   readonly more?: readonly string[];
@@ -77,16 +99,20 @@ export interface SystemAlertsProps {
   readonly update?: BeaconUpdateServices | undefined;
   /** Opens where the Beacon is updated. */
   readonly onUpdate: () => void;
+  readonly repair?: BeaconUpdateServices | undefined;
+  /** Opens where the Beacon is repaired. */
+  readonly onRepair?: () => void;
   /** The guest's finish-setting-up bar (ADR-0354): `closing` once the inviter's service has said when the place ends. */
   readonly guest?: { readonly closing: boolean; readonly occurrence: string; readonly body: ReactNode } | undefined;
   readonly now?: () => number;
 }
 
-export function SystemAlerts({ freeUse, update, onUpdate, guest, now = Date.now }: SystemAlertsProps) {
+export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, guest, now = Date.now }: SystemAlertsProps) {
   const at = useClock(now);
   const [, setPutCount] = useState(0);
   const use = useFreeUse(freeUse, at);
   const updateReady = useUpdateReady(update, at);
+  const repairNeeded = useRepairNeeded(repair, at);
 
   const active: Shown[] = [];
   if (use !== null) {
@@ -96,6 +122,7 @@ export function SystemAlerts({ freeUse, update, onUpdate, guest, now = Date.now 
     if (level === "uploads") active.push({ id: "beacon.uploadsWait", occurrence, line: freeUseCopy.uploadsTitle, more: [freeUseCopy.uploadsBody(use.resetsAt)] });
     if (level === "near") active.push({ id: "beacon.near", occurrence, line: freeUseCopy.nearTitle, more: [freeUseCopy.nearBody(use.resetsAt)] });
   }
+  if (repairNeeded && onRepair !== undefined) active.push({ id: "beacon.repair", occurrence: "down", line: c.repairLine, more: [beaconRepairCopy.body], action: { label: c.repairAction, run: onRepair } });
   if (updateReady) active.push({ id: "beacon.update", occurrence: "ready", line: c.updateLine, more: [beaconUpdateCopy.body], action: { label: c.updateAction, run: onUpdate } });
   if (guest !== undefined) active.push({ id: guest.closing ? "guest.closing" : "guest.finish", occurrence: guest.occurrence, body: guest.body });
 
