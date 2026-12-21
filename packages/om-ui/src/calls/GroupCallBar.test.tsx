@@ -8,7 +8,7 @@ import { ThemeProvider } from "../shell/theme/ThemeProvider";
 afterEach(cleanup);
 
 const copy: GroupCallCopy = {
-  region: "Room call", start: "Start a call", startVideo: "Start a video call", join: "Join the call", joinVideo: "Join with video",
+  region: "Group call", start: "Start a call", startVideo: "Start a video call", join: "Join the call", joinVideo: "Join with video",
   inCall: (n) => `${String(n)} in a call here`, joinedTitle: (n) => `In the call, ${String(n)} people`, alone: "Waiting for others",
   leave: "Leave call", mute: "Mute", unmute: "Unmute", cameraOn: "Camera on", cameraOff: "Camera off", someone: "Someone",
   preparing: "Preparing", tooMany: "Too many for a direct call",

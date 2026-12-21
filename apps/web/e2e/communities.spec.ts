@@ -7,10 +7,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     test.use({ viewport });
 
     for (const colorScheme of ["light", "dark"] as const) {
-      test(`shows the community and says joining does not join its Rooms in ${colorScheme}`, async ({ page }, testInfo) => {
+      test(`shows the community and says joining does not join its groups in ${colorScheme}`, async ({ page }, testInfo) => {
         await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
         await page.goto("/?communities=active");
-        await expect(page.getByText("Joining the Community does not join its Rooms.").first()).toBeVisible();
+        await expect(page.getByText("Joining the Community does not join its groups.").first()).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
         await page.screenshot({ path: testInfo.outputPath("community.png"), fullPage: true });
       });

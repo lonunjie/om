@@ -61,7 +61,7 @@ test("a Hardened Room: created with the level, tightened at once, loosened only 
 
   // Created Hardened: only admins can add people, and an admin approves each new person. Maximum Privacy is the stricter level.
   await alice.page.getByRole("button", { name: /^People in Planning/ }).click();
-  await alice.page.getByRole("dialog").getByRole("button", { name: "Room settings" }).click();
+  await alice.page.getByRole("dialog").getByRole("button", { name: "Group settings" }).click();
   const sheet = alice.page.getByRole("dialog", { name: "Settings for Planning" });
   await expect(sheet.getByText("Only admins can add people.")).toBeVisible();
   await expect(sheet.getByText("Yes. An admin approves each new person.")).toBeVisible();

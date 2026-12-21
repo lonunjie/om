@@ -63,9 +63,9 @@ for (const [label, size] of [["phone", { width: 390, height: 844 }], ["desktop",
     expect(await state(page, gid, "profile")).toBe(2);
     await row.click();
 
-    // Room settings, from the people sheet. Tighten applies at once.
+    // Group settings, from the people sheet. Tighten applies at once.
     await page.getByRole("button", { name: /^People in Planning/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Room settings" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Group settings" }).click();
     const sheet = page.getByRole("dialog", { name: "Settings for Planning" });
     await expect(sheet.getByText("Only admins can add people.")).toBeVisible();
     await sheet.getByRole("button", { name: "Use Maximum Privacy" }).click();
@@ -100,7 +100,7 @@ for (const [label, size] of [["phone", { width: 390, height: 844 }], ["desktop",
     }, gid);
     await expect(page.getByText(/changed who can add people: now only admins\./).first()).toBeVisible();
     await page.getByRole("button", { name: /^People in Planning/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Room settings" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Group settings" }).click();
     await page.getByRole("dialog", { name: "Settings for Planning" }).getByRole("button", { name: "Let anyone in the group add people" }).click();
     await page.getByRole("group", { name: "Make this group less strict?" }).getByRole("button", { name: "Make less strict" }).click();
     await expect(page.getByRole("alert").filter({ hasText: /more than one admin to agree/ })).toBeVisible();

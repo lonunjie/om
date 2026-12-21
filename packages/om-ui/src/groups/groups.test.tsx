@@ -286,7 +286,7 @@ describe("groups UI on the loopback harness", () => {
     await userEvent.click(await screen.findByRole("button", { name: "People in Family" }));
     const people = await screen.findByRole("dialog");
     expect(within(people).getByText("Everyone can see who is in it.")).toBeTruthy();
-    await userEvent.click(within(people).getByRole("button", { name: "Room settings" }));
+    await userEvent.click(within(people).getByRole("button", { name: "Group settings" }));
     const sheet = await screen.findByRole("dialog", { name: "Settings for Family" });
     const gid = h.groups.list(services.ctx)[0]?.conversationId ?? asGroupId("");
     return { h, services, sheet, gid, view };
@@ -402,7 +402,7 @@ describe("groups UI on the loopback harness", () => {
     expect(await screen.findByText("Ana set messages to disappear after 300 seconds", {}, { timeout: 5000 })).toBeTruthy();
     // turning it off is less strict: it is named and confirmed first, then marked in the timeline
     await userEvent.click(screen.getByRole("button", { name: "People in Family" }));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Room settings" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Group settings" }));
     const again = await screen.findByRole("dialog", { name: "Settings for Family" });
     await userEvent.selectOptions(within(again).getByLabelText("Delete new messages after"), "0");
     const ask = await within(again).findByRole("group", { name: "Make this group less strict?" });

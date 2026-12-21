@@ -56,7 +56,7 @@ export const groupsTestCopy: GroupsCopy = {
     removeShort: "Remove", remove: (n) => `Remove ${n}`, removeAsk: (n, g) => `Remove ${n} from ${g}?`, removeConfirm: "Yes, remove", removeKeep: "Keep",
     add: "Add someone", addNobody: "Everyone is here", addLabel: (n) => `Invite ${n}`, adding: "Inviting",
     leave: "Leave group", leaveAsk: (g) => `Leave ${g}?`, leaveConfirm: "Yes, leave", leaveStay: "Stay", leaveNote: "Others keep what they have.", removeNote: "They keep what they have.",
-    historyNote: "Later joiners see only later messages.", proofNote: "Messages can be shown as proof.", settings: "Room settings", membersSeeNote: "Everyone can see who is in it.",
+    historyNote: "Later joiners see only later messages.", proofNote: "Messages can be shown as proof.", settings: "Group settings", membersSeeNote: "Everyone can see who is in it.",
     mute: { heading: "Mute this group", hint: "This device only.", hours: "For 8 hours", week: "For a week", always: "Until I turn it back on", mutedUntil: (u) => `Muted until ${String(u)}.`, mutedAlways: "Muted until you turn it back on.", unmute: "Unmute" },
     archive: { heading: "Archive this group", hint: "This device only.", archive: "Archive", unarchive: "Move back to chats", archivedNow: "This group is archived on this device." },
   },

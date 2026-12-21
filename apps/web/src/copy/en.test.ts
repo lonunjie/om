@@ -227,3 +227,22 @@ describe("Home Screen first (ADR-UIUX-0020)", () => {
     expect([c.heading, ...c.steps, ...c.why, c.continueAnyway].join(" ")).not.toMatch(/relay|Beacon|Cloudflare|delivery service|PWA|storage/i);
   });
 });
+
+describe("people-facing words (operator, 2026-12-21)", () => {
+  it("say group, never Room: code keeps Room, every visible string says group or group chat", async () => {
+    const mod: Record<string, unknown> = await import("./en");
+    const found: string[] = [];
+    const walk = (v: unknown, path: string, depth: number): void => {
+      if (depth > 12) return;
+      if (typeof v === "string") { if (/\bRooms?\b/.test(v)) found.push(`${path}: ${v}`); }
+      else if (typeof v === "function") {
+        let r: unknown;
+        try { r = (v as (...a: unknown[]) => unknown)("Ana", "Ben"); } catch { return; }
+        walk(r, `${path}()`, depth + 1);
+      } else if (Array.isArray(v)) v.forEach((x, i) => { walk(x, `${path}[${String(i)}]`, depth + 1); });
+      else if (typeof v === "object" && v !== null && !("$$typeof" in v)) for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`, depth + 1);
+    };
+    for (const [k, v] of Object.entries(mod)) walk(v, k, 0);
+    expect(found).toEqual([]);
+  });
+});

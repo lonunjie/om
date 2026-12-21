@@ -996,7 +996,7 @@ export const groupsCopy: GroupsCopy = {
     removeNote: "They will stop getting new messages. They keep the messages they already received.",
     historyNote: "People who join later see only what is said after they join.",
     proofNote: "Anyone in a group can show its messages to others as proof of who wrote them.",
-    settings: "Room settings",
+    settings: "Group settings",
     membersSeeNote: "Everyone in the group can see who is in it.",
     mute: {
       heading: "Mute this group",
@@ -1115,7 +1115,7 @@ export const groupsCopy: GroupsCopy = {
   refused: (code) => GROUP_REFUSED[code] ?? "That did not work. Try again in a moment.",
   done: { created: (g) => `Group ${g} created.`, invited: "Invitation sent.", removed: "Removed from the group.", left: "You left the group." },
 };
-export const groupsKeywords = "group chat people team family friends create start";
+export const groupsKeywords = "group chat gc room people team family friends create start";
 
 /**
  * Waiting lines for the loading screen, one set per loader style (the theme picks the set; "calm" is the default, "fun" and "hitech" are
@@ -2416,7 +2416,7 @@ export const displayCopy = {
 
 /** A Room's call line (ADR-0300), engineering builds only. */
 export const groupCallCopy: GroupCallCopy = {
-  region: "Room call",
+  region: "Group call",
   start: "Start a call",
   startVideo: "Start a video call",
   join: "Join the call",
@@ -2444,12 +2444,12 @@ export const groupCallCopy: GroupCallCopy = {
     permission: "Your browser didn’t allow access to the microphone or camera.",
     device: "The microphone or camera isn’t available.",
     connection: "This call couldn’t connect.",
-    refused: "This Room doesn’t allow you to start or join a call.",
+    refused: "This group doesn’t allow you to start or join a call.",
     noRelay: "Your connection doesn’t offer a private route for people who aren’t your contacts.",
     noForwarder: "This call is too big to join privately: none of your contacts in it is carrying it.",
     allowance: "The person carrying this call has used up their calling allowance for this month.",
   },
-  notAudited: "Room calls are a test feature. Not independently audited; no security claims.",
+  notAudited: "Group calls are a test feature. Not independently audited; no security claims.",
 };
 
 export const callCopy = {
@@ -2975,21 +2975,21 @@ export const servicesCopy: ServicesCopy = {
   requestedScopeLabel: "Where it will be available",
   scope: {
     personal: "Personal",
-    room: "Room",
+    room: "Group",
     space: "Space",
   },
-  spaceBoundary: "Installing in a Space alone gives no access to its Rooms.",
+  spaceBoundary: "Installing in a Space alone gives no access to its groups.",
   modeLabel: "Data access",
   mode: {
     selected_context: "Invocation only",
-    full_room_member: "Full Room member",
+    full_room_member: "Full group member",
     local_personal: "Local component",
   },
   modeConsequence: {
     selected_context:
       "This service can read only what you choose to share when you use it.",
     full_room_member:
-      "This service can read all Room content while it is a member.",
+      "This service can read everything in the group while it is a member.",
     local_personal:
       "This service runs on your device. Reading content and sending it off this device need separate permission.",
   },
@@ -3004,7 +3004,7 @@ export const servicesCopy: ServicesCopy = {
   noTriggerFilter: "No trigger filter",
   eventClass: bridgeCopy.eventClass,
   triggerFilter:
-    "The trigger filter only limits when the service acts. It can still read all Room content.",
+    "The trigger filter only limits when the service acts. It can still read everything in the group.",
   previouslyShared: "The service may keep anything it already received.",
   addedBy: "Added by",
   addedFrom: "Added from",
@@ -3087,7 +3087,7 @@ export const servicesCopy: ServicesCopy = {
 export const communitiesCopy: CommunitiesCopy = {
   place: {
     community: "Community",
-    room: "Room",
+    room: "Group",
     publication: "Publication",
     topic: "Topic",
   },
@@ -3129,28 +3129,28 @@ export const communitiesCopy: CommunitiesCopy = {
   action: {
     join_community: "Join Community",
     request_community_join: "Request to join Community",
-    join_room: "Join Room",
-    request_room_join: "Request to join Room",
+    join_room: "Join Group",
+    request_room_join: "Request to join Group",
     follow: "Follow Publication",
     unfollow: "Unfollow Publication",
   },
   community: {
-    rooms: "Rooms",
+    rooms: "Groups",
     publications: "Publications",
     communities: "Linked Communities",
-    noRooms: "No Rooms to show.",
+    noRooms: "No Groups to show.",
     noPublications: "No Publications to show.",
     affiliation: {
       linked: "Linked by both sides",
       reference: "Listed as a reference",
     },
-    delegated: "This Room has given the Community specific permissions.",
+    delegated: "This group has given the Community specific permissions.",
   },
   directoryObservation: "The directory supplied this name and description.",
   admission: {
     observed: "The directory supplied these invitation details.",
-    boundary: "Joining the Community does not join its Rooms.",
-    roomBoundary: "This Room handles membership separately.",
+    boundary: "Joining the Community does not join its groups.",
+    roomBoundary: "This group handles membership separately.",
     review: "Review how to join",
     reviewTitle: "Review admission",
     membership: {
@@ -3161,10 +3161,10 @@ export const communitiesCopy: CommunitiesCopy = {
         denied: "You can’t join this Community right now.",
       },
       room: {
-        not_joined: "You haven’t joined this Room.",
-        pending: "Your Room membership is pending.",
-        joined: "You’re a member of this Room.",
-        denied: "You can’t join this Room right now.",
+        not_joined: "You haven’t joined this group.",
+        pending: "Your group membership is pending.",
+        joined: "You’re a member of this group.",
+        denied: "You can’t join this group right now.",
       },
     },
     approval: "This invitation requires approval.",
@@ -3179,8 +3179,8 @@ export const communitiesCopy: CommunitiesCopy = {
     grants: "Permissions this invitation offers",
     noGrants: "No permissions listed.",
     evidence: {
-      community_membership: (community) => createElement(Fragment, null, "This Room checks membership in ", community, " when you ask to join."),
-      community_role: (community, role) => createElement(Fragment, null, "This Room checks for the ", role, " role in ", community, " when you ask to join."),
+      community_membership: (community) => createElement(Fragment, null, "This group checks membership in ", community, " when you ask to join."),
+      community_role: (community, role) => createElement(Fragment, null, "This group checks for the ", role, " role in ", community, " when you ask to join."),
     },
   },
   authority: {
@@ -3198,7 +3198,7 @@ export const communitiesCopy: CommunitiesCopy = {
       direct: () => "Granted directly here",
       governance: () => "Granted by the rules here",
       role: (name) => createElement(Fragment, null, "Granted by the ", name, " role"),
-      delegated: (name) => createElement(Fragment, null, "Granted through this Room’s agreement with ", name),
+      delegated: (name) => createElement(Fragment, null, "Granted through this group’s agreement with ", name),
     },
     restriction: {
       active: "In effect until its lift is confirmed.",
@@ -3217,10 +3217,10 @@ export const communitiesCopy: CommunitiesCopy = {
     openSuccessor: (name) => createElement(Fragment, null, "Open successor ", name),
   },
   room: {
-    mode: { chat: "Chat Room", forum: "Forum Room", announcement: "Announcement Room" },
-    forum: "Discussions are organized by topic. Topics share this Room’s membership.",
-    announcement: "This Room is for announcements. Check your permissions to see what you can do here.",
-    participation: "Your permissions in this Room",
+    mode: { chat: "Group chat", forum: "Forum group", announcement: "Announcement group" },
+    forum: "Discussions are organized by topic. Topics share this group’s membership.",
+    announcement: "This group is for announcements. Check your permissions to see what you can do here.",
+    participation: "Your permissions in this group",
     topics: "Topics",
     noTopics: "No topics to show.",
     topicStatus: { open: "Open", resolved: "Resolved", archived: "Archived" },
@@ -3236,8 +3236,8 @@ export const communitiesCopy: CommunitiesCopy = {
     following: "Following",
     notFollowing: "You aren’t following this Publication.",
     followBoundary: "Following saves this feed for you. It doesn’t create a membership.",
-    discussion: "Discussion Room",
-    discussionBoundary: "The discussion Room handles its own membership and permissions.",
+    discussion: "Discussion group",
+    discussionBoundary: "The discussion group handles its own membership and permissions.",
     noPosts: "No posts to show.",
     edited: "Edited by the publisher",
     retracted: "The publisher retracted this post.",
