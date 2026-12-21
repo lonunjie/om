@@ -56,6 +56,8 @@ Status as the repository shows it on 2026-12-18. ✓ built, ◐ built but never 
 | Same-Wi-Fi delivery (messages, files, typing hints and key fetch with a nearby contact, each contact off until the person turns it on) | ◐ built, packaged in both release modules and on in release builds (ADR-0343); still owed: a run on two real devices over real Wi-Fi (operator) |
 | Phone apps people can install from a store | ✗ the web app installs as a PWA; no native or store apps |
 | Report a problem without OM sending anything itself | ✓ prefilled GitHub issue (version and browser only) |
+| A short in-app Help page "What OM is made of" (the app, your Beacon, your keys) in plain words, so nobody has to guess what the pieces are (operator, 2026-12-21) | ✗ not written |
+| Invited person chats first on the inviter's Beacon, then finishes setup in one sign-in (ADR-0354) | ◐ built end to end (relay guest passes, join screen, bar after 1 hour, sending waits after 24 hours, finish moves everything); never tried by a real person. Missing: the owner's Settings > Beacon > Guests list, "Already using OM on another device?" on the join screen, and the first-reply timing of the bar |
 
 When every row is ✓ or a ◐ that the operator accepts for the first release, OM moves to Finishing.
 

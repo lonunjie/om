@@ -36,6 +36,6 @@ The owner's Beacon gains one new duty: to host up to 10 strangers' small mailbox
 
 ## Consequences
 
-- The relay gains a guest registry (one new Durable Object class and a migration). A Beacon deployed before this lacks it and is simply "full": invites to it still work through normal setup. Updating Beacons is ADR-0355.
+- The relay gains a guest registry (one new Durable Object class and a migration). A Beacon deployed before this lacks it and is simply "full": invites to it still work through normal setup. Updating Beacons: no ADR; see the findings and plan in [`2026-12-21-beacon-updates-plan.md`](../docs/reports/2026-12-21-beacon-updates-plan.md) (Worker Loader is beta and paid-only, so it does not fit a free Beacon).
 - Core's invite link carries the pass and Core gains a preview of who invited the person, a redeem step and a "hosted" state; the web app gains the join screen, the 1-hour bar and the 24-hour send block.
 - The audited "who runs the app" choice for T0 (ADR-0130 rule 1, rule 2) is deferred by decision 10.
