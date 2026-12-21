@@ -362,3 +362,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0353 — The web app reaches Cloudflare's API for the sign-in setup through a small, stateless pass-through on the site that serves it (operator decision, departs from ADR-0349's "no server in the path")](ADR-0353-setup-pass-through-on-the-web-app-site.md)
 - [ADR-0354 — An invited person chats first on the inviter's Beacon and finishes setup soon after; first run is one big button (operator decision)](ADR-0354-invite-first-join-on-the-inviters-beacon-and-one-button-setup.md)
 - [ADR-0355 — Android first: a thin host that packages the signed web bundle; iOS stays the Home Screen PWA for now (native distribution, by delegation; implements ADR-0178, amends nothing)](ADR-0355-android-first-a-thin-host-that-packages-the-web-bundle.md)
+- [ADR-0356 — Free use ring: every owned Beacon counts its own daily use in batches, and only its owner reads it](ADR-0356-free-use-ring-batched-counter-on-every-owned-beacon.md)

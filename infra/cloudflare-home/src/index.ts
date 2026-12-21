@@ -13,8 +13,9 @@ import { mediaOwnerHash } from "./media-owner";
 import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, mediaCapabilities, pushOn, recoveryOn, sfuOn, sponsorshipOn, wakeOn } from "./capabilities";
 import type { Env } from "./env";
 import { bearer, fail, fromReply, json, ok, okEtag, preflight, privateJson, readBody } from "./http";
-import { GUEST_LIMITS, LIMITS } from "./limits";
+import { DAY, GUEST_LIMITS, LIMITS } from "./limits";
 import { UsageMeter, ceilings, classify, usageDocument, usageOn, type LeaseOutcome, type LeaseRecord, type UsageSnapshot } from "./usage";
+import { UsageBatch, batchSizeOf } from "./usage-batch";
 import type { Reply } from "./util";
 import { BlobSpool } from "./blobs";
 import { GuestRegistry } from "./guests";
@@ -234,7 +235,8 @@ const KEY_FETCH_PATH = "/v1/keys/fetch";
  * What the usage counter is told about a request up front: the Durable Object calls it causes besides the meter's own (see usage.ts).
  * A key fetch fans out to one Durable Object per requested device, so it is told none here and charged what it really made (`chargeCalls`).
  */
-const routedCalls = (request: Request, path: string): number => (request.method !== "OPTIONS" && path.startsWith("/v1/") && path !== KEY_FETCH_PATH && path !== MEDIA_TURN_PATH ? 1 : 0);
+const routedCalls = (request: Request, path: string, env: Env): number =>
+  (request.method !== "OPTIONS" && path.startsWith("/v1/") && path !== KEY_FETCH_PATH && path !== MEDIA_TURN_PATH && !(path === USAGE_PATH && admissionHashes(env).length > 0) ? 1 : 0);
 
 /** Charges the meter for Durable Object calls a request made after it was counted, plus this charge's own call. A meter that cannot answer is ignored (fail open, as in `count`). */
 async function chargeCalls(env: Env, made: number): Promise<void> {
@@ -249,13 +251,36 @@ function addsWork(request: Request, path: string): boolean {
 
 interface Counted { readonly state: UsageStateName; readonly snapshot: UsageSnapshot | undefined }
 
-/** Counts this request in the usage meter (personal profile only). A meter that cannot answer is `unknown`, and unknown never sheds: the free plan's own hard stop is the backstop, and a counter fault must not strand a person's mail. */
+/** This running copy's tally (usage-batch.ts, ADR-0356); made on first use with the deployment's batch size. */
+let tally: UsageBatch | undefined;
+
+/**
+ * Counts this request in the usage meter (where `usageOn`). Requests are tallied in this running copy and sent to the meter in batches
+ * (usage-batch.ts), each send being one Durable Object call, which is counted too. The owner's read always sends, so it reports
+ * everything this copy has seen. A meter that cannot answer is `unknown`, and unknown never sheds: the free plan's own hard stop is the
+ * backstop, and a counter fault must not strand a person's mail. The tally of a failed send is kept for the next one.
+ */
 async function count(request: Request, env: Env): Promise<Counted | undefined> {
   if (!usageOn(env) || env.USAGE === undefined) return undefined;
+  const b = (tally ??= new UsageBatch(batchSizeOf(env.OM_USAGE_BATCH)));
+  const path = new URL(request.url).pathname;
+  const now = Math.floor(Date.now() / 1000);
+  const day = Math.floor(now / DAY);
+  const seen = b.view(day);
+  const near = seen !== undefined && classify(seen, ceilings(env)) !== "healthy";
+  const send = b.add(now, routedCalls(request, path, env), path === USAGE_PATH, near);
+  if (send === undefined) {
+    const snapshot = b.view(day);
+    return snapshot === undefined ? { state: "unknown", snapshot: undefined } : { state: classify(snapshot, ceilings(env)), snapshot };
+  }
+  // The send itself is one Durable Object call, charged to today.
+  const entries = send.map((e) => (e.day === day ? { ...e, durable: e.durable + 1 } : e));
   try {
-    const snapshot = await env.USAGE.get(env.USAGE.idFromName("meter")).note(1 + routedCalls(request, new URL(request.url).pathname));
+    const snapshot = await env.USAGE.get(env.USAGE.idFromName("meter")).noteBatch(entries);
+    b.settle(snapshot);
     return { state: classify(snapshot, ceilings(env)), snapshot };
   } catch {
+    b.restore(send);
     return { state: "unknown", snapshot: undefined };
   }
 }
@@ -338,9 +363,11 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     return privateJson(mediaSettingsStateBody(await meter.mediaState(mediaBudgetBytes(env))));
   }
   if (path === USAGE_PATH) {
-    // Owner-only: the admin capability of any queue this Home holds. Never public, never in a URL.
+    // Owner-only, never public, never in a URL. A Beacon with owner admission asks for the owner's setup secret, so a guest's queue
+    // (ADR-0354) cannot read the Beacon's figures; a Home without admission takes the admin capability of any queue it holds.
     if (!usageOn(env)) return fail("not_found");
     if (m !== "GET") return fail("invalid_request");
+    if (admissionHashes(env).length > 0) return (await admitted(request, env)) ? privateJson(usageDocument(env, counted?.snapshot)) : fail("unauthorized");
     const admin = bearer(request);
     if (!admin || !wellFormed(admin, 16)) return fail("unauthorized");
     const r = await queueOf(env, admin).adminCheck(admin);

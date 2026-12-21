@@ -3988,6 +3988,15 @@
       "amends": [],
       "index_title": "Android first: a thin host that packages the signed web bundle; iOS stays the Home Screen PWA for now (native distribution, by delegation; implements ADR-0178, amends nothing)",
       "amended_by": []
+    },
+    {
+      "id": "ADR-0356",
+      "title": "Free use ring: every owned Beacon counts its own daily use in batches, and only its owner reads it",
+      "status": "Accepted by operator delegation (Majal, 2026-12-21, [`ROADMAP.md`](../ROADMAP.md) \"Planned next\": \"Free-usage tracker. The Beacon counts its",
+      "date": "2026-12-21",
+      "path": "decisions/ADR-0356-free-use-ring-batched-counter-on-every-owned-beacon.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

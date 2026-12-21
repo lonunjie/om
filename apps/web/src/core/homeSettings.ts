@@ -5,9 +5,9 @@
 // Advanced: more than one delivery service. Adding a backup reuses the first-run setup (a setup secret made on this device, bound to the typed
 // address once it answers as a delivery service that asks for it). Moving away calls Core's `retire_home` for every unlocked identity and then
 // records the service as leaving, so the next connection passes it to the provider as "draining" and Core does not add a route there again.
-import { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX, adoptAdmission, hasPendingAdmission, checkProviderUrl, createIndexedDbSecretStore, createMediaSettingsClient, pendingAdmissionHash, probeHome, readAdmission, type HttpProvider, type MediaSettingsResult } from "@om/provider-http";
+import { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX, freeUsePercent, readFreeUse, adoptAdmission, hasPendingAdmission, checkProviderUrl, createIndexedDbSecretStore, createMediaSettingsClient, pendingAdmissionHash, probeHome, readAdmission, type HttpProvider, type MediaSettingsResult } from "@om/provider-http";
 import { toBase64Url } from "@om/home-wire";
-import type { DeliveryServiceItem, GuestItem, GuestsServices, HomeSettingsServices, MediaChoiceServices, MoreHomesServices } from "@om/ui";
+import type { DeliveryServiceItem, FreeUseMetric, FreeUseResult, FreeUseServices, GuestItem, GuestsServices, HomeSettingsServices, MediaChoiceServices, MoreHomesServices } from "@om/ui";
 import { MAX_HOMES, addBackupHome, hasBuildDefault, markHomeLeaving, resolveHomeSet, saveRelayUrl, type HomeSet, type ProviderChoice, type ProviderEnv } from "./providerConfig";
 import { httpsOnly } from "./relaySetup";
 import { clearGuest, readGuest, releaseGuestPlace } from "../join/guest";
@@ -35,7 +35,11 @@ export interface HomeSettingsInput {
 const ADD_SHOWN = "relay-add-shown-v1";
 
 /** The services the screen uses, plus the way to give "move away" its Core once an identity is open. */
-export type HomeHost = HomeSettingsServices & { readonly bindCore?: (retire: RetireHome) => HomeSettingsServices };
+export type HomeHost = HomeSettingsServices & {
+  readonly bindCore?: (retire: RetireHome) => HomeSettingsServices & { readonly freeUse?: FreeUseServices };
+  /** Present when this device holds the owner's setup secret for the main Beacon: today's share of its free daily allowance (ADR-0356). */
+  readonly freeUse?: FreeUseServices;
+};
 
 export function createHomeSettings({ env, choice, set, provider, deployUrl, reconnect, signIn }: HomeSettingsInput): HomeHost {
   const loopback = env.allowLoopbackHttp === true;
@@ -126,6 +130,28 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
     } catch { return { kind: "failed" }; }
   }
 
+  // Today's free use of the owner's own Beacon (ADR-0356), read with the setup secret for the main service, like the media setting.
+  const freeUse: FreeUseServices | undefined = main === undefined || readGuest() !== null ? undefined : {
+    async read(): Promise<FreeUseResult> {
+      try {
+        const admission = await readAdmission(secrets, main);
+        if (admission === undefined) return { kind: "unavailable" };
+        const r = await readFreeUse(main, { fetch: env.fetch ?? globalThis.fetch.bind(globalThis), timeoutMs: 8000, admission });
+        if (r.kind !== "ok") return r;
+        const u = r.usage;
+        if (u.window === null || (u.state !== "healthy" && u.state !== "soft" && u.state !== "hard")) return { kind: "failed" };
+        return {
+          kind: "ok",
+          view: {
+            percent: freeUsePercent(u), state: u.state, resetsAt: u.window.resetsAt,
+            // Only the two metrics the screen has words for; any other name the Beacon reports is left out of the details, never guessed.
+            metrics: u.metrics.flatMap((m): FreeUseMetric[] => (m.name === "worker_requests" ? [{ name: "requests" as const, used: m.used, ceiling: m.ceiling }] : m.name === "durable_object_requests" ? [{ name: "storage" as const, used: m.used, ceiling: m.ceiling }] : [])),
+          },
+        };
+      } catch { return { kind: "failed" }; }
+    },
+  };
+
   // Guests of the owner's own Beacon (ADR-0354): asked with the setup secret for the main service; a guest holds no such secret there.
   const guests: GuestsServices | undefined = main === undefined || readGuest() !== null ? undefined : {
     async list() {
@@ -148,7 +174,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
     },
   };
 
-  const build = (retire: RetireHome | undefined): HomeSettingsServices => {
+  const build = (retire: RetireHome | undefined): HomeSettingsServices & { readonly freeUse?: FreeUseServices } => {
     const m = more(retire);
     return {
       current: { baseUrl: choice?.config.baseUrl, source: choice === null ? "none" : choice.source, hasDefault: hasBuildDefault(env) },
@@ -164,6 +190,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
       ...(m === undefined ? {} : { more: m }),
       ...(media === undefined ? {} : { media }),
       ...(guests === undefined ? {} : { guests }),
+      ...(freeUse === undefined ? {} : { freeUse }),
     };
   };
   return { ...build(undefined), bindCore: (retire) => build(retire) };

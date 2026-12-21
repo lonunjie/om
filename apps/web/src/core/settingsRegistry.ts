@@ -82,6 +82,8 @@ export const SETTINGS_REGISTRY = [
   // Tier 2, not 3: Advanced holds only plugins' own settings, diagnostics and the raw editor (ADR-UIUX-0019 decision 1, job 2).
   { key: "beacon.moreServices", kind: "setting", default: null, page: "beacon", section: "delivery", tier: 2, adr: "ADR-0022" },
   { key: "beacon.guests", kind: "action", page: "beacon", section: "delivery", tier: 1, adr: "ADR-0354" },
+  // Tier 1: the ring is how the owner learns the Beacon is near or at its free daily allowance, so its notices must not hide in a fold.
+  { key: "beacon.freeUse", kind: "action", page: "beacon", section: "delivery", tier: 1, adr: "ADR-0356" },
   { key: "beacon.whatItSees", kind: "action", page: "beacon", section: "beaconSees", tier: 2, adr: "ADR-UIUX-0019" },
 
   { key: "help.report", kind: "action", page: "help", section: "help", tier: 1, adr: "ADR-0340" },

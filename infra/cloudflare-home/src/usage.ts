@@ -16,12 +16,19 @@ import type { UsageMetric, UsageStateName } from "@om/home-wire";
 import type { Env } from "./env";
 import { DAY, LIMITS, USAGE_CONFIG, profileOf } from "./limits";
 import { all, one, run } from "./sql";
+import type { UsageEntry, UsageSnapshot } from "./usage-batch";
 import { nowSeconds } from "./util";
 
-/** What one day's counter holds, as the Worker sees it. */
-export interface UsageSnapshot { readonly day: number; readonly worker: number; readonly durable: number }
+export type { UsageSnapshot } from "./usage-batch";
 
-export const usageOn = (env: Env): boolean => profileOf(env) === "personal" && env.USAGE !== undefined;
+/** True when the deployment names at least one owner admission hash (the same reading as `admissionHashes` in capabilities.ts). */
+const hasOwner = (env: Env): boolean => (env.OM_ADMISSION ?? "").split(",").some((h) => /^[0-9a-f]{64}$/.test(h.trim().toLowerCase()));
+
+/**
+ * The counter runs where the meter is bound, the owner did not switch it off (`OM_USAGE=0`), and the Home is a personal one: the personal
+ * profile, or a Beacon with owner admission (what the sign-in setup and the template deploy, ADR-0356). An open shared Home is not counted.
+ */
+export const usageOn = (env: Env): boolean => env.USAGE !== undefined && env.OM_USAGE !== "0" && (profileOf(env) === "personal" || hasOwner(env));
 
 const ceilingOf = (raw: string | undefined, fallback: number): number => {
   const n = Number(raw);
@@ -136,10 +143,16 @@ export class UsageMeter extends DurableObject<Env> {
     return { day, worker: r?.worker ?? 0, durable: r?.durable ?? 0 };
   }
 
-  /** Adds one served request (and its Durable Object calls) to today's count and returns the count including it. */
-  note(durableCalls: number): UsageSnapshot {
+  /**
+   * Adds a running copy's tally (usage-batch.ts: one entry per UTC day, at most a few) and returns today's count including it. Entries for
+   * a day more than a week old, or with counts that are not whole numbers, are ignored.
+   */
+  noteBatch(entries: readonly UsageEntry[]): UsageSnapshot {
     const day = this.today();
-    run(this.sql, "INSERT INTO usage_day (day, worker, durable) VALUES (?, 1, ?) ON CONFLICT(day) DO UPDATE SET worker = worker + 1, durable = durable + excluded.durable", day, durableCalls);
+    for (const e of entries.slice(0, 4)) {
+      if (!Number.isSafeInteger(e.day) || e.day < day - 7 || e.day > day + 1 || !Number.isSafeInteger(e.worker) || e.worker < 0 || !Number.isSafeInteger(e.durable) || e.durable < 0) continue;
+      run(this.sql, "INSERT INTO usage_day (day, worker, durable) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET worker = worker + excluded.worker, durable = durable + excluded.durable", e.day, e.worker, e.durable);
+    }
     run(this.sql, "DELETE FROM usage_day WHERE day < ?", day - 7);
     return this.snapshot(day);
   }

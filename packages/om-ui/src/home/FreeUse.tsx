@@ -1,0 +1,121 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { Button } from "../shell/primitives/Button";
+import { Text } from "../shell/primitives/Text";
+import "./free-use.css";
+
+/** One daily allowance of the Beacon's free plan, as the Beacon counts it. */
+export interface FreeUseMetric { readonly name: "requests" | "storage"; readonly used: number; readonly ceiling: number }
+/**
+ * Today's use of the owner's own Beacon against its free daily allowance (ADR-0356). `percent` is the worse allowance, 0 to 100.
+ * `state` is the Beacon's own: `soft` from 80%, `hard` once it pauses new messages to keep inside the free plan.
+ */
+export interface FreeUseView {
+  readonly percent: number;
+  readonly state: "healthy" | "soft" | "hard";
+  readonly metrics: readonly FreeUseMetric[];
+  /** When the allowance starts again, POSIX seconds (midnight UTC). */
+  readonly resetsAt: number;
+}
+/** `unavailable`: not this device's Beacon to read, or it does not count; the section then shows nothing. */
+export type FreeUseResult = { readonly kind: "ok"; readonly view: FreeUseView } | { readonly kind: "unavailable" } | { readonly kind: "failed" };
+export interface FreeUseServices { readonly read: () => Promise<FreeUseResult> }
+
+export interface FreeUseCopy {
+  readonly heading: string;
+  /** The ring's line, e.g. "Today: 12% of your free use". */
+  readonly today: (percent: number) => string;
+  readonly loading: string;
+  readonly readFailed: string;
+  readonly retry: string;
+  readonly metric: { readonly requests: string; readonly storage: string };
+  /** Whole numbers already formatted ("12,000"). */
+  readonly ofCeiling: (used: string, ceiling: string) => string;
+  /** `resetsAt` in POSIX seconds; the copy formats the local time. */
+  readonly startsAgain: (resetsAt: number) => string;
+  readonly counted: string;
+  /** From 80%. */
+  readonly nearTitle: string;
+  readonly nearBody: (resetsAt: number) => string;
+  /** When the Beacon pauses new messages. */
+  readonly fullTitle: string;
+  readonly fullBody: (resetsAt: number) => string;
+}
+
+type Read = { readonly k: "loading" } | { readonly k: "failed" } | { readonly k: "hidden" } | { readonly k: "ok"; readonly view: FreeUseView };
+
+const RADIUS = 16;
+const ROUND = 2 * Math.PI * RADIUS;
+const count = (n: number): string => n.toLocaleString("en");
+
+/**
+ * Settings > Your Beacon: a ring with today's share of the free daily allowance; a tap opens the figures behind it. A quiet notice
+ * from 80%, and a plain one when the Beacon pauses new messages until the allowance starts again. Only the person who set the Beacon
+ * up sees it (the host offers `services` only with that device's setup secret).
+ */
+export function FreeUse({ services, copy }: { readonly services: FreeUseServices; readonly copy: FreeUseCopy }) {
+  const [read, setRead] = useState<Read>({ k: "loading" });
+  const [open, setOpen] = useState(false);
+  const live = useRef(true);
+  const detailsId = useId();
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const load = (): void => {
+    services.read().then(
+      (r) => { if (live.current) setRead(r.kind === "ok" ? { k: "ok", view: r.view } : r.kind === "unavailable" ? { k: "hidden" } : { k: "failed" }); },
+      () => { if (live.current) setRead({ k: "failed" }); },
+    );
+  };
+  useEffect(() => { setRead({ k: "loading" }); load(); }, [services]);
+
+  if (read.k === "hidden") return null;
+  const v = read.k === "ok" ? read.view : undefined;
+  const percent = v === undefined ? 0 : Math.max(0, Math.min(100, Math.floor(v.percent)));
+  const level = v === undefined ? "healthy" : v.state === "hard" ? "full" : v.state === "soft" || percent >= 80 ? "near" : "healthy";
+
+  return (
+    <section className="om-settings__group om-free-use" data-level={level} aria-labelledby="om-free-use-h">
+      <Text as="h2" size="lg" weight="bold" id="om-free-use-h">{copy.heading}</Text>
+      {read.k === "loading" ? <Text as="p" role="status">{copy.loading}</Text> : null}
+      {read.k === "failed" ? (
+        <div className="om-settings__step">
+          <Text as="p" role="alert">{copy.readFailed}</Text>
+          <div className="om-settings__actions"><Button onClick={() => { setRead({ k: "loading" }); load(); }}>{copy.retry}</Button></div>
+        </div>
+      ) : null}
+      {v === undefined ? null : (
+        <>
+          <button type="button" className="om-free-use__toggle" aria-expanded={open} aria-controls={detailsId} onClick={() => { setOpen(!open); if (!open) load(); }}>
+            <svg className="om-free-use__ring" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true" focusable="false">
+              <circle className="om-free-use__track" cx="20" cy="20" r={RADIUS} />
+              <circle className="om-free-use__arc" cx="20" cy="20" r={RADIUS} strokeDasharray={`${String((ROUND * percent) / 100)} ${String(ROUND)}`} transform="rotate(-90 20 20)" />
+            </svg>
+            <span className="om-free-use__line">{copy.today(percent)}</span>
+          </button>
+          {level === "near" ? (
+            <div className="om-free-use__notice" role="status">
+              <Text as="p" weight="bold">{copy.nearTitle}</Text>
+              <Text as="p" size="sm">{copy.nearBody(v.resetsAt)}</Text>
+            </div>
+          ) : null}
+          {level === "full" ? (
+            <div className="om-free-use__notice" role="alert">
+              <Text as="p" weight="bold">{copy.fullTitle}</Text>
+              <Text as="p" size="sm">{copy.fullBody(v.resetsAt)}</Text>
+            </div>
+          ) : null}
+          <div id={detailsId} hidden={!open} className="om-free-use__details">
+            <dl>
+              {v.metrics.map((m) => (
+                <div key={m.name} className="om-free-use__metric">
+                  <dt>{copy.metric[m.name]}</dt>
+                  <dd>{copy.ofCeiling(count(m.used), count(m.ceiling))}</dd>
+                </div>
+              ))}
+            </dl>
+            <Text as="p" size="sm">{copy.startsAgain(v.resetsAt)}</Text>
+            <Text as="p" size="sm" tone="secondary">{copy.counted}</Text>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

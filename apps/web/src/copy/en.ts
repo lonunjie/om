@@ -3,7 +3,7 @@
 import type { SettingKey, SettingsPageId } from "../core/settingsRegistry.ts";
 import type { AddressErrorCode, ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { createElement, Fragment } from "react";
-import type { BridgeCopy, CommunitiesCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
+import type { BridgeCopy, CommunitiesCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
 
 /** Names of the offered disappearing timers (ADR-0318), by seconds. */
 const DISAPPEAR_NAMES: Readonly<Record<number, string>> = { 300: "5 minutes", 3600: "1 hour", 28800: "8 hours", 86400: "1 day", 604800: "1 week", 2419200: "4 weeks" };
@@ -1282,6 +1282,7 @@ export const appStrings: AppStrings = {
     "beacon.service": "beacon message delivery service address relay setup",
     "beacon.moreServices": "backup beacon move another delivery service more than one",
     "beacon.guests": "guests people using my beacon invited",
+    "beacon.freeUse": "free use today usage limit quota allowance ring requests storage full paused cloudflare",
     "help.report": "help report problem feedback idea bug version",
     "advanced.plugins": "plugins add-ons extensions permissions",
     "help.version": "version build number about which copy site served",
@@ -1313,6 +1314,7 @@ export const appStrings: AppStrings = {
     "beacon.service": "Your Beacon",
     "beacon.moreServices": "More than one Beacon",
     "beacon.guests": "Guests",
+    "beacon.freeUse": "Free use today",
     "help.report": "Report a problem",
     "advanced.plugins": "Plugin settings",
     "help.version": "Version and build",
@@ -3443,3 +3445,22 @@ export const alertsAskCopy = {
 
 /** When the service that carries messages cannot be reached. Calm, no blame, nothing to do. */
 export const beaconDownCopy = { waiting: "Messages are waiting to send. OM keeps trying." } as const;
+
+const freeUseClock = (seconds: number): string => new Date(seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+/** Settings > Your Beacon: today's share of the Beacon's free daily allowance (ADR-0356). One-line text has no full stop. */
+export const freeUseCopy: FreeUseCopy = {
+  heading: "Free use today",
+  today: (percent) => `Today: ${String(percent)}% of your free use`,
+  loading: "Checking today's use",
+  readFailed: "Couldn't check today's use",
+  retry: "Try again",
+  metric: { requests: "Requests to your Beacon", storage: "Work inside your Beacon" },
+  ofCeiling: (used, ceiling) => `${used} of ${ceiling} free`,
+  startsAgain: (resetsAt) => `Starts again at ${freeUseClock(resetsAt)}`,
+  counted: "Your Beacon counts this itself, so it can run a little behind",
+  nearTitle: "Most of today's free use is gone",
+  nearBody: (resetsAt) => `It starts again at ${freeUseClock(resetsAt)}. If it runs out first, new messages and contact requests wait until then.`,
+  fullTitle: "Today's free use is used up",
+  fullBody: (resetsAt) => `New messages and contact requests to you and your guests wait until ${freeUseClock(resetsAt)}, then arrive by themselves. Messages already here are safe.`,
+};

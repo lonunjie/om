@@ -2,7 +2,7 @@
 // The personal limits profile (OM_PROFILE=personal) and its self-kept usage counter, against the real Worker bundle in workerd:
 // PC-C03 (usage_state honesty), the healthy/soft/hard state machine, the admin gate of the read, and what a hard stop sheds.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { USAGE_FEATURE, USAGE_PATH, encode, encodeKeyFetch, encodeKeyFetchGrant, encodeKeyPublish, map, parseUsageState, toHex } from "@om/home-wire";
+import { USAGE_FEATURE, USAGE_PATH, admissionHash, toBase64Url, encode, encodeKeyFetch, encodeKeyFetchGrant, encodeKeyPublish, map, parseUsageState, toHex } from "@om/home-wire";
 import { startHome, type Home } from "./harness";
 import { asBody, bearer, drainAll, errorOf, newCaps, nowS, rand, relay, sealed, type Caps } from "./kit";
 
@@ -40,7 +40,7 @@ describe("the default profile is unchanged", () => {
 
 describe("personal profile without the counter bound", () => {
   let home: Home;
-  beforeAll(async () => { home = await startHome({ vars: { OM_PROFILE: "personal" }, usage: false }); }, 120_000);
+  beforeAll(async () => { home = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_BATCH: "1" }, usage: false }); }, 120_000);
   afterAll(async () => { await home.dispose(); });
 
   it("neither advertises nor serves the read, sheds nothing, and still applies the personal limits", async () => {
@@ -55,7 +55,7 @@ describe("personal profile without the counter bound", () => {
 
 describe("personal profile", () => {
   let home: Home;
-  beforeAll(async () => { home = await startHome({ vars: { OM_PROFILE: "personal" } }); }, 120_000);
+  beforeAll(async () => { home = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_BATCH: "1" } }); }, 120_000);
   afterAll(async () => { await home.dispose(); });
 
   it("advertises the personal limits and the usage read", async () => {
@@ -98,7 +98,7 @@ describe("personal profile", () => {
 
 describe("PC-C03 usage_state honesty (personal profile)", () => {
   let raw: Home;
-  beforeAll(async () => { raw = await startHome({ vars: { OM_PROFILE: "personal" } }); }, 120_000);
+  beforeAll(async () => { raw = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_BATCH: "1" } }); }, 120_000);
   afterAll(async () => { await raw.dispose(); });
 
   it("reported usage matches the runner's own accounting within 1% (and, the Home counting itself, exactly)", async () => {
@@ -123,7 +123,7 @@ describe("PC-C03 usage_state honesty (personal profile)", () => {
 
 describe("healthy, soft and hard (small ceiling)", () => {
   let raw: Home;
-  beforeAll(async () => { raw = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_CEILING_WORKER: "40" } }); }, 120_000);
+  beforeAll(async () => { raw = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_BATCH: "1", OM_USAGE_CEILING_WORKER: "40" } }); }, 120_000);
   afterAll(async () => { await raw.dispose(); });
 
   it("goes soft at 80% and hard at 95%; hard sheds deposits and new queues but still serves drains, acks and reads", async () => {
@@ -164,7 +164,7 @@ function decodeDetail(cls: number): Uint8Array {
 describe("key fetch is metered by its real fan-out", () => {
   const cbor = { "content-type": "application/cbor" };
   let raw: Home;
-  beforeAll(async () => { raw = await startHome({ vars: { OM_PROFILE: "personal" } }); }, 120_000);
+  beforeAll(async () => { raw = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_BATCH: "1" } }); }, 120_000);
   afterAll(async () => { await raw.dispose(); });
 
   /** A structurally valid signed-AsyncKeyBundle shell: the Home reads device id, generation and expiry, and verifies nothing. */
@@ -257,7 +257,7 @@ describe("key fetch at the hard stop and without the counter", () => {
   const fetchKeys = (h: Home, cap: Uint8Array, devs: Uint8Array[]): Promise<Response> => h.fetch("/v1/keys/fetch", { method: "POST", headers: cbor, body: asBody(encodeKeyFetch({ requestId: rand(16), cap, devices: devs })) });
 
   it("at hard a key fetch is still served (it adds no work to hold) and is still charged for its fan-out", async () => {
-    const raw = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_CEILING_DO: "60" } });
+    const raw = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_BATCH: "1", OM_USAGE_CEILING_DO: "60" } });
     try {
       const q = await queue(raw);
       const d = await oneDevice(raw);
@@ -273,10 +273,55 @@ describe("key fetch at the hard stop and without the counter", () => {
   });
 
   it("without the counter nothing is metered or shed, and a fetch is served", async () => {
-    const raw = await startHome({ vars: { OM_PROFILE: "personal" }, usage: false });
+    const raw = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_BATCH: "1" }, usage: false });
     try {
       const d = await oneDevice(raw);
       expect((await fetchKeys(raw, d.cap, [d.id])).status).toBe(200);
     } finally { await raw.dispose(); }
   });
+});
+
+describe("a Beacon with owner admission (the default profile, as deployed; ADR-0356)", () => {
+  const owner = rand(32);
+  let home: Home;
+  beforeAll(async () => { home = await startHome({ vars: { OM_ADMISSION: await admissionHash(owner) } }); }, 120_000);
+  afterAll(async () => { await home.dispose(); });
+  const ownerRead = (secret: Uint8Array = owner) => home.fetch(USAGE_PATH, { headers: { "om-admission": toBase64Url(secret) } });
+
+  it("counts its own use, keeps the multi-person limits, and lets only the owner's setup secret read it", async () => {
+    const doc = (await (await home.fetch("/.well-known/om-provider-capabilities")).json()) as { features: string[]; limits: Record<string, number> };
+    expect(doc.features).toContain(USAGE_FEATURE);
+    expect(doc.limits["max_queue_items"]).toBe(512);
+    expect((await home.fetch(USAGE_PATH)).status).toBe(401);
+    expect((await home.fetch(USAGE_PATH, { headers: bearer(rand(48)) })).status).toBe(401);
+    expect((await ownerRead(rand(32))).status).toBe(401);
+    const r = await ownerRead();
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(parseUsageState(await r.json())).toMatchObject({ state: "healthy", billableOverage: "never", budgetRemaining: 0, profile: "default" });
+  });
+
+  it("sends its count in batches: every request is counted, with far fewer meter calls than requests", async () => {
+    const used = async (): Promise<{ worker: number; durable: number }> => {
+      const u = parseUsageState(await (await ownerRead()).json());
+      const n = (name: string): number => u.metrics.find((m) => m.name === name)?.used ?? NaN;
+      return { worker: n("worker_requests"), durable: n("durable_object_requests") };
+    };
+    const before = await used();
+    for (let i = 0; i < 40; i++) await home.fetch("/healthz");
+    const after = await used();
+    expect(after.worker - before.worker).toBe(41); // the 40 requests and the second read
+    // One meter call per batch of 16 (default), plus the read's own send: 3 or 4 calls, not 41.
+    expect(after.durable - before.durable).toBeGreaterThanOrEqual(3);
+    expect(after.durable - before.durable).toBeLessThanOrEqual(4);
+  });
+
+  it("is off when the owner switches it off", async () => {
+    const off = await startHome({ vars: { OM_ADMISSION: await admissionHash(owner), OM_USAGE: "0" } });
+    try {
+      const doc = (await (await off.fetch("/.well-known/om-provider-capabilities")).json()) as { features: string[] };
+      expect(doc.features).not.toContain(USAGE_FEATURE);
+      expect((await off.fetch(USAGE_PATH, { headers: { "om-admission": toBase64Url(owner) } })).status).toBe(404);
+    } finally { await off.dispose(); }
+  }, 120_000);
 });

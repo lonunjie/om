@@ -49,6 +49,10 @@ export interface Env {
   /** Optional STUN addresses selected by this Home's owner. */
   readonly OM_MEDIA_STUN?: string;
   /** Positive integers overriding the usage ceilings of USAGE_CONFIG (requests per UTC day). */
+  /** "0" switches the usage counter off (ADR-0356). */
+  readonly OM_USAGE?: string;
+  /** Requests each running copy counts before it sends them to the meter, 1 to 256 (default 16; usage-batch.ts). */
+  readonly OM_USAGE_BATCH?: string;
   readonly OM_USAGE_CEILING_WORKER?: string;
   readonly OM_USAGE_CEILING_DO?: string;
   /** Public name in ProviderCapabilities.provider_id (default "om-reference-home"). */
