@@ -3,7 +3,9 @@
 import { describe, expect, it } from "vitest";
 
 type Handler = (request: Request, upstream: typeof fetch) => Promise<Response>;
-const modPath = "../../../../deploy/cloudflare-pages/functions/cf-setup/[[path]].js";
+// An absolute file address, so the test runs the same from the repository root and from apps/web (a bare relative path is resolved
+// against the Vite root, which differs between the two).
+const modPath = new URL("../../../../deploy/cloudflare-pages/functions/cf-setup/[[path]].js", import.meta.url).href;
 const { handleSetupCall } = (await import(/* @vite-ignore */ modPath)) as { handleSetupCall: Handler };
 
 const SITE = "https://om.example";

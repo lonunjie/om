@@ -9,7 +9,7 @@ describe("What's new (ADR-UIUX-0019 job 2)", () => {
   beforeEach(() => { globalThis.localStorage.clear(); });
 
   it("has plain notes for the version in package.json, each a whole sentence", () => {
-    const { version } = JSON.parse(readFileSync(join(process.cwd(), "apps/web/package.json"), "utf8")) as { version: string };
+    const { version } = JSON.parse(readFileSync(join(import.meta.dirname, "../../package.json"), "utf8")) as { version: string };
     expect(notesFor(version).length, `add What's new lines for ${version} in src/update/whatsNew.ts`).toBeGreaterThan(0);
     for (const line of Object.values(WHATS_NEW).flat()) {
       expect(line.endsWith("."), line).toBe(true);

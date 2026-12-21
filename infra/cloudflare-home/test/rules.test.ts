@@ -51,7 +51,8 @@ describe("PC-A06 / metadata minimisation (source guard)", () => {
     }
   });
   it("capabilities never appear in a URL: the only dynamic path parts are object ids and device ids", () => {
-    const index = code(files.find((x) => x.f === "index.ts")?.text ?? "");
+    // The one query home-api.md allows is the guest-release flag `moved=1` (a yes/no, never a capability); anything else fails.
+    const index = code(files.find((x) => x.f === "index.ts")?.text ?? "").replace('new URL(request.url).searchParams.get("moved") === "1"', "MOVED_FLAG");
     expect(index).not.toMatch(/searchParams|url\.search|\.query/);
   });
   it("wrangler config turns request logging and tracing off and carries no secret", () => {
