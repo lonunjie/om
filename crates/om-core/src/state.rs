@@ -1248,6 +1248,18 @@ mod hex32 {
     }
 }
 
+/// One version of a profile photo (ADR-0357). `media_type` and `data` (hex) are both present or both absent; both
+/// absent means the photo was removed in this version.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfilePhoto {
+    pub seq: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<Hex>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppState {
@@ -1463,6 +1475,17 @@ pub struct AppState {
     /// per relationship. Kept across a restart with their own expiry (ADR-0334). Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub lan_fetch_grants: BTreeMap<String, Vec<LanFetchGrant>>,
+    /// This person's own optional profile photo (ADR-0357). It travels to contacts only inside their 1:1 sessions;
+    /// a version with no `data` is a removal. Additive: absent in older records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_photo: Option<ProfilePhoto>,
+    /// Each contact's latest photo by ConversationID (ADR-0357), kept with its sequence so an older copy never
+    /// replaces a newer one. A removal keeps the sequence and drops the picture.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub peer_photos: BTreeMap<String, ProfilePhoto>,
+    /// The sequence of `my_photo` already handed to each contact's session, by ConversationID (ADR-0357).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub photo_sent: BTreeMap<String, u64>,
     /// The LAN key-fetch responder's issued table, digests only (ADR-0279, ADR-0334). Engineering builds only write
     /// it. Additive.
     #[serde(default, skip_serializing_if = "Option::is_none")]

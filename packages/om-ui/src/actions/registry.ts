@@ -585,6 +585,14 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (!exactly(p, ["conversationId", "nickname"]) || c === null || typeof n !== "string") return null;
     return { intent: (ctx, op) => ({ kind: "SetContactNickname", ctx, operationId: op, conversationId: asConversationId(c), ...(n.trim() === "" ? {} : { nickname: n }) }) };
   } },
+  // ADR-0357: both set the photo (hex of a small WebP or JPEG made on the device), neither removes it.
+  "set-profile-photo": { destructive: false, parse: (p) => {
+    const t = p["mediaType"];
+    const d = p["data"];
+    if (t === undefined && d === undefined && exactly(p, [])) return { intent: (ctx, op) => ({ kind: "SetProfilePhoto", ctx, operationId: op }) };
+    if (!exactly(p, ["mediaType", "data"]) || typeof t !== "string" || typeof d !== "string" || !/^image\/(webp|jpeg|png)$/.test(t) || !/^(?:[0-9a-f]{2})+$/.test(d)) return null;
+    return { intent: (ctx, op) => ({ kind: "SetProfilePhoto", ctx, operationId: op, mediaType: t, data: d }) };
+  } },
   "finalize-device-revocation": { destructive: true, parse: (p) => {
     const d = id(p["deviceId"]);
     if (!exactly(p, ["deviceId"]) || d === null) return null;

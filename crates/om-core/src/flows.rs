@@ -37,6 +37,7 @@ pub(crate) mod lan_delivery;
 pub(crate) mod lan_grant;
 mod multi;
 mod owed;
+pub(crate) mod photo;
 pub(crate) mod preferences;
 mod recovery_approval;
 mod recovery_attempt;
@@ -1156,6 +1157,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 conversation_id,
                 nickname,
             } => self.set_contact_nickname(conversation_id, nickname.as_deref()),
+            IntentBody::SetProfilePhoto { media_type, data } => {
+                self.set_profile_photo(media_type.as_deref(), data.as_deref())
+            }
             IntentBody::SuspendDevice { device_id, .. } => {
                 self.device_transition(device_id, control::Action::Suspend)
             }
@@ -3054,6 +3058,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.maintain_addresses();
         self.refresh_wrappers();
         self.prune_ended_keys();
+        self.sync_photos();
         let active: Vec<String> = self
             .st
             .app
@@ -4839,6 +4844,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             lan_grant::KIND_LAN_FETCH_GRANT => {
                 !sibling && self.on_lan_fetch_grant(conv, sender, &p)
             }
+            photo::KIND_PROFILE_PHOTO => !sibling && self.on_profile_photo(conv, &p),
             KIND_ENROLLED => {
                 sibling
                     && match self.on_enrolled(&p) {

@@ -158,6 +158,8 @@ interface ProfileState {
   home: HomeSummary;
   /** The person's own privacy level (Recommended until set). The harness has no recovery timer, so it only keeps it. */
   privacyLevel: PrivacyPolicyLevel;
+  /** The person's own profile photo as a data URL (ADR-0357); the simulator has no contact to send it to. */
+  myPhoto?: string;
 }
 interface OpRecord {
   operationId: OperationId; profileId: ProfileId; intent: CoreIntent; outcome: OutcomeClass; messageId: MessageId | null;
@@ -313,6 +315,10 @@ export function createHarness(options: HarnessOptions = {}): Harness {
           return null; // the simulator has no second device to approve a recovery
         case "GetPrivacyLevel":
           return stateFor(q.ctx).privacyLevel;
+        case "GetPhoto": {
+          const s = stateFor(q.ctx);
+          return q.conversationId === undefined ? s.myPhoto ?? null : null;
+        }
         case "GetRelationshipRestore":
           stateFor(q.ctx);
           return [];
@@ -623,6 +629,14 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         if (!conv) return rejected("not_found");
         if (intent.seconds !== 0 && !DISAPPEAR_TIMERS_S.includes(intent.seconds)) return rejected("invalid");
         conv.disappearAfterS = intent.seconds;
+        return record(intent, { kind: "Committed" });
+      }
+      case "SetProfilePhoto": {
+        // As Core (ADR-0357): both fields or neither; a small WebP, JPEG or PNG.
+        const { mediaType, data } = intent;
+        if (mediaType === undefined && data === undefined) { delete st.myPhoto; return record(intent, { kind: "Committed" }); }
+        if (mediaType === undefined || data === undefined || !["image/webp", "image/jpeg", "image/png"].includes(mediaType) || !/^([0-9a-f]{2}){16,32768}$/.test(data)) return rejected("invalid");
+        st.myPhoto = `data:${mediaType};base64,${btoa(String.fromCharCode(...(data.match(/../g) ?? []).map((h) => parseInt(h, 16))))}`;
         return record(intent, { kind: "Committed" });
       }
       case "SetContactNickname": {

@@ -10,6 +10,8 @@ import {
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type OnboardingPlatform,
 } from "@om/ui";
 import { OmMark, useScheduledSender } from "@om/ui";
+import { PhotoPicker, PhotoSourceContext, type PreparedPhoto } from "@om/ui";
+import { GuestPhotoCard, photoCardDue, snoozePhotoCard, useMyPhoto, usePhotoCache } from "./photos";
 import { FreeUse, MoreServices, PluginSettings, Portability, type FreeUseServices, type SecretCopyResult } from "@om/ui";
 import { HeadingShift, LinkPreviewSetting } from "@om/ui";
 import { NotificationTypes } from "./NotificationTypes";
@@ -145,9 +147,18 @@ export interface ShellProps {
   };
 }
 
-export function Shell({ services, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest }: ShellProps) {
+/** Gives every avatar under the shell its contact's photo, when they shared one (ADR-0357). */
+export function Shell(props: ShellProps) {
+  const photos = usePhotoCache(props.services);
+  return <PhotoSourceContext.Provider value={photos}><ShellBody {...props} /></PhotoSourceContext.Provider>;
+}
+
+function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest }: ShellProps) {
   useAlertsRefresh(services, alerts); // renews the Home's registration at start when alerts are on (ADR-0210)
   const inviteScan = useQrScanner(scannerCopy);
+  const mine = useMyPhoto(services);
+  const [photoProblem, setPhotoProblem] = useState(false);
+  const changePhoto = (p: PreparedPhoto | null) => { void mine.change(p).then((ok) => { setPhotoProblem(!ok); }); };
   const { place, raw, go, back } = usePlace();
   const me = useActiveProfile();
   useEffect(() => { setInviterName(me?.label); }, [me?.label]);
@@ -316,6 +327,13 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
   const peerAccount = selected !== null && list.status === "ready" ? list.value.find((x) => x.id === selected)?.peerAccount : undefined;
   // A chat with a disappearing timer sends no previews (ADR-0320 section 4); Core refuses one there too.
   const disappearing = selected !== null && list.status === "ready" && (list.value.find((x) => x.id === selected)?.disappearAfterS ?? 0) > 0;
+  // ADR-0357: after a guest's first sent message, one gentle card offers a photo; Not now keeps it away for a week.
+  const [photoCardTick, setPhotoCardTick] = useState(0);
+  const showPhotoCard = useMemo(
+    () => photoCardDue(services.ctx.profileId, { guest: guest !== undefined, hasPhoto: mine.photo !== undefined, sentNow: [...digests.values()].some((d) => d.lastFromMe), now: Date.now() }),
+    // photoCardTick is read so the card is checked again after Not now.
+    [services.ctx.profileId, guest, mine.photo, digests, photoCardTick],
+  );
   const peerName = selected !== null && list.status === "ready" ? (() => { const c = list.value.find((x) => x.id === selected); return c === undefined ? undefined : shownName(c); })() : undefined;
   useEffect(() => { if (hitFocus !== null && hitFocus.chat !== selected) setHitFocus(null); }, [hitFocus, selected]);
   const settings: SettingsPage | null = place.kind === "settings" ? place.page : null;
@@ -443,6 +461,8 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
   const whatsNew = useWhatsNewOnce(version);
   // Which parts of Settings this host can show (ADR-UIUX-0019): a page with none of its sections is not offered.
   const sectionOn: Readonly<Record<SettingsSection, boolean>> = {
+    // The photo is set on the profile card itself (ADR-0357), so its section never renders as a block of its own.
+    photo: false,
     addProfile: onAddProfile !== undefined, delete: onIdentityClosed !== undefined, alerts: alerts !== undefined, lock: lock !== undefined,
     protection: true, recovery: true, backup: backup !== undefined, history: portability !== undefined, devices: true, display: display !== undefined,
     delivery: home !== undefined, help: true, plugins: plugins !== undefined, diagnostics: true, rawEditor: true,
@@ -515,7 +535,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
           aria-label={`${name}, ${t.settings}${attention ? `, ${t.settingsNeedsAttention}` : ""}`}
           onClick={() => { if (settings === null) go({ kind: "settings", page: "menu" }); else toChatsRoot(); }}
         >
-          <span className="om-me__avatar"><Avatar name={name} /></span>
+          <span className="om-me__avatar"><Avatar name={name} photo={mine.photo} /></span>
           <span className="om-me__name">{name}</span>
         </Button>
       )}
@@ -726,6 +746,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
         case "diagnostics": return <Tiered setting="advanced.diagnostics"><Diagnostics {...(display === undefined ? {} : { theme: display.value.appearance })} {...(invite === undefined ? {} : { copyText })} /></Tiered>;
         case "rawEditor": return <Tiered setting="advanced.editAll"><EditAllSettings isOn={keyOn} values={rawValues} onOpen={(key) => { const e = settingEntry(key); if (e !== undefined) openSettings(e.page, e.section, key); }} /></Tiered>;
         case "delete": return onIdentityClosed === undefined ? null : <Tiered setting="profile.delete"><DeleteIdentityScreen services={services} onClosed={onIdentityClosed} guest={guest !== undefined} /></Tiered>;
+        case "photo": return null; // on the profile card (ADR-0357)
         case "addProfile": return onAddProfile === undefined ? null : (
           <ul className="om-menu__list">
             <li>
@@ -764,7 +785,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
           list={(
             <SettingsMenu
               page={settings} onOpen={(page) => { openSettings(page); }} pages={ALL_PAGES.filter(pageOn)} sectionOn={sectionOn}
-              name={name} address={myAddress}
+              name={name} address={myAddress} photo={mine.photo}
               onSafetyCode={safetyCode === undefined ? undefined : () => { go({ kind: "safety-code" }); }}
             />
           )}
@@ -775,7 +796,10 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
                   {titled ? <Text as="h1" size="xl" weight="bold">{t.settingsPages[settings].title}</Text> : null}
                   {settings === "profile" ? (
                     <div className="om-settings-profile">
-                      <span className="om-settings-profile__avatar"><Avatar name={name} /></span>
+                      <span className="om-settings-profile__avatar" data-setting="profile.photo">
+                        <PhotoPicker name={name} photo={mine.photo} copy={t.photo.picker} size="md" onPick={changePhoto} onRemove={() => { changePhoto(null); }} />
+                        {photoProblem ? <span role="alert" className="om-photo-picker__problem">{t.photo.failed}</span> : null}
+                      </span>
                       <span className="om-menu__text"><span className="om-menu__title">{name}</span><span className="om-menu__hint">{myAddress ?? t.settingsProfile.noAddress}</span></span>
                     </div>
                   ) : null}
@@ -900,7 +924,8 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
               archive={archiveFor(selected)}
             />
           ) : (
-            <ConversationView key={selected} sameName={contactNames.of(selected)} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
+            <ConversationView key={selected} sameName={contactNames.of(selected)}
+              {...(showPhotoCard ? { footer: <GuestPhotoCard inviter={peerName} onPick={changePhoto} onLater={() => { snoozePhotoCard(services.ctx.profileId, Date.now()); setPhotoCardTick((n) => n + 1); }} /> } : {})} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
               callActions={calls === undefined ? undefined : (contact) => contact.allowCalls === undefined ? null : (
                 <div className="om-call__controls">
                   <IconButton label={callCopy.audio} icon={<Icon name="phone" />} onClick={() => { calls.start(contact, "audio"); }} />
@@ -996,6 +1021,7 @@ function Requests({ services, contacts }: { readonly services: ConversationServi
 
 /** The pages as they were before ADR-UIUX-0019, now sections: their old names and words keep search finding them. */
 const sectionTitles = (): Readonly<Record<SettingsSection, { readonly title: string; readonly words: string }>> => ({
+  photo: { title: t.settingsNames["profile.photo"], words: t.settingsWords["profile.photo"] },
   addProfile: { title: t.addProfile, words: `${t.settingsProfile.addAnother} ${t.settingsKeywords.addProfile}` },
   delete: { title: t.settingsDeleteIdentity, words: `${t.settingsProfile.danger} ${t.settingsKeywords.deleteIdentity}` },
   alerts: { title: t.settingsAlerts, words: t.settingsKeywords.alerts },
@@ -1045,7 +1071,8 @@ export const PAGE_TINT: Readonly<Partial<Record<SettingsPageId, (typeof TINTS)[n
  * Settings (ADR-UIUX-0019): the profile card, the seven main-list rows and a small Advanced row. Reached from the profile area,
  * not a tab: Chats stays the compact root. Typing anywhere searches it, by the new names and the old ones.
  */
-function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, onSafetyCode }: {
+function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, photo, onSafetyCode }: {
+  readonly photo?: string | undefined;
   readonly page: SettingsPage; readonly onOpen: (p: SettingsPageId) => void; readonly pages: readonly SettingsPageId[];
   readonly sectionOn: Readonly<Record<SettingsSection, boolean>>; readonly name: string; readonly address: string | undefined; readonly onSafetyCode: (() => void) | undefined;
 }) {
@@ -1103,7 +1130,7 @@ function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, onSafetyC
       </div>
       {!searching ? (
         <button type="button" className="om-menu__row om-settings-card" aria-current={page === "profile" ? "page" : undefined} aria-label={t.settingsProfile.open(name)} onClick={() => { onOpen("profile"); }}>
-          <span className="om-settings-card__avatar" aria-hidden="true"><Avatar name={name} /></span>
+          <span className="om-settings-card__avatar" aria-hidden="true"><Avatar name={name} photo={photo} /></span>
           <span className="om-menu__text"><span className="om-menu__title">{name}</span><span className="om-menu__hint">{address ?? t.settingsProfile.noAddress}</span></span>
           <Icon name="chevron" size={20} />
         </button>

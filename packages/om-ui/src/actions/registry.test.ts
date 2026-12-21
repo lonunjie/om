@@ -110,6 +110,18 @@ describe("Action Registry", () => {
     expect(r("unpublish-address", {})).toEqual(bad);
   });
 
+  it("set-profile-photo (ADR-0357) sets with both fields, removes with neither, and refuses anything else", () => {
+    const set = intentOf(registry.resolve({ actionId: "set-profile-photo", params: { mediaType: "image/webp", data: "52494646" }, ctx, origin: "direct" }));
+    expect(set).toMatchObject({ kind: "SetProfilePhoto", mediaType: "image/webp", data: "52494646" });
+    const clear = intentOf(registry.resolve({ actionId: "set-profile-photo", params: {}, ctx, origin: "direct" }));
+    expect(clear).toMatchObject({ kind: "SetProfilePhoto" });
+    expect("data" in clear).toBe(false);
+    const bad = { status: "rejected", code: "invalid_params" };
+    for (const p of [{ mediaType: "image/webp" }, { data: "52" }, { mediaType: "image/gif", data: "52" }, { mediaType: "image/webp", data: "xyz" }, { mediaType: "image/webp", data: "52", extra: 1 }]) {
+      expect(registry.resolve({ actionId: "set-profile-photo", params: p, ctx, origin: "direct" })).toEqual(bad);
+    }
+  });
+
   it("set-contact-nickname (ADR-0196) is not destructive, sends a trimmed-empty value as no nickname, and rejects extra params", () => {
     const set = intentOf(registry.resolve({ actionId: "set-contact-nickname", params: { conversationId: "c1", nickname: "Al" }, ctx, origin: "direct" }));
     expect(set).toMatchObject({ kind: "SetContactNickname", conversationId: "c1", nickname: "Al" });

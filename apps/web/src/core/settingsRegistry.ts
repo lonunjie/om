@@ -18,6 +18,7 @@ export const ALL_PAGES: readonly SettingsPageId[] = ["profile", ...MAIN_LIST, "a
 
 /** Which page each section belongs to, in the order the page shows them. */
 export const SECTION_PAGE: Readonly<Record<SettingsSection, SettingsPageId>> = {
+  photo: "profile",
   addProfile: "profile",
   delete: "profile",
   alerts: "notifications",
@@ -55,6 +56,8 @@ interface Entry {
 }
 
 export const SETTINGS_REGISTRY = [
+  // Optional, never required (ADR-0357): the tappable circle on the profile card; sent only to contacts, end-to-end encrypted.
+  { key: "profile.photo", kind: "action", page: "profile", section: "photo", tier: 1, adr: "ADR-0357" },
   { key: "profile.addProfile", kind: "action", page: "profile", section: "addProfile", tier: 1, adr: "ADR-UIUX-0019" },
   { key: "profile.delete", kind: "action", page: "profile", section: "delete", tier: 2, adr: "ADR-0294" },
 

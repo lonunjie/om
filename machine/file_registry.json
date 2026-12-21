@@ -1712,6 +1712,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/photos.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/photos.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/pollPace.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -3476,6 +3490,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/flows/photo.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/flows/preferences.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4541,6 +4562,13 @@
     },
     {
       "path": "crates/om-core/tests/privacy_policy.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/profile_photo.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -7418,6 +7446,13 @@
     },
     {
       "path": "decisions/ADR-0356-free-use-ring-batched-counter-on-every-owned-beacon.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0357-optional-profile-photo-sent-only-to-contacts-in-session.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -16895,6 +16930,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/profile/PhotoPicker.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/profile/ProfileSwitcher.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -16917,6 +16959,27 @@
     },
     {
       "path": "packages/om-ui/src/profile/index.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/profile/photo.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/profile/photo.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/profile/profile.css",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

@@ -1,0 +1,9 @@
+.om-photo-picker { display: flex; flex-direction: column; align-items: center; gap: var(--om-space-2); }
+.om-photo-picker__circle { position: relative; display: inline-grid; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; min-inline-size: 44px; min-block-size: 44px; }
+.om-photo-picker__circle:focus-visible { outline: 3px solid var(--om-color-focus-ring); outline-offset: 2px; }
+.om-photo-picker__circle[data-size="lg"] .om-avatar { inline-size: 5rem; block-size: 5rem; font-size: var(--om-text-xl-size); }
+.om-photo-picker__badge { position: absolute; inset-block-end: 0; inset-inline-end: 0; display: grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; border-radius: 50%; background: var(--om-color-accent); color: var(--om-color-accent-text); font-weight: var(--om-weight-bold); line-height: 1; box-shadow: 0 0 0 2px var(--om-color-bg-surface); }
+.om-photo-picker__remove { border: 0; background: none; color: var(--om-color-text-secondary); text-decoration: underline; cursor: pointer; min-block-size: 44px; }
+.om-photo-picker__problem { margin: 0; font-size: var(--om-text-sm-size); }
+.om-photo-card { display: grid; gap: var(--om-space-2); justify-items: center; margin: var(--om-space-3) auto; padding: var(--om-space-4); max-inline-size: 22rem; border-radius: 12px; background: var(--om-color-bg-sunken); text-align: center; }
+.om-photo-card__later { border: 0; background: none; color: var(--om-color-text-secondary); cursor: pointer; min-block-size: 44px; font-size: var(--om-text-sm-size); }

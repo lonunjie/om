@@ -363,3 +363,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0354 — An invited person chats first on the inviter's Beacon and finishes setup soon after; first run is one big button (operator decision)](ADR-0354-invite-first-join-on-the-inviters-beacon-and-one-button-setup.md)
 - [ADR-0355 — Android first: a thin host that packages the signed web bundle; iOS stays the Home Screen PWA for now (native distribution, by delegation; implements ADR-0178, amends nothing)](ADR-0355-android-first-a-thin-host-that-packages-the-web-bundle.md)
 - [ADR-0356 — Free use ring: every owned Beacon counts its own daily use in batches, and only its owner reads it](ADR-0356-free-use-ring-batched-counter-on-every-owned-beacon.md)
+- [ADR-0357 — Optional profile photo: made small on the device, sent only to contacts inside their 1:1 sessions](ADR-0357-optional-profile-photo-sent-only-to-contacts-in-session.md)

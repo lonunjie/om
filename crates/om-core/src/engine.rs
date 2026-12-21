@@ -4901,6 +4901,18 @@ impl<R: RngCore + CryptoRng> Core<R> {
                         .app
                         .privacy_level
                         .unwrap_or(crate::api::PrivacyPolicyLevel::Recommended))),
+                    Query::GetPhoto {
+                        conversation_id, ..
+                    } => {
+                        let held = match conversation_id {
+                            Some(c) => st.app.peer_photos.get(c.as_str()),
+                            None => st.app.my_photo.as_ref(),
+                        };
+                        Ok(held
+                            .and_then(crate::flows::photo::photo_data_url)
+                            .map(serde_json::Value::String)
+                            .unwrap_or(serde_json::Value::Null))
+                    }
                     Query::GetProfileList => Err(CoreError::Invalid("unreachable")),
                 }
             }
@@ -4991,6 +5003,10 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
         relinked_from: r.relinked_from.clone(),
         closed: r.peer_closed_at.is_some(),
         blocked: r.blocked,
+        photo_tag: app
+            .peer_photos
+            .get(&r.id)
+            .and_then(crate::flows::photo::photo_tag),
         relationship: match r.state {
             RelState::AwaitingAcceptance => RelationshipStateCode::AwaitingAcceptance,
             RelState::AcceptedUnbound => RelationshipStateCode::AcceptedUnbound,
@@ -5173,6 +5189,7 @@ fn restored_summary(r: &RestoredChat) -> ConversationSummary {
         relinked_from: None,
         closed: false,
         blocked: false,
+        photo_tag: None,
         relationship: RelationshipStateCode::Restored,
     }
 }

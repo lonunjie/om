@@ -515,6 +515,15 @@ pub enum IntentBody {
         #[serde(default)]
         nickname: Option<String>,
     },
+    /// This person's own profile photo (ADR-0357): both fields set it (hex of a WebP, JPEG or PNG of at most 32 KiB,
+    /// already resized and stripped of metadata on the device), neither removes it. It is sent only to contacts, inside
+    /// their 1:1 sessions. Not destructive.
+    SetProfilePhoto {
+        #[serde(default)]
+        media_type: Option<String>,
+        #[serde(default)]
+        data: Option<String>,
+    },
     OfferControllerChange {
         device_id: DeviceId,
         remove: bool,
@@ -664,6 +673,7 @@ impl IntentBody {
             IntentBody::RetryDeviceNotice { .. } => "RetryDeviceNotice",
             IntentBody::SetStrictDeviceNotice { .. } => "SetStrictDeviceNotice",
             IntentBody::SetContactNickname { .. } => "SetContactNickname",
+            IntentBody::SetProfilePhoto { .. } => "SetProfilePhoto",
             IntentBody::RevokeDevice { .. } => "RevokeDevice",
             IntentBody::StartRecovery { .. } => "StartRecovery",
             IntentBody::VetoRecovery { .. } => "VetoRecovery",
@@ -864,6 +874,13 @@ pub enum Query {
     GetPrivacyLevel {
         ctx: ProfileExecutionContext,
     },
+    /// A profile photo as a data URL (ADR-0357): a contact's, or with no `conversation_id` this person's own. `null`
+    /// when there is none.
+    GetPhoto {
+        ctx: ProfileExecutionContext,
+        #[serde(default)]
+        conversation_id: Option<ConversationId>,
+    },
 }
 
 impl Query {
@@ -893,7 +910,8 @@ impl Query {
             | Query::GetDirectOffers { ctx }
             | Query::GetCallView { ctx }
             | Query::GetCallNotices { ctx }
-            | Query::GetPrivacyLevel { ctx } => Some(ctx),
+            | Query::GetPrivacyLevel { ctx }
+            | Query::GetPhoto { ctx, .. } => Some(ctx),
         }
     }
 }
@@ -978,6 +996,10 @@ pub struct ConversationSummary {
     /// The contact closed their identity (ADR-0294, verified): nothing more can be sent. Omitted when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub closed: bool,
+    /// Changes whenever the contact's profile photo changes (ADR-0357); omitted when there is none. Read the photo
+    /// with `GetPhoto`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo_tag: Option<String>,
     /// This profile blocked the contact (ADR-0319): their messages are dropped and nothing can be sent until
     /// `UnblockPerson`. Omitted when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

@@ -58,6 +58,8 @@ export interface ConversationSummary {
   readonly closed?: boolean;
   /** This profile blocked the contact (ADR-0319): their messages are dropped and nothing can be sent until UnblockPerson. Absent when false. */
   readonly blocked?: boolean;
+  /** Changes whenever the contact's profile photo changes (ADR-0357); absent when there is none. Read it with GetPhoto. */
+  readonly photoTag?: string;
 }
 
 /** Where this device stands on one recovery of a contact's account. `stale` is never shown (the account moved on). */

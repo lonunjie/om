@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { ConversationId, ConversationSummary } from "@om/platform-api";
 import { shownName } from "./shownName";
-import { Avatar } from "./Avatar";
+import { Avatar, usePhotoSource } from "./Avatar";
 import { PatternAvatar } from "../groups/PatternAvatar";
 import { contactCollisions, contactsLine, type SameNameCopy } from "./nameCues";
 import { Icon } from "../shell/primitives/icons";
@@ -35,6 +35,7 @@ export interface ConversationListProps {
 
 /** Single-select listbox; focus stays on the listbox and `aria-activedescendant` tracks the active row. */
 export function ConversationList({ conversations, selectedId, onSelect, copy, unread, lastDelivery, digests, drafts, marks, sameNameCopy, muted }: ConversationListProps) {
+  const photoOf = usePhotoSource();
   const base = useId();
   const [activeIndex, setActive] = useState(() => Math.max(0, conversations.findIndex((c) => c.id === selectedId)));
   if (conversations.length === 0) return <p className="om-conv-list__empty">{copy.list.empty}</p>;
@@ -82,7 +83,7 @@ export function ConversationList({ conversations, selectedId, onSelect, copy, un
             data-unread={count > 0 ? "true" : undefined} data-muted={quiet ? "true" : undefined} data-draft={draft !== "" ? "true" : undefined} className="om-conv-list__row"
             onClick={() => { setActive(i); onSelect(c.id); }}
           >
-            {names?.of(c.id) == null ? <Avatar name={shownName(c)} /> : <PatternAvatar seed={c.id} />}
+            {names?.of(c.id) == null ? <Avatar name={shownName(c)} photo={photoOf(c.id, c.photoTag)} /> : <PatternAvatar seed={c.id} />}
             <span className="om-conv-list__main">
               <span className="om-conv-list__top">
                 <span className="om-conv-list__name">{marks?.has(c.id) ? <span className="om-group-mark"><Icon name="users" size={16} /><VisuallyHidden>{marks.get(c.id)}</VisuallyHidden></span> : null}<bdi>{nameOf(c)}</bdi></span>

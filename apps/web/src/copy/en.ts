@@ -3,7 +3,7 @@
 import type { SettingKey, SettingsPageId } from "../core/settingsRegistry.ts";
 import type { AddressErrorCode, ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { createElement, Fragment } from "react";
-import type { BridgeCopy, CommunitiesCopy, HomeScreenFirstCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
+import type { PhotoPickerCopy, BridgeCopy, CommunitiesCopy, HomeScreenFirstCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
 
 /** Names of the offered disappearing timers (ADR-0318), by seconds. */
 const DISAPPEAR_NAMES: Readonly<Record<number, string>> = { 300: "5 minutes", 3600: "1 hour", 28800: "8 hours", 86400: "1 day", 604800: "1 week", 2419200: "4 weeks" };
@@ -493,6 +493,15 @@ const ORIGIN: Readonly<Record<ClientOriginChoiceCode, string>> = {
   independent_origin_active: "You are running OM from an address you control.",
 };
 
+/** The optional photo circle (ADR-0357), on the setup name screen and in Settings > Profile. */
+const PHOTO_PICKER = {
+  add: "Add a photo",
+  change: "Change your photo",
+  remove: "Remove photo",
+  notAPicture: "That file is not a picture OM can use",
+  tooLarge: "That picture is too large, try another",
+} as const;
+
 const onboardingBase: OnboardingCopy = {
   frame: { brand: "OM", beta: "Beta", step: (n, total) => `Step ${String(n)} of ${String(total)}` },
   welcome: {
@@ -511,6 +520,7 @@ const onboardingBase: OnboardingCopy = {
       missing: "Type your name first.",
       tooLong: (max) => `Use ${String(max)} letters or fewer.`,
     },
+    photo: PHOTO_PICKER,
     resultHeading: "How your chats are protected",
     moreOptions: "More options",
     method: METHOD,
@@ -809,6 +819,8 @@ export interface AppStrings {
   readonly settingsPages: Readonly<Record<SettingsPageId, { readonly title: string; readonly hint: string; readonly words: string }>>;
   /** Search words for each registered setting or action (`core/settingsRegistry.ts`). */
   readonly settingsWords: Readonly<Record<SettingKey, string>>;
+  /** The optional profile photo (ADR-0357). */
+  readonly photo: { readonly picker: PhotoPickerCopy; readonly card: (inviter: string | undefined) => string; readonly cardLabel: string; readonly cardAdd: string; readonly cardLater: string; readonly failed: string };
   /** What each registered setting or action is called on its own: in the Omnibar and in "Edit all settings" (no full stop). */
   readonly settingsNames: Readonly<Record<SettingKey, string>>;
   /** The fold at the bottom of a Settings page that holds its Tier 2 settings. */
@@ -1263,7 +1275,16 @@ export const appStrings: AppStrings = {
     help: { title: "Help and about", hint: "Get help, report a problem, and the version you have", words: "help feedback about version support bug diagnostic log" },
     advanced: { title: "Advanced", hint: "Plugins and other rare or technical settings", words: "advanced plugins add-ons extensions technical expert" },
   },
+  photo: {
+    picker: PHOTO_PICKER,
+    card: (inviter) => (inviter === undefined ? "Add a photo so they know it\u2019s you" : `Add a photo so ${inviter} knows it\u2019s you`),
+    cardLabel: "Your photo",
+    cardAdd: "Add photo",
+    cardLater: "Not now",
+    failed: "Your photo did not save, try again",
+  },
   settingsWords: {
+    "profile.photo": "photo picture avatar face image profile change remove",
     "profile.addProfile": "add another profile identity account second new",
     "profile.delete": "delete remove close profile identity account erase leave",
     "notifications.closedAppAlerts": "alerts notifications push notice when closed turn on off",
@@ -1299,6 +1320,7 @@ export const appStrings: AppStrings = {
     "advanced.editAll": "edit all settings raw key value config expert reset default",
   },
   settingsNames: {
+    "profile.photo": "Your photo",
     "profile.addProfile": "Add another profile",
     "profile.delete": "Delete this profile",
     "notifications.closedAppAlerts": "Notifications on this device",

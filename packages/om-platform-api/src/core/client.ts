@@ -46,10 +46,12 @@ export interface GetCallNotices { readonly kind: "GetCallNotices"; readonly ctx:
 export interface GetDirectOffers { readonly kind: "GetDirectOffers"; readonly ctx: ProfileExecutionContext }
 /** This person's own privacy level on this device (Recommended until they change it). Local, never sent. */
 export interface GetPrivacyLevel { readonly kind: "GetPrivacyLevel"; readonly ctx: ProfileExecutionContext }
+/** A profile photo as a data URL (ADR-0357): a contact's, or with no `conversationId` this person's own. `null` when there is none. */
+export interface GetPhoto { readonly kind: "GetPhoto"; readonly ctx: ProfileExecutionContext; readonly conversationId?: ConversationId }
 export type CoreQuery =
   | GetConversationView | GetConversationList | GetProfileList | GetIntroductions | GetRecoveryKey | GetInvite | GetHomeSummary
   | GetDevices | GetLinkRequest | GetLinkOffer | GetHistoryTransfer | GetRecoveryStatus | GetRelationshipRestore | GetRecoveryApprovalOffer | GetConfirmation | GetIntroductionLoad
-  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetCallView | GetCallNotices | GetAddresses | GetAddressLookup | CheckAddress | GetConversationMailboxes;
+  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetCallView | GetCallNotices | GetAddresses | GetAddressLookup | CheckAddress | GetConversationMailboxes | GetPhoto;
 
 export interface QueryResultMap {
   GetConversationView: ConversationView;
@@ -78,6 +80,7 @@ export interface QueryResultMap {
   GetCallView: CallView | null;
   GetCallNotices: readonly CallNotice[];
   GetPrivacyLevel: PrivacyPolicyLevel;
+  GetPhoto: string | null;
 }
 export type QueryResult<Q extends CoreQuery> = QueryResultMap[Q["kind"]];
 

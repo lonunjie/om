@@ -8,7 +8,7 @@ import { IconButton } from "../shell/primitives/IconButton";
 import { Text } from "../shell/primitives/Text";
 import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import type { ConversationCopy } from "./copy";
-import { Avatar } from "./Avatar";
+import { Avatar, usePhotoSource } from "./Avatar";
 import { ContactDetail } from "./ContactDetail";
 import type { MuteControl } from "./mute";
 import type { ArchiveControl } from "./archive";
@@ -93,6 +93,7 @@ const scrollerOf = (el: HTMLElement): HTMLElement | null => {
 const messageGist = (item: ConversationTimelineItem, copy: ConversationCopy): string => gistOf(item.text, copy.reply.attachment);
 
 export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, callNotices, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, mute, archive }: ConversationViewProps) {
+  const photoOf = usePhotoSource();
   const state = useConversationView(services, conversationId);
   const expressive = services.client.expressive?.available() === true ? surface : undefined;
   const retrying = useRef(new Set<MessageId>());
@@ -202,7 +203,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     <section className="om-conv-view" aria-label={shownName(view.summary)}>
       <header className="om-conv-view__header">
         {onBack ? <IconButton className="om-conv-view__back" label={copy.view.back} icon={<Icon name="back" />} onClick={onBack} /> : null}
-        {cue === null ? <Avatar name={shownName(view.summary)} /> : <PatternAvatar seed={conversationId} />}
+        {cue === null ? <Avatar name={shownName(view.summary)} photo={photoOf(conversationId, view.summary.photoTag)} /> : <PatternAvatar seed={conversationId} />}
         <div className="om-conv-view__who">
           <Text as="h2" size="lg" weight="bold">{cue === null || sameNameCopy === undefined ? shownName(view.summary) : <bdi>{sameNameCopy.of(shownName(view.summary), cue.index, cue.of)}</bdi>}</Text>
           {cue === null || sameNameCopy === undefined ? null : <Text as="p" size="sm" tone="secondary" className="om-conv-view__samename" data-samename={cue.kind}><bdi>{contactsLine(sameNameCopy, cue)}</bdi></Text>}

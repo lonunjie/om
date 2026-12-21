@@ -1,3 +1,4 @@
+import type { PhotoPickerCopy } from "../profile/PhotoPicker";
 import type { CloudflareSignInCopy } from "./CloudflareSignIn";
 import type { HomeCopy } from "../home/copy";
 import type { LostDevicesCopy } from "../recovery/lostCopy";
@@ -53,6 +54,8 @@ export interface OnboardingCopy {
      * gets `defaultProfileLabel`, so every chat partner would read the same word.
      */
     readonly name?: { readonly label: string; readonly missing: string; readonly tooLong: (max: number) => string };
+    /** The optional photo circle beside the name (ADR-0357). Absent: no circle. */
+    readonly photo?: PhotoPickerCopy;
     readonly resultHeading: string;
     /** Summary label for the collapsed explanation of how chats are protected. */
     readonly moreOptions: string;

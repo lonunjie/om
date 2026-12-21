@@ -8,6 +8,8 @@ import { Text } from "../shell/primitives/Text";
 import type { OnboardingCopy } from "./copy";
 import { checkNewPassphrase, passphraseBytes, PASSPHRASE_MIN_CODE_POINTS } from "./passphrase";
 import { StepHeading } from "./StepHeading";
+import { PhotoPicker } from "../profile/PhotoPicker";
+import type { PreparedPhoto } from "../profile/photo";
 
 export interface ProtectDeviceProps {
   readonly services: ConversationServices;
@@ -49,6 +51,7 @@ export function ProtectDevice({ services, vault, copy, onProtected, onVaultReady
   const [pass, setPass] = useState("");
   const [passConfirm, setPassConfirm] = useState("");
   const [name, setName] = useState(initialName);
+  const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
   const [nameShown, setNameShown] = useState(false); // the "type a name" message appears only after a first attempt
   const nameField = useRef<HTMLInputElement>(null);
   const [passShown, setPassShown] = useState(false); // validation message appears only after a first attempt
@@ -72,6 +75,12 @@ export function ProtectDevice({ services, vault, copy, onProtected, onVaultReady
       const handle = await services.client.dispatch(r.intent);
       const outcome = await firstOutcome(services, handle.operationId);
       if (outcome.kind !== "Committed") { set({ k: "profile_failed", wrapping }); return; }
+      // The optional photo (ADR-0357) goes after the identity exists. It is never required: if it does not take, setup
+      // still finishes and the photo can be added again in Settings.
+      if (photo !== null) {
+        const p = resolveIntent(services, "set-profile-photo", { mediaType: photo.mediaType, data: photo.data });
+        if (p.status === "intent") await services.client.dispatch(p.intent).then(() => undefined, () => undefined);
+      }
       // Straight on: nothing to read or tap between "protected" and the ready state (the summary follows there).
       if (mounted.current) onProtected(handle.operationId, wrapping);
     } catch {
@@ -127,6 +136,9 @@ export function ProtectDevice({ services, vault, copy, onProtected, onVaultReady
     <section className="om-onb__step" aria-labelledby="om-onb-protect-h">
       <StepHeading id="om-onb-protect-h">{copy.heading}</StepHeading>
       {copy.body ? <Text as="p">{copy.body}</Text> : null}
+      {copy.name && copy.photo && !autoStart && (choosing || busy) ? (
+        <PhotoPicker name={name} photo={photo?.url} copy={copy.photo} disabled={busy} onPick={setPhoto} onRemove={() => { setPhoto(null); }} />
+      ) : null}
       {copy.name && (choosing || busy) ? (
         <div className="om-onb__field">
           <label htmlFor="om-name" className="om-onb__sr">{copy.name.label}</label>

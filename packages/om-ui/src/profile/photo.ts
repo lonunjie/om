@@ -1,0 +1,66 @@
+/**
+ * A profile photo made ready on this device before Core sees it (ADR-0357): cropped to a square from the middle, drawn
+ * at 256 by 256 pixels and saved again as WebP (JPEG where the browser cannot write WebP). Drawing it again keeps only
+ * the pixels, so EXIF data such as the place and the camera is gone. The result stays under Core's 32 KiB cap.
+ */
+export const PHOTO_SIDE = 256;
+export const PHOTO_MAX_BYTES = 32 * 1024;
+/** Pictures larger than this are refused before decoding, so a huge file cannot stall the device. */
+export const PHOTO_MAX_INPUT_BYTES = 30 * 1024 * 1024;
+
+export interface PreparedPhoto {
+  readonly mediaType: "image/webp" | "image/jpeg";
+  /** Lowercase hex of the picture, as `SetProfilePhoto` takes it. */
+  readonly data: string;
+  /** A data URL of the same picture, to show at once. */
+  readonly url: string;
+}
+
+export type PhotoProblem = "not_a_picture" | "too_large";
+
+const toHex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+const toBase64 = (b: Uint8Array): string => {
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+
+/** The square from the middle of a `w` by `h` picture: where to cut and how big. */
+export function centreSquare(w: number, h: number): { readonly sx: number; readonly sy: number; readonly side: number } {
+  const side = Math.min(w, h);
+  return { sx: Math.floor((w - side) / 2), sy: Math.floor((h - side) / 2), side };
+}
+
+const encode = (canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> =>
+  new Promise((resolve) => { canvas.toBlob(resolve, type, quality); });
+
+export async function preparePhoto(file: Blob): Promise<PreparedPhoto | PhotoProblem> {
+  if (file.size > PHOTO_MAX_INPUT_BYTES) return "too_large";
+  if (file.type !== "" && !file.type.startsWith("image/")) return "not_a_picture";
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    return "not_a_picture";
+  }
+  const { sx, sy, side } = centreSquare(bitmap.width, bitmap.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = PHOTO_SIDE;
+  canvas.height = PHOTO_SIDE;
+  const g = canvas.getContext("2d");
+  if (g === null || side === 0) { bitmap.close(); return "not_a_picture"; }
+  g.imageSmoothingQuality = "high";
+  g.drawImage(bitmap, sx, sy, side, side, 0, 0, PHOTO_SIDE, PHOTO_SIDE);
+  bitmap.close();
+  for (const type of ["image/webp", "image/jpeg"] as const) {
+    for (const quality of [0.82, 0.7, 0.55, 0.4]) {
+      const blob = await encode(canvas, type, quality);
+      // A browser that cannot write the type hands back PNG: try the next type.
+      if (blob === null || blob.type !== type) break;
+      if (blob.size > PHOTO_MAX_BYTES) continue;
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      return { mediaType: type, data: toHex(bytes), url: `data:${type};base64,${toBase64(bytes)}` };
+    }
+  }
+  return "too_large";
+}

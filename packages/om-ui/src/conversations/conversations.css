@@ -2,6 +2,7 @@
    (arrival = what is new, press = this took your tap). Reduced motion collapses every duration through the tokens. */
 
 .om-avatar { display: inline-grid; place-items: center; flex: none; inline-size: 2.5rem; block-size: 2.5rem; border-radius: 50%; background: var(--om-color-accent-soft); color: var(--om-color-info-fg); font-weight: var(--om-weight-bold); font-size: var(--om-text-md-size); line-height: 1; user-select: none; }
+.om-avatar--photo { object-fit: cover; background: var(--om-color-bg-sunken); }
 .om-avatar[data-size="lg"] { inline-size: 3.5rem; block-size: 3.5rem; font-size: var(--om-text-xl-size); }
 
 /* ---- list ---- */

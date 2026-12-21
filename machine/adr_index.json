@@ -3997,6 +3997,15 @@
       "path": "decisions/ADR-0356-free-use-ring-batched-counter-on-every-owned-beacon.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0357",
+      "title": "Optional profile photo: made small on the device, sent only to contacts inside their 1:1 sessions",
+      "status": "Accepted by operator delegation (Majal, 2026-12-21, [`ROADMAP.md`](../ROADMAP.md) \"Planned next\": \"Profile photo, never required. Guest join",
+      "date": "2026-12-21",
+      "path": "decisions/ADR-0357-optional-profile-photo-sent-only-to-contacts-in-session.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
