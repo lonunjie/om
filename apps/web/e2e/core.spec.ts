@@ -42,7 +42,8 @@ test("two identities on the real Core: invite, introduction, messages both ways,
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
 
   // Alice (current again after Bob's setup) sees the request (the sender is unknown until she accepts) and accepts it.
-  const me = { who: "alice" as Who };
+  const me = { who: "bob" as Who }; // setup ends in the new identity's own Chats
+  await asIdentity(page, me, "alice");
   await page.getByRole("region", { name: "Message request" }).getByRole("button", { name: "Accept", exact: true }).click();
   await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
   await page.getByRole("option").click();

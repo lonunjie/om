@@ -8,7 +8,7 @@ test("production build: the base Core starts verified and the groups module is n
   const wasm: string[] = [];
   page.on("request", (r) => { if (r.url().endsWith(".wasm")) wasm.push(new URL(r.url()).pathname); });
   await page.goto("/");
-  await page.getByRole("button", { name: /Get started/ }).first().click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   // The app got past loading: it shows the first-run page, not the "could not start" notice.
   await expect(page.getByText("Getting OM ready")).toBeHidden({ timeout: 30_000 });
   await page.waitForLoadState("networkidle");

@@ -32,7 +32,7 @@ test("with JavaScript the app replaces the landing page only after Say hi", asyn
 
 test("the dev harness shows the landing page first and Say hi opens onboarding", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Run your own copy" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Private messages with the people you love.");
   await page.getByRole("button", { name: "Say hi" }).click();
   await expect(page.getByRole("heading", { name: "What should we call you?" })).toBeVisible();
 });

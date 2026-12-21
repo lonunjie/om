@@ -31,6 +31,8 @@ Two things ship, in this order:
 2. **Web `apps/web` 0.3.3 -> 0.4.0** (new landing, one-button setup, join screen, guest bar, Guests list, alerts ask, Beacon-down bar).
 Relay first, because a web invite only carries a pass when the owner's Beacon offers guest places. **A Beacon on the old relay:** the owner's app finds no `om.sponsorship.v1`, so it puts no pass in the link (links stay `#invite/<token>`) and the invitee goes through ordinary setup. If an old Beacon is somehow handed a pass anyway, `/v1/sponsorship/redeem` answers 404, which `redeemPass` treats as "full", and the person is sent to normal setup with "Set up on my own instead". Unit-tested for 404 in `guest.test.ts`.
 
+- **Sliced e2e (chromium, 3 workers):** invite-link, relay, backup-service, alerts-chromium, lock, navigation, device-link, core, landing, production, production-boot, the three passkey tests and the service-worker test pass after spec updates (new landing and setup copy, "Other ways", the added identity now shown after setup). **Still failing, stale specs not code bugs as far as seen:** `relay-setup.spec.ts` x3 (help text now behind the "More about setting up with GitHub" info button), and `chromium.spec.ts` camera scanner (the scanner no longer opens inside setup; it is now in Chats, so the dialog check needs rewriting). Not run: groups, communities, calls, bridges, plugins, portability and the other two-identity specs.
+
 ## Still open
 1. Run the other two-identity specs (groups, communities, device-link) and update any that assumed the first identity is shown after adding one; then the rest of `make web-e2e` in slices.
 2. Remaining screenshots (above) and any cramped layout they show.
