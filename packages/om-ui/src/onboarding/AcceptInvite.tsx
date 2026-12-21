@@ -20,13 +20,15 @@ export interface AcceptInviteProps {
   readonly onDecline: () => void;
   /** Bound on waiting for the provider before the card shows the honest "saved" state (default 15 s). */
   readonly settleTimeoutMs?: number;
+  /** The person already said yes on the join screen (ADR-0354): accept as soon as the card opens. */
+  readonly autoAccept?: boolean;
 }
 
 /** How long a still-unconfirmed answer is watched in the background (the bounded wait only decides what the card says). */
 const LONG_WAIT_MS = 2 ** 31 - 1;
 
 /** "Accept this invite?" for a link someone opened. One explicit decision; nothing is sent before the person taps Accept. */
-export function AcceptInvite({ services, copy, token, onAccepted, onSending, onDecline, settleTimeoutMs }: AcceptInviteProps) {
+export function AcceptInvite({ services, copy, token, onAccepted, onSending, onDecline, settleTimeoutMs, autoAccept = false }: AcceptInviteProps) {
   const [busy, setBusy] = useState(false);
   /** The answer is out but the service has not confirmed it: tapping again would send a second one, so Accept stays off. */
   const [watching, setWatching] = useState(false);
@@ -70,6 +72,13 @@ export function AcceptInvite({ services, copy, token, onAccepted, onSending, onD
       if (mounted.current) setBusy(false);
     }
   }
+
+  const auto = useRef(false);
+  useEffect(() => {
+    if (!autoAccept || auto.current) return;
+    auto.current = true;
+    void accept();
+  }, []);
 
   return (
     <section className="om-onb__step om-onb__incoming" aria-labelledby="om-onb-incoming-h">

@@ -3149,3 +3149,36 @@ export const discoveryCopy: DiscoveryCopy = {
     invalid: ADDRESS_INVALID,
   },
 };
+
+/**
+ * The invitee's join screen (ADR-0354). No Cloudflare, GitHub, Beacon, relay or "delivery service" here: the one line behind the
+ * info icon says what the inviter's side can see, in plain words (ADR-0130 rule 2 names the account only on the sign-in page).
+ */
+export const joinInviteCopy = {
+  heading: (name: string | null): string => (name === null ? "You\u2019re invited" : `${name} invited you`),
+  nameLabel: "Your name",
+  namePlaceholder: "Your name",
+  nameMissing: "Type the name your friend should see.",
+  nameTooLong: (max: number): string => `Please use at most ${String(max)} characters.`,
+  join: "Join",
+  infoLabel: "What can they see?",
+  info: [
+    "Until you finish setting up, your messages travel through your friend\u2019s own delivery service. It can see who talks to whom and when, never what you write.",
+    "Finishing takes a minute and moves everything to your own.",
+  ],
+  otherDevice: "Already using OM on another device?",
+  joiningLabel: "Joining",
+  joiningLines: (name: string | null): readonly string[] => [name === null ? "Saying hi" : `Saying hi to ${name}`, "Making your keys", "Almost there"],
+  full: (name: string | null): string => `This invite can\u2019t take a new person right now. Ask ${name ?? "your friend"} for a new one.`,
+  normalSetup: "Set up on my own instead",
+  failed: "That didn\u2019t work. Check your connection and try again.",
+  retry: "Try again",
+} as const;
+
+/** The gentle bar a guest sees after an hour, and what replaces the writing box after a day (reading always works). */
+export const guestCopy = {
+  bar: "Finish setting up. It takes a minute.",
+  waits: "Sending waits until you finish setting up. You can still read everything.",
+  start: "Continue with Google or Apple",
+  later: "Not now",
+} as const;

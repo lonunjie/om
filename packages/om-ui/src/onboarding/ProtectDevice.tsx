@@ -26,6 +26,9 @@ export interface ProtectDeviceProps {
   readonly slowPromptMs?: number;
   /** Off when adding a further identity: how this device opens OM is one choice for the whole device (Settings > Lock), not asked again. */
   readonly allowPassphrase?: boolean;
+  /** A name already asked for on an earlier page (the invitee's join screen, ADR-0354). With `autoStart` the protection begins on its own; a device prompt that needs a tap shows the usual button. */
+  readonly initialName?: string;
+  readonly autoStart?: boolean;
 }
 
 type Phase =
@@ -40,12 +43,12 @@ const SLOW_PROMPT_MS = 6000;
 /** Core bounds a label at 64 characters. */
 const NAME_MAX = 64;
 
-export function ProtectDevice({ services, vault, copy, onProtected, onVaultReady, onExistingVault, slowPromptMs = SLOW_PROMPT_MS, allowPassphrase = true }: ProtectDeviceProps) {
+export function ProtectDevice({ services, vault, copy, onProtected, onVaultReady, onExistingVault, slowPromptMs = SLOW_PROMPT_MS, allowPassphrase = true, initialName = "", autoStart = false }: ProtectDeviceProps) {
   const [phase, setPhase] = useState<Phase>({ k: "idle" });
   const [usePassphrase, setUsePassphrase] = useState(false);
   const [pass, setPass] = useState("");
   const [passConfirm, setPassConfirm] = useState("");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   const [nameShown, setNameShown] = useState(false); // the "type a name" message appears only after a first attempt
   const nameField = useRef<HTMLInputElement>(null);
   const [passShown, setPassShown] = useState(false); // validation message appears only after a first attempt
@@ -109,6 +112,12 @@ export function ProtectDevice({ services, vault, copy, onProtected, onVaultReady
     }
   }
   const run = (fn: () => Promise<void>) => (): void => { void fn(); };
+  const started = useRef(false);
+  useEffect(() => {
+    if (!autoStart || started.current) return;
+    started.current = true;
+    void protect();
+  }, []);
 
   const busy = phase.k === "working";
   const choosing = phase.k === "idle" || phase.k === "gesture" || phase.k === "error";

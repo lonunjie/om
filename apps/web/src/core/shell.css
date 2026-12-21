@@ -103,3 +103,8 @@ a.om-menu__row { text-decoration: none; }
 /* Settings > Delete this identity: the "I understand" tick (ADR-0294). */
 .om-check { display: flex; align-items: center; gap: var(--om-space-2); min-block-size: var(--om-target-min); }
 .om-check > input { flex: none; inline-size: 1.25rem; block-size: 1.25rem; }
+
+/* Someone chatting first on an inviter's service (ADR-0354): a quiet bar, and the same words where the writing box was once sending waits. */
+.om-guest { box-sizing: border-box; display: grid; gap: var(--om-space-2); padding: var(--om-space-3) var(--om-space-4); background: var(--om-color-surface-raised, var(--om-color-warning-bg)); border-block-start: 1px solid var(--om-color-border, currentColor); }
+.om-guest__text { margin: 0; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); text-align: center; }
+.om-guest--composer { padding-block-end: max(var(--om-space-3), env(safe-area-inset-bottom)); }

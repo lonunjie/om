@@ -15,3 +15,4 @@ export * from "./passphrase";
 export * from "./RelaySetup";
 export * from "./CloudflareSignIn";
 export * from "./FirstRunChoice";
+export * from "./JoinInvite";

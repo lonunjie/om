@@ -10,6 +10,8 @@ import { createHomeSettings } from "./homeSettings";
 import { createHomesProviderFor, resolveHomeSet, type HomeSet, type HomesProvider, type ProviderChoice, type ProviderEnv } from "./providerConfig";
 import { RealApp } from "./RealApp";
 import { createRelaySetup } from "./relaySetup";
+import { createJoinHost, setJoinHost } from "../join/host";
+import { topUpPasses } from "../join/guest";
 import { browserSignInHost } from "./cloudflareSetup";
 import { TRUST_ROOT } from "../sw/trust-root";
 import { browserAlerts, retireBrowserPush } from "./alertsHost";
@@ -57,6 +59,13 @@ export function ConfiguredApp({ banner, pollMs }: { readonly banner?: ReactNode 
     () => (state.k === "ready" && state.env !== undefined ? createHomeSettings({ env: state.env, choice: state.choice, set: state.set, provider: state.provider, deployUrl: import.meta.env.VITE_OM_RELAY_DEPLOY_URL, reconnect, signIn: browserSignInHost(import.meta.env, TRUST_ROOT) }) : undefined),
     [state, reconnect],
   );
+  // Joining on an inviter's service, and keeping passes ready for our own invites (ADR-0354).
+  useEffect(() => {
+    if (state.k !== "ready" || state.env === undefined) { setJoinHost(undefined); return; }
+    setJoinHost(createJoinHost(state.env, reconnect));
+    const main = state.choice?.config.baseUrl;
+    if (main !== undefined) void topUpPasses({ baseUrl: main, indexedDB: state.env.indexedDB, ...(state.env.fetch === undefined ? {} : { fetch: state.env.fetch }) }).catch(() => undefined);
+  }, [state, reconnect]);
   const relaySetup = useMemo(
     () => (state.k === "ready" && state.env !== undefined ? createRelaySetup({ env: state.env, deployUrl: import.meta.env.VITE_OM_RELAY_DEPLOY_URL, reconnect, signIn: browserSignInHost(import.meta.env, TRUST_ROOT) }) : undefined),
     [state, reconnect],

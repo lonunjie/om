@@ -63,9 +63,9 @@ describe("no link-based way to set the Home", () => {
     return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(n) && !/\.test\./.test(n) ? [p] : [];
   });
 
-  it("the stored choice is written only by saveRelayUrl, which only the Settings screen's services and the first-run setup page's services call (both from typed text)", () => {
+  it("the stored choice is written only by saveRelayUrl, which only the Settings screen's services and the first-run setup page's services call (both from typed text), and by the one guest join (ADR-0354), which stores the inviter's service only after the person tapped Join and that service accepted their pass", () => {
     const callers = files(join(here, "..")).filter((f) => /saveRelayUrl/.test(readFileSync(f, "utf8"))).map((f) => f.slice(join(here, "..").length + 1));
-    expect(callers.sort()).toEqual(["core/homeSettings.ts", "core/providerConfig.ts", "core/relaySetup.ts"]);
+    expect(callers.sort()).toEqual(["core/homeSettings.ts", "core/providerConfig.ts", "core/relaySetup.ts", "join/host.ts"]);
   });
 
   it("services are added or left only by the Settings screen's services (typed text, then a tap), never by a link", () => {

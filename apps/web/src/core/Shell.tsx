@@ -38,6 +38,8 @@ import type { CallDriver, GroupCallDriver } from "@om/core-wasm";
 import { useCalls } from "./useCalls";
 import { addBusyProbe } from "../sw/busy";
 import { CallHost } from "./CallHost";
+import { GuestBar } from "../join/GuestBar";
+import { setInviterName, type GuestStage } from "../join/guest";
 import { RoomCallHost } from "./RoomCallHost";
 import { useGroupCall } from "./useGroupCall";
 
@@ -115,6 +117,8 @@ export interface ShellProps {
   /** With it, an empty Chats list is the invite-first screen instead of a dead end (UI_UX_SYSTEM: first run and invitations). */
   readonly invite?: { readonly platform: OnboardingPlatform; readonly renderQr: (payload: string) => ReactNode; readonly shareLink?: (coreLink: string) => string };
   /** An invitation link that was opened here, and the chat it is expected to add. */
+  /** Chatting first on the inviter's service (ADR-0354): a bar after an hour, and sending waits after a day. */
+  readonly guest?: { readonly stage: GuestStage; readonly onFinished: () => void };
   readonly incoming?: {
     /** The opened link's token: the shell asks "Accept this invite?" until it is accepted or declined. */
     readonly token: string | null;
@@ -123,14 +127,18 @@ export interface ShellProps {
     readonly onAccepted: (knownChats: readonly string[]) => void;
     readonly onDeclined: () => void;
     readonly onNewChatOpened: () => void;
+    /** Joined through an invitation (ADR-0354): the person already said yes on the join screen, so the invite is accepted on its own. */
+    readonly autoAccept?: boolean;
   };
 }
 
-export function Shell({ services, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming }: ShellProps) {
+export function Shell({ services, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest }: ShellProps) {
   useAlertsRefresh(services, alerts); // renews the Home's registration at start when alerts are on (ADR-0210)
   const inviteScan = useQrScanner(scannerCopy);
   const { place, raw, go, back } = usePlace();
   const me = useActiveProfile();
+  useEffect(() => { setInviterName(me?.label); }, [me?.label]);
+  const guestSignIn = home?.more?.setup.cloudflare;
   const { profiles } = useProfiles();
   const expressive = expressiveHost !== undefined && services.client.expressive?.available() === true
     ? { ...expressiveHost, ...(capture?.files === undefined ? {} : { files: capture.files }), copy: expressiveCopy } : undefined;
@@ -658,10 +666,12 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
                 onDismissUndeliverable={groupEvents.dismissUndeliverable} onDismissSettingBlocked={groupEvents.dismissSettingBlocked} onDismissAdmitBlocked={groupEvents.dismissAdmitBlocked}
               />
             ) : null}
+            {guest?.stage === "bar" ? <GuestBar variant="bar" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} /> : null}
             {incoming?.token != null ? (
               <section className="om-page om-stack">
                 <AcceptInvite
                   key={incoming.token} services={services} copy={onboardingCopy.incoming} token={incoming.token}
+                  autoAccept={incoming.autoAccept === true}
                   onSending={() => { chatsBeforeAccept.current = list.status === "ready" ? list.value.map((c) => c.id) : []; }}
                   onAccepted={() => { incoming.onAccepted(chatsBeforeAccept.current); }} onDecline={incoming.onDeclined}
                 />
@@ -749,6 +759,8 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
             replyTo={replies.get(selected) ?? null} onCancelReply={() => { setReplies((m) => { const n = new Map(m); n.delete(selected); return n; }); }}
             trailing={<OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />}
           />
+        ) : guest?.stage === "send_waits" && selected !== null ? (
+          <GuestBar variant="composer" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} />
         ) : selected === null || (list.status === "ready" && list.value.some((c) => c.id === selected && c.relationship === "restored")) ? undefined : (
           <Composer
             key={selected} services={services} conversationId={selected} copy={conversationCopy} {...(peerName === undefined ? {} : { peerName })} {...(peerAccount === undefined ? {} : { peerAccount })} {...(scheduleControl === undefined ? {} : { schedule: scheduleControl })} draft={drafts.get(selected) ?? ""}

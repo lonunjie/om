@@ -60,9 +60,11 @@ export interface OnboardingFlowProps {
   readonly onJoinRestart?: () => void;
   /** Discard an abandoned recovery profile before starting over. */
   readonly onRecoveryRestart?: () => void;
+  /** The invitee already gave a name on the join screen: protect this device with it straight away (ADR-0354). */
+  readonly joinedAs?: string;
 }
 
-export function OnboardingFlow({ client, registry, ctx, vault, copy, onDone, onExistingVault, scanLinkQr, scanApprovalQr, incomingInvite = null, skipWelcome = false, slowPromptMs, addingIdentity, allowJoin = false, onJoinRestart, onRecoveryRestart }: OnboardingFlowProps) {
+export function OnboardingFlow({ client, registry, ctx, vault, copy, onDone, onExistingVault, scanLinkQr, scanApprovalQr, incomingInvite = null, skipWelcome = false, slowPromptMs, addingIdentity, allowJoin = false, onJoinRestart, onRecoveryRestart, joinedAs }: OnboardingFlowProps) {
   const joinCopy = allowJoin && addingIdentity === undefined && incomingInvite === null ? copy.join : undefined;
   const [flow, dispatch] = useReducer(flowReducer, joinCopy !== undefined ? choosingFlow : skipWelcome ? flowReducer(initialFlow, { type: "start" }) : initialFlow);
   const services: ConversationServices = { client, registry, ctx };
@@ -147,6 +149,7 @@ export function OnboardingFlow({ client, registry, ctx, vault, copy, onDone, onE
         <ProtectDevice
           services={services} vault={vault} copy={copy.protect} allowPassphrase={addingIdentity === undefined}
           {...(onExistingVault ? { onExistingVault } : {})} {...(slowPromptMs !== undefined ? { slowPromptMs } : {})}
+          {...(joinedAs === undefined ? {} : { initialName: joinedAs, autoStart: true })}
           onProtected={(op, wrapping) => { onDone({ safetyCodePending: op, inviteAccepted: false, wrapping }); }}
         />
       ));

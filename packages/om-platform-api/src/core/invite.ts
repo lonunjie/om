@@ -12,7 +12,11 @@ const TOKEN = "[A-Za-z0-9_-]{16,480}";
 // The `om:` form must start the text or follow a space or an opening quote/bracket: not a path inside some other address.
 const CANONICAL = new RegExp(`(?<=^|[\\s"'(<])om:invite/(${TOKEN})(?![A-Za-z0-9_-])`);
 const WEB = new RegExp(`https?://[A-Za-z0-9.-]+(?::\\d{1,5})?/?#invite/(${TOKEN})(?![A-Za-z0-9_-])`);
-const FRAGMENT = new RegExp(`^#/?invite/(${TOKEN})$`);
+// A web link may also carry a guest pass and the inviter’s first name after the token (ADR-0354): `#invite/<token>~<pass>~<name>`.
+// Both are optional and neither is part of the token Core sees. The name is only a hint for the join screen; Core shows the real one.
+const PASS = "[A-Za-z0-9_-]{32}";
+const NAME = "[A-Za-z0-9_-]{0,200}";
+const FRAGMENT = new RegExp(`^#/?invite/(${TOKEN})(?:~(${PASS})(?:~(${NAME}))?)?$`);
 
 export type InviteLinkResult =
   | { readonly ok: true; readonly token: string }
@@ -34,13 +38,41 @@ export function canonicalInviteLink(token: string): string {
   return `om:invite/${token}`;
 }
 
-/** The link a person shares: `<origin>/#invite/<token>`. Anything that is not an invitation link comes back unchanged. */
-export function webInviteLink(link: string, origin: string): string {
+/** What a web link carries beside the token (ADR-0354): a single-use guest pass for the inviter’s Beacon and the inviter’s name as a hint. */
+export interface InviteExtras { readonly pass: string | null; readonly name: string | null }
+
+const b64 = (s: string): string => {
+  let bin = "";
+  for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+const unb64 = (s: string): string | null => {
+  try {
+    const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+  } catch { return null; }
+};
+
+/** The link a person shares: `<origin>/#invite/<token>`, with a guest pass and the inviter’s name when given. Anything that is not an invitation link comes back unchanged. */
+export function webInviteLink(link: string, origin: string, extras?: { readonly pass?: string | null; readonly name?: string | null }): string {
   const parsed = parseInviteLink(link);
-  return parsed.ok ? `${origin.replace(/\/+$/, "")}/#invite/${parsed.token}` : link;
+  if (!parsed.ok) return link;
+  const base = `${origin.replace(/\/+$/, "")}/#invite/${parsed.token}`;
+  const pass = extras?.pass ?? null;
+  if (pass === null || !new RegExp(`^${PASS}$`).test(pass)) return base;
+  const name = (extras?.name ?? "").trim();
+  const encoded = name === "" ? "" : b64(Array.from(name).slice(0, 40).join(""));
+  return encoded.length <= 200 ? `${base}~${pass}${encoded === "" ? "" : `~${encoded}`}` : `${base}~${pass}`;
 }
 
 /** The token in a page address fragment (`#invite/<token>`), or null when the fragment is anything else. */
 export function inviteTokenFromFragment(fragment: string): string | null {
   return FRAGMENT.exec(fragment)?.[1] ?? null;
+}
+
+/** The guest pass and name hint a page address fragment carries (both null when it carries none). */
+export function inviteExtrasFromFragment(fragment: string): InviteExtras {
+  const m = FRAGMENT.exec(fragment);
+  const name = m?.[3] === undefined || m[3] === "" ? null : unb64(m[3]);
+  return { pass: m?.[2] ?? null, name: name === null || name.trim() === "" ? null : Array.from(name.trim()).slice(0, 40).join("") };
 }

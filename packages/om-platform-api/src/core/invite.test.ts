@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalInviteLink, inviteTokenFromFragment, parseInviteLink, webInviteLink } from "./invite";
+import { canonicalInviteLink, inviteExtrasFromFragment, inviteTokenFromFragment, parseInviteLink, webInviteLink } from "./invite";
 
 const T = "AAAAAAAAAAAAAAAAAAAAAA";
 
@@ -33,5 +33,23 @@ describe("invitation links", () => {
     expect(inviteTokenFromFragment(`#invite/${T}/x`)).toBeNull();
     expect(inviteTokenFromFragment("#other")).toBeNull();
     expect(inviteTokenFromFragment("")).toBeNull();
+  });
+});
+
+
+describe("guest extras in a web link (ADR-0354)", () => {
+  const token = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+  const pass = "p".repeat(32);
+  it("round-trips a pass and a name, and leaves the token alone", () => {
+    const link = webInviteLink(`om:invite/${token}`, "https://om.example", { pass, name: "Majal \u00e9" });
+    const frag = link.slice(link.indexOf("#"));
+    expect(inviteTokenFromFragment(frag)).toBe(token);
+    expect(inviteExtrasFromFragment(frag)).toEqual({ pass, name: "Majal \u00e9" });
+    expect(parseInviteLink(link)).toEqual({ ok: true, token });
+  });
+  it("a link without extras is unchanged, and a bad pass is dropped", () => {
+    expect(webInviteLink(`om:invite/${token}`, "https://om.example")).toBe(`https://om.example/#invite/${token}`);
+    expect(webInviteLink(`om:invite/${token}`, "https://om.example", { pass: "short", name: "x" })).toBe(`https://om.example/#invite/${token}`);
+    expect(inviteExtrasFromFragment(`#invite/${token}`)).toEqual({ pass: null, name: null });
   });
 });

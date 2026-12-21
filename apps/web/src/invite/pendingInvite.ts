@@ -3,9 +3,10 @@
 // (a reload or a screenshot of the address does not repeat it) and kept for this tab only, so it survives a reload while
 // the person sets up or unlocks, and is forgotten when the tab closes. Nothing is sent until the person taps Accept.
 import { useSyncExternalStore } from "react";
-import { inviteTokenFromFragment } from "@om/platform-api";
+import { inviteExtrasFromFragment, inviteTokenFromFragment, type InviteExtras } from "@om/platform-api";
 
 const KEY = "om.pending-invite";
+const EXTRAS_KEY = "om.pending-invite-extras";
 
 let current: string | null | undefined; // undefined: not read from session storage yet
 const listeners = new Set<() => void>();
@@ -19,9 +20,25 @@ export function getPendingInvite(): string | null {
   return current;
 }
 
-export function setPendingInvite(token: string | null): void {
+let currentExtras: InviteExtras | undefined;
+/** The guest pass and name hint that came with the opened invitation (ADR-0354), or none. */
+export function getPendingInviteExtras(): InviteExtras {
+  if (currentExtras === undefined) {
+    try {
+      const v = JSON.parse(globalThis.sessionStorage.getItem(EXTRAS_KEY) ?? "null") as Partial<InviteExtras> | null;
+      currentExtras = { pass: typeof v?.pass === "string" ? v.pass : null, name: typeof v?.name === "string" ? v.name : null };
+    } catch { currentExtras = { pass: null, name: null }; }
+  }
+  return currentExtras;
+}
+
+export function setPendingInvite(token: string | null, extras: InviteExtras = { pass: null, name: null }): void {
   current = token;
-  try { if (token === null) globalThis.sessionStorage.removeItem(KEY); else globalThis.sessionStorage.setItem(KEY, token); } catch { /* blocked storage: it still works until a reload */ }
+  currentExtras = token === null ? { pass: null, name: null } : extras;
+  try {
+    if (token === null) { globalThis.sessionStorage.removeItem(KEY); globalThis.sessionStorage.removeItem(EXTRAS_KEY); }
+    else { globalThis.sessionStorage.setItem(KEY, token); globalThis.sessionStorage.setItem(EXTRAS_KEY, JSON.stringify(extras)); }
+  } catch { /* blocked storage: it still works until a reload */ }
   for (const l of listeners) l();
 }
 
@@ -40,7 +57,7 @@ type Win = Pick<Window, "location" | "history">;
 export function captureInviteFromAddress(win: Win = window): boolean {
   const token = inviteTokenFromFragment(win.location.hash);
   if (token === null) return false;
-  setPendingInvite(token);
+  setPendingInvite(token, inviteExtrasFromFragment(win.location.hash));
   try { win.history.replaceState(null, "", win.location.pathname + win.location.search); } catch { /* address stays; the token is already held */ }
   return true;
 }

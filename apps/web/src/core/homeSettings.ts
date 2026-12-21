@@ -9,6 +9,7 @@ import { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX, adoptAdmission, hasPendingAdmiss
 import type { DeliveryServiceItem, HomeSettingsServices, MediaChoiceServices, MoreHomesServices } from "@om/ui";
 import { MAX_HOMES, addBackupHome, hasBuildDefault, markHomeLeaving, resolveHomeSet, saveRelayUrl, type HomeSet, type ProviderChoice, type ProviderEnv } from "./providerConfig";
 import { httpsOnly } from "./relaySetup";
+import { clearGuest, readGuest, releaseGuestPlace } from "../join/guest";
 import { createCloudflareSetup, type SignInHost } from "./cloudflareSetup";
 
 /** Core's `retire_home` for the route name of one service, over every unlocked identity: how many chats had no other service and so stay on it. */
@@ -77,6 +78,16 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
           if ((await readAdmission(secrets, base)) === undefined && !(await adoptAdmission(secrets, base))) return "failed";
           const added = await addBackupHome(env, base);
           if (added === "added") await secrets.put(ADD_SHOWN, new Uint8Array(0)).catch(() => undefined);
+          // Finishing setup as a guest (ADR-0354): the new service becomes the main one, the inviter's service is left the ordinary way
+          // (Core renews every route, the old one keeps collecting for the 30-day floor) and this device lets go of its guest place.
+          const guest = readGuest();
+          if (added === "added" && guest !== null && guest.beacon !== base && retire !== undefined) {
+            const moved = await out.move(guest.beacon);
+            if (moved.kind === "moved") {
+              await releaseGuestPlace(env, secrets, guest.beacon);
+              clearGuest();
+            }
+          }
           return added;
         } catch { return "failed"; }
       },
