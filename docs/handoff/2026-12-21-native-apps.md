@@ -7,8 +7,8 @@ The PWA stays the canonical client. This note is where the next native job start
 
 | Piece | Where | State |
 |---|---|---|
-| Android host (WebView serving the packaged bundle as `https://om.lonunjie.org`) | [`apps/android`](../../apps/android/README.md) | written; **never compiled** (the cloud workspace that wrote it cannot reach Google's Android SDK downloads), never run on a phone |
-| Unsigned APK and AAB in CI | [`.github/workflows/android.yml`](../../.github/workflows/android.yml) | its first run is the first build; a push touching `apps/android` starts it |
+| Android host (WebView serving the packaged bundle as `https://om.lonunjie.org`) | [`apps/android`](../../apps/android/README.md) | builds: the first CI run on 117f086 produced an unsigned APK and AAB (about 16 MB zipped together with a dev web bundle); never run on a phone or emulator |
+| Unsigned APK and AAB in CI | [`.github/workflows/android.yml`](../../.github/workflows/android.yml) | works (run 50812124520, about 10 minutes, most of it the Core wasm build); a push touching `apps/android` or a manual run starts it |
 | Signing on the operator's machine | [`deploy/android-sign.sh`](../../deploy/android-sign.sh) | tested here with a throwaway key on a fake bundle (AAB path, refusal paths); the APK path needs the SDK's `zipalign` and `apksigner` and is untested |
 | App Links file | [`apps/android/assetlinks.template.json`](../../apps/android/assetlinks.template.json) | template only; publish at `/.well-known/assetlinks.json` once Play shows the app-signing key |
 
@@ -84,8 +84,8 @@ and later the Apple Developer Program (USD 99 a year) for iOS. Nothing here need
 
 ## Next jobs, one each
 
-1. First CI run: read the Actions log, fix the build, install the APK on a phone (operator), check the first screen,
-   a chat, a call, and a file pick.
+1. First phone run: sign a CI APK with a throwaway key, install it (operator or the emeth batch with an emulator),
+   check the first screen, a chat, a call, and a file pick.
 2. Android wake adapter (ADR-0152) with notification channels and the `POST_NOTIFICATIONS` ask.
 3. Cloudflare sign-in from the app: Custom Tab out, App Link back.
 4. Save-file bridge for exports and backups; share target (host intent filter and `share_target` in the PWA manifest).
