@@ -18,8 +18,21 @@ Relay full suite (29 files, passes with the new ones), om-ui onboarding (96 + 3)
 - **Screenshots:** `docs/handoff/screens-2026-12-21/` has landing, setup and join-URL shots at 390x844 and 1280x800, light and dark. The join URL shots show the landing (a hash change does not reload), so join, loader, guest bar, send-waits and empty Chats are **still to capture**.
 - **Not built:** nothing in section C of the user's brief; those are rows in [`ROADMAP.md`](../../ROADMAP.md) "Planned next".
 
+## Round 3 (2026-12-21, pushed, not released)
+- **The "not valid" failure was not the link extras.** Stripping `~pass~name` changed nothing. The cause: with the second setup page gone, finishing setup for an *added* identity remounted the profile provider on the first identity, so the person landed in someone else's Chats (and the test accepted the invite there). Fixed in `RealApp.tsx` (`landOn`). Other two-identity specs (groups, communities) probably assumed the old behaviour and still need checking.
+- **`guest-journey.spec.ts` passes** (4 tests, chromium, about 35 s each alone): owner invite, a fresh context opens the link with a real navigation, Join with a name, both send and read a message; Guests list shows the guest and removes them; a used-up or unknown pass shows "This invite can't take a new person right now" and leads to normal setup; someone who already uses OM is asked to accept and takes no guest place. The spec's local Home keeps state across tests, so it counts rows instead of assuming an empty list. Run it alone: two Playwright runs at once kill each other's servers.
+- **Relay bug found by the journey test:** a guest's 20 000-byte deposit cap refused the owner's first-contact reply (413), so the chat never opened. Guests now use the ordinary 133 000-byte deposit size (`GUEST_LIMITS.maxDepositBytes`); the 1 MiB queue cap, 64 items and the owner-only blob spool still keep a guest small.
+- **Guest safety:** Settings > Delete this identity adds one plain warning for someone who has not finished setting up ("your chats exist only in this browser"). The recovery-key reminder after finishing setup is the existing "Save my safety code" card at the top of Settings; no new prompt was added.
+- **Not done this round:** finishing setup against the fake Cloudflare inside the journey test (the fake exists in `relay-setup-fixture.ts`; the journey stops after messages flow); the remaining screenshots, the contrast and reduced-motion checks; the offline-banner and guest-bar/send-waits e2e.
+
+## Release prep (nothing cut, nothing bumped)
+Two things ship, in this order:
+1. **Relay `infra/cloudflare-home` 0.4.0 -> 0.5.0** (new capability `om.sponsorship.v1`, migration v7, new `/v1/sponsorship/*` routes). Owners who run their own Beacon get it by updating it; the default Home is deployed by the operator.
+2. **Web `apps/web` 0.3.3 -> 0.4.0** (new landing, one-button setup, join screen, guest bar, Guests list, alerts ask, Beacon-down bar).
+Relay first, because a web invite only carries a pass when the owner's Beacon offers guest places. **A Beacon on the old relay:** the owner's app finds no `om.sponsorship.v1`, so it puts no pass in the link (links stay `#invite/<token>`) and the invitee goes through ordinary setup. If an old Beacon is somehow handed a pass anyway, `/v1/sponsorship/redeem` answers 404, which `redeemPass` treats as "full", and the person is sent to normal setup with "Set up on my own instead". Unit-tested for 404 in `guest.test.ts`.
+
 ## Still open
-1. Find why Bob's accept is "not valid" in `attachments.spec.ts`; then run the rest of `make web-e2e` in slices.
+1. Run the other two-identity specs (groups, communities, device-link) and update any that assumed the first identity is shown after adding one; then the rest of `make web-e2e` in slices.
 2. Remaining screenshots (above) and any cramped layout they show.
 3. Tests for GuestsList, the link-device path and "Add <name>?" for existing users.
 4. Beacon update plan needs a design call before building.

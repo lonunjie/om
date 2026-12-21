@@ -30,3 +30,10 @@ describe("guest joining (ADR-0354)", () => {
     expect(guestStage(null, g.since + GUEST_SEND_WAITS_AFTER_MS * 9)).toBe("none");
   });
 });
+
+describe("redeemPass against a Beacon that predates guest places", () => {
+  it("treats an unknown route (404) as full, so the person goes to normal setup", async () => {
+    const f = (() => Promise.resolve(new Response("not found", { status: 404 }))) as unknown as typeof fetch;
+    expect(await redeemPass("https://old.example", "A".repeat(32), "ab".repeat(32), f)).toBe("full");
+  });
+});

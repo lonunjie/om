@@ -9,9 +9,11 @@ export interface DeleteIdentityProps {
   readonly services: SettingsServices;
   /** Runs once Core committed the retirement: retire the Home queues, then wipe this device's copy of the identity. */
   readonly onClosed: () => Promise<void>;
+  /** This person is still on a friend's Beacon and has not finished setting up: nothing exists anywhere else. */
+  readonly guest?: boolean;
 }
 
-export function DeleteIdentityScreen({ services, onClosed }: DeleteIdentityProps) {
+export function DeleteIdentityScreen({ services, onClosed, guest = false }: DeleteIdentityProps) {
   const live = useLiveQuery(services, { kind: "GetDevices", ctx: services.ctx }, "delete-identity");
   const op = useOperation(services);
   const [understood, setUnderstood] = useState(false);
@@ -42,6 +44,7 @@ export function DeleteIdentityScreen({ services, onClosed }: DeleteIdentityProps
     <section className="om-lock" aria-labelledby="om-delete-h">
       <FocusHeading id="om-delete-h">{c.heading}</FocusHeading>
       <Text as="p">{c.intro}</Text>
+      {guest ? <Text as="p" role="note">{c.guestWarning}</Text> : null}
       <ul className="om-settings__facts">
         {c.facts.map((f) => <li key={f}>{f}</li>)}
       </ul>

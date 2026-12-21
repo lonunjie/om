@@ -2055,6 +2055,8 @@ export const backupCopy = {
 /** Settings > Lock: what protects this device and how to change it, without technical words. */
 /** Settings > Delete this identity (ADR-0294). */
 export const deleteIdentityCopy = {
+  /** Shown only to someone who has not finished setting up (ADR-0354): their chats live in this browser alone. */
+  guestWarning: "You have not finished setting up yet, so your chats exist only in this browser. If you delete this identity, or clear this browser\u2019s data, they are gone for good. Finish setting up first to keep them.",
   heading: "Delete this identity",
   intro: "This closes the identity for good. It can't be undone, and there is no way to get it back, even with your recovery key.",
   facts: [

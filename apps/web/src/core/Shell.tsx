@@ -629,7 +629,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
                   : settings === "plugins" && plugins !== undefined ? <PluginSettings service={plugins} copy={pluginsCopy} />
                   : settings === "history" && portability !== undefined ? <Portability service={portability} copy={portabilityCopy} {...(canCopySecret ? { copySecret } : {})} />
                   : settings === "help" ? <HelpScreen />
-                  : settings === "delete" && onIdentityClosed !== undefined ? <DeleteIdentityScreen services={services} onClosed={onIdentityClosed} />
+                  : settings === "delete" && onIdentityClosed !== undefined ? <DeleteIdentityScreen services={services} onClosed={onIdentityClosed} guest={guest !== undefined} />
                   : <RecoveryScreen services={services} copy={recoveryCopy} approve={{ copy: approveRecoveryCopy, renderQr: (payload) => <QrCode payload={payload} /> }} {...(invite ? { replace: { copy: replaceRecoveryCopy, onStarted: setReplacingKey } } : {})} />}
               </SubPage>
             </div>

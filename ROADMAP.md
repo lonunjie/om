@@ -83,6 +83,9 @@ Focus is frictionless Cloudflare Beacons first; other providers later. These are
 - **Native apps.** Android first, then iOS.
 - **Second invite origin and app choice** (ADR-0130): an invite landing that offers the native app and a second independent web origin.
 - **Opt-in first-run measurement** of button wording, off by default, consent before anything leaves the device.
+- **Translations.** Filipino (Tagalog) first, then Hiligaynon.
+- **Screen-reader pass** over the new screens (landing, join, loader, guest bar, Guests list, alerts ask) with a real screen reader.
+- **Two-phone test of the guest journey** on om.lonunjie.org after release: one phone invites, another opens the link.
 
 ## What never changes, in any phase
 
