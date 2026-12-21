@@ -10,13 +10,14 @@ import {
   MEDIA_SETTINGS_PATH, mediaSettingsStateBody, parseMediaSettings, type MediaSettings,
 } from "@om/home-wire";
 import { mediaOwnerHash } from "./media-owner";
-import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, mediaCapabilities, pushOn, recoveryOn, sfuOn, wakeOn } from "./capabilities";
+import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, mediaCapabilities, pushOn, recoveryOn, sfuOn, sponsorshipOn, wakeOn } from "./capabilities";
 import type { Env } from "./env";
 import { bearer, fail, fromReply, json, ok, okEtag, preflight, privateJson, readBody } from "./http";
-import { LIMITS } from "./limits";
+import { GUEST_LIMITS, LIMITS } from "./limits";
 import { UsageMeter, ceilings, classify, usageDocument, usageOn, type LeaseOutcome, type LeaseRecord, type UsageSnapshot } from "./usage";
 import type { Reply } from "./util";
 import { BlobSpool } from "./blobs";
+import { GuestRegistry } from "./guests";
 import { DescriptorStore } from "./descriptors";
 import { IntroGate } from "./intro";
 import { KeyPool } from "./keys";
@@ -26,7 +27,7 @@ import { RecoveryStore } from "./recovery";
 import { SfuRoom, mediaBudgetBytes } from "./sfu";
 import { turnBackendOf } from "./turn-backend";
 
-export { BlobSpool, DescriptorStore, IntroGate, KeyPool, MailboxQueue, PushHub, RecoveryStore, SfuRoom, UsageMeter };
+export { BlobSpool, DescriptorStore, GuestRegistry, IntroGate, KeyPool, MailboxQueue, PushHub, RecoveryStore, SfuRoom, UsageMeter };
 
 const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const queueOf = (env: Env, cap: Uint8Array): DurableObjectStub<MailboxQueue> => env.QUEUES.get(env.QUEUES.idFromName(`q:${hex(cap.slice(0, 16))}`));
@@ -96,6 +97,90 @@ async function admitted(request: Request, env: Env, only?: readonly string[]): P
   let ok = false;
   for (const want of hashes) ok = sameHex(got, want) || ok;
   return ok;
+}
+
+/**
+ * Owner admission, or a hosted guest's (ADR-0354). A guest's secret is accepted only to create the resource named by `key` (a queue,
+ * key pool, descriptor or introduction service), only while the guest's grant is live, and it counts against the guest's resource
+ * budget. Everything else keeps asking for the owner (`admitted`). Returns who was admitted.
+ */
+async function admittedAs(request: Request, env: Env, key: string): Promise<"owner" | "guest" | false> {
+  if (await admitted(request, env)) return "owner";
+  if (!sponsorshipOn(env) || env.GUESTS === undefined) return false;
+  const h = request.headers.get(ADMISSION_HEADER);
+  if (h === null) return false;
+  let secret: Uint8Array;
+  try { secret = fromBase64Url(h.trim()); } catch { return false; }
+  if (secret.length !== 32) return false;
+  return (await env.GUESTS.get(env.GUESTS.idFromName("guests")).admit(await admissionHash(secret), key, nowS())) ? "guest" : false;
+}
+const nowS = (): number => Math.floor(Date.now() / 1000);
+
+// ------------------------------------------------------------------------------------------------- guest passes (om.sponsorship.v1)
+const GUEST_ID = /^[0-9a-f]{32}$/;
+const jsonBody = async (request: Request, max: number): Promise<Record<string, unknown>> => {
+  const b = await readBody(request, max);
+  if (b === undefined) throw new Bad("payload_too_large");
+  try {
+    const v: unknown = JSON.parse(new TextDecoder().decode(b));
+    if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Bad("invalid_request");
+    return v as Record<string, unknown>;
+  } catch (e) { if (e instanceof Bad) throw e; throw new Bad("invalid_request"); }
+};
+const hexKey = (s: unknown, len: number): string | undefined => (typeof s === "string" && s.length === len && /^[0-9a-f]+$/.test(s) ? s : undefined);
+
+async function guests(request: Request, env: Env, path: string): Promise<Response> {
+  if (!sponsorshipOn(env) || env.GUESTS === undefined) return fail("not_found");
+  const reg = env.GUESTS.get(env.GUESTS.idFromName("guests"));
+  const m = request.method;
+  const hashOf = async (b64: unknown): Promise<string | undefined> => {
+    if (typeof b64 !== "string") return undefined;
+    try { const raw = fromBase64Url(b64); return raw.length === 24 ? hex(await sha256(raw)) : undefined; } catch { return undefined; }
+  };
+  if (path === "/v1/sponsorship/redeem") {
+    if (m !== "POST") return fail("invalid_request");
+    const b = await jsonBody(request, 512);
+    const pass = await hashOf(b["pass"]);
+    const adm = hexKey(b["admission_hash"], 64);
+    if (pass === undefined || adm === undefined) return fail("invalid_request");
+    try {
+      const o = await reg.redeem(pass, adm, nowS());
+      if (!o.ok) return fail(o.error);
+      const r = o.value;
+      return privateJson({ guest_id: r.guest_id, expires_at: r.expires_at, limits: { queue_items: GUEST_LIMITS.maxQueueItems, queue_bytes: GUEST_LIMITS.maxQueueBytes, deposit_bytes: GUEST_LIMITS.maxDepositBytes, resources: GUEST_LIMITS.resources } });
+    } catch (e) { if (e instanceof HomeError) return fail(e.errorName); throw e; }
+  }
+  if (path === "/v1/sponsorship/self") {
+    // A guest leaves: its own admission secret, nothing else (the owner can remove by id).
+    if (m !== "DELETE") return fail("invalid_request");
+    const h = request.headers.get(ADMISSION_HEADER);
+    let secret: Uint8Array | undefined;
+    try { secret = h === null ? undefined : fromBase64Url(h.trim()); } catch { secret = undefined; }
+    if (secret === undefined || secret.length !== 32) return fail("unauthorized");
+    await reg.removeByAdmission(await admissionHash(secret), nowS());
+    return ok(new Uint8Array(0));
+  }
+  // Everything else is the owner's.
+  if (!(await admitted(request, env))) return fail("unauthorized");
+  if (path === "/v1/sponsorship/passes") {
+    if (m !== "POST") return fail("invalid_request");
+    const b = await jsonBody(request, 512);
+    const expires = b["expires_at"];
+    if (typeof expires !== "number" || !Number.isSafeInteger(expires)) return fail("invalid_request");
+    const pass = new Uint8Array(24);
+    crypto.getRandomValues(pass);
+    const minted = await reg.mint(hex(await sha256(pass)), expires, nowS());
+    if (!minted.ok) return fail(minted.error);
+    return privateJson({ pass: toBase64Url(pass) });
+  }
+  if (path === "/v1/sponsorship/guests") return m === "GET" ? privateJson(await reg.list(nowS())) : fail("invalid_request");
+  const one = /^\/v1\/sponsorship\/guests\/([0-9a-f]{32})$/.exec(path);
+  if (one !== null && GUEST_ID.test(one[1] ?? "")) {
+    if (m !== "DELETE") return fail("invalid_request");
+    await reg.remove(one[1] ?? "", nowS());
+    return ok(new Uint8Array(0));
+  }
+  return fail("not_found");
 }
 
 const SFU_BODY_MAX = 20_000;
@@ -262,13 +347,17 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
   if (path === "/" || path === "/healthz") return m === "GET" ? ok(new TextEncoder().encode("OM reference Home\n"), "text/plain; charset=utf-8") : fail("invalid_request");
 
   // ----------------------------------------------------------------------------------------------- relay
+  if (path.startsWith("/v1/sponsorship/")) return guests(request, env, path);
   if (path === "/v1/relay/queues") {
-    if (!(await admitted(request, env))) return fail("unauthorized");
+    if (m !== "POST") return fail("invalid_request");
+    // The body is 1 KiB at most; a guest's resource key comes from it, so it is read before the guest is counted (the owner is still checked first).
     const req = parse(decodeQueueCreate, await body(request, 1024));
+    const who = await admittedAs(request, env, `q:${hex(req.receiveCap.slice(0, 16))}`);
+    if (who === false) return fail("unauthorized");
     if (![req.receiveCap, req.depositCap, ...(req.adminCap ? [req.adminCap] : [])].every((c) => wellFormed(c, 16))) return fail("invalid_request");
     const prefix = hex(req.receiveCap.slice(0, 16));
     if (hex(req.depositCap.slice(0, 16)) !== prefix || (req.adminCap && hex(req.adminCap.slice(0, 16)) !== prefix)) return fail("invalid_request");
-    return fromReply(await queueOf(env, req.receiveCap).create(req));
+    return fromReply(await queueOf(env, req.receiveCap).create(req, who === "guest"));
   }
   if (path === "/v1/relay/wake") {
     // The queue is named by a routing label in the subprotocol header, never by the URL; authority arrives in the first frame.
@@ -375,7 +464,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     if (m === "GET") return fromReply(await stub.get());
     const cap = bearer(request);
     if (!cap) return fail("unauthorized");
-    if ((m === "PUT" || m === "DELETE") && !(await admitted(request, env))) return fail("unauthorized");
+    if ((m === "PUT" || m === "DELETE") && !(await admittedAs(request, env, `d:${desc[1] ?? ""}`))) return fail("unauthorized");
     if (m === "PUT") return fromReply(await stub.put(cap, parse(decodeDescriptorPut, await body(request, LIMITS.maxDescriptorBytes + 1024))));
     if (m === "DELETE") return fromReply(await stub.revoke(cap));
     return fail("invalid_request");
@@ -386,7 +475,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
   if (bundle && m === "PUT") {
     const cap = bearer(request);
     if (!cap) return fail("unauthorized");
-    if (!(await admitted(request, env))) return fail("unauthorized");
+    if (!(await admittedAs(request, env, `k:${bundle[1] ?? ""}`))) return fail("unauthorized");
     const device = fromHex(bundle[1] ?? "");
     return fromReply(await env.KEYS.get(env.KEYS.idFromName(`k:${bundle[1] ?? ""}`)).publish(cap, device, parse(decodeKeyPublish, await body(request, 4 * LIMITS.maxBundleBytes))));
   }
@@ -427,14 +516,14 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
   // ----------------------------------------------------------------------------------------------- IntroGate
   if (path === "/v1/intro/tickets") {
     const cap = bearer(request);
-    if (!cap || !wellFormed(cap, 8) || !(await admitted(request, env))) return fail("unauthorized");
+    if (!cap || !wellFormed(cap, 8) || !(await admittedAs(request, env, `i:${hex(cap.slice(0, 8))}`))) return fail("unauthorized");
     return fromReply(await introOf(env, cap).issueTickets(cap, parse(decodeIntroTicketRequest, await body(request, 1024))));
   }
   // Revoking an invite revokes its ticket at this gate, so a request that still holds the link fails closed (INVITES_INTROGATE_AND_SPAM 3, 10).
   const ticket = /^\/v1\/intro\/tickets\/([0-9a-f]{32})$/.exec(path);
   if (ticket && m === "DELETE") {
     const cap = bearer(request);
-    if (!cap || !wellFormed(cap, 8) || !(await admitted(request, env))) return fail("unauthorized");
+    if (!cap || !wellFormed(cap, 8) || !(await admittedAs(request, env, `i:${hex(cap.slice(0, 8))}`))) return fail("unauthorized");
     return fromReply(await introOf(env, cap).revokeTicket(cap, fromHex(ticket[1] ?? "")));
   }
   if (path === "/v1/intro/requests") {

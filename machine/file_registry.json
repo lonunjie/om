@@ -12884,6 +12884,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "infra/cloudflare-home/src/guests.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
       "path": "infra/cloudflare-home/src/http.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
@@ -13193,6 +13200,13 @@
     },
     {
       "path": "infra/cloudflare-home/test/smoke.test.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "infra/cloudflare-home/test/sponsorship.test.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
       "license": "AGPL-3.0-or-later",

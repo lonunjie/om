@@ -113,6 +113,29 @@ export const PERSONAL_LIMITS: Partial<Limits> = {
 };
 
 /**
+ * What a Home hosts for guests (om.sponsorship.v1, ADR-0354) and what one guest may hold. Operational values, never protocol constants;
+ * advertised in ProviderCapabilities.limits. The queue figures replace the Home's own for a queue a guest made.
+ */
+export const GUEST_LIMITS = {
+  /** Hosted guests at once, and new passes redeemed per UTC day (operator, 2026-12-21). Past either, an invite still works: the person goes to normal setup. */
+  maxGuests: 10,
+  passesPerDay: 5,
+  /** Passes minted and not yet redeemed, so a runaway client cannot grow the registry. */
+  maxOpenPasses: 32,
+  maxPassSeconds: 14 * DAY,
+  /** A grant lasts 30 days from redemption and is not renewable (finishing setup replaces it). */
+  grantSeconds: 30 * DAY,
+  /** Resources one guest may create in all: queues, key pools, descriptors, introduction services. */
+  resources: 24,
+  maxQueueItems: 64,
+  maxQueueBytes: 1024 * 1024,
+  /** Up to the 16400-byte padding bucket and its framing: no large attachments until setup. */
+  maxDepositBytes: 20_000,
+  maxDepositCapabilities: 8,
+  retentionSeconds: 7 * DAY,
+} as const;
+
+/**
  * Usage ceilings the Home measures itself against under the personal profile (per UTC day, the reset of the free-plan request
  * allowances). CHECK THESE AGAINST CLOUDFLARE'S PUBLISHED FREE-PLAN NUMBERS ON THE DAY THEY ARE DEPLOYED: they are copied from
  * the plan as last known (Workers 100,000 requests/day; Durable Objects 100,000 requests/day) and Cloudflare changes them. A

@@ -9,7 +9,7 @@ import {
 import type { Env } from "./env";
 import { fail } from "./http";
 import { pushOn } from "./capabilities";
-import { DAY, LIMITS, limitsOf } from "./limits";
+import { DAY, GUEST_LIMITS, LIMITS, limitsOf } from "./limits";
 import { depositCapStatus, receiveStatus, sealedExpiry } from "./rules";
 import { MAILBOX_SCHEMA, ack, cursorOf, enqueue, nextExpiry, page, purgeExpired } from "./mailbox";
 import { metaNumber, metaString, one, run, setMeta } from "./sql";
@@ -41,6 +41,11 @@ export class MailboxQueue extends DurableObject<Env> {
     this.sql.exec(SCHEMA);
     // Keepalive without waking the object: a client `ping` is answered by the runtime while the queue sleeps.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(WAKE_PING, WAKE_PONG));
+  }
+
+  /** A queue a hosted guest made (ADR-0354) keeps the guest's small limits for its whole life. */
+  private get guest(): boolean {
+    return metaNumber(this.sql, "guest", 0) === 1;
   }
 
   private get hard(): boolean {
@@ -146,7 +151,7 @@ export class MailboxQueue extends DurableObject<Env> {
 
   // ---------------------------------------------------------------------------------------------------- create
 
-  create(req: QueueCreateRequest): Promise<Reply> {
+  create(req: QueueCreateRequest, guest = false): Promise<Reply> {
     return reply(async () => {
       const fp = await fingerprint(req.receiveCap, req.depositCap, req.adminCap ?? new Uint8Array(0));
       const done = await this.replay(req.requestId, fp);
@@ -160,6 +165,7 @@ export class MailboxQueue extends DurableObject<Env> {
         setMeta(this.sql, "receive", rh);
         setMeta(this.sql, "generation", 0);
         if (ah !== undefined) setMeta(this.sql, "admin", ah);
+        if (guest) setMeta(this.sql, "guest", 1);
         run(this.sql, "INSERT INTO dcaps (hash, id, generation, tokens, tokens_at) VALUES (?, ?, 0, ?, ?)", dh, randomBytes(16), LIMITS.depositBurst, nowSeconds());
       }
       this.touch();
@@ -196,7 +202,7 @@ export class MailboxQueue extends DurableObject<Env> {
         if (!this.exists() || !cap) throw full();
         const status = depositCapStatus({ revoked: cap.revoked === 1, expiresAt: cap.expires_at, generation: cap.generation }, { current: metaNumber(this.sql, "generation"), overlapUntil: metaNumber(this.sql, "overlap_until") }, now);
         if (status !== "ok") throw new HomeError(status);
-        if (bytes.length > LIMITS.maxDepositBytes) throw new HomeError("payload_too_large");
+        if (bytes.length > (this.guest ? GUEST_LIMITS.maxDepositBytes : LIMITS.maxDepositBytes)) throw new HomeError("payload_too_large");
         if (view === undefined) throw new HomeError("invalid_request", { hint: "not a sealed delivery envelope or message request" });
         let expiresAt = now + LIMITS.defaultRetentionSeconds;
         if (view.kind === "sealed") {
@@ -215,7 +221,7 @@ export class MailboxQueue extends DurableObject<Env> {
           if (!t.allowed) throw new HomeError("rate_limited", { retryAfterSeconds: t.waitSeconds });
           run(this.sql, "UPDATE dcaps SET tokens = ?, tokens_at = ? WHERE hash = ?", t.tokens, now, cap.hash);
         }
-        const limits = limitsOf(this.env);
+        const limits = this.guest ? { ...limitsOf(this.env), maxQueueItems: GUEST_LIMITS.maxQueueItems, maxQueueBytes: GUEST_LIMITS.maxQueueBytes } : limitsOf(this.env);
         const q = enqueue(this.sql, { bytes, fp: wrapperFp, tupleKey, expiresAt, capHash: cap.hash, hard: this.hard, maxItems: limits.maxQueueItems, maxBytes: limits.maxQueueBytes });
         this.touch();
         const out = encodeDepositReceipt({ itemId: q.id, seq: q.seq });
@@ -420,7 +426,7 @@ export class MailboxQueue extends DurableObject<Env> {
         if (done) return done;
         const count = one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM dcaps WHERE revoked = 0")?.n ?? 0;
         const rows = one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM dcaps")?.n ?? 0;
-        if (count >= limitsOf(this.env).maxDepositCapabilities || rows >= LIMITS.maxCapabilityRows) throw new HomeError("quota", { detail: quotaDetail(4, this.hard) });
+        if (count >= (this.guest ? GUEST_LIMITS.maxDepositCapabilities : limitsOf(this.env).maxDepositCapabilities) || rows >= LIMITS.maxCapabilityRows) throw new HomeError("quota", { detail: quotaDetail(4, this.hard) });
         const now = nowSeconds();
         const expiresAt = req.ttlSeconds === undefined ? null : now + Math.min(req.ttlSeconds, LIMITS.maxRetentionSeconds * 4);
         run(this.sql, "INSERT INTO dcaps (hash, id, generation, expires_at, max_items, tokens, tokens_at) VALUES (?, ?, ?, ?, ?, ?, ?)",

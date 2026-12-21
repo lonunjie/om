@@ -8,6 +8,7 @@ import type { PushHub } from "./push";
 import type { RecoveryStore } from "./recovery";
 import type { SfuRoom } from "./sfu";
 import type { UsageMeter } from "./usage";
+import type { GuestRegistry } from "./guests";
 
 /** Bindings. A Home holds only hashes of the capabilities it was handed; its one optional secret is the forwarder token (OM_REALTIME_APP_TOKEN, a Workers secret). */
 export interface Env {
@@ -23,6 +24,10 @@ export interface Env {
   readonly PUSH?: DurableObjectNamespace<PushHub>;
   /** The self-kept usage counter of the personal profile (one object for the whole Home). Absent: the usage read is neither advertised nor served and nothing is shed. */
   readonly USAGE?: DurableObjectNamespace<UsageMeter>;
+  /** The guest registry (om.sponsorship.v1, ADR-0354): one object for the whole Home. Absent in a deployment whose configuration predates it: guests are then neither advertised nor hosted. */
+  readonly GUESTS?: DurableObjectNamespace<GuestRegistry>;
+  /** `0` turns guest hosting off even where it is bound and admission is configured. */
+  readonly OM_SPONSORSHIP?: string;
   /** `personal` selects the personal limits profile (smaller limits, usage counter, deposits shed at `hard`). Unset or `default`: the ordinary limits. */
   readonly OM_PROFILE?: string;
   /** Optional trusted issuer and byte-budget enforcement at the media plane. Never a public URL. */

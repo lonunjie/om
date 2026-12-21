@@ -47,4 +47,6 @@ export const FEATURES = {
   mediaTurn: MEDIA_FEATURE,
   /** Group-call forwarding through the owner's forwarder, by seat index only (ADR-0305); offered only with a forwarding backend, the usage meter and owner admission. */
   mediaSfu: MEDIA_SFU_FEATURE,
+  /** Guest passes and hosted guests (ADR-0354, home-api.md section 3.4); offered only where the Home has owner admission and the guest registry. */
+  sponsorship: "om.sponsorship.v1",
 } as const;

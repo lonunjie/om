@@ -5,9 +5,12 @@ import { FEATURES, PUSH_LIMITS, WAKE_AUTH_SECONDS, parseMediaCapabilities, type 
 import type { Env } from "./env";
 import { forwarderOf } from "./sfu";
 import { turnBackendOf } from "./turn-backend";
-import { LIMITS, limitsOf, profileOf } from "./limits";
+import { GUEST_LIMITS, LIMITS, limitsOf, profileOf } from "./limits";
 import { pushPacing } from "./push";
 import { usageOn } from "./usage";
+
+/** Guest hosting (om.sponsorship.v1, ADR-0354) is offered only where all three hold: the deployment bound the registry, the owner did not switch it off, and the Home has owner admission (minting a pass is an owner act). */
+export const sponsorshipOn = (env: Env): boolean => env.GUESTS !== undefined && env.OM_SPONSORSHIP !== "0" && admissionHashes(env).length > 0;
 
 /** The optional wake channel is on unless the deployment sets OM_WAKE=0. */
 export const wakeOn = (env: Env): boolean => env.OM_WAKE !== "0";
@@ -59,7 +62,7 @@ export function capabilitiesDocument(env: Env, recoveryScopeId?: string): Record
     provider_id: env.OM_PROVIDER_ID ?? "om-reference-home",
     provider_kinds: ["relay", "key_material", "discovery_relay", "intro_gate", ...(blobsOn(env) ? ["blob"] : []), ...(recoveryOn(env) ? ["recovery"] : []), ...(media === undefined ? [] : ["media"])],
     durability_class: "durable",
-    features: Object.values(FEATURES).filter((f) => (f !== FEATURES.relayWake || wakeOn(env)) && (f !== FEATURES.admission || admissionHashes(env).length > 0) && (f !== FEATURES.blobSpool || blobsOn(env)) && (f !== FEATURES.relayPush || pushOn(env)) && (f !== FEATURES.relayUsage || usageOn(env)) && (f !== FEATURES.recoveryStore || recoveryOn(env)) && (f !== FEATURES.mediaTurn || media !== undefined) && (f !== FEATURES.mediaSfu || sfuOn(env))).sort(),
+    features: Object.values(FEATURES).filter((f) => (f !== FEATURES.relayWake || wakeOn(env)) && (f !== FEATURES.admission || admissionHashes(env).length > 0) && (f !== FEATURES.blobSpool || blobsOn(env)) && (f !== FEATURES.relayPush || pushOn(env)) && (f !== FEATURES.relayUsage || usageOn(env)) && (f !== FEATURES.recoveryStore || recoveryOn(env)) && (f !== FEATURES.mediaTurn || media !== undefined) && (f !== FEATURES.mediaSfu || sfuOn(env)) && (f !== FEATURES.sponsorship || sponsorshipOn(env))).sort(),
     ...(media === undefined ? {} : { media }),
     api_versions: ["1"],
     health: "healthy",
@@ -75,6 +78,7 @@ export function capabilitiesDocument(env: Env, recoveryScopeId?: string): Record
       max_deposit_capabilities: L.maxDepositCapabilities,
       max_descriptor_bytes: LIMITS.maxDescriptorBytes,
       max_ticket_uses: LIMITS.maxTicketUses,
+      ...(sponsorshipOn(env) ? { max_guests: GUEST_LIMITS.maxGuests, max_passes_per_day: GUEST_LIMITS.passesPerDay, guest_grant_seconds: GUEST_LIMITS.grantSeconds, guest_max_queue_items: GUEST_LIMITS.maxQueueItems, guest_max_queue_bytes: GUEST_LIMITS.maxQueueBytes, guest_max_deposit_bytes: GUEST_LIMITS.maxDepositBytes, guest_resources: GUEST_LIMITS.resources } : {}),
       ...(blobsOn(env) ? { max_blob_spool_bytes: L.maxBlobSpoolBytes, max_blob_bytes: LIMITS.maxBlobBytes, max_blobs: L.maxBlobs, blob_default_retention_seconds: LIMITS.defaultRetentionSeconds } : {}),
       ...(recoveryOn(env) ? {
         max_recovery_record_bytes: L.maxRecoveryRecordBytes, max_recovery_records: L.maxRecoveryRecords, max_recovery_inboxes: L.maxRecoveryInboxes,
