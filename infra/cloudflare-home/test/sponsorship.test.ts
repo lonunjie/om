@@ -53,12 +53,14 @@ describe("guest passes (ADR-0354)", () => {
 
   it("a guest may create its own queue, small, and may not use owner-only resources", async () => {
     const g = rand(32);
-    expect((await redeem(await newPass(), g)).status).toBe(200);
+    const red = await redeem(await newPass(), g);
+    expect(red.status).toBe(200);
+    expect(JSON.stringify(await red.clone().json().catch(() => ({})))).toContain("133000");
     const { r, c } = await createQueue(g);
     expect(r.status).toBeLessThan(300);
     expect((await relay.deposit(home, c.deposit, sealed())).ok).toBe(true);
-    const big = await relay.deposit(home, c.deposit, sealed({ ct: 25_000 }));
-    expect(big.ok).toBe(false);
+    // the ordinary single-deposit size (133 000 bytes, ADR-0354 amended): a first-contact reply is larger than a padded chat message, so the largest padded bucket (131 088 byte ciphertext, refused under the old 20 000 cap) must fit
+    expect((await relay.deposit(home, c.deposit, sealed({ ct: 131_088 }))).ok).toBe(true);
     // not an owner: blobs and the owner's passes stay closed
     expect((await mint(g)).status).toBe(401);
     expect((await home.fetch("/v1/blobs", { method: "POST", headers: { "content-type": "application/cbor", ...hdr(g) }, body: asBody(new Uint8Array([0xa0])) })).status).toBe(401);

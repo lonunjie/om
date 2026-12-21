@@ -126,7 +126,7 @@ export const GUEST_LIMITS = {
   /** A grant lasts 30 days from redemption and is not renewable (finishing setup replaces it). */
   grantSeconds: 30 * DAY,
   /** Resources one guest may create in all: queues, key pools, descriptors, introduction services. */
-  resources: 24,
+  resources: 12,
   maxQueueItems: 64,
   maxQueueBytes: 1024 * 1024,
   /** The ordinary single-deposit size: a first-contact reply carries key material and is larger than a padded chat message (found by the guest-journey e2e: a 20 000 byte cap refused the owner's acceptance). The 1 MiB queue cap and the blob spool (owners only) keep a guest small. */

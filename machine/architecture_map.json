@@ -1033,19 +1033,66 @@
   "design_gate_since": "7e07724",
   "design_gate_late_trailers": {
     "7e24ef1b": {
-      "read": ["provider_deployment_supply_chain"],
+      "read": [
+        "provider_deployment_supply_chain"
+      ],
       "departures": "none",
       "note": "kind-5 and kind-11 CDDL additions; domain left out of Design-Read at commit time; recorded 2026-12-15 with the operator's yes after the batch check read the continuity and registry-history passages of SOFTWARE_SUPPLY_CHAIN_AND_UPDATES.md only; the added ids are additive and make registries passes"
     },
     "80ae424b": {
-      "read": ["relay_reachability", "time_ordering_events"],
+      "read": [
+        "relay_reachability",
+        "time_ordering_events"
+      ],
       "departures": "none",
       "note": "ADR-0337 large frame bodies in pieces; both domains left out of Design-Read at commit time; recorded 2026-12-19 under the operator's standing rule of 2026-12-19 after reading RELAY_AND_DELIVERY_ARCHITECTURE.md, MULTI_RELAY_AND_DELIVERY_RESILIENCE.md, REACHABILITY_AND_OBJECT_REPAIR.md, CANONICAL_ENCODING.md and TIME_AND_EXPIRY_SEMANTICS.md in full and the attachment and blob passages of EVENT_MODEL.md; MESSENGER_BASELINE_V1.md, SCOPED_PERMISSIONS_AND_CONVERSATION_ORGANIZATION.md and the domains' ADRs not read; each piece is an ordinary random-BlobID encrypted BlobStore object, the new frame-body-large field 7 is a fresh registered number with its count bounded before fetch, and no time field is added"
     },
     "591148ef": {
-      "read": ["client_endpoint_distribution", "constitution_governance", "discovery_first_contact", "metadata_privacy", "provider_deployment_supply_chain", "relay_reachability", "ux_accessibility_personalization"],
+      "read": [
+        "client_endpoint_distribution",
+        "constitution_governance",
+        "discovery_first_contact",
+        "metadata_privacy",
+        "provider_deployment_supply_chain",
+        "relay_reachability",
+        "ux_accessibility_personalization"
+      ],
       "departures": "none",
       "note": "release script stages functions/ and checks the preview's pass-through; test limits; Design-Read was written as its own paragraph so git did not parse it as a trailer; recorded 2026-12-20 after reading in full every document and ADR the gate lists for the seven domains of the touched deploy/ and apps/web/build paths (for constitution_governance the CONSTITUTION_DIGEST.md instead of the nine originals, as the AGENTS rule allows, plus ARCHITECTURE_RESOLUTIONS_20260923.md, MESSENGER_BASELINE_AND_ECOSYSTEM_QUEUE.md, SERVICE_CREATION_DISCOVERY_AND_DELEGATED_AGENCY.md and its ADRs); the change adds a missing file to a commit and a preview check and raises two test timeouts, no design behaviour"
+    },
+    "3e7d3824": {
+      "read": [
+        "constitution_governance",
+        "discovery_first_contact",
+        "metadata_privacy",
+        "provider_deployment_supply_chain",
+        "relay_reachability"
+      ],
+      "departures": "ADR-0354",
+      "note": "guest passes on the owner's Beacon; recorded 2026-12-21 under the operator's standing rule after the coordinator read ADR-0354 in full, HOME_ONBOARDING_TIERS_AND_PROVIDER_DIVERSITY.md 3.2-3.4 and its rules, the constitution digest (C-03) and the guest code; other listed documents and ADRs not read in full; guest admission is a second, limited list, owner rights unchanged, no content authority; resource and deposit figures reconciled with ADR-0354 in the commit that records this entry"
+    },
+    "c353e076": {
+      "read": [
+        "client_endpoint_distribution",
+        "constitution_governance",
+        "discovery_first_contact",
+        "metadata_privacy",
+        "provider_deployment_supply_chain",
+        "relay_reachability",
+        "ux_accessibility_personalization"
+      ],
+      "departures": "ADR-0354 (amended)",
+      "note": "guest deposit cap raised from 20 000 to 133 000 bytes because a first-contact reply carries key material and the guest-journey e2e showed the owner's acceptance was refused; ADR-0354 decision 5 amended the same day; recorded 2026-12-21 under the operator's standing rule after the coordinator read ADR-0354 in full, HOME_ONBOARDING_TIERS_AND_PROVIDER_DIVERSITY.md 3.2-3.4, the constitution digest (C-03) and the guest code; other listed documents and ADRs not read in full; the queue cap and owner-only blob spool still bound a guest"
+    },
+    "e2a82d4a": {
+      "read": [
+        "client_endpoint_distribution",
+        "discovery_first_contact",
+        "relay_reachability",
+        "ux_accessibility_personalization"
+      ],
+      "departures": "none",
+      "note": "removes one stray closing brace that broke the production build; no behaviour or design change; recorded 2026-12-21 under the operator's standing rule without reading the listed documents, which a syntax fix cannot depart from"
     }
   }
 }

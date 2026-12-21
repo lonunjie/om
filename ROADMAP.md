@@ -83,6 +83,7 @@ Focus is frictionless Cloudflare Beacons first; other providers later. These are
 - **Native apps.** Android first, then iOS.
 - **Second invite origin and app choice** (ADR-0130): an invite landing that offers the native app and a second independent web origin.
 - **Opt-in first-run measurement** of button wording, off by default, consent before anything leaves the device.
+- **Owed before the first real release: guest closure notice and typed moved answer (R-266, PC-D06).** Removing or expiring a guest does not close their queues (the 30-day floor holds), but the closure announcement through the mailbox and the typed "moved" answer from ADR-0354 decision 6 and HOME 3.4 are not built.
 - **Translations made easy and crowd-sourced (later, not now).** Move all UI text out of the `copy/en.ts` functions into a standard message format (ICU MessageFormat in JSON, with plurals and placeholders), keyed so a translator never touches code. Host it on Hosted Weblate (free libre plan), synced to the repo by pull requests, open to anyone, with trusted reviewers approving each language. First languages: Spanish and Chinese (Simplified), then other large ones (Hindi, Arabic with right-to-left layout, Portuguese, French). Safeguards, because a bad translation could mislead people:
   - AI first drafts are allowed but marked for review.
   - Security and consent strings (keys, recovery, warnings, what your Beacon can see, guest disclosure) need two independent native-speaker approvals from trusted reviewers; trust is earned by a track record of accepted translations.

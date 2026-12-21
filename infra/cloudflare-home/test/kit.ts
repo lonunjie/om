@@ -7,7 +7,7 @@ import {
 } from "@om/home-wire";
 import type { Home } from "./harness";
 
-export const rand = (n: number): Uint8Array => crypto.getRandomValues(new Uint8Array(n));
+export const rand = (n: number): Uint8Array => { const b = new Uint8Array(n); for (let i = 0; i < n; i += 65536) crypto.getRandomValues(b.subarray(i, Math.min(n, i + 65536))); return b; }; // getRandomValues is capped at 64 KiB per call
 export const nowS = (): number => Math.floor(Date.now() / 1000);
 
 export interface Caps { prefix: Uint8Array; receive: Uint8Array; deposit: Uint8Array; admin: Uint8Array }
