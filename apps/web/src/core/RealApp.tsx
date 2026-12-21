@@ -216,6 +216,7 @@ interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVaul
 /** Which identities exist, which are unlocked, and which one is being created. */
 function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, quietAlerts, home, alerts, relaySetup, scopeFor }: ProfilesProps) {
   const [known, setKnown] = useState<readonly ProfileId[]>(initial);
+  const [landOn, setLandOn] = useState<ProfileId | null>(null);
   const [open, setOpen] = useState<ReadonlySet<ProfileId>>(() => new Set());
   const [pending, setPending] = useState<{ readonly id: ProfileId; readonly ctx: ProfileExecutionContext } | null>(null);
   const [error, setError] = useState(false);
@@ -312,6 +313,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
           if (joined !== null) { writeGuest({ beacon: joined.beacon, since: Date.now(), name: joined.name }); forgetJoin(); }
           navigate(CHATS, { replace: true }); // first run can start at any address; the app proper starts at the root
           registryRef.current.add(pending.id).then(() => {
+            setLandOn(pending.id); // setup ends in this identity's Chats, not in the first identity's
             setKnown((k) => [...k, pending.id]);
             setOpen((o) => new Set(o).add(pending.id));
             setPending(null);
@@ -332,7 +334,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
   }
   if (known.length === 0) return <Starting />;
   return (
-    <ProfileProvider client={rt} contexts={rt} store={store} {...(known[0] === undefined ? {} : { initialProfileId: known[0] })}>
+    <ProfileProvider client={rt} contexts={rt} store={store} {...((landOn ?? known[0]) === undefined ? {} : { initialProfileId: landOn ?? known[0] })}>
       {connected ? null : <p role="status" className="om-notice-bar">{t.providerStatus.none}</p>}
       <Connected rt={rt} vault={vault} drafts={drafts} searchKv={searchKv} platform={platform} capture={capture} callMedia={callMedia} quietAlerts={quietAlerts} onAddProfile={begin} forgetIdentity={forgetIdentity} {...(boundAlerts === undefined ? {} : { alerts: boundAlerts })} lockOpen={lockOpen} idle={idle} setIdle={setIdle} {...(boundHome === undefined ? {} : { home: boundHome })} {...(scopeFor === undefined ? {} : { scopeFor })} />
     </ProfileProvider>

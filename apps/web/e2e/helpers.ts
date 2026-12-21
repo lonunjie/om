@@ -61,6 +61,10 @@ export async function walkSetup(page: Page, o: OnboardOptions = {}): Promise<{ r
   await page.getByLabel("Your name").fill(o.name ?? "Tester");
   const t0 = Date.now();
   await page.getByRole("button", { name: "Next: Secure your identity" }).click();
+  // With a second identity the previous person's Chats (which also has this heading) is still on screen until setup finishes: wait for the new name to be the current one.
+  const who = o.name ?? "Tester";
+  const identities = page.getByRole("list", { name: "Identities" });
+  if ((await identities.count()) > 0) await expect(identities.getByRole("button", { name: `${who} (current)` })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("heading", { name: "Invite someone to chat" })).toBeVisible({ timeout: 60_000 });
   const lockMs = Date.now() - t0;
   // Setup ends at once on the empty Chats list, which carries the invite buttons (there is no second setup page). `stopAt` is kept

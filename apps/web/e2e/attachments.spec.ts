@@ -64,7 +64,8 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
   await page.getByRole("button", { name: "Accept invitation" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
 
-  const me = { who: "alice" as Who };
+  const me = { who: "bob" as Who }; // setup ends in the new identity's own Chats
+  await asIdentity(page, me, "alice");
   await page.getByRole("region", { name: "Message request" }).getByRole("button", { name: "Accept", exact: true }).click();
   await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
   const afterFetch = (): boolean => {
@@ -116,7 +117,7 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
   const [chooser2] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Attach a file" }).click()]);
   await chooser2.setFiles({ name: "huge.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(5 * 1024 * 1024, 1) });
   // Core says it may go straight to them; the web app has no way to do that yet, and says so instead of promising it.
-  await expect(page.getByRole("alert")).toContainText("too big to send with your delivery service, so it was not sent");
+  await expect(page.getByRole("alert")).toContainText("too big to send, so it was not sent");
   await expect(page.getByRole("alert")).toContainText("Sending a file straight to them is not available on this device yet.");
   await expect(tray).toBeHidden();
   await expect(page.getByRole("button", { name: /retry/i })).toHaveCount(0);
