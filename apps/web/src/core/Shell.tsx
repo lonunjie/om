@@ -21,7 +21,7 @@ import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
-import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, freeUseCopy, protectionCopy, alertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy } from "../copy/en";
+import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, freeUseCopy, protectionCopy, alertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { CopyNotice } from "../CopyNotice";
@@ -37,6 +37,8 @@ import { appVersion } from "./HelpScreen";
 import { APPEARANCES, DENSITIES, MOTIONS, TEXT_SIZES, type DisplayPrefs } from "./displayPrefs";
 import "./shell.css";
 import { HelpScreen } from "./HelpScreen";
+import { MadeOf, SupportOm } from "./SupportScreen";
+import { supportUrl } from "./supportShare";
 import { DeleteIdentityScreen } from "./DeleteIdentityScreen";
 import { BackupScreen } from "./BackupScreen";
 import type { BackupServices } from "./backupServices";
@@ -466,13 +468,15 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
     addProfile: onAddProfile !== undefined, delete: onIdentityClosed !== undefined, alerts: alerts !== undefined, lock: lock !== undefined,
     protection: true, recovery: true, backup: backup !== undefined, history: portability !== undefined, devices: true, display: display !== undefined,
     delivery: home !== undefined, help: true, plugins: plugins !== undefined, diagnostics: true, rawEditor: true,
-    about: true, beaconSees: home !== undefined, storageUsed: true,
+    about: true, madeOf: true, support: true, beaconSees: home !== undefined, storageUsed: true,
   };
   // A registered setting is offered when its section is, and (for these) when the host supplies what it needs.
   const keyNeeds: Readonly<Partial<Record<SettingKey, boolean>>> = {
     "beacon.guests": home?.guests !== undefined, "beacon.freeUse": home?.freeUse !== undefined, "beacon.moreServices": home?.more !== undefined, "privacy.safetyCode": safetyCode !== undefined,
     // Install OM shows only while OM is not installed and this browser can install it (or, on iOS, be told how).
     "help.install": installState.kind === "promptable" || installState.kind === "ios-manual",
+    // The personal invite opens the usual invite sheet; "Support development" shows only when the build carries a link.
+    "help.invite": invite !== undefined, "help.supportDevelopment": supportUrl() !== null,
     // Kinds of chat can be quieted only where muting reaches the Beacon; group chats only where groups are offered.
     "notifications.chats": draftSync?.onMutedNow !== undefined, "notifications.rooms": draftSync?.onMutedNow !== undefined && groupsOffered,
   };
@@ -740,6 +744,16 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
         case "plugins": return plugins === undefined ? null : <Tiered setting="advanced.plugins"><PluginSettings service={plugins} copy={pluginsCopy} /></Tiered>;
         case "history": return portability === undefined ? null : <Tiered setting="storage.importExport"><Portability service={portability} copy={portabilityCopy} {...(canCopySecret ? { copySecret } : {})} /></Tiered>;
         case "help": return <HelpScreen {...(invite === undefined ? {} : { copyText })} />;
+        case "madeOf": return <Tiered setting="help.madeOf"><MadeOf /></Tiered>;
+        case "support": {
+          const shareCap = invite?.platform.share();
+          return (
+            <SupportOm
+              {...(invite === undefined ? {} : { onInvite: () => { openNew("share"); }, copyText })}
+              {...(shareCap === undefined || shareCap.state === "unavailable" ? {} : { share: (content) => shareCap.api.share(content) })}
+            />
+          );
+        }
         case "about": return <AboutApp install={installState} {...(invite === undefined ? {} : { copyText })} />;
         case "beaconSees": return home === undefined ? null : <Tiered setting="beacon.whatItSees"><BeaconSees /></Tiered>;
         case "storageUsed": return <Tiered setting="storage.used"><StorageUsed /></Tiered>;
@@ -1035,6 +1049,8 @@ const sectionTitles = (): Readonly<Record<SettingsSection, { readonly title: str
   delivery: { title: t.settingsHome, words: t.settingsKeywords.delivery },
   help: { title: t.settingsHelp, words: t.settingsKeywords.help },
   about: { title: t.settingsAbout.heading, words: t.settingsKeywords.about },
+  madeOf: { title: madeOfCopy.title, words: t.settingsKeywords.madeOf },
+  support: { title: supportCopy.heading, words: t.settingsKeywords.support },
   beaconSees: { title: t.beaconSees.heading, words: t.settingsKeywords.beaconSees },
   storageUsed: { title: t.storageUsed.heading, words: t.settingsKeywords.storageUsed },
   plugins: { title: t.settingsPlugins, words: t.settingsKeywords.plugins },

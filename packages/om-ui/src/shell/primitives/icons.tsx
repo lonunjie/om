@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 export type IconName =
   | "back" | "send" | "settings" | "chevron" | "plus" | "chat" | "share" | "link" | "qr" | "check" | "search" | "lock" | "devices" | "shield" | "delivery" | "userPlus" | "close" | "scan" | "download" | "omni" | "attach" | "mic" | "pin" | "file" | "play" | "users" | "user" | "reply" | "smile" | "edit" | "trash" | "phone" | "video" | "bellOff" | "display" | "forward" | "info"
-  | "bell" | "bug" | "lightbulb" | "shieldX" | "sparkle" | "book" | "help" | "sliders" | "beacon" | "archive" | "key" | "keyOff" | "fingerprint" | "lockOpen" | "log" | "external" | "eye";
+  | "bell" | "bug" | "lightbulb" | "shieldX" | "sparkle" | "book" | "help" | "sliders" | "beacon" | "archive" | "key" | "keyOff" | "fingerprint" | "lockOpen" | "log" | "external" | "eye" | "layers" | "megaphone" | "heart";
 
 const PATHS: Readonly<Record<IconName, ReactNode>> = {
   phone: <path d="M6 3h4l1.5 5-2.5 2a13 13 0 0 0 5 5l2-2.5 5 1.5v4c0 1.7-1.4 3-3 3C10 20.5 3.5 14 3 6c0-1.6 1.3-3 3-3z" />,
@@ -75,6 +75,12 @@ const PATHS: Readonly<Record<IconName, ReactNode>> = {
   // An arrow leaving a box: opens somewhere else (a new tab).
   external: <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />,
   eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
+  // Three stacked layers: what OM is made of (the app, your Beacon, your keys).
+  layers: <><path d="M12 3l9 4.5-9 4.5-9-4.5z" /><path d="M3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5" /></>,
+  // A megaphone: tell more people (a public post).
+  megaphone: <><path d="M4 10v4h3l9 5V5l-9 5z" /><path d="M7 14l1.5 5.5h3L10 15.5M19 9.5a3.5 3.5 0 0 1 0 5" /></>,
+  // A heart: support development (money, last and quiet).
+  heart: <path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z" />,
 };
 
 export const Icon = ({ name, size = 22 }: { readonly name: IconName; readonly size?: number }) => (

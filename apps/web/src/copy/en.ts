@@ -814,7 +814,7 @@ export interface AppStrings {
   readonly settingsSearch: { readonly label: string; readonly none: (query: string) => string };
   readonly settingsRows: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
   /** Words a person might type for a row that its title does not contain. */
-  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string; readonly diagnostics: string; readonly rawEditor: string; readonly about: string; readonly beaconSees: string; readonly storageUsed: string };
+  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string; readonly diagnostics: string; readonly rawEditor: string; readonly about: string; readonly madeOf: string; readonly support: string; readonly beaconSees: string; readonly storageUsed: string };
   /** The Settings pages of ADR-UIUX-0019: title (no full stop), one-line hint, and search words that keep the old names. */
   readonly settingsPages: Readonly<Record<SettingsPageId, { readonly title: string; readonly hint: string; readonly words: string }>>;
   /** Search words for each registered setting or action (`core/settingsRegistry.ts`). */
@@ -1261,6 +1261,8 @@ export const appStrings: AppStrings = {
     diagnostics: "diagnostics debug logs version build troubleshoot technical",
     rawEditor: "edit all settings raw key value config about:config expert advanced reset default",
     about: "about version build install licenses what's new",
+    madeOf: "what is om made of how it works pieces parts app beacon keys explained",
+    support: "support om help spread the word share tell friends invite post donate contribute heart",
     beaconSees: "what your beacon can see privacy metadata",
     storageUsed: "storage space used size",
   },
@@ -1272,7 +1274,7 @@ export const appStrings: AppStrings = {
     devices: { title: "Devices", hint: "The phones and computers that can open your chats", words: "phone computer linked add device" },
     appearance: { title: "Appearance", hint: "Light or dark, text size, spacing and motion", words: "display theme dark light text size motion look" },
     beacon: { title: "Your Beacon", hint: "Carries your messages between devices, still locked", words: "beacon message delivery service relay server connection guests" },
-    help: { title: "Help and about", hint: "Get help, report a problem, and the version you have", words: "help feedback about version support bug diagnostic log" },
+    help: { title: "Help and about", hint: "Get help, report a problem, and the version you have", words: "help feedback about version support bug diagnostic log made of share invite donate" },
     advanced: { title: "Advanced", hint: "Plugins and other rare or technical settings", words: "advanced plugins add-ons extensions technical expert" },
   },
   photo: {
@@ -1310,6 +1312,11 @@ export const appStrings: AppStrings = {
     "help.report": "help report problem feedback idea bug version",
     "help.diagnosticLog": "diagnostic log logs debug report problem bug troubleshoot copy",
     "advanced.plugins": "plugins add-ons extensions permissions",
+    "help.madeOf": "what is om made of how does it work pieces app beacon keys explained",
+    "help.invite": "invite someone friend family share my invite link",
+    "help.sharePost": "share post tell everyone spread the word social media x threads bluesky facebook whatsapp telegram reddit",
+    "help.otherWays": "other ways to help contribute translate test review code design accessibility star",
+    "help.supportDevelopment": "support development donate donation money sponsor fund give",
     "help.version": "version build number about which copy site served",
     "help.install": "install app home screen add window desktop",
     "help.whatsNew": "what's new whats new changes update release notes changelog",
@@ -1346,6 +1353,11 @@ export const appStrings: AppStrings = {
     "help.report": "Report a problem",
     "help.diagnosticLog": "Add a diagnostic log",
     "advanced.plugins": "Plugin settings",
+    "help.madeOf": "What OM is made of",
+    "help.invite": "Invite someone",
+    "help.sharePost": "Tell more people about OM",
+    "help.otherWays": "Other ways to help",
+    "help.supportDevelopment": "Support development",
     "help.version": "Version and build",
     "help.install": "Install OM",
     "help.whatsNew": "What's new",
@@ -2373,6 +2385,86 @@ export const helpCopy = {
     cleared: "The log is empty now",
   },
 };
+
+// Settings > Help and about > What OM is made of (ROADMAP, operator 2026-12-21). Plain words, no security claims; the beta line stays.
+export const madeOfCopy = {
+  title: "What OM is made of",
+  hint: "The app, your Beacon and your keys, in plain words",
+  intro: "OM has three pieces. There is no company in the middle: OM has no server of its own.",
+  parts: [
+    {
+      heading: "The app",
+      body: [
+        "What you are looking at now. It runs on your phone or computer, in a browser or from its own icon.",
+        "Your messages are locked on your device before they leave it, and only the people in the chat can open them.",
+        "Its code is open, so anyone can read it and help make it better.",
+      ],
+    },
+    {
+      heading: "Your Beacon",
+      body: [
+        "A small online service that carries your messages between devices. It holds each one, still locked, until the other device collects it.",
+        "It cannot read your messages. Usually it runs on a free account that you own. Until you set up your own, you use the Beacon of the person who invited you.",
+        "Your Beacon page shows what it can and cannot see.",
+      ],
+    },
+    {
+      heading: "Your keys",
+      body: [
+        "Keys are what lock and unlock your messages. They are made on your device, and the people who make OM never get a copy.",
+        "If you lose every device, recovery (with your passkey or your recovery key) gets your account back, and a backup file brings back your chats. Keep them somewhere safe.",
+      ],
+    },
+  ],
+  beta: "OM is in beta. It has not been independently audited, and we make no security claims.",
+} as const;
+
+// Settings > Help and about > Support OM (operator brief, 2026-12-21; docs/handoff/2026-12-21-support-om-section.md). Spreading the
+// word first, money last and folded. Nothing is posted or sent without the person's own press. Same copy rules as the app: no
+// security claims until audited, "no company in the middle" is the value line, people move for their people.
+export const supportCopy = {
+  heading: "Support OM",
+  infoLabel: "More about supporting OM",
+  line: "The best help is telling the people you talk to",
+  more: ["OM grows when people bring their own people. Money helps too, but it matters less than you think.", "Nothing here posts or sends anything until you press a button, and you can change every word first."],
+  invite: { title: "Invite someone", hint: "Send your own invite link to someone you want to talk to" },
+  post: {
+    title: "Tell more people about OM",
+    hint: "A message for your feed or a group, with a link to OM's site",
+    label: "Your message",
+    noGuestPass: "This links to OM's site, not to your own invite, so strangers cannot use your guest places.",
+    shuffle: "Another wording",
+    share: "Share",
+    copy: "Copy",
+    copied: "Copied",
+    copyFailed: "Could not copy. Select the text instead",
+    shareFailed: "Could not open sharing. Copy the message instead",
+    places: "Post it on",
+    morePlaces: "More places",
+    linkOnly: (place: string) => `${place} takes only the link. Copy the message first if you want it too`,
+    pasteIn: (place: string) => `Copied. Open ${place} and paste it there`,
+    newTab: "(opens in a new tab)",
+    empty: "Write something first",
+  },
+  otherWays: {
+    title: "Other ways to help",
+    hint: "Testing, reviews, code, design and more",
+    items: [
+      "Report problems and ideas from Get help above",
+      "Try OM on your own phones and computers, and tell us what breaks",
+      "Help a friend or someone in your family set up",
+      "Run a Beacon for your family",
+      "Write or record an honest review",
+      "Star or share the project on GitHub",
+      "Help with code, design, words or accessibility",
+    ],
+    project: "Open the project on GitHub",
+  },
+  money: {
+    title: "Support development",
+    hint: "If you want to give money, this is where",
+  },
+} as const;
 
 export const lockCopy = {
   heading: "Lock",

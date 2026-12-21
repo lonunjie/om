@@ -176,3 +176,36 @@ people-facing words) and the coordinator's agreed direction. Presentation only; 
 
 Not checked in a browser here: screenshots at 390x844 and 1280x800 in light and dark, the end-to-end specs, and how a real browser
 maps the rotated tints; these are batched for the next run on a machine with a browser.
+
+## Help and about additions: "What OM is made of" and Support OM (2026-12-21)
+
+Sources: the ROADMAP row "A short in-app Help page 'What OM is made of' (the app, your Beacon, your keys) in plain words"
+(operator, 2026-12-21) and the operator's Support OM notes,
+[`2026-12-21-support-om-section.md`](../../handoff/2026-12-21-support-om-section.md). Both are registered here like every other
+setting; no main-list row was added.
+
+- **What OM is made of** (`help.madeOf`, section `madeOf`, Tier 1): one row on Help and about that opens in place. Three short
+  parts (the app, your Beacon, your keys), a line that OM has no server of its own, and the beta line ("not been independently
+  audited, and we make no security claims"). Everyday words only: "Beacon" yes; "relay", "Worker", "Home", vendor names and
+  security claims no (a test holds it). It was a Tier 1 row because it answers "what is this" before anyone has to ask; it is the
+  fifth and last Tier 1 entry this page may hold.
+- **Support OM** (section `support`, all Tier 2, so it sits in the page's "More" fold: a new section starts one tier deeper than
+  its author thinks, and Settings never presses anyone, AGENT_UX_BRIEF section 1). In order:
+  1. **Invite someone** (`help.invite`) opens the usual invite sheet, with the person's own link, Copy and the share sheet.
+  2. **Tell more people about OM** (`help.sharePost`): an editable message built from parts (an opening for one of five angles,
+     one reason, a call to action, maybe an emoji), "Another wording" to shuffle, Share (the device's share sheet, where there is
+     one) and Copy. It links to OM's public site, never to a personal invite, so strangers cannot use the inviter's guest places.
+     Buttons for WhatsApp, Facebook, X and Threads, the rest under "More places" (Telegram, Bluesky, Reddit, LinkedIn, Mastodon,
+     Instagram, TikTok). A place's button opens that site's own composer in a new tab with the text filled in where the site takes
+     it; Facebook takes only the link (the page says so); Mastodon (no single site), Instagram and TikTok copy the text and say
+     where to paste it. Nothing is posted until the person presses Post on that site; OM sends nothing itself.
+  3. **Other ways to help** (`help.otherWays`): a short list (report problems, test on your own devices, help a friend set up, run
+     a Beacon for family, review, star or share the project, code, design, words, accessibility) and a link to the project.
+     Translation and a community place are left out until they exist.
+  4. **Support development** (`help.supportDevelopment`), last and quiet: one row that opens a donation page in a new tab. It shows
+     only when the build carries an https link (`SUPPORT_DEVELOPMENT_URL` in `apps/web/src/core/supportShare.ts`, null today), so
+     no address, account or payment provider is in this repository until the operator decides them.
+- Wordings are checked by a test: every one fits 280 characters, ends with the site's link, and makes no security claims.
+
+Not checked here: the composer addresses of each site in a real browser (they are each site's documented share address as of
+2026-12; LinkedIn's text prefill is the least certain), screenshots, and the end-to-end specs; batched for the next browser run.

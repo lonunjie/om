@@ -33,8 +33,8 @@ consent before anything leaves a device, off by default for anything that reveal
 come by user request after launch; their foundations stay so nothing is re-architected.
 
 OM is SeedLife's open-source, operatorless, end-to-end-encrypted messenger. This repository is the **single source of
-truth** for its design: documents, decisions, machine ledgers, specs and verification evidence. It is private on GitHub
-until the operator makes it public. Write everything as if a stranger will read it, because they will.
+truth** for its design: documents, decisions, machine ledgers, specs and verification evidence. It is public on GitHub at
+[github.com/lonunjie/om](https://github.com/lonunjie/om). Write everything as if a stranger will read it, because they will.
 
 **Engineering is authorized for all twelve scopes: `core_kernel` (ADR-0169), `provider_reference` (ADR-0171), `reference_client_ui` (ADR-0172), `groups` (ADR-0177), `calls` (ADR-0217), `expressive_media` (ADR-0250), `portability` (ADR-0256), `local_delivery` (ADR-0257), `services_bots` (ADR-0258), `plugins` (ADR-0259) and `bridges` (ADR-0260) and `communities_publications` (ADR-0261).** Authorization is not release, and the later scopes carry their gate evidence as release obligations (see each ADR). Product code for that scope follows
 [`docs/process/ENGINEER_START_HERE.md`](docs/process/ENGINEER_START_HERE.md). The six scopes authorized on 2026-11-23 start with their evidence harness (the wire is already frozen for communities_publications), behind capability flags that stay off in every release until their gate evidence is in. [`machine/repository_contract.json`](machine/repository_contract.json) is the authority.

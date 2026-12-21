@@ -158,6 +158,12 @@ a.om-menu__row { text-decoration: none; }
 .om-settings-more__summary:focus-visible { outline: 3px solid var(--om-color-focus-ring); outline-offset: 2px; border-radius: var(--om-radius-sm); }
 
 /* Advanced: diagnostics and "Edit all settings". */
+/* Support OM (Help and about): the editable post, its place buttons, and the list of other ways to help. */
+.om-support__text { inline-size: 100%; box-sizing: border-box; padding: var(--om-space-3); border: 1px solid var(--om-color-border-subtle); border-radius: var(--om-radius-md); background: var(--om-color-bg-sunken); color: inherit; font: inherit; resize: vertical; }
+.om-support__places { flex-wrap: wrap; }
+.om-support__place { text-decoration: none; display: inline-flex; align-items: center; }
+.om-support__place[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+.om-support__ways { margin: 0; padding-inline-start: var(--om-space-5); display: grid; gap: var(--om-space-2); }
 .om-diag { margin: 0; padding: var(--om-space-3); border: 1px solid var(--om-color-border-subtle); border-radius: var(--om-radius-md); background: var(--om-color-bg-sunken); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--om-text-sm-size); }
 .om-raw__list { margin: 0; padding: 0; list-style: none; }
 .om-raw__row { display: grid; gap: var(--om-space-2); padding-block: var(--om-space-3); border-block-end: 1px solid var(--om-hairline); }

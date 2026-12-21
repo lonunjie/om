@@ -33,6 +33,8 @@ export const SECTION_PAGE: Readonly<Record<SettingsSection, SettingsPageId>> = {
   delivery: "beacon",
   beaconSees: "beacon",
   help: "help",
+  madeOf: "help",
+  support: "help",
   about: "help",
   plugins: "advanced",
   diagnostics: "advanced",
@@ -96,6 +98,15 @@ export const SETTINGS_REGISTRY = [
   { key: "help.report", kind: "action", page: "help", section: "help", tier: 1, adr: "ADR-0340" },
   // Shown in full first, copied only when the person asks, never sent (CONSTITUTION C-31). Tier 1 by the operator's request (2026-12-21).
   { key: "help.diagnosticLog", kind: "action", page: "help", section: "help", tier: 1, adr: "ADR-UIUX-0019" },
+  // A short plain-words page on the pieces (ROADMAP, operator 2026-12-21). Tier 1: it answers "what is this" before anyone asks support.
+  { key: "help.madeOf", kind: "action", page: "help", section: "madeOf", tier: 1, adr: "ADR-UIUX-0019" },
+  // Support OM (operator, 2026-12-21): spreading the word first, money last and folded. Tier 2: a new row starts one tier deeper
+  // than its author thinks, and nothing here may press anyone (no growth pressure, AGENT_UX_BRIEF 1). Nothing is sent or posted
+  // without the person's own press.
+  { key: "help.invite", kind: "action", page: "help", section: "support", tier: 2, adr: "ADR-UIUX-0019" },
+  { key: "help.sharePost", kind: "action", page: "help", section: "support", tier: 2, adr: "ADR-UIUX-0019" },
+  { key: "help.otherWays", kind: "action", page: "help", section: "support", tier: 2, adr: "ADR-UIUX-0019" },
+  { key: "help.supportDevelopment", kind: "action", page: "help", section: "support", tier: 2, adr: "ADR-UIUX-0019" },
   { key: "help.version", kind: "action", page: "help", section: "about", tier: 1, adr: "ADR-UIUX-0019" },
   { key: "help.install", kind: "action", page: "help", section: "about", tier: 1, adr: "ADR-UIUX-0019" },
   { key: "help.whatsNew", kind: "action", page: "help", section: "about", tier: 2, adr: "ADR-UIUX-0019" },
