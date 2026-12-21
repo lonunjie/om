@@ -11,18 +11,18 @@ Decisions: [ADR-0354](../../decisions/ADR-0354-invite-first-join-on-the-inviters
 ## Tests run
 Relay full suite (29 files, passes with the new ones), om-ui onboarding (96 + 3), web copy/landing/join/home settings, platform-api invite, tsc and eslint on every touched package, validator and docs check.
 
-## NOT run (needs emeth)
-`pnpm build` fails on this machine at `om-bundle-manifest: expected exactly one core module in the bundle, found 0`, also on a clean HEAD, so it is the machine, not this work. So `make web-e2e`, the real screenshots at 390x844 and 1280x800 (light and dark: landing, join, joining, bar, send-blocked with a faked clock, setup page, empty Chats), the CSP console check, "Link copied" timing and the maskable icon are all **still to do**. Several e2e specs were edited for the new copy and two chromium "protected" tests are `test.fixme`.
+## Round 2 (2026-12-21, pushed, not released)
+- **Build fixed.** The "found 0 core modules" error was a stray `}` in `apps/web/src/core/shell.css` (lightningcss "Invalid empty selector"), not the wasm. `pnpm build` works.
+- **Done:** Settings > Message delivery > "People using your Beacon" (list, remove); bar = later of 1 hour of use and the inviter's first reply (`replyAt` on the guest record; the 24 h send-wait is unchanged); "Already using OM on another device?" path (a guest place only to reach device linking; no second identity); alerts asked once, in one line, after the first incoming message (iPhone Safari gets "Add OM to your home screen to get messages."); calm "Messages are waiting to send. OM keeps trying." bar after two failed checks; plain-words pass on file, connection and "not connected" strings. The invite button already used the share sheet with copy fallback and QR. Protection summary: Settings > Lock already says it; the 3 chromium "protected" tests now check Settings > Lock and are no longer `fixme`.
+- **e2e:** specs follow the new copy ("Other ways", "Set up with Cloudflare and GitHub", "Not connected yet", invite links with `~pass~name`). `alerts-chromium` passes. The full 402-test run was too slow to finish here (about 2 min per relay test). **Failing: `attachments.spec.ts`** (two identities in one browser): Bob's "Accept invitation" says "That was not valid." The intro ticket POST succeeds, so it needs a look at what Core rejects; not yet known whether it predates this work. Other relay specs were not run.
+- **Screenshots:** `docs/handoff/screens-2026-12-21/` has landing, setup and join-URL shots at 390x844 and 1280x800, light and dark. The join URL shots show the landing (a hash change does not reload), so join, loader, guest bar, send-waits and empty Chats are **still to capture**.
+- **Not built:** nothing in section C of the user's brief; those are rows in [`ROADMAP.md`](../../ROADMAP.md) "Planned next".
 
-## Open items
-1. Settings > Beacon > Guests (owner list and remove): the relay API exists, no screen yet.
-2. "Already using OM on another device?" is not on the join screen (linking needs a connected service first).
-3. The bar uses 1 hour from joining; "or the inviter's first reply, whichever is later" is not tracked.
-4. The first-run protection summary (weaker-protection notes) lost its page; it needs a home in Settings > Lock.
-5. Finishing setup returns through Settings > Message delivery (the existing add flow) rather than a dedicated page.
-6. An existing OM user opening the link ("Add <name>?" without redeeming) is untested; the pass-carrying link only opens the join screen on a first run.
-7. Steps 4 and 5 are one commit (the e2e edits interleave).
-8. The Beacon update plan needs a design call before building.
+## Still open
+1. Find why Bob's accept is "not valid" in `attachments.spec.ts`; then run the rest of `make web-e2e` in slices.
+2. Remaining screenshots (above) and any cramped layout they show.
+3. Tests for GuestsList, the link-device path and "Add <name>?" for existing users.
+4. Beacon update plan needs a design call before building.
 
 ## Design sources
 Read in full this session: ADR-0102, ADR-0112, the HOME onboarding tiers sections 2-3.5 and 7, [`home-api.md`](../../spec/protocol/home-api.md), the relay sources. Not read in full: [`CLOUDFLARE_REFERENCE_DEPLOYMENT.md`](../architecture/providers/CLOUDFLARE_REFERENCE_DEPLOYMENT.md), [`PROVISIONING_AND_BOOTSTRAP.md`](../architecture/providers/PROVISIONING_AND_BOOTSTRAP.md) section 10, [`CLIENTHOST_UPDATE_LIFECYCLE.md`](../architecture/client/CLIENTHOST_UPDATE_LIFECYCLE.md). Departures: ADR-0354 on every commit.
