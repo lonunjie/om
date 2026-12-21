@@ -47,7 +47,7 @@ jobs:
           set -eu
           n=${BUILD_NUMBER:-0}
           [[ $n =~ ^[0-9]{1,2}$ ]] || { echo "build_number must be 0 to 99"; exit 1; }
-          echo "OM_BUILD=$n" >> "$GITHUB_ENV"
+          echo "APP_BUILD_NUMBER=$n" >> "$GITHUB_ENV"
           if [ -n "${RELEASE_URL:-}" ]; then
             [[ $RELEASE_URL =~ ^https://[^[:space:]]+\.zip$ ]] || { echo "signed_web_release_url must be an https address of a .zip"; exit 1; }
           fi
@@ -59,8 +59,8 @@ jobs:
           pnpm install --frozen-lockfile
           (cd apps/web && node build/release.mjs --dev --no-zip --out "$RUNNER_TEMP/web")
           site=$(ls -d "$RUNNER_TEMP"/web/*/site)
-          echo "OM_WEB_DIR=$site" >> "$GITHUB_ENV"
-          echo "OM_WEB_KIND=development bundle (unsigned, dev mode) from $GITHUB_SHA" >> "$GITHUB_ENV"
+          echo "APP_WEB_DIR=$site" >> "$GITHUB_ENV"
+          echo "APP_WEB_KIND=development bundle (unsigned, dev mode) from $GITHUB_SHA" >> "$GITHUB_ENV"
       - name: Signed web release, checked by this commit's verifier
         if: ${{ inputs.signed_web_release_url != '' }}
         run: |
@@ -70,10 +70,10 @@ jobs:
           unzip -q "$RUNNER_TEMP/release.zip" -d "$RUNNER_TEMP/release"
           dir=$(ls -d "$RUNNER_TEMP"/release/*/ | head -1)
           node apps/web/build/verify-release.mjs "$dir" --require-signed
-          echo "OM_WEB_DIR=${dir%/}/site" >> "$GITHUB_ENV"
-          echo "OM_WEB_KIND=signed web release from $RELEASE_URL" >> "$GITHUB_ENV"
+          echo "APP_WEB_DIR=${dir%/}/site" >> "$GITHUB_ENV"
+          echo "APP_WEB_KIND=signed web release from $RELEASE_URL" >> "$GITHUB_ENV"
       - name: Build unsigned APK and AAB
-        run: gradle -p apps/android --no-daemon :app:assembleRelease :app:bundleRelease "-PomWebDir=$OM_WEB_DIR" "-PomBuild=$OM_BUILD"
+        run: gradle -p apps/android --no-daemon :app:assembleRelease :app:bundleRelease "-PomWebDir=$APP_WEB_DIR" "-PomBuild=$APP_BUILD_NUMBER"
       - name: Collect
         run: |
           set -eu
@@ -81,11 +81,11 @@ jobs:
           mkdir -p "$out"
           cp apps/android/app/build/outputs/apk/release/app-release-unsigned.apk "$out/om-android-unsigned.apk"
           cp apps/android/app/build/outputs/bundle/release/app-release.aab "$out/om-android-unsigned.aab"
-          (cd "$OM_WEB_DIR" && find . -type f | LC_ALL=C sort | xargs sha256sum) > "$out/web-bundle.sha256"
+          (cd "$APP_WEB_DIR" && find . -type f | LC_ALL=C sort | xargs sha256sum) > "$out/web-bundle.sha256"
           {
             echo "commit: $GITHUB_SHA"
-            echo "web bundle: $OM_WEB_KIND"
-            echo "build number: $OM_BUILD"
+            echo "web bundle: $APP_WEB_KIND"
+            echo "build number: $APP_BUILD_NUMBER"
             echo "UNSIGNED. Sign on the operator's machine: deploy/android-sign.sh"
           } > "$out/BUILD.txt"
           (cd "$out" && sha256sum om-android-unsigned.apk om-android-unsigned.aab web-bundle.sha256 BUILD.txt > SHA256SUMS)
