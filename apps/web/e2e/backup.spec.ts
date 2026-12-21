@@ -54,7 +54,7 @@ async function talk(page: Page): Promise<void> {
 
 async function openBackupPage(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: /^Backup file/ }).click();
+  await page.getByRole("button", { name: /^Chats and storage/ }).click();
   await expect(page.getByRole("heading", { name: "Backup file", level: 1 })).toBeVisible();
 }
 

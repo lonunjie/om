@@ -107,3 +107,14 @@ a.om-menu__row { text-decoration: none; }
 .om-guest { box-sizing: border-box; display: grid; gap: var(--om-space-2); padding: var(--om-space-3) var(--om-space-4); background: var(--om-color-surface-raised, var(--om-color-warning-bg)); border-block-start: 1px solid var(--om-color-border, currentColor); }
 .om-guest__text { margin: 0; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); text-align: center; }
 .om-guest--composer { padding-block-end: max(var(--om-space-3), env(safe-area-inset-bottom)); }
+
+/* Settings (ADR-UIUX-0019): the profile card on top, the seven rows, then Advanced, smaller and apart. */
+.om-settings-card { min-block-size: 5rem; }
+.om-settings-card__avatar, .om-settings-profile__avatar { flex: none; display: grid; place-items: center; inline-size: 3rem; block-size: 3rem; }
+.om-menu__list--advanced { margin-block-start: var(--om-space-4); border-block-start: 1px solid var(--om-hairline); }
+.om-menu__row--small { min-block-size: var(--om-target-min); }
+.om-menu__row--small .om-menu__title { font-weight: var(--om-weight-regular, 400); }
+.om-menu__row--small .om-menu__hint { display: none; }
+.om-settings-profile { display: flex; align-items: center; gap: var(--om-space-3); }
+.om-settings-section + .om-settings-section { padding-block-start: var(--om-space-4); border-block-start: 1px solid var(--om-hairline); }
+.om-settings-section--danger { margin-block-start: var(--om-space-6, var(--om-space-4)); }

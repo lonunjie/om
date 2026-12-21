@@ -1593,6 +1593,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/settingsRegistry.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/settingsRegistry.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/shell.css",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -11905,6 +11919,13 @@
     },
     {
       "path": "docs/ux-design/design-decisions/ADR-UIUX-0018-r14-architecture-reconciliation-audit.md",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/design-decisions/ADR-UIUX-0019-settings-progressive-disclosure-and-registry.md",
       "class": "design_artifact",
       "domain": "ux_accessibility_personalization",
       "license": "CC-BY-SA-4.0",

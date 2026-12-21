@@ -1,32 +1,57 @@
-// Where in the app a person is, as a web address. Changing place pushes a history entry, so the phone's Back button, the
-// browser's Back/Forward and a reload all do what a person expects; acting inside a place (a sheet, a dialog) does not.
+// Where in the app a person is, as a web address. Changing place pushes a history entry, so the phone's Back button,
+// the browser's Back/Forward and a reload all do what a person expects; acting inside a place (a sheet, a dialog) does not.
 //
-//   /                  chats (the root)          /settings/devices   Settings > Devices
-//   /chats#<id>        one chat                  /settings/recovery  Settings > Recovery
-//   /settings          Settings                  /settings/delivery  Settings > Message delivery
-//   /safety-code       the safety-code steps     /settings/lock      Settings > Lock
-//                                                /settings/display   Settings > Display
-//                                                /settings/backup    Settings > Backup file
-//                                                /settings/help      Settings > Help and feedback
-//                                                /settings/delete    Settings > Delete this identity
+//   /                  chats (the root)          /settings/profile        Settings > Profile
+//   /chats#<id>        one chat                  /settings/notifications  Settings > Notifications
+//   /settings          Settings                  /settings/privacy        Settings > Privacy and safety
+//   /safety-code       the safety-code steps     /settings/storage        Settings > Chats and storage
+//                                                /settings/devices        Settings > Devices
+//                                                /settings/appearance     Settings > Appearance
+//                                                /settings/beacon         Settings > Your Beacon
+//                                                /settings/help           Settings > Help and about
+//                                                /settings/advanced       Settings > Advanced
+//
+// The pages before ADR-UIUX-0019 (/settings/lock, /recovery, /protection, /backup, /history, /alerts, /delivery, /display,
+// /plugins, /delete) still open: each lands on its new page with the section it became, and the bar shows the new address.
 //
 // A chat's id goes in the fragment, not the path: a fragment never leaves the device, so no host log learns which chat is open.
 // Invitation links use `/#invite/<token>` and are read and removed by `invite/pendingInvite.ts` before anything else.
 import { useCallback, useSyncExternalStore } from "react";
 
-export type SettingsPage = "menu" | "devices" | "recovery" | "protection" | "delivery" | "lock" | "display" | "backup" | "alerts" | "help" | "delete" | "plugins" | "history";
+/** The Settings pages (ADR-UIUX-0019): the profile page, the seven main-list pages and Advanced. */
+export type SettingsPage = "menu" | "profile" | "notifications" | "privacy" | "storage" | "devices" | "appearance" | "beacon" | "help" | "advanced";
+/** A part of a Settings page: the pages that existed before ADR-UIUX-0019, now headed sections. */
+export type SettingsSection = "alerts" | "lock" | "protection" | "recovery" | "backup" | "history" | "devices" | "display" | "delivery" | "help" | "plugins" | "addProfile" | "delete";
 export type Place =
   | { readonly kind: "chats"; readonly chat: string | null }
-  | { readonly kind: "settings"; readonly page: SettingsPage }
+  | { readonly kind: "settings"; readonly page: SettingsPage; /** Only from an old address: the section to bring into view. Never part of the address. */ readonly section?: SettingsSection }
   | { readonly kind: "safety-code" };
 
 export const CHATS: Place = { kind: "chats", chat: null };
-const SETTINGS_PATH: Readonly<Record<SettingsPage, string>> = { menu: "/settings", devices: "/settings/devices", recovery: "/settings/recovery", protection: "/settings/protection", delivery: "/settings/delivery", lock: "/settings/lock", display: "/settings/display", backup: "/settings/backup", alerts: "/settings/alerts", help: "/settings/help", delete: "/settings/delete", plugins: "/settings/plugins", history: "/settings/history" };
+const SETTINGS_PATH: Readonly<Record<SettingsPage, string>> = {
+  menu: "/settings", profile: "/settings/profile", notifications: "/settings/notifications", privacy: "/settings/privacy", storage: "/settings/storage",
+  devices: "/settings/devices", appearance: "/settings/appearance", beacon: "/settings/beacon", help: "/settings/help", advanced: "/settings/advanced",
+};
+/** Old addresses (before ADR-UIUX-0019) and where each now lives. Links people saved or shared keep working. */
+export const LEGACY_SETTINGS: Readonly<Record<string, { readonly page: SettingsPage; readonly section: SettingsSection }>> = {
+  "/settings/alerts": { page: "notifications", section: "alerts" },
+  "/settings/lock": { page: "privacy", section: "lock" },
+  "/settings/protection": { page: "privacy", section: "protection" },
+  "/settings/recovery": { page: "privacy", section: "recovery" },
+  "/settings/backup": { page: "storage", section: "backup" },
+  "/settings/history": { page: "storage", section: "history" },
+  "/settings/display": { page: "appearance", section: "display" },
+  "/settings/delivery": { page: "beacon", section: "delivery" },
+  "/settings/plugins": { page: "advanced", section: "plugins" },
+  "/settings/delete": { page: "profile", section: "delete" },
+};
 const trim = (p: string): string => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 
 export function parsePlace(pathname: string, hash: string): Place {
   const path = trim(pathname);
   for (const page of Object.keys(SETTINGS_PATH) as SettingsPage[]) if (SETTINGS_PATH[page] === path) return { kind: "settings", page };
+  const legacy = LEGACY_SETTINGS[path];
+  if (legacy !== undefined) return { kind: "settings", page: legacy.page, section: legacy.section };
   if (path === "/safety-code") return { kind: "safety-code" };
   if (path === "/chats") {
     let id = "";

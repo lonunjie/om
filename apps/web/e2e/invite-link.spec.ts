@@ -29,7 +29,7 @@ test("Settings has a Help and feedback page that points at GitHub", async ({ bro
   await alice.getByRole("button", { name: "Say hi" }).first().click();
   await walkSetup(alice, { stopAt: "invite", name: "Alice" });
   await alice.getByRole("button", { name: "Settings" }).click();
-  await alice.getByRole("button", { name: /Help and feedback/ }).click();
+  await alice.getByRole("button", { name: /Help and about/ }).click();
   await expect(alice.getByRole("heading", { name: "Help and feedback", level: 1 })).toBeVisible();
   const report = alice.getByRole("link", { name: /Report a problem/ });
   await expect(report).toHaveAttribute("href", /^https:\/\/github\.com\/lonunjie\/om\/issues\/new\?template=bug\.yml&version=\d+\.\d+\.\d+/);

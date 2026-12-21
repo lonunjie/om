@@ -20,7 +20,8 @@ import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { CopyNotice } from "../CopyNotice";
-import { CHATS, placeTitle, placeUrl, usePlace, type SettingsPage } from "../route/place";
+import { CHATS, placeTitle, placeUrl, usePlace, type SettingsPage, type SettingsSection } from "../route/place";
+import { ALL_PAGES, MAIN_LIST, SETTINGS_REGISTRY, sectionsOf, type SettingsPageId } from "./settingsRegistry";
 import "./shell.css";
 import { InstallAffordance } from "../install/InstallAffordance";
 import { HelpScreen } from "./HelpScreen";
@@ -414,7 +415,29 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     }
   };
   const canCopySecret = invite !== undefined && invite.platform.clipboard().state !== "unavailable";
-  const noSuchPlace = (place.kind === "safety-code" && safetyCode === undefined) || (place.kind === "settings" && place.page === "delivery" && home === undefined) || (place.kind === "settings" && place.page === "lock" && lock === undefined) || (place.kind === "settings" && place.page === "display" && display === undefined) || (place.kind === "settings" && place.page === "backup" && backup === undefined) || (place.kind === "settings" && place.page === "alerts" && alerts === undefined) || chatGone;
+  // Which parts of Settings this host can show (ADR-UIUX-0019): a page with none of its sections is not offered.
+  const sectionOn: Readonly<Record<SettingsSection, boolean>> = {
+    addProfile: onAddProfile !== undefined, delete: onIdentityClosed !== undefined, alerts: alerts !== undefined, lock: lock !== undefined,
+    protection: true, recovery: true, backup: backup !== undefined, history: portability !== undefined, devices: true, display: display !== undefined,
+    delivery: home !== undefined, help: true, plugins: plugins !== undefined,
+  };
+  const pageOn = (page: SettingsPageId): boolean => page === "profile" || sectionsOf(page).some((s) => sectionOn[s]);
+  const noSuchPlace = (place.kind === "safety-code" && safetyCode === undefined) || (place.kind === "settings" && place.page !== "menu" && !pageOn(place.page)) || chatGone;
+  // An old Settings address, or an Omnibar result that names an old page, opens the new page on that section.
+  const sectionToShow = useRef<SettingsSection | undefined>(undefined);
+  if (place.kind === "settings" && place.section !== undefined) sectionToShow.current = place.section;
+  const openSettings = useCallback((page: SettingsPage, section?: SettingsSection): void => {
+    sectionToShow.current = section;
+    go({ kind: "settings", page });
+  }, [go]);
+  useEffect(() => {
+    const s = sectionToShow.current;
+    if (s === undefined || settings === null) return;
+    const el = document.querySelector(`[data-settings-section="${s}"]`);
+    if (el === null) return;
+    sectionToShow.current = undefined;
+    (el as Partial<Element>).scrollIntoView?.({ block: "start" }); // jsdom has none
+  });
   useEffect(() => { if (noSuchPlace) go(CHATS, { replace: true }); }, [noSuchPlace, go]);
   // The address bar shows the place's own address ("/index.html" and "/nope" become "/"), so what is shown can be copied and reopened.
   useEffect(() => { if (!noSuchPlace && placeUrl(place) !== raw) go(place, { replace: true }); }, [raw, place, noSuchPlace, go]);
@@ -430,6 +453,9 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
 
   // The person, not the word "Settings": their name and initial open Settings. A dot says something there needs them (the safety code).
   const name = me?.label ?? t.settings;
+  // The OM address on the profile card (ADR-0290): the first published one, if any.
+  const addresses = useLiveQuery(services, { kind: "GetAddresses", ctx: services.ctx }, "settings-addresses");
+  const myAddress = addresses.status === "ready" ? addresses.value.value[0]?.address : undefined;
   const attention = safetyCode !== undefined;
   // Chats is a place, not "back": going there must not walk the history through the settings pages that were open.
   const toChatsRoot = (): void => { go(CHATS); };
@@ -474,24 +500,16 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     }
     out.push({ id: "chats", kind: "action", label: t.omniActions.chats, keywords: t.omniKeywords.chats, run: () => { go(CHATS); } });
     out.push({ id: "settings", kind: "setting", label: t.omniActions.settings, keywords: t.omniKeywords.settings, run: () => { go({ kind: "settings", page: "menu" }); } });
-    const pages: readonly { readonly page: SettingsPage; readonly title: string; readonly words: string; readonly on: boolean }[] = [
-      { page: "lock", title: t.settingsLock, words: t.settingsKeywords.lock, on: lock !== undefined },
-      { page: "display", title: t.settingsDisplay, words: t.settingsKeywords.display, on: display !== undefined },
-      { page: "devices", title: t.settingsDevices, words: t.settingsKeywords.devices, on: true },
-      { page: "recovery", title: t.settingsRecovery, words: t.settingsKeywords.recovery, on: true },
-      { page: "protection", title: t.settingsProtection, words: t.settingsKeywords.protection, on: true },
-      { page: "backup", title: t.settingsBackup, words: t.settingsKeywords.backup, on: backup !== undefined },
-      { page: "alerts", title: t.settingsAlerts, words: t.settingsKeywords.alerts, on: alerts !== undefined },
-      { page: "delivery", title: t.settingsHome, words: t.settingsKeywords.delivery, on: home !== undefined },
-      { page: "plugins", title: t.settingsPlugins, words: t.settingsKeywords.plugins, on: plugins !== undefined },
-      { page: "history", title: t.settingsHistory, words: t.settingsKeywords.history, on: portability !== undefined },
-      { page: "help", title: t.settingsHelp, words: t.settingsKeywords.help, on: true },
-    ];
-    for (const p of pages) if (p.on) out.push({ id: `settings-${p.page}`, kind: "setting", label: p.title, keywords: p.words, run: () => { go({ kind: "settings", page: p.page }); } });
+    // Every page by its new name, and every old page name as its own result that opens the page on that section.
+    for (const page of ALL_PAGES) if (pageOn(page)) out.push({ id: `settings-${page}`, kind: "setting", label: t.settingsPages[page].title, keywords: settingsSearchWords(page, sectionOn), run: () => { openSettings(page); } });
+    for (const [section, c] of Object.entries(sectionTitles()) as [SettingsSection, { readonly title: string; readonly words: string }][]) {
+      const page = sectionsPage(section);
+      if (sectionOn[section] && section !== "addProfile" && c.title !== t.settingsPages[page].title) out.push({ id: `settings-section-${section}`, kind: "setting", label: c.title, keywords: `${c.words} ${t.settingsPages[page].title}`, run: () => { openSettings(page, section); } });
+    }
     if (onAddProfile !== undefined) out.push({ id: "add-profile", kind: "action", label: t.addProfile, keywords: t.settingsKeywords.addProfile, run: onAddProfile });
     if (safetyCode !== undefined) out.push({ id: "safety-code", kind: "setting", label: t.safetyCode.action, keywords: t.settingsKeywords.recovery, run: () => { go({ kind: "safety-code" }); } });
     return out;
-  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, safetyCode, go, openNew]);
+  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openSettings]);
   // A pasted invitation link is explicit intent: it is offered first and leads to the sheet with the link already in place.
   const omniDynamic = useCallback((query: string): readonly OmniEntry[] => {
     const [command, ...words] = query.trim().toLowerCase().split(/\s+/);
@@ -599,6 +617,53 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     );
   }
   if (settings !== null) {
+    // Each part of Settings, as it was before ADR-UIUX-0019, now a headed section of its page. Every rendered setting carries
+    // its registered key (`settingsRegistry.ts`); a test fails on one that is not registered.
+    const sectionBody = (section: SettingsSection): ReactNode => {
+      switch (section) {
+        case "devices": return (
+          <div data-setting="devices.linked">
+            <DevicesScreen services={services} copy={devicesCopy} showNotices={false} scanQr={inviteScan.scanQr} recoveryPaused={{ ...replaceRecoveryCopy, open: () => { openSettings("privacy", "recovery"); } }} renderQr={(payload) => <QrCode payload={payload} />} />
+            {expressive === undefined ? null : <Text as="p">{expressive.copy.perDevice}</Text>}
+            {devicesExtra}
+          </div>
+        );
+        case "delivery": return home === undefined ? null : (
+          <>
+            <div data-setting="beacon.service"><HomeScreen services={home} copy={homeCopy} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} /></div>
+            {home.guests === undefined ? null : <div data-setting="beacon.guests"><GuestsList services={home.guests} /></div>}
+          </>
+        );
+        case "protection": return (
+          <>
+            <div data-setting="privacy.protectionLevel"><ProtectionScreen services={services} copy={protectionCopy} /></div>
+            <div data-setting="privacy.linkPreviews"><LinkPreviewSetting on={linkPreviews} onChange={setLinkPreviews} copy={conversationCopy.attachments.linkPreview.setting} /></div>
+          </>
+        );
+        case "lock": return lock === undefined ? null : <div data-setting="privacy.lockMethod"><LockScreen services={lock} /></div>;
+        case "display": return display === undefined ? null : <DisplayScreen services={display} />;
+        case "backup": return backup === undefined ? null : <div data-setting="storage.backupFile"><BackupScreen services={backup} /></div>;
+        case "alerts": return alerts === undefined ? null : <div data-setting="notifications.closedAppAlerts"><AlertsScreen services={services} alerts={alerts} copy={alertsCopy} />{calls ? <Text as="p">{callCopy.openApp}</Text> : null}</div>;
+        case "plugins": return plugins === undefined ? null : <div data-setting="advanced.plugins"><PluginSettings service={plugins} copy={pluginsCopy} /></div>;
+        case "history": return portability === undefined ? null : <div data-setting="storage.importExport"><Portability service={portability} copy={portabilityCopy} {...(canCopySecret ? { copySecret } : {})} /></div>;
+        case "help": return <div data-setting="help.report"><HelpScreen /></div>;
+        case "delete": return onIdentityClosed === undefined ? null : <div data-setting="profile.delete"><DeleteIdentityScreen services={services} onClosed={onIdentityClosed} guest={guest !== undefined} /></div>;
+        case "addProfile": return onAddProfile === undefined ? null : (
+          <ul className="om-menu__list">
+            <li>
+              <button type="button" className="om-menu__row" data-setting="profile.addProfile" onClick={onAddProfile}>
+                <span className="om-menu__icon" aria-hidden="true"><Icon name="userPlus" size={22} /></span>
+                <span className="om-menu__text"><span className="om-menu__title">{t.settingsProfile.addAnother}</span><span className="om-menu__hint">{t.settingsProfile.addAnotherHint}</span></span>
+                <Icon name="plus" size={20} />
+              </button>
+            </li>
+          </ul>
+        );
+        case "recovery": return <div data-setting="privacy.recoveryKey"><RecoveryScreen services={services} copy={recoveryCopy} approve={{ copy: approveRecoveryCopy, renderQr: (payload) => <QrCode payload={payload} /> }} {...(invite ? { replace: { copy: replaceRecoveryCopy, onStarted: setReplacingKey } } : {})} /></div>;
+      }
+    };
+    const shown = settings === "menu" ? [] : sectionsOf(settings).filter((s) => sectionOn[s]);
+    const titled = settings === "profile" || shown.length > 1;
     return (
       <>
         <AppShell
@@ -607,30 +672,29 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
           onBack={() => { back({ kind: "settings", page: "menu" }); }}
           list={(
             <SettingsMenu
-              page={settings} onOpen={(page) => { go({ kind: "settings", page }); }} onAddProfile={onAddProfile} hasHome={home !== undefined} hasLock={lock !== undefined} hasDisplay={display !== undefined} hasBackup={backup !== undefined} hasAlerts={alerts !== undefined} hasPlugins={plugins !== undefined} hasHistory={portability !== undefined} hasDelete={onIdentityClosed !== undefined}
+              page={settings} onOpen={(page) => { openSettings(page); }} pages={ALL_PAGES.filter(pageOn)} sectionOn={sectionOn}
+              name={name} address={myAddress}
               onSafetyCode={safetyCode === undefined ? undefined : () => { go({ kind: "safety-code" }); }}
             />
           )}
           detail={settings === "menu" ? <div className="om-page om-page--empty"><span className="om-empty-art" aria-hidden="true"><Icon name="settings" size={72} /></span></div> : (
             <div className="om-page">
               <SubPage label={t.backToSettings} onBack={() => { back({ kind: "settings", page: "menu" }); }}>
-                {settings === "devices" ? (
-                  <>
-                    <DevicesScreen services={services} copy={devicesCopy} showNotices={false} scanQr={inviteScan.scanQr} recoveryPaused={{ ...replaceRecoveryCopy, open: () => { go({ kind: "settings", page: "recovery" }); } }} renderQr={(payload) => <QrCode payload={payload} />} />
-                    {expressive === undefined ? null : <Text as="p">{expressive.copy.perDevice}</Text>}
-                    {devicesExtra}
-                  </>
-                ) : settings === "delivery" && home !== undefined ? <><HomeScreen services={home} copy={homeCopy} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} />{home.guests === undefined ? null : <GuestsList services={home.guests} />}</>
-                  : settings === "protection" ? <><ProtectionScreen services={services} copy={protectionCopy} /><LinkPreviewSetting on={linkPreviews} onChange={setLinkPreviews} copy={conversationCopy.attachments.linkPreview.setting} /></>
-                  : settings === "lock" && lock !== undefined ? <LockScreen services={lock} />
-                  : settings === "display" && display !== undefined ? <DisplayScreen services={display} />
-                  : settings === "backup" && backup !== undefined ? <BackupScreen services={backup} />
-                  : settings === "alerts" && alerts !== undefined ? <><AlertsScreen services={services} alerts={alerts} copy={alertsCopy} />{calls ? <Text as="p">{callCopy.openApp}</Text> : null}</>
-                  : settings === "plugins" && plugins !== undefined ? <PluginSettings service={plugins} copy={pluginsCopy} />
-                  : settings === "history" && portability !== undefined ? <Portability service={portability} copy={portabilityCopy} {...(canCopySecret ? { copySecret } : {})} />
-                  : settings === "help" ? <HelpScreen />
-                  : settings === "delete" && onIdentityClosed !== undefined ? <DeleteIdentityScreen services={services} onClosed={onIdentityClosed} guest={guest !== undefined} />
-                  : <RecoveryScreen services={services} copy={recoveryCopy} approve={{ copy: approveRecoveryCopy, renderQr: (payload) => <QrCode payload={payload} /> }} {...(invite ? { replace: { copy: replaceRecoveryCopy, onStarted: setReplacingKey } } : {})} />}
+                <div className="om-stack om-settings-page" data-settings-page={settings}>
+                  {titled ? <Text as="h1" size="xl" weight="bold">{t.settingsPages[settings].title}</Text> : null}
+                  {settings === "profile" ? (
+                    <div className="om-settings-profile">
+                      <span className="om-settings-profile__avatar"><Avatar name={name} /></span>
+                      <span className="om-menu__text"><span className="om-menu__title">{name}</span><span className="om-menu__hint">{myAddress ?? t.settingsProfile.noAddress}</span></span>
+                    </div>
+                  ) : null}
+                  {settings === "profile" && DISCOVERY && invite !== undefined ? <MyAddress services={services} platform={invite.platform} copy={discoveryCopy.mine} /> : null}
+                  {shown.map((section) => (
+                    <section key={section} className={section === "delete" ? "om-settings-section om-settings-section--danger" : "om-settings-section"} data-settings-section={section} aria-label={sectionTitles()[section].title}>
+                      {sectionBody(section)}
+                    </section>
+                  ))}
+                </div>
               </SubPage>
             </div>
           )}
@@ -836,33 +900,56 @@ function Requests({ services, contacts }: { readonly services: ConversationServi
   );
 }
 
-interface MenuRow { readonly id: SettingsPage; readonly title: string; readonly hint: string; readonly icon: IconName; readonly words: string }
+/** The pages as they were before ADR-UIUX-0019, now sections: their old names and words keep search finding them. */
+const sectionTitles = (): Readonly<Record<SettingsSection, { readonly title: string; readonly words: string }>> => ({
+  addProfile: { title: t.addProfile, words: `${t.settingsProfile.addAnother} ${t.settingsKeywords.addProfile}` },
+  delete: { title: t.settingsDeleteIdentity, words: `${t.settingsProfile.danger} ${t.settingsKeywords.deleteIdentity}` },
+  alerts: { title: t.settingsAlerts, words: t.settingsKeywords.alerts },
+  lock: { title: t.settingsLock, words: t.settingsKeywords.lock },
+  protection: { title: t.settingsProtection, words: t.settingsKeywords.protection },
+  recovery: { title: t.settingsRecovery, words: t.settingsKeywords.recovery },
+  backup: { title: t.settingsBackup, words: t.settingsKeywords.backup },
+  history: { title: t.settingsHistory, words: t.settingsKeywords.history },
+  devices: { title: t.settingsDevices, words: t.settingsKeywords.devices },
+  display: { title: t.settingsDisplay, words: t.settingsKeywords.display },
+  delivery: { title: t.settingsHome, words: t.settingsKeywords.delivery },
+  help: { title: t.settingsHelp, words: t.settingsKeywords.help },
+  plugins: { title: t.settingsPlugins, words: t.settingsKeywords.plugins },
+});
+const sectionsPage = (section: SettingsSection): SettingsPageId => ALL_PAGES.find((p) => sectionsOf(p).includes(section)) ?? "help";
 
-/** Settings is reached from the profile area (Profile -> Settings), not a tab: Chats stays the compact root. Typing anywhere searches it. */
-function SettingsMenu({ page, onOpen, onAddProfile, hasHome, hasLock, hasDisplay, hasBackup, hasAlerts, hasPlugins, hasHistory, hasDelete, onSafetyCode }: {
-  readonly page: SettingsPage; readonly onOpen: (p: SettingsPage) => void; readonly onAddProfile: (() => void) | undefined; readonly hasHome: boolean; readonly hasLock: boolean; readonly hasDisplay: boolean; readonly hasBackup: boolean; readonly hasAlerts: boolean; readonly hasPlugins: boolean; readonly hasHistory: boolean; readonly hasDelete: boolean; readonly onSafetyCode: (() => void) | undefined;
+/** Everything a page can be found by, besides its title: its hint and words, its sections' old names, its registered settings' words. */
+function settingsSearchWords(page: SettingsPageId, on: Readonly<Record<SettingsSection, boolean>>): string {
+  const c = t.settingsPages[page];
+  const titles = sectionTitles();
+  const sections = sectionsOf(page).filter((s) => on[s]).map((s) => `${titles[s].title} ${titles[s].words}`);
+  const settings = SETTINGS_REGISTRY.filter((e) => e.page === page && on[e.section]).map((e) => t.settingsWords[e.key]);
+  return [c.hint, c.words, ...sections, ...settings].join(" ");
+}
+
+const PAGE_ICON: Readonly<Record<SettingsPageId, IconName>> = {
+  profile: "user", notifications: "chat", privacy: "shield", storage: "download", devices: "devices", appearance: "display", beacon: "delivery", help: "info", advanced: "settings",
+};
+
+/**
+ * Settings (ADR-UIUX-0019): the profile card, the seven main-list rows and a small Advanced row. Reached from the profile area,
+ * not a tab: Chats stays the compact root. Typing anywhere searches it, by the new names and the old ones.
+ */
+function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, onSafetyCode }: {
+  readonly page: SettingsPage; readonly onOpen: (p: SettingsPageId) => void; readonly pages: readonly SettingsPageId[];
+  readonly sectionOn: Readonly<Record<SettingsSection, boolean>>; readonly name: string; readonly address: string | undefined; readonly onSafetyCode: (() => void) | undefined;
 }) {
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
-  const rows: readonly MenuRow[] = [
-    ...(hasLock ? [{ id: "lock" as const, title: t.settingsLock, hint: t.settingsRows.lock, icon: "lock" as const, words: t.settingsKeywords.lock }] : []),
-    ...(hasDisplay ? [{ id: "display" as const, title: t.settingsDisplay, hint: t.settingsRows.display, icon: "display" as const, words: t.settingsKeywords.display }] : []),
-    { id: "devices", title: t.settingsDevices, hint: t.settingsRows.devices, icon: "devices", words: t.settingsKeywords.devices },
-    { id: "recovery", title: t.settingsRecovery, hint: t.settingsRows.recovery, icon: "shield", words: t.settingsKeywords.recovery },
-    { id: "protection" as const, title: t.settingsProtection, hint: t.settingsRows.protection, icon: "shield" as const, words: t.settingsKeywords.protection },
-    ...(hasBackup ? [{ id: "backup" as const, title: t.settingsBackup, hint: t.settingsRows.backup, icon: "download" as const, words: t.settingsKeywords.backup }] : []),
-    ...(hasAlerts ? [{ id: "alerts" as const, title: t.settingsAlerts, hint: t.settingsRows.alerts, icon: "chat" as const, words: t.settingsKeywords.alerts }] : []),
-    ...(hasHome ? [{ id: "delivery" as const, title: t.settingsHome, hint: t.settingsRows.delivery, icon: "delivery" as const, words: t.settingsKeywords.delivery }] : []),
-    ...(hasPlugins ? [{ id: "plugins" as const, title: t.settingsPlugins, hint: t.settingsRows.plugins, icon: "settings" as const, words: t.settingsKeywords.plugins }] : []),
-    ...(hasHistory ? [{ id: "history" as const, title: t.settingsHistory, hint: t.settingsRows.history, icon: "download" as const, words: t.settingsKeywords.history }] : []),
-    { id: "help", title: t.settingsHelp, hint: t.settingsRows.help, icon: "chat", words: t.settingsKeywords.help },
-    ...(hasDelete ? [{ id: "delete" as const, title: t.settingsDeleteIdentity, hint: t.settingsRows.deleteIdentity, icon: "trash" as const, words: t.settingsKeywords.deleteIdentity }] : []),
-  ];
   const terms = query.toLowerCase().split(/\s+/).filter((w) => w !== "");
   const matches = (text: string): boolean => terms.every((w) => text.toLowerCase().includes(w));
-  const shown = rows.filter((r) => matches(`${r.title} ${r.hint} ${r.words}`));
-  const showAdd = onAddProfile !== undefined && matches(`${t.addProfile} ${t.settingsRows.addProfile} ${t.settingsKeywords.addProfile}`);
-  const nothing = terms.length > 0 && shown.length === 0 && !showAdd;
+  const searching = terms.length > 0;
+  const found = (p: SettingsPageId): boolean => matches(`${t.settingsPages[p].title} ${settingsSearchWords(p, sectionOn)}${p === "profile" ? ` ${name} ${address ?? ""}` : ""}`);
+  const main = MAIN_LIST.filter((p) => pages.includes(p) && (!searching || found(p)));
+  // While searching, Profile and Advanced show as ordinary rows when they match; otherwise the card and the small row stand apart.
+  const extra = searching ? (["profile", "advanced"] as const).filter((p) => pages.includes(p) && found(p)) : [];
+  const shown: readonly SettingsPageId[] = [...main, ...extra];
+  const nothing = searching && shown.length === 0;
 
   // Type to search: a letter typed while nothing else takes text goes to the search field (the keypress then lands in it).
   useEffect(() => {
@@ -879,9 +966,17 @@ function SettingsMenu({ page, onOpen, onAddProfile, hasHome, hasLock, hasDisplay
     if (e.key === "Escape") { setQuery(""); return; }
     if (e.key !== "Enter") return;
     const first = shown[0];
-    if (first !== undefined) onOpen(first.id);
-    else if (showAdd) onAddProfile();
+    if (first !== undefined) onOpen(first);
   };
+  const row = (p: SettingsPageId, small = false) => (
+    <li key={p}>
+      <button type="button" className={small ? "om-menu__row om-menu__row--small" : "om-menu__row"} aria-current={page === p ? "page" : undefined} onClick={() => { onOpen(p); }}>
+        <span className="om-menu__icon" aria-hidden="true"><Icon name={PAGE_ICON[p]} size={22} /></span>
+        <span className="om-menu__text"><span className="om-menu__title">{t.settingsPages[p].title}</span><span className="om-menu__hint">{t.settingsPages[p].hint}</span></span>
+        <Icon name="chevron" size={20} />
+      </button>
+    </li>
+  );
   return (
     <nav aria-label={t.settingsHeading} className="om-menu">
       <header className="om-page-head"><Text as="h1" size="xl" weight="bold">{t.settingsHeading}</Text></header>
@@ -896,34 +991,23 @@ function SettingsMenu({ page, onOpen, onAddProfile, hasHome, hasLock, hasDisplay
           />
         </label>
       </div>
-      {onSafetyCode !== undefined && terms.length === 0 ? (
+      {!searching ? (
+        <button type="button" className="om-menu__row om-settings-card" aria-current={page === "profile" ? "page" : undefined} aria-label={t.settingsProfile.open(name)} onClick={() => { onOpen("profile"); }}>
+          <span className="om-settings-card__avatar" aria-hidden="true"><Avatar name={name} /></span>
+          <span className="om-menu__text"><span className="om-menu__title">{name}</span><span className="om-menu__hint">{address ?? t.settingsProfile.noAddress}</span></span>
+          <Icon name="chevron" size={20} />
+        </button>
+      ) : null}
+      {onSafetyCode !== undefined && !searching ? (
         <section className="om-page" aria-label={t.safetyCode.action}>
           <div className="om-card">
             <Text as="p">{t.safetyCode.reminder}</Text>
-            <Button variant="primary" onClick={onSafetyCode}><Icon name="shield" size={20} />{t.safetyCode.action}</Button>
+            <Button variant="primary" onClick={onSafetyCode} data-setting="privacy.safetyCode"><Icon name="shield" size={20} />{t.safetyCode.action}</Button>
           </div>
         </section>
       ) : null}
-      <ul className="om-menu__list">
-        {shown.map((r) => (
-          <li key={r.id}>
-            <button type="button" className="om-menu__row" aria-current={page === r.id ? "page" : undefined} onClick={() => { onOpen(r.id); }}>
-              <span className="om-menu__icon" aria-hidden="true"><Icon name={r.icon} size={22} /></span>
-              <span className="om-menu__text"><span className="om-menu__title">{r.title}</span><span className="om-menu__hint">{r.hint}</span></span>
-              <Icon name="chevron" size={20} />
-            </button>
-          </li>
-        ))}
-        {showAdd ? (
-          <li>
-            <button type="button" className="om-menu__row" onClick={onAddProfile}>
-              <span className="om-menu__icon" aria-hidden="true"><Icon name="userPlus" size={22} /></span>
-              <span className="om-menu__text"><span className="om-menu__title">{t.addProfile}</span><span className="om-menu__hint">{t.settingsRows.addProfile}</span></span>
-              <Icon name="plus" size={20} />
-            </button>
-          </li>
-        ) : null}
-      </ul>
+      <ul className="om-menu__list">{shown.map((p) => row(p))}</ul>
+      {!searching && pages.includes("advanced") ? <ul className="om-menu__list om-menu__list--advanced">{row("advanced", true)}</ul> : null}
       {nothing ? <p className="om-page om-menu__none" role="status">{t.settingsSearch.none(query.trim())}</p> : null}
       <div className="om-page om-stack">
         <InstallAffordance />

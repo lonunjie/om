@@ -1,5 +1,6 @@
 // The only place user-visible English lives. Components take these as props; keys are machine reason codes, so a
 // missing code is a compile error. Wording rules: plain language, no provider names, honest about limits.
+import type { SettingKey, SettingsPageId } from "../core/settingsRegistry.ts";
 import type { AddressErrorCode, ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { createElement, Fragment } from "react";
 import type { BridgeCopy, CommunitiesCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
@@ -803,6 +804,11 @@ export interface AppStrings {
   readonly settingsRows: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
   /** Words a person might type for a row that its title does not contain. */
   readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
+  /** The Settings pages of ADR-UIUX-0019: title (no full stop), one-line hint, and search words that keep the old names. */
+  readonly settingsPages: Readonly<Record<SettingsPageId, { readonly title: string; readonly hint: string; readonly words: string }>>;
+  /** Search words for each registered setting or action (`core/settingsRegistry.ts`). */
+  readonly settingsWords: Readonly<Record<SettingKey, string>>;
+  readonly settingsProfile: { readonly open: (name: string) => string; readonly noAddress: string; readonly addAnother: string; readonly addAnotherHint: string; readonly danger: string };
   readonly settingsLock: string;
   readonly settingsNeedsAttention: string;
   readonly settingsDevices: string;
@@ -1206,6 +1212,47 @@ export const appStrings: AppStrings = {
     deleteIdentity: "delete remove close account identity erase leave deregister",
     plugins: "plugin plugins add-on addon extension mini app permissions",
     history: "export import archive move history transcript readable copy other app",
+  },
+  settingsPages: {
+    profile: { title: "Profile", hint: "Your name, your OM address and your other profiles", words: "me my name address account identity profile photo picture avatar switch" },
+    notifications: { title: "Notifications", hint: "When and how OM lets you know about new messages", words: "alerts notice push sound badge closed background" },
+    privacy: { title: "Privacy and safety", hint: "Locking this device, getting your chats back, and how careful OM is", words: "lock recovery protection safety code security password passkey privacy" },
+    storage: { title: "Chats and storage", hint: "Backups of your chats, and moving them to or from another app", words: "backup file history import export archive save storage" },
+    devices: { title: "Devices", hint: "The phones and computers that can open your chats", words: "phone computer linked add device" },
+    appearance: { title: "Appearance", hint: "Light or dark, text size, spacing and motion", words: "display theme dark light text size motion look" },
+    beacon: { title: "Your Beacon", hint: "Carries your messages between devices, still locked", words: "beacon message delivery service relay server connection guests" },
+    help: { title: "Help and about", hint: "Report a problem, suggest an idea, and the version you have", words: "help feedback about version support bug" },
+    advanced: { title: "Advanced", hint: "Plugins and other rare or technical settings", words: "advanced plugins add-ons extensions technical expert" },
+  },
+  settingsWords: {
+    "profile.addProfile": "add another profile identity account second new",
+    "profile.delete": "delete remove close profile identity account erase leave",
+    "notifications.closedAppAlerts": "alerts notifications push notice when closed",
+    "privacy.lockMethod": "lock password passkey fingerprint face pin how this device opens",
+    "privacy.idleLock": "lock when away idle minutes timeout auto lock",
+    "privacy.protectionLevel": "protection level recommended hardened maximum privacy careful",
+    "privacy.linkPreviews": "link previews cards links title",
+    "privacy.recoveryKey": "recovery key get my chats back lost device help another device",
+    "privacy.safetyCode": "safety code paper copy recovery",
+    "storage.backupFile": "backup file save restore password chats",
+    "storage.importExport": "import export archive history move another app",
+    "devices.linked": "devices add link remove suspend phone computer",
+    "appearance.theme": "theme dark light auto mode",
+    "appearance.textSize": "text size font bigger larger",
+    "appearance.density": "spacing density compact comfortable",
+    "appearance.motion": "motion animation reduce",
+    "beacon.service": "beacon message delivery service address relay setup",
+    "beacon.moreServices": "backup beacon move another delivery service more than one",
+    "beacon.guests": "guests people using my beacon invited",
+    "help.report": "help report problem feedback idea bug version",
+    "advanced.plugins": "plugins add-ons extensions permissions",
+  },
+  settingsProfile: {
+    open: (name) => `${name}, open your profile`,
+    noAddress: "No OM address yet",
+    addAnother: "Add another profile",
+    addAnotherHint: "Set up a second profile on this device",
+    danger: "Delete this profile",
   },
   settingsLock: "Lock",
   settingsNeedsAttention: "needs attention",

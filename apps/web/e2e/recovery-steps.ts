@@ -57,9 +57,9 @@ export async function writeDown(page: Page): Promise<string[]> {
   return groups;
 }
 
-/** Settings > Recovery, whichever of the two screens the person is on. */
+/** Settings > Privacy and safety, where Recovery is (ADR-UIUX-0019), whichever of the two screens the person is on. */
 export async function openRecovery(page: Page): Promise<void> {
-  const recovery = page.getByRole("button", { name: "Recovery" }).first();
+  const recovery = page.getByRole("button", { name: /Privacy and safety/ }).first();
   for (const deadline = Date.now() + 30_000; Date.now() < deadline;) {
     if (await recovery.isVisible()) { await recovery.click(); return; }
     await page.waitForTimeout(1_500); // the menu may still be opening; only then press Settings

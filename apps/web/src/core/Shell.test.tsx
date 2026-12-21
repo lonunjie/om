@@ -10,6 +10,7 @@ import { createActionRegistry, createMemoryKeyValue, createProfileScopedState, P
 import { Shell } from "./Shell";
 import { DisplayContext, type DisplayServices } from "./DisplayScreen";
 import { DEFAULT_DISPLAY } from "./displayPrefs";
+import { SECTION_PAGE, settingEntry } from "./settingsRegistry";
 
 afterEach(cleanup);
 
@@ -28,7 +29,7 @@ function bare(): NonNullable<Parameters<typeof Shell>[0]["invite"]> {
   return { platform, renderQr: () => null };
 }
 
-async function mount(conversations: ReturnType<typeof contact>[], introductions: ReturnType<typeof introduction>[] = [], invite?: ReturnType<typeof bare>, plugins?: PluginsService, path = "/", portability?: PortabilityService, display?: DisplayServices) {
+async function mount(conversations: ReturnType<typeof contact>[], introductions: ReturnType<typeof introduction>[] = [], invite?: ReturnType<typeof bare>, plugins?: PluginsService, path = "/", portability?: PortabilityService, display?: DisplayServices, extra: Partial<Parameters<typeof Shell>[0]> = {}) {
   window.history.replaceState(null, "", path);
   const profileId = asProfileId("me");
   const client = createHarness({ env: {}, clock: () => 1000 });
@@ -38,7 +39,7 @@ async function mount(conversations: ReturnType<typeof contact>[], introductions:
     if (c.nickname !== undefined) await client.dispatch({ kind: "SetContactNickname", ctx: services.ctx, operationId: asOperationId(`nick-${c.id}`), conversationId: c.id, nickname: c.nickname });
   }
   const store = createProfileScopedState(createMemoryKeyValue());
-  const shell = <ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} {...(invite === undefined ? {} : { invite })} {...(plugins === undefined ? {} : { plugins })} {...(portability === undefined ? {} : { portability })} /></ProfileProvider>;
+  const shell = <ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} {...(invite === undefined ? {} : { invite })} {...(plugins === undefined ? {} : { plugins })} {...(portability === undefined ? {} : { portability })} {...extra} /></ProfileProvider>;
   return render(display === undefined ? shell : <DisplayContext.Provider value={display}>{shell}</DisplayContext.Provider>);
 }
 
@@ -90,22 +91,30 @@ describe("Settings pages from the engineering entry only (ADR-0299)", () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  it("has no Plugins row or page unless the host supplies plugin settings", async () => {
-    await mount([], [], undefined, undefined, "/settings/plugins");
+  it("has no Advanced row or page unless the host supplies plugin settings; the old plugins address goes nowhere then", async () => {
+    await mount([], [], undefined, undefined, "/settings");
     expect(await screen.findByRole("navigation", { name: "Settings" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Plugins/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Advanced/ })).toBeNull();
+    cleanup();
+    await mount([], [], undefined, undefined, "/settings/plugins");
+    await vi.waitFor(() => { expect(window.location.pathname).toBe("/"); });
     expect(screen.queryByRole("heading", { name: "Plugin settings" })).toBeNull();
   });
 
-  it("lists Plugins and shows the plugin settings screen from the supplied service", async () => {
+  it("puts Plugins under Advanced, and the old plugins address opens it there", async () => {
     await mount([], [], undefined, plugins, "/settings");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /Plugins/ }));
+    await user.click(await screen.findByRole("button", { name: /Advanced/ }));
     expect(await screen.findByRole("heading", { name: "Plugin settings" })).toBeTruthy();
     expect(await screen.findByText("Note tools")).toBeTruthy();
+    expect(window.location.pathname).toBe("/settings/advanced");
+    cleanup();
+    await mount([], [], undefined, plugins, "/settings/plugins");
+    expect(await screen.findByRole("heading", { name: "Plugin settings" })).toBeTruthy();
+    await vi.waitFor(() => { expect(window.location.pathname).toBe("/settings/advanced"); });
   });
 
-  it("lists Import and export only with a history service and shows that screen", async () => {
+  it("shows Import and export under Chats and storage only with a history service", async () => {
     const portability: PortabilityService = {
       state: () => Promise.resolve({ formats: { archive: "unsupported", readable: "unsupported" }, import: "unsupported" }),
       exportHistory: () => Promise.resolve({ status: "cancelled" }),
@@ -114,17 +123,18 @@ describe("Settings pages from the engineering entry only (ADR-0299)", () => {
     };
     await mount([], [], undefined, undefined, "/settings");
     expect(await screen.findByRole("navigation", { name: "Settings" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Import and export/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Chats and storage/ })).toBeNull();
     cleanup();
     await mount([], [], undefined, undefined, "/settings", portability);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /Import and export/ }));
+    await user.click(await screen.findByRole("button", { name: /Chats and storage/ }));
     expect(await screen.findByRole("heading", { name: "Import and export" })).toBeTruthy();
   });
-  it("lists Display only when the app supplies display settings, and opens it", async () => {
+
+  it("shows Appearance only when the app supplies display settings, and the old display address opens it", async () => {
     await mount([], [], undefined, undefined, "/settings");
     expect(await screen.findByRole("navigation", { name: "Settings" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Display/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Appearance/ })).toBeNull();
     cleanup();
     await mount([], [], undefined, undefined, "/settings/display");
     await vi.waitFor(() => { expect(window.location.pathname).not.toBe("/settings/display"); });
@@ -132,8 +142,96 @@ describe("Settings pages from the engineering entry only (ADR-0299)", () => {
     cleanup();
     await mount([], [], undefined, undefined, "/settings", undefined, { value: DEFAULT_DISPLAY, set: vi.fn() });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /Display/ }));
+    await user.click(await screen.findByRole("button", { name: /Appearance/ }));
     expect(await screen.findByRole("heading", { name: "Display", level: 1 })).toBeTruthy();
+    cleanup();
+    await mount([], [], undefined, undefined, "/settings/display", undefined, { value: DEFAULT_DISPLAY, set: vi.fn() });
+    expect(await screen.findByRole("heading", { name: "Display", level: 1 })).toBeTruthy();
+    await vi.waitFor(() => { expect(window.location.pathname).toBe("/settings/appearance"); });
+  });
+});
+
+describe("Settings structure (ADR-UIUX-0019)", () => {
+  const display: DisplayServices = { value: DEFAULT_DISPLAY, set: vi.fn() };
+  const extra = { onAddProfile: vi.fn(), onIdentityClosed: () => Promise.resolve() };
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: /min-width/.test(q), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("opens on the profile card, then the main-list rows in order, with no Delete or Add identity on the list", async () => {
+    await mount([], [], undefined, undefined, "/settings", undefined, display, extra);
+    const nav = await screen.findByRole("navigation", { name: "Settings" });
+    const rows = within(nav).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.querySelector(".om-menu__title")?.textContent ?? "");
+    expect(rows[0]).toBe("Me, open your profile");
+    expect(rows.slice(1)).toEqual(["Privacy and safety", "Devices", "Appearance", "Help and about"]);
+    expect(within(nav).queryByRole("button", { name: /Delete/ })).toBeNull();
+    expect(within(nav).queryByRole("button", { name: /Add identity|Add another profile/ })).toBeNull();
+  });
+
+  it("keeps Add another profile and, at the bottom, Delete this profile on the Profile page; the old delete address opens it", async () => {
+    await mount([], [], undefined, undefined, "/settings", undefined, display, extra);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Me, open your profile" }));
+    expect(window.location.pathname).toBe("/settings/profile");
+    expect(await screen.findByRole("heading", { name: "Profile", level: 1 })).toBeTruthy();
+    const sections = [...document.querySelectorAll("[data-settings-section]")].map((e) => e.getAttribute("data-settings-section"));
+    expect(sections).toEqual(["addProfile", "delete"]);
+    await user.click(screen.getByRole("button", { name: /Add another profile/ }));
+    expect(extra.onAddProfile).toHaveBeenCalled();
+    cleanup();
+    await mount([], [], undefined, undefined, "/settings/delete", undefined, display, extra);
+    await vi.waitFor(() => { expect(window.location.pathname).toBe("/settings/profile"); });
+    expect(document.querySelector("[data-settings-section=delete]")).not.toBeNull();
+  });
+
+  it("finds every page by its new name and by the old names", async () => {
+    await mount([], [], undefined, undefined, "/settings", undefined, display, extra);
+    const user = userEvent.setup();
+    const box = await screen.findByRole("searchbox", { name: "Search settings" });
+    const nav = screen.getByRole("navigation", { name: "Settings" });
+    const finds = async (query: string, row: string): Promise<void> => {
+      await user.clear(box);
+      await user.type(box, query);
+      expect(within(nav).getAllByRole("button").map((b) => b.querySelector(".om-menu__title")?.textContent), query).toContain(row);
+    };
+    for (const [query, row] of [
+      ["privacy", "Privacy and safety"], ["lock", "Privacy and safety"], ["recovery", "Privacy and safety"], ["protection", "Privacy and safety"], ["safety code", "Privacy and safety"],
+      ["devices", "Devices"], ["appearance", "Appearance"], ["display", "Appearance"], ["dark", "Appearance"],
+      ["help", "Help and about"], ["feedback", "Help and about"], ["delete", "Profile"], ["add identity", "Profile"], ["profile", "Profile"],
+    ] as const) await finds(query, row);
+    await user.clear(box);
+    await user.type(box, "zzzz");
+    expect(screen.getByRole("status").textContent).toMatch(/Nothing matches/);
+  });
+
+  it("registers every setting and section it renders, on the page it is rendered on", async () => {
+    const view = { pluginId: "p", name: "Note tools", publisher: "Example Studio", installation: null, releaseReview: null, send: null, outcome: null };
+    const plugins: PluginsService = { state: () => Promise.resolve(view), change: () => Promise.resolve(view) };
+    const portability: PortabilityService = {
+      state: () => Promise.resolve({ formats: { archive: "unsupported", readable: "unsupported" }, import: "unsupported" }),
+      exportHistory: () => Promise.resolve({ status: "cancelled" }), chooseImportSource: () => Promise.resolve({ status: "cancelled" }), importHistory: () => Promise.resolve({ status: "cancelled" }),
+    };
+    const seen = new Set<string>();
+    for (const page of ["profile", "privacy", "storage", "devices", "appearance", "help", "advanced"]) {
+      await mount([], [], undefined, plugins, `/settings/${page}`, portability, display, extra);
+      await vi.waitFor(() => { expect(document.querySelector(`[data-settings-page="${page}"]`)).not.toBeNull(); });
+      await new Promise((r) => setTimeout(r, 50));
+      for (const el of document.querySelectorAll("[data-settings-section]")) {
+        const section = el.getAttribute("data-settings-section") ?? "";
+        expect(SECTION_PAGE[section as keyof typeof SECTION_PAGE], `section ${section}`).toBe(page);
+      }
+      for (const el of document.querySelectorAll("[data-setting]")) {
+        const key = el.getAttribute("data-setting") ?? "";
+        const entry = settingEntry(key);
+        expect(entry, `rendered but not registered: ${key}`).toBeDefined();
+        const section = el.closest("[data-settings-section]")?.getAttribute("data-settings-section");
+        if (section !== undefined && section !== null) expect(entry?.section, key).toBe(section);
+        seen.add(key);
+      }
+      cleanup();
+    }
+    expect([...seen].sort()).toEqual(expect.arrayContaining(["advanced.plugins", "appearance.theme", "devices.linked", "help.report", "privacy.linkPreviews", "privacy.protectionLevel", "privacy.recoveryKey", "profile.addProfile", "profile.delete", "storage.importExport"]));
   });
 });
 

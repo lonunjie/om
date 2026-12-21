@@ -95,7 +95,7 @@ test("the owner sees the guest in Settings and can remove them", async ({ page, 
   const link = await ownerWithInvite(page);
   await join(await freshGuest(browser), link, "Maya");
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: /^Message delivery/ }).click();
+  await page.getByRole("button", { name: /^Your Beacon/ }).click();
   await expect(page.getByRole("heading", { name: "People using your Beacon" })).toBeVisible({ timeout: 30_000 });
   // The local Home is shared by every test in this file, so earlier guests may be listed too: remove the newest (the list is newest first).
   const removes = page.getByRole("button", { name: /^Remove the guest who joined/ });
@@ -128,7 +128,7 @@ test("someone who already uses OM is asked to accept, and no guest place is take
     const heading = page.getByRole("heading", { name: "People using your Beacon" });
     if (!(await heading.isVisible())) {
       await page.getByRole("button", { name: "Settings" }).click();
-      await page.getByRole("button", { name: /^Message delivery/ }).click();
+      await page.getByRole("button", { name: /^Your Beacon/ }).click();
     }
     await expect(heading).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(1500);

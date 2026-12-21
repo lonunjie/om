@@ -24,8 +24,8 @@ test("settings pages have addresses; Back and Forward walk them; a reload stays 
   await expect(me).toHaveTitle("Settings · OM");
   await shot(me, "10-settings");
 
-  await me.getByRole("button", { name: /Message delivery/ }).click();
-  expect(path(me)).toBe("/settings/delivery");
+  await me.getByRole("button", { name: /Your Beacon/ }).click();
+  expect(path(me)).toBe("/settings/beacon");
   await expect(me.getByRole("heading", { name: "Message delivery" }).first()).toBeVisible();
   await shot(me, "11-delivery");
   await me.goBack(); // the phone's Back button: delivery -> the settings menu -> chats
@@ -37,13 +37,13 @@ test("settings pages have addresses; Back and Forward walk them; a reload stays 
   await me.goForward();
   await me.goForward();
   await expect(me.getByRole("heading", { name: "Message delivery" }).first()).toBeVisible();
-  expect(path(me)).toBe("/settings/delivery");
+  expect(path(me)).toBe("/settings/beacon");
 
-  // A reload at a deep address comes back to the same place (after the unlock the locked vault asks for).
+  // An old address (before ADR-UIUX-0019) opens its new page; a reload at a deep address comes back to the same place (after the unlock the locked vault asks for).
   await me.goto("/settings/recovery");
   await reopen(me);
   await expect(me.getByRole("heading", { name: /recovery|safety code/i }).first()).toBeVisible({ timeout: 60_000 });
-  expect(path(me)).toBe("/settings/recovery");
+  await expect.poll(() => path(me)).toBe("/settings/privacy");
   await me.reload();
   await reopen(me);
   await expect(me.getByRole("heading", { name: /recovery|safety code/i }).first()).toBeVisible({ timeout: 60_000 });

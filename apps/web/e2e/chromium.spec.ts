@@ -21,7 +21,7 @@ test.describe("passkey wrapping", () => {
   // The first-run protection summary has no page of its own any more (2026-12-21); Settings > Lock says the same things in plain words.
   const openLock = async (page: Page): Promise<void> => {
     await page.getByRole("button", { name: "Settings" }).click();
-    await page.getByRole("button", { name: /^Lock/ }).click();
+    await page.getByRole("button", { name: /^Privacy and safety/ }).click();
     await expect(page.getByRole("heading", { name: "Lock", level: 1 })).toBeVisible();
   };
 

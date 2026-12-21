@@ -122,7 +122,7 @@ export function LockScreen({ services }: { readonly services: LockServices }) {
         <StopForm needsPassword={w.passphraseProtected} busy={busy} problem={problem} onCancel={leave} onConfirm={(current) => { void run(() => services.stopLocking(current)); }} />
       ) : null}
 
-      <section className="om-lock__section" aria-labelledby="om-lock-idle-h">
+      <section className="om-lock__section" aria-labelledby="om-lock-idle-h" data-setting="privacy.idleLock">
         <Text as="h2" size="lg" weight="bold" id="om-lock-idle-h">{c.idle.heading}</Text>
         {locked ? (
           <>

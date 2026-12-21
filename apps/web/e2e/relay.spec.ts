@@ -98,7 +98,7 @@ test("Settings shows the Home in use with what it says about itself, and refuses
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite" });
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: /Message delivery/ }).click();
+  await page.getByRole("button", { name: /Your Beacon/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Message delivery" })).toBeVisible();
   await expect(page.getByText(`Address: ${RELAY}`)).toBeHidden(); // raw address stays behind a disclosure
   await page.getByRole("button", { name: "Show address" }).click();

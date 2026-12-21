@@ -1,0 +1,89 @@
+// Every setting and every Settings action, registered once (ADR-UIUX-0019). Settings has one progressive-disclosure
+// design: a profile card, seven main-list pages, Advanced, and a tier for each setting. Feature work never adds a
+// main-list row; it registers its setting here, on an existing page, at a tier (new settings start one tier deeper than
+// their author thinks). `settingsRegistry.test.ts` fails when a setting is rendered without being registered here, or is
+// registered without a valid page, section or tier.
+//
+// Rendered settings carry a `data-setting` attribute with their key; each section of a page carries `data-settings-section`.
+// Search words live in the copy (`appStrings.settingsWords`), keyed by the same key, and keep the old names.
+import type { SettingsPage, SettingsSection } from "../route/place";
+
+/** 1 page top (most people change it), 2 the page's "More" fold, 3 Advanced, 4 only in "Edit all settings". Tier 0 is "no setting". */
+export type SettingsTier = 1 | 2 | 3 | 4;
+export type SettingsPageId = Exclude<SettingsPage, "menu">;
+
+/** The seven main-list pages, in their order. Profile is the card above them; Advanced is the small row below. */
+export const MAIN_LIST: readonly SettingsPageId[] = ["notifications", "privacy", "storage", "devices", "appearance", "beacon", "help"];
+export const ALL_PAGES: readonly SettingsPageId[] = ["profile", ...MAIN_LIST, "advanced"];
+
+/** Which page each section belongs to, in the order the page shows them. */
+export const SECTION_PAGE: Readonly<Record<SettingsSection, SettingsPageId>> = {
+  addProfile: "profile",
+  delete: "profile",
+  alerts: "notifications",
+  lock: "privacy",
+  protection: "privacy",
+  recovery: "privacy",
+  backup: "storage",
+  history: "storage",
+  devices: "devices",
+  display: "appearance",
+  delivery: "beacon",
+  help: "help",
+  plugins: "advanced",
+};
+export const SECTION_ORDER: readonly SettingsSection[] = Object.keys(SECTION_PAGE) as SettingsSection[];
+export const sectionsOf = (page: SettingsPageId): readonly SettingsSection[] => SECTION_ORDER.filter((s) => SECTION_PAGE[s] === page);
+
+interface Entry {
+  /** Stable, dotted, page first. Also the `data-setting` value and the raw editor's key. */
+  readonly key: string;
+  /** A value a person chooses, or an action they take (a ceremony, a file, a list to manage). */
+  readonly kind: "setting" | "action";
+  /** The default for a setting; null where setup chooses it or "off" has no value. Actions have none. */
+  readonly default?: string | number | boolean | null;
+  readonly page: SettingsPageId;
+  readonly section: SettingsSection;
+  readonly tier: SettingsTier;
+  /** The decision that owns it. */
+  readonly adr: string;
+}
+
+export const SETTINGS_REGISTRY = [
+  { key: "profile.addProfile", kind: "action", page: "profile", section: "addProfile", tier: 1, adr: "ADR-UIUX-0019" },
+  { key: "profile.delete", kind: "action", page: "profile", section: "delete", tier: 2, adr: "ADR-0294" },
+
+  { key: "notifications.closedAppAlerts", kind: "setting", default: false, page: "notifications", section: "alerts", tier: 1, adr: "ADR-0210" },
+
+  { key: "privacy.lockMethod", kind: "setting", default: null, page: "privacy", section: "lock", tier: 1, adr: "ADR-0180" },
+  { key: "privacy.idleLock", kind: "setting", default: null, page: "privacy", section: "lock", tier: 2, adr: "ADR-UIUX-0019" },
+  { key: "privacy.protectionLevel", kind: "setting", default: "recommended", page: "privacy", section: "protection", tier: 1, adr: "ADR-0138" },
+  { key: "privacy.linkPreviews", kind: "setting", default: false, page: "privacy", section: "protection", tier: 2, adr: "ADR-0327" },
+  { key: "privacy.recoveryKey", kind: "action", page: "privacy", section: "recovery", tier: 1, adr: "ADR-0111" },
+  { key: "privacy.safetyCode", kind: "action", page: "privacy", section: "recovery", tier: 1, adr: "ADR-0205" },
+
+  { key: "storage.backupFile", kind: "action", page: "storage", section: "backup", tier: 1, adr: "ADR-0184" },
+  { key: "storage.importExport", kind: "action", page: "storage", section: "history", tier: 2, adr: "ADR-0342" },
+
+  { key: "devices.linked", kind: "action", page: "devices", section: "devices", tier: 1, adr: "ADR-0192" },
+
+  { key: "appearance.theme", kind: "setting", default: "auto", page: "appearance", section: "display", tier: 1, adr: "ADR-0068" },
+  { key: "appearance.textSize", kind: "setting", default: "default", page: "appearance", section: "display", tier: 1, adr: "ADR-0068" },
+  { key: "appearance.density", kind: "setting", default: "comfortable", page: "appearance", section: "display", tier: 2, adr: "ADR-0068" },
+  { key: "appearance.motion", kind: "setting", default: "system", page: "appearance", section: "display", tier: 2, adr: "ADR-0068" },
+
+  { key: "beacon.service", kind: "setting", default: null, page: "beacon", section: "delivery", tier: 1, adr: "ADR-0186" },
+  { key: "beacon.moreServices", kind: "setting", default: null, page: "beacon", section: "delivery", tier: 3, adr: "ADR-0022" },
+  { key: "beacon.guests", kind: "action", page: "beacon", section: "delivery", tier: 1, adr: "ADR-0354" },
+
+  { key: "help.report", kind: "action", page: "help", section: "help", tier: 1, adr: "ADR-0340" },
+
+  { key: "advanced.plugins", kind: "setting", default: null, page: "advanced", section: "plugins", tier: 3, adr: "ADR-0298" },
+] as const satisfies readonly Entry[];
+
+export type SettingKey = (typeof SETTINGS_REGISTRY)[number]["key"];
+export type SettingEntry = Entry & { readonly key: SettingKey };
+
+const BY_KEY: ReadonlyMap<string, SettingEntry> = new Map(SETTINGS_REGISTRY.map((e) => [e.key, e]));
+export const settingEntry = (key: string): SettingEntry | undefined => BY_KEY.get(key);
+export const isRegistered = (key: string): boolean => BY_KEY.has(key);

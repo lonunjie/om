@@ -10,7 +10,7 @@ test("a password can be added, locks the app on demand and after a reload, and c
   await noPasskeys(page);
   await onboard(page, { name: "Lena" });
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: /^Lock/ }).click();
+  await page.getByRole("button", { name: /^Privacy and safety/ }).click();
   await expect(page.getByRole("heading", { name: "Lock", level: 1 })).toBeVisible();
   await expect(page.getByText("Not locked on this device")).toBeVisible();
   await expect(page.getByText("Anyone who can use this browser can read your chats.")).toBeVisible();

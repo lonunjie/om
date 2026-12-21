@@ -30,7 +30,7 @@ async function openProtection(page: Page): Promise<void> {
   const heading = page.getByRole("heading", { name: "Protection", exact: true });
   if (await heading.isVisible()) return; // a reload keeps the address, so the page can already be open
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: /^Protection/ }).click();
+  await page.getByRole("button", { name: /^Privacy and safety/ }).click();
   await expect(page.getByRole("heading", { name: "Protection", exact: true })).toBeVisible();
 }
 const row = (page: Page, name: string) => page.locator(".om-settings__row").filter({ has: page.getByRole("heading", { name, exact: true }) });

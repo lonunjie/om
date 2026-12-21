@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHATS, parsePlace, placeTitle, placeUrl, samePlace, type Place } from "./place";
+import { CHATS, LEGACY_SETTINGS, parsePlace, placeTitle, placeUrl, samePlace, type Place } from "./place";
 
 describe("places and addresses", () => {
   const places: readonly Place[] = [
@@ -7,12 +7,15 @@ describe("places and addresses", () => {
     { kind: "chats", chat: "c-1" },
     { kind: "chats", chat: "a b/ü?#x" },
     { kind: "settings", page: "menu" },
+    { kind: "settings", page: "profile" },
+    { kind: "settings", page: "notifications" },
+    { kind: "settings", page: "privacy" },
+    { kind: "settings", page: "storage" },
     { kind: "settings", page: "devices" },
-    { kind: "settings", page: "recovery" },
-    { kind: "settings", page: "delivery" },
-    { kind: "settings", page: "alerts" },
-    { kind: "settings", page: "lock" },
+    { kind: "settings", page: "appearance" },
+    { kind: "settings", page: "beacon" },
     { kind: "settings", page: "help" },
+    { kind: "settings", page: "advanced" },
     { kind: "safety-code" },
   ];
   it("every place round-trips through its address", () => {
@@ -20,6 +23,18 @@ describe("places and addresses", () => {
       const url = placeUrl(p);
       const at = url.indexOf("#");
       expect(parsePlace(at < 0 ? url : url.slice(0, at), at < 0 ? "" : url.slice(at))).toEqual(p);
+    }
+  });
+  it("opens every old Settings address on its new page and section, and shows the new address (ADR-UIUX-0019)", () => {
+    const old = ["/settings/alerts", "/settings/lock", "/settings/protection", "/settings/recovery", "/settings/backup", "/settings/history", "/settings/display", "/settings/delivery", "/settings/plugins", "/settings/delete"];
+    expect(Object.keys(LEGACY_SETTINGS).sort()).toEqual([...old].sort());
+    expect(parsePlace("/settings/lock", "")).toEqual({ kind: "settings", page: "privacy", section: "lock" });
+    expect(parsePlace("/settings/delivery/", "")).toEqual({ kind: "settings", page: "beacon", section: "delivery" });
+    for (const path of old) {
+      const place = parsePlace(path, "");
+      expect(place.kind).toBe("settings");
+      expect(placeUrl(place)).not.toBe(path);
+      expect(parsePlace(placeUrl(place), "")).toEqual({ kind: "settings", page: place.kind === "settings" ? place.page : "menu" });
     }
   });
   it("keeps a chat's id out of the path", () => {
