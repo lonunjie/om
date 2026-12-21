@@ -81,3 +81,65 @@ test("a guest opens the link, joins with a name, and both people can message", a
   await open(page);
   await expect(page.getByRole("log").getByText("hello Lena")).toBeVisible({ timeout: 90_000 });
 });
+
+async function join(guest: Page, link: string, name: string): Promise<void> {
+  await guest.goto(link);
+  await expect(guest.getByRole("heading", { name: /invited you/ })).toBeVisible({ timeout: 30_000 });
+  await guest.getByLabel("Your name").fill(name);
+  await guest.getByRole("button", { name: "Join" }).click();
+  await expect(guest.getByRole("button", { name: "Settings" })).toBeVisible({ timeout: 90_000 });
+}
+
+test("the owner sees the guest in Settings and can remove them", async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  const link = await ownerWithInvite(page);
+  await join(await freshGuest(browser), link, "Maya");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: /^Message delivery/ }).click();
+  await expect(page.getByRole("heading", { name: "People using your Beacon" })).toBeVisible({ timeout: 30_000 });
+  // The local Home is shared by every test in this file, so earlier guests may be listed too: remove the newest (the list is newest first).
+  const removes = page.getByRole("button", { name: /^Remove the guest who joined/ });
+  await expect(removes.first()).toBeVisible({ timeout: 30_000 });
+  const before = await removes.count();
+  await removes.first().click();
+  await expect(removes).toHaveCount(before - 1, { timeout: 30_000 });
+  await expect(page.getByText(/Removed/).first()).toBeVisible({ timeout: 30_000 });
+});
+
+test("a link whose pass is used up or unknown sends the person to normal setup", async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  const link = await ownerWithInvite(page);
+  const stale = link.replace(/~[A-Za-z0-9_-]{32}/, `~${"A".repeat(32)}`);
+  const guest = await freshGuest(browser);
+  await guest.goto(stale);
+  await guest.getByLabel("Your name").fill("Maya");
+  await guest.getByRole("button", { name: "Join" }).click();
+  await expect(guest.getByText("This invite can’t take a new person right now. Ask Lena for a new one.")).toBeVisible({ timeout: 60_000 });
+  await guest.getByRole("button", { name: "Set up on my own instead" }).click();
+  await expect(guest.getByRole("heading", { name: "Let’s get you set up" })).toBeVisible({ timeout: 30_000 });
+});
+
+test("someone who already uses OM is asked to accept, and no guest place is taken", async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  const link = await ownerWithInvite(page);
+  const other = await freshGuest(browser);
+  await ownerWithInvite(other); // a second person with their own OM on the same Home
+  const guestsOnHome = async (): Promise<number> => {
+    const heading = page.getByRole("heading", { name: "People using your Beacon" });
+    if (!(await heading.isVisible())) {
+      await page.getByRole("button", { name: "Settings" }).click();
+      await page.getByRole("button", { name: /^Message delivery/ }).click();
+    }
+    await expect(heading).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(1500);
+    return page.getByText(/Using it now/).count();
+  };
+  const before = await guestsOnHome();
+  const tab = await other.context().newPage(); // a real navigation: a hash change in the open tab would not reload the app
+  await tab.goto(link);
+  await expect(tab.getByRole("heading", { name: /invited you/ })).toHaveCount(0);
+  await expect(tab.getByText("Accept this invite?")).toBeVisible({ timeout: 60_000 });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Settings" })).toBeVisible({ timeout: 60_000 });
+  expect(await guestsOnHome()).toBe(before);
+});
