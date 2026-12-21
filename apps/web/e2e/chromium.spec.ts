@@ -19,7 +19,7 @@ async function virtualAuthenticator(page: Page, o: AuthOptions): Promise<void> {
 test.describe("passkey wrapping", () => {
   test.use({ baseURL: "http://localhost:4176" }); // the real Core: the harness has no Settings > Lock
   // The first-run protection summary has no page of its own any more (2026-12-21); Settings > Lock says the same things in plain words.
-  const openLock = async (page: import("@playwright/test").Page): Promise<void> => {
+  const openLock = async (page: Page): Promise<void> => {
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: /^Lock/ }).click();
     await expect(page.getByRole("heading", { name: "Lock", level: 1 })).toBeVisible();
