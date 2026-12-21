@@ -3978,6 +3978,16 @@
       "path": "decisions/ADR-0354-invite-first-join-on-the-inviters-beacon-and-one-button-setup.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0355",
+      "title": "Android first: a thin host that packages the signed web bundle; iOS stays the Home Screen PWA for now",
+      "status": "Accepted by operator delegation (Majal, 2026-12-21: \"make preparations to allow android and ios releases. so when we build, our primary is p",
+      "date": "2026-12-21",
+      "path": "decisions/ADR-0355-android-first-a-thin-host-that-packages-the-web-bundle.md",
+      "amends": [],
+      "index_title": "Android first: a thin host that packages the signed web bundle; iOS stays the Home Screen PWA for now (native distribution, by delegation; implements ADR-0178, amends nothing)",
+      "amended_by": []
     }
   ]
 }

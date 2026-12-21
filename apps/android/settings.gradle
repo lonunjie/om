@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: MPL-2.0
+// OM for Android: a thin host for the same web bundle (ADR-0178, ADR-0355). Build: gradle -p apps/android :app:bundleRelease -PomWebDir=<site dir>
+pluginManagement {
+  repositories {
+    google()
+    mavenCentral()
+    gradlePluginPortal()
+  }
+}
+dependencyResolutionManagement {
+  repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+  repositories {
+    google()
+    mavenCentral()
+  }
+}
+rootProject.name = "om-android"
+include(":app")

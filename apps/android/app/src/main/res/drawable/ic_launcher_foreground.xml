@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- The PWA's maskable icon, inset so its whole picture sits in the 72dp an adaptive icon shows of its 108dp layer.
+     ic_launcher_foreground_image is copied from the packaged bundle at build time (app/build.gradle, copyOmIcon). -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+  android:drawable="@drawable/ic_launcher_foreground_image"
+  android:inset="18dp" />

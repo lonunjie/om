@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Same values as packages/om-design bg-canvas (light and dark) and the maskable icon's white field. -->
+<resources>
+  <color name="window_background">#F7F9FC</color>
+  <color name="icon_background">#FFFFFF</color>
+</resources>

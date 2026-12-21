@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "org.lonunjie.om",
+      "sha256_cert_fingerprints": [
+        "REPLACE:SHA-256 of the Play app-signing key (Play Console > Test and release > App integrity), AA:BB:...",
+        "REPLACE:SHA-256 of the operator's upload key, only if APKs signed with it are handed out directly"
+      ]
+    }
+  }
+]

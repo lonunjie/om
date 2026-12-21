@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MPL-2.0
+// The Android host packages a built OM web bundle (a release folder's site/) as app assets and serves it to a system WebView
+// at https://om.lonunjie.org from inside the app (ADR-0178 rule 3, ADR-0355). It never loads app code from the live site.
+//
+//   -PomWebDir=<dir>  the web bundle to package: a signed release's site/ for a store build, or a dev build's site/.
+//                     Default: ../../web/dist (whatever `pnpm --filter @om/web build` left there).
+//   -PomBuild=<0-99>  a build number inside one web version (default 0), so a rebuilt app can be uploaded again.
+plugins {
+  id "com.android.application"
+}
+
+def webPackage = new groovy.json.JsonSlurper().parse(rootProject.file("../web/package.json"))
+def webVersion = webPackage.version as String
+def versionParts = webVersion.tokenize(".").collect { it as int }
+if (versionParts.size() != 3) throw new GradleException("apps/web/package.json version must look like 1.2.3, found $webVersion")
+def omBuild = (providers.gradleProperty("omBuild").getOrElse("0")) as int
+if (omBuild < 0 || omBuild > 99) throw new GradleException("omBuild must be 0 to 99")
+def omWebDir = rootProject.file(providers.gradleProperty("omWebDir").getOrElse("../web/dist"))
+def generatedAssets = layout.buildDirectory.dir("generated/omweb/assets").get().asFile
+def generatedRes = layout.buildDirectory.dir("generated/omweb/res").get().asFile
+
+android {
+  namespace "org.lonunjie.om"
+  compileSdk 36
+
+  defaultConfig {
+    applicationId "org.lonunjie.om"
+    minSdk 26
+    targetSdk 36
+    // 0.3.3 build 0 -> 30300; 1.2.3 build 4 -> 1020304. Always grows with the web version.
+    versionCode ((versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]) * 100 + omBuild)
+    versionName webVersion
+    buildConfigField "String", "WEB_HOST", "\"om.lonunjie.org\""
+  }
+
+  buildFeatures {
+    buildConfig true
+  }
+
+  buildTypes {
+    release {
+      // No signingConfig: release outputs are unsigned. Signing happens on the operator's machine (deploy/android-sign.sh).
+      minifyEnabled false
+    }
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+
+  androidResources {
+    // wasm is already compact; keeping it uncompressed lets the asset be streamed without inflating it first.
+    noCompress += ["wasm"]
+    // The default pattern drops dot-files and "_"-directories; the bundle is packaged exactly as built.
+    ignoreAssetsPattern "!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
+  }
+
+  sourceSets {
+    main {
+      assets.srcDirs += [generatedAssets]
+      res.srcDirs += [generatedRes]
+    }
+  }
+
+  lint {
+    // The first builds run in CI without a person to read lint output; lint runs on demand (gradle :app:lint).
+    checkReleaseBuilds false
+  }
+}
+
+dependencies {
+  implementation "androidx.webkit:webkit:1.14.0"
+}
+
+// Copies the web bundle into the app's assets under www/. Fails when the folder is not a built bundle.
+def copyOmWeb = tasks.register("copyOmWeb", Sync) {
+  from(omWebDir)
+  into(new File(generatedAssets, "www"))
+  doFirst {
+    if (!new File(omWebDir, "index.html").isFile()) {
+      throw new GradleException("No web bundle at $omWebDir (index.html missing). Build one first, or pass -PomWebDir=<release>/site.")
+    }
+  }
+}
+
+// The launcher icon's foreground comes from the bundle's own maskable icon, so the app and the PWA share one picture.
+def copyOmIcon = tasks.register("copyOmIcon", Sync) {
+  from(new File(omWebDir, "icons/icon-maskable-512.png"))
+  into(new File(generatedRes, "drawable-nodpi"))
+  rename { "ic_launcher_foreground_image.png" }
+}
+
+tasks.named("preBuild") {
+  dependsOn(copyOmWeb, copyOmIcon)
+}

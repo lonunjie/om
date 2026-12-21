@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: MPL-2.0
+package org.lonunjie.om;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.window.OnBackInvokedDispatcher;
+
+import androidx.webkit.ServiceWorkerClientCompat;
+import androidx.webkit.ServiceWorkerControllerCompat;
+import androidx.webkit.WebViewFeature;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * OM's Android host (ADR-0355): one WebView showing the packaged web bundle at https://om.lonunjie.org. It adds platform
+ * capabilities only (files, camera and microphone permission, back, links); no messaging, crypto or account logic lives here.
+ */
+public final class MainActivity extends Activity {
+  private static final int REQUEST_FILES = 1;
+  private static final int REQUEST_MEDIA_PERMISSIONS = 2;
+
+  private WebView web;
+  private BundleServer server;
+  private ValueCallback<Uri[]> pendingFiles;
+  private PermissionRequest pendingPermission;
+
+  @SuppressLint("SetJavaScriptEnabled")
+  @Override
+  protected void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    server = new BundleServer(getAssets(), BuildConfig.WEB_HOST);
+    WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
+
+    web = new WebView(this);
+    setContentView(web);
+    keepClearOfSystemBars();
+
+    WebSettings s = web.getSettings();
+    s.setJavaScriptEnabled(true);
+    s.setDomStorageEnabled(true);
+    s.setAllowFileAccess(false);
+    s.setAllowContentAccess(false);
+    s.setGeolocationEnabled(false);
+    s.setSupportMultipleWindows(false);
+    s.setJavaScriptCanOpenWindowsAutomatically(false);
+    // A call's remote audio starts without a tap on the media element, as it does in the installed PWA.
+    s.setMediaPlaybackRequiresUserGesture(false);
+
+    // The service worker's own requests (bundle manifest, update checks) are served from the package too.
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)
+        && WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) {
+      ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(new ServiceWorkerClientCompat() {
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+          return server.handle(request);
+        }
+      });
+    }
+
+    web.setWebViewClient(new HostClient());
+    web.setWebChromeClient(new HostChrome());
+
+    if (Build.VERSION.SDK_INT >= 33) {
+      getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
+    }
+
+    if (savedInstanceState != null) {
+      web.restoreState(savedInstanceState);
+    } else {
+      web.loadUrl(startAddress(getIntent()));
+    }
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    Uri data = intent.getData();
+    // An invite or chat link opened while OM is running (an App Link to om.lonunjie.org).
+    if (data != null && isOwnOrigin(data)) web.loadUrl(data.toString());
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle outState) {
+    super.onSaveInstanceState(outState);
+    web.saveState(outState);
+  }
+
+  @Override
+  protected void onDestroy() {
+    if (web != null) web.destroy();
+    super.onDestroy();
+  }
+
+  @SuppressWarnings("deprecation")
+  @Override
+  public void onBackPressed() {
+    goBack();
+  }
+
+  private void goBack() {
+    if (web.canGoBack()) {
+      web.goBack();
+    } else {
+      finish();
+    }
+  }
+
+  private String startAddress(Intent intent) {
+    Uri data = intent == null ? null : intent.getData();
+    if (data != null && isOwnOrigin(data)) return data.toString();
+    return "https://" + BuildConfig.WEB_HOST + "/";
+  }
+
+  private static boolean isOwnOrigin(Uri uri) {
+    return "https".equals(uri.getScheme()) && BuildConfig.WEB_HOST.equalsIgnoreCase(uri.getHost());
+  }
+
+  /** Android 15+ draws apps edge to edge; pad the WebView so OM's own layout never sits under the status or navigation bar. */
+  @SuppressWarnings("deprecation")
+  private void keepClearOfSystemBars() {
+    web.setOnApplyWindowInsetsListener((v, insets) -> {
+      if (Build.VERSION.SDK_INT >= 30) {
+        Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.ime());
+        v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+      } else {
+        v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+            insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+      }
+      return insets;
+    });
+  }
+
+  private final class HostClient extends WebViewClient {
+    @Override
+    public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+      return server.handle(request);
+    }
+
+    @Override
+    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+      Uri url = request.getUrl();
+      if (isOwnOrigin(url)) return false;
+      // Any other page opens in the person's browser, never inside OM's window (a link someone sent, a sign-in page).
+      try {
+        startActivity(new Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE));
+      } catch (ActivityNotFoundException e) {
+        // No app can open it; stay where we are.
+      }
+      return true;
+    }
+  }
+
+  private final class HostChrome extends WebChromeClient {
+    @Override
+    public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+      if (pendingFiles != null) pendingFiles.onReceiveValue(null);
+      pendingFiles = callback;
+      try {
+        startActivityForResult(params.createIntent(), REQUEST_FILES);
+        return true;
+      } catch (ActivityNotFoundException e) {
+        pendingFiles = null;
+        return false;
+      }
+    }
+
+    @Override
+    public void onPermissionRequest(PermissionRequest request) {
+      // Only OM's own page may ask, and only for the camera and the microphone (calls, scanning an invite code).
+      if (!isOwnOrigin(request.getOrigin())) {
+        request.deny();
+        return;
+      }
+      List<String> missing = new ArrayList<>();
+      for (String resource : request.getResources()) {
+        String permission = androidPermission(resource);
+        if (permission != null && checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) missing.add(permission);
+      }
+      if (missing.isEmpty()) {
+        grantAllowed(request);
+        return;
+      }
+      if (pendingPermission != null) pendingPermission.deny();
+      pendingPermission = request;
+      requestPermissions(missing.toArray(new String[0]), REQUEST_MEDIA_PERMISSIONS);
+    }
+
+    @Override
+    public void onPermissionRequestCanceled(PermissionRequest request) {
+      if (pendingPermission == request) pendingPermission = null;
+    }
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+    super.onRequestPermissionsResult(requestCode, permissions, results);
+    if (requestCode != REQUEST_MEDIA_PERMISSIONS || pendingPermission == null) return;
+    PermissionRequest request = pendingPermission;
+    pendingPermission = null;
+    grantAllowed(request);
+  }
+
+  /** Grants the web page the resources whose Android permission the person allowed; denies when none were. */
+  private void grantAllowed(PermissionRequest request) {
+    List<String> granted = new ArrayList<>();
+    for (String resource : request.getResources()) {
+      String permission = androidPermission(resource);
+      if (permission != null && checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) granted.add(resource);
+    }
+    if (granted.isEmpty()) {
+      request.deny();
+    } else {
+      request.grant(granted.toArray(new String[0]));
+    }
+  }
+
+  private static String androidPermission(String resource) {
+    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) return Manifest.permission.CAMERA;
+    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) return Manifest.permission.RECORD_AUDIO;
+    return null;
+  }
+
+  @SuppressWarnings("deprecation")
+  @Override
+  protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    super.onActivityResult(requestCode, resultCode, data);
+    if (requestCode != REQUEST_FILES || pendingFiles == null) return;
+    pendingFiles.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+    pendingFiles = null;
+  }
+}

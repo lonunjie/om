@@ -1,0 +1,97 @@
+# Builds OM's Android host (apps/android, ADR-0355) UNSIGNED and uploads the APK and AAB as a workflow artifact.
+# No signing key or release secret is in GitHub (operator decision 2026-12-12): sign on the operator's machine with deploy/android-sign.sh.
+#   push to main touching the host  -> packages a development web bundle built from that commit (unsigned web bundle, dev mode)
+#   manual run with a release zip   -> packages that signed web release after the repository's own verifier accepts it
+#                                      (verify-release.mjs at this commit pins the release roots; the zip's own verify.mjs is not used)
+name: android
+on:
+  push:
+    branches: [main]
+    paths: ["apps/android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+    inputs:
+      signed_web_release_url:
+        description: "https address of a signed web release zip (om-web-X.Y.Z.zip). Empty: a development bundle from this commit."
+        type: string
+        default: ""
+      build_number:
+        description: "Build number within the web version, 0 to 99 (raise it to upload the same version again)."
+        type: string
+        default: "0"
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      RELEASE_URL: ${{ inputs.signed_web_release_url }}
+      BUILD_NUMBER: ${{ inputs.build_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Check inputs
+        run: |
+          set -eu
+          n=${BUILD_NUMBER:-0}
+          [[ $n =~ ^[0-9]{1,2}$ ]] || { echo "build_number must be 0 to 99"; exit 1; }
+          echo "OM_BUILD=$n" >> "$GITHUB_ENV"
+          if [ -n "${RELEASE_URL:-}" ]; then
+            [[ $RELEASE_URL =~ ^https://[^[:space:]]+\.zip$ ]] || { echo "signed_web_release_url must be an https address of a .zip"; exit 1; }
+          fi
+      - name: Development web bundle from this commit
+        if: ${{ inputs.signed_web_release_url == '' }}
+        run: |
+          set -eu
+          corepack enable
+          pnpm install --frozen-lockfile
+          (cd apps/web && node build/release.mjs --dev --no-zip --out "$RUNNER_TEMP/web")
+          site=$(ls -d "$RUNNER_TEMP"/web/*/site)
+          echo "OM_WEB_DIR=$site" >> "$GITHUB_ENV"
+          echo "OM_WEB_KIND=development bundle (unsigned, dev mode) from $GITHUB_SHA" >> "$GITHUB_ENV"
+      - name: Signed web release, checked by this commit's verifier
+        if: ${{ inputs.signed_web_release_url != '' }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/release"
+          curl -fsSL --proto '=https' --max-filesize 200000000 -o "$RUNNER_TEMP/release.zip" "$RELEASE_URL"
+          unzip -q "$RUNNER_TEMP/release.zip" -d "$RUNNER_TEMP/release"
+          dir=$(ls -d "$RUNNER_TEMP"/release/*/ | head -1)
+          node apps/web/build/verify-release.mjs "$dir" --require-signed
+          echo "OM_WEB_DIR=${dir%/}/site" >> "$GITHUB_ENV"
+          echo "OM_WEB_KIND=signed web release from $RELEASE_URL" >> "$GITHUB_ENV"
+      - name: Build unsigned APK and AAB
+        run: gradle -p apps/android --no-daemon :app:assembleRelease :app:bundleRelease "-PomWebDir=$OM_WEB_DIR" "-PomBuild=$OM_BUILD"
+      - name: Collect
+        run: |
+          set -eu
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          cp apps/android/app/build/outputs/apk/release/app-release-unsigned.apk "$out/om-android-unsigned.apk"
+          cp apps/android/app/build/outputs/bundle/release/app-release.aab "$out/om-android-unsigned.aab"
+          (cd "$OM_WEB_DIR" && find . -type f | LC_ALL=C sort | xargs sha256sum) > "$out/web-bundle.sha256"
+          {
+            echo "commit: $GITHUB_SHA"
+            echo "web bundle: $OM_WEB_KIND"
+            echo "build number: $OM_BUILD"
+            echo "UNSIGNED. Sign on the operator's machine: deploy/android-sign.sh"
+          } > "$out/BUILD.txt"
+          (cd "$out" && sha256sum om-android-unsigned.apk om-android-unsigned.aab web-bundle.sha256 BUILD.txt > SHA256SUMS)
+          cat "$out/BUILD.txt" "$out/SHA256SUMS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: om-android-unsigned-${{ github.sha }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 14
