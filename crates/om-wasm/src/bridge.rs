@@ -1669,6 +1669,10 @@ fn group_message_json(m: &om_core::groups::flow::GroupMsg) -> Value {
     if m.expressive_fallback {
         v["expressiveFallback"] = json!(true);
     }
+    if m.expires_at_s != 0 {
+        // When this device deletes it (EVENT_MODEL "Expiry"), so a screen hides it the moment its time passes.
+        v["expiresAt"] = json!(m.expires_at_s.saturating_mul(1000));
+    }
     if let Some(p) = &m.poll_view {
         let mut poll = json!({
             "options": p.options.iter().map(|(id, label, count)| match count {

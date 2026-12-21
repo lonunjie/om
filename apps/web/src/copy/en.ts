@@ -1038,6 +1038,13 @@ export const groupsCopy: GroupsCopy = {
     history: "New people do not see earlier messages.",
     timerOff: "Messages stay until they are deleted.",
     timerOn: (s) => `Messages disappear after ${duration(s)}.`,
+    timer: {
+      title: "Disappearing messages",
+      hint: "New messages in this group are deleted from everyone's devices after this time. Admins can change it, and everyone sees who did. Anyone can still copy or photograph a message before it goes.",
+      label: "Delete new messages after",
+      off: "Off",
+      after: (s) => DISAPPEAR_NAMES[s] ?? duration(s),
+    },
     confirm: {
       heading: "Make this group less strict?", lead: "This will change:",
       lines: {
@@ -1045,6 +1052,7 @@ export const groupsCopy: GroupsCopy = {
         join: "New people will join without an admin's OK.",
         device: "New devices of people in the group will join automatically.",
         history: "New people will be able to see earlier messages.",
+        timer: "New messages will stay longer, or stop disappearing.",
       },
       level: (l) => (l === "Custom" ? "The protection level goes down." : `The protection level goes down to ${l}.`),
       generic: "This makes the group less strict.",
@@ -1073,6 +1081,7 @@ export const groupsCopy: GroupsCopy = {
       }
     },
     youChanged: "You", someone: "Someone",
+    timer: (who, s) => (s === null ? `${who} turned off disappearing messages` : `${who} set messages to disappear after ${DISAPPEAR_NAMES[s] ?? duration(s)}`),
   },
   states: {
     label: "Group status",

@@ -26,7 +26,10 @@ const BUNDLES: Readonly<Record<GroupProtectionLevel, RoomFields>> = {
 export const bundleOf = (level: GroupProtectionLevel): RoomFields => BUNDLES[level];
 
 /** What a change makes less strict; each key has a plain line in the copy. */
-export type LoosenKey = "add" | "join" | "device" | "history" | "level";
+export type LoosenKey = "add" | "join" | "device" | "history" | "level" | "timer";
+
+/** A new disappearing timer is less strict when it turns the timer off or makes it longer (Core's `room::diff` rule). */
+export const timerLoosens = (cur: number | null, next: number | null): boolean => cur !== null && (next === null || next > cur);
 
 const joinRank = (v: number): number => (v === 1 ? 1 : v === 2 ? 2 : 0);
 const historyRank = (v: number): number => (v === 1 ? 2 : v === 2 ? 1 : 0);

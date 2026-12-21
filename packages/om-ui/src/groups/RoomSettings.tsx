@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { GroupDetailView, GroupEvent, GroupProtectionLevel, GroupRoomSetting } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import type { ConversationServices } from "../conversations/services";
 import type { GroupsCopy } from "./copy";
-import { PROTECTION_LEVELS, afterSetting, asLevel, loosenedBy, type LoosenKey } from "./protection";
+import { PROTECTION_LEVELS, afterSetting, asLevel, loosenedBy, timerLoosens, type LoosenKey } from "./protection";
 import { runGroupAction } from "./services";
+import { DISAPPEAR_TIMERS_S } from "../conversations/disappearing";
 import "./groups.css";
 
 export interface RoomSettingsProps {
@@ -32,6 +33,9 @@ export function RoomSettings({ services, copy, detail, onChanged }: RoomSettings
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const current = asLevel(p.profile);
+  const timerId = useId();
+  // The offered timers, and a value another client set that is not one of them, so the picker always shows what is in force.
+  const timers = p.disappearingTimer === null || DISAPPEAR_TIMERS_S.includes(p.disappearingTimer) ? DISAPPEAR_TIMERS_S : [...DISAPPEAR_TIMERS_S, p.disappearingTimer].sort((a, b) => a - b);
   const confirmRef = useRef<HTMLHeadingElement>(null);
   // A confirmation takes focus so the person hears what changes before anything else.
   useEffect(() => { if (ask !== null) confirmRef.current?.focus(); }, [ask]);
@@ -55,7 +59,9 @@ export function RoomSettings({ services, copy, detail, onChanged }: RoomSettings
   /** One tap: a tightening goes straight through; a loosening (by the screen's own reading) asks first. */
   const choose = (setting: GroupRoomSetting): void => {
     const next = afterSetting(p, setting);
-    const keys = next === null ? [] : loosenedBy(p, next);
+    const keys = "disappearing_timer" in setting
+      ? (timerLoosens(p.disappearingTimer, setting.disappearing_timer) ? ["timer" as const] : [])
+      : next === null ? [] : loosenedBy(p, next);
     setDone(null);
     setProblem(null);
     if (keys.length > 0) { setAsk({ setting, keys, level: "protection" in setting ? setting.protection : null }); return; }
@@ -108,7 +114,20 @@ export function RoomSettings({ services, copy, detail, onChanged }: RoomSettings
           ? [{ label: dev.loosen, setting: { new_device_policy: 1 } }]
           : [{ label: dev.tighten, cost: dev.tightenCost, setting: { new_device_policy: 2 } }])}
         <li className="om-group-settings__row"><Text as="p">{c.history}</Text></li>
-        <li className="om-group-settings__row"><Text as="p">{p.disappearingTimer === null ? c.timerOff : c.timerOn(p.disappearingTimer)}</Text></li>
+        <li className="om-group-settings__row">
+          <Text as="h4" size="md" weight="bold">{c.timer.title}</Text>
+          <Text as="p">{p.disappearingTimer === null ? c.timerOff : c.timerOn(p.disappearingTimer)}</Text>
+          <Text as="p" size="sm" tone="secondary">{c.timer.hint}</Text>
+          <label htmlFor={timerId}>{c.timer.label}</label>{" "}
+          {/* Turning it off or making it longer is less strict, so Core asks for the confirmation below first. */}
+          <select id={timerId} value={String(p.disappearingTimer ?? 0)} disabled={busy} onChange={(event) => {
+            const s = Number(event.target.value);
+            choose({ disappearing_timer: s === 0 ? null : s });
+          }}>
+            <option value="0">{c.timer.off}</option>
+            {timers.map((s) => <option key={s} value={String(s)}>{c.timer.after(s)}</option>)}
+          </select>
+        </li>
       </ul>
 
       {ask === null ? null : (

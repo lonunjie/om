@@ -26,6 +26,7 @@ import type { ExpressiveSurface } from "../expressive/host";
 import type { ReplyTarget } from "../conversations/ConversationView";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, ReplyChip, gistOf } from "../conversations/chatContext";
 import type { GroupsCopy } from "./copy";
+import { useUnexpired } from "../conversations/disappearing";
 import { GroupMembers } from "./GroupMembers";
 import { GroupRejoinReview } from "./GroupRejoin";
 import { GroupStatus } from "./GroupStatus";
@@ -85,7 +86,9 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const c = copy.chat;
   const api = groupApiOf(services);
   const [bump, setBump] = useState(0);
-  const { detail, messages, notices } = useGroupChat(services, groupId, refreshKey + bump + (events?.version ?? 0));
+  const { detail, messages: held, notices } = useGroupChat(services, groupId, refreshKey + bump + (events?.version ?? 0));
+  // A disappearing message is hidden the moment its time passes, without waiting for Core's next step to delete it.
+  const messages = useUnexpired(held);
   const invites = api === null ? [] : safeInvites(services);
   const names = usePeopleNames(detail);
   const [sheet, setSheet] = useState<"people" | "settings" | null>(null);
@@ -258,6 +261,12 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   );
 }
 
+/** The words of one change: the disappearing timer has its own line naming who set it; any other field says what it is now. */
+function noticeText(n: GroupsCopy["notices"], who: string, ch: GroupNoticeView["changes"][number]): string {
+  if (ch.field === "disappearing_timer" && (ch.to === "off" || /^[1-9]\d*$/.test(ch.to))) return n.timer(who, ch.to === "off" ? null : Number(ch.to));
+  return n.line(who, n.field[ch.field] ?? n.field["_"] ?? "", n.value(ch.field, ch.to));
+}
+
 /** A change of the group's settings, said as a system line. A loosening is marked in words (never colour alone). */
 function NoticeLine({ copy, notice, who }: { readonly copy: GroupsCopy; readonly notice: GroupNoticeView; readonly who: string }) {
   const n = copy.notices;
@@ -266,7 +275,7 @@ function NoticeLine({ copy, notice, who }: { readonly copy: GroupsCopy; readonly
       {notice.changes.map((ch) => (
         <p key={ch.field} className="om-group-notice__line" data-loosened={ch.loosened ? "true" : undefined}>
           {ch.loosened ? <strong className="om-group-notice__mark">{n.loosened}</strong> : null}
-          {ch.loosened ? " " : null}<bdi>{n.line(who, n.field[ch.field] ?? n.field["_"] ?? "", n.value(ch.field, ch.to))}</bdi>
+          {ch.loosened ? " " : null}<bdi>{noticeText(n, who, ch)}</bdi>
         </p>
       ))}
     </li>

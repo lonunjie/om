@@ -68,9 +68,10 @@ export const groupsTestCopy: GroupsCopy = {
       device: { title: "A member's new device", auto: "Automatic.", approval: "Admin approves.", tighten: "An admin approves new devices", tightenCost: "New devices wait.", loosen: "New devices join automatically" },
     },
     history: "New people do not see earlier messages.", timerOff: "Messages stay.", timerOn: (s) => `Messages disappear after ${String(s)} seconds.`,
+    timer: { title: "Disappearing messages", hint: "Admins can change it.", label: "Delete new messages after", off: "Off", after: (s) => `${String(s)} seconds` },
     confirm: {
       heading: "Make this group less strict?", lead: "This will change:",
-      lines: { add: "Anyone can add people.", join: "No admin's OK for new people.", device: "New devices join automatically.", history: "New people see earlier messages." },
+      lines: { add: "Anyone can add people.", join: "No admin's OK for new people.", device: "New devices join automatically.", history: "New people see earlier messages.", timer: "Messages stay longer." },
       level: (l) => `Level goes down to ${l}.`, generic: "Less strict.", announce: "Everyone will see who changed it.", confirm: "Make less strict", keep: "Keep it as it is",
     },
     applied: "Changed.", saving: "Saving",
@@ -82,6 +83,7 @@ export const groupsTestCopy: GroupsCopy = {
     field: { members_may_invite: "who can add people", join_rule: "how new people join", new_device_policy: "new devices", _: "a setting" },
     value: (f, c) => (f === "members_may_invite" ? (c === "anyone" ? "anyone in the group" : "only admins") : f === "join_rule" ? (c === "admin_approval" ? "an admin approves" : "automatic") : f === "new_device_policy" ? c : null),
     youChanged: "You", someone: "Someone",
+    timer: (who, s) => (s === null ? `${who} turned off disappearing messages` : `${who} set messages to disappear after ${String(s)} seconds`),
   },
   states: {
     label: "Group status",

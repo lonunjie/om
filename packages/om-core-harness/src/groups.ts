@@ -47,6 +47,8 @@ function applySetting(p: Policy, s: GroupRoomSetting): Policy | null {
   if ("members_may_invite" in s) return { ...p, membersMayInvite: s.members_may_invite };
   return { ...p, timer: s.disappearing_timer };
 }
+/** Content sent while the Room's timer is on disappears that long after it was sent (EVENT_MODEL "Expiry", groups). */
+const expiringAt = (g: Group, now: number): { expiresAt?: number } => (g.policy.timer === null ? {} : { expiresAt: now + g.policy.timer * 1000 });
 interface Invite { id: string; groupId: GroupId; groupName: string; dir: "outgoing" | "incoming"; state: GroupInviteView["state"]; relationshipId: ConversationId; peerAccount: string; createdMs: number }
 interface Store { groups: Map<GroupId, Group>; invites: Map<string, Invite>; held: Invite[]; overflow: HeldGroupOverflow }
 
@@ -91,6 +93,7 @@ function protectionOf(p: Policy): GroupProtectionView {
 
 export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecutionContext) => unknown; readonly hasRelationship: (ctx: ProfileExecutionContext, id: ConversationId) => boolean; readonly clock: () => number; readonly contactName?: (ctx: ProfileExecutionContext, id: ConversationId) => string | null }): GroupSim {
   const stores = new Map<string, Store>();
+  const expiring = (g: Group): { expiresAt?: number } => expiringAt(g, opts.clock());
   const listeners = new Set<(profileId: ProfileId, events: readonly GroupEvent[]) => void>();
   const changeListeners = new Set<(profileId: ProfileId) => void>();
   const emit = (ctx: ProfileExecutionContext, events: readonly GroupEvent[]): void => { for (const l of [...listeners]) l(ctx.profileId, events); };
@@ -179,7 +182,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
           if (!g || !selfIn(g)) return Promise.resolve(refuse("unknown_group"));
           if (intent.text.trim() === "") return Promise.resolve(refuse("empty_message"));
           const id = hex(16);
-          g.messages.push({ id, senderAccount: SELF, senderDevice: "dev-self", epoch: g.epoch, text: intent.text, atMs: opts.clock(), outgoing: true });
+          g.messages.push({ id, senderAccount: SELF, senderDevice: "dev-self", epoch: g.epoch, text: intent.text, atMs: opts.clock(), outgoing: true, ...expiring(g) });
           return Promise.resolve(done([{ kind: "message_sent", conversationId: g.id, id }]));
         }
         case "send_reply": {
@@ -187,7 +190,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
           if (intent.text.trim() === "") return Promise.resolve(refuse("empty_message"));
           if (!g.messages.some((m) => m.id === intent.replyTo)) return Promise.resolve(refuse("not_found"));
           const id = hex(16);
-          g.messages.push({ id, senderAccount: SELF, senderDevice: "dev-self", epoch: g.epoch, text: intent.text, atMs: opts.clock(), outgoing: true, replyTo: intent.replyTo });
+          g.messages.push({ id, senderAccount: SELF, senderDevice: "dev-self", epoch: g.epoch, text: intent.text, atMs: opts.clock(), outgoing: true, ...expiring(g), replyTo: intent.replyTo });
           return Promise.resolve(done([{ kind: "message_sent", conversationId: g.id, id }]));
         }
         case "send_mentions": {
@@ -201,7 +204,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
             at = m.end;
           }
           const id = hex(16);
-          g.messages.push({ id, senderAccount: SELF, senderDevice: "dev-self", epoch: g.epoch, text: intent.text, atMs: opts.clock(), outgoing: true, ...(intent.replyTo === undefined ? {} : { replyTo: intent.replyTo }), mentions: intent.mentions });
+          g.messages.push({ id, senderAccount: SELF, senderDevice: "dev-self", epoch: g.epoch, text: intent.text, atMs: opts.clock(), outgoing: true, ...expiring(g), ...(intent.replyTo === undefined ? {} : { replyTo: intent.replyTo }), mentions: intent.mentions });
           return Promise.resolve(done([{ kind: "message_sent", conversationId: g.id, id }]));
         }
         case "create_poll": {
@@ -247,6 +250,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
         case "room_setting": {
           if (!g || !selfIn(g)) return Promise.resolve(refuse("not_a_member"));
           if (!g.canManage) return Promise.resolve(refuse("not_authorized"));
+          if ("disappearing_timer" in intent.setting && intent.setting.disappearing_timer !== null && ![300, 3_600, 28_800, 86_400, 604_800, 2_419_200].includes(intent.setting.disappearing_timer)) return Promise.resolve(refuse("bad_timer"));
           const next = applySetting(g.policy, intent.setting);
           if (next === null) return Promise.resolve(refuse("setting_not_reachable"));
           const changes = diffPolicy(g.policy, next);
@@ -361,7 +365,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
     simulateMessage(ctx, conversationId, fromAccount, text) {
       const g = store(ctx).groups.get(conversationId);
       if (!g || !g.members.some((m) => m.account === fromAccount && m.status === "member")) return false;
-      g.messages.push({ id: hex(16), senderAccount: fromAccount, senderDevice: `dev-${fromAccount}`, epoch: g.epoch, text, atMs: opts.clock(), outgoing: false });
+      g.messages.push({ id: hex(16), senderAccount: fromAccount, senderDevice: `dev-${fromAccount}`, epoch: g.epoch, text, atMs: opts.clock(), outgoing: false, ...expiring(g) });
       return true;
     },
   };

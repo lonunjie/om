@@ -22,5 +22,7 @@ for the client, crypto_1to1, discovery, identity, metadata, relay, time and UX d
 ## Still open
 
 - A wasm Shell run that the line shows between two real Cores (batched pre-release run).
-- Disappearing Rooms (GroupControlState timer, `room.set_disappearing_timer`), where a real change event can say who.
+- ~~Disappearing Rooms~~ done 2026-12-21 (ADR-0318 amendment "Rooms"): senders set `expiry` from the Room timer,
+  receivers bound it by receipt plus the timer, Core sweeps and keeps tombstones, the Room page has the picker and the
+  chat line names who changed it. A two-real-Cores wasm Shell run of it joins the batched pre-release run.
 - A line for a local change no message has carried yet (the top banner covers it today).

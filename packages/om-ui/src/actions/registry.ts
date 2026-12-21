@@ -7,6 +7,7 @@ import type {
   ConfirmationToken, CoreIntent, CoreQuery, ExpressivePackIntent, GroupIntent, GroupRoomSetting, MessageId, OperationId, PrivacyPolicyLevel, ProfileExecutionContext, RecoveryCustodianCode, RecoveryScope,
 } from "@om/platform-api";
 import { carries, cleanTitle, previewableUrl } from "../conversations/linkPreviewDraft";
+import { DISAPPEAR_TIMERS_S } from "../conversations/disappearing";
 
 export type PresentationOp =
   | { readonly op: "navigate"; readonly conversationId: string }
@@ -136,6 +137,8 @@ function parseRoomSetting(v: unknown): GroupRoomSetting | null {
     case "join_rule": return x === 1 || x === 2 ? { join_rule: x } : null;
     case "new_device_policy": return x === 1 || x === 2 ? { new_device_policy: x } : null;
     case "members_may_invite": return typeof x === "boolean" ? { members_may_invite: x } : null;
+    // Off, or one of the timers a 1:1 chat offers (Core refuses any other from this device).
+    case "disappearing_timer": return x === null || (typeof x === "number" && DISAPPEAR_TIMERS_S.includes(x)) ? { disappearing_timer: x } : null;
     default: return null;
   }
 }

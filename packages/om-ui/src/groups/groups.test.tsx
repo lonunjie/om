@@ -361,6 +361,9 @@ describe("groups UI on the loopback harness", () => {
     expect(res({ conversationId: "g1", setting: { protection: 2, join_rule: 1 } })).toMatchObject({ status: "rejected" });
     expect(res({ conversationId: "g1", setting: { protection: 2 }, confirmed: "yes" })).toMatchObject({ status: "rejected" });
     expect(res({ conversationId: "g1", setting: { protection: 2 } }, "suggestion")).toMatchObject({ status: "rejected", code: "suggestion_cannot_confirm" });
+    expect(res({ conversationId: "g1", setting: { disappearing_timer: 3600 } })).toMatchObject({ status: "group", intent: { setting: { disappearing_timer: 3600 } } });
+    expect(res({ conversationId: "g1", setting: { disappearing_timer: null }, confirmed: true })).toMatchObject({ status: "group", intent: { setting: { disappearing_timer: null } } });
+    expect(res({ conversationId: "g1", setting: { disappearing_timer: 1234 } })).toMatchObject({ status: "rejected" });
   });
 
   it("another member's change reaches this person as a named notice", { timeout: 15000 }, async () => {
@@ -375,6 +378,41 @@ describe("groups UI on the loopback harness", () => {
     h.groups.simulateSettingChange(services.ctx, gid, "acct-c-ana", { members_may_invite: true });
     expect(await screen.findByText("Ana changed who can add people: now anyone in the group.", {}, { timeout: 5000 })).toBeTruthy();
     expect(screen.getAllByText("Less strict")).toHaveLength(1);
+  });
+
+  it("disappearing messages: an admin picks the Room timer, the line names who, new messages go on time, and turning it off asks first", { timeout: 15000 }, async () => {
+    const { h, services, sheet, gid, view } = await openSettings();
+    h.groups.simulateMessage(services.ctx, gid, "acct-c-ana", "before the timer");
+    const picker = within(sheet).getByLabelText("Delete new messages after");
+    await userEvent.selectOptions(picker, "3600");
+    await waitFor(() => { expect(h.groups.get(services.ctx, gid)?.protection.disappearingTimer).toBe(3600); });
+    expect(within(sheet).queryByText("Make this group less strict?")).toBeNull();
+    expect(await axeViolations(view.container)).toEqual([]);
+    // a message sent now carries when it goes; past that time the chat no longer shows it, and older ones stay
+    h.groups.simulateMessage(services.ctx, gid, "acct-c-ana", "gone soon");
+    const sent = h.groups.messages(services.ctx, gid).find((m) => m.text === "gone soon");
+    expect(sent?.expiresAt).toBe(1000 + 3_600_000);
+    expect(h.groups.messages(services.ctx, gid).find((m) => m.text === "before the timer")?.expiresAt).toBeUndefined();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    expect(await screen.findByText("You set messages to disappear after 3600 seconds")).toBeTruthy();
+    expect(screen.getByText("before the timer")).toBeTruthy();
+    expect(screen.queryByText("gone soon")).toBeNull();
+    // another admin shortens it: the line names them
+    h.groups.simulateSettingChange(services.ctx, gid, "acct-c-ana", { disappearing_timer: 300 });
+    expect(await screen.findByText("Ana set messages to disappear after 300 seconds", {}, { timeout: 5000 })).toBeTruthy();
+    // turning it off is less strict: it is named and confirmed first, then marked in the timeline
+    await userEvent.click(screen.getByRole("button", { name: "People in Family" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Room settings" }));
+    const again = await screen.findByRole("dialog", { name: "Settings for Family" });
+    await userEvent.selectOptions(within(again).getByLabelText("Delete new messages after"), "0");
+    const ask = await within(again).findByRole("group", { name: "Make this group less strict?" });
+    expect(within(ask).getByText("Messages stay longer.")).toBeTruthy();
+    expect(h.groups.get(services.ctx, gid)?.protection.disappearingTimer).toBe(300);
+    await userEvent.click(within(ask).getByRole("button", { name: "Make less strict" }));
+    await waitFor(() => { expect(h.groups.get(services.ctx, gid)?.protection.disappearingTimer).toBeNull(); });
+    await userEvent.click(within(again).getByRole("button", { name: "Close" }));
+    const off = await screen.findByText("You turned off disappearing messages");
+    expect(off.closest("p")?.textContent).toBe("Less strict You turned off disappearing messages");
   });
 
   it("states: held, undeliverable, blocked and an unfinished add are said honestly; a superseded Commit is silent", async () => {

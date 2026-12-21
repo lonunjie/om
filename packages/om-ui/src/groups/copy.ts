@@ -219,12 +219,14 @@ export interface GroupsCopy {
     readonly history: string;
     readonly timerOff: string;
     readonly timerOn: (seconds: number) => string;
+    /** The Room's disappearing-messages timer (EVENT_MODEL "Expiry", groups): one picker, off or an offered timer. */
+    readonly timer: { readonly title: string; readonly hint: string; readonly label: string; readonly off: string; readonly after: (seconds: number) => string };
     /** One line per level cost shown before choosing it comes from `protection.levels`. */
     readonly confirm: {
       readonly heading: string;
       readonly lead: string;
       /** What a loosening changes, by key (see `LoosenKey`). */
-      readonly lines: Readonly<Record<"add" | "join" | "device" | "history", string>>;
+      readonly lines: Readonly<Record<"add" | "join" | "device" | "history" | "timer", string>>;
       readonly level: (levelLabel: string) => string;
       /** Used when Core asks for a confirmation the screen did not predict. */
       readonly generic: string;
@@ -247,6 +249,8 @@ export interface GroupsCopy {
     readonly value: (field: string, code: string) => string | null;
     readonly youChanged: string;
     readonly someone: string;
+    /** The line for a change of the disappearing timer, naming who changed it; `seconds` is null when it was turned off. One line, no full stop. */
+    readonly timer: (who: string, seconds: number | null) => string;
   };
   /** Honest states of the group carriage. A state names the thing, what it means and what happens next. */
   readonly states: {

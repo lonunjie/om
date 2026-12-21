@@ -4597,3 +4597,256 @@ fn a_member_refreshes_its_own_leaf_in_a_profile_4_room() {
     );
     assert_eq!(head(&devs[0], &conv), untouched);
 }
+
+/// `ctx!` at another time (seconds after `NOW`), for the disappearing Room tests.
+macro_rules! ctx_at {
+    ($d:expr, $later_s:expr) => {
+        &mut GroupCtx {
+            engine: &mut $d.eng,
+            rng: &mut $d.rng,
+            now_ms: NOW + $later_s * 1000,
+            signer: &$d.signer,
+            my_account: $d.account.clone(),
+            calls: $d.calls.as_mut(),
+            large_rooms: $d.large_rooms,
+        }
+    };
+}
+
+/// One Room setting by device `i`, its Commit published and accepted, delivered everywhere.
+fn set_room(
+    devs: &mut [Dev],
+    i: usize,
+    conv: &[u8],
+    setting: om_core::groups::room::Setting,
+    confirmed: bool,
+) {
+    let d = &mut devs[i];
+    let rep = d
+        .app
+        .group_do(
+            ctx!(d),
+            GroupIntent::RoomSetting {
+                conversation_id: conv.to_vec(),
+                setting,
+                confirmed,
+            },
+        )
+        .unwrap();
+    pump(devs, i, rep);
+    let id = commit_id(&devs[i]);
+    let d = &mut devs[i];
+    d.app
+        .group_do(
+            ctx!(d),
+            GroupIntent::CommitPublished {
+                intent_id: id.clone(),
+            },
+        )
+        .unwrap();
+    let rep = d
+        .app
+        .group_do(ctx!(d), GroupIntent::CommitAccepted { intent_id: id })
+        .unwrap();
+    pump(devs, i, rep);
+}
+
+fn notices(d: &Dev, conv: &[u8]) -> Vec<om_core::groups::room::Notice> {
+    match d
+        .app
+        .group_query(GroupQuery::Notices {
+            conversation_id: conv.to_vec(),
+        })
+        .unwrap()
+    {
+        GroupView::Notices(n) => n,
+        _ => unreachable!(),
+    }
+}
+
+/// EVENT_MODEL "Expiry", groups: the Room's shared timer is changed only by a member holding
+/// `room.set_disappearing_timer`, every device records who changed it, new messages carry `expiry` from the timer in
+/// force, and every device deletes them on time, keeping a tombstone that a second copy cannot bring back.
+#[test]
+fn a_room_timer_is_set_by_an_admin_said_with_who_and_new_messages_disappear() {
+    use om_core::groups::room::Setting;
+    let (mut devs, conv) = room();
+    // a plain member may not change it, and this device offers only the 1:1 timers
+    let d = &mut devs[1];
+    let e = d
+        .app
+        .group_do(
+            ctx!(d),
+            GroupIntent::RoomSetting {
+                conversation_id: conv.clone(),
+                setting: Setting::DisappearingTimer(Some(3_600)),
+                confirmed: false,
+            },
+        )
+        .unwrap_err();
+    assert_eq!(e.0, "not_authorized");
+    let d = &mut devs[0];
+    let e = d
+        .app
+        .group_do(
+            ctx!(d),
+            GroupIntent::RoomSetting {
+                conversation_id: conv.clone(),
+                setting: Setting::DisappearingTimer(Some(1_234)),
+                confirmed: false,
+            },
+        )
+        .unwrap_err();
+    assert_eq!(e.0, "bad_timer");
+    // a message from before the timer does not disappear
+    say(&mut devs, 0, &conv, "before", None);
+    set_room(
+        &mut devs,
+        0,
+        &conv,
+        Setting::DisappearingTimer(Some(3_600)),
+        false,
+    );
+    let admin = om_core::crypto::hex(&devs[0].account);
+    for d in &devs {
+        assert_eq!(detail(d, &conv).protection.disappearing_timer, Some(3_600));
+        let n = notices(d, &conv);
+        let last = n.last().expect("the change is announced");
+        assert_eq!(last.by_account, admin, "everyone sees who changed it");
+        assert_eq!(last.changes.len(), 1);
+        assert_eq!(last.changes[0].field, "disappearing_timer");
+        assert_eq!(
+            (last.changes[0].from.as_str(), last.changes[0].to.as_str()),
+            ("off", "3600")
+        );
+    }
+    // B1 writes: every device deletes it an hour after it was sent and received
+    say(&mut devs, 1, &conv, "gone soon", None);
+    for d in &devs {
+        let m = msgs(d, &conv);
+        assert_eq!(m.len(), 2);
+        assert_eq!(m[0].expires_at_s, 0);
+        assert_eq!(m[1].expires_at_s, NOW / 1000 + 3_600);
+    }
+    let id = msgs(&devs[1], &conv)[1].id.clone();
+    for d in &mut devs {
+        d.app.group_expire(NOW / 1000 + 3_599);
+        assert_eq!(texts(d, &conv), ["before", "gone soon"]);
+        d.app.group_expire(NOW / 1000 + 3_600);
+        assert_eq!(texts(d, &conv), ["before"]);
+        let kept = d.app.group_msgs[&om_core::crypto::hex(&conv)]
+            .iter()
+            .find(|m| m.id == id)
+            .expect("the tombstone stays");
+        assert!(kept.deleted && kept.text.is_empty());
+        // and it survives a reload
+        d.app = serde_json::from_slice(&serde_json::to_vec(&d.app).unwrap()).unwrap();
+    }
+    // a step after the time sweeps too: C's copy goes when C next does anything
+    let (mut devs, conv) = room();
+    set_room(
+        &mut devs,
+        0,
+        &conv,
+        Setting::DisappearingTimer(Some(300)),
+        false,
+    );
+    say(&mut devs, 0, &conv, "short", None);
+    let d = &mut devs[3];
+    d.app
+        .group_do(
+            ctx_at!(d, 300),
+            GroupIntent::SendText {
+                conversation_id: conv.clone(),
+                text: "after".into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(texts(&devs[3], &conv), ["after"]);
+    // turning it off makes the Room less strict: it needs a confirmation, and later messages stay
+    let d = &mut devs[0];
+    let e = d
+        .app
+        .group_do(
+            ctx!(d),
+            GroupIntent::RoomSetting {
+                conversation_id: conv.clone(),
+                setting: Setting::DisappearingTimer(None),
+                confirmed: false,
+            },
+        )
+        .unwrap_err();
+    assert_eq!(e.0, "loosening_needs_confirmation");
+    set_room(&mut devs, 0, &conv, Setting::DisappearingTimer(None), true);
+    say(&mut devs, 1, &conv, "kept", None);
+    for d in &devs {
+        assert_eq!(detail(d, &conv).protection.disappearing_timer, None);
+        assert_eq!(msgs(d, &conv).last().unwrap().expires_at_s, 0);
+        let n = notices(d, &conv);
+        assert_eq!(n.last().unwrap().changes[0].to, "off");
+        assert!(n.last().unwrap().changes[0].loosened);
+    }
+}
+
+/// A receiver never keeps content past the sender's `expiry`, and bounds it by its own receipt plus the Room timer;
+/// content that arrives already past its time is kept only as a tombstone, so no later copy brings it back.
+#[test]
+fn room_content_past_its_time_on_arrival_is_never_shown() {
+    use om_core::groups::room::Setting;
+    let (mut devs, conv) = room();
+    let header = |devs: &[Dev], id: u8, text: &str| events::Header {
+        event_id: [id; 16],
+        conversation_id: conv.as_slice().try_into().unwrap(),
+        author_account: devs[0].account.as_slice().try_into().unwrap(),
+        author_device: devs[0].id().try_into().unwrap(),
+        clock: events::Hlc {
+            physical_ms: NOW,
+            logical: id.into(),
+        },
+        kind: events::K_CREATE,
+        body: events::message_create_body_with(Some(text), vec![]),
+    };
+    // already expired when it arrives
+    let plain = header(&devs, 1, "late").encode_expiring(None, None, Some(NOW / 1000 - 1));
+    let wire = craft_plain(&mut devs, 0, &conv, &plain);
+    assert!(deliver(&mut devs, 0, &wire).iter().all(|(_, r)| r.is_ok()));
+    // a sender's expiry is kept even with no Room timer
+    let plain = header(&devs, 2, "soon").encode_expiring(None, None, Some(NOW / 1000 + 60));
+    let wire = craft_plain(&mut devs, 0, &conv, &plain);
+    deliver(&mut devs, 0, &wire);
+    for d in &devs[1..] {
+        assert_eq!(texts(d, &conv), ["soon"]);
+        assert_eq!(msgs(d, &conv)[0].expires_at_s, NOW / 1000 + 60);
+    }
+    let again = header(&devs, 1, "late").encode_expiring(None, None, Some(NOW / 1000 - 1));
+    let wire = craft_plain(&mut devs, 0, &conv, &again);
+    deliver(&mut devs, 0, &wire);
+    for d in &devs[1..] {
+        assert_eq!(
+            texts(d, &conv),
+            ["soon"],
+            "a second copy does not bring it back"
+        );
+    }
+    // with a Room timer on, a message with no expiry (an older client) still goes at receipt plus the timer,
+    // and a longer expiry is cut to it
+    set_room(
+        &mut devs,
+        0,
+        &conv,
+        Setting::DisappearingTimer(Some(300)),
+        false,
+    );
+    let plain = header(&devs, 3, "no expiry").encode();
+    let wire = craft_plain(&mut devs, 0, &conv, &plain);
+    deliver(&mut devs, 0, &wire);
+    let plain = header(&devs, 4, "long").encode_expiring(None, None, Some(NOW / 1000 + 86_400));
+    let wire = craft_plain(&mut devs, 0, &conv, &plain);
+    deliver(&mut devs, 0, &wire);
+    for d in &devs[1..] {
+        let m = msgs(d, &conv);
+        let at = |t: &str| m.iter().find(|x| x.text == t).unwrap().expires_at_s;
+        assert_eq!(at("no expiry"), NOW / 1000 + 300);
+        assert_eq!(at("long"), NOW / 1000 + 300);
+    }
+}

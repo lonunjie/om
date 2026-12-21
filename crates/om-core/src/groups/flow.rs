@@ -241,6 +241,69 @@ pub struct GroupMsg {
     pub clock_ms: u64,
     #[serde(default)]
     pub clock_logical: u32,
+    /// When this device deletes the content, in wall-clock seconds (EVENT_MODEL "Expiry", groups): the sender's `expiry`,
+    /// bounded by local receipt plus the Room timer in force when it arrived; 0 for content that does not disappear.
+    #[serde(default, skip_serializing_if = "is_zero_s")]
+    pub expires_at_s: u64,
+}
+
+/// The event kinds that are content and so follow the Room's disappearing timer: a message and a poll. Edits, reactions
+/// and votes act on content and go with it.
+fn disappears(kind: u64) -> bool {
+    matches!(kind, events::K_CREATE | events::K_POLL_CREATE)
+}
+
+/// The tombstone of Room content that arrived already past its time: it keeps the EventID (so a second copy is
+/// deduplicated) and the order, nothing else.
+fn expired_record(
+    id: String,
+    author: &Author,
+    order: (u64, u64, u32),
+    delete_at_s: u64,
+) -> GroupMsg {
+    let mut m = GroupMsg {
+        id,
+        sender_account: author.account.clone(),
+        sender_device: author.device.clone(),
+        epoch: author.epoch,
+        at_ms: author.at_ms,
+        outgoing: author.mine,
+        ord_epoch: order.0,
+        clock_ms: order.1,
+        clock_logical: order.2,
+        expires_at_s: delete_at_s,
+        ..GroupMsg::default()
+    };
+    tombstone_room_msg(&mut m);
+    m
+}
+
+fn is_zero_s(n: &u64) -> bool {
+    *n == 0
+}
+
+/// When a receiver deletes a Room message's content, in wall-clock seconds (EVENT_MODEL "Expiry", groups): at the
+/// sender's `expiry`, and no later than receipt plus the Room timer in force on arrival. Never past `expiry`; 0 when
+/// neither applies.
+pub(crate) fn room_delete_at_s(expiry_s: Option<u64>, timer_s: Option<u64>, receipt_s: u64) -> u64 {
+    let bound = timer_s.map(|t| receipt_s.saturating_add(t));
+    match (expiry_s, bound) {
+        (Some(e), Some(b)) => e.min(b),
+        (e, b) => e.or(b).unwrap_or(0),
+    }
+}
+
+/// Erase an expired Room message's content and keep its record, so a late or second copy, edit or reaction cannot bring
+/// it back (DISAPPEARING_MESSAGES_AND_RETENTION sections 2 and 5). It is no longer listed, not even as removed.
+fn tombstone_room_msg(m: &mut GroupMsg) {
+    m.deleted = true;
+    m.redacted = false;
+    m.text.clear();
+    m.mentions.clear();
+    m.reactions.clear();
+    m.reply_to = None;
+    m.poll = None;
+    m.edited = false;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1527,6 +1590,7 @@ impl AppState {
     /// Execute one typed intent.
     pub fn group_do(&mut self, ctx: &mut GroupCtx<'_>, intent: GroupIntent) -> R<GroupReply> {
         self.maintain_rejoin_invites(ctx.now_ms);
+        self.group_expire(ctx.now_ms / 1000);
         let mut rep = GroupReply::default();
         match intent {
             GroupIntent::Create {
@@ -2388,6 +2452,12 @@ impl AppState {
         confirmed: bool,
         rep: &mut GroupReply,
     ) -> R<()> {
+        // This device offers the same timers as a 1:1 chat (ADR-0318 rule 1); the wire takes any value another client sets.
+        if let Setting::DisappearingTimer(Some(t)) = setting
+            && !crate::flows::DISAPPEAR_TIMERS_S.contains(&t)
+        {
+            return err("bad_timer");
+        }
         let g = self.group_state(conv)?;
         let me = Principal::account(ctx.my_account.clone());
         if g.member(&me).is_none() {
@@ -2541,6 +2611,22 @@ impl AppState {
                 conversation_id: conv.to_vec(),
                 account: x.clone(),
             });
+        }
+    }
+
+    /// Delete every Room message whose time has come, on this device (EVENT_MODEL "Expiry", groups). The record stays as a
+    /// tombstone with no text, reply, mentions, reactions or poll, and the attachment reference (which holds the content
+    /// key) is dropped (section 6). Runs at the start of every group step and with Core's own sweep.
+    pub fn group_expire(&mut self, now_s: u64) {
+        for (room, log) in self.group_msgs.iter_mut() {
+            for m in log.iter_mut() {
+                if m.expires_at_s != 0 && m.expires_at_s <= now_s && !m.deleted {
+                    tombstone_room_msg(m);
+                    if let Some(a) = self.group_attachments.get_mut(room) {
+                        a.remove(&m.id);
+                    }
+                }
+            }
         }
     }
 
@@ -2999,7 +3085,16 @@ impl AppState {
             kind,
             body,
         }
-        .encode_full(extension, carriage_capabilities(kind));
+        .encode_expiring(
+            extension,
+            carriage_capabilities(kind),
+            // Content sent while the Room's timer is on carries `expiry` = send time + timer, fixed now and never extended
+            // (EVENT_MODEL "Expiry", groups: the timer in force at the sending epoch).
+            g.policy
+                .disappearing_timer
+                .filter(|_| disappears(kind))
+                .map(|t| (ctx.now_ms / 1000).saturating_add(t)),
+        );
         let ev = if carriage_capabilities(kind).is_some() {
             carriage_event(&plain).ok_or(GroupError("bad_event"))?
         } else {
@@ -3184,6 +3279,18 @@ impl AppState {
         }
         let order = (author.epoch, ev.clock.physical_ms, ev.clock.logical);
         let members = self.group_member_accounts(conv).unwrap_or_default();
+        let receipt_s = author.at_ms / 1000;
+        let delete_at_s = if disappears(ev.kind) {
+            let timer = self
+                .group_state(conv)
+                .ok()
+                .and_then(|g| g.policy.disappearing_timer);
+            room_delete_at_s(ev.expiry_s, timer, receipt_s)
+        } else {
+            0
+        };
+        // Content that arrives already past its time is kept only as a tombstone (EVENT_MODEL "Expiry").
+        let expired_on_arrival = delete_at_s != 0 && delete_at_s <= receipt_s;
         let log = self.group_msgs.entry(h(conv)).or_default();
         let target = |ev: &events::Event| -> Option<String> {
             ev.body
@@ -3298,6 +3405,10 @@ impl AppState {
                 if log.iter().any(|x| x.id == id) {
                     return Applied::Nothing;
                 }
+                if expired_on_arrival {
+                    log.push(expired_record(id, author, order, delete_at_s));
+                    return Applied::Nothing;
+                }
                 if let Some(attachment) = attachment {
                     self.group_attachments
                         .entry(h(conv))
@@ -3318,6 +3429,7 @@ impl AppState {
                     clock_ms: order.1,
                     clock_logical: order.2,
                     topic: topic.clone(),
+                    expires_at_s: delete_at_s,
                     ..GroupMsg::default()
                 });
                 #[cfg(feature = "scope-engines")]
@@ -3346,6 +3458,10 @@ impl AppState {
                 {
                     return Applied::Refused("too_many_polls");
                 }
+                if expired_on_arrival {
+                    log.push(expired_record(id, author, order, delete_at_s));
+                    return Applied::Nothing;
+                }
                 log.push(GroupMsg {
                     id: id.clone(),
                     sender_account: author.account.clone(),
@@ -3365,6 +3481,7 @@ impl AppState {
                     ord_epoch: order.0,
                     clock_ms: order.1,
                     clock_logical: order.2,
+                    expires_at_s: delete_at_s,
                     ..GroupMsg::default()
                 });
                 Applied::Created(id)
@@ -3638,6 +3755,7 @@ impl AppState {
         wire: GroupWire,
     ) -> R<GroupReply> {
         self.maintain_rejoin_invites(ctx.now_ms);
+        self.group_expire(ctx.now_ms / 1000);
         let mut rep = GroupReply::default();
         match (wire, from) {
             (

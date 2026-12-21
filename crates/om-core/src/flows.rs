@@ -1932,6 +1932,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 }
             }
         }
+        // Rooms follow the same lifecycle under their shared timer (EVENT_MODEL "Expiry", groups).
+        self.st.app.group_expire(now_s);
     }
 
     /// A text message with mentions (ADR-0199). In a one-to-one chat the only person who can be mentioned is the other one;

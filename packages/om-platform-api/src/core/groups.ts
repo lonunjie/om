@@ -378,6 +378,8 @@ export interface GroupMessageView {
   readonly mentions?: readonly GroupMentionInput[];
   /** One entry per reaction key: how many members have it set and whether one is you. */
   readonly reactions?: readonly GroupReactionView[];
+  /** When this device deletes it, in ms since the epoch (EVENT_MODEL "Expiry", groups); absent when it does not disappear. */
+  readonly expiresAt?: number;
 }
 /** 1 open, 2 resolved, 3 archived. */
 export type GroupTopicStatus = 1 | 2 | 3;
