@@ -88,4 +88,14 @@ export interface HomeSettingsServices {
   readonly more?: MoreHomesServices;
   /** Present when this device holds the owner's setup secret for the main delivery service: what happens to calls past the free allowance. */
   readonly media?: MediaChoiceServices;
+  /** Present on the owner's own Beacon when it can host guests (ADR-0354): who is using it as a first home, and removing them. */
+  readonly guests?: GuestsServices;
+}
+
+/** One person chatting first on this Beacon. The Beacon knows no names: only when they came and whether the place is still open. */
+export interface GuestItem { readonly id: string; readonly joinedAt: number; readonly expiresAt: number; readonly state: "live" | "removed" | "expired" }
+export interface GuestsServices {
+  /** `null`: the Beacon could not be asked. */
+  readonly list: () => Promise<readonly GuestItem[] | null>;
+  readonly remove: (id: string) => Promise<boolean>;
 }

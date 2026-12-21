@@ -19,10 +19,13 @@ export async function noPasskeys(page: Page): Promise<void> {
 }
 
 /** The deploy-button way, a choice card (operator, 2026-12-19). */
-export const OWN_RELAY_CHOICE = /^Use your Cloudflare account \+ GitHub$/;
+export const OWN_RELAY_CHOICE = /^Set up with Cloudflare and GitHub$/;
 
 /** "Set up my own, free" opens a page asking for the two accounts first: press "I have it" for both and continue (2026-11-14, D30). */
 export async function chooseOwnRelay(page: Page): Promise<void> {
+  // The Cloudflare + GitHub way sits behind the quiet "Other ways" link (operator, 2026-12-21).
+  const other = page.getByRole("button", { name: "Other ways" });
+  if ((await other.count()) > 0 && (await other.getAttribute("aria-expanded")) === "false") await other.click();
   await page.getByRole("button", { name: OWN_RELAY_CHOICE }).click();
   await expect(page.getByRole("heading", { name: "Before you start" })).toBeVisible();
   for (const b of await page.getByRole("button", { name: "I have it" }).all()) await b.click();

@@ -39,6 +39,8 @@ import { useCalls } from "./useCalls";
 import { addBusyProbe } from "../sw/busy";
 import { CallHost } from "./CallHost";
 import { GuestBar } from "../join/GuestBar";
+import { GuestsList } from "../join/GuestsList";
+import { AlertsAsk } from "./AlertsAsk";
 import { setInviterName, type GuestStage } from "../join/guest";
 import { RoomCallHost } from "./RoomCallHost";
 import { useGroupCall } from "./useGroupCall";
@@ -118,7 +120,7 @@ export interface ShellProps {
   readonly invite?: { readonly platform: OnboardingPlatform; readonly renderQr: (payload: string) => ReactNode; readonly shareLink?: (coreLink: string) => string };
   /** An invitation link that was opened here, and the chat it is expected to add. */
   /** Chatting first on the inviter's service (ADR-0354): a bar after an hour, and sending waits after a day. */
-  readonly guest?: { readonly stage: GuestStage; readonly onFinished: () => void };
+  readonly guest?: { readonly stage: GuestStage; readonly onFinished: () => void; /** The inviter wrote back for the first time (the bar then waits one hour of use). */ readonly replied: boolean; readonly onReply: (at: number) => void };
   readonly incoming?: {
     /** The opened link's token: the shell asks "Accept this invite?" until it is accepted or declined. */
     readonly token: string | null;
@@ -308,6 +310,12 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     }
     if (next.size !== seen.size || [...next].some(([id, at]) => seen.get(id) !== at)) setSeenTimes(next);
   }, [seen, digests, chatIds, selected, draftSync]);
+  useEffect(() => {
+    if (guest === undefined || guest.replied) return;
+    let first: number | undefined;
+    for (const d of digests.values()) for (const at of d.incomingAt) first = first === undefined ? at : Math.min(first, at);
+    if (first !== undefined) guest.onReply(first);
+  }, [digests, guest]);
   const unread = useMemo(() => {
     const out = new Map<ConversationId, number>();
     if (seen === null) return out;
@@ -612,7 +620,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
                     {expressive === undefined ? null : <Text as="p">{expressive.copy.perDevice}</Text>}
                     {devicesExtra}
                   </>
-                ) : settings === "delivery" && home !== undefined ? <HomeScreen services={home} copy={homeCopy} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} />
+                ) : settings === "delivery" && home !== undefined ? <><HomeScreen services={home} copy={homeCopy} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} />{home.guests === undefined ? null : <GuestsList services={home.guests} />}</>
                   : settings === "protection" ? <><ProtectionScreen services={services} copy={protectionCopy} /><LinkPreviewSetting on={linkPreviews} onChange={setLinkPreviews} copy={conversationCopy.attachments.linkPreview.setting} /></>
                   : settings === "lock" && lock !== undefined ? <LockScreen services={lock} />
                   : settings === "display" && display !== undefined ? <DisplayScreen services={display} />
@@ -666,6 +674,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
                 onDismissUndeliverable={groupEvents.dismissUndeliverable} onDismissSettingBlocked={groupEvents.dismissSettingBlocked} onDismissAdmitBlocked={groupEvents.dismissAdmitBlocked}
               />
             ) : null}
+            {alerts === undefined ? null : <AlertsAsk alerts={alerts} messageArrived={[...digests.values()].some((d) => d.incomingAt.length > 0)} />}
             {guest?.stage === "bar" ? <GuestBar variant="bar" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} /> : null}
             {incoming?.token != null ? (
               <section className="om-page om-stack">

@@ -43,26 +43,27 @@ export async function redeemPass(baseUrl: string, pass: string, admissionHashHex
   return "full";
 }
 
-export interface GuestRecord { readonly beacon: string; readonly since: number; readonly name: string }
+/** `replyAt`: when the inviter first wrote back. The bar waits for both an hour of use and that first reply (ADR-0354 decision 7). */
+export interface GuestRecord { readonly beacon: string; readonly since: number; readonly name: string; readonly replyAt?: number }
 const GUEST_KEY = "om.guest-v1";
 
 export function readGuest(store: Store | null = local()): GuestRecord | null {
   try {
     const v: unknown = JSON.parse(store?.getItem(GUEST_KEY) ?? "null");
     if (typeof v !== "object" || v === null) return null;
-    const { beacon, since, name } = v as { beacon?: unknown; since?: unknown; name?: unknown };
-    return typeof beacon === "string" && typeof since === "number" && typeof name === "string" ? { beacon, since, name } : null;
+    const { beacon, since, name, replyAt } = v as { beacon?: unknown; since?: unknown; name?: unknown; replyAt?: unknown };
+    return typeof beacon === "string" && typeof since === "number" && typeof name === "string" ? { beacon, since, name, ...(typeof replyAt === "number" ? { replyAt } : {}) } : null;
   } catch { return null; }
 }
 export function writeGuest(g: GuestRecord, store: Store | null = local()): void { try { store?.setItem(GUEST_KEY, JSON.stringify(g)); } catch { /* blocked storage: the guest limits then simply do not show */ } }
 export function clearGuest(store: Store | null = local()): void { try { store?.removeItem(GUEST_KEY); } catch { /* nothing to clear */ } }
 
-/** Where a guest stands: nothing to say, a gentle bar (1 hour on), or sending waits (24 hours on). Reading always works. */
+/** Where a guest stands: nothing to say, a gentle bar (the later of 1 hour of use and the inviter's first reply), or sending waits (24 hours on). Reading always works. */
 export type GuestStage = "none" | "bar" | "send_waits";
 export function guestStage(g: GuestRecord | null, now: number): GuestStage {
   if (g === null) return "none";
   const age = now - g.since;
-  return age >= GUEST_SEND_WAITS_AFTER_MS ? "send_waits" : age >= GUEST_BAR_AFTER_MS ? "bar" : "none";
+  return age >= GUEST_SEND_WAITS_AFTER_MS ? "send_waits" : age >= GUEST_BAR_AFTER_MS && g.replyAt !== undefined ? "bar" : "none";
 }
 
 /** A name kept across the restart that follows joining (the restart reloads the page). */
@@ -77,6 +78,12 @@ export function takeJoin(store: Store | null = local()): { readonly name: string
   } catch { return null; }
 }
 export function forgetJoin(store: Store | null = local()): void { try { store?.removeItem(NAME_KEY); } catch { /* nothing */ } }
+
+/** "Already using OM on another device?" (ADR-0354 decision 7): the person takes a guest place only to reach the device-linking page; they never get a second identity. */
+const LINK_KEY = "om.guest-linking-v1";
+export const markLinking = (): void => { try { globalThis.sessionStorage.setItem(LINK_KEY, "1"); } catch { /* the page then shows the invite as usual */ } };
+export const isLinking = (): boolean => { try { return globalThis.sessionStorage.getItem(LINK_KEY) === "1"; } catch { return false; } };
+export const clearLinking = (): void => { try { globalThis.sessionStorage.removeItem(LINK_KEY); } catch { /* nothing */ } };
 
 export interface JoinEnv { readonly indexedDB: IDBFactory; readonly fetch?: typeof fetch; readonly allowLoopbackHttp?: boolean }
 

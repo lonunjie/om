@@ -73,6 +73,17 @@ the frozen wire, the scope contracts), so adding them later needs no re-architec
 | Plugins | ✗ not packageable yet (checked 2026-12-19): Core's policy engine and the settings screen are built, but nothing runs plugin code. Missing: the web plugin runtime on a separate site, the device vault signer, and a way to install a plugin from a link. Open question for the operator: which site serves plugin frames (ADR-0266 rule 10 needs a different registrable domain; the design does not say whose) |
 | Bridges | ✗ not packageable yet (checked 2026-12-19): Core's bridge control, the Room views and a Matrix test adapter are built, but no bridge endpoint exists for a person to run (build plan slice 6) |
 
+## Planned next (operator, 2026-12-21; none of this is built)
+
+Focus is frictionless Cloudflare Beacons first; other providers later. These are plans, not commitments to a date.
+
+- **Free-usage tracker.** The Beacon counts its own requests and storage for the day (it never holds a Cloudflare token). Settings shows a ring, "Today: 12% of your free use", and a tap opens the details. A quiet warning at 80%, a plain choice at 100%.
+- **Beacon updates.** Plan: [`2026-12-21-beacon-updates-plan.md`](docs/reports/2026-12-21-beacon-updates-plan.md). Revisit when Worker Loader is generally available on the free plan.
+- **Hosted Beacon option.** A provider-neutral hosting slot, so a person who does not want their own Cloudflare account can choose a hosted Beacon from any provider that meets the same wire.
+- **Native apps.** Android first, then iOS.
+- **Second invite origin and app choice** (ADR-0130): an invite landing that offers the native app and a second independent web origin.
+- **Opt-in first-run measurement** of button wording, off by default, consent before anything leaves the device.
+
 ## What never changes, in any phase
 
 - **Nothing leaves a device without the person's consent.** A crash or usage report, when built, is off by default and

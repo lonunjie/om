@@ -6,7 +6,8 @@
 // address once it answers as a delivery service that asks for it). Moving away calls Core's `retire_home` for every unlocked identity and then
 // records the service as leaving, so the next connection passes it to the provider as "draining" and Core does not add a route there again.
 import { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX, adoptAdmission, hasPendingAdmission, checkProviderUrl, createIndexedDbSecretStore, createMediaSettingsClient, pendingAdmissionHash, probeHome, readAdmission, type HttpProvider, type MediaSettingsResult } from "@om/provider-http";
-import type { DeliveryServiceItem, HomeSettingsServices, MediaChoiceServices, MoreHomesServices } from "@om/ui";
+import { toBase64Url } from "@om/home-wire";
+import type { DeliveryServiceItem, GuestItem, GuestsServices, HomeSettingsServices, MediaChoiceServices, MoreHomesServices } from "@om/ui";
 import { MAX_HOMES, addBackupHome, hasBuildDefault, markHomeLeaving, resolveHomeSet, saveRelayUrl, type HomeSet, type ProviderChoice, type ProviderEnv } from "./providerConfig";
 import { httpsOnly } from "./relaySetup";
 import { clearGuest, readGuest, releaseGuestPlace } from "../join/guest";
@@ -125,6 +126,28 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
     } catch { return { kind: "failed" }; }
   }
 
+  // Guests of the owner's own Beacon (ADR-0354): asked with the setup secret for the main service; a guest holds no such secret there.
+  const guests: GuestsServices | undefined = main === undefined || readGuest() !== null ? undefined : {
+    async list() {
+      try {
+        const admission = await readAdmission(secrets, main);
+        if (admission === undefined) return null;
+        const r = await (env.fetch ?? globalThis.fetch.bind(globalThis))(`${main}/v1/sponsorship/guests`, { headers: { "om-admission": toBase64Url(admission) } });
+        if (r.status !== 200) return null;
+        const rows = (await r.json()) as { guest_id: string; redeemed_at: number; expires_at: number; state: GuestItem["state"] }[];
+        return rows.map((g) => ({ id: g.guest_id, joinedAt: g.redeemed_at * 1000, expiresAt: g.expires_at * 1000, state: g.state }));
+      } catch { return null; }
+    },
+    async remove(id) {
+      try {
+        const admission = await readAdmission(secrets, main);
+        if (admission === undefined || !/^[0-9a-f]{32}$/.test(id)) return false;
+        const r = await (env.fetch ?? globalThis.fetch.bind(globalThis))(`${main}/v1/sponsorship/guests/${id}`, { method: "DELETE", headers: { "om-admission": toBase64Url(admission) } });
+        return r.status < 300;
+      } catch { return false; }
+    },
+  };
+
   const build = (retire: RetireHome | undefined): HomeSettingsServices => {
     const m = more(retire);
     return {
@@ -140,6 +163,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
       reconnect,
       ...(m === undefined ? {} : { more: m }),
       ...(media === undefined ? {} : { media }),
+      ...(guests === undefined ? {} : { guests }),
     };
   };
   return { ...build(undefined), bindCore: (retire) => build(retire) };

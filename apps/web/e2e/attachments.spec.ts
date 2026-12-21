@@ -55,7 +55,7 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
   await walkSetup(page, { stopAt: "invite", name: "Alice" });
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
-  expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+$/);
+  expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+(?:~[A-Za-z0-9_-]+){0,2}$/);
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
   await addIdentity(page);
   await walkSetup(page, { stopAt: "invite", name: "Bob" });

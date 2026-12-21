@@ -23,7 +23,9 @@ describe("guest joining (ADR-0354)", () => {
   it("the bar comes after one hour and sending waits after a day; a finished person sees neither", () => {
     const g = { beacon: "https://b.example", since: 1_000_000, name: "A" };
     expect(guestStage(g, g.since + GUEST_BAR_AFTER_MS - 1)).toBe("none");
-    expect(guestStage(g, g.since + GUEST_BAR_AFTER_MS)).toBe("bar");
+    expect(guestStage(g, g.since + GUEST_BAR_AFTER_MS)).toBe("none"); // an hour of use, but nobody has written back yet
+    expect(guestStage({ ...g, replyAt: g.since + 5 }, g.since + GUEST_BAR_AFTER_MS - 1)).toBe("none"); // a reply, but not yet an hour
+    expect(guestStage({ ...g, replyAt: g.since + 5 }, g.since + GUEST_BAR_AFTER_MS)).toBe("bar");
     expect(guestStage(g, g.since + GUEST_SEND_WAITS_AFTER_MS)).toBe("send_waits");
     expect(guestStage(null, g.since + GUEST_SEND_WAITS_AFTER_MS * 9)).toBe("none");
   });

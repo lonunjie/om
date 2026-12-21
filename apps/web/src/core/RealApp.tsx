@@ -24,7 +24,8 @@ import type { GroupsSetup } from "./GroupsGate";
 import { ROOMS_OFFERED } from "./roomsRelease";
 import { relayJustConnected } from "./relaySetup";
 import { getJoinHost } from "../join/host";
-import { clearGuest, forgetJoin, guestStage, readGuest, rememberJoin, takeJoin, writeGuest, passFor } from "../join/guest";
+import { BeaconDown } from "./BeaconDown";
+import { clearGuest, clearLinking, isLinking, markLinking, forgetJoin, guestStage, readGuest, rememberJoin, takeJoin, writeGuest, passFor } from "../join/guest";
 import type { HomeHost } from "./homeSettings";
 import type { CallMediaProvider } from "@om/provider-http";
 import { pushQuieter, unavailableProvider, type ConfiguredProvider } from "./provider";
@@ -184,6 +185,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
       <ToastProvider dismissLabel={t.toastDismiss}>
       <div className="om-app">
       {banner}
+      <BeaconDown provider={provider} />
       {boot.k === "loading" ? <Starting /> : null}
       {boot.k === "no_vault" ? <Notice heading={t.vaultUnavailable.heading} body={t.vaultUnavailable.body} /> : null}
       {boot.k === "failed" ? <Notice heading={t.coreFailed.heading} body={t.coreFailed.body} /> : null}
@@ -305,6 +307,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
         onDone={(result) => {
           if (result.safetyCodePending !== null) savePendingSafetyCode(pending.id, result.safetyCodePending);
           if (result.inviteAccepted) { clearPendingInvite(); expectNewChat([]); }
+          clearLinking();
           const joined = takeJoin();
           if (joined !== null) { writeGuest({ beacon: joined.beacon, since: Date.now(), name: joined.name }); forgetJoin(); }
           navigate(CHATS, { replace: true }); // first run can start at any address; the app proper starts at the root
@@ -440,7 +443,7 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
     <DeviceNotices services={settingsServices} copy={devicesCopy} />
     <Shell
       key={`${activeId}:${ctx.generation}`} services={shellServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} lock={lock} backup={backup} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(portability === undefined ? {} : { portability })}
-      guest={{ stage: guestStageNow, onFinished: () => { clearGuest(); setGuestRec(null); } }}
+      guest={{ stage: guestStageNow, replied: guestRec?.replyAt !== undefined, onFinished: () => { clearGuest(); setGuestRec(null); }, onReply: (at) => { const g = readGuest(); if (g !== null && g.replyAt === undefined) { const next = { ...g, replyAt: at }; writeGuest(next); setGuestRec(next); } } }}
       incoming={{ token, newChatAfter, autoAccept: guestRec !== null, onAccepted: (known) => { clearPendingInvite(); expectNewChat(known); }, onDeclined: clearPendingInvite, onNewChatOpened: clearExpectedNewChat }}
       {...(pending === null ? {} : { safetyCode: { keyOperationId: pending, platform, onResolved: resolve } })}
     />
@@ -474,6 +477,11 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
       <JoinInvite
         copy={joinInviteCopy} frame={onboardingCopy.frame} inviter={getPendingInviteExtras().name}
         onNormalSetup={() => { setNormalSetup(true); }}
+        onOtherDevice={() => {
+          // The link page needs a service to talk through: take a guest place, then open the "I already use OM" page. No second account is made.
+          markLinking();
+          void joinHost.join(inviterBeacon, pass).then((r) => (r === "joined" ? joinHost.save(inviterBeacon) : false)).then((ok) => { if (ok) joinHost.reconnect(); else { clearLinking(); setNormalSetup(true); } }, () => { clearLinking(); setNormalSetup(true); });
+        }}
         onJoin={async (name) => {
           rememberJoin(name, inviterBeacon);
           const r = await joinHost.join(inviterBeacon, pass);
@@ -492,7 +500,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
     <>
       <OnboardingFlow
         key={pending.id} client={rt} registry={registry} ctx={pending.ctx} vault={vault} platform={platform} copy={onboardingCopy}
-        scanLinkQr={linkScan.scanQr} scanApprovalQr={approvalScan.scanQr} incomingInvite={first ? token : null}
+        scanLinkQr={linkScan.scanQr} scanApprovalQr={approvalScan.scanQr} incomingInvite={first && !isLinking() ? token : null}
         allowJoin={allowJoin} onJoinRestart={onJoinRestart} onRecoveryRestart={onRecoveryRestart}
         skipWelcome {...(joinedAs === undefined ? {} : { joinedAs })} onDone={onDone} {...(first ? {} : { addingIdentity: { backLabel: t.backToSettings, onBack: onCancel } })}
       />

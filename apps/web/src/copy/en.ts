@@ -311,8 +311,8 @@ export const conversationCopy: ConversationCopy = {
     refusal: (r) => {
       switch (r.error) {
         case "too_large": return r.max > 0 ? `This file is too big to send right now. Files up to ${fileSize(r.max)} can be sent.` : "This file is too big to send right now.";
-        case "storage_full": return "Your delivery service has no room for files right now. Try again later.";
-        case "no_blob_store": return "Your delivery service does not hold files, so files cannot be sent yet.";
+        case "storage_full": return "There is no room for files right now. Try again later.";
+        case "no_blob_store": return "Files cannot be sent from here yet.";
         case "empty": return "That file is empty.";
         case "invalid": return "That file cannot be sent.";
         case "unsupported": return "This version of OM cannot send files here yet.";
@@ -329,7 +329,7 @@ export const conversationCopy: ConversationCopy = {
     downloaded: "Download started",
     formatDay: (ms) => shortDay.format(new Date(ms)),
     direct: {
-      tooBigNotSent: (limit) => (limit === null || limit <= 0 ? "This file is too big to send with your delivery service, so it was not sent." : `This file is too big to send with your delivery service, so it was not sent. It takes files up to ${fileSize(limit)}.`),
+      tooBigNotSent: (limit) => (limit === null || limit <= 0 ? "This file is too big to send, so it was not sent." : `This file is too big to send, so it was not sent. The limit is ${fileSize(limit)}.`),
       offer: "You can send it straight to them while they are online. Nothing is kept for later.",
       send: "Send it straight to them",
       unavailable: "Sending a file straight to them is not available on this device yet.",
@@ -1049,7 +1049,7 @@ export const groupsCopy: GroupsCopy = {
     held: { title: "Waiting for a group update", body: "A group update is waiting for more information before OM can use it. OM keeps it for now and tries again." },
     undeliverable: {
       title: (n) => `${String(n)} group ${n === 1 ? "message" : "messages"} could not be delivered`,
-      body: "A delivery service refused them, so OM will not keep trying. Send them again to try once more.",
+      body: "They could not be delivered, so OM will not keep trying. Send them again to try once more.",
       dismiss: "OK",
     },
     settingBlocked: { title: (g) => (g === "" ? "A settings change could not be made" : `A settings change in ${g} could not be made`), dismiss: "OK" },
@@ -1128,8 +1128,8 @@ export const appStrings: AppStrings = {
   requestsHeading: "People who want to reach you",
   conversationOpened: "Conversation opened",
   notConnected: {
-    heading: "Not connected to a delivery service",
-    body: "OM is running on this device, but no delivery service is set up yet. You can create your identity here; messages cannot be sent or received until one is connected.",
+    heading: "Not connected yet",
+    body: "OM is running on this device, but it is not connected yet. You can create your identity here; messages cannot be sent or received until it is.",
   },
   vaultUnavailable: {
     heading: "This browser cannot protect your data",
@@ -1139,7 +1139,7 @@ export const appStrings: AppStrings = {
   settings: "Settings",
   addProfile: "Add identity",
   providerStatus: {
-    none: "Not connected to a delivery service. Nothing leaves this device until one is set up.",
+    none: "Not connected. Nothing leaves this device until OM is connected.",
     loopback: "TEST LOOPBACK PROVIDER, NOT PRODUCTION. Messages never leave this page.",
   },
   coreLoading: "Getting OM ready",
@@ -2180,7 +2180,7 @@ export const groupCallCopy: GroupCallCopy = {
     device: "The microphone or camera isn’t available.",
     connection: "This call couldn’t connect.",
     refused: "This Room doesn’t allow you to start or join a call.",
-    noRelay: "Your delivery service doesn’t offer a private route for people who aren’t your contacts.",
+    noRelay: "Your connection doesn’t offer a private route for people who aren’t your contacts.",
     noForwarder: "This call is too big to join privately: none of your contacts in it is carrying it.",
     allowance: "The person carrying this call has used up their calling allowance for this month.",
   },
@@ -2228,13 +2228,13 @@ export const callCopy = {
   retry: "Try again",
   cancel: "Cancel",
   preparing: "Getting your call ready…",
-  noDirect: "Your protection settings need a private route for calls. This delivery service doesn’t offer one.",
+  noDirect: "Your protection settings need a private route for calls. This connection doesn’t offer one.",
   missed: "Missed call",
   missedSeveral: "Missed calls",
   time: (ms: number) => conversationCopy.view.formatTime(ms),
   errors: {
     unsupported: "This browser can’t make protected calls.",
-    privacy: "Your protection settings need a private route for calls. This delivery service doesn’t offer one.",
+    privacy: "Your protection settings need a private route for calls. This connection doesn’t offer one.",
     permission: "Your browser didn’t allow access to the microphone or camera.",
     privateUnavailable: "A private route isn’t available right now.",
     relayConnection: "This call couldn’t connect.",
@@ -3143,9 +3143,9 @@ export const discoveryCopy: DiscoveryCopy = {
     wellKnownHelp: (d) => `For this address to work, ${d} has to serve this text at /.well-known/om:`,
     unpublish: "Take down",
     unpublishConfirm: "Take down for good",
-    queued: "Saved on this device. It will reach your delivery service when you are back online.",
+    queued: "Saved on this device. It will go out when you are back online.",
     failed: "That did not work. Try again.",
-    rejected: { conflict: "You already have that address.", quota: "You can have up to 4 addresses.", unavailable: "Set up a delivery service first.", stale_state: "Finish setting up this identity first." },
+    rejected: { conflict: "You already have that address.", quota: "You can have up to 4 addresses.", unavailable: "Finish setting up first.", stale_state: "Finish setting up this identity first." },
     invalid: ADDRESS_INVALID,
   },
 };
@@ -3182,3 +3182,30 @@ export const guestCopy = {
   start: "Continue with Google or Apple",
   later: "Not now",
 } as const;
+
+/** Settings > Message delivery: the people using your Beacon as a first home (ADR-0354). A Beacon knows no names. */
+export const guestsListCopy = {
+  heading: "People using your Beacon",
+  intro: "Friends you invited chat here first, until they set up their own. Your Beacon sees who talks to whom and when, never what.",
+  none: "Nobody right now.",
+  loadFailed: "Could not ask your Beacon. Try again in a moment.",
+  joined: (when: string): string => `Joined ${when}`,
+  state: { live: "Using it now", removed: "Removed", expired: "Ended by itself" },
+  remove: "Remove",
+  removeLabel: (when: string): string => `Remove the guest who joined ${when}`,
+  removeNote: "They can still read what is already there. They just cannot start anything new here.",
+  removeFailed: "That did not work. Try again.",
+} as const;
+
+/** The one plain ask for alerts, shown after the first message arrives (never before). */
+export const alertsAskCopy = {
+  ask: "Want a nudge when someone writes to you?",
+  yes: "Yes, tell me",
+  no: "Not now",
+  install: "Add OM to your home screen to get messages.",
+  gotIt: "Got it",
+  label: "Message alerts",
+} as const;
+
+/** When the service that carries messages cannot be reached. Calm, no blame, nothing to do. */
+export const beaconDownCopy = { waiting: "Messages are waiting to send. OM keeps trying." } as const;

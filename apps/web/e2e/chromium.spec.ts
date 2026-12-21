@@ -17,26 +17,35 @@ async function virtualAuthenticator(page: Page, o: AuthOptions): Promise<void> {
 }
 
 test.describe("passkey wrapping", () => {
-  // The first-run protection summary lived on the removed second setup page (2026-12-21); its home in Settings is an open item in the handoff.
-  test.fixme("a device-bound PRF passkey wraps the vault with no reduced-protection notice", async ({ page }) => {
+  // The first-run protection summary has no page of its own any more (2026-12-21); Settings > Lock says the same things in plain words.
+  const openLock = async (page: import("@playwright/test").Page): Promise<void> => {
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: /^Lock/ }).click();
+    await expect(page.getByRole("heading", { name: "Lock", level: 1 })).toBeVisible();
+  };
+
+  test("a device-bound PRF passkey wraps the vault with no reduced-protection notice", async ({ page }) => {
     await virtualAuthenticator(page, { prf: true, backupEligible: false });
-    await onboard(page, { stopAt: "protected" });
-    await expect(page.getByText("Your chats are protected by a passkey: your fingerprint, face or screen code, or your password manager.")).toBeVisible();
-    await expect(page.getByText(/shared between your devices/)).toHaveCount(0);
+    await onboard(page, { stopAt: "invite" });
+    await openLock(page);
+    await expect(page.getByText("Locked by this device")).toBeVisible();
+    await expect(page.getByText(/copies it between your devices/)).toHaveCount(0);
   });
 
-  test.fixme("a synced passkey wraps the vault and the reduced at-rest property is stated", async ({ page }) => {
+  test("a synced passkey wraps the vault and the reduced at-rest property is stated", async ({ page }) => {
     await virtualAuthenticator(page, { prf: true, backupEligible: true });
-    await onboard(page, { stopAt: "protected" });
-    await expect(page.getByText("Your chats are protected by a passkey: your fingerprint, face or screen code, or your password manager.")).toBeVisible();
-    await expect(page.getByText(/shared between your devices/)).toBeVisible();
+    await onboard(page, { stopAt: "invite" });
+    await openLock(page);
+    await expect(page.getByText("Locked by your passkey")).toBeVisible();
+    await expect(page.getByText(/copies it between your devices/)).toBeVisible();
   });
 
-  test.fixme("an authenticator without PRF falls back to a browser-held key and says so", async ({ page }) => {
+  test("an authenticator without PRF falls back to a browser-held key and says so", async ({ page }) => {
     await virtualAuthenticator(page, { prf: false, backupEligible: false });
-    await onboard(page, { stopAt: "protected" });
-    await expect(page.getByText("Your chats are protected by a private key kept in this browser. Nothing asks for a fingerprint or code to open them here.")).toBeVisible();
-    await expect(page.getByText(/copy this browser.s data/)).toBeVisible();
+    await onboard(page, { stopAt: "invite" });
+    await openLock(page);
+    await expect(page.getByText("Not locked on this device")).toBeVisible();
+    await expect(page.getByText("Anyone who can use this browser can read your chats.")).toBeVisible();
   });
 
   test("passphrase layered over a PRF passkey completes onboarding", async ({ page }, info) => {

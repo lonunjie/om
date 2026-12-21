@@ -170,7 +170,7 @@ test("selected repositories stall in the rehearsal, then full access on a test a
   expect(await secret(page, "admission-pending-v1")).toBeNull();
 
   await walkSetup(page, { stopAt: "invite" });
-  await expect(page.getByText("Not connected to a delivery service")).toHaveCount(0);
+  await expect(page.getByText("Not connected yet")).toHaveCount(0);
   // Making an invite creates a mailbox at the locked Home: it only works with the admission secret kept for this address.
   await page.getByRole("button", { name: "Show my QR" }).click();
   await expect(page.locator("code[translate=no]").first()).toContainText("/#invite/");
@@ -179,7 +179,7 @@ test("selected repositories stall in the rehearsal, then full access on a test a
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("Not connected to a delivery service")).toHaveCount(0);
+  await expect(page.getByText("Not connected yet")).toHaveCount(0);
   expect(unexpected).toEqual([]);
 });
 
