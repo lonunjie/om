@@ -6,6 +6,9 @@ import { helpCopy as c } from "../copy/en";
 
 declare const __OM_VERSION__: string | undefined;
 export const appVersion = (): string => (typeof __OM_VERSION__ === "string" ? __OM_VERSION__ : "dev");
+declare const __OM_BUILD__: string | undefined;
+/** The short git commit the build was made from ("unknown" outside a git checkout, "dev" in a unit test). */
+export const appBuild = (): string => (typeof __OM_BUILD__ === "string" && __OM_BUILD__ !== "" ? __OM_BUILD__ : "dev");
 
 /** The browser and system family only, never a version or anything finer: "Chrome on macOS". */
 export const platformLabel = (ua: string = typeof navigator === "undefined" ? "" : navigator.userAgent): string => {

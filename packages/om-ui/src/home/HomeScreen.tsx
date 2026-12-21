@@ -17,6 +17,8 @@ export interface HomeScreenProps {
   readonly facts?: ReactNode;
   /** Puts text on the clipboard (the host knows how); `false` when it could not. Without it the setup value for a backup is shown to select by hand. */
   readonly copyText?: (text: string) => Promise<boolean>;
+  /** False when the host shows `MoreServices` elsewhere, for example in its Settings page's "More" fold (ADR-UIUX-0019). Default true. */
+  readonly showMore?: boolean;
 }
 
 type Checked = { readonly k: "idle" } | { readonly k: "checking" } | { readonly k: "done"; readonly result: HomeProbeResult };
@@ -29,7 +31,7 @@ const savable = (r: HomeProbeResult): r is Extract<HomeProbeResult, { kind: "ok"
  * Settings > Your Home. The user types an address, the host asks that address who it is, and only then can it be chosen.
  * A choice takes effect on reconnect, and there is deliberately no way to arrive here pre-filled from a link.
  */
-export function HomeScreen({ services, copy, refreshMs = 4000, facts, copyText }: HomeScreenProps) {
+export function HomeScreen({ services, copy, refreshMs = 4000, facts, copyText, showMore = true }: HomeScreenProps) {
   const { current } = services;
   const [text, setText] = useState("");
   const [checked, setChecked] = useState<Checked>({ k: "idle" });
@@ -152,7 +154,7 @@ export function HomeScreen({ services, copy, refreshMs = 4000, facts, copyText }
 
       {services.media === undefined ? null : <MediaAllowance media={services.media} copy={copy.media} />}
 
-      {services.more === undefined ? null : <MoreServices services={services} more={services.more} copy={copy} {...(copyText === undefined ? {} : { copyText })} />}
+      {services.more === undefined || !showMore ? null : <MoreServices services={services} more={services.more} copy={copy} {...(copyText === undefined ? {} : { copyText })} />}
 
       {saved === "failed" ? <Text as="p" role="alert">{copy.saveFailed}</Text> : null}
       {saved === "chosen" || saved === "cleared" ? (

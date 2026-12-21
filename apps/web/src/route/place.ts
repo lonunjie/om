@@ -21,7 +21,7 @@ import { useCallback, useSyncExternalStore } from "react";
 /** The Settings pages (ADR-UIUX-0019): the profile page, the seven main-list pages and Advanced. */
 export type SettingsPage = "menu" | "profile" | "notifications" | "privacy" | "storage" | "devices" | "appearance" | "beacon" | "help" | "advanced";
 /** A part of a Settings page: the pages that existed before ADR-UIUX-0019, now headed sections. */
-export type SettingsSection = "alerts" | "lock" | "protection" | "recovery" | "backup" | "history" | "devices" | "display" | "delivery" | "help" | "plugins" | "addProfile" | "delete";
+export type SettingsSection = "alerts" | "lock" | "protection" | "recovery" | "backup" | "history" | "devices" | "display" | "delivery" | "help" | "about" | "plugins" | "diagnostics" | "rawEditor" | "beaconSees" | "storageUsed" | "addProfile" | "delete";
 export type Place =
   | { readonly kind: "chats"; readonly chat: string | null }
   | { readonly kind: "settings"; readonly page: SettingsPage; /** Only from an old address: the section to bring into view. Never part of the address. */ readonly section?: SettingsSection }

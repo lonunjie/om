@@ -118,3 +118,29 @@ a.om-menu__row { text-decoration: none; }
 .om-settings-profile { display: flex; align-items: center; gap: var(--om-space-3); }
 .om-settings-section + .om-settings-section { padding-block-start: var(--om-space-4); border-block-start: 1px solid var(--om-hairline); }
 .om-settings-section--danger { margin-block-start: var(--om-space-6, var(--om-space-4)); }
+
+/* A Settings page's "More" fold (ADR-UIUX-0019): Tier 2 settings, closed until asked for. One level deep, never a menu. */
+.om-settings-more { border-block-start: 1px solid var(--om-hairline); padding-block-start: var(--om-space-2); }
+.om-settings-more__summary { display: flex; align-items: center; justify-content: space-between; gap: var(--om-space-3); min-block-size: var(--om-target-min); padding-block: var(--om-space-2); cursor: pointer; list-style: none; font-weight: var(--om-weight-bold); color: var(--om-color-text-secondary); }
+.om-settings-more__summary::-webkit-details-marker { display: none; }
+.om-settings-more__summary svg { transition: transform var(--om-motion-standard) var(--om-ease-enter); }
+.om-settings-more[open] > .om-settings-more__summary svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .om-settings-more__summary svg { transition: none; } }
+.om-settings-more__summary:focus-visible { outline: 3px solid var(--om-color-focus-ring); outline-offset: 2px; border-radius: var(--om-radius-sm); }
+
+/* Advanced: diagnostics and "Edit all settings". */
+.om-diag { margin: 0; padding: var(--om-space-3); border: 1px solid var(--om-color-border-subtle); border-radius: var(--om-radius-md); background: var(--om-color-bg-sunken); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--om-text-sm-size); }
+.om-raw__list { margin: 0; padding: 0; list-style: none; }
+.om-raw__row { display: grid; gap: var(--om-space-2); padding-block: var(--om-space-3); border-block-end: 1px solid var(--om-hairline); }
+.om-raw__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--om-space-1) var(--om-space-3); }
+.om-raw__key { font-weight: var(--om-weight-bold); overflow-wrap: anywhere; }
+.om-raw__where, .om-raw__value { font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }
+.om-raw__values { display: flex; flex-wrap: wrap; gap: var(--om-space-2) var(--om-space-5, var(--om-space-4)); margin: 0; }
+.om-raw__values > div { display: flex; gap: var(--om-space-2); align-items: baseline; }
+.om-raw__values dt { font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }
+.om-raw__values dd { margin: 0; }
+.om-raw__select { min-block-size: var(--om-target-min); padding-inline: var(--om-space-2); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-sm); background: var(--om-color-bg-canvas); color: var(--om-color-text-primary); font: inherit; }
+.om-raw__actions { display: flex; flex-wrap: wrap; gap: var(--om-space-2); align-items: center; }
+.om-contents { display: contents; }
+.om-whatsnew { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: var(--om-space-1); }
+.om-licenses { max-block-size: 60dvh; overflow: auto; }

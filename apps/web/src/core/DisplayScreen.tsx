@@ -1,6 +1,7 @@
 // Settings > Display: light or dark, text size, spacing and motion for this device. Each choice applies at once and is kept
 // in this browser (displayPrefs); nothing here is synced, sent or backed up.
 import type { SettingKey } from "./settingsRegistry";
+import { useSettingsPass, useShows } from "./settingsTiers";
 import { createContext, useContext, type ReactNode } from "react";
 import { Text } from "@om/ui";
 import { displayCopy as c } from "../copy/en";
@@ -18,10 +19,12 @@ export const useDisplay = (): DisplayServices | undefined => useContext(DisplayC
 export function DisplayScreen({ services }: { readonly services: DisplayServices }) {
   const { value, set } = services;
   const choose = <K extends keyof DisplayPrefs>(key: K, v: DisplayPrefs[K]): void => { set({ ...value, [key]: v }); };
+  // Inside a page's "More" fold only the Tier 2 choices show, under the fold's own heading (ADR-UIUX-0019).
+  const inMore = useSettingsPass() === "more";
   return (
-    <section className="om-lock" aria-labelledby="om-display-h">
-      <Text as="h1" size="xl" weight="bold" id="om-display-h">{c.heading}</Text>
-      <Text as="p" size="sm" tone="secondary">{c.hint}</Text>
+    <section className="om-lock" aria-labelledby={inMore ? undefined : "om-display-h"} aria-label={inMore ? c.heading : undefined}>
+      {inMore ? null : <Text as="h1" size="xl" weight="bold" id="om-display-h">{c.heading}</Text>}
+      {inMore ? null : <Text as="p" size="sm" tone="secondary">{c.hint}</Text>}
       <Choices id="appearance" setting="appearance.theme" heading={c.appearance.heading}>
         {APPEARANCES.map((a) => <Choice key={a} group="appearance" label={c.appearance[a]} checked={value.appearance === a} onPick={() => { choose("appearance", a); }} />)}
       </Choices>
@@ -40,6 +43,7 @@ export function DisplayScreen({ services }: { readonly services: DisplayServices
 
 function Choices({ id, setting, heading, hint, children }: { readonly id: string; /** Its key in `settingsRegistry.ts`. */ readonly setting: SettingKey; readonly heading: string; readonly hint?: string; readonly children: ReactNode }) {
   const h = `om-display-${id}-h`;
+  if (!useShows(setting)) return null;
   return (
     <section className="om-lock__section" aria-labelledby={h} data-setting={setting}>
       <Text as="h2" size="lg" weight="bold" id={h}>{heading}</Text>

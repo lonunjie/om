@@ -14,7 +14,7 @@ export type InstallState =
 
 const isStandalone = (): boolean => {
   const nav = navigator as Navigator & { standalone?: boolean };
-  return window.matchMedia("(display-mode: standalone)").matches || nav.standalone === true;
+  return (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches) || nav.standalone === true;
 };
 
 // iPadOS 13+ reports a Mac user agent; touch points tell them apart.

@@ -91,13 +91,14 @@ describe("Settings pages from the engineering entry only (ADR-0299)", () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  it("has no Advanced row or page unless the host supplies plugin settings; the old plugins address goes nowhere then", async () => {
+  it("keeps Advanced (diagnostics, Edit all settings) without plugins, and shows no plugin settings there then", async () => {
     await mount([], [], undefined, undefined, "/settings");
     expect(await screen.findByRole("navigation", { name: "Settings" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Advanced/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Advanced/ })).toBeTruthy();
     cleanup();
     await mount([], [], undefined, undefined, "/settings/plugins");
-    await vi.waitFor(() => { expect(window.location.pathname).toBe("/"); });
+    await vi.waitFor(() => { expect(window.location.pathname).toBe("/settings/advanced"); });
+    expect(await screen.findByRole("heading", { name: "Diagnostics" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Plugin settings" })).toBeNull();
   });
 
@@ -121,9 +122,9 @@ describe("Settings pages from the engineering entry only (ADR-0299)", () => {
       chooseImportSource: () => Promise.resolve({ status: "cancelled" }),
       importHistory: () => Promise.resolve({ status: "cancelled" }),
     };
-    await mount([], [], undefined, undefined, "/settings");
-    expect(await screen.findByRole("navigation", { name: "Settings" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Chats and storage/ })).toBeNull();
+    await mount([], [], undefined, undefined, "/settings/storage");
+    expect(await screen.findByRole("heading", { name: "Space used" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Import and export" })).toBeNull();
     cleanup();
     await mount([], [], undefined, undefined, "/settings", portability);
     const user = userEvent.setup();
@@ -164,7 +165,7 @@ describe("Settings structure (ADR-UIUX-0019)", () => {
     const nav = await screen.findByRole("navigation", { name: "Settings" });
     const rows = within(nav).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.querySelector(".om-menu__title")?.textContent ?? "");
     expect(rows[0]).toBe("Me, open your profile");
-    expect(rows.slice(1)).toEqual(["Privacy and safety", "Devices", "Appearance", "Help and about"]);
+    expect(rows.slice(1)).toEqual(["Privacy and safety", "Chats and storage", "Devices", "Appearance", "Help and about", "Advanced"]);
     expect(within(nav).queryByRole("button", { name: /Delete/ })).toBeNull();
     expect(within(nav).queryByRole("button", { name: /Add identity|Add another profile/ })).toBeNull();
   });
@@ -232,6 +233,80 @@ describe("Settings structure (ADR-UIUX-0019)", () => {
       cleanup();
     }
     expect([...seen].sort()).toEqual(expect.arrayContaining(["advanced.plugins", "appearance.theme", "devices.linked", "help.report", "privacy.linkPreviews", "privacy.protectionLevel", "privacy.recoveryKey", "profile.addProfile", "profile.delete", "storage.importExport"]));
+  });
+});
+
+describe("tiers on each page (ADR-UIUX-0019, job 2)", () => {
+  const extra = { onAddProfile: vi.fn(), onIdentityClosed: () => Promise.resolve() };
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: /min-width/.test(q), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("shows Tier 1 at the top of a page and Tier 2 only inside its folded More", async () => {
+    const display: DisplayServices = { value: DEFAULT_DISPLAY, set: vi.fn() };
+    await mount([], [], undefined, undefined, "/settings/appearance", undefined, display, extra);
+    await vi.waitFor(() => { expect(document.querySelector("[data-settings-page=appearance]")).not.toBeNull(); });
+    const top = document.querySelector("[data-settings-pass=top]");
+    const more = document.querySelector<HTMLDetailsElement>("details[data-settings-pass=more]");
+    expect(more).not.toBeNull();
+    expect(more?.open).toBe(false);
+    for (const el of document.querySelectorAll("[data-settings-pass] [data-setting]")) {
+      const entry = settingEntry(el.getAttribute("data-setting") ?? "");
+      expect(entry?.tier, entry?.key).toBe(el.closest("[data-settings-pass]") === top ? 1 : 2);
+    }
+    expect(top?.querySelector("[data-setting='appearance.theme']")).not.toBeNull();
+    expect(more?.querySelector("[data-setting='appearance.density']")).not.toBeNull();
+    expect(screen.getByText("More")).toBeTruthy();
+  });
+
+  it("puts Delete this profile in the Profile page's More fold, last", async () => {
+    await mount([], [], undefined, undefined, "/settings/profile", undefined, undefined, extra);
+    await vi.waitFor(() => { expect(document.querySelector("[data-settings-page=profile]")).not.toBeNull(); });
+    const more = document.querySelector("details[data-settings-pass=more]");
+    expect(more?.querySelector("[data-setting='profile.delete']")).not.toBeNull();
+    expect(document.querySelector("[data-settings-pass=top] [data-setting='profile.delete']")).toBeNull();
+  });
+
+  it("opens one setting from Ctrl/Cmd+K, unfolding More when it lives there", async () => {
+    const display: DisplayServices = { value: DEFAULT_DISPLAY, set: vi.fn() };
+    await mount([contact("1", "Sam")], [], undefined, undefined, "/", undefined, display, extra);
+    await screen.findByRole("option", { name: /Sam/ });
+    const user = userEvent.setup();
+    await user.keyboard("{Control>}k{/Control}");
+    const box = await screen.findByRole("combobox", { name: "Omnibar" });
+    await user.type(box, "spacing");
+    await user.click(within(screen.getByRole("listbox", { name: "Results" })).getByRole("option", { name: /Spacing/ }));
+    await vi.waitFor(() => { expect(window.location.pathname).toBe("/settings/appearance"); });
+    await vi.waitFor(() => { expect(document.querySelector<HTMLDetailsElement>("details[data-settings-pass=more]")?.open).toBe(true); });
+  });
+
+  it("lists every offered setting in Edit all settings, resets a look choice, and sends the rest to its page", async () => {
+    const set = vi.fn();
+    const display: DisplayServices = { value: { ...DEFAULT_DISPLAY, appearance: "dark" }, set };
+    await mount([], [], undefined, undefined, "/settings/advanced", undefined, display, extra);
+    await screen.findAllByRole("region", { name: "Edit all settings" });
+    const editor = document.querySelector<HTMLElement>(".om-raw") ?? document.body;
+    expect(within(editor).getByRole("note").textContent).toMatch(/only if you know what it does/);
+    const keys = [...editor.querySelectorAll("[data-raw-key]")].map((e) => e.getAttribute("data-raw-key"));
+    expect(keys).toEqual(expect.arrayContaining(["appearance.theme", "privacy.protectionLevel", "profile.delete", "advanced.editAll"]));
+    expect(keys).not.toContain("advanced.plugins"); // this host offers no plugins
+    const theme = editor.querySelector("[data-raw-key='appearance.theme']") as HTMLElement;
+    const user = userEvent.setup();
+    await user.click(within(theme).getByRole("button", { name: "Reset to default" }));
+    expect(set).toHaveBeenCalledWith({ ...DEFAULT_DISPLAY, appearance: "auto" });
+    await user.type(within(editor).getByRole("searchbox", { name: "Search all settings" }), "protection");
+    const level = editor.querySelector("[data-raw-key='privacy.protectionLevel']") as HTMLElement;
+    expect(within(level).queryByRole("button", { name: "Reset to default" })).toBeNull();
+    await user.click(within(level).getByRole("button", { name: "Open its page" }));
+    await vi.waitFor(() => { expect(window.location.pathname).toBe("/settings/privacy"); });
+  });
+
+  it("shows diagnostics on the screen with no names or addresses in them", async () => {
+    await mount([], [], undefined, undefined, "/settings/advanced", undefined, undefined, extra);
+    const block = await screen.findByLabelText("Diagnostics", { selector: "pre" });
+    expect(block.textContent).toMatch(/^Version: /);
+    expect(block.textContent).not.toMatch(/Me\b|@|https?:/);
   });
 });
 

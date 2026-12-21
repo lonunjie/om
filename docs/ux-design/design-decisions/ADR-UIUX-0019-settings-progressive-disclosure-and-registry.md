@@ -85,3 +85,35 @@ everyday rows. Every new feature would add another row.
 
 The main list stays seven rows however many features ship. Each setting has one home that a test keeps honest. Old
 habits and links keep working. The cost is one registry entry per new setting, and a short decision about its tier.
+
+## Job 2, as built (2026-12-21)
+
+- **Passes.** Each page renders its sections twice: at the top with their Tier 1 settings (Tier 3 on Advanced), and inside a
+  folded **More** at the bottom with their Tier 2 settings (`apps/web/src/core/settingsTiers.tsx`). A screen that holds
+  settings of two tiers (Lock: how the device opens, and "Lock when away"; Appearance: light or dark and text size, then
+  spacing and motion) shows only the current pass's own. Parts keep their own headings; a section adds none. Tests hold
+  Tier 3 to the Advanced page, the Advanced page to Tier 3, and Tier 1 to at most five per page.
+- **More than one Beacon** (`beacon.moreServices`) is Tier 2, in the Beacon page's More, not Tier 3: Advanced holds only
+  plugins' own settings, diagnostics and the raw editor (decision 1). Its own toggle now reads "More than one Beacon", since
+  "Advanced" is a page of its own. A return from the vendor's sign-in (ADR-0349) opens the fold, and now lands on
+  `/settings/beacon` itself, so the redirect from an old address can no longer drop the return's query.
+- **Advanced** is always offered: **Diagnostics** (version, build, coarse browser, installed, online, offline-ready, space
+  used, light or dark; shown on the screen and copied only when the person asks; nothing is sent) and **Edit all
+  settings** (every offered registered setting by key, with its value where this app can read it, its default, its page
+  and tier; a one-line warning; search). It changes and resets only how OM looks on this device. Every other key opens
+  its own page, so a lock, a protection level or a delivery change keeps its explanation and confirmation (decision 9).
+- **Ctrl/Cmd+K** already opened the one Omnibar (NAVIGATION_AND_OMNIBAR: "focuses the same Omnibar surface rather than
+  opening a separate expert-only command system"), centred on wide screens. Each registered setting is now a result by its
+  own name and opens its page there, unfolding More when it lives there. The chat list's own search is unchanged.
+- **Help and about** adds "About this app": version and short build (the git commit, `__OM_BUILD__`) with Copy, the site
+  that serves the app (CLIENTHOST_UPDATE_LIFECYCLE rule 4), Install OM only while OM is not installed and the browser can
+  install it (or on iOS, how to), and in More: **What's new** (`src/update/whatsNew.ts`, plain lines per version, shown
+  once at the top of the chat list after an update and never on a first install; a test fails when package.json's version
+  has none) and **Open-source licenses** (`licenses.txt`, generated at build time by `build/licenses.ts` from the modules
+  really bundled and from `cargo metadata` for the release Core's normal, non-macro crates; a signed release fails the
+  build when the crates cannot be listed). The install control moved here from the foot of the Settings list.
+- **Your Beacon > What your Beacon can see** (Tier 2) restates METADATA_THREAT_MODEL sections 2, 4 and 7 in plain words,
+  with the beta line and no security claim.
+- **Chats and storage > Space used** (Tier 2) reads this browser's own estimate. There is no separate store of downloaded
+  files: photos and files live inside their chats. So it offers no "clear old files" action rather than one that could
+  remove messages; the design is silent on a media cache, and one is not invented here.

@@ -6,6 +6,7 @@ import { Button, Icon, PASSPHRASE_MIN_CODE_POINTS, Text, VisuallyHidden, checkNe
 import { lockCopy as c, onboardingCopy } from "../copy/en";
 import { IDLE_CHOICES, type IdleMinutes } from "./lockPrefs";
 import type { LockResult, LockServices } from "./lockServices";
+import { useSettingsPass, useShows } from "./settingsTiers";
 
 type Mode = "none" | "device" | "device-shared" | "password";
 const modeOf = (w: VaultWrappingInfo): Mode =>
@@ -26,6 +27,9 @@ export function LockScreen({ services }: { readonly services: LockServices }) {
   const abort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // On a Settings page the method shows at the top and "Lock when away" in the page's "More" fold (ADR-UIUX-0019).
+  const showMethod = useShows("privacy.lockMethod");
+  const showIdle = useShows("privacy.idleLock");
 
   const refresh = (): void => {
     services.wrapping().then((w) => { if (mounted.current) setState(w === null ? { k: "failed" } : { k: "ready", w }); }, () => { if (mounted.current) setState({ k: "failed" }); });
@@ -67,6 +71,7 @@ export function LockScreen({ services }: { readonly services: LockServices }) {
 
   return (
     <LockPage>
+      {showMethod ? <div className="om-contents" data-setting="privacy.lockMethod">
       <div className="om-lock__state" data-mode={mode}>
         <span className="om-lock__icon" aria-hidden="true"><Icon name="lock" size={22} /></span>
         <div className="om-lock__text">
@@ -121,8 +126,9 @@ export function LockScreen({ services }: { readonly services: LockServices }) {
       {view === "stop" ? (
         <StopForm needsPassword={w.passphraseProtected} busy={busy} problem={problem} onCancel={leave} onConfirm={(current) => { void run(() => services.stopLocking(current)); }} />
       ) : null}
+      </div> : null}
 
-      <section className="om-lock__section" aria-labelledby="om-lock-idle-h" data-setting="privacy.idleLock">
+      {showIdle ? <section className="om-lock__section" aria-labelledby="om-lock-idle-h" data-setting="privacy.idleLock">
         <Text as="h2" size="lg" weight="bold" id="om-lock-idle-h">{c.idle.heading}</Text>
         {locked ? (
           <>
@@ -139,15 +145,17 @@ export function LockScreen({ services }: { readonly services: LockServices }) {
             <div className="om-onb__actions"><Button onClick={() => { void services.lockNow(); }}><Icon name="lock" size={20} />{c.idle.now}</Button></div>
           </>
         ) : <Text as="p" size="sm" tone="secondary">{c.idle.needsLock}</Text>}
-      </section>
+      </section> : null}
     </LockPage>
   );
 }
 
 function LockPage({ children }: { readonly children: ReactNode }) {
+  // In a page's "More" fold the fold has the heading; this part shows only "Lock when away".
+  const inMore = useSettingsPass() === "more";
   return (
-    <section className="om-lock" aria-labelledby="om-lock-h">
-      <Text as="h1" size="xl" weight="bold" id="om-lock-h">{c.heading}</Text>
+    <section className="om-lock" aria-labelledby={inMore ? undefined : "om-lock-h"} aria-label={inMore ? c.heading : undefined}>
+      {inMore ? null : <Text as="h1" size="xl" weight="bold" id="om-lock-h">{c.heading}</Text>}
       {children}
     </section>
   );

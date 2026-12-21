@@ -26,7 +26,8 @@ test("a password can be added, locks the app on demand and after a reload, and c
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page.getByText("Locked by your password")).toBeVisible({ timeout: 60_000 });
 
-  // Choosing when to lock is remembered on this device.
+  // Choosing when to lock is remembered on this device (a Tier 2 setting: in the page's folded "More", ADR-UIUX-0019).
+  await page.locator("details[data-settings-pass=more] > summary").click();
   await page.getByRole("radio", { name: "After 1 minute" }).check();
   expect(await page.evaluate(() => globalThis.localStorage.getItem("om.lock.idle-minutes"))).toBe("1");
 

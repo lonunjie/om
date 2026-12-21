@@ -1,7 +1,10 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { build as viteBuild, defineConfig, loadEnv, type Plugin, type UserConfig } from "vite";
 import { landingPlugin } from "./build/landing.ts";
+import { licensesPlugin } from "./build/licenses.ts";
 import { moduleTable } from "./build/modules-table.ts";
 import { bundleManifestPlugin } from "./build/plugin.ts";
 import { SECURITY_HEADERS, cspHeader, headersFile } from "./csp.ts";
@@ -45,6 +48,13 @@ const serviceWorker = (bundleVersion: string): Plugin => ({
 });
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
+// The short commit the build is made from, shown with the version in Help and about. The same commit always gives the same value, so
+// builds stay reproducible; a tree that is not a git checkout (a source archive) says "unknown".
+const commit = ((): string => {
+  const pinned = process.env["OM_GIT_COMMIT"];
+  if (pinned) return pinned.slice(0, 8);
+  try { return execFileSync("git", ["rev-parse", "--short=8", "HEAD"], { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return "unknown"; }
+})();
 const dev = process.env["OM_BUNDLE_DEV"] === "1";
 
 // Local end-to-end only: the preview server may additionally allow loopback http origins (and their ws origins, for the wake channel) for the local reference Homes
@@ -59,12 +69,14 @@ function localRelayCsp(): Record<string, string> {
 const config = (): UserConfig => ({
   plugins: [
     react(), landingPlugin(), emitHeaders(), serviceWorker(version),
+    // licenses.txt for Settings > Help and about, from what is really in this build (a signed release must list the Core's crates too).
+    licensesPlugin({ repo: fileURLToPath(new URL("../..", import.meta.url)), strict: process.env["OM_RELEASE_BUILD"] === "1" }),
     ...(dev ? [] : [scopeReleaseGuard()]),
     bundleManifestPlugin({ version, dev, modules: moduleTable(version) }),
   ],
   // __OM_RELEASE_BUILD__: true only in a signed release built by build/release.mjs; src/core/roomsRelease.ts keeps Rooms out of it (ADR-0301).
   // __OM_WASM_MODULES__: the digests of the two Core modules, compiled into the bundle (covered by the manifest signature; see src/update/modules.ts).
-  define: { __OM_DEV_BUNDLE__: JSON.stringify(dev), __OM_VERSION__: JSON.stringify(version), __OM_WASM_MODULES__: JSON.stringify(moduleTable(version)), __OM_RELEASE_BUILD__: JSON.stringify(process.env["OM_RELEASE_BUILD"] === "1"),
+  define: { __OM_DEV_BUNDLE__: JSON.stringify(dev), __OM_VERSION__: JSON.stringify(version), __OM_BUILD__: JSON.stringify(commit), __OM_WASM_MODULES__: JSON.stringify(moduleTable(version)), __OM_RELEASE_BUILD__: JSON.stringify(process.env["OM_RELEASE_BUILD"] === "1"),
     // __OM_CANARY__ (ADR-0340): every production and signed release build turns on all built features (src/core/canary.ts).
     __OM_CANARY__: JSON.stringify(!dev) },
   build: {

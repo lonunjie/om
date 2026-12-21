@@ -141,6 +141,6 @@ describe("Sign in to Cloudflare setup (ADR-0349)", () => {
     expect(firstRun.isReturn()).toBe(false);
     const replace = vi.fn();
     routeSignInReturn(r.store, { href: "https://app.example/?code=c&state=s", pathname: "/", search: "?code=c&state=s" }, replace);
-    expect(replace).toHaveBeenCalledWith("/settings/delivery?code=c&state=s");
+    expect(replace).toHaveBeenCalledWith("/settings/beacon?code=c&state=s");
   });
 });

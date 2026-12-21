@@ -10,7 +10,7 @@ import {
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type OnboardingPlatform,
 } from "@om/ui";
 import { OmMark, useScheduledSender } from "@om/ui";
-import { PluginSettings, Portability, type SecretCopyResult } from "@om/ui";
+import { MoreServices, PluginSettings, Portability, type SecretCopyResult } from "@om/ui";
 import { LinkPreviewSetting } from "@om/ui";
 import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
@@ -21,9 +21,16 @@ import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { CopyNotice } from "../CopyNotice";
 import { CHATS, placeTitle, placeUrl, usePlace, type SettingsPage, type SettingsSection } from "../route/place";
-import { ALL_PAGES, MAIN_LIST, SETTINGS_REGISTRY, sectionsOf, type SettingsPageId } from "./settingsRegistry";
+import { ALL_PAGES, MAIN_LIST, SETTINGS_REGISTRY, sectionsOf, settingEntry, type SettingKey, type SettingsPageId } from "./settingsRegistry";
+import { SettingsPassProvider, Tiered, passOfTier, type SettingsPass } from "./settingsTiers";
+import { Diagnostics, EditAllSettings, type RawValue, type RawValues } from "./AdvancedScreen";
+import { AboutApp, WhatsNewCard } from "./AboutScreen";
+import { BeaconSees, StorageUsed } from "./SettingsInfo";
+import { useInstall } from "../install/useInstall";
+import { useWhatsNewOnce } from "../update/whatsNew";
+import { appVersion } from "./HelpScreen";
+import { APPEARANCES, DENSITIES, MOTIONS, TEXT_SIZES, type DisplayPrefs } from "./displayPrefs";
 import "./shell.css";
-import { InstallAffordance } from "../install/InstallAffordance";
 import { HelpScreen } from "./HelpScreen";
 import { DeleteIdentityScreen } from "./DeleteIdentityScreen";
 import { BackupScreen } from "./BackupScreen";
@@ -415,27 +422,46 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     }
   };
   const canCopySecret = invite !== undefined && invite.platform.clipboard().state !== "unavailable";
+  const installState = useInstall();
+  // What's new: shown once at the top of the chat list after an update, never on a first install.
+  const version = appVersion();
+  const whatsNew = useWhatsNewOnce(version);
   // Which parts of Settings this host can show (ADR-UIUX-0019): a page with none of its sections is not offered.
   const sectionOn: Readonly<Record<SettingsSection, boolean>> = {
     addProfile: onAddProfile !== undefined, delete: onIdentityClosed !== undefined, alerts: alerts !== undefined, lock: lock !== undefined,
     protection: true, recovery: true, backup: backup !== undefined, history: portability !== undefined, devices: true, display: display !== undefined,
-    delivery: home !== undefined, help: true, plugins: plugins !== undefined,
+    delivery: home !== undefined, help: true, plugins: plugins !== undefined, diagnostics: true, rawEditor: true,
+    about: true, beaconSees: home !== undefined, storageUsed: true,
+  };
+  // A registered setting is offered when its section is, and (for these) when the host supplies what it needs.
+  const keyNeeds: Readonly<Partial<Record<SettingKey, boolean>>> = {
+    "beacon.guests": home?.guests !== undefined, "beacon.moreServices": home?.more !== undefined, "privacy.safetyCode": safetyCode !== undefined,
+    // Install OM shows only while OM is not installed and this browser can install it (or, on iOS, be told how).
+    "help.install": installState.kind === "promptable" || installState.kind === "ios-manual",
+  };
+  const keyOn = (key: SettingKey): boolean => {
+    const e = settingEntry(key);
+    return e !== undefined && sectionOn[e.section] && keyNeeds[key] !== false;
   };
   const pageOn = (page: SettingsPageId): boolean => page === "profile" || sectionsOf(page).some((s) => sectionOn[s]);
   const noSuchPlace = (place.kind === "safety-code" && safetyCode === undefined) || (place.kind === "settings" && place.page !== "menu" && !pageOn(place.page)) || chatGone;
-  // An old Settings address, or an Omnibar result that names an old page, opens the new page on that section.
-  const sectionToShow = useRef<SettingsSection | undefined>(undefined);
-  if (place.kind === "settings" && place.section !== undefined) sectionToShow.current = place.section;
-  const openSettings = useCallback((page: SettingsPage, section?: SettingsSection): void => {
-    sectionToShow.current = section;
+  // An old Settings address, or an Omnibar result that names an old page or one setting, opens the new page there; a setting in
+  // the page's "More" fold opens the fold.
+  const sectionToShow = useRef<{ readonly section?: SettingsSection; readonly key?: SettingKey } | undefined>(undefined);
+  if (place.kind === "settings" && place.section !== undefined) sectionToShow.current = { section: place.section };
+  const openSettings = useCallback((page: SettingsPage, section?: SettingsSection, key?: SettingKey): void => {
+    sectionToShow.current = section === undefined && key === undefined ? undefined : { ...(section === undefined ? {} : { section }), ...(key === undefined ? {} : { key }) };
     go({ kind: "settings", page });
   }, [go]);
   useEffect(() => {
-    const s = sectionToShow.current;
-    if (s === undefined || settings === null) return;
-    const el = document.querySelector(`[data-settings-section="${s}"]`);
+    const target = sectionToShow.current;
+    if (target === undefined || settings === null) return;
+    const el = (target.key === undefined ? null : document.querySelector(`[data-settings-pass] [data-setting=${JSON.stringify(target.key)}]`))
+      ?? (target.section === undefined ? null : document.querySelector(`[data-settings-section="${target.section}"]`));
     if (el === null) return;
     sectionToShow.current = undefined;
+    const fold = el.closest("details");
+    if (fold !== null) fold.open = true;
     (el as Partial<Element>).scrollIntoView?.({ block: "start" }); // jsdom has none
   });
   useEffect(() => { if (noSuchPlace) go(CHATS, { replace: true }); }, [noSuchPlace, go]);
@@ -506,10 +532,18 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
       const page = sectionsPage(section);
       if (sectionOn[section] && section !== "addProfile" && c.title !== t.settingsPages[page].title) out.push({ id: `settings-section-${section}`, kind: "setting", label: c.title, keywords: `${c.words} ${t.settingsPages[page].title}`, run: () => { openSettings(page, section); } });
     }
+    // Each registered setting by its own name ("Text size", "Lock when away"), unless a page or section already has that name.
+    const named = new Set(out.map((e) => e.label.toLowerCase()));
+    for (const e of SETTINGS_REGISTRY) {
+      const label = t.settingsNames[e.key];
+      if (!keyOn(e.key) || passOfTier(e.tier) === null || e.key === "privacy.safetyCode" || e.key === "profile.addProfile" || named.has(label.toLowerCase())) continue;
+      named.add(label.toLowerCase());
+      out.push({ id: `setting-${e.key}`, kind: "setting", label, keywords: `${t.settingsWords[e.key]} ${t.settingsPages[e.page].title}`, run: () => { openSettings(e.page, e.section, e.key); } });
+    }
     if (onAddProfile !== undefined) out.push({ id: "add-profile", kind: "action", label: t.addProfile, keywords: t.settingsKeywords.addProfile, run: onAddProfile });
     if (safetyCode !== undefined) out.push({ id: "safety-code", kind: "setting", label: t.safetyCode.action, keywords: t.settingsKeywords.recovery, run: () => { go({ kind: "safety-code" }); } });
     return out;
-  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openSettings]);
+  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openSettings, installState.kind]);
   // A pasted invitation link is explicit intent: it is offered first and leads to the sheet with the link already in place.
   const omniDynamic = useCallback((query: string): readonly OmniEntry[] => {
     const [command, ...words] = query.trim().toLowerCase().split(/\s+/);
@@ -617,6 +651,18 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
     );
   }
   if (settings !== null) {
+    // "Edit all settings" (ADR-UIUX-0019): it changes only how OM looks on this device; other keys show their value where it can be
+    // read here and open their own page, which keeps its explanation and confirmation.
+    const displayRaw = (d: NonNullable<typeof display>, pref: keyof DisplayPrefs, choices: readonly string[]): RawValue =>
+      ({ value: d.value[pref], choices, set: (v: string) => { if (choices.includes(v)) d.set({ ...d.value, [pref]: v }); } });
+    const rawValues: RawValues = {
+      ...(display === undefined ? {} : {
+        "appearance.theme": displayRaw(display, "appearance", APPEARANCES), "appearance.textSize": displayRaw(display, "textSize", TEXT_SIZES),
+        "appearance.density": displayRaw(display, "density", DENSITIES), "appearance.motion": displayRaw(display, "motion", MOTIONS),
+      }),
+      "privacy.linkPreviews": { value: String(linkPreviews) },
+      ...(lock === undefined ? {} : { "privacy.idleLock": { value: String(lock.idleMinutes()) } }),
+    };
     // Each part of Settings, as it was before ADR-UIUX-0019, now a headed section of its page. Every rendered setting carries
     // its registered key (`settingsRegistry.ts`); a test fails on one that is not registered.
     const sectionBody = (section: SettingsSection): ReactNode => {
@@ -630,24 +676,31 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
         );
         case "delivery": return home === undefined ? null : (
           <>
-            <div data-setting="beacon.service"><HomeScreen services={home} copy={homeCopy} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} /></div>
-            {home.guests === undefined ? null : <div data-setting="beacon.guests"><GuestsList services={home.guests} /></div>}
+            <Tiered setting="beacon.service"><HomeScreen services={home} copy={homeCopy} showMore={false} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} /></Tiered>
+            {home.guests === undefined ? null : <Tiered setting="beacon.guests"><GuestsList services={home.guests} /></Tiered>}
+            {home.more === undefined ? null : <Tiered setting="beacon.moreServices"><MoreServices services={home} more={home.more} copy={homeCopy} {...(invite === undefined ? {} : { copyText })} /></Tiered>}
           </>
         );
         case "protection": return (
           <>
-            <div data-setting="privacy.protectionLevel"><ProtectionScreen services={services} copy={protectionCopy} /></div>
-            <div data-setting="privacy.linkPreviews"><LinkPreviewSetting on={linkPreviews} onChange={setLinkPreviews} copy={conversationCopy.attachments.linkPreview.setting} /></div>
+            <Tiered setting="privacy.protectionLevel"><ProtectionScreen services={services} copy={protectionCopy} /></Tiered>
+            <Tiered setting="privacy.linkPreviews"><LinkPreviewSetting on={linkPreviews} onChange={setLinkPreviews} copy={conversationCopy.attachments.linkPreview.setting} /></Tiered>
           </>
         );
-        case "lock": return lock === undefined ? null : <div data-setting="privacy.lockMethod"><LockScreen services={lock} /></div>;
+        // Lock and Appearance hold settings of two tiers; each screen shows only the current pass's own.
+        case "lock": return lock === undefined ? null : <LockScreen services={lock} />;
         case "display": return display === undefined ? null : <DisplayScreen services={display} />;
-        case "backup": return backup === undefined ? null : <div data-setting="storage.backupFile"><BackupScreen services={backup} /></div>;
-        case "alerts": return alerts === undefined ? null : <div data-setting="notifications.closedAppAlerts"><AlertsScreen services={services} alerts={alerts} copy={alertsCopy} />{calls ? <Text as="p">{callCopy.openApp}</Text> : null}</div>;
-        case "plugins": return plugins === undefined ? null : <div data-setting="advanced.plugins"><PluginSettings service={plugins} copy={pluginsCopy} /></div>;
-        case "history": return portability === undefined ? null : <div data-setting="storage.importExport"><Portability service={portability} copy={portabilityCopy} {...(canCopySecret ? { copySecret } : {})} /></div>;
-        case "help": return <div data-setting="help.report"><HelpScreen /></div>;
-        case "delete": return onIdentityClosed === undefined ? null : <div data-setting="profile.delete"><DeleteIdentityScreen services={services} onClosed={onIdentityClosed} guest={guest !== undefined} /></div>;
+        case "backup": return backup === undefined ? null : <Tiered setting="storage.backupFile"><BackupScreen services={backup} /></Tiered>;
+        case "alerts": return alerts === undefined ? null : <Tiered setting="notifications.closedAppAlerts"><AlertsScreen services={services} alerts={alerts} copy={alertsCopy} />{calls ? <Text as="p">{callCopy.openApp}</Text> : null}</Tiered>;
+        case "plugins": return plugins === undefined ? null : <Tiered setting="advanced.plugins"><PluginSettings service={plugins} copy={pluginsCopy} /></Tiered>;
+        case "history": return portability === undefined ? null : <Tiered setting="storage.importExport"><Portability service={portability} copy={portabilityCopy} {...(canCopySecret ? { copySecret } : {})} /></Tiered>;
+        case "help": return <Tiered setting="help.report"><HelpScreen /></Tiered>;
+        case "about": return <AboutApp install={installState} {...(invite === undefined ? {} : { copyText })} />;
+        case "beaconSees": return home === undefined ? null : <Tiered setting="beacon.whatItSees"><BeaconSees /></Tiered>;
+        case "storageUsed": return <Tiered setting="storage.used"><StorageUsed /></Tiered>;
+        case "diagnostics": return <Tiered setting="advanced.diagnostics"><Diagnostics {...(display === undefined ? {} : { theme: display.value.appearance })} {...(invite === undefined ? {} : { copyText })} /></Tiered>;
+        case "rawEditor": return <Tiered setting="advanced.editAll"><EditAllSettings isOn={keyOn} values={rawValues} onOpen={(key) => { const e = settingEntry(key); if (e !== undefined) openSettings(e.page, e.section, key); }} /></Tiered>;
+        case "delete": return onIdentityClosed === undefined ? null : <Tiered setting="profile.delete"><DeleteIdentityScreen services={services} onClosed={onIdentityClosed} guest={guest !== undefined} /></Tiered>;
         case "addProfile": return onAddProfile === undefined ? null : (
           <ul className="om-menu__list">
             <li>
@@ -659,11 +712,24 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
             </li>
           </ul>
         );
-        case "recovery": return <div data-setting="privacy.recoveryKey"><RecoveryScreen services={services} copy={recoveryCopy} approve={{ copy: approveRecoveryCopy, renderQr: (payload) => <QrCode payload={payload} /> }} {...(invite ? { replace: { copy: replaceRecoveryCopy, onStarted: setReplacingKey } } : {})} /></div>;
+        case "recovery": return <Tiered setting="privacy.recoveryKey"><RecoveryScreen services={services} copy={recoveryCopy} approve={{ copy: approveRecoveryCopy, renderQr: (payload) => <QrCode payload={payload} /> }} {...(invite ? { replace: { copy: replaceRecoveryCopy, onStarted: setReplacingKey } } : {})} /></Tiered>;
       }
     };
     const shown = settings === "menu" ? [] : sectionsOf(settings).filter((s) => sectionOn[s]);
+    // Each page shows its sections twice (ADR-UIUX-0019): at the top with their Tier 1 settings (Tier 3 on Advanced), and in the
+    // folded "More" at the bottom with their Tier 2 settings. A section with nothing in a pass is left out of it.
+    const sectionsIn = (pass: SettingsPass): readonly SettingsSection[] => shown.filter((s) => SETTINGS_REGISTRY.some((e) => e.section === s && keyOn(e.key) && passOfTier(e.tier) === pass));
+    const top = sectionsIn("top");
+    const more = sectionsIn("more");
     const titled = settings === "profile" || shown.length > 1;
+    // Every part carries its own heading, so a section adds none (two headings with one name would read twice).
+    const passSection = (pass: SettingsPass, section: SettingsSection) => (
+      <section key={section} className={section === "delete" ? "om-settings-section om-settings-section--danger" : "om-settings-section"} data-settings-section={section} aria-label={sectionTitles()[section].title}>
+        <SettingsPassProvider value={pass}>{sectionBody(section)}</SettingsPassProvider>
+      </section>
+    );
+    // A return from the vendor's sign-in (ADR-0349) finishes in "More than one Beacon", which lives in the fold: open it then.
+    const moreOpen = settings === "beacon" && home?.more?.setup.cloudflare?.isReturn() === true;
     return (
       <>
         <AppShell
@@ -689,11 +755,13 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
                     </div>
                   ) : null}
                   {settings === "profile" && DISCOVERY && invite !== undefined ? <MyAddress services={services} platform={invite.platform} copy={discoveryCopy.mine} /> : null}
-                  {shown.map((section) => (
-                    <section key={section} className={section === "delete" ? "om-settings-section om-settings-section--danger" : "om-settings-section"} data-settings-section={section} aria-label={sectionTitles()[section].title}>
-                      {sectionBody(section)}
-                    </section>
-                  ))}
+                  <div className="om-stack" data-settings-pass="top">{top.map((section) => passSection("top", section))}</div>
+                  {more.length === 0 ? null : (
+                    <details className="om-settings-more" data-settings-pass="more" open={moreOpen}>
+                      <summary className="om-settings-more__summary"><span>{t.settingsMore}</span><Icon name="chevron" size={20} /></summary>
+                      <div className="om-stack">{more.map((section) => passSection("more", section))}</div>
+                    </details>
+                  )}
                 </div>
               </SubPage>
             </div>
@@ -756,6 +824,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
               </div>
             )}
             <StrangerPressure services={services} copy={conversationCopy.pressure} />
+            <WhatsNewCard version={version} notes={whatsNew.notes} onDismiss={whatsNew.dismiss} />
             <Requests services={services} contacts={requestContacts} />
             {list.status === "loading" ? <div className="om-page"><Text>{t.loading}</Text></div> : null}
             {list.status === "failed" ? <div className="om-page"><Text role="alert">{t.loadFailed}</Text></div> : null}
@@ -914,7 +983,12 @@ const sectionTitles = (): Readonly<Record<SettingsSection, { readonly title: str
   display: { title: t.settingsDisplay, words: t.settingsKeywords.display },
   delivery: { title: t.settingsHome, words: t.settingsKeywords.delivery },
   help: { title: t.settingsHelp, words: t.settingsKeywords.help },
+  about: { title: t.settingsAbout.heading, words: t.settingsKeywords.about },
+  beaconSees: { title: t.beaconSees.heading, words: t.settingsKeywords.beaconSees },
+  storageUsed: { title: t.storageUsed.heading, words: t.settingsKeywords.storageUsed },
   plugins: { title: t.settingsPlugins, words: t.settingsKeywords.plugins },
+  diagnostics: { title: t.settingsNames["advanced.diagnostics"], words: t.settingsKeywords.diagnostics },
+  rawEditor: { title: t.settingsNames["advanced.editAll"], words: t.settingsKeywords.rawEditor },
 });
 const sectionsPage = (section: SettingsSection): SettingsPageId => ALL_PAGES.find((p) => sectionsOf(p).includes(section)) ?? "help";
 
@@ -1010,7 +1084,6 @@ function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, onSafetyC
       {!searching && pages.includes("advanced") ? <ul className="om-menu__list om-menu__list--advanced">{row("advanced", true)}</ul> : null}
       {nothing ? <p className="om-page om-menu__none" role="status">{t.settingsSearch.none(query.trim())}</p> : null}
       <div className="om-page om-stack">
-        <InstallAffordance />
         <CopyNotice />
       </div>
     </nav>

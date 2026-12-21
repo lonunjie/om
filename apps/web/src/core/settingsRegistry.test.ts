@@ -73,9 +73,21 @@ describe("the settings registry (ADR-UIUX-0019)", () => {
 
   it("tags every registered setting where it is rendered", () => {
     const tagged = taggedKeys();
-    // Inside the Beacon page's shared screen, which job 2 of ADR-UIUX-0019 splits into its own section.
-    const notYetTagged = new Set(["beacon.moreServices"]);
-    for (const e of SETTINGS_REGISTRY) if (!notYetTagged.has(e.key)) expect(tagged.has(e.key), `${e.key} is registered but never rendered with its tag`).toBe(true);
+    for (const e of SETTINGS_REGISTRY) expect(tagged.has(e.key), `${e.key} is registered but never rendered with its tag`).toBe(true);
+  });
+
+  it("keeps Tier 3 on Advanced only, Advanced to Tier 3, and at most five Tier 1 entries on a page", () => {
+    for (const e of SETTINGS_REGISTRY) expect(e.tier === 3, e.key).toBe(e.page === "advanced");
+    for (const page of ALL_PAGES) expect(SETTINGS_REGISTRY.filter((e) => e.page === page && e.tier === 1).length, page).toBeLessThanOrEqual(5);
+  });
+
+  it("names every entry in everyday words, without a full stop", () => {
+    for (const e of SETTINGS_REGISTRY) {
+      const name = appStrings.settingsNames[e.key];
+      expect(name.trim(), e.key).not.toBe("");
+      expect(name.endsWith("."), e.key).toBe(false);
+      expect(name, e.key).not.toMatch(/\b(?:relay|Worker|Home)\b/);
+    }
   });
 
   it("registers each stored display preference with its real default", () => {

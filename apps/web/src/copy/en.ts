@@ -803,11 +803,35 @@ export interface AppStrings {
   readonly settingsSearch: { readonly label: string; readonly none: (query: string) => string };
   readonly settingsRows: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
   /** Words a person might type for a row that its title does not contain. */
-  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
+  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string; readonly diagnostics: string; readonly rawEditor: string; readonly about: string; readonly beaconSees: string; readonly storageUsed: string };
   /** The Settings pages of ADR-UIUX-0019: title (no full stop), one-line hint, and search words that keep the old names. */
   readonly settingsPages: Readonly<Record<SettingsPageId, { readonly title: string; readonly hint: string; readonly words: string }>>;
   /** Search words for each registered setting or action (`core/settingsRegistry.ts`). */
   readonly settingsWords: Readonly<Record<SettingKey, string>>;
+  /** What each registered setting or action is called on its own: in the Omnibar and in "Edit all settings" (no full stop). */
+  readonly settingsNames: Readonly<Record<SettingKey, string>>;
+  /** The fold at the bottom of a Settings page that holds its Tier 2 settings. */
+  readonly settingsMore: string;
+  /** Help and about (ADR-UIUX-0019 job 2): version and build, the site that serves the app, install, what's new, licences. */
+  readonly settingsAbout: {
+    readonly heading: string;
+    readonly version: (version: string, build: string) => string;
+    readonly copyVersion: string;
+    readonly copied: string;
+    readonly copyFailed: string;
+    readonly servedBy: (host: string) => string;
+    readonly install: { readonly title: string; readonly hint: string; readonly iosTitle: string; readonly iosHint: string };
+    readonly whatsNew: { readonly title: string; readonly hint: string; readonly heading: (version: string) => string; readonly none: string; readonly dismiss: string };
+    readonly licenses: { readonly title: string; readonly hint: string; readonly show: string; readonly loading: string; readonly failed: string; readonly label: string };
+  };
+  /** Settings > Your Beacon > What your Beacon can see. Plain facts from the metadata design; no security claims. */
+  readonly beaconSees: { readonly heading: string; readonly cannot: string; readonly sees: readonly string[]; readonly runner: string; readonly beta: string };
+  /** Settings > Chats and storage > Space used. */
+  readonly storageUsed: { readonly heading: string; readonly used: (amount: string) => string; readonly unknown: string; readonly kept: string; readonly mayClear: string; readonly where: string };
+  readonly settingsAdvanced: {
+    readonly diagnostics: { readonly heading: string; readonly intro: string; readonly copy: string; readonly copied: string; readonly copyFailed: string; readonly lines: { readonly version: string; readonly build: string; readonly platform: string; readonly installed: string; readonly online: string; readonly offlineReady: string; readonly storage: string; readonly theme: string }; readonly yes: string; readonly no: string; readonly unknown: string };
+    readonly editAll: { readonly heading: string; readonly warning: string; readonly search: string; readonly none: (query: string) => string; readonly current: string; readonly default: string; readonly noValue: string; readonly actionKind: string; readonly reset: string; readonly isDefault: string; readonly open: string; readonly tier: (n: number) => string; readonly onPage: (page: string) => string };
+  };
   readonly settingsProfile: { readonly open: (name: string) => string; readonly noAddress: string; readonly addAnother: string; readonly addAnotherHint: string; readonly danger: string };
   readonly settingsLock: string;
   readonly settingsNeedsAttention: string;
@@ -1212,6 +1236,11 @@ export const appStrings: AppStrings = {
     deleteIdentity: "delete remove close account identity erase leave deregister",
     plugins: "plugin plugins add-on addon extension mini app permissions",
     history: "export import archive move history transcript readable copy other app",
+    diagnostics: "diagnostics debug logs version build troubleshoot technical",
+    rawEditor: "edit all settings raw key value config about:config expert advanced reset default",
+    about: "about version build install licenses what's new",
+    beaconSees: "what your beacon can see privacy metadata",
+    storageUsed: "storage space used size",
   },
   settingsPages: {
     profile: { title: "Profile", hint: "Your name, your OM address and your other profiles", words: "me my name address account identity profile photo picture avatar switch" },
@@ -1246,6 +1275,123 @@ export const appStrings: AppStrings = {
     "beacon.guests": "guests people using my beacon invited",
     "help.report": "help report problem feedback idea bug version",
     "advanced.plugins": "plugins add-ons extensions permissions",
+    "help.version": "version build number about which copy site served",
+    "help.install": "install app home screen add window desktop",
+    "help.whatsNew": "what's new whats new changes update release notes changelog",
+    "help.licenses": "licenses licences open source third party notices credits legal",
+    "beacon.whatItSees": "what can it see privacy metadata visible who knows beacon relay delivery",
+    "storage.used": "storage space used size disk full clear quota",
+    "advanced.diagnostics": "diagnostics debug version build troubleshoot technical copy",
+    "advanced.editAll": "edit all settings raw key value config expert reset default",
+  },
+  settingsNames: {
+    "profile.addProfile": "Add another profile",
+    "profile.delete": "Delete this profile",
+    "notifications.closedAppAlerts": "Notices when OM is closed",
+    "privacy.lockMethod": "How this device opens OM",
+    "privacy.idleLock": "Lock when away",
+    "privacy.protectionLevel": "Protection level",
+    "privacy.linkPreviews": "Link previews",
+    "privacy.recoveryKey": "Recovery key",
+    "privacy.safetyCode": "Safety code",
+    "storage.backupFile": "Backup file",
+    "storage.importExport": "Import and export",
+    "devices.linked": "Your devices",
+    "appearance.theme": "Light or dark",
+    "appearance.textSize": "Text size",
+    "appearance.density": "Spacing",
+    "appearance.motion": "Motion",
+    "beacon.service": "Your Beacon",
+    "beacon.moreServices": "More than one Beacon",
+    "beacon.guests": "Guests",
+    "help.report": "Report a problem",
+    "advanced.plugins": "Plugin settings",
+    "help.version": "Version and build",
+    "help.install": "Install OM",
+    "help.whatsNew": "What's new",
+    "help.licenses": "Open-source licenses",
+    "beacon.whatItSees": "What your Beacon can see",
+    "storage.used": "Space used",
+    "advanced.diagnostics": "Diagnostics",
+    "advanced.editAll": "Edit all settings",
+  },
+  settingsMore: "More",
+  settingsAbout: {
+    heading: "About this app",
+    version: (version, build) => `OM web ${version}, build ${build}`,
+    copyVersion: "Copy version",
+    copied: "Copied",
+    copyFailed: "Could not copy. Select the text instead.",
+    servedBy: (host) => `This app is served by ${host}`,
+    install: {
+      title: "Install OM",
+      hint: "Open OM in its own window, like any other app",
+      iosTitle: "Install OM on this iPhone or iPad",
+      iosHint: "In Safari, tap Share, then Add to Home Screen",
+    },
+    whatsNew: {
+      title: "What's new",
+      hint: "The changes in this version",
+      heading: (version) => `What's new in OM ${version}`,
+      none: "No notes for this version yet",
+      dismiss: "Got it",
+    },
+    licenses: {
+      title: "Open-source licenses",
+      hint: "OM's own license and the libraries it is built with",
+      show: "Show the licenses",
+      loading: "Loading",
+      failed: "Could not load the licenses. Check your connection and try again.",
+      label: "Open-source licenses",
+    },
+  },
+  beaconSees: {
+    heading: "What your Beacon can see",
+    cannot: "Your Beacon cannot read your messages, photos or files. They are locked on your device before they leave it, and only the people in the chat can open them.",
+    sees: [
+      "When a message arrives and when it is collected, and roughly how big it is.",
+      "The size of a locked photo or file, but not its name or what is in it.",
+      "The internet address of each device that connects to it, as any website can.",
+      "From the timing, it may be able to work out who talks to whom and when, but never what is said.",
+    ],
+    runner: "Whoever runs your Beacon, you or the person or company you chose, could see the same things.",
+    beta: "OM is in beta. It has not been independently audited, and we make no security claims.",
+  },
+  storageUsed: {
+    heading: "Space used",
+    used: (amount) => `OM uses about ${amount} on this device`,
+    unknown: "This browser does not say how much space OM uses",
+    kept: "Photos and files you receive are kept inside their chats, locked like your messages.",
+    mayClear: "This browser may clear OM's data when the device is low on space. Keep a backup file to be safe.",
+    where: "Space used is counted for this browser only, not your other devices.",
+  },
+  settingsAdvanced: {
+    diagnostics: {
+      heading: "Diagnostics",
+      intro: "Facts about this copy of OM that help when something goes wrong. They stay on this device unless you copy them somewhere yourself, and they hold no names, chats or addresses.",
+      copy: "Copy diagnostics",
+      copied: "Copied",
+      copyFailed: "Could not copy. Select the text above instead.",
+      lines: { version: "Version", build: "Build", platform: "Browser", installed: "Installed as an app", online: "Online now", offlineReady: "Works offline", storage: "Space used on this device", theme: "Light or dark" },
+      yes: "yes",
+      no: "no",
+      unknown: "unknown",
+    },
+    editAll: {
+      heading: "Edit all settings",
+      warning: "Every setting in one list, by its key. Change one here only if you know what it does",
+      search: "Search all settings",
+      none: (query) => `No setting matches "${query}"`,
+      current: "Now",
+      default: "Default",
+      noValue: "set on its page",
+      actionKind: "an action, no value",
+      reset: "Reset to default",
+      isDefault: "Default",
+      open: "Open its page",
+      tier: (n) => (n === 1 ? "top of its page" : n === 2 ? "under More" : n === 3 ? "Advanced" : "only here"),
+      onPage: (page) => `On ${page}`,
+    },
   },
   settingsProfile: {
     open: (name) => `${name}, open your profile`,
@@ -1260,7 +1406,7 @@ export const appStrings: AppStrings = {
   settingsRecovery: "Recovery",
   settingsProtection: "Protection",
   settingsBackup: "Backup file",
-  settingsAlerts: "Alerts",
+  settingsAlerts: "Notifications",
   settingsHome: "Message delivery",
   settingsHelp: "Help and feedback",
   settingsDisplay: "Display",
@@ -2043,7 +2189,8 @@ export const homeCopy: HomeCopy = {
     saveFailed: "That didn't save. Check your connection and try again.",
   },
   advanced: {
-    toggle: "Advanced",
+    // In the Beacon page's "More" fold (ADR-UIUX-0019); not "Advanced", which is now its own Settings page.
+    toggle: "More than one Beacon",
     listHeading: "Your delivery services",
     listIntro: "OM can use more than one. If one stops working, your messages go through another, and the people you talk to switch by themselves.",
     role: { main: "Main", backup: "Backup", leaving: "Moving away" },

@@ -113,12 +113,12 @@ export function installProfile(env: CloudflareInstallEnv, pageUrl: string): Clou
 
 /**
  * Cloudflare sends the person back to this app's root page. When the sign-in was started in Settings, the address is moved to
- * Settings > Message delivery before the app reads it, so the add steps reopen there. Call once, before the app first renders.
+ * Settings > Your Beacon before the app reads it, so the add steps reopen there. Call once, before the app first renders.
  */
 export function routeSignInReturn(store: PendingStore, loc: { readonly href: string; readonly pathname: string; readonly search: string }, replace: (url: string) => void): void {
   try {
     if (!isSignInReturn(loc.href) || pendingOrigin(store) !== "settings" || loc.pathname !== "/") return;
-    replace(`/settings/delivery${loc.search}`);
+    replace(`/settings/beacon${loc.search}`); // the page's own address: an old one would be rewritten and lose the query
   } catch { /* storage refused: the return is handled where it lands */ }
 }
 

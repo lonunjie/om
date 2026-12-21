@@ -26,11 +26,16 @@ export const SECTION_PAGE: Readonly<Record<SettingsSection, SettingsPageId>> = {
   recovery: "privacy",
   backup: "storage",
   history: "storage",
+  storageUsed: "storage",
   devices: "devices",
   display: "appearance",
   delivery: "beacon",
+  beaconSees: "beacon",
   help: "help",
+  about: "help",
   plugins: "advanced",
+  diagnostics: "advanced",
+  rawEditor: "advanced",
 };
 export const SECTION_ORDER: readonly SettingsSection[] = Object.keys(SECTION_PAGE) as SettingsSection[];
 export const sectionsOf = (page: SettingsPageId): readonly SettingsSection[] => SECTION_ORDER.filter((s) => SECTION_PAGE[s] === page);
@@ -64,6 +69,7 @@ export const SETTINGS_REGISTRY = [
 
   { key: "storage.backupFile", kind: "action", page: "storage", section: "backup", tier: 1, adr: "ADR-0184" },
   { key: "storage.importExport", kind: "action", page: "storage", section: "history", tier: 2, adr: "ADR-0342" },
+  { key: "storage.used", kind: "action", page: "storage", section: "storageUsed", tier: 2, adr: "ADR-UIUX-0019" },
 
   { key: "devices.linked", kind: "action", page: "devices", section: "devices", tier: 1, adr: "ADR-0192" },
 
@@ -73,17 +79,27 @@ export const SETTINGS_REGISTRY = [
   { key: "appearance.motion", kind: "setting", default: "system", page: "appearance", section: "display", tier: 2, adr: "ADR-0068" },
 
   { key: "beacon.service", kind: "setting", default: null, page: "beacon", section: "delivery", tier: 1, adr: "ADR-0186" },
-  { key: "beacon.moreServices", kind: "setting", default: null, page: "beacon", section: "delivery", tier: 3, adr: "ADR-0022" },
+  // Tier 2, not 3: Advanced holds only plugins' own settings, diagnostics and the raw editor (ADR-UIUX-0019 decision 1, job 2).
+  { key: "beacon.moreServices", kind: "setting", default: null, page: "beacon", section: "delivery", tier: 2, adr: "ADR-0022" },
   { key: "beacon.guests", kind: "action", page: "beacon", section: "delivery", tier: 1, adr: "ADR-0354" },
+  { key: "beacon.whatItSees", kind: "action", page: "beacon", section: "beaconSees", tier: 2, adr: "ADR-UIUX-0019" },
 
   { key: "help.report", kind: "action", page: "help", section: "help", tier: 1, adr: "ADR-0340" },
+  { key: "help.version", kind: "action", page: "help", section: "about", tier: 1, adr: "ADR-UIUX-0019" },
+  { key: "help.install", kind: "action", page: "help", section: "about", tier: 1, adr: "ADR-UIUX-0019" },
+  { key: "help.whatsNew", kind: "action", page: "help", section: "about", tier: 2, adr: "ADR-UIUX-0019" },
+  { key: "help.licenses", kind: "action", page: "help", section: "about", tier: 2, adr: "ADR-UIUX-0019" },
 
   { key: "advanced.plugins", kind: "setting", default: null, page: "advanced", section: "plugins", tier: 3, adr: "ADR-0298" },
+  { key: "advanced.diagnostics", kind: "action", page: "advanced", section: "diagnostics", tier: 3, adr: "ADR-UIUX-0019" },
+  { key: "advanced.editAll", kind: "action", page: "advanced", section: "rawEditor", tier: 3, adr: "ADR-UIUX-0019" },
 ] as const satisfies readonly Entry[];
 
 export type SettingKey = (typeof SETTINGS_REGISTRY)[number]["key"];
 export type SettingEntry = Entry & { readonly key: SettingKey };
 
 const BY_KEY: ReadonlyMap<string, SettingEntry> = new Map(SETTINGS_REGISTRY.map((e) => [e.key, e]));
+/** Every registered key, in registry order. */
+export const SETTING_KEYS: readonly SettingKey[] = SETTINGS_REGISTRY.map((e) => e.key);
 export const settingEntry = (key: string): SettingEntry | undefined => BY_KEY.get(key);
 export const isRegistered = (key: string): boolean => BY_KEY.has(key);
