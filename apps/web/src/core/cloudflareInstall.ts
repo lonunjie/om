@@ -130,7 +130,29 @@ export function isSignInReturn(pageUrl: string): boolean {
 
 export type SignInResult =
   | { readonly ok: true; readonly token: string }
-  | { readonly ok: false; readonly reason: "declined" | "refused" | "no_pending" | "expired" | "state_mismatch" | "token_failed" };
+  | {
+    readonly ok: false;
+    readonly reason: "declined" | "refused" | "no_pending" | "expired" | "state_mismatch" | "token_failed";
+    /** What the sign-in page said, sanitized (see `signInErrorDetail`), so a person can copy it into a bug report. Only on an error return. */
+    readonly detail?: string;
+  };
+
+/**
+ * Cloudflare's `error` and `error_description` as one short line a person can copy: the code only if it is a plain OAuth code, the
+ * description cut to 300 characters, without control characters, links or anything long enough to be a token or a code.
+ */
+export function signInErrorDetail(error: string, description: string | null): string {
+  const code = /^[a-z_]{1,64}$/.test(error) ? error : "unknown_error";
+  // Control, line-separator, zero-width and direction characters become spaces (they could hide or reorder what is shown).
+  const hidden = (c: number): boolean => c < 0x20 || (c >= 0x7f && c <= 0x9f) || c === 0x2028 || c === 0x2029 || (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
+  const text = Array.from(description ?? "", (ch) => (hidden(ch.codePointAt(0) ?? 0) ? " " : ch)).join("")
+    .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, "[link]")
+    .replace(/[A-Za-z0-9_~+/=.-]{24,}/g, "[removed]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
+  return text === "" ? code : `${code}: ${text}`;
+}
 
 /**
  * Errors the sign-in page sends back when it would not even ask the person (RFC 6749 4.1.2.1): the client's registration does not
@@ -146,7 +168,7 @@ export async function finishSignIn(profile: CloudflareInstallProfile, store: Pen
   let early: URLSearchParams | undefined;
   try { early = new URL(pageUrl).searchParams; } catch { early = undefined; }
   const earlyError = early?.get("error") ?? null;
-  if (earlyError !== null) return { ok: false, reason: REFUSED.has(earlyError) ? "refused" : "declined" };
+  if (earlyError !== null) return { ok: false, reason: REFUSED.has(earlyError) ? "refused" : "declined", detail: signInErrorDetail(earlyError, early?.get("error_description") ?? null) };
   let parsed: unknown;
   try { parsed = raw === null ? null : JSON.parse(raw); } catch { parsed = null; }
   if (!isRecord(parsed) || typeof parsed.verifier !== "string" || typeof parsed.state !== "string" || typeof parsed.at !== "number") return { ok: false, reason: "no_pending" };

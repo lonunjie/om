@@ -27,7 +27,8 @@ export type CloudflareSetupOutcome =
   | { readonly kind: "choose_account"; readonly accounts: readonly { readonly id: string; readonly name: string }[] }
   /** Set up, but it did not answer yet (a new address can take a minute or two). The permission is already handed back. */
   | { readonly kind: "not_answering"; readonly baseUrl: string; readonly revokeFailed: boolean }
-  | { readonly kind: "failed"; readonly reason: CloudflareSetupFailure; readonly revokeFailed: boolean };
+  /** `detail`: what the vendor's page said, already made safe to show (no codes or tokens), offered under "Details" for a bug report. */
+  | { readonly kind: "failed"; readonly reason: CloudflareSetupFailure; readonly revokeFailed: boolean; readonly detail?: string };
 
 /**
  * Setup with a vendor sign-in and no code-host account (ADR-0349). The page never fetches, stores or signs anything: the host
@@ -39,6 +40,8 @@ export interface CloudflareSignInServices {
   readonly start: () => Promise<boolean>;
   /** True when this page load is the return from that sign-in page: the page then finishes the setup at once. */
   readonly isReturn: () => boolean;
+  /** True when the page just reloaded into a newer version of the app for a sign-in the person already pressed: the block starts it again by itself. */
+  readonly startPending?: () => boolean;
   /** Finishes the return (no `accountId`) or carries on after the person chose an account. */
   readonly finish: (progress: (step: CloudflareSetupStep) => void, accountId?: string) => Promise<CloudflareSetupOutcome>;
   /** Asks a just-made delivery service again and stores it if it answers. No sign-in is needed. */
@@ -75,6 +78,8 @@ export interface CloudflareSignInCopy {
   readonly again: string;
   /** After a failure: back to the choices (the page the person started from). */
   readonly back: string;
+  /** Opens what the vendor's page said, for a bug report. */
+  readonly details: string;
 }
 
 export interface CloudflareSignInProps {
@@ -99,10 +104,10 @@ type State =
   | { readonly k: "choose"; readonly accounts: readonly { readonly id: string; readonly name: string }[] }
   | { readonly k: "not_answering"; readonly baseUrl: string; readonly revokeFailed: boolean }
   | { readonly k: "ready_revoke_failed" }
-  | { readonly k: "failed"; readonly reason: CloudflareSetupFailure; readonly revokeFailed: boolean };
+  | { readonly k: "failed"; readonly reason: CloudflareSetupFailure; readonly revokeFailed: boolean; readonly detail?: string };
 
 export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waiting, layout }: CloudflareSignInProps) {
-  const [state, setState] = useState<State>(() => (services.isReturn() ? { k: "working", step: "signing_in" } : { k: "idle" }));
+  const [state, setState] = useState<State>(() => (services.isReturn() ? { k: "working", step: "signing_in" } : services.startPending?.() === true ? { k: "working", step: "opening" } : { k: "idle" }));
   const mounted = useRef(true);
   const ran = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -116,7 +121,7 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
           case "connected": if (o.revokeFailed) setState({ k: "ready_revoke_failed" }); else onConnected(); return;
           case "choose_account": setState({ k: "choose", accounts: o.accounts }); return;
           case "not_answering": setState({ k: "not_answering", baseUrl: o.baseUrl, revokeFailed: o.revokeFailed }); return;
-          case "failed": setState({ k: "failed", reason: o.reason, revokeFailed: o.revokeFailed });
+          case "failed": setState({ k: "failed", reason: o.reason, revokeFailed: o.revokeFailed, ...(o.detail === undefined ? {} : { detail: o.detail }) });
         }
       },
       () => { if (mounted.current) setState({ k: "failed", reason: "deploy", revokeFailed: false }); },
@@ -125,9 +130,10 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
 
   // The return from the sign-in page is finished once, as soon as the page shows.
   useEffect(() => {
-    if (ran.current || !services.isReturn()) return;
-    ran.current = true;
-    settle(services.finish(progress));
+    if (ran.current) return;
+    if (services.isReturn()) { ran.current = true; settle(services.finish(progress)); return; }
+    // The page reloaded into a newer version for a sign-in already pressed: carry on without a second press.
+    if (services.startPending?.() === true) { ran.current = true; start(); }
   }, [services]);
 
   function start(): void {
@@ -180,6 +186,12 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
       {state.k === "failed" ? (
         <>
           <Text as="p" role="alert">{copy.failed[state.reason]}</Text>
+          {state.detail === undefined ? null : (
+            <details className="om-onb__details">
+              <summary>{copy.details}</summary>
+              <Text as="p" size="sm" tone="secondary" translate="no" className="om-onb__details-text">{state.detail}</Text>
+            </details>
+          )}
           {state.revokeFailed ? <Text as="p" role="note">{copy.revokeFailed}</Text> : null}
           {/* Trying again cannot help when this browser cannot reach the vendor at all; the other way is right below. */}
           {state.reason === "blocked" ? null : <div className="om-onb__actions">{startButton(copy.again)}</div>}

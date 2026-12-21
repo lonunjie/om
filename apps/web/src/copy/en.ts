@@ -3,7 +3,7 @@
 import type { SettingKey, SettingsPageId } from "../core/settingsRegistry.ts";
 import type { AddressErrorCode, ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { createElement, Fragment } from "react";
-import type { BridgeCopy, CommunitiesCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
+import type { BridgeCopy, CommunitiesCopy, HomeScreenFirstCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
 
 /** Names of the offered disappearing timers (ADR-0318), by seconds. */
 const DISAPPEAR_NAMES: Readonly<Record<number, string>> = { 300: "5 minutes", 3600: "1 hour", 28800: "8 hours", 86400: "1 day", 604800: "1 week", 2419200: "4 weeks" };
@@ -729,6 +729,7 @@ const onboardingBase: OnboardingCopy = {
         continue: "Continue",
         again: "Try signing in again",
         back: "Back",
+        details: "Details",
       },
       otherWay: "Set up with Cloudflare and GitHub",
       otherWayLine: "Free. Needs a free GitHub account too.",
@@ -3495,4 +3496,20 @@ export const freeUseCopy: FreeUseCopy = {
   nearBody: (resetsAt) => `It starts again at ${freeUseClock(resetsAt)}. If it runs out first, new messages and contact requests wait until then.`,
   fullTitle: "Today's free use is used up",
   fullBody: (resetsAt) => `New messages and contact requests to you and your guests wait until ${freeUseClock(resetsAt)}, then arrive by themselves. Messages already here are safe.`,
+};
+
+/**
+ * iPhone and iPad in a browser tab, before setup (ADR-UIUX-0020): the browser and the Home Screen app keep separate data, so setup
+ * belongs in the Home Screen app. One-line text has no full stop; the reason sits behind the info button (operator, 2026-12-19 and -21).
+ */
+export const homeScreenFirstCopy: HomeScreenFirstCopy = {
+  heading: "Add OM to your Home Screen first",
+  steps: ["Tap Share", "Choose Add to Home Screen", "Open OM from your Home Screen"],
+  why: [
+    "On iPhone and iPad, OM in your browser and OM on your Home Screen keep separate chats. If you set up here, the Home Screen app starts empty.",
+    "Notifications only work from the Home Screen app, so set up there and everything stays in one place.",
+    "Can't find Share? In Safari it's the square with an arrow, at the bottom or top of the screen. In other browsers it may sit in the menu.",
+  ],
+  whyLabel: "Why the Home Screen",
+  continueAnyway: "Continue in the browser anyway",
 };

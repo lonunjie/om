@@ -219,3 +219,11 @@ describe("waiting lines (operator, 2026-12-21)", () => {
     expect(mixed).toEqual(["a", "b", "X", "c", "d", "X"]);
   });
 });
+
+describe("Home Screen first (ADR-UIUX-0020)", () => {
+  it("one-line text has no full stop, and nothing on the page names a vendor or uses setup jargon", async () => {
+    const { homeScreenFirstCopy: c } = await import("./en");
+    for (const line of [c.heading, ...c.steps, c.continueAnyway, c.whyLabel]) expect(line.endsWith(".")).toBe(false);
+    expect([c.heading, ...c.steps, ...c.why, c.continueAnyway].join(" ")).not.toMatch(/relay|Beacon|Cloudflare|delivery service|PWA|storage/i);
+  });
+});

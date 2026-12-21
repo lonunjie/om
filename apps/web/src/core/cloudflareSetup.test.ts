@@ -113,22 +113,54 @@ describe("Sign in to Cloudflare setup (ADR-0349)", () => {
   it("a sign-in declined on the vendor's page stores nothing", async () => {
     const r = await rig("first_run");
     r.setPage(`https://app.example/?error=access_denied&state=${new URL(r.opened).searchParams.get("state") ?? ""}`);
-    expect(await r.services.finish(() => undefined)).toEqual({ kind: "failed", reason: "declined", revokeFailed: false });
+    expect(await r.services.finish(() => undefined)).toEqual({ kind: "failed", reason: "declined", revokeFailed: false, detail: "access_denied" });
   });
 
   it("a sign-in page that refuses OM's request without asking the person (scope not allowed for the client) says so, not that they declined", async () => {
     const r = await rig("first_run");
     r.setPage(`https://app.example/?error=invalid_scope&state=${new URL(r.opened).searchParams.get("state") ?? ""}`);
     expect(r.services.isReturn()).toBe(true);
-    expect(await r.services.finish(() => undefined)).toEqual({ kind: "failed", reason: "refused", revokeFailed: false });
+    expect(await r.services.finish(() => undefined)).toEqual({ kind: "failed", reason: "refused", revokeFailed: false, detail: "invalid_scope" });
     expect(r.clearReturn).toHaveBeenCalledOnce();
+  });
+
+  it("updates to a newer version before leaving for the sign-in page, then starts the sign-in by itself once, never updating twice", async () => {
+    const store = memStore();
+    const go = vi.fn();
+    let fresh = true;
+    const freshen = vi.fn(() => Promise.resolve(fresh));
+    const make = () => createCloudflareSetup({ profile, origin: "first_run", store, fetch, trustRoot: {} as TrustRoot, pageUrl: () => "https://app.example/", go, clearReturn: () => undefined, prepare: () => Promise.resolve(HEX), probe: () => Promise.resolve(locked), save: () => Promise.resolve("ok"), freshen });
+    const before = make();
+    expect(before.startPending?.()).toBe(false);
+    expect(await before.start()).toBe(true);
+    expect(go).not.toHaveBeenCalled(); // the page reloads into the newer version instead
+    const after = make(); // the reloaded page
+    expect(after.startPending?.()).toBe(true);
+    expect(make().startPending?.()).toBe(true); // read only until the sign-in starts
+    expect(createCloudflareSetup({ ...{ profile, store, fetch, trustRoot: {} as TrustRoot, pageUrl: () => "https://app.example/", go, clearReturn: () => undefined, prepare: () => Promise.resolve(HEX), probe: () => Promise.resolve(locked), save: () => Promise.resolve("ok") }, origin: "settings" }).startPending?.()).toBe(false); // another screen's press
+    expect(await after.start()).toBe(true);
+    expect(freshen).toHaveBeenCalledOnce(); // a release that keeps offering itself cannot loop
+    expect(go).toHaveBeenCalledOnce();
+    expect(String(go.mock.calls[0]?.[0])).toMatch(/^https:\/\/auth\.example\/oauth2\/auth\?/);
+    expect(after.startPending?.()).toBe(false);
+    // Nothing newer: straight to the sign-in page.
+    fresh = false;
+    expect(await make().start()).toBe(true);
+    expect(go).toHaveBeenCalledTimes(2);
+  });
+
+  it("a check for a newer version that fails is the same as nothing newer", async () => {
+    const go = vi.fn();
+    const s = createCloudflareSetup({ profile, origin: "first_run", store: memStore(), fetch, trustRoot: {} as TrustRoot, pageUrl: () => "https://app.example/", go, clearReturn: () => undefined, prepare: () => Promise.resolve(HEX), probe: () => Promise.resolve(locked), save: () => Promise.resolve("ok"), freshen: () => Promise.reject(new Error("offline")) });
+    expect(await s.start()).toBe(true);
+    expect(go).toHaveBeenCalledOnce();
   });
 
   it("a return whose pending sign-in is gone (another window, already used) is still first run's return: it says why, never page one again", async () => {
     const at = (page: string) => createCloudflareSetup({ profile, origin: "first_run", store: memStore(), fetch, trustRoot: {} as TrustRoot, pageUrl: () => page, go: () => undefined, clearReturn: () => undefined, prepare: () => Promise.resolve(HEX), probe: () => Promise.resolve(locked), save: () => Promise.resolve("ok") });
     const refused = at("https://app.example/?error=invalid_scope&state=s");
     expect(refused.isReturn()).toBe(true);
-    expect(await refused.finish(() => undefined)).toEqual({ kind: "failed", reason: "refused", revokeFailed: false });
+    expect(await refused.finish(() => undefined)).toEqual({ kind: "failed", reason: "refused", revokeFailed: false, detail: "invalid_scope" });
     const code = at("https://app.example/?code=c&state=s");
     expect(code.isReturn()).toBe(true);
     expect(await code.finish(() => undefined)).toEqual({ kind: "failed", reason: "expired", revokeFailed: false });

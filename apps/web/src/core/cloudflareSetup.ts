@@ -24,6 +24,12 @@ export interface CloudflareSetupInput {
   readonly go: (url: string) => void;
   /** Takes the one-time code and state out of the address bar once they are used. */
   readonly clearReturn: () => void;
+  /**
+   * Before the sign-in page opens: makes sure this page runs the newest release. `true` when a newer one is being put in place (the page
+   * reloads and the sign-in starts again on its own). An older copy can ask Cloudflare for a permission OM's client no longer lists, and
+   * Cloudflare then refuses at once with `invalid_scope` (phones, 2026-12-21). Left out, or `false`, the sign-in opens as before.
+   */
+  readonly freshen?: () => Promise<boolean>;
   /** The setup value for the new delivery service (the same one the deploy-button path shows). */
   readonly prepare: () => Promise<string>;
   readonly probe: (baseUrl: string) => Promise<HomeProbeResult>;
@@ -35,6 +41,19 @@ export interface CloudflareSetupInput {
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** Set while the page reloads into a newer release that `freshen` put in place: the sign-in then starts by itself, once. */
+const START_AFTER_UPDATE = "om-cf-start-after-update-v1";
+/** A reload that takes longer than this is not the one the person asked for: they press the button again. */
+const START_AFTER_UPDATE_MS = 2 * 60_000;
+const readStartFlag = (store: PendingStore, origin: SignInOrigin, now = Date.now()): boolean => {
+  try {
+    const raw = store.getItem(START_AFTER_UPDATE);
+    if (raw === null) return false;
+    const p = JSON.parse(raw) as { origin?: unknown; at?: unknown };
+    return p.origin === origin && typeof p.at === "number" && now >= p.at && now - p.at <= START_AFTER_UPDATE_MS;
+  } catch { return false; }
+};
 
 export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSignInServices {
   const { profile, store } = input;
@@ -68,8 +87,19 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
 
   return {
     async start() {
-      try { input.go(await beginSignIn(profile, store, Date.now(), input.origin)); return true; } catch { return false; }
+      try {
+        // Updated once already for this press (the flag is there): never a second time, so a release that keeps offering itself cannot loop.
+        const resumed = store.getItem(START_AFTER_UPDATE) !== null;
+        store.removeItem(START_AFTER_UPDATE);
+        if (!resumed && input.freshen !== undefined && await input.freshen().catch(() => false)) {
+          store.setItem(START_AFTER_UPDATE, JSON.stringify({ origin: input.origin, at: Date.now() }));
+          return true; // the page reloads into the newer release and starts the sign-in there
+        }
+        input.go(await beginSignIn(profile, store, Date.now(), input.origin));
+        return true;
+      } catch { return false; }
     },
+    startPending: () => token === undefined && readStartFlag(store, input.origin),
     // A return with no pending entry (started in another window, or already used) is first run's to explain: Settings is reached only with an identity.
     isReturn: () => token === undefined && isSignInReturn(input.pageUrl()) && (pendingOrigin(store) ?? "first_run") === input.origin,
     async finish(progress, accountId) {
@@ -78,7 +108,7 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
         progress("signing_in");
         const r = await finishSignIn(profile, store, input.pageUrl(), input.fetch);
         input.clearReturn();
-        if (!r.ok) return { kind: "failed", reason: r.reason === "declined" || r.reason === "refused" ? r.reason : r.reason === "token_failed" ? "sign_in" : "expired", revokeFailed: false };
+        if (!r.ok) return { kind: "failed", reason: r.reason === "declined" || r.reason === "refused" ? r.reason : r.reason === "token_failed" ? "sign_in" : "expired", revokeFailed: false, ...(r.detail === undefined ? {} : { detail: r.detail }) };
         token = r.token;
       }
       if (release === undefined) {
@@ -133,8 +163,8 @@ export function browserSignInStore(): PendingStore | undefined {
 }
 
 /** The page-wide pieces of the sign-in setup in a browser tab, or `undefined` when this build carries no complete profile. */
-export type SignInHost = Pick<CloudflareSetupInput, "profile" | "store" | "fetch" | "trustRoot" | "pageUrl" | "go" | "clearReturn">;
-export function browserSignInHost(env: CloudflareInstallEnv, trustRoot: TrustRoot): SignInHost | undefined {
+export type SignInHost = Pick<CloudflareSetupInput, "profile" | "store" | "fetch" | "trustRoot" | "pageUrl" | "go" | "clearReturn" | "freshen">;
+export function browserSignInHost(env: CloudflareInstallEnv, trustRoot: TrustRoot, freshen?: () => Promise<boolean>): SignInHost | undefined {
   const g = globalThis as Partial<Pick<typeof globalThis, "location" | "history">> & Pick<typeof globalThis, "fetch">;
   const store = browserSignInStore();
   if (g.location === undefined || store === undefined || g.history === undefined) return undefined;
@@ -147,5 +177,6 @@ export function browserSignInHost(env: CloudflareInstallEnv, trustRoot: TrustRoo
     pageUrl: () => loc.href,
     go: (url) => { loc.assign(url); },
     clearReturn: () => { hist.replaceState(hist.state, "", loc.pathname + loc.hash); },
+    ...(freshen === undefined ? {} : { freshen }),
   };
 }

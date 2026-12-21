@@ -126,3 +126,15 @@
 .om-onb__others-toggle svg { inline-size: 1rem; block-size: 1rem; transform: rotate(90deg); transition: transform var(--om-motion-quick) var(--om-ease-move); }
 .om-onb__others-toggle[aria-expanded="true"] svg { transform: rotate(-90deg); }
 .om-onb__others > .om-onb__choices[hidden] { display: none; }
+
+/* What the vendor's page said after a failed sign-in, folded away for a bug report: selectable, never the main message. */
+.om-onb__details > summary { display: flex; align-items: center; min-block-size: var(--om-target-min); color: var(--om-color-accent); font-weight: var(--om-weight-medium); cursor: pointer; }
+.om-onb__details-text { overflow-wrap: anywhere; user-select: text; }
+
+/* iPhone and iPad in a browser tab: add OM to the Home Screen before setup (ADR-UIUX-0020). Big, numbered, one step a row. */
+.om-onb__headline { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--om-space-2); }
+.om-onb__a2hs { display: flex; flex-direction: column; gap: var(--om-space-3); margin: 0; padding: 0; list-style: none; counter-reset: om-a2hs; }
+.om-onb__a2hs-step { display: flex; align-items: center; gap: var(--om-space-3); min-block-size: 3.5rem; font-size: var(--om-text-lg-size); line-height: var(--om-text-lg-line); font-weight: var(--om-weight-medium); counter-increment: om-a2hs; }
+.om-onb__a2hs-step::before { content: counter(om-a2hs); display: inline-grid; place-items: center; flex: none; inline-size: 2rem; block-size: 2rem; border-radius: 50%; background: var(--om-color-accent-soft); color: var(--om-color-accent); font-size: 1rem; }
+.om-onb__a2hs-icon { display: inline-grid; place-items: center; flex: none; color: var(--om-color-accent); }
+.om-onb__a2hs-icon svg { inline-size: 1.5rem; block-size: 1.5rem; }

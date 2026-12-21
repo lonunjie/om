@@ -16,6 +16,7 @@ function rig(over: Partial<CloudflareSignInServices> & { outcomes?: CloudflareSe
     isReturn: over.isReturn ?? (() => false),
     finish: over.finish ?? finish,
     check: over.check ?? vi.fn(() => Promise.resolve({ kind: "connected", revokeFailed: false } as const)),
+    ...(over.startPending === undefined ? {} : { startPending: over.startPending }),
   };
   const onConnected = vi.fn();
   render(<CloudflareSignIn services={services} copy={copy} onConnected={onConnected} idPrefix="t" />);
@@ -63,6 +64,28 @@ describe("CloudflareSignIn (ADR-0349)", () => {
     rig({ isReturn: () => true, outcomes: [{ kind: "failed", reason: "refused", revokeFailed: false }] });
     expect((await screen.findByRole("alert")).textContent).toBe(copy.failed.refused);
     expect(screen.getByRole("button", { name: copy.again })).toBeTruthy();
+  });
+
+  it("keeps what the sign-in page said under Details, folded away, so it can be copied into a bug report", async () => {
+    rig({ isReturn: () => true, outcomes: [{ kind: "failed", reason: "refused", revokeFailed: false, detail: "invalid_scope: The requested scope is invalid" }] });
+    expect((await screen.findByRole("alert")).textContent).toBe(copy.failed.refused);
+    const text = screen.getByText("invalid_scope: The requested scope is invalid");
+    const fold = text.closest("details");
+    expect(fold?.open).toBe(false);
+    expect(fold?.querySelector("summary")?.textContent).toBe(copy.details);
+  });
+
+  it("a failure with nothing from the sign-in page shows no Details", async () => {
+    rig({ isReturn: () => true, outcomes: [{ kind: "failed", reason: "deploy", revokeFailed: false }] });
+    await screen.findByRole("alert");
+    expect(screen.queryByText(copy.details)).toBeNull();
+  });
+
+  it("after the page reloaded into a newer version for a sign-in already pressed, starts it again without a second press", async () => {
+    const start = vi.fn(() => Promise.resolve(true));
+    rig({ start, startPending: () => true });
+    await waitFor(() => { expect(start).toHaveBeenCalledOnce(); });
+    expect(screen.getByRole("status").textContent).toBe(copy.opening);
   });
 
   it("shows a just-made address that does not answer yet and checks it again without a new sign-in", async () => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { NOW, delegate, mkOnline, mkRoot, pinOf, signWith } from "../../build/testkit";
 import type { BundleManifest } from "../update/manifest";
 import type { TrustRoot } from "../update/signature";
-import { beginSignIn, deployRelay, fetchVerifiedRelease, finishSignIn, isSignInReturn, pkceChallenge, readInstallProfile, revokeToken, uploadMetadata, type CloudflareInstallEnv, type PendingStore, type VerifiedRelease } from "./cloudflareInstall";
+import { beginSignIn, deployRelay, fetchVerifiedRelease, finishSignIn, isSignInReturn, signInErrorDetail, pkceChallenge, readInstallProfile, revokeToken, uploadMetadata, type CloudflareInstallEnv, type PendingStore, type VerifiedRelease } from "./cloudflareInstall";
 
 const ENV: CloudflareInstallEnv = {
   VITE_OM_CF_OAUTH_CLIENT_ID: "om-client",
@@ -72,7 +72,7 @@ describe("sign-in (Authorization Code + PKCE, public client)", () => {
     expect(await finishSignIn(profile(), store, "https://app.example/?code=abc&state=other", never, NOW)).toEqual({ ok: false, reason: "no_pending" }); // one try only
     await beginSignIn(profile(), store, NOW);
     const st = (JSON.parse(store.m.get("om-cf-signin-v1") ?? "{}") as { state: string }).state;
-    expect(await finishSignIn(profile(), store, `https://app.example/?error=access_denied&state=${st}`, never, NOW)).toEqual({ ok: false, reason: "declined" });
+    expect(await finishSignIn(profile(), store, `https://app.example/?error=access_denied&state=${st}`, never, NOW)).toEqual({ ok: false, reason: "declined", detail: "access_denied" });
     await beginSignIn(profile(), store, NOW);
     const st2 = (JSON.parse(store.m.get("om-cf-signin-v1") ?? "{}") as { state: string }).state;
     expect(await finishSignIn(profile(), store, `https://app.example/?code=abc&state=${st2}`, never, NOW + 31 * 60_000)).toEqual({ ok: false, reason: "expired" });
@@ -90,9 +90,17 @@ describe("sign-in (Authorization Code + PKCE, public client)", () => {
       const st = (JSON.parse(store.m.get("om-cf-signin-v1") ?? "{}") as { state: string }).state;
       const back = `https://app.example/?error=${error}&error_description=The+OAuth+2.0+Client+is+not+allowed+to+request+scope&state=${st}`;
       expect(isSignInReturn(back)).toBe(true);
-      expect(await finishSignIn(profile(), store, back, never, NOW)).toEqual({ ok: false, reason: "refused" });
+      expect(await finishSignIn(profile(), store, back, never, NOW)).toEqual({ ok: false, reason: "refused", detail: `${error}: The OAuth 2.0 Client is not allowed to request scope` });
     }
     expect(store.m.size).toBe(0);
+  });
+
+  it("what the sign-in page said is kept for Details, made safe: no links, nothing token-like, no control characters, short", () => {
+    expect(signInErrorDetail("invalid_scope", null)).toBe("invalid_scope");
+    expect(signInErrorDetail("Bad Code!", "x")).toBe("unknown_error: x");
+    const d = signInErrorDetail("invalid_request", "Bad\u0000 request see https://dash.example/x?code=abc for help, id eyJhbGciOiJIUzI1NiJ9.abcdefghijklmnop\u202e");
+    expect(d).toBe("invalid_request: Bad request see [link] for help, id [removed]");
+    expect(signInErrorDetail("server_error", "a ".repeat(400)).length).toBeLessThanOrEqual("server_error: ".length + 300);
   });
 
   it("a token answer that is not a bearer access token fails; revoke posts the token to the revoke endpoint", async () => {

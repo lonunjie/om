@@ -13,6 +13,7 @@ import { createRelaySetup } from "./relaySetup";
 import { createJoinHost, setJoinHost } from "../join/host";
 import { topUpPasses } from "../join/guest";
 import { browserSignInHost } from "./cloudflareSetup";
+import { updateBeforeLeaving } from "../sw/register";
 import { TRUST_ROOT } from "../sw/trust-root";
 import { browserAlerts, retireBrowserPush } from "./alertsHost";
 
@@ -56,7 +57,7 @@ export function ConfiguredApp({ banner, pollMs }: { readonly banner?: ReactNode 
   // A replaced or unmounted provider closes its wake sockets and stops listening to the page.
   useEffect(() => () => { if (state.k === "ready") state.provider?.dispose(); }, [state]);
   const home = useMemo(
-    () => (state.k === "ready" && state.env !== undefined ? createHomeSettings({ env: state.env, choice: state.choice, set: state.set, provider: state.provider, deployUrl: import.meta.env.VITE_OM_RELAY_DEPLOY_URL, reconnect, signIn: browserSignInHost(import.meta.env, TRUST_ROOT) }) : undefined),
+    () => (state.k === "ready" && state.env !== undefined ? createHomeSettings({ env: state.env, choice: state.choice, set: state.set, provider: state.provider, deployUrl: import.meta.env.VITE_OM_RELAY_DEPLOY_URL, reconnect, signIn: browserSignInHost(import.meta.env, TRUST_ROOT, updateBeforeLeaving) }) : undefined),
     [state, reconnect],
   );
   // Joining on an inviter's service, and keeping passes ready for our own invites (ADR-0354).
@@ -67,7 +68,7 @@ export function ConfiguredApp({ banner, pollMs }: { readonly banner?: ReactNode 
     if (main !== undefined) void topUpPasses({ baseUrl: main, indexedDB: state.env.indexedDB, ...(state.env.fetch === undefined ? {} : { fetch: state.env.fetch }) }).catch(() => undefined);
   }, [state, reconnect]);
   const relaySetup = useMemo(
-    () => (state.k === "ready" && state.env !== undefined ? createRelaySetup({ env: state.env, deployUrl: import.meta.env.VITE_OM_RELAY_DEPLOY_URL, reconnect, signIn: browserSignInHost(import.meta.env, TRUST_ROOT) }) : undefined),
+    () => (state.k === "ready" && state.env !== undefined ? createRelaySetup({ env: state.env, deployUrl: import.meta.env.VITE_OM_RELAY_DEPLOY_URL, reconnect, signIn: browserSignInHost(import.meta.env, TRUST_ROOT, updateBeforeLeaving) }) : undefined),
     [state, reconnect],
   );
   // A push told the page to look (the service worker's opaque wake, ADR-0210): collect now, as a wake from the Home would.

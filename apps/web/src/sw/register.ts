@@ -105,3 +105,35 @@ export const registerServiceWorker = async (opts: RegisterOptions = {}): Promise
     // Registration failure must never affect the app: the shell works without a worker.
   }
 };
+
+/**
+ * Before the page hands the person to another site and back (the Cloudflare sign-in): if a newer release is out, put it in place now
+ * instead of at the next idle moment, so the return lands on the new version and the request carries what the new version asks for.
+ * `true`: the newer worker took over and the page is reloading. `false` (nothing newer, no worker, the check took too long, or the
+ * session is busy): carry on with this version. Never throws.
+ */
+export const updateBeforeLeaving = async (timeoutMs = 8_000): Promise<boolean> => {
+  if (import.meta.env.DEV || !("serviceWorker" in navigator) || !navigator.serviceWorker.controller || sessionBusy()) return false;
+  const deadline = Date.now() + timeoutMs;
+  const left = (): number => Math.max(0, deadline - Date.now());
+  const within = <T,>(p: Promise<T>, fallback: T): Promise<T> => Promise.race([p, new Promise<T>((r) => { setTimeout(() => { r(fallback); }, left()); })]);
+  try {
+    const reg = await within(navigator.serviceWorker.getRegistration(), undefined);
+    if (reg === undefined) return false;
+    if (reg.waiting === null) {
+      await within(reg.update().then(() => undefined, () => undefined), undefined);
+      const installing = reg.installing;
+      // A new worker stages (fetches and verifies) the release before it waits; give it the rest of the time.
+      if (installing !== null) {
+        await within(new Promise<void>((r) => { installing.addEventListener("statechange", () => { if (installing.state !== "installing") r(); }); }), undefined);
+      }
+    }
+    const waiting = reg.waiting;
+    if (waiting === null) return false;
+    const took = within(new Promise<boolean>((r) => { navigator.serviceWorker.addEventListener("controllerchange", () => { r(true); }, { once: true }); }), false);
+    waiting.postMessage({ type: "om.sw/activate" });
+    if (!(await took)) return false;
+    location.reload(); // also when the guard against reload loops in reloadOnTakeover skipped it: this reload is the one the person asked for
+    return true;
+  } catch { return false; }
+};

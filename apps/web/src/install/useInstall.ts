@@ -45,3 +45,16 @@ export function useInstall(): InstallState {
   if (isIos()) return { kind: "ios-manual" };
   return { kind: "none" };
 }
+
+/**
+ * iPhone or iPad in a browser tab, not the Home Screen app (ADR-UIUX-0020). The two keep separate storage on iOS, so first run asks
+ * for the Home Screen app before any setup. Any iOS browser counts: they all share Safari's engine and its storage split.
+ */
+export const isIosBrowserTab = (): boolean => {
+  try { return isIos() && !isStandalone(); } catch { return false; }
+};
+
+const SKIP_KEY = "om-home-screen-first-skipped-v1";
+/** The person chose to set up in the browser anyway: not asked again in this browser. */
+export const homeScreenFirstSkipped = (): boolean => { try { return globalThis.localStorage.getItem(SKIP_KEY) === "1"; } catch { return false; } };
+export const skipHomeScreenFirst = (): void => { try { globalThis.localStorage.setItem(SKIP_KEY, "1"); } catch { /* storage refused: asked again next time */ } };
