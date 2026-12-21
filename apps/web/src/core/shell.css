@@ -85,7 +85,6 @@ a.om-menu__row { text-decoration: none; }
   .om-lock__done-mark { animation: om-onb-done 2600ms var(--om-ease-enter) both; }
 }
 
-}
 
 
 /* Status bars: the build's own notices (not connected, test loopback). Calm and in the flow, never covering the page. */
