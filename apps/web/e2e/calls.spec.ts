@@ -101,7 +101,6 @@ async function establishContact(alice: Page, bob: Page): Promise<void> {
   await onboard(alice, { stopAt: "invite", name: "Alice" });
   await alice.getByRole("button", { name: "Show my QR" }).click();
   const link = (await alice.locator("code[translate=no]").first().textContent())?.trim() ?? "";
-  await alice.getByRole("button", { name: "Skip for now" }).click();
   await onboard(bob, { stopAt: "invite", name: "Bob" });
   await bob.getByText("Have an invite?").click();
   await bob.getByLabel("Invitation link").fill(link);

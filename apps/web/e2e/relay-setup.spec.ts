@@ -47,8 +47,8 @@ async function startSetup(page: Page): Promise<void> {
       tx.oncomplete = () => { open.result.close(); resolve(); };
     };
   }), E2E_ADMISSION_SECRET.toString("hex"));
-  await page.getByRole("button", { name: "Get started" }).click();
-  await expect(page.getByRole("heading", { name: "Set up your delivery service" })).toBeVisible();
+  await page.getByRole("button", { name: "Say hi" }).click();
+  await expect(page.getByRole("heading", { name: "Let’s get you set up" })).toBeVisible();
   await page.getByRole("button", { name: OWN_RELAY_CHOICE }).click();
   await expect(page.getByRole("heading", { name: "Before you start" })).toBeVisible();
 }
@@ -176,7 +176,6 @@ test("selected repositories stall in the rehearsal, then full access on a test a
   await expect(page.locator("code[translate=no]").first()).toContainText("/#invite/");
   expect(refused).toEqual([]);
   expect(wire.some((w) => w.startsWith("POST /v1/"))).toBe(true);
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible({ timeout: 30_000 });

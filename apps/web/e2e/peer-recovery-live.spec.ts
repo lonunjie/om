@@ -28,7 +28,6 @@ test("a text written while a contact is recovering is held on the real Core, nev
     await alice.getByRole("button", { name: "Show my QR" }).click();
     const link = ((await alice.locator("code[translate=no]").first().textContent()) ?? "").trim();
     expect(link).toMatch(/\/#invite\//);
-    await alice.getByRole("button", { name: "Skip for now" }).click();
 
     const bob = await start(await fresh(), "Bob");
     await bob.getByText("Have an invite?").click();

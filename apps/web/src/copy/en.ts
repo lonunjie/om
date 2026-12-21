@@ -640,7 +640,7 @@ const onboardingBase: OnboardingCopy = {
   },
   relay: {
     // Operator, 2026-12-19: "the onboarding should be clean": a title and big choices, explanations only behind each choice's info button.
-    heading: "Set up your delivery service",
+    heading: "Let\u2019s get you set up",
     otherWays: "Other ways",
     learnMore: "Learn more",
     advancedIntro: "Coming later",
@@ -688,15 +688,15 @@ const onboardingBase: OnboardingCopy = {
       // ADR-0349: setup with a Cloudflare sign-in and no GitHub or GitLab account. ADR-0130 rule 2: the permission is described as
       // covering every Worker in the account; operator 2026-12-20: that goes behind the info button, the card stays short.
       signIn: {
-        heading: "Sign in with Cloudflare",
-        line: "Free. The quickest way.",
+        heading: "Continue with Google or Apple",
+        line: "Free. It takes a minute.",
         intro: "OM sets up your delivery service in your own free Cloudflare account. You do not need GitHub.",
         permission: "While it sets up, Cloudflare lets OM manage every Worker (small online program) in your account, not only OM's. OM changes nothing you already have, and hands the permission back when it is done. Cloudflare only lets OM's own website talk to it, so the setup steps pass through OM's website for that minute. It keeps nothing.",
         account: "No Cloudflare account yet? You can make a free one on the sign-in page. Stop if Cloudflare asks for payment details.",
-        learnMore: "More about signing in with Cloudflare",
-        start: "Sign in with Cloudflare",
+        learnMore: "More about this sign-in",
+        start: "Continue with Google or Apple",
         // Shown on the loading screen while it works (operator, 2026-12-20): light wording, one line per real step, no jargon.
-        opening: "Taking you to Cloudflare",
+        opening: "Taking you to the sign-in page",
         steps: {
           signing_in: "Signing you in",
           release: "Making sure it's the real deal",
@@ -704,24 +704,24 @@ const onboardingBase: OnboardingCopy = {
           checking: "Checking that it works",
           saving: "Locking it in. Almost done",
         },
-        chooseHeading: "Your Cloudflare accounts",
-        chooseIntro: "You can use more than one Cloudflare account. Choose the one for your delivery service.",
+        chooseHeading: "Your accounts",
+        chooseIntro: "You have more than one account. Choose the one to use.",
         use: (name: string) => `Use ${name}`,
-        notAnswering: "Your delivery service is set up in Cloudflare but does not answer yet. A new one can take a minute or two. Wait a little, then press Check again.",
+        notAnswering: "Your setup is done but does not answer yet. A new one can take a minute or two. Wait a little, then press Check again.",
         address: (baseUrl: string) => `Its address: ${baseUrl}`,
         checkAgain: "Check again",
         failed: {
-          declined: "You did not allow it on the Cloudflare page, so nothing was set up. You can sign in again, or set it up the other way.",
-          refused: "Cloudflare turned down OM's sign-in. That is a problem on our side, not yours. Set it up the other way for now.",
+          declined: "You did not allow it on the sign-in page, so nothing was set up. You can try again, or use Other ways.",
+          refused: "The sign-in turned OM down. That is a problem on our side, not yours. Use Other ways for now.",
           expired: "That sign-in did not finish here. Sign in again.",
-          sign_in: "Cloudflare did not finish the sign-in. Try again in a minute, or set it up the other way.",
-          blocked: "You signed in, but OM could not reach Cloudflare, so nothing was set up or changed. Use the GitHub way below instead.",
-          release: "OM could not check that its delivery service files are signed, so nothing was set up. Try again later, or set it up the other way.",
-          no_account: "Cloudflare did not show an account to set it up in. Sign in at cloudflare.com once, then try again.",
-          no_free_name: "Your Cloudflare account already has many OM delivery services. Remove one you do not use in Cloudflare, then try again.",
-          deploy: "Cloudflare did not finish setting up your delivery service. Nothing you already had was changed. Try again in a minute, or set it up the other way.",
+          sign_in: "The sign-in did not finish. Try again in a minute, or use Other ways.",
+          blocked: "You signed in, but OM could not finish from this browser, so nothing was set up or changed. Use Other ways instead.",
+          release: "OM could not check that its files are signed, so nothing was set up. Try again later, or use Other ways.",
+          no_account: "The sign-in did not show an account to set it up in. Sign in at cloudflare.com once, then try again.",
+          no_free_name: "Your account already has many OM delivery services. Remove one you do not use at cloudflare.com, then try again.",
+          deploy: "Setup did not finish. Nothing you already had was changed. Try again in a minute, or use Other ways.",
           save: "Your delivery service is set up, but it could not be saved on this device. Try again.",
-          start: "The Cloudflare sign-in page could not be opened. Try again.",
+          start: "The sign-in page could not be opened. Try again.",
         },
         revokeFailed: "OM could not give the permission back to Cloudflare. To remove it yourself, open your Cloudflare profile and remove OM from the apps that can use your account.",
         ready: "Your delivery service is ready.",
@@ -1788,7 +1788,11 @@ export interface LandingCopy {
   readonly beta: string;
   readonly headline: string;
   readonly lead: string;
-  readonly getStarted: string;
+  /** The one big button's label and the line under the mark, as small arrays so they can vary later (no tracking: nothing is counted from them). The first entry is used. */
+  readonly buttons: readonly string[];
+  readonly taglines: readonly string[];
+  /** The small link that opens the rest of the page. */
+  readonly aboutLink: string;
   readonly startUsing: string;
   /** The sample chat: the three messages come in on the left, the reply goes out on the right. */
   readonly chat: { readonly incoming: readonly string[]; readonly reply: string; readonly label: string };
@@ -1828,8 +1832,10 @@ export const landingCopy: LandingCopy = {
   beta: "Beta",
   headline: "The messaging app you own",
   lead: "OM is a fast, uncluttered, open-source messenger with strong end-to-end encryption, designed so that no single company, server, or app store is indispensable. It is simple enough for your grandma to use, with advanced controls for anyone who wants them.",
-  getStarted: "Get started",
-  startUsing: "Start using OM",
+  buttons: ["Say hi"],
+  taglines: ["Private messages with the people you love."],
+  aboutLink: "What\u2019s OM?",
+  startUsing: "Say hi",
   chat: { label: "What using OM should feel like", incoming: ["Install OM", "Pick a name", "Say hello"], reply: "That\u2019s it? \u{1F642}" },
   byline: { label: "A SeedLife project", url: https("lonunjie.org") },
   why: {

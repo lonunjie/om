@@ -31,11 +31,10 @@ test("keyboard can send a sticker, add a custom reaction and remove the pack", a
   await noPasskeys(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?expressive");
-  await activate(page, page.getByRole("button", { name: "Get started" }));
+  await activate(page, page.getByRole("button", { name: "Say hi" }));
   await tabTo(page, page.getByRole("textbox", { name: "Your name" }));
   await page.keyboard.type("Tester");
   await activate(page, page.getByRole("button", { name: "Next: Secure your identity" }));
-  await activate(page, page.getByRole("button", { name: "Skip for now" }));
   await activate(page, page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }));
   const chats = page.getByRole("listbox", { name: "Conversations" });
   const ana = chats.getByRole("option", { name: /Ana Reyes/ });

@@ -12,7 +12,7 @@ const BASE = "http://localhost:4177";
 test("a person who lost every device reaches the key screen by keyboard, after the device is protected", async ({ browser }) => {
   const page = await newDevice(browser, BASE);
   await page.goto("/");
-  await page.getByRole("button", { name: "Get started" }).first().click();
+  await page.getByRole("button", { name: "Say hi" }).first().click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible();
   const lost = page.getByRole("button", { name: "I lost my devices" });
   await lost.focus();

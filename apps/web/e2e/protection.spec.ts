@@ -42,7 +42,6 @@ for (const size of SIZES) {
     test("Recommended by default; tightening is immediate; loosening asks first; the level survives a reopen", async ({ page }) => {
       await noPasskeys(page);
       await onboard(page, { stopAt: "invite" });
-      await page.getByRole("button", { name: "Skip for now" }).click();
       await openProtection(page);
       await expect(page.getByText("All three levels use the same strong encryption.")).toBeVisible();
       await expect(row(page, "Recommended").getByText("In use")).toBeVisible();

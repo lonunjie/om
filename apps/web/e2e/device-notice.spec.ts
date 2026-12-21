@@ -21,7 +21,7 @@ async function showLink(page: Page): Promise<string> {
 async function joinAndApprove(browser: Browser, existing: Page, link: string): Promise<Page> {
   const next = await newDevice(browser, BASE);
   await next.goto("/");
-  await next.getByRole("button", { name: "Get started" }).first().click();
+  await next.getByRole("button", { name: "Say hi" }).first().click();
   await next.getByRole("button", { name: "I already use OM" }).click();
   await next.getByRole("button", { name: "Next: Secure this device" }).click();
   await next.getByLabel("Link from your other device").fill(link);
@@ -37,9 +37,8 @@ test("a device that cannot be told yet shows Not told yet, with Try now, and the
   test.setTimeout(240_000);
   const first = await newDevice(browser, BASE);
   await first.goto("/");
-  await first.getByRole("button", { name: "Get started" }).first().click();
+  await first.getByRole("button", { name: "Say hi" }).first().click();
   await walkSetup(first, { stopAt: "invite", name: "Maya" });
-  await first.getByRole("button", { name: "Skip for now" }).click();
   await first.getByRole("button", { name: "Settings" }).click();
   await first.getByRole("button", { name: "Devices" }).filter({ hasText: "The phones" }).click();
 

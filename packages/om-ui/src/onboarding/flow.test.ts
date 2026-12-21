@@ -7,17 +7,17 @@ const run = (events: readonly FlowEvent["type"][], from: FlowState = initialFlow
   events.reduce((s, type) => flowReducer(s, { type }), from);
 
 describe("onboarding flow reducer", () => {
-  it("walks welcome -> protect_device -> invite_first, with no safety-code step (ADR-0111)", () => {
+  it("walks welcome -> protect_device and ends there: no safety-code step (ADR-0111), no second page (2026-12-21)", () => {
     expect(initialFlow.step).toBe("welcome");
     expect(run(["start"]).step).toBe("protect_device");
-    expect(run(["start", "device_protected"]).step).toBe("invite_first");
+    expect(run(["start", "device_protected"]).step).toBe("protect_device");
   });
 
   it("ignores events that are illegal in the current step, so protection cannot be skipped", () => {
     expect(run(["device_protected"]).step).toBe("welcome");
     expect(run(["start", "start"]).step).toBe("protect_device");
-    const ready = run(["start", "device_protected"]);
-    expect(run(["start", "device_protected"], ready)).toBe(ready);
+    const ready = run(["start"]);
+    expect(run(["device_protected"], ready)).toBe(ready);
   });
 
   it("offers the two choices first when the host can link: a new identity, or protect then join (D24)", () => {

@@ -19,11 +19,10 @@ import type { RealPluginsResult } from "./realPlugins";
 import { engineeringProblem } from "./engineeringProblem";
 import { InstallAffordance } from "../install/InstallAffordance";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, bridgeCopy, communitiesCopy, devicesCopy, onboardingCopy, pluginsCopy, portabilityCopy, scannerCopy, servicesCopy } from "../copy/en";
+import { appStrings as t, bridgeCopy, communitiesCopy, devicesCopy, onboardingCopy, pluginsCopy, portabilityCopy, servicesCopy } from "../copy/en";
 import { Shell } from "../core/Shell";
 import type { GroupsSetup } from "../core/GroupsGate";
 import { QrCode } from "../qr/QrCode";
-import { useQrScanner } from "../qr/Scanner";
 import { expressiveRichText } from "./expressiveFixture";
 import "./dev.css";
 
@@ -349,7 +348,6 @@ function Gate({ harness, registry, vault, platform, initiallyOnboarded, expressi
   const activeId = active?.id ?? null;
   // One frozen context per selection: a new object each render would re-run every query effect.
   const ctx = useMemo<ProfileExecutionContext | null>(() => (activeId === null ? null : capture()), [activeId, capture]);
-  const { scanQr, dialog } = useQrScanner(scannerCopy);
   const [started, setStarted] = useState(false);
   const nearbyOnce = useMemo(() => { const n = devNearby(); return n === undefined ? {} : { nearby: n }; }, []);
   if (activeId === null || ctx === null) return <Text>{t.loading}</Text>;
@@ -360,14 +358,12 @@ function Gate({ harness, registry, vault, platform, initiallyOnboarded, expressi
       <>
         <OnboardingFlow
           key={activeId} client={harness} registry={registry} ctx={ctx} vault={vault} platform={platform} copy={onboardingCopy}
-          renderQr={(payload) => <QrCode payload={payload} />} scanQr={scanQr}
           skipWelcome onDone={() => { setDone((d) => new Set(d).add(activeId)); }}
         />
-        {dialog}
       </>
     );
   }
-  return <><DeviceNotices services={{ client: harness, registry, ctx }} copy={devicesCopy} /><Shell key={activeId} services={{ client: harness, registry, ctx, ...nearbyOnce }} groupsSetup={devGroupsSetup(harness)} expressiveHost={expressiveHost} {...(expressiveHost === undefined ? {} : { richTextFor: expressiveRichText })} devicesExtra={<DevNewDevice harness={harness} />} /></>;
+  return <><DeviceNotices services={{ client: harness, registry, ctx }} copy={devicesCopy} /><Shell key={activeId} services={{ client: harness, registry, ctx, ...nearbyOnce }} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} /> }} groupsSetup={devGroupsSetup(harness)} expressiveHost={expressiveHost} {...(expressiveHost === undefined ? {} : { richTextFor: expressiveRichText })} devicesExtra={<DevNewDevice harness={harness} />} /></>;
 }
 
 /** DEV ONLY: stands in for the screen of a second, NEW device (deviation D24) so "Add a device" can be tried in one browser. */

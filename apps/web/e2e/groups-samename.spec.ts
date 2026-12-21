@@ -6,9 +6,8 @@ import { noPasskeys, walkSetup } from "./helpers.ts";
 test("groups: people who share a name are told apart without a modal", async ({ page }) => {
   await noPasskeys(page);
   await page.goto("/?dupnames");
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   await walkSetup(page, { stopAt: "invite" });
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
 
   const invites = page.getByRole("region", { name: "Group invitations" });
@@ -36,9 +35,8 @@ test("groups: people who share a name are told apart without a modal", async ({ 
 test("groups: a lookalike name gets the same calm cues and says it looks similar", async ({ page }) => {
   await noPasskeys(page);
   await page.goto("/?lookalike");
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   await walkSetup(page, { stopAt: "invite" });
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
 
   const invites = page.getByRole("region", { name: "Group invitations" });

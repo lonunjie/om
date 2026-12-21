@@ -6,9 +6,8 @@ import { noPasskeys, walkSetup } from "./helpers.ts";
 async function open(page: Page, query: string): Promise<void> {
   await noPasskeys(page);
   await page.goto(`/?${query}`);
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   await walkSetup(page, { stopAt: "invite" });
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
 }
 

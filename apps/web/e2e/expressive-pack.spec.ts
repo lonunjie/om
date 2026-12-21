@@ -41,7 +41,7 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
     };
   }), E2E_ADMISSION_SECRET.toString("hex"));
 
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   await chooseOwnRelay(page);
   await page.getByLabel("Address of your delivery service").fill(LOCKED_RELAY);
   await page.getByRole("button", { name: "Check and continue" }).click();
@@ -50,7 +50,6 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/#invite\/[A-Za-z0-9_-]+$/);
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await addIdentity(page);
   await walkSetup(page, { stopAt: "invite", name: "Bob" });
   await page.getByText("Have an invite?").click();

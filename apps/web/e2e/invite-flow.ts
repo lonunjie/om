@@ -27,7 +27,7 @@ export async function newDevice(browser: Browser, base: string): Promise<Page> {
 export async function inviteAndChat(browser: Browser, base: string): Promise<{ readonly alice: Page; readonly bob: Page }> {
   const alice = await newDevice(browser, base);
   await alice.goto("/");
-  await alice.getByRole("button", { name: "Get started" }).first().click();
+  await alice.getByRole("button", { name: "Say hi" }).first().click();
   await walkSetup(alice, { stopAt: "invite", name: "Alice" });
 
   // Alice copies her link with one tap and gets told what to do with it.
@@ -39,7 +39,6 @@ export async function inviteAndChat(browser: Browser, base: string): Promise<{ r
   const link = (await alice.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/#invite/[A-Za-z0-9_-]{22,}$`));
   if (browser.browserType().name() === "chromium") expect(await alice.evaluate(() => navigator.clipboard.readText())).toBe(link);
-  await alice.getByRole("button", { name: "Skip for now" }).click();
   await expect(alice.getByRole("button", { name: "Settings" })).toBeVisible();
 
   // Bob opens that link on his own device. He goes straight to "What should we call you?", with no token left in the address.

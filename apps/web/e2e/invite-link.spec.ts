@@ -26,9 +26,8 @@ test("an unsent draft is still there after the page is reloaded, and a sent one 
 test("Settings has a Help and feedback page that points at GitHub", async ({ browser }) => {
   const alice = await newDevice(browser, BASE);
   await alice.goto("/");
-  await alice.getByRole("button", { name: "Get started" }).first().click();
+  await alice.getByRole("button", { name: "Say hi" }).first().click();
   await walkSetup(alice, { stopAt: "invite", name: "Alice" });
-  await alice.getByRole("button", { name: "Skip for now" }).click();
   await alice.getByRole("button", { name: "Settings" }).click();
   await alice.getByRole("button", { name: /Help and feedback/ }).click();
   await expect(alice.getByRole("heading", { name: "Help and feedback", level: 1 })).toBeVisible();
@@ -40,11 +39,10 @@ test("Settings has a Help and feedback page that points at GitHub", async ({ bro
 test("someone already set up opens a link, can say not now, and an unusable link says why", async ({ browser }) => {
   const alice = await newDevice(browser, BASE);
   await alice.goto("/");
-  await alice.getByRole("button", { name: "Get started" }).first().click();
+  await alice.getByRole("button", { name: "Say hi" }).first().click();
   await walkSetup(alice, { stopAt: "invite", name: "Alice" });
   await alice.getByRole("button", { name: "Copy link" }).click();
   const link = (await alice.locator("code[translate=no]").first().textContent())?.trim() ?? "";
-  await alice.getByRole("button", { name: "Skip for now" }).click();
   await expect(alice.getByRole("button", { name: "Settings" })).toBeVisible();
 
   // Alice opening her own link: Accept says so in plain words instead of failing silently.

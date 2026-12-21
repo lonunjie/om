@@ -10,10 +10,9 @@ const SHOTS = process.env["OM_SHOTS"];
 async function openSheet(page: Page, query: string): Promise<void> {
   await noPasskeys(page);
   await page.goto(`/?${query}`);
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   await page.getByRole("textbox", { name: "Your name" }).fill("Tester");
   await page.getByRole("button", { name: "Next: Secure your identity" }).click();
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
   await page.getByRole("listbox", { name: "Conversations" }).getByRole("option", { name: /Ana Reyes/ }).click();
   await page.getByRole("button", { name: "About Ana Reyes" }).click();

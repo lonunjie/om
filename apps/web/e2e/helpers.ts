@@ -34,7 +34,7 @@ export interface OnboardOptions { readonly passphrase?: string; readonly stopAt?
 /** Walks first run on the dev harness. Returns how long the "Next: Secure your identity" step took (Argon2id shows up here). */
 export async function onboard(page: Page, o: OnboardOptions = {}): Promise<{ readonly lockMs: number }> {
   await page.goto("/");
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   return walkSetup(page, o);
 }
 
@@ -46,7 +46,7 @@ export async function startNew(page: Page): Promise<void> {
   if (await choice.isVisible()) await choice.click();
 }
 
-/** The setup steps after the landing page: one tap on "Next: Secure your identity" lands on the ready state (invite first). */
+/** The setup steps after the landing page: one tap on "Next: Secure your identity" lands on the empty Chats list, whose invite buttons are the first thing shown. */
 export async function walkSetup(page: Page, o: OnboardOptions = {}): Promise<{ readonly lockMs: number }> {
   await startNew(page);
   if (o.passphrase !== undefined) {
@@ -60,13 +60,9 @@ export async function walkSetup(page: Page, o: OnboardOptions = {}): Promise<{ r
   await page.getByRole("button", { name: "Next: Secure your identity" }).click();
   await expect(page.getByRole("heading", { name: "Invite someone to chat" })).toBeVisible({ timeout: 60_000 });
   const lockMs = Date.now() - t0;
-  // "protected": open the explanation of how the chats are protected, for specs that assert on it.
-  if (o.stopAt === "protected") {
-    await page.getByText("How your chats are protected").click();
-    return { lockMs };
-  }
-  if (o.stopAt === "invite") return { lockMs };
-  await page.getByRole("button", { name: "Skip for now" }).click();
+  // Setup ends at once on the empty Chats list, which carries the invite buttons (there is no second setup page). `stopAt` is kept
+  // so callers that want the invite screen read the same; "protected" no longer has a first-run page to open (see the handoff).
+  void o.stopAt;
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
   return { lockMs };
 }

@@ -18,7 +18,6 @@ interface DevGroups {
 async function openWork(page: Page): Promise<void> {
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite" });
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
 }
 

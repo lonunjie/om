@@ -30,7 +30,6 @@ test("groups on the real Core: invite over the 1:1, join, a message each way bet
   await expect(page.getByText("E2E LOCAL RELAY, NOT PRODUCTION")).toBeVisible();
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await addIdentity(page);
   await walkSetup(page, { stopAt: "invite" });
   await page.getByText("Have an invite?").click();

@@ -18,6 +18,10 @@ import { testCopy as conversationCopy } from "../conversations/__fixtures__/copy
 import { testCopy } from "./__fixtures__/copy";
 import { OnboardingFlow } from "./OnboardingFlow";
 import { RecoveryKeyStep } from "./RecoveryKeyStep";
+import { AcceptInvite } from "./AcceptInvite";
+import { InviteFirst } from "./InviteFirst";
+import { HomeFacts } from "./HomeFacts";
+import { ProtectionSummary } from "./ProtectionSummary";
 import type { OnboardingPlatform } from "./platform";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); window.localStorage.clear(); window.sessionStorage.clear(); });
@@ -82,13 +86,19 @@ function ui(r: Rig, tp: TestPlatform, extra: Partial<Parameters<typeof Onboardin
 }
 
 const click = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
-/** Protecting the device ends on the ready state (invite first): no result screen, no safety-code step in between. */
+/** Protecting the device ends the flow (no second page): the host is told, with how the device is protected. */
 async function toProtected(r: Rig, tp: TestPlatform, extra = {}) {
   const view = render(ui(r, tp, extra));
   await click("Get started");
   await click("Protect this device");
-  await screen.findByRole("heading", { name: "Add your first contact" });
+  await waitFor(() => { expect(r.done).toHaveBeenCalledTimes(1); });
   return view;
+}
+/** What the person was told about their protection, rendered from the flow's result. */
+function protectionOf(r: Rig, tp: TestPlatform) {
+  const result = r.done.mock.calls[0]?.[0] as { wrapping: Parameters<typeof ProtectionSummary>[0]["wrapping"] };
+  cleanup();
+  return render(<ProtectionSummary wrapping={result.wrapping} platform={tp.platform} copy={testCopy.protect} />);
 }
 const keyGroups = (): string[] => within(screen.getByRole("list", { name: "Recovery key" })).getAllByRole("listitem").map((li) => li.textContent.replace(/^Group \d+ of \d+:\s*/, ""));
 /** The safety code is offered after setup on its own (opt-in); this renders that step against a freshly created profile. */
@@ -111,13 +121,16 @@ async function verifyWith(groups: readonly string[], wrong = false) {
     await userEvent.type(input, wrong ? "ZZZZ" : (groups[n - 1] ?? ""));
   }
 }
-async function toInviteFirst(r: Rig, tp: TestPlatform, extra = {}) {
-  const view = await toProtected(r, tp, extra);
+/** The invite screen the empty Chats list shows (it is no longer a step of setup): rendered alone, as the shell does, plus a skip so its own handlers stay testable. */
+async function toInviteFirst(r: Rig, tp: TestPlatform, extra: Partial<Parameters<typeof InviteFirst>[0]> & { client?: CoreClient } = {}) {
+  const { client, ...rest } = extra;
+  const view = render(<InviteFirst services={{ client: client ?? r.h, registry: createActionRegistry(), ctx: r.ctx }} platform={tp.platform} copy={testCopy.invite} onAccepted={() => { (r.done as () => void)(); }} onSkip={() => { (r.done as () => void)(); }} {...rest} />);
+  await screen.findByRole("heading", { name: "Add your first contact" });
   return { view };
 }
 
 describe("protect_device", () => {
-  it("happy path: PRF on a device-bound passkey, straight to the ready state, invites skipped, empty Chats", async () => {
+  it("happy path: PRF on a device-bound passkey, setup ends at once (no second page), then empty Chats", async () => {
     const r = rig();
     const tp = makePlatform();
     const { container } = render(ui(r, tp));
@@ -127,22 +140,21 @@ describe("protect_device", () => {
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Protect this device" }));
     expect(await axeViolations(container)).toEqual([]);
     await click("Protect this device");
-    await screen.findByRole("heading", { name: "Add your first contact" });
+    await waitFor(() => { expect(r.done).toHaveBeenCalledTimes(1); });
+    // The flow is over: no second "invite someone" page, no safety code, nothing to type.
+    expect(screen.queryByRole("heading", { name: "Add your first contact" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Recovery key" })).toBeNull();
+    // Core still holds the display-once safety code, so the host can offer it later.
+    expect(typeof (r.done.mock.calls[0]?.[0] as { safetyCodePending: unknown }).safetyCodePending).toBe("string");
+    const done = r.done.mock.calls[0]?.[0] as { inviteAccepted: boolean };
+    expect(done.inviteAccepted).toBe(false);
+    expect(tp.contactsTouched.n).toBe(0);
+    const summary = protectionOf(r, tp);
     expect(screen.getByText("Method: webauthn-prf")).toBeTruthy();
     expect(screen.getByText("Because: prf_verified")).toBeTruthy();
     expect(screen.queryByText(/REDUCED/)).toBeNull();
     expect(screen.queryByText(/DEVICE KEY/)).toBeNull();
-    expect(await axeViolations(container)).toEqual([]);
-
-    // Straight to the ready state: no "Continue", no safety code, nothing to type.
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Add your first contact" }));
-    expect(screen.queryByRole("list", { name: "Recovery key" })).toBeNull();
-    expect(await axeViolations(container)).toEqual([]);
-    await click("Skip for now");
-    expect(r.done).toHaveBeenCalledTimes(1);
-    // Core still holds the display-once safety code, so the host can offer it later.
-    expect(typeof (r.done.mock.calls[0]?.[0] as { safetyCodePending: unknown }).safetyCodePending).toBe("string");
-    expect(tp.contactsTouched.n).toBe(0);
+    expect(await axeViolations(summary.container)).toEqual([]);
 
     function Chats() {
       const list = useConversationList({ client: r.h, registry: createActionRegistry(), ctx: r.ctx });
@@ -155,7 +167,9 @@ describe("protect_device", () => {
 
   it("a synced passkey (PRF) shows the reduced at-rest notice", async () => {
     const r = rig(new FakeAuthenticator({ prf: "ok", backupEligible: true }));
-    const { container } = await toProtected(r, makePlatform());
+    const tp = makePlatform();
+    await toProtected(r, tp);
+    const { container } = protectionOf(r, tp);
     expect(screen.getByText(/REDUCED/)).toBeTruthy();
     expect(screen.queryByText(/DEVICE KEY/)).toBeNull();
     expect(await axeViolations(container)).toEqual([]);
@@ -163,7 +177,9 @@ describe("protect_device", () => {
 
   it("device-key shows the distinct device-key limit, the native recommendation and platform limits", async () => {
     const r = rig(new FakeAuthenticator({ prf: "not_enabled", backupEligible: false }));
-    const { container } = await toProtected(r, makePlatform());
+    const tp = makePlatform();
+    await toProtected(r, tp);
+    const { container } = protectionOf(r, tp);
     expect(screen.getByText("Method: device-key")).toBeTruthy();
     expect(screen.getByText(/DEVICE KEY: a copy of this browser profile/)).toBeTruthy();
     expect(screen.getByText(/native app/)).toBeTruthy();
@@ -176,16 +192,17 @@ describe("protect_device", () => {
     const auth = new FakeAuthenticator({ prf: "ok", backupEligible: false });
     auth.hangCreate = true;
     const r = rig(auth);
-    const { container } = render(ui(r, makePlatform(), { skipWelcome: true, slowPromptMs: 300 }));
-    expect(screen.getByRole("group", { name: "Step 1 of 2" })).toBeTruthy();
+    const tp = makePlatform();
+    const { container } = render(ui(r, tp, { skipWelcome: true, slowPromptMs: 300 }));
+    expect(screen.queryByRole("group", { name: /^Step / })).toBeNull(); // one screen is left, so there is nothing to count
     await click("Protect this device");
     expect(await screen.findByText("Waiting for this device.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Skip this prompt" })).toBeNull();
     await screen.findByRole("button", { name: "Skip this prompt" });
     expect(await axeViolations(container)).toEqual([]);
     await click("Skip this prompt");
-    await screen.findByRole("heading", { name: "Add your first contact" });
-    expect(screen.getByRole("group", { name: "Step 2 of 2" })).toBeTruthy();
+    await waitFor(() => { expect(r.done).toHaveBeenCalledTimes(1); });
+    protectionOf(r, tp);
     expect(screen.getByText("Method: device-key")).toBeTruthy();
     expect(auth.createCalls).toBe(1);
   });
@@ -216,7 +233,7 @@ describe("protect_device", () => {
     expect(screen.queryByRole("heading", { name: "Protection chosen" })).toBeNull();
     r.env.focused = () => true;
     await click("Continue confirmation");
-    await screen.findByRole("heading", { name: "Add your first contact" });
+    await waitFor(() => { expect(r.done).toHaveBeenCalledTimes(1); });
     expect(auth.createCalls).toBe(1);
   });
 
@@ -229,7 +246,7 @@ describe("protect_device", () => {
     await click("Protect this device");
     expect((await screen.findByRole("alert")).textContent).toBe("Error: storage_failed");
     await click("Try again");
-    await screen.findByRole("heading", { name: "Add your first contact" });
+    await waitFor(() => { expect(r.done).toHaveBeenCalledTimes(1); });
   });
 
   it("already_exists never overwrites, recreates or deletes; it only offers the recovery flow", async () => {
@@ -320,7 +337,6 @@ describe("recovery_key", () => {
     const r = rig();
     const tp = makePlatform();
     await toProtected(r, tp);
-    await click("Skip for now");
     const sent = r.done.mock.calls[0]?.[0] as { safetyCodePending: OperationId };
     const key = await r.h.query({ kind: "GetRecoveryKey", ctx: r.ctx, keyOperationId: sent.safetyCodePending });
     expect(key?.groups.join("-")).toMatch(/^OM-DEV-FAKE-/);
@@ -569,17 +585,16 @@ describe("an invitation link answered slowly", () => {
         return () => { live = false; };
       },
     };
-    render(ui(r, makePlatform(), { client, incomingInvite: "AAAAAAAAAAAAAAAAAAAAAA", settleTimeoutMs: 30 }));
-    await click("Get started");
-    await click("Protect this device");
+    const onAccepted = vi.fn();
+    render(<AcceptInvite services={{ client, registry: createActionRegistry(), ctx: r.ctx }} copy={testCopy.incoming} token="AAAAAAAAAAAAAAAAAAAAAA" settleTimeoutMs={30} onAccepted={onAccepted} onDecline={() => undefined} />);
     await screen.findByRole("heading", { name: "Accept this invite?" });
     await click("Accept invite");
     expect((await screen.findByRole("status")).textContent).toBe("Saved on this device");
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sending" }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Not now" }).disabled).toBe(true);
-    expect(r.done).not.toHaveBeenCalled();
+    expect(onAccepted).not.toHaveBeenCalled();
     release();
-    await waitFor(() => { expect(r.done).toHaveBeenCalledTimes(1); });
+    await waitFor(() => { expect(onAccepted).toHaveBeenCalledTimes(1); });
     expect(accepted).toHaveLength(1);
   });
 });
@@ -587,7 +602,7 @@ describe("an invitation link answered slowly", () => {
 describe("Home facts", () => {
   it("are shown on demand through copy, with no vendor names", async () => {
     const r = rig();
-    const { view } = await toInviteFirst(r, makePlatform());
+    const view = render(<HomeFacts client={r.h} ctx={r.ctx} copy={testCopy.home} />);
     expect(screen.queryByText("Home tier T1")).toBeNull();
     await click("Where is my Home?");
     expect(await screen.findByText("Home tier T1")).toBeTruthy();
@@ -661,32 +676,37 @@ describe("invite links people can actually open", () => {
 
 describe("an invitation that arrived as a link", () => {
   const TOKEN = "AAAAAAAAAAAAAAAAAAAAAA";
+  const accept = (r: Rig, token: string, o: { onAccepted?: () => void; onDecline?: () => void } = {}) =>
+    render(<AcceptInvite services={{ client: r.h, registry: createActionRegistry(), ctx: r.ctx }} copy={testCopy.incoming} token={token} onAccepted={o.onAccepted ?? (() => undefined)} onDecline={o.onDecline ?? (() => undefined)} />);
 
-  it("asks once, sends nothing before Accept, and finishes setup as accepted", async () => {
+  it("setup no longer asks about it: protecting the device ends the flow even with a link waiting", async () => {
     const r = rig();
-    const { container } = render(ui(r, makePlatform(), { incomingInvite: TOKEN }));
+    render(ui(r, makePlatform(), { incomingInvite: TOKEN }));
     await click("Get started");
     await click("Protect this device");
+    await waitFor(() => { expect(r.done).toHaveBeenCalledTimes(1); });
+    expect(screen.queryByRole("heading", { name: "Accept this invite?" })).toBeNull();
+    expect((await r.h.pendingOperations(r.ctx)).some((o) => o.intentKind === "AcceptInvitation")).toBe(false);
+  });
+
+  it("asks once and sends nothing before Accept (the empty Chats screen shows this card)", async () => {
+    const r = rig();
+    const onAccepted = vi.fn();
+    const { container } = accept(r, TOKEN, { onAccepted });
     await screen.findByRole("heading", { name: "Accept this invite?" });
-    expect(screen.queryByRole("heading", { name: "Add your first contact" })).toBeNull();
     expect((await r.h.pendingOperations(r.ctx)).some((o) => o.intentKind === "AcceptInvitation")).toBe(false);
     expect(await axeViolations(container)).toEqual([]);
     await click("Accept invite");
-    await waitFor(() => { expect(r.done).toHaveBeenCalledTimes(1); });
-    expect((r.done.mock.calls[0]?.[0] as { inviteAccepted: boolean }).inviteAccepted).toBe(true);
+    await waitFor(() => { expect(onAccepted).toHaveBeenCalledTimes(1); });
     expect((await r.h.pendingOperations(r.ctx)).some((o) => o.intentKind === "AcceptInvitation" && o.outcome.kind === "Committed")).toBe(true);
   });
 
-  it("Not now forgets the link and offers the ordinary invite step", async () => {
+  it("Not now forgets the link", async () => {
     const r = rig();
     const declined = vi.fn();
-    render(ui(r, makePlatform(), { incomingInvite: TOKEN, onIncomingInviteDeclined: declined }));
-    await click("Get started");
-    await click("Protect this device");
-    await screen.findByRole("heading", { name: "Accept this invite?" });
+    accept(r, TOKEN, { onDecline: declined });
     await click("Not now");
     expect(declined).toHaveBeenCalledTimes(1);
-    await screen.findByRole("heading", { name: "Add your first contact" });
     expect((await r.h.pendingOperations(r.ctx)).some((o) => o.intentKind === "AcceptInvitation")).toBe(false);
   });
 
@@ -699,13 +719,11 @@ describe("an invitation that arrived as a link", () => {
     const handle = await r.h.dispatch(made.intent);
     await firstOutcome(services, handle.operationId);
     const own = (await r.h.query({ kind: "GetInvite", ctx: r.ctx, operationId: handle.operationId }))?.link.replace("om:invite/", "") ?? "";
-    render(ui(r, makePlatform(), { incomingInvite: own }));
-    await click("Get started");
-    await click("Protect this device");
-    await screen.findByRole("heading", { name: "Accept this invite?" });
+    const onAccepted = vi.fn();
+    accept(r, own, { onAccepted });
     await click("Accept invite");
     expect((await screen.findByRole("alert")).textContent).toBe("Invite not accepted: invalid");
-    expect(r.done).not.toHaveBeenCalled();
+    expect(onAccepted).not.toHaveBeenCalled();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Accept invite" }).disabled).toBe(false);
   });
 });
@@ -723,7 +741,7 @@ describe("asking for a name", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("Your name"));
     await userEvent.type(screen.getByLabelText("Your name"), "  Maya ");
     await click("Protect this device");
-    await screen.findByRole("heading", { name: "Add your first contact" });
+    await waitFor(() => { expect(r.done).toHaveBeenCalledTimes(1); });
   });
 
   it("refuses a name longer than Core accepts", async () => {

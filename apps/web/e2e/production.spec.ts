@@ -9,12 +9,12 @@ test.use({ baseURL: BUNDLE_URL });
 test("without a delivery service first run stops at the setup page, and says so rather than pretending", async ({ page }) => {
   await noPasskeys(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Get started" }).click();
-  await expect(page.getByRole("heading", { name: "Set up your delivery service" })).toBeVisible();
+  await page.getByRole("button", { name: "Say hi" }).click();
+  await expect(page.getByRole("heading", { name: "Let’s get you set up" })).toBeVisible();
   await expect(page.getByText("You own your data, and you own your delivery service.")).toBeVisible();
   // The web build carries the Cloudflare sign-in (ADR-0349), reaching Cloudflare's API through the site's setup pass-through
   // (ADR-0353): it leads, and the deploy-button way stays beside it.
-  await expect(page.getByRole("button", { name: "Sign in with Cloudflare" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with Google or Apple" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Set up with Cloudflare and GitHub" })).toBeVisible();
   // The other ways are listed, not offered: no control for them exists.
   await expect(page.getByRole("heading", { name: "Advanced" })).toBeVisible();
@@ -40,7 +40,7 @@ test("without a delivery service first run stops at the setup page, and says so 
   // service and reopens straight on the setup step, with the same setup value (it was kept for the deployment in progress).
   const value = (await page.getByText(/^[0-9a-f]{64}$/).textContent()) ?? "";
   await page.reload();
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   await expect(page.getByText("Welcome back. Your setup value is the same as before.", { exact: false })).toBeVisible();
   await expect(page.getByText(value)).toBeVisible();
   await expect(page.getByLabel("Address of your delivery service")).toBeVisible();

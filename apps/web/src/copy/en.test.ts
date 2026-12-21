@@ -106,7 +106,9 @@ describe("English copy catalog", () => {
     const allowed = people.filter(([path]) => NAMING_ALLOWED.some((a) => path.startsWith(a)));
     expect(allowed.length).toBeGreaterThan(0);
     expect(allowed.some(([, s]) => /\bCloudflare\b/.test(s))).toBe(true);
-    expect(allowed.map(([, s]) => s).join("\n")).not.toMatch(/\b(?:Google|Apple|Microsoft|WebAuthn|PRF|IndexedDB)\b/);
+    // The one button says "Continue with Google or Apple" (operator, 2026-12-21: that is what the vendor's page offers); nothing else may name them.
+    const noButton = allowed.map(([, s]) => s.replaceAll("Continue with Google or Apple", "")).join("\n");
+    expect(noButton).not.toMatch(/\b(?:Google|Apple|Microsoft|WebAuthn|PRF|IndexedDB)\b/);
     expect(allowed.map(([, s]) => s).join("\n")).not.toMatch(MACHINE_CODES);
     // The choice itself, and everything around it, says "delivery service" and never the technical names.
     // (The example address is a real address shape, "om-relay" being the setup's default name; it is not prose.)
@@ -136,7 +138,7 @@ describe("English copy catalog", () => {
     expect(c.signIn.permission).toMatch(/every Worker .* in your account, not only OM's/); // ADR-0130 rule 2, behind the info button
     expect(c.signIn.line.length).toBeLessThan(40); // operator, 2026-12-20: short, nothing technical on the card
     // Operator, 2026-12-19 ("too many words"): one short line on page one, the rest behind Learn more.
-    expect(onboardingCopy.relay.heading).toBe("Set up your delivery service");
+    expect(onboardingCopy.relay.heading).toBe("Let’s get you set up");
     expect(c.otherWay).toMatch(/GitHub/);
     expect(c.otherWayInfo.join(" ")).toMatch(/GitLab may work too, but we have not tried it yet/); // never promised
     expect(c.signIn.failed.refused).toMatch(/not yours/);

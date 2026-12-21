@@ -14,9 +14,8 @@ const BASE = "http://localhost:4177";
 /** A person with a finished first run opens Settings > Devices > Add a device and asks for the code. Returns the link. */
 async function existingDeviceShowsLink(page: Page): Promise<string> {
   await page.goto("/");
-  await page.getByRole("button", { name: "Get started" }).first().click();
+  await page.getByRole("button", { name: "Say hi" }).first().click();
   await walkSetup(page, { stopAt: "invite", name: "Maya" });
-  await page.getByRole("button", { name: "Skip for now" }).click();
   return offerLink(page);
 }
 
@@ -47,7 +46,7 @@ test("the existing device shows a distinct device-link QR and link; the new devi
 
   const second = await newDevice(browser, BASE);
   await second.goto("/");
-  await second.getByRole("button", { name: "Get started" }).first().click();
+  await second.getByRole("button", { name: "Say hi" }).first().click();
   await expect(second.getByRole("button", { name: "Start new" })).toBeVisible();
   await second.getByRole("button", { name: "I already use OM" }).click();
   await second.getByRole("button", { name: "Next: Secure this device" }).click();
@@ -64,7 +63,7 @@ test("a second device joins with the code and link, after both show the same sec
 
   const second = await newDevice(browser, BASE);
   await second.goto("/");
-  await second.getByRole("button", { name: "Get started" }).first().click();
+  await second.getByRole("button", { name: "Say hi" }).first().click();
   await second.getByRole("button", { name: "I already use OM" }).click();
   await second.getByRole("button", { name: "Next: Secure this device" }).click();
   await second.getByLabel("Link from your other device").fill(link);
@@ -89,7 +88,7 @@ test("the new device shows the older messages of the existing device (history sn
 
   const phone = await newDevice(browser, BASE);
   await phone.goto("/");
-  await phone.getByRole("button", { name: "Get started" }).first().click();
+  await phone.getByRole("button", { name: "Say hi" }).first().click();
   await phone.getByRole("button", { name: "I already use OM" }).click();
   await phone.getByRole("button", { name: "Next: Secure this device" }).click();
   await phone.getByLabel("Link from your other device").fill(link);

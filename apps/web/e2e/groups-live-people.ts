@@ -42,7 +42,7 @@ export async function startPerson(browser: Browser, name: string, baseURL = GROU
   const { page, context } = await newPage(browser, baseURL);
   const p = watch(name, page, context);
   await page.goto("/");
-  await page.getByRole("button", { name: "Get started" }).first().click();
+  await page.getByRole("button", { name: "Say hi" }).first().click();
   await walkSetup(page, { stopAt: "invite", name });
   await expect(page.getByText("E2E LOCAL RELAY, NOT PRODUCTION")).toBeVisible();
   return p;
@@ -64,7 +64,7 @@ export async function startLockedPerson(browser: Browser, name: string): Promise
       tx.onerror = () => { open.result.close(); reject(new Error("seed failed")); };
     };
   }), E2E_ADMISSION_SECRET.toString("hex"));
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   await chooseOwnRelay(page);
   await page.getByLabel("Address of your delivery service").fill(LOCKED_RELAY);
   await page.getByRole("button", { name: "Check and continue" }).click();
@@ -78,7 +78,6 @@ export async function firstLink(p: Person): Promise<string> {
   await p.page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await p.page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/\/#invite\//);
-  await p.page.getByRole("button", { name: "Skip for now" }).click();
   await expect(p.page.getByRole("button", { name: "Settings" })).toBeVisible();
   return link;
 }

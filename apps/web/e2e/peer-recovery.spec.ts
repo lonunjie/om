@@ -11,7 +11,6 @@ const SIZES = [{ name: "phone", width: 390, height: 780 }, { name: "desktop", wi
 async function openChat(page: Page, name: RegExp): Promise<void> {
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite" });
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
   await page.getByRole("option", { name }).click();
 }

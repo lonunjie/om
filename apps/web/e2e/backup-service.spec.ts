@@ -63,13 +63,12 @@ test("add a backup delivery service, see both, then move away from the first", a
   // First run: the first delivery service, exactly as in the setup spec.
   await page.goto("/");
   await seedPending(page, hex(E2E_ADMISSION_SECRET));
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   await chooseOwnRelay(page);
   await page.getByLabel("Address of your delivery service").fill(LOCKED_RELAY);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 }); // connected: first run now offers "Start new" and "I already use OM" (D24)
   await walkSetup(page, { stopAt: "invite" });
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
 
   // The config is stored in the new shape and, for an older build, in the old one too.
@@ -169,10 +168,9 @@ test("an install that stored one address before backups existed keeps it and its
   }), { h: hex(E2E_ADMISSION_SECRET), url: LOCKED_RELAY });
   await page.reload();
   // No setup page: the stored service is the one in use.
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 }); // connected: first run now offers "Start new" and "I already use OM" (D24)
   await walkSetup(page, { stopAt: "invite" });
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
   await openAdvanced(page);
   await expect(row(page, "Main")).toHaveCount(1);

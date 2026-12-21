@@ -46,7 +46,7 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
       tx.oncomplete = () => { open.result.close(); resolve(); };
     };
   }), E2E_ADMISSION_SECRET.toString("hex"));
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   await chooseOwnRelay(page);
   await page.getByLabel("Address of your delivery service").fill(LOCKED_RELAY);
   await page.getByRole("button", { name: "Check and continue" }).click();
@@ -56,7 +56,6 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+$/);
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
   await addIdentity(page);
   await walkSetup(page, { stopAt: "invite", name: "Bob" });

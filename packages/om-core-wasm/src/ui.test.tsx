@@ -53,11 +53,9 @@ describe.skipIf(!existsSync(WASM))("OnboardingFlow against the real Core", () =>
     const click = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
     await click("Get started");
     await click("Protect this device");
-    // One tap later setup is at its ready state: no result screen, no safety code, nothing to type.
-    await screen.findByRole("heading", { name: "Add your first contact" });
+    // One tap later setup is over: no result screen, no safety code, nothing to type, no second page.
+    await waitFor(() => { expect(done).toHaveBeenCalledTimes(1); });
     expect(screen.queryByRole("list", { name: "Recovery key" })).toBeNull();
-    await click("Skip for now");
-    expect(done).toHaveBeenCalledTimes(1);
     const { safetyCodePending } = done.mock.calls[0]?.[0] as { safetyCodePending: OperationId };
     // Core now holds the identity and keeps the display-once key until the user saves it.
     const keyOp = (await rt.pendingOperations(ctx)).find((o) => o.intentKind === "CreateIdentityProfile");

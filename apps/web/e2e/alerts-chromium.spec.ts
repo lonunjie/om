@@ -71,7 +71,7 @@ test("the alerts switch: off until turned on, registers at the Home, renews on r
   const firstRun = async (p: Page): Promise<void> => {
     await p.goto("/");
     await seedPending(p, hex(E2E_ADMISSION_SECRET));
-    await p.getByRole("button", { name: "Get started" }).click();
+    await p.getByRole("button", { name: "Say hi" }).click();
     await chooseOwnRelay(p);
     await p.getByLabel("Address of your delivery service").fill(LOCKED_RELAY);
     await p.getByRole("button", { name: "Check and continue" }).click();

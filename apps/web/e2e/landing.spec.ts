@@ -8,8 +8,8 @@ test("index.html carries the landing text and metadata without running any JavaS
   const html = await res.text();
   const root = /<div id="root">([\s\S]*)<\/body>/.exec(html)?.[1] ?? "";
   for (const text of [
-    "The messaging app you own", "no single company, server, or app store is indispensable", "Another app?!", "What’s in a name?",
-    "Beta", "Security &amp; privacy", "Add to Home Screen", "Install app", "Run your own copy", "https://github.com/lonunjie/om", "Get started",
+    "Private messages with the people you love.", "The messaging app you own", "no single company, server, or app store is indispensable", "Another app?!", "What’s in a name?",
+    "Beta", "Security &amp; privacy", "Add to Home Screen", "Install app", "Run your own copy", "https://github.com/lonunjie/om", "Say hi",
   ]) expect(root, text).toContain(text);
   expect(html).toMatch(/<meta name="description" content="[^"]{40,}"/);
   expect(html).toMatch(/<meta property="og:image" content="[^"]+og-image\.png"/);
@@ -20,20 +20,20 @@ test("index.html carries the landing text and metadata without running any JavaS
   expect(html).not.toMatch(/<script[^>]+src="https?:/); // nothing third-party
 });
 
-test("with JavaScript the app replaces the landing page only after Get started", async ({ page }) => {
+test("with JavaScript the app replaces the landing page only after Say hi", async ({ page }) => {
   await page.goto(BUNDLE_URL + "/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("The messaging app you own");
-  await page.getByRole("button", { name: "Get started" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Private messages with the people you love.");
+  await page.getByRole("button", { name: "Say hi" }).click();
   // The real Core starts, and the first run opens the delivery-service setup (no relay is built in, ADR-0186) before device setup.
-  await expect(page.getByRole("heading", { name: "Set up your delivery service" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Let’s get you set up" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Next: Secure your identity" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Run your own copy" })).toHaveCount(0);
 });
 
-test("the dev harness shows the landing page first and Get started opens onboarding", async ({ page }) => {
+test("the dev harness shows the landing page first and Say hi opens onboarding", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Run your own copy" })).toBeVisible();
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   await expect(page.getByRole("heading", { name: "What should we call you?" })).toBeVisible();
 });
 

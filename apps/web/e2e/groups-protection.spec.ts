@@ -42,7 +42,6 @@ for (const [label, size] of [["phone", { width: 390, height: 844 }], ["desktop",
     await page.setViewportSize(size);
     await noPasskeys(page);
     await onboard(page, { stopAt: "invite" });
-    await page.getByRole("button", { name: "Skip for now" }).click();
     await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
 
     // Create with Hardened: Recommended is pre-selected, the other levels say what they mean in one line each.

@@ -25,7 +25,7 @@ async function seedPending(page: Page, secretHex: string): Promise<void> {
 export async function connectToHome(page: Page): Promise<void> {
   await page.goto("/");
   await seedPending(page, hex(E2E_ADMISSION_SECRET));
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Say hi" }).click();
   await chooseOwnRelay(page);
   await page.getByLabel("Address of your delivery service").fill(HOME);
   await page.getByRole("button", { name: "Check and continue" }).click();

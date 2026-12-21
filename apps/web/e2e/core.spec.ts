@@ -31,7 +31,6 @@ test("two identities on the real Core: invite, introduction, messages both ways,
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+$/);
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
 
   // Bob: a second identity in the same browser accepts Alice's invite while setting up.

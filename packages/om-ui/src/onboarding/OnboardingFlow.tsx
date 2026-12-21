@@ -1,4 +1,4 @@
-import { useReducer, useState } from "react";
+import { useReducer } from "react";
 import type { ReactNode } from "react";
 import type { CoreClient, DeviceVault, OperationId, ProfileExecutionContext, VaultWrappingInfo } from "@om/platform-api";
 import type { ActionRegistry } from "../actions/registry";
@@ -10,13 +10,9 @@ import { JoinWithLink } from "../devices/JoinWithLink";
 import { LostDevices } from "../recovery/LostDevices";
 import { choosingFlow, flowReducer, initialFlow } from "./flow";
 import { FirstRunChoice } from "./FirstRunChoice";
-import { HomeFacts } from "./HomeFacts";
-import { AcceptInvite } from "./AcceptInvite";
-import { InviteFirst } from "./InviteFirst";
 import { OnboardingFrame } from "./OnboardingFrame";
 import type { OnboardingPlatform } from "./platform";
 import { ProtectDevice } from "./ProtectDevice";
-import { ProtectionSummary } from "./ProtectionSummary";
 import { StepHeading } from "./StepHeading";
 import "./onboarding.css";
 
@@ -24,6 +20,8 @@ export interface OnboardingResult {
   readonly safetyCodePending: OperationId | null;
   /** An invitation was accepted during setup (the other person still has to approve it). */
   readonly inviteAccepted: boolean;
+  /** How this device's data is protected (shown on request by `ProtectionSummary`); absent when the device was linked or recovered rather than protected here. */
+  readonly wrapping?: VaultWrappingInfo;
 }
 
 export interface OnboardingFlowProps {
@@ -41,20 +39,12 @@ export interface OnboardingFlowProps {
   readonly onDone: (result: OnboardingResult) => void;
   /** Called when vault data already exists or is corrupt; the host opens its recovery flow. */
   readonly onExistingVault?: (reason: "already_exists" | "corrupt") => void;
-  readonly renderQr?: (payload: string) => ReactNode;
-  readonly scanQr?: () => Promise<string | null>;
   /** The same camera, with the wording for a device-link code ("I already use OM"). Without it the link is typed. */
   readonly scanLinkQr?: () => Promise<string | null>;
   /** Scans the approval link another device shows when it helps get the account back. The recovery key is only typed or pasted: the app shows no QR for it. */
   readonly scanApprovalQr?: () => Promise<string | null>;
-  /** See `InviteFirst`: the form of an invite that is shown, shared and put in the QR code. */
-  readonly shareLink?: (coreLink: string) => string;
-  /** The token of an invitation link this person opened to get here: the last step offers to accept it instead of inviting. */
+  /** The token of an invitation link this person opened to get here. Only decides that the "Start new / I already use OM" choice is not offered; the app asks about the invite itself once setup is done. */
   readonly incomingInvite?: string | null;
-  /** Called when the person turns the opened invitation down. */
-  readonly onIncomingInviteDeclined?: () => void;
-  /** Test seam: bound on waiting for a provider in the invite step. */
-  readonly settleTimeoutMs?: number;
   /** The host already showed its own introduction (the landing page): start at "protect device". */
   readonly skipWelcome?: boolean;
   /** Test seam: see `ProtectDevice`. */
@@ -72,17 +62,14 @@ export interface OnboardingFlowProps {
   readonly onRecoveryRestart?: () => void;
 }
 
-export function OnboardingFlow({ client, registry, ctx, vault, platform, copy, onDone, onExistingVault, renderQr, scanQr, scanLinkQr, scanApprovalQr, shareLink, incomingInvite = null, onIncomingInviteDeclined, settleTimeoutMs, skipWelcome = false, slowPromptMs, addingIdentity, allowJoin = false, onJoinRestart, onRecoveryRestart }: OnboardingFlowProps) {
+export function OnboardingFlow({ client, registry, ctx, vault, copy, onDone, onExistingVault, scanLinkQr, scanApprovalQr, incomingInvite = null, skipWelcome = false, slowPromptMs, addingIdentity, allowJoin = false, onJoinRestart, onRecoveryRestart }: OnboardingFlowProps) {
   const joinCopy = allowJoin && addingIdentity === undefined && incomingInvite === null ? copy.join : undefined;
   const [flow, dispatch] = useReducer(flowReducer, joinCopy !== undefined ? choosingFlow : skipWelcome ? flowReducer(initialFlow, { type: "start" }) : initialFlow);
-  const [protectedAs, setProtectedAs] = useState<{ readonly keyOperationId: OperationId; readonly wrapping: VaultWrappingInfo } | null>(null);
-  const [declined, setDeclined] = useState(false);
-  const finish = (inviteAccepted = false): void => { onDone({ safetyCodePending: protectedAs?.keyOperationId ?? null, inviteAccepted }); };
   const services: ConversationServices = { client, registry, ctx };
 
-  const total = skipWelcome ? 2 : 3;
+  const total = skipWelcome ? 1 : 2;
   const frame = (n: number, children: ReactNode): ReactNode => (
-    <OnboardingFrame copy={copy.frame} stepKey={flow.step} progress={{ n, total }} {...(addingIdentity !== undefined && flow.step === "protect_device" ? { back: { label: addingIdentity.backLabel, onBack: addingIdentity.onBack } } : {})}>{children}</OnboardingFrame>
+    <OnboardingFrame copy={copy.frame} stepKey={flow.step} {...(total > 1 ? { progress: { n, total } } : {})} {...(addingIdentity !== undefined && flow.step === "protect_device" ? { back: { label: addingIdentity.backLabel, onBack: addingIdentity.onBack } } : {})}>{children}</OnboardingFrame>
   );
 
   switch (flow.step) {
@@ -156,33 +143,12 @@ export function OnboardingFlow({ client, registry, ctx, vault, platform, copy, o
         </OnboardingFrame>
       );
     case "protect_device":
-      return frame(total - 1, (
+      return frame(total, (
         <ProtectDevice
           services={services} vault={vault} copy={copy.protect} allowPassphrase={addingIdentity === undefined}
           {...(onExistingVault ? { onExistingVault } : {})} {...(slowPromptMs !== undefined ? { slowPromptMs } : {})}
-          onProtected={(op, wrapping) => { setProtectedAs({ keyOperationId: op, wrapping }); dispatch({ type: "device_protected" }); }}
+          onProtected={(op, wrapping) => { onDone({ safetyCodePending: op, inviteAccepted: false, wrapping }); }}
         />
-      ));
-    case "invite_first":
-      return frame(total, (
-        <>
-          {incomingInvite !== null && !declined ? (
-            <AcceptInvite
-              services={services} copy={copy.incoming} token={incomingInvite} {...(settleTimeoutMs !== undefined ? { settleTimeoutMs } : {})}
-              onAccepted={() => { finish(true); }} onDecline={() => { setDeclined(true); onIncomingInviteDeclined?.(); }}
-            />
-          ) : (
-            <InviteFirst
-              services={services} platform={platform} copy={copy.invite}
-              {...(renderQr ? { renderQr } : {})} {...(scanQr ? { scanQr } : {})} {...(shareLink ? { shareLink } : {})} {...(settleTimeoutMs !== undefined ? { settleTimeoutMs } : {})}
-              onAccepted={() => { finish(true); }} onSkip={() => { finish(); }}
-            />
-          )}
-          <aside className="om-onb__aside">
-            {protectedAs ? <ProtectionSummary wrapping={protectedAs.wrapping} platform={platform} copy={copy.protect} /> : null}
-            <HomeFacts client={client} ctx={ctx} copy={copy.home} />
-          </aside>
-        </>
       ));
   }
 }

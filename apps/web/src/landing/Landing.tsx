@@ -16,47 +16,50 @@ const em = (text: string): ReactNode[] => text.split(/(\[\[.+?\]\])/).map((part,
 const rich = (text: string): ReactNode[] => text.split("**").map((part, i) => (i % 2 === 1 ? <strong key={i}>{em(part)}</strong> : em(part)));
 
 /**
+ * The OM mark, drawn here (not imported from om-ui) because the build renders this page to static HTML before any stylesheet or app code
+ * exists. Same geometry as `OmMark` (identity spec sections 10 and 11); landing.css gives it the slow press-and-ripple.
+ */
+function LandingMark() {
+  const ring = "M100 600a500 500 0 1 0 1000 0a500 500 0 1 0-1000 0ZM191.75 600a408.25 408.25 0 1 1 816.50 0a408.25 408.25 0 1 1-816.50 0Z";
+  return (
+    <svg className="om-landing__mark" viewBox="0 0 1200 1200" focusable="false" aria-hidden="true">
+      <path className="om-landing__ripple om-landing__ripple--a" fillRule="evenodd" d={ring} />
+      <path className="om-landing__ripple om-landing__ripple--b" fillRule="evenodd" d={ring} />
+      <path className="om-landing__ring" fillRule="evenodd" d={ring} />
+      <circle className="om-landing__dot" cx="600" cy="600" r="288.68" />
+    </svg>
+  );
+}
+
+/**
  * The landing page. It uses plain elements and no imports with side effects, because the build renders it to static
  * HTML inside index.html (see build/landing.ts); styling is landing.css, loaded by the entry point.
  */
 export function Landing({ onGetStarted, installSlot, inviteNotice }: LandingProps) {
   return (
     <main className="om-landing" id="om-landing">
-      <div className="om-landing__phone" aria-hidden="true">
-        <div className="om-landing__device">
-          <span className="om-landing__bar" />
-          <span className="om-landing__msg om-landing__msg--in" />
-          <span className="om-landing__msg om-landing__msg--out" />
-          <span className="om-landing__msg om-landing__msg--in om-landing__msg--short" />
-          <span className="om-landing__msg om-landing__msg--out om-landing__msg--short" />
+      <section className="om-landing__screen" aria-labelledby="om-landing-tagline">
+        <div className="om-landing__center">
+          <LandingMark />
+          <h1 id="om-landing-tagline" className="om-landing__tagline">{c.taglines[0]}</h1>
+          {inviteNotice ? <p className="om-landing__invited-line"><strong>{inviteNotice.heading}</strong> {inviteNotice.body}</p> : null}
         </div>
-        <span className="om-landing__float om-landing__float--a" />
-        <span className="om-landing__float om-landing__float--b" />
-        <span className="om-landing__float om-landing__float--c" />
-      </div>
+        <div className="om-landing__bottom">
+          <button type="button" className="om-landing__button" data-primary="true" onClick={onGetStarted}>{c.buttons[0]}</button>
+          <a className="om-landing__about-link" href="#om-about">{c.aboutLink}</a>
+        </div>
+      </section>
 
-      <div className="om-landing__wrap">
+      <div className="om-landing__wrap om-landing__about" id="om-about">
         <header className="om-landing__topbar">
           <p className="om-landing__brand"><img className="om-landing__logo" src="/icons/icon.svg" alt="" width="32" height="32" />{c.brand} <span className="om-landing__beta">{c.beta}</span></p>
           <p className="om-landing__by"><a href={c.byline.url} rel="noopener noreferrer">{c.byline.label}</a></p>
         </header>
 
-        {inviteNotice ? (
-          <section className="om-landing__invited" aria-labelledby="om-landing-invited-h">
-            <h2 id="om-landing-invited-h">{inviteNotice.heading}</h2>
-            <p>{inviteNotice.body}</p>
-          </section>
-        ) : null}
-
         <div className="om-landing__hero">
           <div>
-            <h1 className="om-landing__headline">{c.headline}</h1>
+            <h2 className="om-landing__headline">{c.headline}</h2>
             <p className="om-landing__lead">{c.lead}</p>
-            <div className="om-landing__cta">
-              <button type="button" className="om-landing__button" data-primary="true" onClick={onGetStarted}>
-                {c.getStarted}<span className="om-landing__arrow" aria-hidden="true">{"\u2192"}</span>
-              </button>
-            </div>
           </div>
           <div className="om-landing__chat" role="img" aria-label={c.chat.label}>
             {c.chat.incoming.map((m) => <p key={m} className="om-landing__bubble om-landing__bubble--other">{m}</p>)}
@@ -97,7 +100,7 @@ export function Landing({ onGetStarted, installSlot, inviteNotice }: LandingProp
           {installSlot}
           <div className="om-landing__cta">
             <button type="button" className="om-landing__button" onClick={onGetStarted}>
-              {c.startUsing}<span className="om-landing__arrow" aria-hidden="true">{"\u2192"}</span>
+              {c.startUsing}
             </button>
           </div>
           <div className="om-landing__own" id="run-your-own">

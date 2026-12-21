@@ -26,7 +26,6 @@ async function talk(page: Page): Promise<void> {
   await onboard(page, { stopAt: "invite", name: "Alice" });
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
   await addIdentity(page);
   await walkSetup(page, { stopAt: "invite", name: "Bob" });

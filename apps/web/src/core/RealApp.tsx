@@ -14,7 +14,7 @@ import type { TypingService } from "../../../../packages/om-ui/src/conversations
 import { InstallAffordance } from "../install/InstallAffordance";
 import { clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, loadingLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, scannerCopy, unlockCopy } from "../copy/en";
+import { appStrings as t, loadingLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
@@ -438,7 +438,6 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
 interface OnboardProps { readonly onCancel: () => void; readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly platform: OnboardingPlatform; readonly pending: { readonly id: ProfileId; readonly ctx: ProfileExecutionContext }; readonly first: boolean; readonly allowJoin: boolean; readonly onJoinRestart: () => void; readonly onRecoveryRestart: () => void; readonly relaySetup?: RelaySetupServices; readonly onDone: (result: OnboardingResult) => void }
 
 function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart, onRecoveryRestart, relaySetup, onDone, onCancel }: OnboardProps) {
-  const { scanQr, dialog } = useQrScanner(scannerCopy);
   const linkScan = useQrScanner(deviceScannerCopy);
   const approvalScan = useQrScanner(recoveryScannerCopy);
   const token = usePendingInvite();
@@ -456,11 +455,10 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
     <>
       <OnboardingFlow
         key={pending.id} client={rt} registry={registry} ctx={pending.ctx} vault={vault} platform={platform} copy={onboardingCopy}
-        renderQr={(payload) => <QrCode payload={payload} />} scanQr={scanQr} scanLinkQr={linkScan.scanQr} scanApprovalQr={approvalScan.scanQr} shareLink={shareLink} incomingInvite={first ? token : null} onIncomingInviteDeclined={clearPendingInvite}
+        scanLinkQr={linkScan.scanQr} scanApprovalQr={approvalScan.scanQr} incomingInvite={first ? token : null}
         allowJoin={allowJoin} onJoinRestart={onJoinRestart} onRecoveryRestart={onRecoveryRestart}
         skipWelcome onDone={onDone} {...(first ? {} : { addingIdentity: { backLabel: t.backToSettings, onBack: onCancel } })}
       />
-      {dialog}
       {linkScan.dialog}
       {approvalScan.dialog}
     </>

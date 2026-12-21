@@ -13,7 +13,6 @@ interface DevGroups {
 test("groups: accept an invitation, talk, add and leave; create a group and its people stay invited", async ({ page }) => {
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite" });
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
 
   // The invitation says who asked, and what joining means; nothing happens until the person answers.

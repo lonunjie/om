@@ -30,7 +30,6 @@ test("two identities talk through the configured reference Home; the Home sees o
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+$/);
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
 
   await addIdentity(page);
@@ -98,7 +97,6 @@ test("two identities talk through the configured reference Home; the Home sees o
 test("Settings shows the Home in use with what it says about itself, and refuses an address that is not https", async ({ page }) => {
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite" });
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: /Message delivery/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Message delivery" })).toBeVisible();

@@ -12,7 +12,6 @@ test("onboarding with a passphrase, QR code, Settings > Devices and Recovery", a
   await page.getByRole("button", { name: "Show my QR" }).click();
   await expect(page.getByRole("figure", { name: "QR code for your invite" }).locator("svg path")).toBeVisible();
 
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Devices" }).click();
   await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();

@@ -13,7 +13,7 @@ const path = (p: Page): string => { const u = new URL(p.url()); return u.pathnam
 test("settings pages have addresses; Back and Forward walk them; a reload stays put; unknown addresses fall back to the root", async ({ browser }) => {
   const me = await newDevice(browser, BASE);
   await me.goto("/");
-  await me.getByRole("button", { name: "Get started" }).first().click();
+  await me.getByRole("button", { name: "Say hi" }).first().click();
   await walkSetup(me, { name: "Maya" });
   expect(path(me)).toBe("/");
   await expect(me).toHaveTitle("Chats · OM");

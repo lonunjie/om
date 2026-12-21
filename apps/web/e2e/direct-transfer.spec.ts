@@ -37,7 +37,6 @@ async function contacts(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/\/#invite\//);
-  await page.getByRole("button", { name: "Skip for now" }).click();
   await addIdentity(page);
   await walkSetup(page, { stopAt: "invite" });
   await page.getByText("Have an invite?").click();
