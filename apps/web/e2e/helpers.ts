@@ -69,7 +69,6 @@ export async function walkSetup(page: Page, o: OnboardOptions = {}): Promise<{ r
   const lockMs = Date.now() - t0;
   // Setup ends at once on the empty Chats list, which carries the invite buttons (there is no second setup page). `stopAt` is kept
   // so callers that want the invite screen read the same; "protected" no longer has a first-run page to open (see the handoff).
-  void o.stopAt;
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
   return { lockMs };
 }
