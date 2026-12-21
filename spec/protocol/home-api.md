@@ -60,7 +60,7 @@ Reference HTTP paths are bindings, not semantic authority.
 | key bundle publish | `PUT /v1/keys/bundles/{device}` | `key_publish_cap` | signed AsyncKeyBundle | stale_generation, invalid_signature |
 | key bundle fetch | `POST /v1/keys/fetch` | `relationship_cap` | requested DeviceID set -> bundles | unauthorized, revoked, not_found |
 | key generation revoke | `DELETE /v1/keys/bundles/{device}/generations/{generation}` | `key_publish_cap` | idempotent best-effort deletion | not_found is success-equivalent |
-| sponsorship redeem | `POST /v1/sponsorship/redeem` | `sponsor_cap` | `SponsoredMailboxGrant` | spent_token, expired, quota |
+| sponsorship redeem | `POST /v1/sponsorship/redeem` | `sponsor_cap` | `SponsoredMailboxGrant` (the reference binding of section 3.4 answers the same facts as JSON) | spent_token, expired, quota |
 | RecoveryRecord put | `PUT /v1/recovery/records/{opaque_locator}` | `recovery_record_write_cap` | `RecoveryRecordPutRequest -> Empty` | unauthorized, quota |
 | RecoveryRecord get | `GET /v1/recovery/records/{opaque_locator}` | `recovery_record_read_cap` | `RecoveryRecordGetRequest -> RecoveryRecordGetResponse` | unauthorized, not_found, retryable |
 | RecoveryRequest fan-out | `POST /v1/recovery/requests` | `recovery_auth` | signed RecoveryRequest | invalid_signature, stale_generation, rate_limited |
@@ -115,6 +115,20 @@ The provider never upgrades a RecoveryRecord observation into account authority.
 The signed-prekey `generation` is one monotonic namespace per `(DeviceID, CryptoProfile)` across **all** provider pools. A provider MAY reject a publish lower than the highest generation it has locally seen, but that check is only an availability/operational aid. The recipient's durable `(peer AccountID, peer DeviceID, CryptoProfile) -> (highest_generation, generation_core_hash)` state is the rollback boundary. Moving to another provider, changing `provider_pool_id`, or invoking the generation-delete operation MUST NOT reset or lower that floor.
 
 The provider may hold different one-time-prekey inventories and expiry times for the same signed-prekey generation at different pools. One-time prekeys are device-signed over the ADR-0140 context including `provider_pool_id`; copying an item to another pool does not create a valid item there. The generation-delete operation is best-effort cleanup after rotation/compromise and is never evidence that an older generation is safe to accept.
+
+### 3.4 Guest passes (ADR-0354)
+
+A Home that offers sponsorship advertises the feature `om.sponsorship.v1` and its limits (`max_guests`, `max_passes_per_day`, the guest quotas). Everything below is owner-only except redeem. Owner calls carry the owner's admission secret (`om-admission`); no guest or pass can mint, list or remove.
+
+| Operation | Binding | Body | Answer | Failures |
+|---|---|---|---|---|
+| mint pass | `POST /v1/sponsorship/passes` | `{ request_id, expires_at }` (at most the invite's expiry, at most 14 days ahead) | `{ pass }`: 24 random bytes, base64url, single use | `unauthorized`, `quota` (open passes, 32 at most) |
+| redeem pass | `POST /v1/sponsorship/redeem` | `{ pass, admission_hash }`: `admission_hash` is `admissionHash` of a 32-byte secret the guest made on its own device | `{ guest_id, expires_at, limits }` | `spent_token`, `expired`, `quota` (10 guests live, or 5 redemptions in the UTC day: the caller then goes to normal setup) |
+| list guests | `GET /v1/sponsorship/guests` | none | `[{ guest_id, redeemed_at, expires_at, state }]`: no names (the Home has none) | `unauthorized` |
+| remove guest | `DELETE /v1/sponsorship/guests/{guest_id}` | none | empty, idempotent | `unauthorized`; `not_found` is success-equivalent |
+| release (guest leaves) | `DELETE /v1/sponsorship/self` | none, guest admission header | empty | `unauthorized` |
+
+Rules. (1) A live guest's admission secret is accepted, for as long as the grant is live, **only** for creating queues, key pools, descriptors and introduction services, counted against the grant's resource budget (12 in all); owner-only features (blob spool, recovery store, push, media, sponsorship itself) never accept it. (2) A queue, key pool or descriptor made under a guest admission is bound to the guest at creation and gets the guest quotas (64 items, 1 MiB stored, 32 KiB per deposit, 8 deposit capabilities, retention 7 days). (3) The grant lasts 30 days and is not renewable. (4) Removal and expiry follow R-266: for at least 30 days the Home keeps accepting deposits and serving drains for the guest's existing mailboxes, creates nothing new, and answers deposits with a typed `moved` once a successor route is published. (5) A pass is bound to one redemption: a second `redeem` with the same pass and the same `admission_hash` is idempotent, with a different hash `spent_token`. (6) The Home stores only hashes (of passes and admission secrets) and counters; it never learns an account, device or name.
 
 ## 4. Error behavior
 

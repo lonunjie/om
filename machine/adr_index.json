@@ -3969,6 +3969,15 @@
       "path": "decisions/ADR-0353-setup-pass-through-on-the-web-app-site.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0354",
+      "title": "An invited person chats first on the inviter's Beacon and finishes setup soon after; first run is one big button (operator decision)",
+      "status": "Accepted by the operator (Majal, 2026-12-21, in a design session and in the follow-up reply: \"almost zero onboarding friction while keeping ",
+      "date": "2026-12-21",
+      "path": "decisions/ADR-0354-invite-first-join-on-the-inviters-beacon-and-one-button-setup.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
