@@ -44,7 +44,7 @@ describe("failure classification (stubbed Home)", () => {
       [new HomeError("invalid_signature"), { kind: "rejected", reason: "integrity_failure" }],
       [new HomeError("policy_denied"), { kind: "rejected", reason: "policy_denied" }],
       [new HomeError("spent_token"), { kind: "rejected", reason: "conflict" }],
-      [new HomeError("moved"), { kind: "rejected", reason: "unsupported" }], // never followed without a verified proof
+      [new HomeError("moved"), { kind: "unavailable" }], // R-266: nothing is followed; the message waits and moves to the contact's next route
       [new HomeError("not_found"), { kind: "not_found" }],
       [new HomeError("retryable"), { kind: "unavailable" }],
       [new HomeError("quota"), { kind: "unavailable" }], // also what a queue that does not exist yet answers
@@ -88,6 +88,28 @@ describe("failure classification (stubbed Home)", () => {
     expect((await p.perform(d)).result).toBe("err");
     expect((await p.perform(d)).result).toBe("err");
     expect(calls).toBe(1);
+  });
+});
+
+describe("a guest mailbox that is closing (R-266, PC-D06)", () => {
+  it("tells the app when its own mailbox's drain announces the closing, and a moved deposit is retried later, not sent again at once", async () => {
+    const closing: number[] = [];
+    let deposits = 0;
+    const p = createHttpProvider({
+      config: cfg(), secrets: createMemorySecretStore(), timeoutMs: 1000, webSocket: false, onMailboxClosing: (at) => { closing.push(at); },
+      fetch: (i) => {
+        const path = new URL(urlOf(i)).pathname;
+        if (path === "/v1/relay/drain") return Promise.resolve(new Response(encodeDrainResponse({ items: [] }) as BodyInit, { status: 200, headers: { "content-type": "application/cbor", "OM-Mailbox-Closes-At": "1800000000" } }));
+        if (path === "/v1/relay/deposit") { deposits += 1; return Promise.resolve(new Response(encodeHomeError(new HomeError("moved")) as BodyInit, { status: 410, headers: { "content-type": "application/cbor" } })); }
+        return Promise.resolve(new Response(null, { status: 204 }));
+      },
+    });
+    await p.poll(toHex(rand(16)), 0);
+    expect(closing).toEqual([1800000000]);
+    const d = { call: "deposit", mailbox: toHex(rand(16)), bytes: toHex(rand(40)) } as const;
+    expect(await p.perform(d)).toEqual({ result: "err", error: { kind: "unavailable" } });
+    expect(await p.perform(d)).toEqual({ result: "err", error: { kind: "unavailable" } });
+    expect(deposits).toBe(1);
   });
 });
 

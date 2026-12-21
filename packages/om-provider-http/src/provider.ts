@@ -35,6 +35,9 @@ import { createRecoveryStoreClient, type RecoveryFailure, type RecoveryStoreClie
 import { createPushClient, type PushClient } from "./push";
 import { createWakeHub, type WakeHubOptions, type WakeSocketFactory, type WakeStats } from "./wake";
 
+/** The drain answer's transport header that announces a guest mailbox's closing (R-266): the unix second it closes. */
+export const MAILBOX_CLOSES_HEADER = "OM-Mailbox-Closes-At";
+
 export interface HttpProviderOptions {
   readonly config: ProviderConfig;
   readonly secrets: SecretStore;
@@ -58,6 +61,11 @@ export interface HttpProviderOptions {
    * loopback Home; a production build never sets it.
    */
   readonly wellKnownUrl?: (domain: string) => string;
+  /**
+   * R-266 (PC-D06): a drain of one of this install's own mailboxes said the mailbox closes at `closesAt` (unix seconds), because the place
+   * a guest pass gave on this Home ended (ADR-0354). The app tells the person in plain words; nothing else changes.
+   */
+  readonly onMailboxClosing?: (closesAt: number) => void;
   /** Tuning of the wake channel (timers, socket cap); tests use short values. */
   readonly wake?: Pick<WakeHubOptions, "pingMs" | "pongMs" | "safetyMs" | "connectMs" | "maxSockets">;
 }
@@ -243,8 +251,13 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
       case "policy_denied":
       case "admission_denied": return rejected("policy_denied");
       case "spent_token": return rejected("conflict");
+      case "moved":
+        // The person behind this route moved (R-266, PC-D06). Nothing in the answer is followed: the message stays queued, is tried again
+        // later, and Core moves it to the next route the contact gave it in their own signed route list, which is where a contact that
+        // finished setting up announces the new one. A Home's word is never a route.
+        if (key !== undefined) backOff(key, e.retryAfterSeconds ?? 600);
+        return UNAVAILABLE;
       case "unsupported_version":
-      case "moved": // never followed without a verified continuity proof, which Core cannot check yet
       case "unknown": return rejected("unsupported");
     }
   }
@@ -381,6 +394,8 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
   async function drainPage(caps: Uint8Array, after: number, t: Target = ownTarget): Promise<{ items: { seq: number; id: Uint8Array; bytes: Uint8Array }[]; next: number | undefined } | undefined> {
     const r = await read(`${t.base}/v1/relay/drain`, { method: "POST", body: encodeDrainRequest({ requestId: crypto.getRandomValues(new Uint8Array(16)), cap: caps, after }) }, t);
     if (isResult(r) || r.kind !== "ok") return undefined;
+    const closing = t.own ? Number(r.headers.get(MAILBOX_CLOSES_HEADER) ?? "") : NaN;
+    if (Number.isSafeInteger(closing) && closing > 0) opts.onMailboxClosing?.(closing);
     const page = decodeDrainResponse(r.body);
     const next = page.next ? Number(new DataView(page.next.buffer, page.next.byteOffset, page.next.byteLength).getBigUint64(0)) : undefined;
     return { items: page.items.map((i) => ({ seq: i.seq ?? 0, id: i.id, bytes: i.bytes })), next };

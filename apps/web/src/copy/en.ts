@@ -3254,6 +3254,9 @@ export const joinInviteCopy = {
 export const guestCopy = {
   bar: "Finish setting up. It takes a minute.",
   waits: "Sending waits until you finish setting up. You can still read everything.",
+  /** The inviter's service said this guest place ends (R-266). `date` is the day new messages stop reaching this person. */
+  closing: (date: string): string => `Finish setting up by ${date}. After that, new messages can\u2019t reach you.`,
+  closed: "New messages can\u2019t reach you until you finish setting up. You can still read everything.",
   start: "Continue with Google or Apple",
   later: "Not now",
 } as const;

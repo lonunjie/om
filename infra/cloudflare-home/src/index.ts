@@ -151,13 +151,15 @@ async function guests(request: Request, env: Env, path: string): Promise<Respons
     } catch (e) { if (e instanceof HomeError) return fail(e.errorName); throw e; }
   }
   if (path === "/v1/sponsorship/self") {
-    // A guest leaves: its own admission secret, nothing else (the owner can remove by id).
+    // A guest leaves: its own admission secret, nothing else (the owner can remove by id). `?moved=1`: it finished setting up elsewhere and
+    // has published its new route, so its queues answer deposits with a typed `moved` (R-266, PC-D06); without it they only announce the end.
     if (m !== "DELETE") return fail("invalid_request");
+    const moved = new URL(request.url).searchParams.get("moved") === "1";
     const h = request.headers.get(ADMISSION_HEADER);
     let secret: Uint8Array | undefined;
     try { secret = h === null ? undefined : fromBase64Url(h.trim()); } catch { secret = undefined; }
     if (secret === undefined || secret.length !== 32) return fail("unauthorized");
-    await reg.removeByAdmission(await admissionHash(secret), nowS());
+    await reg.release(await admissionHash(secret), nowS(), moved);
     return ok(new Uint8Array(0));
   }
   // Everything else is the owner's.

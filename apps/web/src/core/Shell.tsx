@@ -121,7 +121,7 @@ export interface ShellProps {
   readonly invite?: { readonly platform: OnboardingPlatform; readonly renderQr: (payload: string) => ReactNode; readonly shareLink?: (coreLink: string) => string };
   /** An invitation link that was opened here, and the chat it is expected to add. */
   /** Chatting first on the inviter's service (ADR-0354): a bar after an hour, and sending waits after a day. */
-  readonly guest?: { readonly stage: GuestStage; readonly onFinished: () => void; /** The inviter wrote back for the first time (the bar then waits one hour of use). */ readonly replied: boolean; readonly onReply: (at: number) => void };
+  readonly guest?: { readonly stage: GuestStage; readonly onFinished: () => void; /** The inviter wrote back for the first time (the bar then waits one hour of use). */ readonly replied: boolean; readonly onReply: (at: number) => void; /** The guest place ends (unix seconds, R-266): the bar shows at once and says by when. */ readonly closesAt?: number };
   readonly incoming?: {
     /** The opened link's token: the shell asks "Accept this invite?" until it is accepted or declined. */
     readonly token: string | null;
@@ -739,7 +739,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
               />
             ) : null}
             {alerts === undefined ? null : <AlertsAsk alerts={alerts} messageArrived={[...digests.values()].some((d) => d.incomingAt.length > 0)} />}
-            {guest?.stage === "bar" ? <GuestBar variant="bar" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} /> : null}
+            {guest !== undefined && (guest.stage === "bar" || (guest.closesAt !== undefined && guest.stage !== "send_waits")) ? <GuestBar variant="bar" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} /> : null}
             {incoming?.token != null ? (
               <section className="om-page om-stack">
                 <AcceptInvite
@@ -833,7 +833,7 @@ export function Shell({ services, callDriver, groupCallDriver, callMedia, groups
             trailing={<OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />}
           />
         ) : guest?.stage === "send_waits" && selected !== null ? (
-          <GuestBar variant="composer" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} />
+          <GuestBar variant="composer" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />
         ) : selected === null || (list.status === "ready" && list.value.some((c) => c.id === selected && c.relationship === "restored")) ? undefined : (
           <Composer
             key={selected} services={services} conversationId={selected} copy={conversationCopy} {...(peerName === undefined ? {} : { peerName })} {...(peerAccount === undefined ? {} : { peerAccount })} {...(scheduleControl === undefined ? {} : { schedule: scheduleControl })} draft={drafts.get(selected) ?? ""}

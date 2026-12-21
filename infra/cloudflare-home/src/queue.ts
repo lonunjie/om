@@ -9,7 +9,7 @@ import {
 import type { Env } from "./env";
 import { fail } from "./http";
 import { pushOn } from "./capabilities";
-import { DAY, GUEST_LIMITS, LIMITS, limitsOf } from "./limits";
+import { DAY, GUEST_LIMITS, LIMITS, MAILBOX_CLOSES_HEADER, limitsOf } from "./limits";
 import { depositCapStatus, receiveStatus, sealedExpiry } from "./rules";
 import { MAILBOX_SCHEMA, ack, cursorOf, enqueue, nextExpiry, page, purgeExpired } from "./mailbox";
 import { metaNumber, metaString, one, run, setMeta } from "./sql";
@@ -78,6 +78,28 @@ export class MailboxQueue extends DurableObject<Env> {
     return (day + 1) * DAY + Math.max(IDLE_SECONDS, metaNumber(this.sql, "grant_horizon", 0) + 14 * DAY);
   }
 
+  /** A guest's queue whose place ended closes at the end of the 30-day floor (R-266); any other queue never closes this way. */
+  private closesAt(): number | undefined {
+    const at = metaNumber(this.sql, "closes_at", -1);
+    return at < 0 || !this.exists() ? undefined : at;
+  }
+
+  /**
+   * The guest registry says this guest's place ended at `endedAt` (removed, left, or the grant ran out). The queue keeps taking deposits and
+   * serving drains until the 30-day floor is over, says so on every drain, and then retires (the typed closed answer, `revoked`). `moved`:
+   * the guest finished setting up elsewhere, so deposits are answered `moved` and the sender uses the newer route the contact already sent it
+   * (never a pointer from here: a Home's word is not a route). Only a queue a guest made listens: an owner's queue is never closed this way.
+   */
+  async guestEnded(endedAt: number, moved: boolean): Promise<void> {
+    if (!this.guest || this.retired() || !this.exists()) return;
+    const known = metaNumber(this.sql, "ended_at", -1);
+    const at = known < 0 ? endedAt : Math.min(known, endedAt);
+    setMeta(this.sql, "ended_at", at);
+    setMeta(this.sql, "closes_at", at + GUEST_LIMITS.closureFloorSeconds);
+    if (moved) setMeta(this.sql, "moved", 1);
+    await this.schedule();
+  }
+
   /**
    * Retires the queue: everything it held goes (items, replay rows, receive and admin hashes, grants) and only a tombstone of
    * its address stays, with the day it was retired and the moment the tombstone may be swept: the later of the longest grant
@@ -124,7 +146,7 @@ export class MailboxQueue extends DurableObject<Env> {
   }
 
   private async schedule(): Promise<void> {
-    const due = this.retired() ? metaNumber(this.sql, "tomb_until") : [nextExpiry(this.sql), this.idleAt()].reduce<number | undefined>((m, t) => (t === undefined ? m : m === undefined ? t : Math.min(m, t)), undefined);
+    const due = this.retired() ? metaNumber(this.sql, "tomb_until") : [nextExpiry(this.sql), this.idleAt(), this.closesAt()].reduce<number | undefined>((m, t) => (t === undefined ? m : m === undefined ? t : Math.min(m, t)), undefined);
     if (due === undefined) { await this.ctx.storage.deleteAlarm(); return; }
     await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, due * 1000 + 1000));
   }
@@ -139,7 +161,8 @@ export class MailboxQueue extends DurableObject<Env> {
       return;
     }
     const idle = this.idleAt();
-    if (idle !== undefined && now >= idle) {
+    const closes = this.closesAt();
+    if ((idle !== undefined && now >= idle) || (closes !== undefined && now >= closes)) {
       this.ctx.storage.transactionSync(() => { this.retireNow(now); });
       await this.schedule();
       return;
@@ -202,6 +225,8 @@ export class MailboxQueue extends DurableObject<Env> {
         if (!this.exists() || !cap) throw full();
         const status = depositCapStatus({ revoked: cap.revoked === 1, expiresAt: cap.expires_at, generation: cap.generation }, { current: metaNumber(this.sql, "generation"), overlapUntil: metaNumber(this.sql, "overlap_until") }, now);
         if (status !== "ok") throw new HomeError(status);
+        // Only a holder of a good capability learns that the person moved: a forged one still gets the same answer as a full queue (PC-A02).
+        if (metaNumber(this.sql, "moved", 0) === 1) throw new HomeError("moved");
         if (bytes.length > (this.guest ? GUEST_LIMITS.maxDepositBytes : LIMITS.maxDepositBytes)) throw new HomeError("payload_too_large");
         if (view === undefined) throw new HomeError("invalid_request", { hint: "not a sealed delivery envelope or message request" });
         let expiresAt = now + LIMITS.defaultRetentionSeconds;
@@ -250,7 +275,14 @@ export class MailboxQueue extends DurableObject<Env> {
     throw new HomeError("unauthorized");
   }
 
-  drain(req: RelayDrainRequest): Promise<Reply> {
+  async drain(req: RelayDrainRequest): Promise<Reply> {
+    const r = await this.drainPage(req);
+    const closes = this.closesAt();
+    // The closure announced through the mailbox itself (R-266): only the holder of the receive capability sees it.
+    return r.ok && closes !== undefined ? { ...r, headers: { [MAILBOX_CLOSES_HEADER]: String(closes) } } : r;
+  }
+
+  private drainPage(req: RelayDrainRequest): Promise<Reply> {
     return reply(async () => {
       await this.receiveAuth(req.cap, false);
       const now = nowSeconds();

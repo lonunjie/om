@@ -2,7 +2,7 @@
 import { HomeError, encodeHomeError, HTTP_STATUS, sha256, toHex, type HomeErrorName } from "@om/home-wire";
 
 export type Reply =
-  | { readonly ok: true; readonly body: Uint8Array }
+  | { readonly ok: true; readonly body: Uint8Array; /** Transport headers that go with the answer, outside the CBOR body. */ readonly headers?: Readonly<Record<string, string>> }
   | { readonly ok: false; readonly error: HomeErrorName; readonly retryAfterSeconds?: number; readonly detail?: Uint8Array };
 
 export const nowSeconds = (): number => Math.floor(Date.now() / 1000);

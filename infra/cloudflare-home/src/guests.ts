@@ -35,6 +35,9 @@ export class GuestRegistry extends DurableObject<Env> {
     this.sql.exec("CREATE TABLE IF NOT EXISTS guests (id TEXT PRIMARY KEY, adm TEXT NOT NULL UNIQUE, redeemed_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, removed_at INTEGER)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS resources (guest_id TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (guest_id, key))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS days (day INTEGER PRIMARY KEY, redeemed INTEGER NOT NULL)");
+    // R-266: a guest's place ended (removed, left, or the grant ran out). `told` is 1 once every queue of the guest has been told; `moved` once the
+    // guest said it finished setting up elsewhere (its new route is published to its contacts, so its queues answer deposits with `moved`).
+    this.sql.exec("CREATE TABLE IF NOT EXISTS endings (guest_id TEXT PRIMARY KEY, ended_at INTEGER NOT NULL, moved INTEGER NOT NULL DEFAULT 0, told INTEGER NOT NULL DEFAULT 0)");
   }
 
   /** Owner: one new single-use pass. Only its hash is kept. */
@@ -51,8 +54,10 @@ export class GuestRegistry extends DurableObject<Env> {
   }
 
   /** A guest redeems a pass with the hash of an admission secret it made itself. A repeat with the same hash answers the same guest. */
-  redeem(passHash: string, admHash: string, now: number): Outcome<RedeemResult> {
-    return attempt(() => this.redeemNow(passHash, admHash, now));
+  async redeem(passHash: string, admHash: string, now: number): Promise<Outcome<RedeemResult>> {
+    const out = attempt(() => this.redeemNow(passHash, admHash, now));
+    if (out.ok) await this.schedule(now, false); // the grant's end has to be announced to its queues (R-266)
+    return out;
   }
 
   private redeemNow(passHash: string, admHash: string, now: number): RedeemResult {
@@ -84,13 +89,60 @@ export class GuestRegistry extends DurableObject<Env> {
       .map((g) => ({ guest_id: g.id, redeemed_at: g.redeemed_at, expires_at: g.expires_at, state: g.removed_at !== null ? "removed" : g.expires_at < now ? "expired" : "live" }));
   }
 
-  /** The owner removes a guest (or the guest leaves). Nothing the guest already holds is closed: deposits and drains continue (R-266). */
-  remove(guestId: string, now: number): void {
+  /** The owner removes a guest. Nothing the guest already holds is closed: deposits and drains continue for the 30-day floor (R-266). */
+  async remove(guestId: string, now: number): Promise<void> {
     run(this.sql, "UPDATE guests SET removed_at = ? WHERE id = ? AND removed_at IS NULL", now, guestId);
+    if (one(this.sql, "SELECT 1 AS x FROM guests WHERE id = ?", guestId) !== undefined) this.ended(guestId, now, false);
+    await this.tell(now);
   }
 
-  removeByAdmission(admHash: string, now: number): void {
-    run(this.sql, "UPDATE guests SET removed_at = ? WHERE adm = ? AND removed_at IS NULL", now, admHash);
+  /**
+   * The guest leaves with its own secret. `moved`: it finished setting up elsewhere and its new route is already published to its contacts
+   * (ADR-0354 decision 8), so its queues answer deposits with a typed `moved` from now on. A guest whose place already ended may still say so.
+   */
+  async release(admHash: string, now: number, moved = false): Promise<void> {
+    const g = one<{ id: string }>(this.sql, "SELECT id FROM guests WHERE adm = ?", admHash);
+    if (g === undefined) return;
+    run(this.sql, "UPDATE guests SET removed_at = ? WHERE id = ? AND removed_at IS NULL", now, g.id);
+    this.ended(g.id, now, moved);
+    await this.tell(now);
+  }
+
+  /** Records that a guest's place ended: the earliest end counts, and `moved` only ever turns on. Either change has to reach the queues again. */
+  private ended(guestId: string, at: number, moved: boolean): void {
+    run(this.sql, `INSERT INTO endings (guest_id, ended_at, moved, told) VALUES (?, ?, ?, 0) ON CONFLICT(guest_id) DO UPDATE SET
+      told = CASE WHEN excluded.ended_at < endings.ended_at OR excluded.moved > endings.moved THEN 0 ELSE endings.told END,
+      ended_at = MIN(endings.ended_at, excluded.ended_at), moved = MAX(endings.moved, excluded.moved)`, guestId, at, moved ? 1 : 0);
+  }
+
+  /**
+   * Tells every queue of every guest whose place ended (and that has not been told) when it closes and whether the guest moved. Grants that
+   * ran out are noticed here too. A queue that cannot be reached now is tried again by the alarm, so the floor never depends on one call.
+   */
+  private async tell(now: number): Promise<void> {
+    for (const g of all<{ id: string; expires_at: number }>(this.sql, "SELECT id, expires_at FROM guests WHERE expires_at <= ? AND id NOT IN (SELECT guest_id FROM endings)", now)) this.ended(g.id, g.expires_at, false);
+    let failed = false;
+    for (const e of all<{ guest_id: string; ended_at: number; moved: number }>(this.sql, "SELECT guest_id, ended_at, moved FROM endings WHERE told = 0 LIMIT 16")) {
+      const queues = all<{ key: string }>(this.sql, "SELECT key FROM resources WHERE guest_id = ? AND key LIKE 'q:%'", e.guest_id);
+      try {
+        for (const q of queues) await this.env.QUEUES.get(this.env.QUEUES.idFromName(q.key)).guestEnded(e.ended_at, e.moved === 1);
+        run(this.sql, "UPDATE endings SET told = 1 WHERE guest_id = ? AND ended_at = ? AND moved = ?", e.guest_id, e.ended_at, e.moved);
+      } catch { failed = true; }
+    }
+    await this.schedule(now, failed);
+  }
+
+  /** The next moment something has to be told: a grant running out, or a retry of a queue that could not be reached. */
+  private async schedule(now: number, retry: boolean): Promise<void> {
+    const waiting = one(this.sql, "SELECT 1 AS x FROM endings WHERE told = 0") !== undefined;
+    const next = one<{ t: number | null }>(this.sql, "SELECT MIN(expires_at) AS t FROM guests WHERE expires_at > ? AND id NOT IN (SELECT guest_id FROM endings)", now)?.t ?? undefined;
+    const due = retry || waiting ? now + 60 : next;
+    if (due === undefined) { await this.ctx.storage.deleteAlarm(); return; }
+    await this.ctx.storage.setAlarm(due * 1000 + 1000);
+  }
+
+  override async alarm(): Promise<void> {
+    await this.tell(Math.floor(Date.now() / 1000));
   }
 
   /** May this admission secret create this resource? Counts a new resource against the guest's budget; the same resource again is free. */

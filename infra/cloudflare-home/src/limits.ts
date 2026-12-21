@@ -133,7 +133,15 @@ export const GUEST_LIMITS = {
   maxDepositBytes: 133_000,
   maxDepositCapabilities: 8,
   retentionSeconds: 7 * DAY,
+  /**
+   * R-266 (PC-D06): once a guest is removed, leaves, or the grant ends, its queues keep taking deposits and serving drains for this long,
+   * announce the end through the mailbox, and then close (a deposit is answered `revoked`, the ordinary closed answer).
+   */
+  closureFloorSeconds: 30 * DAY,
 } as const;
+
+/** The drain answer's announcement that a guest's mailbox closes (R-266): the unix second it closes. A transport header, outside the CBOR body. */
+export const MAILBOX_CLOSES_HEADER = "OM-Mailbox-Closes-At";
 
 /**
  * Usage ceilings the Home measures itself against under the personal profile (per UTC day, the reset of the free-plan request

@@ -5,6 +5,7 @@
 // With neither, the app runs unconnected and says so ("Not connected to a provider"); nothing is ever guessed or
 // hard-coded, and no vendor name appears here. A URL is validated before use (https only; plain http only for a loopback
 // host in a build that opted in, and such a build refuses to be a production build, see vite.config.ts).
+import { noteGuestClosing } from "../join/guest";
 import { createHomesProvider, createHttpProvider, createIndexedDbSecretStore, parseProviderUrl, readAdmission, type HttpProvider, type ProviderConfig } from "@om/provider-http";
 import type { RouteOffer } from "@om/core-wasm";
 
@@ -210,7 +211,11 @@ export async function resolveProviderConfig(env: ProviderEnv): Promise<ProviderC
  * is on screen: it opens when the page becomes visible and closes when it is hidden, where the slow poll takes over.
  */
 export function createHttpProviderFor(env: ProviderEnv, config: ProviderConfig, admission?: Uint8Array): HttpProvider {
-  const provider = createHttpProvider({ config, secrets: createIndexedDbSecretStore(env.indexedDB), ...(env.allowLoopbackHttp === true ? { allowLoopbackHttp: true } : {}), ...(env.fetch === undefined ? {} : { fetch: env.fetch }), ...(admission === undefined ? {} : { admission }) });
+  const provider = createHttpProvider({
+    config, secrets: createIndexedDbSecretStore(env.indexedDB), ...(env.allowLoopbackHttp === true ? { allowLoopbackHttp: true } : {}), ...(env.fetch === undefined ? {} : { fetch: env.fetch }), ...(admission === undefined ? {} : { admission }),
+    // A guest place on an inviter's service that ended (R-266): the guest bar says when new messages stop reaching this person.
+    onMailboxClosing: (closesAt) => { noteGuestClosing(config.baseUrl, closesAt); },
+  });
   if (typeof document === "undefined") return provider;
   const sync = (): void => { provider.setWakeActive(document.visibilityState === "visible"); };
   document.addEventListener("visibilitychange", sync);

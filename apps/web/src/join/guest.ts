@@ -43,19 +43,35 @@ export async function redeemPass(baseUrl: string, pass: string, admissionHashHex
   return "full";
 }
 
-/** `replyAt`: when the inviter first wrote back. The bar waits for both an hour of use and that first reply (ADR-0354 decision 7). */
-export interface GuestRecord { readonly beacon: string; readonly since: number; readonly name: string; readonly replyAt?: number }
+/**
+ * `replyAt`: when the inviter first wrote back. The bar waits for both an hour of use and that first reply (ADR-0354 decision 7).
+ * `closesAt` (unix seconds): the inviter's service said this guest place ended and new messages stop reaching it then (R-266).
+ */
+export interface GuestRecord { readonly beacon: string; readonly since: number; readonly name: string; readonly replyAt?: number; readonly closesAt?: number }
 const GUEST_KEY = "om.guest-v1";
 
 export function readGuest(store: Store | null = local()): GuestRecord | null {
   try {
     const v: unknown = JSON.parse(store?.getItem(GUEST_KEY) ?? "null");
     if (typeof v !== "object" || v === null) return null;
-    const { beacon, since, name, replyAt } = v as { beacon?: unknown; since?: unknown; name?: unknown; replyAt?: unknown };
-    return typeof beacon === "string" && typeof since === "number" && typeof name === "string" ? { beacon, since, name, ...(typeof replyAt === "number" ? { replyAt } : {}) } : null;
+    const { beacon, since, name, replyAt, closesAt } = v as { beacon?: unknown; since?: unknown; name?: unknown; replyAt?: unknown; closesAt?: unknown };
+    return typeof beacon === "string" && typeof since === "number" && typeof name === "string"
+      ? { beacon, since, name, ...(typeof replyAt === "number" ? { replyAt } : {}), ...(typeof closesAt === "number" ? { closesAt } : {}) } : null;
   } catch { return null; }
 }
 export function writeGuest(g: GuestRecord, store: Store | null = local()): void { try { store?.setItem(GUEST_KEY, JSON.stringify(g)); } catch { /* blocked storage: the guest limits then simply do not show */ } }
+/**
+ * The inviter's service announced, on a drain of this install's own mailbox, that the guest place closes at `closesAt` (R-266). Kept only for
+ * the service this install is a guest of; the earliest announced time counts. Returns whether anything changed.
+ */
+export function noteGuestClosing(beacon: string, closesAt: number, store: Store | null = local()): boolean {
+  const g = readGuest(store);
+  if (g === null || g.beacon !== beacon || !Number.isSafeInteger(closesAt) || closesAt <= 0) return false;
+  if (g.closesAt !== undefined && g.closesAt <= closesAt) return false;
+  writeGuest({ ...g, closesAt }, store);
+  return true;
+}
+
 export function clearGuest(store: Store | null = local()): void { try { store?.removeItem(GUEST_KEY); } catch { /* nothing to clear */ } }
 
 /** Where a guest stands: nothing to say, a gentle bar (the later of 1 hour of use and the inviter's first reply), or sending waits (24 hours on). Reading always works. */
@@ -158,11 +174,15 @@ export function passFor(coreLink: string, store: Store | null = local(), now: nu
 
 export const resetGuestPassesForTest = (): void => { linkPasses = new Map(); nameHint = null; };
 
-/** Tells the inviter's service this person has left (their own secret, nothing else). A failure is harmless: the place ends by itself after 30 days. */
+/**
+ * Tells the inviter's service this person has left (their own secret, nothing else), after their routes moved to their own service: `moved=1`
+ * makes the old mailbox answer a typed `moved`, so contacts that missed the new route send there instead (R-266, PC-D06). A failure is
+ * harmless: the place ends by itself after 30 days.
+ */
 export async function releaseGuestPlace(env: JoinEnv, secrets: ReturnType<typeof createIndexedDbSecretStore>, beacon: string): Promise<void> {
   try {
     const secret = await readAdmission(secrets, beacon);
     if (secret === undefined) return;
-    await (env.fetch ?? globalThis.fetch.bind(globalThis))(`${beacon}/v1/sponsorship/self`, { method: "DELETE", headers: { "om-admission": toBase64Url(secret) } });
+    await (env.fetch ?? globalThis.fetch.bind(globalThis))(`${beacon}/v1/sponsorship/self?moved=1`, { method: "DELETE", headers: { "om-admission": toBase64Url(secret) } });
   } catch { /* see above */ }
 }

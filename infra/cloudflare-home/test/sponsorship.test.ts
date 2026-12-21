@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Guest passes and hosted guests (om.sponsorship.v1, ADR-0354): minting, single-use redemption, caps, guest-only creation rights, removal.
-import { ADMISSION_HEADER, admissionHash, decodeHomeError, encodeQueueCreate, toBase64Url } from "@om/home-wire";
+import { ADMISSION_HEADER, admissionHash, decodeHomeError, encodeDrainRequest, encodeQueueCreate, toBase64Url } from "@om/home-wire";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startHome, type Home } from "./harness";
 import { asBody, newCaps, rand, relay, sealed } from "./kit";
@@ -85,6 +85,34 @@ describe("guest passes (ADR-0354)", () => {
     expect((await home.fetch(`/v1/sponsorship/guests/${id}`, { method: "DELETE", headers: hdr(owner) })).status).toBeLessThan(300);
     expect((await createQueue(g)).r.status).toBe(401);
     expect((await relay.deposit(home, c.deposit, sealed())).ok).toBe(true);
+  });
+
+  it("an ended guest's mailbox announces its closing on drain; after the guest moved, deposits get a typed moved (R-266, PC-D06)", async () => {
+    // its own Home: the shared one has used up its 5 redemptions for the day
+    const h = await startHome({ vars: { OM_ADMISSION: await admissionHash(owner), OM_ADMISSION_REQUIRED: "1" } });
+    try {
+      const g = rand(32);
+      const pass = ((await (await h.fetch("/v1/sponsorship/passes", { method: "POST", headers: { ...J, ...hdr(owner) }, body: JSON.stringify({ request_id: "x", expires_at: Math.floor(Date.now() / 1000) + 3600 }) })).json()) as { pass: string }).pass;
+      const id = ((await (await h.fetch("/v1/sponsorship/redeem", { method: "POST", headers: J, body: JSON.stringify({ pass, admission_hash: await admissionHash(g) }) })).json()) as { guest_id: string }).guest_id;
+      const c = newCaps();
+      expect((await h.fetch("/v1/relay/queues", { method: "POST", headers: { "content-type": "application/cbor", ...hdr(g) }, body: asBody(encodeQueueCreate({ requestId: rand(16), receiveCap: c.receive, depositCap: c.deposit, adminCap: c.admin })) })).status).toBeLessThan(300);
+      const drainRaw = () => h.fetch("/v1/relay/drain", { method: "POST", headers: { "content-type": "application/cbor" }, body: asBody(encodeDrainRequest({ requestId: rand(16), cap: c.receive })) });
+      expect((await drainRaw()).headers.get("OM-Mailbox-Closes-At")).toBeNull();
+      const before = Math.floor(Date.now() / 1000);
+      expect((await h.fetch(`/v1/sponsorship/guests/${id}`, { method: "DELETE", headers: hdr(owner) })).status).toBeLessThan(300);
+      const d = await drainRaw();
+      expect(d.status).toBe(200);
+      expect(d.headers.get("Access-Control-Expose-Headers")).toContain("OM-Mailbox-Closes-At");
+      const closes = Number(d.headers.get("OM-Mailbox-Closes-At"));
+      expect(closes).toBeGreaterThanOrEqual(before + 30 * 86_400);
+      expect(closes).toBeLessThanOrEqual(before + 30 * 86_400 + 60);
+      expect((await relay.deposit(h, c.deposit, sealed())).ok).toBe(true); // the floor: still taking deposits
+      expect((await h.fetch("/v1/sponsorship/self?moved=1", { method: "DELETE", headers: hdr(g) })).status).toBeLessThan(300);
+      const moved = await relay.deposit(h, c.deposit, sealed());
+      expect(moved.ok).toBe(false);
+      if (!moved.ok) expect(moved.error.name).toBe("moved");
+      expect((await drainRaw()).status).toBe(200); // drains keep working
+    } finally { await h.dispose(); }
   });
 
   it("a guest can leave by itself", async () => {

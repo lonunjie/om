@@ -9,12 +9,29 @@ export interface GuestBarProps {
   readonly signIn: CloudflareSignInServices | undefined;
   readonly copy: CloudflareSignInCopy;
   readonly onFinished: () => void;
+  /** When the inviter's service said this guest place ends (unix seconds, R-266); the bar then says by when to finish. */
+  readonly closesAt?: number;
+  /** The clock (ms), for whether that day has passed. */
+  readonly now?: number;
 }
 
-export function GuestBar({ variant, signIn, copy, onFinished }: GuestBarProps) {
+/** The day a guest place ends, in the person's own words for dates. */
+export const closingDay = (closesAt: number, locale?: string): string =>
+  new Date(closesAt * 1000).toLocaleDateString(locale, { month: "long", day: "numeric" });
+
+/** What the bar says: the closing notice when there is one, otherwise the gentle bar or, in place of the writing box, that sending waits. */
+export function guestBarText(variant: "bar" | "composer", closesAt: number | undefined, now: number): readonly string[] {
+  if (closesAt === undefined) return [variant === "bar" ? guestCopy.bar : guestCopy.waits];
+  if (now >= closesAt * 1000) return [guestCopy.closed];
+  const closing = guestCopy.closing(closingDay(closesAt));
+  return variant === "bar" ? [closing] : [guestCopy.waits, closing];
+}
+
+export function GuestBar({ variant, signIn, copy, onFinished, closesAt, now }: GuestBarProps) {
+  const lines = guestBarText(variant, closesAt, now ?? Date.now());
   return (
     <div className={`om-guest om-guest--${variant}`} role="region" aria-label={guestCopy.bar}>
-      <p className="om-guest__text" role="status">{variant === "bar" ? guestCopy.bar : guestCopy.waits}</p>
+      {lines.map((line) => <p key={line} className="om-guest__text" role="status">{line}</p>)}
       {signIn === undefined || signIn.isReturn() ? null : <CloudflareSignIn services={signIn} copy={copy} idPrefix="om-guest" onConnected={onFinished} />}
     </div>
   );

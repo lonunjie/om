@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { encode, map, toBase64Url } from "@om/home-wire";
-import { GUEST_BAR_AFTER_MS, GUEST_SEND_WAITS_AFTER_MS, guestStage, inviteBeacon, redeemPass } from "./guest";
+import { GUEST_BAR_AFTER_MS, GUEST_SEND_WAITS_AFTER_MS, guestStage, inviteBeacon, noteGuestClosing, readGuest, redeemPass, releaseGuestPlace, writeGuest } from "./guest";
+import { adoptAdmission, createMemorySecretStore, pendingAdmissionHash } from "@om/provider-http";
 
 const tokenFor = (uri: string): string => toBase64Url(Uint8Array.from([...new Uint8Array(48).fill(7), ...encode([map([[0, uri]])])]));
 
@@ -36,4 +37,31 @@ describe("redeemPass against a Beacon that predates guest places", () => {
     const f = (() => Promise.resolve(new Response("not found", { status: 404 }))) as unknown as typeof fetch;
     expect(await redeemPass("https://old.example", "A".repeat(32), "ab".repeat(32), f)).toBe("full");
   });
+
+  it("keeps the closing time the inviter's service announced, only for that service, earliest first (R-266)", () => {
+    const m = new Map<string, string>();
+    const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } };
+    expect(noteGuestClosing("https://b.example", 1_800_000_000, store)).toBe(false); // not a guest
+    writeGuest({ beacon: "https://b.example", since: 1, name: "A" }, store);
+    expect(noteGuestClosing("https://other.example", 1_800_000_000, store)).toBe(false); // the person's own service, or another
+    expect(noteGuestClosing("https://b.example", 1_800_000_000, store)).toBe(true);
+    expect(noteGuestClosing("https://b.example", 1_900_000_000, store)).toBe(false);
+    expect(noteGuestClosing("https://b.example", 1_700_000_000, store)).toBe(true);
+    expect(readGuest(store)?.closesAt).toBe(1_700_000_000);
+    expect(noteGuestClosing("https://b.example", Number.NaN, store)).toBe(false);
+  });
+
+  it("leaving after the move tells the inviter's service the person moved (PC-D06)", async () => {
+    const secrets = createMemorySecretStore();
+    const seen: string[] = [];
+    const doFetch = ((url: string) => { seen.push(url); return Promise.resolve(new Response(null, { status: 204 })); }) as unknown as typeof fetch;
+    // without a secret for that service nothing is sent
+    await releaseGuestPlace({ indexedDB: undefined as unknown as IDBFactory, fetch: doFetch }, secrets, "https://b.example");
+    expect(seen).toEqual([]);
+    await pendingAdmissionHash(secrets);
+    expect(await adoptAdmission(secrets, "https://b.example")).toBe(true);
+    await releaseGuestPlace({ indexedDB: undefined as unknown as IDBFactory, fetch: doFetch }, secrets, "https://b.example");
+    expect(seen).toEqual(["https://b.example/v1/sponsorship/self?moved=1"]);
+  });
 });
+
