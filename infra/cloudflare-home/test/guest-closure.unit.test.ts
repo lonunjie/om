@@ -47,10 +47,10 @@ function context(db: DatabaseSync, alarm: Alarm) {
 }
 
 interface Q {
-  create(r: { requestId: Uint8Array; receiveCap: Uint8Array; depositCap: Uint8Array; adminCap: Uint8Array }, guest?: boolean): Promise<Reply>;
+  create(r: { requestId: Uint8Array; receiveCap: Uint8Array; depositCap: Uint8Array; adminCap: Uint8Array }, guest?: boolean, maker?: string): Promise<Reply>;
   deposit(r: { requestId: Uint8Array; envelope: Uint8Array; cap: Uint8Array }): Promise<Reply>;
   drain(r: { requestId: Uint8Array; cap: Uint8Array }): Promise<Reply>;
-  guestEnded(endedAt: number, moved: boolean): Promise<void>;
+  guestEnded(endedAt: number, moved: boolean, guestId?: string): Promise<void>;
   alarm(): Promise<void>;
 }
 interface K {
@@ -130,8 +130,9 @@ async function world(opts: { unreachable?: number } = {}) {
     const q = new MailboxQueue(context(new DatabaseSync(":memory:"), alarm), {});
     const c = newCaps();
     const key = `q:${hex(c.receive.slice(0, 16))}`;
-    if (guest) expect(reg.admit(adm, key, nowS())).not.toBe(false);
-    expect((await q.create({ requestId: rand(16), receiveCap: c.receive, depositCap: c.deposit, adminCap: c.admin }, guest)).ok).toBe(true);
+    const maker = guest ? reg.admit(adm, key, nowS()) : "";
+    expect(maker).not.toBe(false);
+    expect((await q.create({ requestId: rand(16), receiveCap: c.receive, depositCap: c.deposit, adminCap: c.admin }, guest, maker || "")).ok).toBe(true);
     queues.set(key, { q, alarm });
     return { q, c, alarm };
   };
@@ -390,4 +391,19 @@ it("a queue that cannot be told now is told by the next alarm; an owner's queue 
   await owner.q.guestEnded(nowS(), true);
   expect((await owner.q.deposit({ requestId: rand(16), envelope: sealed(), cap: owner.c.deposit })).ok).toBe(true);
   expect(closesHeader(await owner.q.drain({ requestId: rand(16), cap: owner.c.receive }))).toBeUndefined();
+});
+
+it("a guest who names another guest's queue cannot close it by leaving", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2027-01-10T12:00:00Z"));
+  const w = await world();
+  const victim = await w.join();
+  const { q, c } = await w.guestQueue(victim.adm);
+  const other = await w.join();
+  // Counted for the address (contacts know it), though the queue itself refuses the create.
+  const otherId = w.reg.admit(other.adm, `q:${hex(c.receive.slice(0, 16))}`, nowS());
+  await w.reg.remove(otherId as string, nowS());
+  await w.reg.alarm();
+  expect(closesHeader(await q.drain({ requestId: rand(16), cap: c.receive }))).toBeUndefined();
+  expect((await q.deposit({ requestId: rand(16), envelope: sealed(), cap: c.deposit })).ok).toBe(true);
 });

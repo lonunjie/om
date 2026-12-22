@@ -407,7 +407,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     if (![req.receiveCap, req.depositCap, ...(req.adminCap ? [req.adminCap] : [])].every((c) => wellFormed(c, 16))) return fail("invalid_request");
     const prefix = hex(req.receiveCap.slice(0, 16));
     if (hex(req.depositCap.slice(0, 16)) !== prefix || (req.adminCap && hex(req.adminCap.slice(0, 16)) !== prefix)) return fail("invalid_request");
-    return fromReply(await queueOf(env, req.receiveCap).create(req, who !== ""));
+    return fromReply(await queueOf(env, req.receiveCap).create(req, who !== "", who));
   }
   if (path === "/v1/relay/wake") {
     // The queue is named by a routing label in the subprotocol header, never by the URL; authority arrives in the first frame.

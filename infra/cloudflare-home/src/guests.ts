@@ -141,7 +141,7 @@ export class GuestRegistry extends DurableObject<Env> {
   /** A resource key names its kind: `q:` queue, `k:` key pool, `d:` descriptor, `i:` introduction service. */
   private async tellOne(key: string, e: Ending): Promise<void> {
     const { QUEUES, KEYS, DESCRIPTORS, INTRO } = this.env;
-    if (key.startsWith("q:")) await QUEUES.get(QUEUES.idFromName(key)).guestEnded(e.ended_at, e.moved === 1);
+    if (key.startsWith("q:")) await QUEUES.get(QUEUES.idFromName(key)).guestEnded(e.ended_at, e.moved === 1, e.guest_id);
     else if (key.startsWith("k:")) await KEYS.get(KEYS.idFromName(key)).guestEnded(e.ended_at, e.guest_id);
     else if (key.startsWith("d:")) await DESCRIPTORS.get(DESCRIPTORS.idFromName(key)).guestEnded(e.ended_at, e.guest_id);
     else if (key.startsWith("i:")) await INTRO.get(INTRO.idFromName(key)).guestEnded(e.ended_at, e.guest_id);

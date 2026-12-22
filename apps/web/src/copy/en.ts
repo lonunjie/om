@@ -3651,9 +3651,9 @@ export const freeUseCopy: FreeUseCopy = {
   fullTitle: "New messages are waiting",
   fullBody: (resetsAt) => `New messages and contact requests to you and your guests wait on the sender's phone until ${freeUseClock(resetsAt)}, then arrive by themselves. You can still read everything already here.`,
   storedNearTitle: "Your Beacon is nearly out of space",
-  storedNearBody: "It holds new photos and files, so messages keep arriving. Waiting does not clear this: receiving what it holds makes room.",
+  storedNearBody: "New photos and files wait until there is room. Messages keep arriving. Open OM on your devices to collect what is waiting.",
   storedFullTitle: "Your Beacon is out of space",
-  storedFullBody: "New messages and contact requests to you and your guests wait on the sender's phone until there is room. Waiting does not clear this: receiving what it holds makes room. You can still read everything already here.",
+  storedFullBody: "New messages wait on the sender's phone until there is room. Open OM on your devices to collect what is waiting.",
 };
 
 const setupSignIn = onboardingCopy.relay.cloudflare.signIn;

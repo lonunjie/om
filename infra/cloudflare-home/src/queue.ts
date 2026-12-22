@@ -92,8 +92,11 @@ export class MailboxQueue extends DurableObject<Env> {
    * the guest finished setting up elsewhere, so deposits are answered `moved` and the sender uses the newer route the contact already sent it
    * (never a pointer from here: a Home's word is not a route). Only a queue a guest made listens: an owner's queue is never closed this way.
    */
-  async guestEnded(endedAt: number, moved: boolean): Promise<void> {
+  async guestEnded(endedAt: number, moved: boolean, guestId?: string): Promise<void> {
     if (!this.guest || this.retired() || !this.exists()) return;
+    // A queue's address is known to contacts, so another guest can be counted for it without having made it: only its maker's end closes it.
+    const maker = metaString(this.sql, "maker");
+    if (maker !== undefined && maker !== guestId) return;
     const known = metaNumber(this.sql, "ended_at", -1);
     const at = known < 0 ? endedAt : Math.min(known, endedAt);
     setMeta(this.sql, "ended_at", at);
@@ -177,7 +180,7 @@ export class MailboxQueue extends DurableObject<Env> {
 
   // ---------------------------------------------------------------------------------------------------- create
 
-  create(req: QueueCreateRequest, guest = false): Promise<Reply> {
+  create(req: QueueCreateRequest, guest = false, maker = ""): Promise<Reply> {
     return reply(async () => {
       const fp = await fingerprint(req.receiveCap, req.depositCap, req.adminCap ?? new Uint8Array(0));
       const done = await this.replay(req.requestId, fp);
@@ -192,6 +195,7 @@ export class MailboxQueue extends DurableObject<Env> {
         setMeta(this.sql, "generation", 0);
         if (ah !== undefined) setMeta(this.sql, "admin", ah);
         if (guest) setMeta(this.sql, "guest", 1);
+        if (maker !== "") setMeta(this.sql, "maker", maker);
         run(this.sql, "INSERT INTO dcaps (hash, id, generation, tokens, tokens_at) VALUES (?, ?, 0, ?, ?)", dh, randomBytes(16), LIMITS.depositBurst, nowSeconds());
       }
       this.touch();
