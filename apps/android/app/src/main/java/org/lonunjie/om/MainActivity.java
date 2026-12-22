@@ -30,7 +30,8 @@ import java.util.List;
 
 /**
  * OM's Android host (ADR-0355): one WebView showing the packaged web bundle at https://om.lonunjie.org. It adds platform
- * capabilities only (files, camera and microphone permission, back, links); no messaging, crypto or account logic lives here.
+ * capabilities only (files, camera and microphone permission, back, links, and the bridge of ADR-0364); no messaging, crypto or
+ * account logic lives here.
  */
 public final class MainActivity extends Activity {
   private static final int REQUEST_FILES = 1;
@@ -38,6 +39,7 @@ public final class MainActivity extends Activity {
 
   private WebView web;
   private BundleServer server;
+  private HostBridge bridge;
   private ValueCallback<Uri[]> pendingFiles;
   private PermissionRequest pendingPermission;
 
@@ -73,6 +75,9 @@ public final class MainActivity extends Activity {
         }
       });
     }
+
+    bridge = new HostBridge(this);
+    bridge.attach(web, BuildConfig.WEB_HOST);
 
     web.setWebViewClient(new HostClient());
     web.setWebChromeClient(new HostChrome());

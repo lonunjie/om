@@ -5,3 +5,4 @@ export * from "./vault/index";
 export * from "./qr/index";
 export { deriveBackupKey } from "./backup";
 export type { BackupCost } from "./backup";
+export * from "./host/bridge";
