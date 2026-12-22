@@ -8,11 +8,12 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 ## 1. Phone first
 | Item | State | Note |
 |---|---|---|
-| Phone profiles in the browser tests | building | on main; the first run's failures are fixed, waiting for a green run |
+| Phone profiles in the browser tests | done | five screens, green on 0e2008b9 |
 | Press and hold for a message's actions, swipe to reply | done | ADR-UIUX-0021 |
 | Two tests that forced a desktop window | done | |
 | Phone chat screen and composer to the UX design (thumb reach, 44 px targets) | done | one-row composer behind a plus, ADR-UIUX-0021 amendment; not yet tried on a real phone |
-| Firefox: a page never finishes loading in a new context | open | also outside group rooms; cause not known, seen once in run 51055831786 |
+| Firefox: a page never finishes loading in a new context | open | four different tests in two runs, always passes on retry; cause not known |
+| Setting up a delivery service is sometimes refused (401 on `/v1/intro/drain`) | next | seen in two runs; the app may poll before the service is claimed |
 
 ## 2. Guests (ADR-0354)
 | Item | State | Note |
@@ -31,7 +32,7 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 ## 4. Android ([native apps note](2026-12-21-native-apps.md))
 | Item | State | Note |
 |---|---|---|
-| Emulator run | building | |
+| Emulator run | building | passes on two of three setups on GitHub; the worker keeps one |
 | Wake adapter and the notification ask | building | ADR-0152 |
 | Cloudflare sign-in returns to the app | building | |
 | Save files from the app, share to OM | building | |
@@ -47,8 +48,8 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Item | State | Note |
 |---|---|---|
 | Announcement-only groups, make admin, rename a group, admin removal, pins | done | [ADR-0366](../../decisions/ADR-0366-what-people-expect-of-groups.md) |
-| Two people changing a group at the same moment can split it for good | next | must be fixed before the release; the repair is designed in ADR-0173 and was never built |
-| The creator of a group can leave it | next | with the split repair |
+| Two people changing a group at the same moment can split it for good | building | must be fixed before the release; the repair is designed in ADR-0173 and was never built |
+| The creator of a group can leave it | building | with the split repair |
 | Photos, files, voice notes, forwarding and link previews in groups | next | groups accept only a sticker or a pack file today; the baseline lists files as core |
 | Channels (Publications) | next | decided in [ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md); build after the relay and groups jobs land |
 | Copy text, photo viewer | done | the viewer is in one-to-one chats; groups get it with photos |
