@@ -11,7 +11,7 @@ import { DurableObject } from "cloudflare:workers";
 import { HomeError, blobCiphertextDigest, concat, encodeBlobPutResponse, equalBytes, quotaDetail, utf8, type BlobPutRequest } from "@om/home-wire";
 import type { Env } from "./env";
 import { LIMITS, limitsOf } from "./limits";
-import { all, one, run } from "./sql";
+import { all, one, run, metered, type Metered } from "./sql";
 import { capHash, fingerprint, nowSeconds, randomBytes, reply, type Reply } from "./util";
 
 /** One row of a SQLite Durable Object must stay under 2 MB; blobs are stored in chunks of this size. */
@@ -28,10 +28,12 @@ interface BlobRow { id: Uint8Array; owner_hash: string; read_hash: string; len: 
 
 export class BlobSpool extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly store: Metered;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    this.store = metered(ctx, env);
+    this.sql = this.store.sql;
     this.sql.exec(SCHEMA);
   }
 
@@ -68,7 +70,7 @@ export class BlobSpool extends DurableObject<Env> {
   private async schedule(): Promise<void> {
     const t = one<{ t: number | null }>(this.sql, "SELECT MIN(expires_at) + ? AS t FROM blobs", LIMITS.skewSeconds)?.t;
     if (t === null || t === undefined) { await this.ctx.storage.deleteAlarm(); return; }
-    await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, t * 1000 + 1000));
+    await this.store.setAlarm(Math.max(Date.now() + 1000, t * 1000 + 1000));
   }
 
   override async alarm(): Promise<void> {

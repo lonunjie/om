@@ -6,7 +6,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { PUSH_LIMITS, checkPushEndpoint, pushSubscriptionId, toBase64Url } from "@om/home-wire";
 import type { Env } from "./env";
-import { metaString, one, all, run, setMeta } from "./sql";
+import { metaString, one, all, run, setMeta, metered, type Metered } from "./sql";
 import { nowSeconds } from "./util";
 
 const SCHEMA = `
@@ -30,11 +30,13 @@ const part = (o: unknown): string => toBase64Url(utf8(JSON.stringify(o)));
 
 export class PushHub extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly store: Metered;
   private key: Promise<{ priv: CryptoKey; pub: string }> | undefined;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    this.store = metered(ctx, env);
+    this.sql = this.store.sql;
     this.sql.exec(SCHEMA);
   }
 

@@ -20,9 +20,9 @@ export async function readFreeUse(base: string, http: HttpOptions): Promise<Free
   } catch { return { kind: "failed" }; }
 }
 
-/** The share of the free allowance used today, the worse metric deciding, as a whole percent (0 to 100, rounded down; 100 once any metric is at its ceiling). */
+/** The share of the free allowance used today, the worst daily metric deciding, as a whole percent (0 to 100, rounded down; 100 once one is at its ceiling). Stored data does not reset daily, so it is not part of it. */
 export function freeUsePercent(u: ProviderUsageState): number {
   let worst = 0;
-  for (const m of u.metrics) if (m.ceiling > 0) worst = Math.max(worst, m.used / m.ceiling);
+  for (const m of u.metrics) if (m.ceiling > 0 && m.name !== "stored_bytes") worst = Math.max(worst, m.used / m.ceiling);
   return Math.min(100, Math.floor(worst * 100));
 }

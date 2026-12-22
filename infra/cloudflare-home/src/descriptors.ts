@@ -8,7 +8,7 @@ import { HomeError, encodeDescriptorGet, type DescriptorPutRequest } from "@om/h
 import type { Env } from "./env";
 import { closed, closesAt, noteEnding, noteMaker } from "./guest-made";
 import { LIMITS } from "./limits";
-import { metaNumber, metaString, one, run, setMeta } from "./sql";
+import { metaNumber, metaString, one, run, setMeta, metered, type Metered } from "./sql";
 import { capHash, fingerprint, nowSeconds, reply, takeToken, type Reply } from "./util";
 
 const SCHEMA = `
@@ -18,10 +18,12 @@ CREATE TABLE IF NOT EXISTS ops (request_id TEXT PRIMARY KEY, fp TEXT NOT NULL, e
 
 export class DescriptorStore extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly store: Metered;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    this.store = metered(ctx, env);
+    this.sql = this.store.sql;
     this.sql.exec(SCHEMA);
   }
 
@@ -29,7 +31,7 @@ export class DescriptorStore extends DurableObject<Env> {
     const until = metaNumber(this.sql, "keep_until", 0);
     const closes = metaNumber(this.sql, "revoked") === 1 ? undefined : closesAt(this.sql);
     const due = [until > 0 ? until + LIMITS.skewSeconds : undefined, closes].filter((t): t is number => t !== undefined);
-    if (due.length > 0) await this.ctx.storage.setAlarm(Math.min(...due) * 1000);
+    if (due.length > 0) await this.store.setAlarm(Math.min(...due) * 1000);
   }
 
   /** The guest who made this descriptor has left (guests.ts): it stays for the 30-day floor, then is revoked (R-266). */
@@ -52,6 +54,7 @@ export class DescriptorStore extends DurableObject<Env> {
     const until = metaNumber(this.sql, "keep_until", 0);
     if (until > 0 && until + LIMITS.skewSeconds <= nowSeconds()) {
       await this.ctx.storage.deleteAll(); // the descriptor and its tombstone are past their own expiry
+      await this.store.emptied();
       this.sql.exec(SCHEMA);
       return;
     }

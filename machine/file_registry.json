@@ -14641,6 +14641,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "infra/cloudflare-home/test/usage-rows.unit.test.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
       "path": "infra/cloudflare-home/test/usage.test.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",

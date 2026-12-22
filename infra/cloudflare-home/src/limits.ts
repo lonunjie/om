@@ -156,6 +156,9 @@ export const MAILBOX_CLOSES_HEADER = "OM-Mailbox-Closes-At";
 export const USAGE_CONFIG = {
   workerRequestsPerDay: 100_000,
   durableObjectRequestsPerDay: 100_000,
+  /** SQLite-backed Durable Objects, Workers Free, read 2026-12-22: 100,000 rows written a day and 5 GB stored in all. */
+  rowsWrittenPerDay: 100_000,
+  storedBytes: 5_000_000_000,
   softRatio: 0.8,
   uploadRatio: 0.9,
   hardRatio: 0.97,
@@ -173,5 +176,15 @@ export const profileOf = (env: ProfileEnv): ProfileName => {
   const p = (env.OM_PROFILE ?? "").trim().toLowerCase();
   return p === "" || p === "default" ? "default" : "personal";
 };
+
+/** True when the deployment names at least one owner admission hash (the same reading as `admissionHashes` in capabilities.ts). */
+const hasOwner = (raw: string | undefined): boolean => (raw ?? "").split(",").some((h) => /^[0-9a-f]{64}$/.test(h.trim().toLowerCase()));
+
+/**
+ * The counter runs where the meter is bound, the owner did not switch it off (`OM_USAGE=0`), and the Home is a personal one: the personal
+ * profile, or a Beacon with owner admission (what the sign-in setup and the template deploy, ADR-0356). An open shared Home is not counted.
+ */
+export const usageOn = (env: ProfileEnv & { readonly USAGE?: unknown; readonly OM_USAGE?: string; readonly OM_ADMISSION?: string }): boolean =>
+  env.USAGE !== undefined && env.OM_USAGE !== "0" && (profileOf(env) === "personal" || hasOwner(env.OM_ADMISSION));
 
 export const limitsOf = (env: ProfileEnv): Limits => (profileOf(env) === "personal" ? { ...LIMITS, ...PERSONAL_LIMITS } : LIMITS);

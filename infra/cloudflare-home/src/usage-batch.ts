@@ -8,8 +8,8 @@ import { DAY } from "./limits";
 
 /** One day's tally as sent to the meter. `durable` counts Durable Object calls besides the meter's own call that carries it. */
 export interface UsageEntry { readonly day: number; readonly worker: number; readonly durable: number }
-/** What the meter answers: the whole Home's count for one day, every running copy included. */
-export interface UsageSnapshot { readonly day: number; readonly worker: number; readonly durable: number }
+/** What the meter answers: the whole Home's count for one day, every running copy included, with rows written today and bytes stored now. */
+export interface UsageSnapshot { readonly day: number; readonly worker: number; readonly durable: number; readonly rows: number; readonly stored: number }
 
 export const USAGE_BATCH_DEFAULT = 16;
 export const USAGE_BATCH_MAX_AGE_SECONDS = 30;
@@ -62,6 +62,6 @@ export class UsageBatch {
   view(day: number): UsageSnapshot | undefined {
     if (this.last === undefined || this.last.day !== day) return undefined;
     const open = this.pending.find((e) => e.day === day);
-    return { day, worker: this.last.worker + (open?.worker ?? 0), durable: this.last.durable + (open?.durable ?? 0) };
+    return { day, worker: this.last.worker + (open?.worker ?? 0), durable: this.last.durable + (open?.durable ?? 0), rows: this.last.rows, stored: this.last.stored };
   }
 }

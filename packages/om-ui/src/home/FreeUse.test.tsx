@@ -13,7 +13,13 @@ const copy: FreeUseCopy = {
   loading: "Checking",
   readFailed: "Couldn't check",
   retry: "Try again",
-  metric: { requests: "Requests", storage: "Storage requests" },
+  metric: { requests: "Requests", storage: "Storage requests", rows: "Changes", stored: "Stored on your Beacon" },
+  storedOf: (u, c) => `${u} of ${c}`,
+  storedNote: "This doesn't reset daily",
+  storedNearTitle: "Nearly out of space",
+  storedNearBody: "Uploads wait",
+  storedFullTitle: "Out of space",
+  storedFullBody: "Messages wait",
   ofCeiling: (u, c) => `${u} of ${c}`,
   startsAgain: (t) => `Starts again ${String(t)}`,
   counted: "Counted by your Beacon",
@@ -66,6 +72,32 @@ describe("Free use ring", () => {
     expect(screen.getByText("New messages are waiting")).toBeTruthy();
     expect(screen.queryByText("Photos and files are waiting")).toBeNull();
     expect(screen.getByText("Full 86400")).toBeTruthy();
+  });
+
+  const stored = (used: number, state: FreeUseView["state"]): FreeUseResult => ({
+    kind: "ok",
+    view: { percent: 10, state, resetsAt: 86_400, metrics: [{ name: "rows", used: 10_000, ceiling: 100_000 }, { name: "stored", used, ceiling: 5_000_000_000 }] },
+  });
+
+  it("shows rows and stored data in the details, saying stored data does not reset", async () => {
+    const user = userEvent.setup();
+    render(<FreeUse services={services(stored(12_000_000, "healthy"))} copy={copy} />);
+    await user.click(await screen.findByRole("button", { name: "Today: 10% of your free use" }));
+    expect(screen.getByText("12 MB of 5 GB")).toBeTruthy();
+    expect(screen.getByText("10,000 of 100,000")).toBeTruthy();
+    expect(screen.getByText("This doesn't reset daily")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("has its own notices for stored data, with no start-again time", async () => {
+    render(<FreeUse services={services(stored(4_600_000_000, "soft"))} copy={copy} />);
+    expect(await screen.findByText("Nearly out of space")).toBeTruthy();
+    expect(screen.queryByText("Most of today's free use is gone")).toBeNull();
+    cleanup();
+    render(<FreeUse services={services(stored(4_900_000_000, "hard"))} copy={copy} />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText("Out of space")).toBeTruthy();
+    expect(screen.queryByText("New messages are waiting")).toBeNull();
   });
 
   it("shows nothing where it is not this device's Beacon, and a retry when the read fails", async () => {

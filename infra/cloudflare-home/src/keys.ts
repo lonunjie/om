@@ -8,7 +8,7 @@ import { HomeError, encodeKeyFetchResponse, quotaDetail, readBundleFacts, type K
 import type { Env } from "./env";
 import { closed, closesAt, noteEnding, noteMaker } from "./guest-made";
 import { LIMITS } from "./limits";
-import { all, metaNumber, metaString, one, run, setMeta } from "./sql";
+import { all, metaNumber, metaString, one, run, setMeta, metered, type Metered } from "./sql";
 import { capHash, fingerprint, nowSeconds, reply, takeToken, type Reply } from "./util";
 
 const SCHEMA = `
@@ -20,10 +20,12 @@ CREATE TABLE IF NOT EXISTS fetch_caps (h TEXT PRIMARY KEY, tokens REAL NOT NULL,
 
 export class KeyPool extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly store: Metered;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    this.store = metered(ctx, env);
+    this.sql = this.store.sql;
     this.init();
   }
 
@@ -45,7 +47,7 @@ export class KeyPool extends DurableObject<Env> {
 
   /** The guest who made this pool has left (guests.ts): it keeps working for the 30-day floor, then closes (R-266). */
   async guestEnded(endedAt: number, guestId: string): Promise<void> {
-    if (noteEnding(this.sql, endedAt, guestId)) await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, (closesAt(this.sql) ?? 0) * 1000 + 1000));
+    if (noteEnding(this.sql, endedAt, guestId)) await this.store.setAlarm(Math.max(Date.now() + 1000, (closesAt(this.sql) ?? 0) * 1000 + 1000));
   }
 
   /** Closing drops everything but the closing time; that tombstone is swept after the retry horizon, like a retired queue's. */
@@ -55,6 +57,7 @@ export class KeyPool extends DurableObject<Env> {
     const sweep = at + LIMITS.idempotencySeconds;
     if (nowSeconds() >= sweep) {
       await this.ctx.storage.deleteAll();
+      await this.store.emptied();
       this.init();
       return;
     }
@@ -64,7 +67,7 @@ export class KeyPool extends DurableObject<Env> {
       run(this.sql, "DELETE FROM ops");
       run(this.sql, "DELETE FROM meta WHERE k <> 'closes_at'");
     }
-    await this.ctx.storage.setAlarm((closed(this.sql) ? sweep : at) * 1000 + 1000);
+    await this.store.setAlarm((closed(this.sql) ? sweep : at) * 1000 + 1000);
   }
 
   /** key_publish_cap: the first publish for a DeviceID claims it; every later publish/revoke must present the same capability. */

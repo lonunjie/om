@@ -11,10 +11,10 @@ describe("UsageBatch", () => {
     const b = new UsageBatch(4);
     const first = b.add(t0, 1, false, false);
     expect(first).toEqual([{ day: 20_000, worker: 1, durable: 1 }]);
-    b.settle({ day: 20_000, worker: 1, durable: 2 });
+    b.settle({ day: 20_000, worker: 1, durable: 2, rows: 5, stored: 7 });
     expect(b.add(t0 + 1, 1, false, false)).toBeUndefined();
     expect(b.add(t0 + 2, 0, false, false)).toBeUndefined();
-    expect(b.view(20_000)).toEqual({ day: 20_000, worker: 3, durable: 3 });
+    expect(b.view(20_000)).toEqual({ day: 20_000, worker: 3, durable: 3, rows: 5, stored: 7 });
     expect(b.add(t0 + 3, 1, false, false)).toBeUndefined();
     expect(b.add(t0 + 4, 1, false, false)).toEqual([{ day: 20_000, worker: 4, durable: 3 }]);
   });
@@ -22,7 +22,7 @@ describe("UsageBatch", () => {
   it("sends at once when forced (the owner's read), near the limit, or after the age limit", () => {
     const b = new UsageBatch(16, 30);
     b.add(t0, 0, false, false);
-    b.settle({ day: 20_000, worker: 1, durable: 1 });
+    b.settle({ day: 20_000, worker: 1, durable: 1, rows: 5, stored: 7 });
     expect(b.add(t0 + 1, 0, true, false)).toEqual([{ day: 20_000, worker: 1, durable: 0 }]);
     expect(b.add(t0 + 2, 0, false, true)).toEqual([{ day: 20_000, worker: 1, durable: 0 }]);
     expect(b.add(t0 + 3, 0, false, false)).toBeUndefined();
@@ -32,7 +32,7 @@ describe("UsageBatch", () => {
   it("keeps each UTC day apart and sends when the day changes", () => {
     const b = new UsageBatch(16);
     b.add(t0, 1, false, false);
-    b.settle({ day: 20_000, worker: 1, durable: 2 });
+    b.settle({ day: 20_000, worker: 1, durable: 2, rows: 5, stored: 7 });
     b.add(t0 + 5, 1, false, false);
     const next = 20_001 * DAY + 1;
     expect(b.add(next, 1, false, false)).toEqual([{ day: 20_000, worker: 1, durable: 1 }, { day: 20_001, worker: 1, durable: 1 }]);

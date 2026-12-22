@@ -15,7 +15,7 @@ import type { Env } from "./env";
 import { closed, closesAt, noteEnding, noteMaker } from "./guest-made";
 import { LIMITS, limitsOf } from "./limits";
 import { MAILBOX_SCHEMA, cursorOf, enqueue, nextExpiry, page, purgeExpired } from "./mailbox";
-import { metaNumber, metaString, one, run, setMeta } from "./sql";
+import { metaNumber, metaString, one, run, setMeta, metered, type Metered } from "./sql";
 import { capHash, fingerprint, nowSeconds, reply, takeToken, type Reply } from "./util";
 
 const SCHEMA = `${MAILBOX_SCHEMA}
@@ -25,10 +25,12 @@ CREATE TABLE IF NOT EXISTS uses (ticket_id BLOB NOT NULL, fp TEXT NOT NULL, PRIM
 
 export class IntroGate extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly store: Metered;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    this.store = metered(ctx, env);
+    this.sql = this.store.sql;
     this.sql.exec(SCHEMA);
   }
 
@@ -41,7 +43,7 @@ export class IntroGate extends DurableObject<Env> {
     const tickets = one<{ t: number | null }>(this.sql, "SELECT MIN(expires_at) AS t FROM tickets")?.t ?? undefined;
     const soonest = [t, tickets, closesAt(this.sql)].filter((x): x is number => x !== undefined);
     if (soonest.length === 0) { await this.ctx.storage.deleteAlarm(); return; }
-    await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, Math.min(...soonest) * 1000 + 1000));
+    await this.store.setAlarm(Math.max(Date.now() + 1000, Math.min(...soonest) * 1000 + 1000));
   }
 
   override async alarm(): Promise<void> {
@@ -49,6 +51,7 @@ export class IntroGate extends DurableObject<Env> {
     if (closed(this.sql)) { // the guest's floor is over: nothing stays
       await this.ctx.storage.deleteAlarm();
       await this.ctx.storage.deleteAll();
+      await this.store.emptied();
       this.sql.exec(SCHEMA);
       return;
     }

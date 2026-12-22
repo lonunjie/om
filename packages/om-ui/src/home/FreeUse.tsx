@@ -3,10 +3,10 @@ import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import "./free-use.css";
 
-/** One daily allowance of the Beacon's free plan, as the Beacon counts it. */
-export interface FreeUseMetric { readonly name: "requests" | "storage"; readonly used: number; readonly ceiling: number }
+/** One allowance of the Beacon's free plan, as the Beacon counts it: daily, except `stored` (bytes held now). */
+export interface FreeUseMetric { readonly name: "requests" | "storage" | "rows" | "stored"; readonly used: number; readonly ceiling: number }
 /**
- * Today's use of the owner's own Beacon against its free daily allowance (ADR-0356). `percent` is the worse allowance, 0 to 100.
+ * Today's use of the owner's own Beacon against its free daily allowance (ADR-0356). `percent` is the worst daily allowance, 0 to 100.
  * `state` is the Beacon's own: `soft` from 80%, `hard` from 97%, when it holds new messages to keep inside the free plan (home-api.md 3.5).
  */
 export interface FreeUseView {
@@ -31,7 +31,11 @@ export interface FreeUseCopy {
   readonly loading: string;
   readonly readFailed: string;
   readonly retry: string;
-  readonly metric: { readonly requests: string; readonly storage: string };
+  readonly metric: { readonly requests: string; readonly storage: string; readonly rows: string; readonly stored: string };
+  /** Sizes already formatted ("12 MB"). */
+  readonly storedOf: (used: string, ceiling: string) => string;
+  /** Under the stored figure: it is not a daily one. */
+  readonly storedNote: string;
   /** Whole numbers already formatted ("12,000"). */
   readonly ofCeiling: (used: string, ceiling: string) => string;
   /** `resetsAt` in POSIX seconds; the copy formats the local time. */
@@ -46,19 +50,34 @@ export interface FreeUseCopy {
   /** At `hard` (from 97%), when the Beacon holds new messages. */
   readonly fullTitle: string;
   readonly fullBody: (resetsAt: number) => string;
+  /** Stored data from 90%, and from 97% when new messages wait. Neither has a time: stored data does not reset. */
+  readonly storedNearTitle: string;
+  readonly storedNearBody: string;
+  readonly storedFullTitle: string;
+  readonly storedFullBody: string;
 }
 
 /** The Beacon's steps (ADR-0356 as amended): extras from 80%, photos and files from 90%, new messages at `hard` (97%). */
 const NEAR_PERCENT = 80;
 const UPLOADS_PERCENT = 90;
 
-/** Which step a reading is at. One rule for this card and for OM's alerts area. */
-export type FreeUseLevel = "healthy" | "near" | "uploads" | "full";
+const FULL_PERCENT = 97;
+
+/** Which step a reading is at. One rule for this card and for OM's alerts area. Stored data goes first where it holds as much: waiting will not clear it. */
+export type FreeUseLevel = "healthy" | "near" | "uploads" | "full" | "storedNear" | "storedFull";
 export function freeUseLevel(view: FreeUseView): FreeUseLevel {
+  const s = view.metrics.find((m) => m.name === "stored");
+  const stored = s === undefined || s.ceiling <= 0 ? 0 : (s.used / s.ceiling) * 100;
+  if (stored >= FULL_PERCENT) return "storedFull";
   if (view.state === "hard") return "full";
   if (view.percent >= UPLOADS_PERCENT) return "uploads";
-  return view.state === "soft" || view.percent >= NEAR_PERCENT ? "near" : "healthy";
+  if (stored >= UPLOADS_PERCENT) return "storedNear";
+  // `soft` may come from stored data between 80% and 90%, which holds nothing yet and needs no notice.
+  return view.percent >= NEAR_PERCENT || (view.state === "soft" && stored < NEAR_PERCENT) ? "near" : "healthy";
 }
+
+/** "0 MB", "12 MB", "1.2 GB": decimal units, as the allowance is stated. */
+const size = (bytes: number): string => (bytes >= 1e9 ? `${(Math.floor(bytes / 1e8) / 10).toLocaleString("en")} GB` : `${Math.ceil(bytes / 1e6).toLocaleString("en")} MB`);
 
 type Read = { readonly k: "loading" } | { readonly k: "failed" } | { readonly k: "hidden" } | { readonly k: "ok"; readonly view: FreeUseView };
 
@@ -127,12 +146,25 @@ export function FreeUse({ services, copy }: { readonly services: FreeUseServices
               <Text as="p" size="sm">{copy.fullBody(v.resetsAt)}</Text>
             </div>
           ) : null}
+          {level === "storedNear" ? (
+            <div className="om-free-use__notice" role="status">
+              <Text as="p" weight="bold">{copy.storedNearTitle}</Text>
+              <Text as="p" size="sm">{copy.storedNearBody}</Text>
+            </div>
+          ) : null}
+          {level === "storedFull" ? (
+            <div className="om-free-use__notice" role="alert">
+              <Text as="p" weight="bold">{copy.storedFullTitle}</Text>
+              <Text as="p" size="sm">{copy.storedFullBody}</Text>
+            </div>
+          ) : null}
           <div id={detailsId} hidden={!open} className="om-free-use__details">
             <dl>
               {v.metrics.map((m) => (
                 <div key={m.name} className="om-free-use__metric">
                   <dt>{copy.metric[m.name]}</dt>
-                  <dd>{copy.ofCeiling(count(m.used), count(m.ceiling))}</dd>
+                  <dd>{m.name === "stored" ? copy.storedOf(size(m.used), size(m.ceiling)) : copy.ofCeiling(count(m.used), count(m.ceiling))}</dd>
+                  {m.name === "stored" ? <dd><Text as="span" size="sm" tone="secondary">{copy.storedNote}</Text></dd> : null}
                 </div>
               ))}
             </dl>

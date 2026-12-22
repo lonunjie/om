@@ -6,7 +6,7 @@ import { DurableObject } from "cloudflare:workers";
 import { HomeError, type HomeErrorName } from "@om/home-wire";
 import type { Env } from "./env";
 import { GUEST_LIMITS } from "./limits";
-import { all, one, run } from "./sql";
+import { all, one, run, metered, type Metered } from "./sql";
 
 const DAY = 86_400;
 
@@ -29,10 +29,12 @@ const hex = (n: number): string => {
 
 export class GuestRegistry extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly store: Metered;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    this.store = metered(ctx, env);
+    this.sql = this.store.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS passes (hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, minted_at INTEGER NOT NULL, adm TEXT, guest_id TEXT)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS guests (id TEXT PRIMARY KEY, adm TEXT NOT NULL UNIQUE, redeemed_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, removed_at INTEGER)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS resources (guest_id TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (guest_id, key))");
@@ -42,7 +44,7 @@ export class GuestRegistry extends DurableObject<Env> {
     // guest said it finished setting up elsewhere (its new route is published to its contacts, so its queues answer deposits with `moved`).
     this.sql.exec("CREATE TABLE IF NOT EXISTS endings (guest_id TEXT PRIMARY KEY, ended_at INTEGER NOT NULL, moved INTEGER NOT NULL DEFAULT 0, told INTEGER NOT NULL DEFAULT 0)");
     // After an upgrade nothing else may set an alarm for endings an older version already finished.
-    if (one(this.sql, "SELECT 1 AS x FROM endings WHERE told = 1") !== undefined) void this.ctx.storage.setAlarm(Date.now() + 1000);
+    if (one(this.sql, "SELECT 1 AS x FROM endings WHERE told = 1") !== undefined) void this.store.setAlarm(Date.now() + 1000);
   }
 
   /** Owner: one new single-use pass. Only its hash is kept. */
@@ -151,7 +153,7 @@ export class GuestRegistry extends DurableObject<Env> {
     const next = one<{ t: number | null }>(this.sql, "SELECT MIN(expires_at) AS t FROM guests WHERE expires_at > ? AND id NOT IN (SELECT guest_id FROM endings)", now)?.t ?? undefined;
     const due = retry || waiting ? now + 60 : next;
     if (due === undefined) { await this.ctx.storage.deleteAlarm(); return; }
-    await this.ctx.storage.setAlarm(due * 1000 + 1000);
+    await this.store.setAlarm(due * 1000 + 1000);
   }
 
   override async alarm(): Promise<void> {

@@ -121,11 +121,15 @@ export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, gues
     const level = freeUseLevel(use);
     const occurrence = String(use.resetsAt);
     if (level === "full") active.push({ id: "beacon.full", occurrence, line: freeUseCopy.fullTitle, more: [freeUseCopy.fullBody(use.resetsAt)] });
+    // Stored data has no reset time, so one occurrence covers it until it is no longer true.
+    if (level === "storedFull") active.push({ id: "beacon.storageFull", occurrence: "stored", line: freeUseCopy.storedFullTitle, more: [freeUseCopy.storedFullBody] });
+    if (level === "storedNear") active.push({ id: "beacon.storageLow", occurrence: "stored", line: freeUseCopy.storedNearTitle, more: [freeUseCopy.storedNearBody] });
     if (level === "uploads") active.push({ id: "beacon.uploadsWait", occurrence, line: freeUseCopy.uploadsTitle, more: [freeUseCopy.uploadsBody(use.resetsAt)] });
   }
   // A silent Beacon that was nearly through its free day has most likely used it up, which no repair helps.
   const last = repairNeeded ? freeUse?.last?.() : undefined;
-  const spent = last !== undefined && freeUseLevel(last) !== "healthy" ? last : undefined;
+  // Only the daily figures run out and come back: `last` keeps no stored figure, and its percent is the daily one.
+  const spent = last !== undefined && last.percent >= 80 ? last : undefined;
   if (spent !== undefined) active.push({ id: "beacon.spent", occurrence: String(spent.resetsAt), line: c.spentLine, more: [c.spentBody(spent.resetsAt)] });
   if (repairNeeded && spent === undefined && onRepair !== undefined) active.push({ id: "beacon.repair", occurrence: "down", line: c.repairLine, more: [beaconRepairCopy.body], action: { label: c.repairAction, run: onRepair } });
   if (updateReady) active.push({ id: "beacon.update", occurrence: "ready", line: c.updateLine, more: [beaconUpdateCopy.body], action: { label: c.updateAction, run: onUpdate } });

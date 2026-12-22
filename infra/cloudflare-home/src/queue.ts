@@ -12,7 +12,7 @@ import { pushOn } from "./capabilities";
 import { DAY, GUEST_LIMITS, LIMITS, MAILBOX_CLOSES_HEADER, limitsOf } from "./limits";
 import { depositCapStatus, receiveStatus, sealedExpiry } from "./rules";
 import { MAILBOX_SCHEMA, ack, cursorOf, enqueue, nextExpiry, page, purgeExpired } from "./mailbox";
-import { metaNumber, metaString, one, run, setMeta } from "./sql";
+import { metaNumber, metaString, one, run, setMeta, metered, type Metered } from "./sql";
 import { capHash, fingerprint, nowSeconds, randomBytes, reply, takeToken, type Reply } from "./util";
 
 const SCHEMA = `${MAILBOX_SCHEMA}
@@ -34,10 +34,12 @@ interface CapRow { hash: string; id: Uint8Array; generation: number; expires_at:
 
 export class MailboxQueue extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly store: Metered;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    this.store = metered(ctx, env);
+    this.sql = this.store.sql;
     this.sql.exec(SCHEMA);
     // Keepalive without waking the object: a client `ping` is answered by the runtime while the queue sleeps.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(WAKE_PING, WAKE_PONG));
@@ -148,7 +150,7 @@ export class MailboxQueue extends DurableObject<Env> {
   private async schedule(): Promise<void> {
     const due = this.retired() ? metaNumber(this.sql, "tomb_until") : [nextExpiry(this.sql), this.idleAt(), this.closesAt()].reduce<number | undefined>((m, t) => (t === undefined ? m : m === undefined ? t : Math.min(m, t)), undefined);
     if (due === undefined) { await this.ctx.storage.deleteAlarm(); return; }
-    await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, due * 1000 + 1000));
+    await this.store.setAlarm(Math.max(Date.now() + 1000, due * 1000 + 1000));
   }
 
   override async alarm(): Promise<void> {
@@ -157,6 +159,7 @@ export class MailboxQueue extends DurableObject<Env> {
       if (now >= metaNumber(this.sql, "tomb_until")) {
         await this.ctx.storage.deleteAlarm();
         await this.ctx.storage.deleteAll(); // the tombstone is past its horizon: the address is unknown again, and nothing stays
+        await this.store.emptied();
       } else await this.schedule();
       return;
     }

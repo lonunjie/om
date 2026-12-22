@@ -3638,7 +3638,9 @@ export const freeUseCopy: FreeUseCopy = {
   loading: "Checking today's use",
   readFailed: "Couldn't check today's use",
   retry: "Try again",
-  metric: { requests: "Requests to your Beacon", storage: "Work inside your Beacon" },
+  metric: { requests: "Requests to your Beacon", storage: "Work inside your Beacon", rows: "Changes your Beacon saved", stored: "Stored on your Beacon" },
+  storedOf: (used, ceiling) => `${used} of ${ceiling}`,
+  storedNote: "This doesn't reset daily",
   ofCeiling: (used, ceiling) => `${used} of ${ceiling} free`,
   startsAgain: (resetsAt) => `Starts again at ${freeUseClock(resetsAt)}`,
   counted: "Your Beacon counts this itself, so it can run a little behind",
@@ -3648,6 +3650,10 @@ export const freeUseCopy: FreeUseCopy = {
   uploadsBody: (resetsAt) => `Your Beacon holds new photos and files until ${freeUseClock(resetsAt)}, so messages keep arriving. Messages already here are safe.`,
   fullTitle: "New messages are waiting",
   fullBody: (resetsAt) => `New messages and contact requests to you and your guests wait on the sender's phone until ${freeUseClock(resetsAt)}, then arrive by themselves. You can still read everything already here.`,
+  storedNearTitle: "Your Beacon is nearly out of space",
+  storedNearBody: "It holds new photos and files, so messages keep arriving. Waiting does not clear this: receiving what it holds makes room.",
+  storedFullTitle: "Your Beacon is out of space",
+  storedFullBody: "New messages and contact requests to you and your guests wait on the sender's phone until there is room. Waiting does not clear this: receiving what it holds makes room. You can still read everything already here.",
 };
 
 const setupSignIn = onboardingCopy.relay.cloudflare.signIn;

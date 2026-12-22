@@ -41,6 +41,12 @@ describe("the alerts area", () => {
     expect(await screen.findByText("guest bar")).toBeTruthy();
   });
 
+  it("says when stored data is what is full, without a time to wait for", async () => {
+    render(<SystemAlerts onUpdate={() => undefined} freeUse={use({ ...view(5, "hard"), metrics: [{ name: "stored", used: 99, ceiling: 100 }] })} />);
+    expect(await screen.findByText(freeUseCopy.storedFullTitle)).toBeTruthy();
+    expect(screen.queryByText(freeUseCopy.fullTitle)).toBeNull();
+  });
+
   it("raises nothing while there is still free use left and nothing has stopped working", async () => {
     const said: boolean[] = [];
     const { container } = render(<SystemAlerts onUpdate={() => undefined} freeUse={use(view(82, "soft"))} onShowing={(x) => { said.push(x); }} />);

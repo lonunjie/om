@@ -14,21 +14,14 @@ import { mediaBudgetWith, parseMediaSettings, type MediaSettings, type MediaSett
 import { DurableObject } from "cloudflare:workers";
 import type { UsageMetric, UsageStateName } from "@om/home-wire";
 import type { Env } from "./env";
-import { DAY, LIMITS, USAGE_CONFIG, profileOf } from "./limits";
+import { DAY, LIMITS, USAGE_CONFIG, profileOf, usageOn } from "./limits";
 import { all, one, run } from "./sql";
 import type { UsageEntry, UsageSnapshot } from "./usage-batch";
 import { nowSeconds } from "./util";
 
 export type { UsageSnapshot } from "./usage-batch";
 
-/** True when the deployment names at least one owner admission hash (the same reading as `admissionHashes` in capabilities.ts). */
-const hasOwner = (env: Env): boolean => (env.OM_ADMISSION ?? "").split(",").some((h) => /^[0-9a-f]{64}$/.test(h.trim().toLowerCase()));
-
-/**
- * The counter runs where the meter is bound, the owner did not switch it off (`OM_USAGE=0`), and the Home is a personal one: the personal
- * profile, or a Beacon with owner admission (what the sign-in setup and the template deploy, ADR-0356). An open shared Home is not counted.
- */
-export const usageOn = (env: Env): boolean => env.USAGE !== undefined && env.OM_USAGE !== "0" && (profileOf(env) === "personal" || hasOwner(env));
+export { usageOn };
 
 const ceilingOf = (raw: string | undefined, fallback: number): number => {
   const n = Number(raw);
@@ -38,14 +31,16 @@ const ceilingOf = (raw: string | undefined, fallback: number): number => {
 export const ceilings = (env: Env): Ceilings => ({
   worker: ceilingOf(env.OM_USAGE_CEILING_WORKER, USAGE_CONFIG.workerRequestsPerDay),
   durable: ceilingOf(env.OM_USAGE_CEILING_DO, USAGE_CONFIG.durableObjectRequestsPerDay),
+  rows: ceilingOf(env.OM_USAGE_CEILING_ROWS, USAGE_CONFIG.rowsWrittenPerDay),
+  stored: ceilingOf(env.OM_USAGE_CEILING_BYTES, USAGE_CONFIG.storedBytes),
 });
 
-type Ceilings = { readonly worker: number; readonly durable: number };
+type Ceilings = { readonly worker: number; readonly durable: number; readonly rows: number; readonly stored: number };
 
-/** The worse metric's share of its ceiling. */
-const ratioOf = (s: UsageSnapshot, c: Ceilings): number => Math.max(s.worker / c.worker, s.durable / c.durable);
+/** The worst metric's share of its ceiling. Stored data is not a daily figure, but what it can stop (uploads, new messages) is held by the same steps. */
+const ratioOf = (s: UsageSnapshot, c: Ceilings): number => Math.max(s.worker / c.worker, s.durable / c.durable, s.rows / c.rows, s.stored / c.stored);
 
-/** The worst of the two metrics decides. */
+/** The worst metric decides. */
 export function classify(s: UsageSnapshot, c: Ceilings): Exclude<UsageStateName, "unknown"> {
   const ratio = ratioOf(s, c);
   return ratio >= USAGE_CONFIG.hardRatio ? "hard" : ratio >= USAGE_CONFIG.softRatio ? "soft" : "healthy";
@@ -71,7 +66,12 @@ export function usageDocument(env: Env, s: UsageSnapshot | undefined): Record<st
     { name: "worker_requests", used: s.worker, ceiling: c.worker },
     { name: "durable_object_requests", used: s.durable, ceiling: c.durable },
   ];
-  return { state: classify(s, c), billable_overage: "never", budget_remaining: 0, window_starts_at: s.day * DAY, resets_at: (s.day + 1) * DAY, metrics, profile };
+  // Apart from `metrics`, whose readers refuse a name they do not know: a reader skips unknown names here (home-api.md 3.5).
+  const more: UsageMetric[] = [
+    { name: "rows_written", used: s.rows, ceiling: c.rows },
+    { name: "stored_bytes", used: s.stored, ceiling: c.stored },
+  ];
+  return { state: classify(s, c), billable_overage: "never", budget_remaining: 0, window_starts_at: s.day * DAY, resets_at: (s.day + 1) * DAY, metrics, more_metrics: more, profile };
 }
 
 /** Recent media lease attempts the Home keeps, so an exact retry finds its reservation without the budget gate (ADR-0228 s4). */
@@ -92,6 +92,11 @@ export class UsageMeter extends DurableObject<Env> {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS usage_day (day INTEGER PRIMARY KEY, worker INTEGER NOT NULL, durable INTEGER NOT NULL)");
+    if (!all<{ name: string }>(this.sql, "SELECT name FROM pragma_table_info('usage_day')").some((c) => c.name === "rows")) {
+      this.sql.exec("ALTER TABLE usage_day ADD COLUMN rows INTEGER NOT NULL DEFAULT 0");
+    }
+    // The size each object last reported, under an opaque hash of its id.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS object_size (h TEXT PRIMARY KEY, bytes INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS media_month (month INTEGER PRIMARY KEY, bytes INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS media_lease (id TEXT PRIMARY KEY, outcome TEXT NOT NULL, expires_at INTEGER NOT NULL, at INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS media_turn_charge (id TEXT PRIMARY KEY, at INTEGER NOT NULL, lease TEXT)");
@@ -155,8 +160,24 @@ export class UsageMeter extends DurableObject<Env> {
   }
 
   private snapshot(day: number): UsageSnapshot {
-    const r = all<{ worker: number; durable: number }>(this.sql, "SELECT worker, durable FROM usage_day WHERE day = ?", day)[0];
-    return { day, worker: r?.worker ?? 0, durable: r?.durable ?? 0 };
+    const r = all<{ worker: number; durable: number; rows: number }>(this.sql, "SELECT worker, durable, rows FROM usage_day WHERE day = ?", day)[0];
+    const stored = one<{ n: number }>(this.sql, "SELECT COALESCE(SUM(bytes), 0) AS n FROM object_size")?.n ?? 0;
+    return { day, worker: r?.worker ?? 0, durable: r?.durable ?? 0, rows: r?.rows ?? 0, stored };
+  }
+
+  /**
+   * An object's report (sql.ts): rows it wrote, and its database size (0 once it emptied itself). The report is one Durable Object request and
+   * the meter writes a row for it (two when the size moved), all counted here. The meter does not report on itself.
+   */
+  noteStorage(h: string, rows: number, bytes: number): void {
+    if (!Number.isSafeInteger(rows) || rows < 0 || !Number.isSafeInteger(bytes) || bytes < 0) return;
+    const before = one<{ bytes: number }>(this.sql, "SELECT bytes FROM object_size WHERE h = ?", h)?.bytes ?? 0;
+    if (bytes !== before) {
+      if (bytes === 0) run(this.sql, "DELETE FROM object_size WHERE h = ?", h);
+      else run(this.sql, "INSERT INTO object_size (h, bytes) VALUES (?, ?) ON CONFLICT(h) DO UPDATE SET bytes = excluded.bytes", h, bytes);
+    }
+    const own = bytes === before ? 1 : 2;
+    run(this.sql, "INSERT INTO usage_day (day, worker, durable, rows) VALUES (?, 0, 1, ?) ON CONFLICT(day) DO UPDATE SET durable = durable + 1, rows = rows + excluded.rows", this.today(), rows + own);
   }
 
   /**
@@ -167,7 +188,7 @@ export class UsageMeter extends DurableObject<Env> {
     const day = this.today();
     for (const e of entries.slice(0, 4)) {
       if (!Number.isSafeInteger(e.day) || e.day < day - 7 || e.day > day + 1 || !Number.isSafeInteger(e.worker) || e.worker < 0 || !Number.isSafeInteger(e.durable) || e.durable < 0) continue;
-      run(this.sql, "INSERT INTO usage_day (day, worker, durable) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET worker = worker + excluded.worker, durable = durable + excluded.durable", e.day, e.worker, e.durable);
+      run(this.sql, "INSERT INTO usage_day (day, worker, durable, rows) VALUES (?, ?, ?, 1) ON CONFLICT(day) DO UPDATE SET worker = worker + excluded.worker, durable = durable + excluded.durable, rows = rows + 1", e.day, e.worker, e.durable);
     }
     run(this.sql, "DELETE FROM usage_day WHERE day < ?", day - 7);
     return this.snapshot(day);
@@ -177,7 +198,7 @@ export class UsageMeter extends DurableObject<Env> {
   charge(durableCalls: number): void {
     if (!Number.isSafeInteger(durableCalls) || durableCalls <= 0) return;
     const day = this.today();
-    run(this.sql, "INSERT INTO usage_day (day, worker, durable) VALUES (?, 0, ?) ON CONFLICT(day) DO UPDATE SET durable = durable + excluded.durable", day, durableCalls);
+    run(this.sql, "INSERT INTO usage_day (day, worker, durable, rows) VALUES (?, 0, ?, 1) ON CONFLICT(day) DO UPDATE SET durable = durable + excluded.durable, rows = rows + 1", day, durableCalls);
   }
 
   /**
