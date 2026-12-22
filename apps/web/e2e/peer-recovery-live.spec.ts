@@ -40,7 +40,16 @@ test("a text written while a contact is recovering is held on the real Core, nev
     await request.getByRole("button", { name: "Accept", exact: true }).click();
     await expect(alice.getByRole("option", { name: /Bob/ })).toBeVisible({ timeout: 60_000 });
 
-    // Bob saves the safety code after Alice is a contact, so the saved account knows her route.
+    // Bob saves the safety code after Alice is a contact, so the saved account knows her route. His side finishes connecting a few
+    // exchanges after hers: until then the record leaves her out, is rewritten at most daily (ADR-0199), and a new device cannot tell
+    // her. A text of his that reaches her shows both sides are done. His chat says so while it cannot send yet.
+    await bob.getByRole("option", { name: /Alice/ }).click();
+    await expect(bob.getByRole("textbox", { name: "Message" })).toBeVisible();
+    await expect(bob.getByText("Waiting for them to accept")).toBeHidden({ timeout: 60_000 });
+    await bob.getByRole("textbox", { name: "Message" }).fill("hi");
+    await bob.getByRole("button", { name: "Send" }).click();
+    await alice.getByRole("option", { name: /Bob/ }).click();
+    await expect(alice.getByRole("log").getByText("hi", { exact: true })).toBeVisible({ timeout: 60_000 });
     const groups = await saveSafetyCode(bob);
     await bob.waitForTimeout(10_000); // the Home has the record before a new device looks
 
