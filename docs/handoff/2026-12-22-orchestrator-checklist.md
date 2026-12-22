@@ -21,12 +21,12 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | "Already using OM on another device?" | done | join screen, `RealApp.tsx` |
 | Guest bar waits for the first reply | done | `replyAt` in `apps/web/src/join/guest.ts` |
 | "Already set up in Safari?" rescue on the iPhone home screen | next | |
-| Close a guest's key pools, descriptors and introduction inboxes after 30 days | building | mailboxes already close (R-266) |
+| Close a guest's key pools, descriptors and introduction inboxes after 30 days | done | mailboxes already close (R-266) |
 
 ## 3. Free-use ring
 | Item | State | Note |
 |---|---|---|
-| Count stored data and rows written | building | amends ADR-0356 |
+| Count stored data and rows written | done | amends ADR-0356 |
 
 ## 4. Android ([native apps note](2026-12-21-native-apps.md))
 | Item | State | Note |
