@@ -145,6 +145,8 @@ pub struct Reader {
     device: Credential,
     feed: Feed,
     states: usize,
+    name: String,
+    description: String,
     /// Public keys of the segments loaded so far, by key reference.
     keys: BTreeMap<Vec<u8>, Vec<u8>>,
     posts: Vec<Post>,
@@ -188,6 +190,8 @@ impl Reader {
             device,
             feed: Feed::new(publication_id),
             states: 0,
+            name: String::new(),
+            description: String::new(),
             keys: BTreeMap::new(),
             posts: Vec::new(),
             tips: BTreeMap::new(),
@@ -218,11 +222,17 @@ impl Reader {
             Ok(publication::ControlOutcome::Duplicate) => Ok(()),
             Ok(publication::ControlOutcome::Accepted) => {
                 self.states += 1;
+                (self.name, self.description) = profile_of(&body)?;
                 Ok(())
             }
             // One device signs, so two competing successors mean the channel's key is misused: stop advancing.
             _ => Err(Error::Refused),
         }
+    }
+
+    /// The channel's name and description, from the newest control state.
+    pub fn profile(&self) -> (&str, &str) {
+        (&self.name, &self.description)
     }
 
     /// Key references the newest control state lists, in the order they were appointed: one per segment.
@@ -314,6 +324,17 @@ impl Reader {
     pub fn posts(&self) -> &[Post] {
         &self.posts
     }
+}
+
+fn profile_of(body: &[u8]) -> Result<(String, String), Error> {
+    let v = cbor::decode(body).map_err(|_| Error::Malformed)?;
+    let profile = v.get(5).map_err(|_| Error::Malformed)?;
+    let name = profile
+        .get(0)
+        .and_then(V::t)
+        .map_err(|_| Error::Malformed)?;
+    let description = profile.opt(2).and_then(|d| d.t().ok()).unwrap_or("");
+    Ok((name.into(), description.into()))
 }
 
 struct SigningKey {
@@ -493,6 +514,21 @@ impl Owner {
         })
     }
 
+    /// The channel's name and description.
+    pub fn profile(&self) -> Result<(String, String), Error> {
+        let (body, _) = open(self.control.last().ok_or(Error::Malformed)?)?;
+        profile_of(&body)
+    }
+
+    pub fn tip_known(&self) -> bool {
+        self.tip_known
+    }
+
+    /// For a host that has already read the logs back in this session and reloaded the state it then stored.
+    pub fn assume_synced(&mut self) {
+        self.tip_known = true;
+    }
+
     pub fn publication_id(&self) -> [u8; 32] {
         self.publication_id
     }
@@ -564,20 +600,14 @@ impl Owner {
         let key = SigningKey::new(DeviceSigner::generate(rng));
         keys.push((key.key_ref(), None));
         let (body, _) = open(self.control.last().ok_or(Error::Malformed)?)?;
-        let v = cbor::decode(&body).map_err(|_| Error::Malformed)?;
-        let profile = v.get(5).map_err(|_| Error::Malformed)?;
-        let name = profile
-            .get(0)
-            .and_then(V::t)
-            .map_err(|_| Error::Malformed)?;
-        let description = profile.opt(2).and_then(|d| d.t().ok()).unwrap_or("");
+        let (name, description) = profile_of(&body)?;
         let next = state_body(
             &self.publication_id,
             &self.account_id,
             head.version + 1,
             Some(head.hash),
-            name,
-            description,
+            &name,
+            &description,
             &keys,
         );
         let signed = sign_one(

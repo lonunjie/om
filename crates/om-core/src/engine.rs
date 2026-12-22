@@ -3678,6 +3678,35 @@ impl<R: RngCore + CryptoRng> Core<R> {
         )
     }
 
+    /// The channels this profile writes (ADR-0365).
+    #[cfg(feature = "publications")]
+    pub fn channels(
+        &self,
+        ctx: &ProfileExecutionContext,
+    ) -> Result<&std::collections::BTreeMap<String, crate::state::SecretHex>, CoreError> {
+        Ok(&self.slot(ctx)?.state.app.channels)
+    }
+
+    /// One change to a channel. Its signed bytes are in the returned commit, so the host stores them before it uploads
+    /// them. A refusing step must leave the map as it found it.
+    #[cfg(feature = "publications")]
+    pub fn channel_step<T>(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        f: impl FnOnce(
+            &mut std::collections::BTreeMap<String, crate::state::SecretHex>,
+            &mut R,
+            u64,
+        ) -> T,
+    ) -> Result<(T, Option<Commit>), CoreError> {
+        self.slot(ctx)?;
+        self.txn_inner(
+            &ctx.profile_id,
+            |tx| Ok(f(&mut tx.st.app.channels, tx.rng, tx.now_ms)),
+            false,
+        )
+    }
+
     pub fn abort_pack_install(
         &mut self,
         ctx: &ProfileExecutionContext,
