@@ -3,8 +3,8 @@
 // the first screen renders from the packaged bundle, the bridge is there, Back goes back and then leaves, and a file
 // input opens the system picker. It drives adb and the debug build's WebView devtools; screenshots and logcat go to OUT.
 // Usage: node apps/android/ci/emulator-check.mjs <app-debug.apk> <out dir>
-import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, openSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [apk, out] = process.argv.slice(2);
@@ -12,7 +12,7 @@ if (!apk || !out) throw new Error("usage: emulator-check.mjs <apk> <out dir>");
 mkdirSync(out, { recursive: true });
 const APP = "org.lonunjie.om";
 
-const adb = (...args) => execFileSync("adb", args, { maxBuffer: 64 * 1024 * 1024 });
+const adb = (...args) => execFileSync("adb", args, { maxBuffer: 64 * 1024 * 1024, timeout: 120_000 });
 const shell = (...args) => adb("shell", ...args).toString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shot = (name) => writeFileSync(join(out, `${name}.png`), adb("exec-out", "screencap", "-p"));
@@ -52,10 +52,15 @@ async function evaluate(expression) {
 }
 
 let failed;
+let logcat;
 try {
   adb("install", "-r", apk);
   adb("logcat", "-c");
+  // Written as it happens, so it survives a device that stops answering.
+  logcat = spawn("adb", ["logcat"], { stdio: ["ignore", openSync(join(out, "logcat.txt"), "w"), "inherit"] });
+  console.log("installed");
   shell("am", "start", "-W", "-n", `${APP}/.MainActivity`);
+  console.log("started");
   await until("the first screen", () => evaluate(`document.body.innerText.includes("Say hi")`), 120_000);
   await sleep(2000);
   shot("1-first-screen");
@@ -89,7 +94,7 @@ try {
   try { shot("failure"); } catch { /* the device is gone */ }
   try { console.log("page:", await evaluate("location.href + ' | ' + document.body.innerText.slice(0, 500)")); } catch (why) { console.log("page: not reachable:", why.message); }
 } finally {
-  writeFileSync(join(out, "logcat.txt"), adb("logcat", "-d"));
+  logcat?.kill();
 }
 if (failed) { console.error(failed.message); process.exit(1); }
 process.exit(0);

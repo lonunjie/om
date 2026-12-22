@@ -135,11 +135,14 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd -n ci -k "$IMAGE" -d pixel_6
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
-          timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { cat emulator.log; exit 1; }
-          timeout 600 bash -c 'until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 5; done' || { tail -50 emulator.log; exit 1; }
+          mkdir -p "$RUNNER_TEMP/emulator"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator/emulator.log" 2>&1 &
+          timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { cat "$RUNNER_TEMP/emulator/emulator.log"; exit 1; }
+          timeout 600 bash -c 'until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 5; done' || { tail -50 "$RUNNER_TEMP/emulator/emulator.log"; exit 1; }
       - name: Check the app
-        run: node apps/android/ci/emulator-check.mjs apk/app-debug.apk "$RUNNER_TEMP/emulator"
+        timeout-minutes: 8
+        run: |
+          node apps/android/ci/emulator-check.mjs apk/app-debug.apk "$RUNNER_TEMP/emulator" || { tail -40 "$RUNNER_TEMP/emulator/emulator.log"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
