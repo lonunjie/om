@@ -32,6 +32,13 @@
       "authority": "executable_guardrail"
     },
     {
+      "path": "deploy/monitor/om-own-alarm.yml",
+      "class": "repo_plumbing",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "executable_guardrail"
+    },
+    {
       "path": ".github/workflows/verify.yml",
       "class": "repo_plumbing",
       "domain": "architecture_process",
@@ -579,6 +586,27 @@
     },
     {
       "path": "apps/web/build/release-guards.mjs",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/build/release-monitor.d.mts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/build/release-monitor.mjs",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/build/release-monitor.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -7708,6 +7736,27 @@
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "Apache-2.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "deploy/monitor/README.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "deploy/monitor/monitors.json",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "deploy/monitor/workflow.yml",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
       "authority": "canonical_normative"
     },
     {

@@ -240,6 +240,21 @@ describe("Settings > Your Beacon > Update your Beacon over the real configuratio
   const at = (baseUrl: string, env: ProviderEnv) => createHomeSettings({ env, choice: { config: { baseUrl }, source: "chosen" }, provider: null, reconnect: () => undefined, signIn: host });
   const MINE = "https://om-relay.mine.workers.dev";
 
+  it("remembers today's free-use reading for this Beacon only, and forgets it once the day is over", () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } });
+    const env: ProviderEnv = { indexedDB: new IDBFactory() };
+    const put = (baseUrl: string, resetsAt: number) => kept.set("om.free-use-last-v1", JSON.stringify({ baseUrl, percent: 93, state: "soft", resetsAt }));
+    const soon = Math.floor(Date.now() / 1000) + 3600;
+    put(MINE, soon);
+    expect(at(MINE, env).freeUse?.last?.()).toMatchObject({ percent: 93, resetsAt: soon });
+    put("https://om-relay.other.workers.dev", soon);
+    expect(at(MINE, env).freeUse?.last?.()).toBeUndefined();
+    put(MINE, 1);
+    expect(at(MINE, env).freeUse?.last?.()).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
   it("is wired for the main Beacon that setup made, and for nothing else", () => {
     const env = { indexedDB: new IDBFactory() };
     expect(at(MINE, env).update).toBeDefined();

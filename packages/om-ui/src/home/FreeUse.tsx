@@ -18,7 +18,11 @@ export interface FreeUseView {
 }
 /** `unavailable`: not this device's Beacon to read, or it does not count; the section then shows nothing. */
 export type FreeUseResult = { readonly kind: "ok"; readonly view: FreeUseView } | { readonly kind: "unavailable" } | { readonly kind: "failed" };
-export interface FreeUseServices { readonly read: () => Promise<FreeUseResult> }
+export interface FreeUseServices {
+  readonly read: () => Promise<FreeUseResult>;
+  /** The last reading this device got, for today only: what a Beacon that stopped answering most likely ran into. */
+  readonly last?: () => FreeUseView | undefined;
+}
 
 export interface FreeUseCopy {
   readonly heading: string;

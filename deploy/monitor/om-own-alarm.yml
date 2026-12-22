@@ -1,0 +1,25 @@
+# OM watching its own releases: an early warning if a release key signs something OM did not list. It is run by OM, so it does NOT count
+# as an independent monitor (README.md here). A failed run emails the maintainer. Not switched on: it goes to .github/workflows/.
+# to run, which needs a GitHub login allowed to change workflows.
+name: release-monitor
+on:
+  schedule: [{ cron: "41 */6 * * *" }]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: release-monitor
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: monitor-state
+          key: release-monitor-${{ github.run_id }}
+          restore-keys: release-monitor-
+      - run: node apps/web/build/release-monitor.mjs check --state monitor-state --from deploy/release-log

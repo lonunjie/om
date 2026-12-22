@@ -82,3 +82,14 @@ No new call passes through OM's site, nothing is stored at Cloudflare, and no ne
 ### Updates without the tap: what the two monitors are
 
 Recorded because the operator asked. A monitor does not judge whether a release is good. It watches a public, append-only log of releases and signs a statement that it saw this release there, the same one everybody else sees. That stops a stolen release key from being used quietly against a few people. OM has no monitor yet. Its releases are on a public log since 2026-12-22 ([release log](../deploy/release-log/README.md)), though nothing in the app asks for that yet. The two must be run by different, independent parties (ADR-0133), so two monitors run by SeedLife would not count. An unattended update would also need the stored one-Worker token above and the operator's yes to depart from R-262. Under ADR-0347 outside parties belong to the stability phase.
+
+## Amendment 2, 2026-12-22: a used-up free day, the waiting time, and the stored key
+
+Operator's yes, 2026-12-22 ("yes, build the alert fix. apply the other improvements").
+
+1. **A used-up free day is not a broken Beacon.** The app keeps today's last free-use reading on the device. If the Beacon then goes silent and that reading was 80% or more, the alerts area says the free use has probably run out, and when it starts again, in place of "isn't answering" and Repair. It is a likely cause, not a proof; the Repair card stays in Settings. A Beacon that is silent for someone whose last reading was low still offers Repair. A custom server keeps the existing "Messages are waiting to send" bar (ADR-0359 decision 4).
+2. **Waiting time for a Beacon that would update itself (not built).** Seven days for an ordinary release; 24 hours for one a signed SecurityAdvisory covers (never below 1 hour, as ADR-0129 rule 12 has it). ADR-0129's 24-hour default for ClientHost deployment is unchanged.
+3. **The stored key, if that is ever built.** A token limited to the one Worker, sealed on the person's device (DeviceVault), listed under Connected services with one-tap revoke. Never in the Beacon, and never the account-wide sign-in permission. Whether OM's Cloudflare sign-in can create such a token is **not verified**; until it is, updates stay one tap. R-262 as written allows a retained refresh token, not this; building it needs its own decision.
+4. **Monitors.** [`deploy/monitor/`](../deploy/monitor/README.md) now holds what an outside party runs. None is listed yet.
+
+Design sources read for amendment 2: SOFTWARE_SUPPLY_CHAIN_AND_UPDATES, CLIENTHOST_UPDATE_LIFECYCLE (in part), PROVISIONING_AND_BOOTSTRAP (section 4), ADR-0129, ADR-0133, ADR-0359. **Not re-read:** the other documents `tools/design_gate.py needs` lists for the touched paths.

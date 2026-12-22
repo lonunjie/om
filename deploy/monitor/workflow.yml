@@ -1,0 +1,37 @@
+# The scheduled job of an outside OM release monitor. `release-monitor.mjs init` writes this with OM_COMMIT filled in: the monitor runs
+# OM's code only as it was at that commit, so OM cannot change what you check. Move the commit only after reading what changed.
+name: om-release-monitor
+on:
+  schedule: [{ cron: "23 */6 * * *" }]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: om-release-monitor
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lonunjie/om
+          ref: OM_COMMIT
+          path: om
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check OM's releases
+        run: node om/apps/web/build/release-monitor.mjs check --state state --sign
+        env:
+          OM_MONITOR_KEY: ${{ secrets.OM_MONITOR_KEY }}
+      - name: Keep what was seen
+        if: always()
+        run: |
+          [ -d state ] || exit 0
+          git config user.name om-release-monitor
+          git config user.email om-release-monitor@users.noreply.github.com
+          git add state
+          git diff --cached --quiet || git commit -q -m "observed $(date -u +%FT%TZ)"
+          git push -q

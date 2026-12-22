@@ -60,20 +60,27 @@ export const checkReceipt = (receipt, entry, pub, rekorKey = REKOR_KEY) => {
   if (!verify("sha256", Buffer.from(canonicalJson({ body: receipt.body, integratedTime, logID: receipt.logID, logIndex })), key, Buffer.from(receipt.signedEntryTimestamp, "base64"))) throw new Error("the log's signature on the entry is wrong");
   const p = receipt.inclusionProof;
   const root = rootFrom(sha(Buffer.of(0), Buffer.from(receipt.body, "base64")), p.logIndex, p.treeSize, p.hashes.map((h) => Buffer.from(h, "hex")));
-  const cut = p.checkpoint.indexOf("\n\n");
-  const text = p.checkpoint.slice(0, cut + 1);
-  const [, size, rootB64] = text.split("\n");
-  if (size !== String(p.treeSize) || rootB64 !== root.toString("base64")) throw new Error("the entry is not in the tree the log signed");
-  const signed = p.checkpoint.slice(cut + 2).split("\n").some((l) => {
+  const tree = readCheckpoint(p.checkpoint, rekorKey);
+  if (tree.size !== p.treeSize || !tree.root.equals(root)) throw new Error("the entry is not in the tree the log signed");
+};
+
+/** The tree a checkpoint states, only if the log signed it: `origin` is the log's name line, `root` the tree's hash. */
+export const readCheckpoint = (checkpoint, rekorKey = REKOR_KEY) => {
+  const cut = checkpoint.indexOf("\n\n");
+  const text = checkpoint.slice(0, cut + 1);
+  const [origin, size, rootB64] = text.split("\n");
+  const logID = keyId(rekorKey);
+  const signed = cut > 0 && checkpoint.slice(cut + 2).split("\n").some((l) => {
     const raw = Buffer.from(l.split(" ")[2] ?? "", "base64");
-    return raw.subarray(0, 4).equals(logID.subarray(0, 4)) && verify("sha256", Buffer.from(text), key, raw.subarray(4));
+    return raw.subarray(0, 4).equals(logID.subarray(0, 4)) && verify("sha256", Buffer.from(text), createPublicKey(rekorKey), raw.subarray(4));
   });
   if (!signed) throw new Error("the log's signature on its tree is wrong");
+  return { origin, size: Number(size), root: Buffer.from(rootB64, "base64") };
 };
 
 /** Every line of a digest log whose own chain and signatures hold, with the release key that signed it. */
-export const signedLines = (logFile) => {
-  const v = verifyLog(logFile);
+export const signedLines = (logFile, trust) => {
+  const v = verifyLog(logFile, trust);
   if (!v.ok) throw new Error(`${basename(logFile)}: ${v.errors.join("; ")}`);
   return v.entries.map((entry) => {
     const s = entry.signature;

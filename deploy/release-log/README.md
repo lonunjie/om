@@ -25,7 +25,7 @@ that day, so their receipts prove nothing about earlier.
 - **What is sent:** the line's existing signature, the release public key and the signed text, of which the log keeps only the sha256. All of it is already in this public repository.
 - **Check offline:** `cd apps/web && node build/public-log.mjs verify`. Publish what is missing: `node build/public-log.mjs publish` (needs no key; the release script does it).
 - **What it gives:** a release cannot be quietly swapped for another one later. Anyone can watch for the release key: an entry signed by it that is not in these files is a warning sign.
-- **What it does not give:** nobody independent is known to watch it for OM, so there are still **no independent monitors** (PR-005 criterion 7 and the ADR-0183 waiver stay), and neither the app nor a Beacon asks
+- **What it does not give:** nobody independent is known to watch it for OM, so there are still **no independent monitors** (PR-005 criterion 7 and the ADR-0183 waiver stay; [`../monitor/`](../monitor/README.md) is what an outside party would run), and neither the app nor a Beacon asks
   for a receipt yet: a release that was never published there is still accepted.
 - **Different from ADR-0133:** the entry is of Rekor's v1 kind, today's default of the public instance, not v2 style, because v1 takes the signature OM already makes. It commits to the version, commit and digests above, not to
   a separate distribution id or generation. Sigstore says it will announce the end of v1 uploads a year ahead.

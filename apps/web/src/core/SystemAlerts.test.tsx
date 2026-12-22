@@ -93,6 +93,18 @@ describe("the alerts area", () => {
     await waitFor(() => { expect(screen.queryByText(c.repairLine)).toBeNull(); });
   });
 
+  it("says the free day has probably run out, not that the Beacon needs repair, when it was nearly used before it went silent", async () => {
+    let now = 1_000;
+    const repair = update(() => true);
+    const freeUse: FreeUseServices = { read: () => Promise.resolve({ kind: "failed" }), last: () => view(93, "soft") };
+    const show = () => render(<SystemAlerts onUpdate={() => undefined} repair={repair} onRepair={() => undefined} freeUse={freeUse} now={() => now} />);
+    const first = show();
+    await new Promise((r) => setTimeout(r, 20));
+    first.unmount(); now += 180_000; show();
+    expect(await screen.findByText(c.spentLine)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: c.repairAction })).toBeNull();
+  });
+
   it("gives a guest their bar, which can be put away until the next launch", async () => {
     render(<SystemAlerts onUpdate={() => undefined} guest={{ closing: false, occurrence: "setup", body: <p>guest bar</p> }} />);
     await userEvent.click(screen.getByRole("button", { name: c.later }));

@@ -1,0 +1,4 @@
+{
+  "note": "Outside monitors OM knows of (ADR-0129 rule 12: replaceable data, never authority). A monitor that OM or its maintainer runs is never listed. Nothing reads this file yet.",
+  "monitors": []
+}

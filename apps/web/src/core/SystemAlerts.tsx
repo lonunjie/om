@@ -123,7 +123,11 @@ export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, gues
     if (level === "full") active.push({ id: "beacon.full", occurrence, line: freeUseCopy.fullTitle, more: [freeUseCopy.fullBody(use.resetsAt)] });
     if (level === "uploads") active.push({ id: "beacon.uploadsWait", occurrence, line: freeUseCopy.uploadsTitle, more: [freeUseCopy.uploadsBody(use.resetsAt)] });
   }
-  if (repairNeeded && onRepair !== undefined) active.push({ id: "beacon.repair", occurrence: "down", line: c.repairLine, more: [beaconRepairCopy.body], action: { label: c.repairAction, run: onRepair } });
+  // A silent Beacon that was nearly through its free day has most likely used it up, which no repair helps.
+  const last = repairNeeded ? freeUse?.last?.() : undefined;
+  const spent = last !== undefined && freeUseLevel(last) !== "healthy" ? last : undefined;
+  if (spent !== undefined) active.push({ id: "beacon.spent", occurrence: String(spent.resetsAt), line: c.spentLine, more: [c.spentBody(spent.resetsAt)] });
+  if (repairNeeded && spent === undefined && onRepair !== undefined) active.push({ id: "beacon.repair", occurrence: "down", line: c.repairLine, more: [beaconRepairCopy.body], action: { label: c.repairAction, run: onRepair } });
   if (updateReady) active.push({ id: "beacon.update", occurrence: "ready", line: c.updateLine, more: [beaconUpdateCopy.body], action: { label: c.updateAction, run: onUpdate } });
   if (guest !== undefined) active.push({ id: guest.closing ? "guest.closing" : "guest.finish", occurrence: guest.occurrence, body: guest.body });
 

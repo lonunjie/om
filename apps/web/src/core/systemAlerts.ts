@@ -24,6 +24,7 @@ export interface SystemAlertEntry {
 
 export const SYSTEM_ALERTS = [
   { id: "beacon.full", hideFor: null, adr: "ADR-0356" },
+  { id: "beacon.spent", hideFor: 4 * HOUR, adr: "ADR-0358" },
   { id: "beacon.repair", hideFor: DAY, adr: "ADR-0358" },
   { id: "guest.closing", hideFor: null, adr: "ADR-0354" },
   { id: "beacon.uploadsWait", hideFor: 4 * HOUR, adr: "ADR-0356" },

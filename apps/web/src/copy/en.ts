@@ -3611,6 +3611,8 @@ export const systemAlertsCopy = {
   updateAction: "Update",
   repairLine: "Your Beacon isn't answering",
   repairAction: "Repair",
+  spentLine: "Today's free use has probably run out",
+  spentBody: (resetsAt: number) => `Your Beacon isn't answering, and it was nearly through its free day when OM last heard from it. It starts again at ${new Date(resetsAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. Messages you send wait on this device until then.`,
 } as const;
 
 /** Message requests from people who were not sent an invite (ADR-0360). */

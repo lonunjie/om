@@ -7,7 +7,7 @@
 // records the service as leaving, so the next connection passes it to the provider as "draining" and Core does not add a route there again.
 import { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX, freeUsePercent, readFreeUse, readRelease, adoptAdmission, hasPendingAdmission, checkProviderUrl, createIndexedDbSecretStore, createMediaSettingsClient, pendingAdmissionHash, probeHome, readAdmission, type HttpProvider, type MediaSettingsResult, type RunningRelease } from "@om/provider-http";
 import { toBase64Url } from "@om/home-wire";
-import type { BeaconUpdateServices, DeliveryServiceItem, FreeUseMetric, FreeUseResult, FreeUseServices, GuestItem, GuestsServices, HomeSettingsServices, MediaChoiceServices, MoreHomesServices } from "@om/ui";
+import type { BeaconUpdateServices, DeliveryServiceItem, FreeUseMetric, FreeUseResult, FreeUseServices, FreeUseView, GuestItem, GuestsServices, HomeSettingsServices, MediaChoiceServices, MoreHomesServices } from "@om/ui";
 import { MAX_HOMES, addBackupHome, hasBuildDefault, markHomeLeaving, resolveHomeSet, saveRelayUrl, type HomeSet, type ProviderChoice, type ProviderEnv } from "./providerConfig";
 import { httpsOnly } from "./relaySetup";
 import { clearGuest, readGuest, releaseGuestPlace } from "../join/guest";
@@ -45,6 +45,22 @@ export type HomeHost = HomeSettingsServices & {
   /** The same, for when that Beacon gives no answer at all (ADR-0358 amendment). */
   readonly repair?: BeaconUpdateServices;
 };
+
+// The last free-use reading, kept on this device: a Beacon that has used up its day answers a browser with nothing at all, so this
+// is what still tells the two apart from a broken one. Only today's figure means anything.
+const FREE_USE_LAST = "om.free-use-last-v1";
+function keepFreeUse<R extends { readonly kind: "ok"; readonly view: FreeUseView }>(baseUrl: string, result: R): R {
+  try { globalThis.localStorage.setItem(FREE_USE_LAST, JSON.stringify({ baseUrl, percent: result.view.percent, state: result.view.state, resetsAt: result.view.resetsAt })); } catch { /* it is only a hint */ }
+  return result;
+}
+function lastFreeUse(baseUrl: string): FreeUseView | undefined {
+  try {
+    const v = JSON.parse(globalThis.localStorage.getItem(FREE_USE_LAST) ?? "null") as Partial<FreeUseView & { baseUrl: string }> | null;
+    if (v?.baseUrl !== baseUrl || typeof v.percent !== "number" || typeof v.resetsAt !== "number" || v.resetsAt * 1000 <= Date.now()) return undefined;
+    if (v.state !== "healthy" && v.state !== "soft" && v.state !== "hard") return undefined;
+    return { percent: v.percent, state: v.state, resetsAt: v.resetsAt, metrics: [] };
+  } catch { return undefined; }
+}
 
 export function createHomeSettings({ env, choice, set, provider, deployUrl, reconnect, signIn }: HomeSettingsInput): HomeHost {
   const loopback = env.allowLoopbackHttp === true;
@@ -137,6 +153,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
 
   // Today's free use of the owner's own Beacon (ADR-0356), read with the setup secret for the main service, like the media setting.
   const freeUse: FreeUseServices | undefined = main === undefined || readGuest() !== null ? undefined : {
+    last: () => lastFreeUse(main),
     async read(): Promise<FreeUseResult> {
       try {
         const admission = await readAdmission(secrets, main);
@@ -145,14 +162,14 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
         if (r.kind !== "ok") return r;
         const u = r.usage;
         if (u.window === null || (u.state !== "healthy" && u.state !== "soft" && u.state !== "hard")) return { kind: "failed" };
-        return {
+        return keepFreeUse(main, {
           kind: "ok",
           view: {
             percent: freeUsePercent(u), state: u.state, resetsAt: u.window.resetsAt,
             // The parser accepts only these two metric names, so anything else never reaches the screen.
             metrics: u.metrics.map((m): FreeUseMetric => ({ name: m.name === "worker_requests" ? "requests" : "storage", used: m.used, ceiling: m.ceiling })),
           },
-        };
+        });
       } catch { return { kind: "failed" }; }
     },
   };
