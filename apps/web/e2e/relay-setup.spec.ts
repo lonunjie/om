@@ -62,6 +62,10 @@ async function createTestAccount(page: Page, url: string, action: string): Promi
   const tab = await page.context().newPage();
   await tab.goto(url);
   await tab.getByRole("button", { name: action, exact: true }).click();
+  // The caller closes this tab next. Chromium can lose a close sent while the next page is still loading: close() then never returns,
+  // and the test times out looking as if the following click had failed. So wait until that page has finished loading.
+  await expect(tab.getByRole("heading", { name: / dashboard$/ })).toBeVisible();
+  await tab.waitForLoadState("load");
   return tab;
 }
 
