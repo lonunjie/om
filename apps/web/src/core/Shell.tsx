@@ -517,6 +517,16 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // The address bar shows the place's own address ("/index.html" and "/nope" become "/"), so what is shown can be copied and reopened.
   useEffect(() => { if (!noSuchPlace && placeUrl(place) !== raw) go(place, { replace: true }); }, [raw, place, noSuchPlace, go]);
 
+  // The installed app's "New chat" shortcut (the manifest) opens the same sheet as the button; the query is read before the address is tidied.
+  const [newChatAsked] = useState(() => globalThis.location.search === "?new=chat");
+  const shortcutDone = useRef(false);
+  useEffect(() => {
+    if (!newChatAsked || shortcutDone.current || invite === undefined) return;
+    shortcutDone.current = true;
+    try { globalThis.history.replaceState(globalThis.history.state, "", globalThis.location.pathname + globalThis.location.hash); } catch { /* the query stays */ }
+    openNew("share");
+  }, [newChatAsked, invite, openNew]);
+
   // Each place has its own tab title (never a chat name), and a change of place moves focus to the page, not to a control that left.
   const placeKey = JSON.stringify(place);
   const first = useRef(true);

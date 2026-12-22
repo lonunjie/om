@@ -397,3 +397,11 @@ describe("sharing into OM (ADR-0364)", () => {
     expect(screen.getAllByText("hello").length).toBeGreaterThan(0);
   });
 });
+
+describe("the New chat shortcut", () => {
+  it("opens the new-chat sheet once and tidies the address", async () => {
+    await mount([contact("bob", "Bob", "hello")], [], bare(), undefined, "/?new=chat");
+    expect(await screen.findByRole("dialog", { name: "New conversation" })).toBeTruthy();
+    expect(window.location.search).toBe("");
+  });
+});
