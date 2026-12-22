@@ -52,7 +52,7 @@ States: **done** (on main, tests green), **built** (full checks on GitHub still 
 | The creator of a group can leave it | building | with the split repair |
 | Photos, files, voice notes, forwarding and link previews in groups | next | groups accept only a sticker or a pack file today; the baseline lists files as core |
 | Group controls: what each admin may do, more than one owner, pause a person, slow mode, block, recent changes | next | must be in the first release: a client that does not know an operation stops following the group |
-| Channels (Publications) | building | reading, writing and the link in Core, and storage on the owner's Beacon are built; screens are next. Decided in [ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md) |
+| Channels (Publications) | building | Core and storage on the owner's Beacon are built; channel keys in the backup, then screens, are next. Decided in [ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md) |
 | Copy text, photo viewer | done | the viewer is in one-to-one chats; groups get it with photos |
 | Not planned before the first release: presence, chat folders, starred messages, notes to self, group invite links, topics on screen | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
 | Read receipts | open | optional in the baseline; would start off |
@@ -62,5 +62,6 @@ States: **done** (on main, tests green), **built** (full checks on GitHub still 
 |---|---|---|
 | Relay 0.5.0, then web 0.4.0, staged | next | after groups 1 to 6 |
 | Screen-reader pass | next | |
+| Size limit of the groups module | next | over the ADR-0187 limit by about 2% since before channels; settle it with the release check |
 | Signing and going live | waiting for a person | |
 | Two real phones | waiting for a person | |
