@@ -9048,6 +9048,13 @@
       "authority": "normative_architecture"
     },
     {
+      "path": "docs/design-digests/client_endpoint_distribution.md",
+      "class": "design_summary",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "derived_non_normative"
+    },
+    {
       "path": "docs/design-digests/communities_broadcast_topics.md",
       "class": "design_summary",
       "domain": "architecture_process",
