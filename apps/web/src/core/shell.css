@@ -186,6 +186,8 @@ a.om-menu__row { text-decoration: none; }
 .om-raw__select { min-block-size: var(--om-target-min); padding-inline: var(--om-space-2); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-sm); background: var(--om-color-bg-canvas); color: var(--om-color-text-primary); font: inherit; }
 .om-raw__actions { display: flex; flex-wrap: wrap; gap: var(--om-space-2); align-items: center; }
 .om-contents { display: contents; }
+/* A file picker has a fixed minimum width, which pushed "Chats and storage" off the side of a narrow phone. */
+.om-backup .om-onb__input[type="file"] { inline-size: 100%; min-inline-size: 0; }
 .om-whatsnew { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: var(--om-space-1); }
 .om-licenses { max-block-size: 60dvh; overflow: auto; }
 
