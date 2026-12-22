@@ -370,3 +370,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0361 — An invite can add its first user by itself; Undo shows its time and is not lost; block before the other side connects](ADR-0361-own-invites-add-their-first-user-and-the-undo-shows-its-time.md)
 - [ADR-0362 — Block acts at once and can be undone; Accept shows "Added" while it waits](ADR-0362-block-at-once-and-reversibly-accept-shows-added.md)
 - [ADR-0363 — Block on a message request takes one press](ADR-0363-block-on-a-request-takes-one-press.md)
+- [ADR-0365 — Channels: a Publication with its own account, kept on the owner's Beacon](ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md)

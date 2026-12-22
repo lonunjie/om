@@ -4077,6 +4077,15 @@
         "ADR-0362"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0365",
+      "title": "Channels: a Publication with its own account, kept on the owner's Beacon",
+      "status": "Accepted by operator delegation (the operator's instruction of 2026-12-22: Publications, called \"Channel\" on screen, are packaged into relea",
+      "date": "2026-12-22",
+      "path": "decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

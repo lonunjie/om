@@ -21,21 +21,21 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | "Already using OM on another device?" | done | join screen, `RealApp.tsx` |
 | Guest bar waits for the first reply | done | `replyAt` in `apps/web/src/join/guest.ts` |
 | "Already set up in Safari?" rescue on the iPhone home screen | next | |
-| Close a guest's key pools, descriptors and introduction inboxes after 30 days | next | mailboxes already close (R-266) |
+| Close a guest's key pools, descriptors and introduction inboxes after 30 days | building | mailboxes already close (R-266) |
 
 ## 3. Free-use ring
 | Item | State | Note |
 |---|---|---|
-| Count stored data and rows written | next | amends ADR-0356 |
+| Count stored data and rows written | building | amends ADR-0356 |
 
 ## 4. Android ([native apps note](2026-12-21-native-apps.md))
 | Item | State | Note |
 |---|---|---|
-| Emulator run | next | |
-| Wake adapter and the notification ask | next | ADR-0152 |
-| Cloudflare sign-in returns to the app | next | |
-| Save files from the app, share to OM | next | |
-| Web app manifest gaps | next | |
+| Emulator run | building | |
+| Wake adapter and the notification ask | building | ADR-0152 |
+| Cloudflare sign-in returns to the app | building | |
+| Save files from the app, share to OM | building | |
+| Web app manifest gaps | building | |
 
 ## 5. Profile photo and release monitors
 | Item | State | Note |
@@ -46,9 +46,11 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 ## 6. What people expect from other apps
 | Item | State | Note |
 |---|---|---|
-| Announcement-only groups | next | Core checks who may post; no setting to change it yet |
-| Channels (Publications) | next | Core verifies a feed; writing, hosting and the release build are missing |
-| Other gaps against [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) | building | code check under way |
+| Announcement-only groups, make admin, rename a group, admin removal, pins | building | Core has the operations; settings and screens were missing |
+| Channels (Publications) | next | decided in [ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md); build after the relay and groups jobs land |
+| Copy text, photo viewer, voice notes and forwarding in groups | next | with the phone chat screen |
+| Not planned before the first release: presence, chat folders, starred messages, notes to self, group invite links, topics on screen | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
+| Read receipts | open | optional in the baseline; would start off |
 
 ## 7. Release preparation
 | Item | State | Note |
