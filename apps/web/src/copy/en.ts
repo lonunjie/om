@@ -3738,3 +3738,10 @@ export const homeScreenFirstCopy: HomeScreenFirstCopy = {
   whyLabel: "Why the Home Screen",
   continueAnyway: "Continue in the browser anyway",
 };
+
+/** A sign-in begun in the Android app came back to the browser (ADR-0364). */
+export const appReturnCopy = {
+  title: "Finish in the OM app",
+  body: "You signed in from the OM app, but your phone opened this page in the browser. Go back to the app to finish the setup.",
+  open: "Open the OM app",
+};

@@ -256,6 +256,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/android/app/src/main/java/org/lonunjie/om/SignInTab.java",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/android/app/src/main/res/drawable/ic_launcher_foreground.xml",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1390,6 +1397,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/AppReturnScreen.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/BackupScreen.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1573,6 +1587,20 @@
     },
     {
       "path": "apps/web/src/core/alertsHost.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/appReturn.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/appReturn.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

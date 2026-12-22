@@ -82,6 +82,7 @@ public final class MainActivity extends Activity {
     bridge = new HostBridge(this);
     saves = new SaveFiles(this, bridge, REQUEST_SAVE);
     shares = new ShareIn(this, bridge);
+    SignInTab.add(this, bridge);
     bridge.attach(web, BuildConfig.WEB_HOST);
 
     web.setWebViewClient(new HostClient());

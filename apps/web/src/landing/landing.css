@@ -110,3 +110,6 @@
   :root:not([data-motion="reduced"]) .om-landing__ripple { animation: om-landing-ripple 4800ms cubic-bezier(0.22, 0.6, 0.36, 1) infinite; }
   :root:not([data-motion="reduced"]) .om-landing__ripple--b { animation-delay: 2400ms; }
 }
+
+/* The one link of the "finish in the app" page (ADR-0364): a full-size touch target. */
+.om-appreturn { display: inline-flex; align-items: center; min-block-size: 44px; }
