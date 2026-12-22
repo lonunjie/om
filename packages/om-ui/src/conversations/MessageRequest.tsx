@@ -25,7 +25,7 @@ export interface MessageRequestProps {
   readonly sameName?: SameName | null;
   readonly sameNameCopy?: SameNameCopy;
   readonly onResolved?: (action: "accept" | "block", outcome: OutcomeClass) => void;
-  /** Block or Report was confirmed: it is applied at once, and the host shows the way back (ADR-0362). */
+  /** Block was pressed or Report confirmed: it is applied at once, and the host shows the way back (ADR-0362). */
   readonly onBlocking?: (requestId: string, reported: boolean) => void;
   /** How long Accept waits before anything is sent, with an Undo button meanwhile (ADR-0360, ADR-0362). 0 sends at once. */
   readonly holdMs?: number;
@@ -33,7 +33,7 @@ export interface MessageRequestProps {
   readonly holdStore?: HoldStore;
 }
 
-type Phase = "idle" | "confirm_block" | "confirm_report" | "held" | "busy" | "done";
+type Phase = "idle" | "confirm_report" | "held" | "busy" | "done";
 
 /**
  * Undo, with its time drawn on the button (ADR-0361): a muted gray button whose disabled look sweeps in from the start of the line, so it
@@ -146,17 +146,11 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
           {/* A plain link the person opens: no chat content, no prefilled fields (ADR-0017). */}
           <a href={report} target="_blank" rel="noopener noreferrer">{c.reportLink}</a>
         </div>
-      ) : phase === "confirm_block" ? (
-        <div role="group" aria-label={c.blockPrompt} className="om-request__confirm">
-          <Text as="p">{c.blockPrompt}</Text>
-          <Button variant="primary" onClick={() => { setPhase("idle"); }}>{c.blockCancel}</Button>
-          <Button variant="danger" onClick={() => { choose("block"); }}>{c.blockConfirm}</Button>
-        </div>
       ) : (
         <div className="om-request__actions">
           <Button variant="primary" disabled={!idle} onClick={() => { choose("accept"); }}>{c.accept}</Button>
           <Button disabled={!idle} onClick={() => { onIgnore(request.id); }}>{c.ignore}</Button>
-          <Button variant="quiet" disabled={!idle} onClick={() => { setPhase("confirm_block"); }}>{c.block}</Button>
+          <Button variant="quiet" disabled={!idle} onClick={() => { choose("block"); }}>{c.block}</Button>
           {report === undefined ? null : <Button variant="quiet" disabled={!idle} onClick={() => { setPhase("confirm_report"); }}>{c.report}</Button>}
         </div>
       )}

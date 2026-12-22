@@ -32,6 +32,13 @@
       "authority": "executable_guardrail"
     },
     {
+      "path": ".github/workflows/release-monitor.yml",
+      "class": "repo_plumbing",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "executable_guardrail"
+    },
+    {
       "path": ".github/workflows/verify.yml",
       "class": "repo_plumbing",
       "domain": "architecture_process",
@@ -7613,6 +7620,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0363-block-on-a-request-takes-one-press.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -7758,13 +7772,6 @@
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
       "authority": "canonical_normative"
-    },
-    {
-      "path": ".github/workflows/release-monitor.yml",
-      "class": "repo_plumbing",
-      "domain": "architecture_process",
-      "license": "Apache-2.0",
-      "authority": "executable_guardrail"
     },
     {
       "path": "deploy/monitor/workflow.yml",

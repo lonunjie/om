@@ -4063,6 +4063,19 @@
         "ADR-0319",
         "ADR-0360"
       ],
+      "amended_by": [
+        "ADR-0363"
+      ]
+    },
+    {
+      "id": "ADR-0363",
+      "title": "Block on a message request takes one press",
+      "status": "Accepted by operator direction (Majal, 2026-12-22: \"yes, remove the extra tap and push to main\"). Nothing here is released.",
+      "date": "2026-12-22",
+      "path": "decisions/ADR-0363-block-on-a-request-takes-one-press.md",
+      "amends": [
+        "ADR-0362"
+      ],
       "amended_by": []
     }
   ]

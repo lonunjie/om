@@ -295,9 +295,7 @@ export interface ConversationCopy {
     readonly accept: string;
     readonly ignore: string;
     readonly block: string;
-    readonly blockConfirm: string;
     readonly blockCancel: string;
-    readonly blockPrompt: string;
     /** Report beside Block: it blocks the sender, then offers the private report form. */
     readonly report: string;
     readonly reportPrompt: string;

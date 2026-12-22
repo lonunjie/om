@@ -369,3 +369,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0360 — Message requests by how they reached you, a short undo, and fewer cards on the chat list](ADR-0360-message-requests-by-how-they-reached-you-undo-and-fewer-cards.md)
 - [ADR-0361 — An invite can add its first user by itself; Undo shows its time and is not lost; block before the other side connects](ADR-0361-own-invites-add-their-first-user-and-the-undo-shows-its-time.md)
 - [ADR-0362 — Block acts at once and can be undone; Accept shows "Added" while it waits](ADR-0362-block-at-once-and-reversibly-accept-shows-added.md)
+- [ADR-0363 — Block on a message request takes one press](ADR-0363-block-on-a-request-takes-one-press.md)

@@ -70,7 +70,6 @@ describe("message requests (ADR-0360)", () => {
     await mount([], [introduction("one", "Sam")]);
     const block = async (): Promise<void> => {
       await user.click(within(await screen.findByRole("region", { name: "Message request" })).getByRole("button", { name: "Block" }));
-      await user.click(screen.getByRole("button", { name: "Yes, block" }));
     };
     await block();
     expect(await screen.findByText("Blocked Sam")).toBeTruthy();

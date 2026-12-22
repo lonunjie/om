@@ -52,8 +52,8 @@ export const testCopy: ConversationCopy = {
   relationship: { awaiting_acceptance: "Waiting for acceptance", accepted_unbound: "Not verified yet", establishing: "Establishing", restored: "Restored from a backup file" },
   pressure: { notice: "Many requests from strangers" },
   request: {
-    heading: "Message request", unknownSender: "(not in your contacts)", hint: "Only accept if you know who this is.", unverified: "Unverified", accept: "Accept", ignore: "Ignore", block: "Block", blockConfirm: "Yes, block", added: "Added", undo: "Undo", addressHint: "They used your public address.",
-    blockCancel: "Cancel", blockPrompt: "Block this sender?", report: "Report", reportPrompt: "Report and block this sender?", reportConfirm: "Report and block", reportDone: "Blocked. Now tell us what happened.", reportLink: "Open the private report form", pending: "Pending", done: "Done", rejected: rec(REASONS, (r) => `Request rejected: ${r}`), failed: "Request failed",
+    heading: "Message request", unknownSender: "(not in your contacts)", hint: "Only accept if you know who this is.", unverified: "Unverified", accept: "Accept", ignore: "Ignore", block: "Block", added: "Added", undo: "Undo", addressHint: "They used your public address.",
+    blockCancel: "Cancel", report: "Report", reportPrompt: "Report and block this sender?", reportConfirm: "Report and block", reportDone: "Blocked. Now tell us what happened.", reportLink: "Open the private report form", pending: "Pending", done: "Done", rejected: rec(REASONS, (r) => `Request rejected: ${r}`), failed: "Request failed",
   },
   notices: rec(NOTICES, (n) => `Notice: ${n}`),
   attachments: {

@@ -14,7 +14,7 @@ Block and Accept both waited 10 seconds. Blocking a request sends nothing, so it
 ## Decision
 
 1. **The rule:** act at once when it can truly be taken back; wait briefly when it tells someone something.
-2. **Block and Block and report act at once.** Core keeps the request, marked blocked (`IntroRec.blocked`, `IntroductionRequest.blocked`), refuses to accept it, and refuses further requests from that requester. `UnblockPerson` brings it back and lifts the refusal. Nothing on the wire changes. The confirmation before blocking stays.
+2. **Block and Block and report act at once.** Core keeps the request, marked blocked (`IntroRec.blocked`, `IntroductionRequest.blocked`), refuses to accept it, and refuses further requests from that requester. `UnblockPerson` brings it back and lifts the refusal. Nothing on the wire changes. The confirmation before blocking stays. *(Removed for Block by [`ADR-0363`](ADR-0363-block-on-a-request-takes-one-press.md).)*
 3. **The way back is where the card was:** "Blocked <name>" with Undo and no countdown (and the report link after a report). The requests page lists "Blocked (n)" with Unblock.
 4. **A blocked request still expires** as any request does. It then leaves the list and the refusal stays.
 5. **Accept says "Added"** from the press, with the timed gray Undo (ADR-0361). Nothing is sent until the time is out or OM is left.

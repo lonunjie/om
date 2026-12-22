@@ -249,17 +249,12 @@ describe("RichTextV1 hostile input", () => {
 });
 
 describe("MessageRequest", () => {
-  it("block requires an explicit confirmation step before any intent is dispatched", async () => {
+  it("Block takes one press and still sends the Core-issued confirmation (ADR-0363)", async () => {
     const { h, services } = setup(["op-ic", "op-block"]);
     const { container } = render(<MessageRequest services={services} request={{ id: "req-1", from: asPersonId("stranger"), displayName: "Stranger", verification: "unverified" as const }} copy={testCopy} onIgnore={() => undefined} />);
     expect(await axeViolations(container)).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Block" }));
-    expect((await h.pendingOperations(services.ctx)).length).toBe(0);
-    const group = screen.getByRole("group", { name: "Block this sender?" });
-    await userEvent.click(within(group).getByRole("button", { name: "Cancel" }));
-    expect((await h.pendingOperations(services.ctx)).length).toBe(0);
-    await userEvent.click(screen.getByRole("button", { name: "Block" }));
-    await userEvent.click(screen.getByRole("button", { name: "Yes, block" }));
+    expect(screen.queryByRole("group")).toBeNull();
     await waitFor(async () => { expect((await h.pendingOperations(services.ctx)).map((o: PendingOperationView) => o.intentKind)).toEqual(["IssueConfirmation", "BlockPerson"]); });
   });
 
@@ -321,7 +316,6 @@ describe("MessageRequest", () => {
     const told: [string, boolean][] = [];
     render(<MessageRequest services={services} request={{ id: "req-1", from: asPersonId("stranger"), displayName: "Stranger", verification: "unverified" as const }} copy={testCopy} onIgnore={() => undefined} onBlocking={(id, reported) => told.push([id, reported])} holdMs={60_000} />);
     await userEvent.click(screen.getByRole("button", { name: "Block" }));
-    await userEvent.click(screen.getByRole("button", { name: "Yes, block" }));
     expect(told).toEqual([["req-1", false]]);
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
     await waitFor(async () => { expect((await h.pendingOperations(services.ctx)).map((o: PendingOperationView) => o.intentKind)).toEqual(["IssueConfirmation", "BlockPerson"]); });
