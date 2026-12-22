@@ -1,6 +1,6 @@
 # Design summary: communities, broadcast and topics
 
-<!-- sources: e8f82985da938ed186799b1741f91e431ef918670ac043f2030fe4a4a1e8caf0 -->
+<!-- sources: b9d1669ff67c729689c7dd03f3e064739f13a62f320ea43d7aa7411029c9236a -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 
@@ -31,7 +31,7 @@
 - One signing key signs at most 500 events, then is retired by a control change; 64 keys give 32,000 events. [ADR-0365 §Decision]
 - A link carries Beacon address, PublicationID and a 32-byte pin of the genesis objects; a Beacon can withhold, never replace. [ADR-0365 §Decision]
 - Stored as pages of at most 64 KiB on the owner's Beacon (feature `om.publication.mirror.v1`): public GET without identifiers, owner-only PUT, delete leaves a tombstone; 10 channels, 16 MiB each. At 80% of the day's free use reads are held, at 90% writes. [ADR-0365 §Decision]
-- Followed channels are checked on open and at most every 15 minutes on screen; no alerts while closed. Only the creating device posts; keys go in the sealed backup. [ADR-0365 §Decision]
+- Followed channels are checked on open and at most every 15 minutes on screen; no alerts while closed. Only the creating device posts; keys and the publish capability go in the sealed backup, never in a plain export or the RecoveryRecord. [ADR-0365 §Decision; ADR-0365 §Amendment 2026-12-23: channel keys in the sealed backup]
 - Core feature `publications` ships in release modules; Spaces, delegated authority, topics and the directory stay engineering only. [ADR-0365 §Decision; ADR-0335 §Decision]
 - Not in this version: photos or files in posts, comments, several publishers, search or list, following without OM. [ADR-0365 §Not in this version]
 

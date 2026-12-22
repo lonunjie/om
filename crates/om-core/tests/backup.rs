@@ -26,6 +26,7 @@ fn sample_body() -> Vec<u8> {
     let a = backup::HistoryArchive {
         exported_at_ms: 1_790_000_123_000,
         owner_label: "Alice".into(),
+        channels: Default::default(),
         chats: vec![backup::ArchivedChat {
             id: "c-1".into(),
             display_name: "Bob".into(),
@@ -135,7 +136,7 @@ fn an_older_body_still_restores_and_means_no_nickname() {
         "still version 1, same bytes"
     );
     assert_ne!(sample_body(), sample_body_v2());
-    // Body version 3 is refused, and so is a version 1 body that carries the version 2 key.
+    // An unknown body version is refused, and so is a version 1 body that carries the version 2 key.
     use om_core::crypto::cbor::{self, V};
     let patched = |version: u64, with_key: bool| {
         let mut v = cbor::decode(&sample_body_v2()).unwrap();
@@ -155,7 +156,7 @@ fn an_older_body_still_restores_and_means_no_nickname() {
         bytes
     };
     assert_eq!(
-        backup::decode_body(&patched(4, true)),
+        backup::decode_body(&patched(5, true)),
         Err(BackupError::InvalidContent)
     );
     assert_eq!(
@@ -1009,7 +1010,7 @@ fn a_bad_floor_fails_the_whole_body() {
     let bad = [
         set(1, Some(V::A(vec![pair(1, 2)]))), // key 7 in a version 1 body
         set(2, Some(V::A(vec![pair(1, 2)]))), // key 7 in a version 2 body
-        set(4, None),                         // an unknown version
+        set(5, None),                         // an unknown version
         set(3, Some(V::A(vec![]))),           // an empty list is never written
         set(3, Some(V::A(vec![pair(1, 1)]))), // at the baseline
         set(3, Some(V::A(vec![pair(1, 65_536)]))), // beyond the registry
@@ -1026,4 +1027,89 @@ fn a_bad_floor_fails_the_whole_body() {
             "case {i}"
         );
     }
+}
+
+// ----------------------------------------------------------------------------------------------- channel keys
+
+/// Writes one channel on this device and returns its id and stored state.
+fn make_channel(rt: &mut Runtime, ctx: &ProfileExecutionContext) -> (String, String) {
+    let (id, commit) = rt
+        .core
+        .channel_step(ctx, |map, rng, _| {
+            let o = om_core::channel::Owner::create("News", "", rng).unwrap();
+            let id = om_core::crypto::hex(&o.publication_id());
+            map.insert(id.clone(), om_core::crypto::hex(&o.to_bytes()).into());
+            id
+        })
+        .unwrap();
+    assert!(rt.settle(&Step {
+        commit,
+        handle: None
+    }));
+    let state = rt.core.channels(ctx).unwrap()[&id].to_string();
+    (id, state)
+}
+
+#[test]
+fn a_backup_carries_the_channels_this_device_writes_and_a_restored_one_must_sync() {
+    let mut p = pair();
+    talk(&mut p);
+    let a = p.a.clone();
+    let (id, state) = make_channel(&mut p.alice, &a);
+    let file = export(&mut p.alice, &a, &KEY);
+    let needle = om_core::crypto::unhex(&state[..64]).unwrap();
+    assert!(!file.windows(needle.len()).any(|w| w == needle), "sealed");
+
+    let body = backup::open(&file, &KEY).unwrap();
+    let archive = backup::decode_body(&body).unwrap();
+    assert_eq!(archive.channels[&id].to_string(), state);
+
+    let mut fresh = Runtime::new("fresh-phone", &LoopbackNetwork::default());
+    let f = common::create_profile(&mut fresh, "pf", "Alice again");
+    import(&mut fresh, &f, &file, &KEY).unwrap();
+    let restored = fresh.core.channels(&f).unwrap()[&id].to_string();
+    assert_eq!(
+        restored, state,
+        "keys and publish capability come back as they were"
+    );
+    let owner =
+        om_core::channel::Owner::from_bytes(&om_core::crypto::unhex(&restored).unwrap()).unwrap();
+    assert!(!owner.tip_known(), "it must read its logs before it signs");
+    assert_ne!(owner.publish_cap(), &[0; 32]);
+}
+
+#[test]
+fn a_channel_already_here_is_not_replaced_and_a_broken_section_is_refused() {
+    let mut p = pair();
+    let a = p.a.clone();
+    let (id, old) = make_channel(&mut p.alice, &a);
+    let file = export(&mut p.alice, &a, &KEY);
+    // The channel moves on after the file was written.
+    let (_, commit) = p
+        .alice
+        .core
+        .channel_step(&a, |map, rng, _| {
+            let mut o = om_core::channel::Owner::from_bytes(&om_core::crypto::unhex(&old).unwrap())
+                .unwrap();
+            o.assume_synced();
+            o.post("later", 1, rng).unwrap();
+            map.insert(id.clone(), om_core::crypto::hex(&o.to_bytes()).into());
+        })
+        .unwrap();
+    assert!(p.alice.settle(&Step {
+        commit,
+        handle: None
+    }));
+    let newer = p.alice.core.channels(&a).unwrap()[&id].to_string();
+    import(&mut p.alice, &a, &file, &KEY).unwrap();
+    assert_eq!(p.alice.core.channels(&a).unwrap()[&id].to_string(), newer);
+
+    let mut archive = backup::decode_body(&backup::open(&file, &KEY).unwrap()).unwrap();
+    let state = archive.channels.remove(&id).unwrap();
+    archive.channels.insert("00".repeat(32), state);
+    assert_eq!(
+        backup::decode_body(&backup::encode_body(&archive)),
+        Err(BackupError::InvalidContent),
+        "a state filed under another channel's id"
+    );
 }

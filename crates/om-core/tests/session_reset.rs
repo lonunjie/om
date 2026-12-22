@@ -294,6 +294,7 @@ fn a_restored_floor_holds_and_a_live_chat_only_gains_its_floor() {
     let archive = backup::HistoryArchive {
         exported_at_ms: 1,
         owner_label: "Bob".into(),
+        channels: Default::default(),
         chats: vec![chat(&p.b_conv), chat("an-older-chat")],
     };
     let mut app = before.clone();
@@ -316,6 +317,7 @@ fn a_restored_floor_holds_and_a_live_chat_only_gains_its_floor() {
         backup::HistoryArchive {
             exported_at_ms: 2,
             owner_label: "Bob".into(),
+            channels: Default::default(),
             chats: vec![low],
         },
         6,

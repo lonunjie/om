@@ -2425,6 +2425,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             let body = crate::backup::encode_body(&crate::backup::HistoryArchive {
                 exported_at_ms: archive.exported_at_ms,
                 owner_label: archive.owner_label.clone(),
+                channels: Default::default(),
                 chats,
             });
             #[allow(unused_mut)]

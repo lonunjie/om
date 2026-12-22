@@ -1,6 +1,6 @@
 # Design summary: storage and retention
 
-<!-- sources: 2725f7e166e35f2b632e513bb600832344240cf7d9611f0bb2e88a3a876d2cd1 -->
+<!-- sources: 49e0dcbe9b9272d0fa4235923f06ff950d4a2b68b3688d0b07805af0f913320e -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Backup code needs the originals in full.
@@ -35,6 +35,6 @@
 ## Backup and restore
 - Backups restore history, never authority: current account state, revocations, floors and capabilities are reconciled first. [STORAGE_AND_BLOB_ARCHITECTURE §Restore invariant]
 - A backup restores without the original vendor, with versioned encrypted manifests; the storage provider alone cannot get the keys. [STORAGE_AND_BLOB_ARCHITECTURE §Backup]
-- Built file `OMB-1`: password-sealed (Argon2id, XChaCha20-Poly1305), history only, built from an allow-list (no keys, routes or control state; new fields are not exported unless listed). Import is all or nothing and gives read-only restored chats that cannot send. [ADR-0184 §Decision]
+- Built file `OMB-1`: password-sealed (Argon2id, XChaCha20-Poly1305), built from an allow-list (history, plus the keys of channels this device writes; no account, device or session key, routes or control state; new fields are not exported unless listed). Import is all or nothing and gives read-only restored chats that cannot send. [ADR-0184 §Decision; ADR-0365 §Amendment 2026-12-23: channel keys in the sealed backup]
 - A 1:1 downgrade floor travels in the backup (body version 3); restore only raises it. [ADR-0289 §Decision]
 - 1:1 backups omit disappearing and view-once messages. [ADR-0318 §Decision]

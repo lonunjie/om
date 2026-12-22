@@ -49,3 +49,15 @@ Design-Departures: ADR-0261 point 4 (independent review before release moved to 
 ## Amendment 2026-12-23: measured size
 
 Measured with `publications` in both release modules: `om_wasm.wasm` 11,246,366 bytes (3,148,394 gzip), `om_wasm_groups.wasm` 13,458,303 bytes (3,811,085 gzip). The groups-minus-base delta that ADR-0187 budgets is +2,211,937 raw and +662,691 gzip, over the limit of +2,169,546 and +652,950. It was already over before this change (ADR-0341 recorded +2,213,154 and +663,083), and the limit is left as it is.
+
+## Amendment 2026-12-23: channel keys in the sealed backup
+
+This builds decision 8.
+
+- **Publish capability.** Each channel's stored state now holds the 32 random bytes of its Beacon publish capability (decision 5) with its keys, so a restored device can still upload and remove.
+- **Backup file (`OMB-1`, ADR-0184).** Body version 4 adds key 5, `{0: "om.publication.controller.private", 1: [[PublicationID, channel state]...]}`, at most 64 channels, ids strictly ascending. It is written only when the profile writes a channel, so other files stay byte for byte as before; a build from before this amendment refuses a version 4 file as a whole.
+- **Restore.** A channel already on the device is left alone. A restored one reads its logs from the Beacon before it signs.
+- **Never in a plain export.** `om.publication.controller.private` is in the secret type lists of the archive reader and writer (with `om.prekey.private`, which was in the registry and missing from them). The sealed backup file is the only place the keys go.
+- **What changes for ADR-0184.** The file is no longer history only: with the password it can post as the channels in it. It still holds no account, device, recovery or session key and cannot send as the person. [`IMPORT_EXPORT_AND_USER_ESCAPE.md`](../docs/architecture/ecosystem/IMPORT_EXPORT_AND_USER_ESCAPE.md) section 7 keeps raw private keys out of a history archive; `OMB-1` is not that archive (ADR-0184 erratum), and the section is in its own typed part of the sealed file. The backup screen's sentence about what the file does not hold must name channels when channels get screens.
+- **Not carried: the RecoveryRecord.** ADR-0199's record is written by one steward device for every controller, and everything in it opens with the RecoveryRoot. Channel keys belong to the one device that made the channel and are kept separate from identity recovery, so a recovered account gets them from its backup file.
+- **Size.** A backup file is at most 6 MiB. A channel with very many posts and key changes can take hundreds of KiB.

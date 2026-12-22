@@ -50,6 +50,8 @@ const SECRETS: &[&str] = &[
     "om.session.private_state",
     "om.service_controller.private",
     "om.bridge_controller.private",
+    "om.prekey.private",
+    "om.publication.controller.private",
 ];
 pub(crate) fn req<'a, 'b>(v: &'b Node<'a>, key: &str) -> Result<&'b Node<'a>, ArchiveError> {
     v.get(key).ok_or(ArchiveError::Schema)

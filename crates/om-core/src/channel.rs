@@ -368,6 +368,9 @@ pub struct Owner {
     last_hash: Option<[u8; 32]>,
     /// Posts that exist, so an edit or retraction names one of them.
     post_ids: BTreeSet<[u8; 16]>,
+    /// The Beacon's publish capability of this channel (ADR-0365 decision 5): 32 random bytes, claimed by the first write
+    /// and needed for every later one, so it is kept and backed up with the keys.
+    publish_cap: [u8; 32],
     /// A signed event not yet confirmed as stored.
     pending: Option<Vec<u8>>,
     /// False after loading: the logs may be ahead of this state.
@@ -509,6 +512,7 @@ impl Owner {
             next_seq: 0,
             last_hash: None,
             post_ids: BTreeSet::new(),
+            publish_cap: arr32(rng),
             pending: None,
             tip_known: true,
         })
@@ -531,6 +535,11 @@ impl Owner {
 
     pub fn publication_id(&self) -> [u8; 32] {
         self.publication_id
+    }
+
+    /// The capability the host sends with each upload and removal. A bearer secret: it goes to the channel's Beacon only.
+    pub fn publish_cap(&self) -> &[u8; 32] {
+        &self.publish_cap
     }
 
     pub fn pin(&self) -> Result<[u8; 32], Error> {
@@ -833,6 +842,7 @@ impl Owner {
         if let Some(p) = &self.pending {
             m.push((10, V::B(p.clone())));
         }
+        m.push((11, V::B(self.publish_cap.to_vec())));
         cbor::encode(&V::M(m))
     }
 
@@ -871,6 +881,7 @@ impl Owner {
                 last_hash: v.opt(8).map(V::b32).transpose()?,
                 post_ids: v.get(9)?.a()?.iter().map(id16).collect::<Result<_, _>>()?,
                 pending: v.opt(10).map(|p| p.b().map(<[u8]>::to_vec)).transpose()?,
+                publish_cap: v.get(11)?.b32()?,
                 tip_known: false,
             })
         }

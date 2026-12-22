@@ -125,7 +125,8 @@ fn fixed<const N: usize>(h: &str) -> Result<[u8; N], &'static str> {
     bytes(h)?.try_into().map_err(|_| "malformed")
 }
 
-/// What the app needs to upload and show for a channel it writes. No secret.
+/// What the app needs to upload and show for a channel it writes. No signing key; `publishCap` is the upload
+/// capability, to be sent to the channel's Beacon only.
 fn owned(o: &Owner) -> Value {
     let (name, description) = o.profile().unwrap_or_default();
     json!({
@@ -135,6 +136,7 @@ fn owned(o: &Owner) -> Value {
         "pin": o.pin().map(|p| hex(&p)).unwrap_or_default(),
         "control": o.control_log().iter().map(|c| hex(c)).collect::<Vec<_>>(),
         "publicKey": hex(o.public_key()),
+        "publishCap": hex(o.publish_cap()),
         "pending": o.pending().map(hex),
         "tipKnown": o.tip_known(),
         "keyLost": o.key_lost(),

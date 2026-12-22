@@ -3,11 +3,13 @@
 //! key the host derived from a password. This is the history archive of IMPORT_EXPORT_AND_USER_ESCAPE.md sections 7-8
 //! in its smallest useful form, NOT the OM Portable Archive and NOT the verification-only `OMA-ENC-1-candidate`.
 //!
-//! * **Never contains authority.** No account, recovery, device, MLS, session or controller private key, no delivery
-//!   key, no route, no outbox: the body is built from an allow-list of display fields (`collect`), so a field added to
-//!   the profile state later is NOT exported by accident.
-//! * **Importing grants nothing.** A restored conversation is a read-only [`RestoredChat`]; it has no relationship,
-//!   key, mailbox or outbox entry, so it can show old messages and nothing else (`apply_import`).
+//! * **No account authority.** No account, recovery, device, MLS, session, service or bridge private key, no delivery
+//!   key, no route, no outbox: the body is built from an allow-list (`collect`), so a field added to the profile state
+//!   later is NOT exported by accident. The one exception is the channels this device writes (ADR-0365 decision 8):
+//!   each channel's own keys and publish capability, in a separately typed section. They control that channel alone.
+//! * **Importing grants nothing over chats.** A restored conversation is a read-only [`RestoredChat`]; it has no
+//!   relationship, key, mailbox or outbox entry, so it can show old messages and nothing else (`apply_import`). A
+//!   restored channel must read its logs before it signs.
 //! * **Sans-IO and dependency-light.** Argon2id runs in the host (the web vault already ships `@noble/hashes`); Core
 //!   takes the 32-byte output as `master` and does the rest with primitives already in the workspace
 //!   (HKDF-SHA-256, XChaCha20-Poly1305).
@@ -34,7 +36,7 @@ use crate::api::DeliveryState;
 use crate::api::HistoryRetention;
 use crate::crypto::cbor::{self, V};
 use crate::crypto::kdf::hkdf_expand;
-use crate::state::{AppState, Hex, RelState, RestoredChat, RestoredMsg};
+use crate::state::{AppState, Hex, RelState, RestoredChat, RestoredMsg, SecretHex};
 use chacha20poly1305::XChaCha20Poly1305;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use hkdf::Hkdf;
@@ -70,8 +72,16 @@ const BODY_VERSION: u64 = 1;
 /// Body version written when at least one chat has a nickname (chat key 6). Readers accept 1 and 2.
 const BODY_VERSION_NICKNAME: u64 = 2;
 /// Body version written when at least one chat carries a 1:1 downgrade floor above the baseline (chat key 7,
-/// ADR-0289). Readers accept 1, 2 and 3; key 6 may appear in versions 2 and 3, key 7 only in version 3.
+/// ADR-0289). Key 6 may appear from version 2, key 7 from version 3.
 const BODY_VERSION_FLOOR: u64 = 3;
+/// Body version written when the profile writes at least one channel (body key 5, ADR-0365 amendment 2026-12-23).
+/// Readers accept 1 to 4; key 5 only in version 4.
+const BODY_VERSION_OWN: u64 = 4;
+/// The type tag of the channel section: the secret object type the OM Portable Archive must never carry
+/// (`om-secret-object-types.json`). This sealed file is the one place it goes.
+const CHANNEL_KEYS_TYPE: &str = "om.publication.controller.private";
+/// Channel states one file or one restored profile may hold.
+pub const MAX_OWN_CHANNELS: usize = 64;
 /// The lowest 1:1 security_generation. A floor at or below it refuses nothing, so it is never written (ADR-0289).
 const BASELINE_GENERATION: u64 = 1;
 /// The highest security_generation the registry can name (ADR-0126: a 16-bit value).
@@ -408,6 +418,8 @@ pub struct HistoryArchive {
     /// The profile's own display name at export time (a hint for the person choosing a file).
     pub owner_label: String,
     pub chats: Vec<ArchivedChat>,
+    /// The channels this device writes, as [`AppState::channels`] holds them. Secret.
+    pub channels: BTreeMap<Hex, SecretHex>,
 }
 
 fn delivery_code(d: &DeliveryState) -> u8 {
@@ -510,6 +522,7 @@ pub fn collect(app: &AppState, exported_at_ms: u64) -> Result<HistoryArchive, Ba
         exported_at_ms,
         owner_label: app.label.clone(),
         chats,
+        channels: app.channels.clone(),
     })
 }
 
@@ -569,7 +582,9 @@ pub fn encode_body(a: &HistoryArchive) -> Vec<u8> {
             V::M(fields)
         })
         .collect();
-    let version = if a
+    let version = if !a.channels.is_empty() {
+        BODY_VERSION_OWN
+    } else if a
         .chats
         .iter()
         .any(|c| !carried_floor(&c.one_to_one_floor).is_empty())
@@ -580,13 +595,66 @@ pub fn encode_body(a: &HistoryArchive) -> Vec<u8> {
     } else {
         BODY_VERSION
     };
-    cbor::encode(&V::M(vec![
+    let mut body = vec![
         (0, V::T(BODY_TYPE.into())),
         (1, V::U(version)),
         (2, V::U(a.exported_at_ms)),
         (3, V::T(a.owner_label.clone())),
         (4, V::A(chats)),
-    ]))
+    ];
+    if !a.channels.is_empty() {
+        let pairs = a
+            .channels
+            .iter()
+            .filter_map(|(id, state)| {
+                Some(V::A(vec![
+                    V::B(crate::crypto::unhex(id).ok()?),
+                    V::B(crate::crypto::unhex(state).ok()?),
+                ]))
+            })
+            .collect();
+        body.push((
+            5,
+            V::M(vec![(0, V::T(CHANNEL_KEYS_TYPE.into())), (1, V::A(pairs))]),
+        ));
+    }
+    cbor::encode(&V::M(body))
+}
+
+/// Body key 5: `{0: type tag, 1: [[publication id, channel state]...]}`, ids strictly ascending. A build with the
+/// channel engine also loads each state, so a state that is not the channel it claims to be fails the body.
+fn decode_channels(v: &V) -> Result<BTreeMap<Hex, SecretHex>, BackupError> {
+    let bad = |_| BackupError::InvalidContent;
+    if v.get(0).and_then(|x| x.t()).map_err(bad)? != CHANNEL_KEYS_TYPE {
+        return Err(BackupError::InvalidContent);
+    }
+    let pairs = v.get(1).and_then(|x| x.a()).map_err(bad)?;
+    if pairs.is_empty() || pairs.len() > MAX_OWN_CHANNELS {
+        return Err(BackupError::InvalidContent);
+    }
+    let mut out = BTreeMap::new();
+    let mut last: Option<&[u8]> = None;
+    for p in pairs {
+        let (id, state) = match p {
+            V::A(e) => match e.as_slice() {
+                [V::B(id), V::B(state)] if id.len() == 32 && !state.is_empty() => {
+                    (id.as_slice(), state)
+                }
+                _ => return Err(BackupError::InvalidContent),
+            },
+            _ => return Err(BackupError::InvalidContent),
+        };
+        if last.is_some_and(|l| l >= id) {
+            return Err(BackupError::InvalidContent);
+        }
+        #[cfg(feature = "publications")]
+        if !crate::channel::Owner::from_bytes(state).is_ok_and(|o| o.publication_id() == id) {
+            return Err(BackupError::InvalidContent);
+        }
+        last = Some(id);
+        out.insert(crate::crypto::hex(id), crate::crypto::hex(state).into());
+    }
+    Ok(out)
 }
 
 fn plain(s: &str, max: usize) -> bool {
@@ -633,7 +701,7 @@ pub fn decode_body(bytes: &[u8]) -> Result<HistoryArchive, BackupError> {
     let v = cbor::decode(bytes).map_err(bad)?;
     let version = v.get(1).and_then(|x| x.u()).map_err(bad)?;
     if v.get(0).and_then(|x| x.t()).map_err(bad)? != BODY_TYPE
-        || !(BODY_VERSION..=BODY_VERSION_FLOOR).contains(&version)
+        || !(BODY_VERSION..=BODY_VERSION_OWN).contains(&version)
     {
         return Err(BackupError::InvalidContent);
     }
@@ -667,7 +735,7 @@ pub fn decode_body(bytes: &[u8]) -> Result<HistoryArchive, BackupError> {
         };
         let one_to_one_floor = match (version, c.opt(7)) {
             (_, None) => BTreeMap::new(),
-            (BODY_VERSION_FLOOR, Some(V::A(pairs))) => decode_floor(pairs)?,
+            (v, Some(V::A(pairs))) if v >= BODY_VERSION_FLOOR => decode_floor(pairs)?,
             _ => return Err(BackupError::InvalidContent),
         };
         let raw_msgs = c.get(5).and_then(|x| x.a()).map_err(bad)?;
@@ -714,10 +782,17 @@ pub fn decode_body(bytes: &[u8]) -> Result<HistoryArchive, BackupError> {
             one_to_one_floor,
         });
     }
+    // Body key 5 exists from version 4; an older body may not carry it.
+    let channels = match (version, v.opt(5)) {
+        (_, None) => BTreeMap::new(),
+        (BODY_VERSION_OWN, Some(c)) => decode_channels(c)?,
+        _ => return Err(BackupError::InvalidContent),
+    };
     Ok(HistoryArchive {
         exported_at_ms: v.get(2).and_then(|x| x.u()).map_err(bad)?,
         owner_label,
         chats,
+        channels,
     })
 }
 
@@ -746,6 +821,13 @@ pub fn apply_import(
     now_ms: u64,
 ) -> Result<ImportSummary, BackupError> {
     let mut s = ImportSummary::default();
+    // A channel already here is newer than any copy of it and is left alone.
+    for (id, state) in archive.channels {
+        app.channels.entry(id).or_insert(state);
+    }
+    if app.channels.len() > MAX_OWN_CHANNELS {
+        return Err(BackupError::TooLarge);
+    }
     for c in archive.chats {
         if let Some(r) = app.relationships.get_mut(&c.id) {
             // The live chat keeps everything it has; only its downgrade floor may rise (ADR-0289). A floor refuses

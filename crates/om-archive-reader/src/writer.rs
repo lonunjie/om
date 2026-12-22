@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The registry of object types that must never be written (`om-secret-object-types.json`, spec section 5.6).
-pub const SECRET_TYPES: [&str; 8] = [
+pub const SECRET_TYPES: [&str; 10] = [
     "om.account_root.private",
     "om.device_identity.private",
     "om.device_vault",
@@ -24,6 +24,8 @@ pub const SECRET_TYPES: [&str; 8] = [
     "om.session.private_state",
     "om.service_controller.private",
     "om.bridge_controller.private",
+    "om.prekey.private",
+    "om.publication.controller.private",
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
