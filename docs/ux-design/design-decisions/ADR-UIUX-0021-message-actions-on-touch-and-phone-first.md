@@ -43,3 +43,15 @@ message got less room than on a desktop.
 ## Where did authority go?
 
 Nowhere new. The sheet and the swipe call the same actions as the buttons; Core still validates each one.
+
+## Amendment 2026-12-22: one-row composer
+
+The composer is one row on every screen, in chats and groups alike: "+" on the leading edge, the message field, the Omnibar
+trigger, then Send ([`MOBILE_SHELL_PROTOTYPE.md`](../specs/MOBILE_SHELL_PROTOTYPE.md) section 4,
+[`TABS_REACHABILITY_AND_SHELL_CUSTOMIZATION.md`](../specs/TABS_REACHABILITY_AND_SHELL_CUSTOMIZATION.md) section 5). "+" opens a sheet
+with everything else: attach a file, share a location, stickers, schedule, and in a group a poll and a pack file. While there is
+nothing to send, Send's place holds "Record a voice note"; with words or a file waiting it moves into the sheet. Replies, the
+file tray, the recording bar and confirmations still open above the row. No Core authority or consent rule changes.
+
+The page also asks the browser to shrink the layout when the on-screen keyboard opens (`interactive-widget=resizes-content`),
+so the composer stays above the keyboard where the browser supports it.

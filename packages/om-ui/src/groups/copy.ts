@@ -138,6 +138,8 @@ export interface GroupsCopy {
     readonly outgoing: string;
     readonly formatTime: (epochMs: number) => string;
     readonly composerLabel: string;
+    readonly more: string;
+    readonly moreClose: string;
     readonly placeholder: string;
     readonly send: string;
     readonly sendFailed: string;

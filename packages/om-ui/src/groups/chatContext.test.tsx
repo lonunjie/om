@@ -56,6 +56,13 @@ async function joined() {
   return { h, services, gid };
 }
 
+/** Everything but typing, voice and Send sits behind the composer's "+". */
+const openMore = async (): Promise<void> => { await userEvent.click(await screen.findByRole("button", { name: "More" })); };
+const fromMore = async (name: string): Promise<void> => {
+  await openMore();
+  await userEvent.click(await screen.findByRole("button", { name }));
+};
+
 describe("everyday chat in a group (D143)", () => {
   it("reply: the chip names who is answered, the send names the original, and the quote moves to it", async () => {
     const { services, gid } = await joined();
@@ -92,7 +99,7 @@ describe("everyday chat in a group (D143)", () => {
   it("polls: create from the composer, vote, change and take back a vote, hold results until a vote, and close for everyone", async () => {
     const { services, gid } = await joined();
     const { container } = render(<Room services={services} gid={gid} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Create a poll" }));
+    await fromMore("Create a poll");
     const sheet = await screen.findByRole("dialog", { name: "New poll" });
     await userEvent.type(within(sheet).getByRole("textbox", { name: "Question" }), "Where do we eat?");
     await userEvent.type(within(sheet).getByRole("textbox", { name: "Option 1" }), "Pizza");

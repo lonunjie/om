@@ -24,6 +24,12 @@ async function asIdentity(page: Page, state: { who: Who }, who: Who): Promise<vo
   state.who = who;
 }
 
+/** Everything but typing, voice and Send sits behind the composer's "+". */
+async function fromMore(page: Page, name: string): Promise<void> {
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name }).click();
+}
+
 test("files, a voice note and a location card cross a locked Home; oversize is refused plainly; search finds a message and a file", async ({ page, browserName }) => {
   const voice = browserName === "chromium";
   if (voice) await page.context().grantPermissions(["geolocation", "microphone"]);
@@ -83,7 +89,7 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
   await expect(log.getByText("hello from alice")).toBeVisible();
 
   // ---- a small file, with words ----
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Attach a file" }).click()]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), fromMore(page, "Attach a file")]);
   await chooser.setFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from(MARKER) });
   const tray = page.getByRole("list", { name: "Ready to send" });
   await expect(tray).toContainText("note.txt");
@@ -105,7 +111,7 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
   }
 
   // ---- a location card: nothing is sent until confirmed ----
-  await page.getByRole("button", { name: "Share your location" }).click();
+  await fromMore(page, "Share your location");
   const confirm = page.getByRole("group", { name: "Share your location?" });
   await expect(confirm).toContainText("51.5007, -0.1246");
   await expect(confirm).toContainText("once");
@@ -115,7 +121,7 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
 
   // ---- oversize: said in plain words, before any upload, with nothing to retry ----
   const uploadsBefore = toHome.filter((w) => w.url.endsWith("/v1/blobs")).length;
-  const [chooser2] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Attach a file" }).click()]);
+  const [chooser2] = await Promise.all([page.waitForEvent("filechooser"), fromMore(page, "Attach a file")]);
   await chooser2.setFiles({ name: "huge.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(5 * 1024 * 1024, 1) });
   // Core says it may go straight to them; the web app has no way to do that yet, and says so instead of promising it.
   await expect(page.getByRole("alert")).toContainText("too big to send, so it was not sent");

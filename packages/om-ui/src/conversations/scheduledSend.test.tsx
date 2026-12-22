@@ -59,8 +59,11 @@ describe("scheduled send", () => {
     }
     const { container } = render(<Screen />);
     const box = await screen.findByRole("textbox", { name: "Message" });
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
     expect(screen.getByRole("button", { name: "Schedule for later" }).hasAttribute("disabled")).toBe(true);
+    await userEvent.keyboard("{Escape}");
     await userEvent.type(box, "happy birthday");
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
     await userEvent.click(screen.getByRole("button", { name: "Schedule for later" }));
     const form = screen.getByRole("form", { name: "Schedule this message" });
     expect(form.textContent).toContain("only while OM is open on this device");

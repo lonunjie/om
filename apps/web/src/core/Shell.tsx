@@ -4,7 +4,7 @@ import type { CallMediaProvider } from "@om/provider-http";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type MessageId, type OperationId } from "@om/platform-api";
 import {
-  AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ExpressivePackImport, ExpressivePickerControl, ConnectedProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
+  AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ExpressivePackImport, ConnectedProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions,
   GroupChat, GroupComposer, GroupInvites, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, digestOfGroup, groupApiOf, useGroupEvents, useGroups, useHeldGroupInvites,
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type OnboardingPlatform,
@@ -988,11 +988,8 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
             onStagedChange={(next) => { setStaged((m) => new Map(m).set(selected, next)); }}
             replyTo={replies.get(selected) ?? null} onCancelReply={() => { setReplies((m) => { const n = new Map(m); n.delete(selected); return n; }); }}
             linkPreviews={linkPreviews && !disappearing}
-            trailing={<>
-              {expressive !== undefined && list.status === "ready" && list.value.some((c) => c.id === selected && c.relationship === "active")
-                ? <ExpressivePickerControl services={services} surface={expressive} conversationId={selected} /> : null}
-              <OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />
-            </>}
+            {...(expressive !== undefined && list.status === "ready" && list.value.some((c) => c.id === selected && c.relationship === "active") ? { expressive } : {})}
+            trailing={<OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />}
           />
         )}
       />

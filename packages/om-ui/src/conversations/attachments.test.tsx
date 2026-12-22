@@ -57,12 +57,19 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
 });
 
+/** Everything but typing, voice and Send sits behind the composer's "+". */
+const openMore = async (): Promise<void> => { await userEvent.click(await screen.findByRole("button", { name: "More" })); };
+const fromMore = async (name: string): Promise<void> => {
+  await openMore();
+  await userEvent.click(await screen.findByRole("button", { name }));
+};
+
 describe("attaching files", () => {
   it("shows what is picked, sends it, and the message carries name, size and how long it is kept", async () => {
     const { h, make } = setup();
     const services = make(h);
     const { container } = render(<Screen services={services} capture={{ files: files(picked("notes.txt", 300)) }} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Attach a file" }));
+    await fromMore("Attach a file");
     const tray = await screen.findByRole("list", { name: "Ready to send" });
     expect(within(tray).getByText("notes.txt")).toBeTruthy();
     expect(within(tray).getByText("300 bytes")).toBeTruthy();
@@ -83,7 +90,7 @@ describe("attaching files", () => {
     const big = picked("huge.bin", 500);
     const readBytes = vi.spyOn(big, "bytes");
     render(<Screen services={make(h)} capture={{ files: files(big) }} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Attach a file" }));
+    await fromMore("Attach a file");
     // Core says it may still go straight to them, but this host has no way to do that: say both, promise nothing.
     expect((await screen.findByRole("alert")).textContent).toBe("Too big for the service, not sent. Up to 100. Straight to them: not available here yet.");
     expect(readBytes).not.toHaveBeenCalled();
@@ -96,7 +103,7 @@ describe("attaching files", () => {
     const client: CoreClient = { ...h, attachments: { ...h.attachments, limits: () => null, prepare: () => Promise.resolve({ ok: false, refusal: { error: "too_large", max: 50 } }) } };
     render(<Screen services={make(client)} capture={{ files: files(picked("big.bin", 900)) }} />);
     await userEvent.type(await screen.findByRole("textbox", { name: "Message" }), "here you go");
-    await userEvent.click(screen.getByRole("button", { name: "Attach a file" }));
+    await fromMore("Attach a file");
     await screen.findByRole("list", { name: "Ready to send" });
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Too big: 50");
@@ -110,7 +117,7 @@ describe("attaching files", () => {
     let calls = 0;
     const client: CoreClient = { ...h, attachments: { ...h.attachments, prepare: (ctx, b, m) => (++calls === 1 ? Promise.resolve({ ok: false, refusal: { error: "unavailable" } }) : h.attachments.prepare(ctx, b, m)) } };
     render(<Screen services={make(client)} capture={{ files: files(picked("a.txt", 20)) }} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Attach a file" }));
+    await fromMore("Attach a file");
     await userEvent.click(await screen.findByRole("button", { name: "Send" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Refused: unavailable");
     expect(screen.getByRole("list", { name: "Ready to send" })).toBeTruthy();
@@ -122,19 +129,20 @@ describe("attaching files", () => {
   it("the tray item can be removed, and controls appear only for what the device and Core support", async () => {
     const { h, make } = setup();
     const { rerender } = render(<Screen services={make(h)} capture={{}} />);
-    expect(screen.queryByRole("button", { name: "Attach a file" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull(); // nothing to offer: no "+" at all
     expect(screen.queryByRole("button", { name: "Record a voice note" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Share your location" })).toBeNull();
     // A Core with no file path offers neither files nor voice, but location still works (it is text).
     const rest: Record<string, unknown> = { ...h };
     delete rest["attachments"];
     const noFiles = rest as unknown as CoreClient;
     rerender(<Screen services={make(noFiles)} capture={{ files: files(), microphone: recorder().mic, location: { current: () => Promise.resolve("unavailable") } }} />);
+    await openMore();
     expect(await screen.findByRole("button", { name: "Share your location" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Attach a file" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Record a voice note" })).toBeNull();
+    await userEvent.click(within(screen.getByRole("dialog", { name: "More" })).getByRole("button", { name: "Close" }));
     rerender(<Screen services={make(h)} capture={{ files: files(picked("x.txt", 5)) }} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Attach a file" }));
+    await fromMore("Attach a file");
     await userEvent.click(await screen.findByRole("button", { name: "Remove x.txt" }));
     expect(screen.queryByRole("list", { name: "Ready to send" })).toBeNull();
   });
@@ -151,7 +159,7 @@ describe("voice notes", () => {
     const bar = await screen.findByRole("group", { name: "Recording" });
     expect(within(bar).getByRole("status").textContent).toBe("Recording");
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Record a voice note" }).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Record a voice note" })).toBeNull(); // Send holds the place while recording
     await userEvent.click(within(bar).getByRole("button", { name: "Stop recording" }));
     expect(r.stop).toHaveBeenCalledOnce();
     const tray = await screen.findByRole("list", { name: "Ready to send" });
@@ -200,7 +208,7 @@ describe("location cards", () => {
     const { h, make } = setup();
     const dispatch = vi.spyOn(h, "dispatch");
     const { container } = render(<Screen services={make(h)} capture={{ location: where }} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Share your location" }));
+    await fromMore("Share your location");
     const panel = await screen.findByRole("group", { name: "Share your location?" });
     expect(panel.textContent).toContain("51.5074, -0.1278");
     expect(panel.textContent).toContain("About 24 m");
@@ -211,7 +219,7 @@ describe("location cards", () => {
     await userEvent.click(within(panel).getByRole("button", { name: "Cancel" }));
     expect(dispatch).not.toHaveBeenCalled();
     expect(screen.queryByRole("group", { name: "Share your location?" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Share your location" }));
+    await fromMore("Share your location");
     await userEvent.click(await screen.findByRole("button", { name: "Send location" }));
     const log = screen.getByRole("log");
     await waitFor(() => { expect(within(log).getByRole("group", { name: "Location" })).toBeTruthy(); });
@@ -224,10 +232,10 @@ describe("location cards", () => {
   it("explains a refusal or a failure to find the position", async () => {
     const { h, make } = setup();
     const { rerender } = render(<Screen services={make(h)} capture={{ location: { current: () => Promise.resolve("denied") } }} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Share your location" }));
+    await fromMore("Share your location");
     expect((await screen.findByRole("alert")).textContent).toBe("Location blocked");
     rerender(<Screen services={make(h)} capture={{ location: { current: () => Promise.resolve("unavailable") } }} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Share your location" }));
+    await fromMore("Share your location");
     await waitFor(() => { expect(screen.getByRole("alert").textContent).toBe("Location unavailable"); });
   });
 });
@@ -289,7 +297,7 @@ describe("a file too big for the delivery service, sent straight to them", () =>
     const { h, make } = setup([], LIMITS);
     const services = { ...make(h), directChannel: true };
     const { container } = render(<Screen services={services} capture={{ files: files(picked("film.mov", 500)) }} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Attach a file" }));
+    await fromMore("Attach a file");
     expect((await screen.findByRole("alert")).textContent).toBe("Too big for the service, not sent. Up to 100. Send it straight to them while they are online.");
     const tray = await screen.findByRole("list", { name: "Ready to send" });
     expect(within(tray).getByText(/500 bytes · Send it straight to them/)).toBeTruthy();
@@ -308,7 +316,7 @@ describe("a file too big for the delivery service, sent straight to them", () =>
     const { h, make } = setup([], { attachmentLimits: { maxBlobBytes: 116 } });
     const services = { ...make(h), directChannel: true };
     render(<Screen services={services} capture={{ files: files(picked("ok.txt", 50), picked("enormous.bin", 17 * 1024 * 1024)) }} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Attach a file" }));
+    await fromMore("Attach a file");
     const tray = await screen.findByRole("list", { name: "Ready to send" });
     expect(within(tray).getByText("ok.txt")).toBeTruthy();
     expect(within(tray).queryByText("enormous.bin")).toBeNull();
@@ -318,7 +326,7 @@ describe("a file too big for the delivery service, sent straight to them", () =>
   it("a straight-to-them file cannot share a message with ordinary files", async () => {
     const { h, make } = setup([], LIMITS);
     render(<Screen services={{ ...make(h), directChannel: true }} capture={{ files: files(picked("small.txt", 50), picked("film.mov", 500)) }} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Attach a file" }));
+    await fromMore("Attach a file");
     await screen.findByRole("list", { name: "Ready to send" });
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Straight-to-them files go alone.");

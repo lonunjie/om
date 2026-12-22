@@ -139,6 +139,7 @@ test("in a Room: a poll is created, voted in, changed and closed, and every memb
   await openGroup(alice, "Poll room");
   await openGroup(bob, "Poll room");
 
+  await alice.page.getByRole("button", { name: "More", exact: true }).click();
   await alice.page.getByRole("button", { name: "Create a poll" }).click();
   const sheet = alice.page.getByRole("dialog", { name: "New poll" });
   await sheet.getByRole("textbox", { name: "Question" }).fill("Where do we eat?");

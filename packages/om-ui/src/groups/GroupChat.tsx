@@ -21,7 +21,8 @@ import type { AttachmentCopy } from "../conversations/copy";
 import type { MuteControl } from "../conversations/mute";
 import type { ArchiveControl } from "../conversations/archive";
 import { ExpressiveAsset } from "../expressive/Asset";
-import { ExpressivePickerControl, ExpressivePickerSheet } from "../expressive/Picker";
+import { ExpressivePickerSheet } from "../expressive/Picker";
+import { ComposerMore, type ComposerMoreItem } from "../conversations/ComposerMore";
 import type { ExpressiveSurface } from "../expressive/host";
 import type { ReplyTarget } from "../conversations/ConversationView";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, ReplyChip, gistOf } from "../conversations/chatContext";
@@ -462,6 +463,12 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
     if (e.ctrlKey || e.metaKey || (!e.shiftKey && enterSends())) { e.preventDefault(); void submit(); }
   };
+  const [stickersOpen, setStickersOpen] = useState(false);
+  const more: readonly ComposerMoreItem[] = [
+    { label: copy.poll.create, icon: "check", disabled: busy, onSelect: () => { setPollOpen(true); } },
+    ...(files === undefined || attachments === undefined || media === undefined || attachmentCopy === undefined || replyTo || pack !== null ? [] : [{ label: media.copy.attachPack, icon: "file" as const, disabled: busy || pickingPack, onSelect: () => { void pickPack(); } }]),
+    ...(media === undefined ? [] : [{ label: media.copy.picker, icon: "smile" as const, disabled: busy, onSelect: () => { setStickersOpen(true); } }]),
+  ];
   const packName = pack === null || attachmentCopy === undefined ? null : safeFileName(pack.name, attachmentCopy.file);
   return (
     <>
@@ -476,20 +483,17 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
           </li>
         </ul>
       )}
-      <IconButton label={copy.poll.create} icon={<Icon name="check" />} disabled={busy} onClick={() => { setPollOpen(true); }} />
-      {files === undefined || attachments === undefined || media === undefined || attachmentCopy === undefined || replyTo || pack !== null ? null : (
-        <IconButton label={media.copy.attachPack} icon={<Icon name="file" />} disabled={busy || pickingPack} onClick={() => { void pickPack(); }} />
-      )}
       {mentions.picker}
+      <ComposerMore label={c.more} closeLabel={c.moreClose} items={more} />
       <textarea
         ref={input} className="om-composer__input" aria-label={c.composerLabel} placeholder={c.placeholder} rows={1} value={draft}
         spellCheck={false} autoComplete="off" autoCorrect="off" readOnly={packPending} onChange={mentions.onChange} onSelect={mentions.onSelect} onKeyDown={onKeyDown} {...mentions.inputProps}
       />
-      {media === undefined || busy ? null : <ExpressivePickerControl services={services} surface={media} conversationId={conversationId} {...(onSent === undefined ? {} : { onSent })} />}
       {trailing}
       <IconButton type="submit" className="om-composer__send" data-variant="primary" label={c.send} icon={<Icon name="send" />} disabled={busy || pickingPack || (pack === null ? draft.trim() === "" : media === undefined || !!replyTo)} />
       {notice === null ? null : <p className="om-composer__notice" role="status">{notice}</p>}
     </form>
+        {media !== undefined && stickersOpen ? <ExpressivePickerSheet services={services} surface={media} conversationId={conversationId} {...(onSent === undefined ? {} : { onSent })} onClose={() => { setStickersOpen(false); }} /> : null}
         {pollOpen ? (
           <Sheet title={copy.poll.title} closeLabel={copy.poll.cancel} onClose={() => { setPollOpen(false); }}>
             <PollForm copy={copy.poll} busy={busy} onCancel={() => { setPollOpen(false); }} onCreate={(poll) => {

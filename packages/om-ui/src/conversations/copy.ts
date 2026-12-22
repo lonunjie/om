@@ -284,6 +284,9 @@ export interface ConversationCopy {
     readonly label: string;
     readonly placeholder: string;
     readonly send: string;
+    /** The "+" button and the heading of its sheet, and the sheet's close control. */
+    readonly more: string;
+    readonly moreClose: string;
     readonly sendFailed: string;
     readonly rejected: Readonly<Record<RejectReason, string>>;
     /** Said in place of the generic refusal when the contact is recovering their account (ADR-0190 section 5): nothing is sent or queued. */

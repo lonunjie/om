@@ -49,7 +49,7 @@ export const testCopy: ConversationCopy = {
     rejected: rec(REASONS, (r) => `Not sent: ${r}`),
   },
   typingNow: (n) => `${n} is typing`,
-  composer: { label: "Message", placeholder: "Write a message", send: "Send", sendFailed: "Send failed", rejected: rec(REASONS, (r) => `Rejected: ${r}`), peerRecovering: (n) => `${n} is recovering`, needsAction: rec(ACTIONS, (a) => `Action: ${a}`) },
+  composer: { label: "Message", placeholder: "Write a message", send: "Send", more: "More", moreClose: "Close", sendFailed: "Send failed", rejected: rec(REASONS, (r) => `Rejected: ${r}`), peerRecovering: (n) => `${n} is recovering`, needsAction: rec(ACTIONS, (a) => `Action: ${a}`) },
   relationship: { awaiting_acceptance: "Waiting for acceptance", accepted_unbound: "Not verified yet", establishing: "Establishing", restored: "Restored from a backup file" },
   pressure: { notice: "Many requests from strangers" },
   request: {

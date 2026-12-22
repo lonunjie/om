@@ -12,6 +12,9 @@ import { IconButton } from "../shell/primitives/IconButton";
 import type { ConversationCopy } from "./copy";
 import { firstOutcome, resolveIntent, type ConversationServices } from "./services";
 import { safeFileName } from "./Attachments";
+import { ComposerMore, type ComposerMoreItem } from "./ComposerMore";
+import { ExpressivePickerSheet } from "../expressive/Picker";
+import type { ExpressiveSurface } from "../expressive/host";
 import type { ReplyTarget } from "./ConversationView";
 import { ReplyChip } from "./chatContext";
 import { carries, cleanTitle, hostOf, linksIn, previewFromPaste, type DraftPreview } from "./linkPreviewDraft";
@@ -72,6 +75,8 @@ export interface ComposerProps {
    * card for a link in the draft, built only from the title a paste brought or one the person types: nothing is fetched.
    */
   readonly linkPreviews?: boolean;
+  /** Stickers and emoji packs, offered behind "+". */
+  readonly expressive?: ExpressiveSurface;
 }
 
 /** Clear the draft only for these; Rejected and NeedsUserAction leave it intact. */
@@ -103,7 +108,7 @@ function VoicePreview({ item, label }: { readonly item: StagedItem; readonly lab
   return url === null ? null : <audio className="om-staged__audio" controls src={url} aria-label={label} />;
 }
 
-export function Composer({ services, conversationId, copy, peerName, peerAccount, schedule, draft, onDraftChange, inputPrivacy = PRIVATE_DEFAULT, onSent, trailing, capture, staged, onStagedChange, replyTo, onCancelReply, linkPreviews = false }: ComposerProps) {
+export function Composer({ services, conversationId, copy, peerName, peerAccount, schedule, draft, onDraftChange, inputPrivacy = PRIVATE_DEFAULT, onSent, trailing, capture, staged, onStagedChange, replyTo, onCancelReply, linkPreviews = false, expressive }: ComposerProps) {
   const att = copy.attachments;
   const refusal = (reason: RejectReason): string => (reason === "peer_recovering" && peerName !== undefined ? copy.composer.peerRecovering(peerName) : copy.composer.rejected[reason]);
   const [busy, setBusy] = useState(false);
@@ -149,6 +154,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
   };
 
   // ---- the tray ----
+  const [stickersOpen, setStickersOpen] = useState(false);
   const [ownStaged, setOwnStaged] = useState<readonly StagedItem[]>([]);
   const items = staged ?? ownStaged;
   const itemsRef = useRef(items);
@@ -387,7 +393,17 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
     if (e.ctrlKey || e.metaKey || (!e.shiftKey && enterSends())) { e.preventDefault(); void submit(); }
   };
 
-  const tools = canAttach || canRecord || place !== undefined;
+  // Voice takes Send's place while there is nothing to send; with words or a file waiting it moves behind "+".
+  const voiceTrails = canRecord && !sendable && recording === null && !hasVoice;
+  const recordItem: ComposerMoreItem = { label: att.recordVoice, icon: "mic", disabled: busy || recording !== null || hasVoice, onSelect: () => { void startVoice(); } };
+  const stickers = expressive !== undefined && services.client.expressive?.available() === true ? expressive : undefined;
+  const more: readonly ComposerMoreItem[] = [
+    ...(canAttach ? [{ label: att.attach, icon: "attach" as const, disabled: busy || items.length >= MAX_STAGED, onSelect: () => { void pickFiles(); } }] : []),
+    ...(canRecord && !voiceTrails ? [recordItem] : []),
+    ...(place === undefined ? [] : [{ label: att.shareLocation, icon: "pin" as const, disabled: busy || spot !== null, onSelect: () => { void askLocation(); } }]),
+    ...(stickers === undefined ? [] : [{ label: stickers.copy.picker, icon: "smile" as const, onSelect: () => { setStickersOpen(true); } }]),
+    ...(schedule === undefined || items.length > 0 || replyTo ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: busy || recording !== null || draft.trim() === "" || scheduling, onSelect: () => { setScheduling(true); } }]),
+  ];
   return (
     <>
       {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} onEdit={(item) => { schedule.cancel(item.id); onDraftChange(item.text); }} />}
@@ -433,13 +449,6 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
           )}
         </div>
       )}
-      {tools ? (
-        <div className="om-composer__tools">
-          {canAttach ? <IconButton label={att.attach} icon={<Icon name="attach" />} disabled={busy || items.length >= MAX_STAGED} onClick={() => { void pickFiles(); }} /> : null}
-          {canRecord ? <IconButton label={att.recordVoice} icon={<Icon name="mic" />} disabled={busy || recording !== null || hasVoice} onClick={() => { void startVoice(); }} /> : null}
-          {place === undefined ? null : <IconButton label={att.shareLocation} icon={<Icon name="pin" />} disabled={busy || spot !== null} onClick={() => { void askLocation(); }} />}
-        </div>
-      ) : null}
       {shownPreview === null ? null : (
         <div className="om-link-draft" role="group" aria-label={att.linkPreview.card(hostOf(shownPreview.url))}>
           <span className="om-link-draft__host">{hostOf(shownPreview.url)}</span>
@@ -452,16 +461,19 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
         <Button variant="quiet" className="om-link-draft__offer" disabled={busy} onClick={() => { setPreview({ url: firstLink, title: "" }); }}>{att.linkPreview.offer}</Button>
       )}
       {mentions.picker}
+      <ComposerMore label={copy.composer.more} closeLabel={copy.composer.moreClose} items={more} />
       <textarea
         ref={input} className="om-composer__input" aria-label={copy.composer.label} placeholder={copy.composer.placeholder} rows={1}
         value={draft} spellCheck={inputPrivacy.spellcheck} autoComplete={inputPrivacy.autocomplete} autoCorrect={inputPrivacy.autocomplete}
         onChange={mentions.onChange} onKeyDown={onKeyDown} onPaste={onPaste} onSelect={mentions.onSelect} {...mentions.inputProps}
       />
       {trailing}
-      {schedule === undefined || items.length > 0 || replyTo ? null : <IconButton label={schedule.copy.action} icon={<Icon name="delivery" />} disabled={busy || recording !== null || draft.trim() === "" || scheduling} onClick={() => { setScheduling(true); }} />}
-      <IconButton type="submit" className="om-composer__send" data-variant="primary" label={copy.composer.send} icon={<Icon name="send" />} disabled={busy || recording !== null || !sendable} />
+      {voiceTrails
+        ? <IconButton className="om-composer__send" label={att.recordVoice} icon={<Icon name="mic" />} disabled={busy} onClick={() => { void startVoice(); }} />
+        : <IconButton type="submit" className="om-composer__send" data-variant="primary" label={copy.composer.send} icon={<Icon name="send" />} disabled={busy || recording !== null || !sendable} />}
       {notice === null ? null : <p className="om-composer__notice" role="alert">{notice}</p>}
     </form>
+    {stickers !== undefined && stickersOpen ? <ExpressivePickerSheet services={services} surface={stickers} conversationId={conversationId} onClose={() => { setStickersOpen(false); }} /> : null}
     </>
   );
 }

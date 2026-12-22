@@ -268,6 +268,8 @@ export const conversationCopy: ConversationCopy = {
     label: "Message",
     placeholder: "Write a message",
     send: "Send",
+    more: "More",
+    moreClose: "Close",
     sendFailed: "The message could not be sent. Your text is still here.",
     rejected: withPrefix("Not sent."),
     peerRecovering: (name) => `Not sent. ${name} is recovering their account; you can message them once it finishes.`,
@@ -995,7 +997,7 @@ export const groupsCopy: GroupsCopy = {
   chat: {
     label: "Group messages", back: "Back to chats", people: (n) => `${String(n)} ${n === 1 ? "person" : "people"}`, openPeople: (g) => `People in ${g}`,
     empty: "No messages yet. Say hello.", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(ms)),
-    composerLabel: "Message the group", placeholder: "Message", send: "Send", sendFailed: "That was not sent. Try again.",
+    composerLabel: "Message the group", placeholder: "Message", send: "Send", more: "More", moreClose: "Close", sendFailed: "That was not sent. Try again.",
     paused: "The group is being updated. You can write again in a moment.", notMember: "You are not in this group.", loadFailed: "This group could not be opened.",
     reply: conversationCopy.reply, react: conversationCopy.react, change: conversationCopy.change, messageActions: conversationCopy.messageActions,
   },

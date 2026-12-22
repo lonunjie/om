@@ -52,6 +52,8 @@ test("keyboard can send a sticker, add a custom reaction and remove the pack", a
 
   const stickers = page.getByRole("button", { name: "Stickers", exact: true });
   const log = page.getByRole("log", { name: "Messages" });
+  const more = page.getByRole("button", { name: "More", exact: true });
+  await activate(page, more);
   await activate(page, stickers);
   const picker = page.getByRole("dialog", { name: "Stickers" });
   await activate(page, picker.getByRole("button", { name: "Review pack" }));
@@ -62,7 +64,7 @@ test("keyboard can send a sticker, add a custom reaction and remove the pack", a
   await activate(page, picker.getByRole("button", { name: "Send Hello smile" }));
   await expect(picker.getByText("Sticker sent.")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(stickers).toBeFocused();
+  await expect(more).toBeFocused();
   const sticker = log.getByRole("img", { name: "A smiling sticker" });
   await expect(sticker).toBeVisible();
   // `has` is matched inside each list item, so it must not be scoped to the log again.
@@ -76,6 +78,7 @@ test("keyboard can send a sticker, add a custom reaction and remove the pack", a
   await page.keyboard.press("Escape");
   await expect(message.getByRole("img", { name: "A cheering reaction" })).toBeVisible();
 
+  await activate(page, more);
   await activate(page, stickers);
   await activate(page, picker.getByRole("button", { name: "Little faces" }));
   await activate(page, picker.getByRole("button", { name: "About Little faces" }));
@@ -153,6 +156,8 @@ test.describe("Room attachments on the opt-in Core", () => {
       const draft = alice.page.getByRole("textbox", { name: "Message the group" });
       await draft.fill("A separate draft");
       const stickers = alice.page.getByRole("button", { name: "Stickers", exact: true });
+      const more = alice.page.getByRole("button", { name: "More", exact: true });
+      await activate(alice.page, more);
       await activate(alice.page, stickers);
       const picker = alice.page.getByRole("dialog", { name: "Stickers" });
       await activate(alice.page, picker.getByRole("button", { name: "Little faces" }));
@@ -160,7 +165,7 @@ test.describe("Room attachments on the opt-in Core", () => {
       await activate(alice.page, picker.getByRole("button", { name: "Send Hello smile" }));
       await expect(picker.getByText("Sticker sent.")).toBeVisible();
       await alice.page.keyboard.press("Escape");
-      await expect(stickers).toBeFocused();
+      await expect(more).toBeFocused();
       await expect(draft).toHaveValue("A separate draft");
       await hears(bob, "🙂");
       const fallback = roomLog(alice).getByText("Sent as an image with text.");
