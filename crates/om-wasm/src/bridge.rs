@@ -861,6 +861,8 @@ enum GroupIntentJson {
         name: String,
         relationship_ids: Vec<String>,
         protection: u64,
+        #[serde(default)]
+        admins_only: bool,
     },
     RoomSetting {
         conversation_id: String,
@@ -1076,10 +1078,12 @@ impl GroupIntentJson {
                 name,
                 relationship_ids,
                 protection,
+                admins_only,
             } => GroupIntent::CreateWithProtection {
                 name,
                 relationship_ids,
                 protection,
+                admins_only,
             },
             Self::RoomSetting {
                 conversation_id,
@@ -1655,6 +1659,9 @@ fn group_message_json(m: &om_core::groups::flow::GroupMsg) -> Value {
     }
     if m.redacted {
         v["redacted"] = json!(true);
+    }
+    if m.not_sent {
+        v["notSent"] = json!(true);
     }
     if let Some(t) = &m.topic {
         v["topicId"] = json!(t);

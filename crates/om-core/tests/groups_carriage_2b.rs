@@ -307,6 +307,7 @@ fn join_all(ps: &mut [P], creator: usize, invitees: &[usize], protection: u64) -
             name: "Book club".into(),
             relationship_ids: rels,
             protection,
+            admins_only: false,
         })
         .unwrap();
     ps[creator].send_lane(&rep);
@@ -614,6 +615,7 @@ fn a_messaging_only_device_joins_a_room() {
             name: "Phone room".into(),
             relationship_ids: vec![rel],
             protection: room::RECOMMENDED,
+            admins_only: false,
         })
         .unwrap();
     ps[0].send_lane(&rep);
@@ -1361,6 +1363,7 @@ fn an_accept_newer_than_the_pin_waits_for_verified_refresh_across_restart() {
             name: "Head refresh".into(),
             relationship_ids: vec![relationship_id.clone()],
             protection: room::RECOMMENDED,
+            admins_only: false,
         })
         .unwrap();
     ps[0].send_lane(&invite);
@@ -1630,6 +1633,7 @@ fn invitations_are_kept_by_core_across_a_restart_and_leave_exactly_once() {
             name: "Book club".into(),
             relationship_ids: rels,
             protection: room::RECOMMENDED,
+            admins_only: false,
         })
         .unwrap();
     // no driver keeper exists: the two invitations are in Core's own state, in the step's commit
@@ -1663,6 +1667,7 @@ fn a_caller_that_still_sends_the_lane_itself_does_not_duplicate_it() {
             name: "Book club".into(),
             relationship_ids: vec![rel],
             protection: room::RECOMMENDED,
+            admins_only: false,
         })
         .unwrap();
     ps[0].send_lane(&rep);
@@ -1689,6 +1694,7 @@ fn the_lane_keeper_is_bounded_and_a_full_one_refuses_the_step() {
             name: format!("Room {i}"),
             relationship_ids: vec![rel.clone()],
             protection: room::RECOMMENDED,
+            admins_only: false,
         }) {
             Ok(_) => assert!(i < MAX_LANE_OUT),
             Err(e) => {
@@ -1710,6 +1716,7 @@ fn a_lane_item_that_needs_a_route_offer_waits_and_goes_once() {
             name: "Book club".into(),
             relationship_ids: vec![rel],
             protection: room::RECOMMENDED,
+            admins_only: false,
         })
         .unwrap();
     ps[0].send_lane(&rep);
@@ -1755,6 +1762,7 @@ fn a_lane_item_older_than_the_horizon_is_dropped_and_counted() {
             name: "Book club".into(),
             relationship_ids: vec![rel],
             protection: room::RECOMMENDED,
+            admins_only: false,
         })
         .unwrap();
     ps[0].send_lane(&rep);
@@ -2570,4 +2578,129 @@ fn a_device_away_from_day_10_to_day_60_comes_back_over_the_one_to_one_lane() {
         }
     }
     talk_both_ways(&mut ps, &conv, "day 80 from");
+}
+
+fn say(p: &mut P, conv: &[u8], text: &str) -> Result<GroupReply, GroupError> {
+    p.dob(GroupIntent::SendText {
+        conversation_id: conv.to_vec(),
+        text: text.into(),
+    })
+}
+
+fn sending(conv: &[u8], everyone: bool) -> GroupIntent {
+    GroupIntent::RoomSetting {
+        conversation_id: conv.to_vec(),
+        setting: Setting::MembersMaySend(everyone),
+        confirmed: false,
+    }
+}
+
+fn message(p: &P, conv: &[u8], text: &str) -> GroupMsg {
+    match p.view(GroupQuery::Messages {
+        conversation_id: conv.to_vec(),
+    }) {
+        GroupView::Messages(m) => m.into_iter().find(|x| x.text == text).expect(text),
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn only_admins_send_is_announced_refuses_a_member_and_can_be_undone() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    say(&mut ps[1], &conv, "before").unwrap();
+    drain(&mut ps, 1);
+    let first = message(&ps[1], &conv, "before").id;
+    // a member may not change it
+    assert_eq!(
+        ps[1].dob(sending(&conv, false)).unwrap_err().0,
+        "not_authorized"
+    );
+    // neither way is a protection loosening, so no confirmation
+    ps[0].dob(sending(&conv, false)).unwrap();
+    drain(&mut ps, 0);
+    for i in [0usize, 1, 2] {
+        let d = ps[i].detail(&conv);
+        assert!(!d.protection.members_may_send, "member {i}");
+        assert!(!d.protection.custom, "not a protection field");
+        assert_eq!(d.can_post, i == 0, "member {i}");
+        assert!(ps[i].notices(&conv).iter().any(|n| {
+            n.changes
+                .iter()
+                .any(|c| c.field == "members_may_send" && c.to == "admins_only" && !c.loosened)
+        }));
+    }
+    assert_eq!(say(&mut ps[1], &conv, "no").unwrap_err().0, "not_authorized");
+    assert_eq!(
+        ps[1]
+            .dob(GroupIntent::SendReply {
+                conversation_id: conv.clone(),
+                text: "no".into(),
+                reply_to: first.clone(),
+            })
+            .unwrap_err()
+            .0,
+        "not_authorized"
+    );
+    // reacting stays
+    ps[1]
+        .dob(GroupIntent::SetReaction {
+            conversation_id: conv.clone(),
+            message_id: first,
+            key: "+".into(),
+            present: true,
+        })
+        .unwrap();
+    drain(&mut ps, 1);
+    say(&mut ps[0], &conv, "admin").unwrap();
+    drain(&mut ps, 0);
+    assert!(ps[2].texts(&conv).contains(&"admin".to_string()));
+
+    ps[0].dob(sending(&conv, true)).unwrap();
+    drain(&mut ps, 0);
+    assert!(ps[1].detail(&conv).can_post);
+    say(&mut ps[1], &conv, "again").unwrap();
+    drain(&mut ps, 1);
+    assert!(ps[0].texts(&conv).contains(&"again".to_string()));
+}
+
+#[test]
+fn a_message_still_queued_when_only_admins_may_send_is_marked_not_sent_and_dropped() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    // Bob writes while offline: the frames stay queued
+    say(&mut ps[1], &conv, "queued").unwrap();
+    assert!(!ps[1].outbox().is_empty());
+    ps[0].dob(sending(&conv, false)).unwrap();
+    drain(&mut ps, 0);
+    assert!(
+        ps[1]
+            .outbox()
+            .iter()
+            .all(|o| !matches!(o.wire, GroupWire::App { .. })),
+        "nothing left to retry"
+    );
+    assert!(message(&ps[1], &conv, "queued").not_sent);
+    drain(&mut ps, 1);
+    for i in [0usize, 2] {
+        assert!(!ps[i].texts(&conv).contains(&"queued".to_string()));
+    }
+}
+
+#[test]
+fn a_room_created_for_admins_only_starts_that_way() {
+    let mut ps = trio();
+    let rels = vec![ps[0].rels[&1].clone()];
+    ps[0]
+        .dob(GroupIntent::CreateWithProtection {
+            name: "News".into(),
+            relationship_ids: rels,
+            protection: room::RECOMMENDED,
+            admins_only: true,
+        })
+        .unwrap();
+    let conv = ps[0].conv();
+    let d = ps[0].detail(&conv);
+    assert!(d.can_post);
+    assert!(!d.protection.members_may_send);
 }

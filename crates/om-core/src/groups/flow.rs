@@ -230,6 +230,10 @@ pub struct GroupMsg {
     /// the Room shows that a moderator removed it. Engineering builds only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub redacted: bool,
+    /// Ours, and still queued when this person stopped being allowed to send it: the queued frames were dropped, so it
+    /// did not reach everyone and is not tried again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_sent: bool,
     /// The Room topic the message is placed in (TopicID, hex), as the topic reducer says (ADR-0303). Engineering builds only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub topic: Option<String>,
@@ -565,6 +569,8 @@ pub enum GroupIntent {
         name: String,
         relationship_ids: Vec<String>,
         protection: u64,
+        /// Only admins can send messages from the start (the `Member` role is made without the sending capabilities).
+        admins_only: bool,
     },
     /// Change one Room setting, or move the whole Room to a protection profile (one Commit per field that differs, one
     /// after another). Tightening needs only `room.manage_security_policy` (or the admission or role capability the
@@ -841,6 +847,8 @@ pub struct GroupDetail {
     pub former: Vec<FormerView>,
     pub can_send: bool,
     pub can_upload: bool,
+    /// This person holds `room.post` in the Room's state. `false` is lasting, unlike `can_send`, which is a moment.
+    pub can_post: bool,
     pub protection: ProtectionView,
     /// Services and bridges that are members (ADR-0309): never in `people`.
     pub automated: Vec<AutomatedMemberView>,
@@ -867,6 +875,8 @@ pub struct ProtectionView {
     pub new_device_policy: u64,
     pub history_policy: u64,
     pub members_may_invite: bool,
+    /// `false`: only admins can send messages.
+    pub members_may_send: bool,
     pub disappearing_timer: Option<u64>,
 }
 
@@ -1596,12 +1606,27 @@ impl AppState {
             GroupIntent::Create {
                 name,
                 relationship_ids,
-            } => self.group_create(ctx, &name, &relationship_ids, room::RECOMMENDED, &mut rep)?,
+            } => self.group_create(
+                ctx,
+                &name,
+                &relationship_ids,
+                room::RECOMMENDED,
+                false,
+                &mut rep,
+            )?,
             GroupIntent::CreateWithProtection {
                 name,
                 relationship_ids,
                 protection,
-            } => self.group_create(ctx, &name, &relationship_ids, protection, &mut rep)?,
+                admins_only,
+            } => self.group_create(
+                ctx,
+                &name,
+                &relationship_ids,
+                protection,
+                admins_only,
+                &mut rep,
+            )?,
             GroupIntent::RoomSetting {
                 conversation_id,
                 setting,
@@ -1783,6 +1808,7 @@ impl AppState {
         name: &str,
         rels: &[String],
         protection: u64,
+        admins_only: bool,
         rep: &mut GroupReply,
     ) -> R<()> {
         room::bundle(protection)?; // reserved values are refused before anything is created
@@ -1799,7 +1825,7 @@ impl AppState {
         }
         let conv = fill(ctx.rng, 32);
         let gid = fill(ctx.rng, 24);
-        let g = genesis(&GenesisParams {
+        let mut g = genesis(&GenesisParams {
             conversation_id: conv.clone(),
             creator: Principal::account(ctx.my_account.clone()),
             creator_incarnation: rand16(ctx.rng),
@@ -1809,6 +1835,16 @@ impl AppState {
             name: name.to_string(),
             protection,
         })?;
+        if admins_only {
+            for r in g
+                .role_definitions
+                .iter_mut()
+                .filter(|r| r.display_name == "Member")
+            {
+                r.grants.retain(|c| !room::SENDING_CAPS.contains(&c.as_str()));
+            }
+            g.normalize();
+        }
         let profile = if ctx.large_rooms {
             super::migration::HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE
         } else {
@@ -2391,6 +2427,20 @@ impl AppState {
             }
             Ok((op::ROLE_DEFINE, m(vec![(0, r.value())])))
         };
+        let sending = |everyone: bool| -> R<(u64, Value)> {
+            let mut r = room::member_role(g)
+                .cloned()
+                .ok_or(GroupError("no_member_role"))?;
+            r.grants
+                .retain(|c| !room::SENDING_CAPS.contains(&c.as_str()));
+            if everyone {
+                // `room.start_call` is not a Member capability at genesis, so turning sending back on does not add it.
+                r.grants
+                    .extend([CAP_POST, CAP_REPLY, CAP_UPLOAD].map(String::from));
+                r.grants.sort();
+            }
+            Ok((op::ROLE_DEFINE, m(vec![(0, r.value())])))
+        };
         let p = &g.policy;
         Ok(match s {
             Setting::Protection(x) => {
@@ -2431,6 +2481,9 @@ impl AppState {
             }
             Setting::MembersMayInvite(x) => (room::members_may_invite(g) != *x)
                 .then(|| role(*x))
+                .transpose()?,
+            Setting::MembersMaySend(x) => (room::members_may_send(g) != *x)
+                .then(|| sending(*x))
                 .transpose()?,
             Setting::DisappearingTimer(t) => (p.disappearing_timer != *t).then(|| {
                 (
@@ -3196,6 +3249,14 @@ impl AppState {
             let Ok(plain) = unhex(&r.plain) else {
                 continue;
             };
+            // Receivers judge a frame by the Room as it is at the epoch they open it in, so one this person may no
+            // longer send would be refused by every one of them: drop it here and say so, never send it again.
+            if let Some(ev) = events::parse(&plain)
+                && !self.group_may_still_send(&conv, &ctx.my_account, &ev)
+            {
+                self.group_drop_queued(&conv, &key, &ev);
+                continue;
+            }
             let Ok(ct) = ctx.engine.encrypt_application(env!(ctx), &gid, &plain) else {
                 continue;
             };
@@ -3221,6 +3282,68 @@ impl AppState {
                     ..r
                 },
             );
+        }
+    }
+
+    /// Whether `account` still holds what the queued event `ev` needs (ADR-0121 rule 7).
+    fn group_may_still_send(&self, conv: &[u8], account: &[u8], ev: &events::Event) -> bool {
+        let Ok(g) = self.group_state(conv) else {
+            return true;
+        };
+        let target = events::mutation_target(ev).map(|t| h(&t));
+        let has_file = |id: &str| {
+            self.group_attachments
+                .get(&h(conv))
+                .is_some_and(|a| a.contains_key(id))
+        };
+        let mut needs = vec![];
+        match ev.kind {
+            events::K_CREATE => {
+                needs.push(if ev.body.opt(2).is_some() {
+                    CAP_REPLY
+                } else {
+                    CAP_POST
+                });
+                if has_file(&h(&ev.event_id)) {
+                    needs.push(CAP_UPLOAD);
+                }
+            }
+            events::K_POLL_CREATE => needs.push(CAP_POST),
+            events::K_EDIT => {
+                if let Some(t) = &target {
+                    needs.push(self.group_post_cap(conv, t));
+                    if has_file(t) {
+                        needs.push(CAP_UPLOAD);
+                    }
+                }
+            }
+            events::K_REACTION | events::K_POLL_VOTE => needs.push(CAP_REACT),
+            _ => {}
+        }
+        let caps = g.capabilities_of(&Principal::account(account.to_vec()));
+        needs.iter().all(|c| caps.contains(*c))
+    }
+
+    /// Drop every queued frame of the application ciphertext `key`, and mark the message it made or changed.
+    fn group_drop_queued(&mut self, conv: &[u8], key: &str, ev: &events::Event) {
+        self.group_carriage.outbox.retain(|o| {
+            !matches!(&o.wire, GroupWire::App { ciphertext, .. } if super::carriage::app_key(ciphertext) == key)
+        });
+        self.group_carriage.app_resend.remove(key);
+        let id = match ev.kind {
+            events::K_CREATE | events::K_POLL_CREATE => h(&ev.event_id),
+            events::K_EDIT => match events::mutation_target(ev) {
+                Some(t) => h(&t),
+                None => return,
+            },
+            _ => return,
+        };
+        if let Some(m) = self
+            .group_msgs
+            .get_mut(&h(conv))
+            .and_then(|l| l.iter_mut().find(|m| m.id == id))
+        {
+            m.not_sent = true;
         }
     }
 
@@ -4461,6 +4584,9 @@ impl AppState {
                         && self.group_scope_send_ok(&conversation_id)
                         && !self.group_leaving.contains(&h(&conversation_id)),
                     can_upload: self.group_upload_check(&conversation_id, &un(&me)?).is_ok(),
+                    can_post: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains(CAP_POST),
                     protection: ProtectionView {
                         profile: g.policy.security_profile,
                         custom: room::custom(&g),
@@ -4468,6 +4594,7 @@ impl AppState {
                         new_device_policy: g.policy.new_device_policy,
                         history_policy: g.policy.history_policy,
                         members_may_invite: room::members_may_invite(&g),
+                        members_may_send: room::members_may_send(&g),
                         disappearing_timer: g.policy.disappearing_timer,
                     },
                     automated: self.group_automated_view(&g),

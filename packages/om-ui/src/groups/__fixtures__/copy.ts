@@ -16,7 +16,7 @@ export const groupsTestCopy: GroupsCopy = {
   list: { mark: (n) => `Group, ${String(n)} people`, noActivity: "No messages yet" },
   newGroup: {
     action: "New group", close: "Close", nameLabel: "Group name", namePlaceholder: "Name", unnamed: (names) => (typeof names === "number" ? "New group" : Array.from(names).join(", ")),
-    pick: "Choose people", nobody: "Nobody to add yet", selected: (n) => `${String(n)} chosen`, create: "Create group", creating: "Creating", consent: "Each person is only added if they say yes.",
+    pick: "Choose people", nobody: "Nobody to add yet", selected: (n) => `${String(n)} chosen`, create: "Create group", creating: "Creating", consent: "Each person is only added if they say yes.", adminsOnly: "Only admins can send messages",
   },
   protection: {
     legend: "Protection", summary: (l) => `Protection: ${l}`,
@@ -42,7 +42,7 @@ export const groupsTestCopy: GroupsCopy = {
   },
   chat: {
     label: "Group messages", back: "Back", people: (n) => `${String(n)} people`, openPeople: (g) => `People in ${g}`, empty: "No messages yet", incoming: "From", outgoing: "You said",
-    formatTime: (ms) => `t${String(ms)}`, composerLabel: "Message the group", placeholder: "Message", send: "Send", sendFailed: "Not sent", paused: "Updating", notMember: "Not in this group", loadFailed: "Could not open",
+    formatTime: (ms) => `t${String(ms)}`, composerLabel: "Message the group", placeholder: "Message", send: "Send", sendFailed: "Not sent", paused: "Updating", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone", notMember: "Not in this group", loadFailed: "Could not open",
     reply: testCopy.reply, react: testCopy.react, change: testCopy.change,
   },
   sameName: {
@@ -63,6 +63,7 @@ export const groupsTestCopy: GroupsCopy = {
   settings: {
     title: (g) => `Settings for ${g}`, close: "Close", back: "Back to people", level: "Protection level", current: "Current", useLevel: (l) => `Use ${l}`,
     rows: {
+      send: { title: "Who can send messages", everyone: "Everyone can send", admins: "Only admins can send", restrict: "Only admins can send messages", restrictCost: "Others can only read", open: "Let everyone send messages" },
       add: { title: "Who can add people", anyone: "Anyone can add.", admins: "Only admins can add.", tighten: "Only admins can add people", tightenCost: "Adding may take longer.", loosen: "Let anyone add people" },
       join: { title: "Do new people need an admin's OK?", auto: "No.", approval: "Yes.", open: "Anyone can join.", tighten: "An admin approves each new person", tightenCost: "Joining can be delayed.", loosen: "Joining is automatic" },
       device: { title: "A member's new device", auto: "Automatic.", approval: "Admin approves.", tighten: "An admin approves new devices", tightenCost: "New devices wait.", loosen: "New devices join automatically" },
@@ -80,8 +81,8 @@ export const groupsTestCopy: GroupsCopy = {
     label: "Group setting changed",
     line: (who, field, value) => (value === null ? `${who} changed ${field}.` : `${who} changed ${field}: now ${value}.`),
     loosened: "Less strict",
-    field: { members_may_invite: "who can add people", join_rule: "how new people join", new_device_policy: "new devices", _: "a setting" },
-    value: (f, c) => (f === "members_may_invite" ? (c === "anyone" ? "anyone in the group" : "only admins") : f === "join_rule" ? (c === "admin_approval" ? "an admin approves" : "automatic") : f === "new_device_policy" ? c : null),
+    field: { members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "new devices", _: "a setting" },
+    value: (f, c) => (f === "members_may_send" ? (c === "everyone" ? "everyone" : "only admins") : f === "members_may_invite" ? (c === "anyone" ? "anyone in the group" : "only admins") : f === "join_rule" ? (c === "admin_approval" ? "an admin approves" : "automatic") : f === "new_device_policy" ? c : null),
     youChanged: "You", someone: "Someone",
     timer: (who, s) => (s === null ? `${who} turned off disappearing messages` : `${who} set messages to disappear after ${String(s)} seconds`),
   },

@@ -942,6 +942,7 @@ export const groupsCopy: GroupsCopy = {
     pick: "Choose people", nobody: "Groups are made from people you already chat with. Invite someone first, then come back.",
     selected: (n) => `${String(n)} chosen`, create: "Create group", creating: "Creating…",
     consent: "Each person gets an invitation and is only added if they say yes.",
+    adminsOnly: "Only admins can send messages",
   },
   protection: {
     legend: "Protection", summary: (level) => `Protection: ${level}`,
@@ -995,7 +996,7 @@ export const groupsCopy: GroupsCopy = {
     label: "Group messages", back: "Back to chats", people: (n) => `${String(n)} ${n === 1 ? "person" : "people"}`, openPeople: (g) => `People in ${g}`,
     empty: "No messages yet. Say hello.", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(ms)),
     composerLabel: "Message the group", placeholder: "Message", send: "Send", sendFailed: "That was not sent. Try again.",
-    paused: "The group is being updated. You can write again in a moment.", notMember: "You are not in this group.", loadFailed: "This group could not be opened.",
+    paused: "The group is being updated. You can write again in a moment.", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone", notMember: "You are not in this group.", loadFailed: "This group could not be opened.",
     reply: conversationCopy.reply, react: conversationCopy.react, change: conversationCopy.change,
   },
   sameName: {
@@ -1039,6 +1040,11 @@ export const groupsCopy: GroupsCopy = {
     title: (g) => `Settings for ${g}`, close: "Close", back: "Back to people",
     level: "Protection level", current: "Current", useLevel: (l) => `Use ${l}`,
     rows: {
+      send: {
+        title: "Who can send messages", everyone: "Everyone in the group can send messages.", admins: "Only admins can send messages. Others can still react.",
+        restrict: "Only admins can send messages", restrictCost: "Other people will be able to read and react, not write.",
+        open: "Let everyone send messages",
+      },
       add: {
         title: "Who can add people", anyone: "Anyone in the group can add people.", admins: "Only admins can add people.",
         tighten: "Only admins can add people", tightenCost: "Fewer people can add others, so adding someone may take longer.",
@@ -1086,11 +1092,12 @@ export const groupsCopy: GroupsCopy = {
     line: (who, field, value) => (value === null ? `${who} changed ${field}.` : `${who} changed ${field}: now ${value}.`),
     loosened: "Less strict",
     field: {
-      members_may_invite: "who can add people", join_rule: "how new people join", new_device_policy: "how new devices of members join",
+      members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "how new devices of members join",
       history_policy: "earlier messages for new people", disappearing_timer: "disappearing messages", security_profile: "the protection level", _: "a group setting",
     },
     value: (field, code) => {
       switch (field) {
+        case "members_may_send": return code === "everyone" ? "everyone" : code === "admins_only" ? "only admins" : null;
         case "members_may_invite": return code === "anyone" ? "anyone in the group" : code === "admins_only" ? "only admins" : null;
         case "join_rule": return code === "invite_only" ? "automatic once they tap Join" : code === "admin_approval" ? "an admin approves each person" : code === "open" ? "anyone can join" : null;
         case "new_device_policy": return code === "automatic" ? "automatic" : code === "admin_approval" ? "an admin approves each one" : null;

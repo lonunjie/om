@@ -4077,6 +4077,16 @@
         "ADR-0362"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0366",
+      "title": "What people expect of groups: who can send, admins, name and description, removal by an admin, pins",
+      "status": "Accepted for engineering (delegated product completion; additive).",
+      "date": "2026-12-22",
+      "path": "decisions/ADR-0366-what-people-expect-of-groups.md",
+      "amends": [],
+      "index_title": "What people expect of groups",
+      "amended_by": []
     }
   ]
 }

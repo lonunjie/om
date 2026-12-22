@@ -91,7 +91,7 @@ describe("groups UI on the loopback harness", () => {
     const user = userEvent.setup();
     render(<Screen services={services} />);
     await user.type(await screen.findByLabelText("Group name"), "At the limit");
-    const people = await screen.findAllByRole<HTMLInputElement>("checkbox");
+    const people = await screen.findAllByRole<HTMLInputElement>("checkbox", { name: /^Contact/ });
     for (const person of people) await user.click(person);
     await user.click(screen.getByRole("button", { name: /Create group/ }));
     expect(screen.getByRole("alert").textContent).toBe("Refused: group_full");
@@ -413,6 +413,42 @@ describe("groups UI on the loopback harness", () => {
     await userEvent.click(within(again).getByRole("button", { name: "Close" }));
     const off = await screen.findByText("You turned off disappearing messages");
     expect(off.closest("p")?.textContent).toBe("Less strict You turned off disappearing messages");
+  });
+
+  it("only admins can send: a member loses the composer, edit and reply, keeps reactions, and sees what was not sent", { timeout: 15000 }, async () => {
+    const { h, services } = setup();
+    h.groups.simulateInvite(services.ctx, ANA, "Family");
+    const view = render(<Screen services={services} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
+    const gid = h.groups.list(services.ctx)[0]?.conversationId ?? asGroupId("");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Message the group" }), "from before");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("from before")).toBeTruthy();
+    h.groups.simulateNotSent(services.ctx, gid, h.groups.messages(services.ctx, gid)[0]?.id ?? "");
+    h.groups.simulateNoAuthority(services.ctx, gid);
+    h.groups.simulateSettingChange(services.ctx, gid, "acct-c-ana", { members_may_send: false });
+    expect(await screen.findByText("Only admins can send messages", { selector: ".om-group-paused" }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Message the group" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Edit/ })).toBeNull();
+    expect(screen.getByText("Ana changed who can send messages: now only admins.")).toBeTruthy();
+    expect(screen.getByText("Not sent to everyone")).toBeTruthy();
+    expect(screen.queryByText("Less strict")).toBeNull();
+    expect(await runGroupAction(services, "group-send-text", { conversationId: gid, text: "no" })).toEqual({ ok: false, refused: "not_authorized" });
+    expect(await axeViolations(view.container)).toEqual([]);
+  });
+
+  it("only admins can send: the setting applies at once, and a new group can start that way", async () => {
+    const { h, services, sheet, gid } = await openSettings();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Only admins can send messages" }));
+    await waitFor(() => { expect(h.groups.get(services.ctx, gid)?.protection.membersMaySend).toBe(false); });
+    expect(within(sheet).queryByText("Make this group less strict?")).toBeNull();
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Let everyone send messages" }));
+    await waitFor(() => { expect(h.groups.get(services.ctx, gid)?.protection.membersMaySend).toBe(true); });
+    const registry = createActionRegistry({ newOperationId: () => asOperationId("op") });
+    expect(registry.resolve({ actionId: "group-create", params: { name: "News", relationshipIds: ["c-ana"], adminsOnly: true }, ctx: services.ctx, origin: "direct" }))
+      .toMatchObject({ status: "group", intent: { kind: "create_with_protection", protection: 1, adminsOnly: true } });
+    expect(registry.resolve({ actionId: "group-create", params: { name: "News", relationshipIds: ["c-ana"], adminsOnly: "yes" }, ctx: services.ctx, origin: "direct" })).toMatchObject({ status: "rejected" });
   });
 
   it("states: held, undeliverable, blocked and an unfinished add are said honestly; a superseded Commit is silent", async () => {

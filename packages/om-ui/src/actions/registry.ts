@@ -137,6 +137,7 @@ function parseRoomSetting(v: unknown): GroupRoomSetting | null {
     case "join_rule": return x === 1 || x === 2 ? { join_rule: x } : null;
     case "new_device_policy": return x === 1 || x === 2 ? { new_device_policy: x } : null;
     case "members_may_invite": return typeof x === "boolean" ? { members_may_invite: x } : null;
+    case "members_may_send": return typeof x === "boolean" ? { members_may_send: x } : null;
     // Off, or one of the timers a 1:1 chat offers (Core refuses any other from this device).
     case "disappearing_timer": return x === null || (typeof x === "number" && DISAPPEAR_TIMERS_S.includes(x)) ? { disappearing_timer: x } : null;
     default: return null;
@@ -271,15 +272,16 @@ const SPECS: Readonly<Record<string, Spec>> = {
   // Ordinary groups (ADR-0177). They go to `client.groups.do`, never to the generic CoreIntent path. A person's own tap is the only origin:
   // a suggestion (Omnibar, learned rank) cannot start, answer or leave a group. Leave and remove are consequential: the screen states the scope first.
   "group-create": { destructive: false, parse: (p) => {
-    const name = p["name"]; const rel = p["relationshipIds"]; const level = p["protection"];
-    if (!exactly(p, level === undefined ? ["name", "relationshipIds"] : ["name", "relationshipIds", "protection"]) || typeof name !== "string" || name.length > 64 || !Array.isArray(rel) || rel.length < 1 || rel.length > MAX_NEW_GROUP_INVITEES) return null;
+    const name = p["name"]; const rel = p["relationshipIds"]; const level = p["protection"]; const only = p["adminsOnly"];
+    if (!exactly(p, ["name", "relationshipIds", ...(level === undefined ? [] : ["protection"]), ...(only === undefined ? [] : ["adminsOnly"])]) || (only !== undefined && only !== true) || typeof name !== "string" || name.length > 64 || !Array.isArray(rel) || rel.length < 1 || rel.length > MAX_NEW_GROUP_INVITEES) return null;
     const ids: string[] = [];
     for (const r of rel as unknown[]) { const v = id(r); if (v === null || ids.includes(v)) return null; ids.push(v); }
     const relationshipIds = ids.map(asConversationId);
     // No level named: the default Recommended (`create`). A named level is one of the three of ADR-0189; anything else is refused here, never guessed.
-    if (level === undefined) return { group: { kind: "create", name: name.trim(), relationshipIds } };
-    if (level !== 1 && level !== 2 && level !== 3) return null;
-    return { group: { kind: "create_with_protection", name: name.trim(), relationshipIds, protection: level } };
+    if (level === undefined && only !== true) return { group: { kind: "create", name: name.trim(), relationshipIds } };
+    const protection = level === undefined ? 1 : level;
+    if (protection !== 1 && protection !== 2 && protection !== 3) return null;
+    return { group: { kind: "create_with_protection", name: name.trim(), relationshipIds, protection, ...(only === true ? { adminsOnly: true } : {}) } };
   } },
   // One Room setting. Tightening applies at once; a loosening carries `confirmed: true` only after the screen named what changes (Core refuses it otherwise).
   "group-room-setting": { destructive: false, parse: (p) => {

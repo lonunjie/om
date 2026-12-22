@@ -128,6 +128,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const shown = (a: string, name: string): string => { const s = names.sameName(a); return s === null ? name : copy.sameName.of(name, s.index, s.of); };
   const senderLabel = (a: string): string => { const n = names.nameOf(a); return n === null ? copy.members.someone(names.unnamedNumber(a)) : shown(a, n); };
   const entries = timeline(messages, notices);
+  // Core's answer, never a role label: replies, edits and the composer need it; reactions do not.
+  const mayPost = detail.canPost !== false;
   const whoLabel = (a: string): string => (names.isYou(a) ? copy.notices.youChanged : shown(a, names.nameOf(a) ?? copy.notices.someone));
   /** One typed step on a message (react, edit, delete). A refusal is said once, plainly; the message stays as it was. */
   const act = (actionId: string, params: Readonly<Record<string, unknown>>, fail: string, done?: () => void): void => {
@@ -211,11 +213,11 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                     )}
                     {!detail.canSend || !mine ? null : (
                       <>
-                        <IconButton className="om-conv-view__reply" label={`${c.change.edit}: ${gist}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: m.id, text: m.text }); }} />
+                        {mayPost ? <IconButton className="om-conv-view__reply" label={`${c.change.edit}: ${gist}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: m.id, text: m.text }); }} /> : null}
                         <IconButton className="om-conv-view__reply" label={`${c.change.delete}: ${gist}`} icon={<Icon name="trash" size={18} />} onClick={() => { setEditing(null); setDeleting(m.id); }} />
                       </>
                     )}
-                    {onReply === undefined || !detail.canSend ? null : (
+                    {onReply === undefined || !detail.canSend || !mayPost ? null : (
                       <IconButton
                         className="om-conv-view__reply" label={`${c.reply.action}: ${gist}`} icon={<Icon name="reply" size={18} />} aria-pressed={replyingTo === m.id}
                         onClick={() => { onReply({ messageId: asMessageId(m.id), preview: Array.from(m.text).slice(0, 140).join(""), hasAttachment: (m.attachments?.length ?? 0) > 0, outgoing: mine, who: senderLabel(m.senderAccount) }); }}
@@ -224,6 +226,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                   </div>
                   {deleting === m.id ? <DeleteConfirm copy={c.change} onConfirm={() => { act("group-delete-message", { messageId: m.id }, c.change.deleteFailed, () => { setDeleting(null); }); }} onCancel={() => { setDeleting(null); }} /> : null}
                   <ReactionChips copy={c.react} reactions={m.reactions ?? []} onPick={react} />
+                  {m.notSent === true ? <Text as="p" size="sm" tone="secondary" className="om-group-notsent">{c.notSent}</Text> : null}
                   {lastOfRun ? (
                     <span className="om-conv-view__foot">
                       <time dateTime={new Date(m.atMs).toISOString()}>{c.formatTime(m.atMs)}</time>
@@ -241,7 +244,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
         <GroupStatus copy={copy} states={events.states} scope={{ groupId, groupName: group }} onDismissUndeliverable={events.dismissUndeliverable} onDismissSettingBlocked={events.dismissSettingBlocked} onDismissAdmitBlocked={events.dismissAdmitBlocked} />
       )}
       {detail.canSend ? null : <p className="om-group-paused" role="status">{c.paused}</p>}
-      {footer}
+      {mayPost ? footer : <p className="om-group-paused" role="status">{c.adminsOnly}</p>}
       {expressive !== undefined && receivedPack !== null && messages.some((m) => m.attachmentMessageId === receivedPack.messageId && !m.outgoing)
         ? <ExpressivePickerSheet services={services} surface={expressive} receivedPack={receivedPack} onClose={() => { setReceivedPack(null); }} /> : null}
       <p className="om-visually-hidden" role="status">{said}</p>

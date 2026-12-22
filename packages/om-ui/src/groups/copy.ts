@@ -62,6 +62,8 @@ export interface GroupsCopy {
     readonly creating: string;
     /** Said under the button: nobody is added until they say yes. */
     readonly consent: string;
+    /** A choice at creation, off by default. */
+    readonly adminsOnly: string;
   };
   /** The three protection levels (ADR-0189 section 3), by their existing names, each with what it means for the group in one line. */
   readonly protection: {
@@ -143,6 +145,10 @@ export interface GroupsCopy {
     readonly sendFailed: string;
     /** `canSend` is false while the group is changing or this person is leaving. */
     readonly paused: string;
+    /** Said where the composer is, to a person Core reports may not send. */
+    readonly adminsOnly: string;
+    /** On a queued message of ours that was dropped because we may no longer send it. */
+    readonly notSent: string;
     readonly notMember: string;
     readonly loadFailed: string;
     /** Reply, reactions, edit and delete are the chat's own words (the same strings, so a group speaks them as a chat does). */
@@ -211,6 +217,7 @@ export interface GroupsCopy {
     readonly current: string;
     readonly useLevel: (levelLabel: string) => string;
     readonly rows: {
+      readonly send: { readonly title: string; readonly everyone: string; readonly admins: string; readonly restrict: string; readonly restrictCost: string; readonly open: string };
       readonly add: { readonly title: string; readonly anyone: string; readonly admins: string; readonly tighten: string; readonly tightenCost: string; readonly loosen: string };
       readonly join: { readonly title: string; readonly auto: string; readonly approval: string; readonly open: string; readonly tighten: string; readonly tightenCost: string; readonly loosen: string };
       readonly device: { readonly title: string; readonly auto: string; readonly approval: string; readonly tighten: string; readonly tightenCost: string; readonly loosen: string };
