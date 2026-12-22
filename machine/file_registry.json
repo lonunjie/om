@@ -3294,6 +3294,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/channel.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/channel_tests.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/community_directory.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -24820,6 +24834,13 @@
     },
     {
       "path": "verification/vectors/privacy-pass-blind-rsa-vectors.json",
+      "class": "verification_artifact",
+      "domain": "architecture_verification",
+      "license": "Apache-2.0",
+      "authority": "machine_verification_evidence"
+    },
+    {
+      "path": "verification/vectors/publication-link-pin-v1.json",
       "class": "verification_artifact",
       "domain": "architecture_verification",
       "license": "Apache-2.0",

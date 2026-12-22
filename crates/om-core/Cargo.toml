@@ -23,6 +23,8 @@ production = []
 # Same-Wi-Fi delivery (ADR-0336, ADR-0339): the LAN key-fetch responder and requester, envelope listing and intake, and the
 # in-session grant. Allowed in production; both release modules carry it (ADR-0343).
 local-delivery = []
+# Channels (ADR-0365): the pinned reader and the writer over the Publication feed. Allowed in production.
+publications = []
 # Engineering-only scoped engines; unavailable in production builds.
 scope-engines = ["local-delivery"]
 # The real MLS engine for ordinary groups: stock OpenMLS 0.10.0-rc.2 (ADR-0306) behind `GroupCrypto` (groups/openmls.rs).
@@ -63,7 +65,7 @@ openmls = { version = "=0.10.0-rc.2", optional = true, features = ["fork-resolut
 
 [dev-dependencies]
 # Test builds enable the test-only providers (never reachable from a normal or wasm build).
-om-core = { path = ".", features = ["insecure-test-rng", "test-loopback", "fuzz-entry"] }
+om-core = { path = ".", features = ["insecure-test-rng", "test-loopback", "fuzz-entry", "publications"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 # ADR-0306 rule 6: a second OpenMLS crypto provider (libcrux primitives, not RustCrypto) for the profile-3 interop tests

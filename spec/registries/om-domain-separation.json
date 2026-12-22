@@ -1158,6 +1158,14 @@
       "object": "GroupMigration hash (GroupCommitBinding.intent_hash of binding_kind 4, ADR-0286)",
       "wave": "W1",
       "status": "frozen"
+    },
+    {
+      "label": "OM-PUBLICATION-LINK-v1",
+      "use": "hash",
+      "construction": "DS-HASH",
+      "object": "channel link pin (ADR-0365)",
+      "wave": "W3",
+      "status": "frozen"
     }
   ]
 }
