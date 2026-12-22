@@ -15,10 +15,12 @@ export * from "./recovery";
 export * from "./push";
 export * from "./media";
 export * from "./media-sfu";
+export * from "./publication";
 import { USAGE_FEATURE } from "./usage";
 import { RELEASE_FEATURE } from "./release";
 import { RECOVERY_FEATURE } from "./recovery";
 import { PUSH_FEATURE } from "./push";
+import { PUBLICATION_FEATURE } from "./publication";
 import { MEDIA_FEATURE } from "./media";
 import { MEDIA_SFU_FEATURE } from "./media-sfu";
 export { Obj } from "./fields";
@@ -53,4 +55,6 @@ export const FEATURES = {
   mediaSfu: MEDIA_SFU_FEATURE,
   /** Guest passes and hosted guests (ADR-0354, home-api.md section 3.4); offered only where the Home has owner admission and the guest registry. */
   sponsorship: "om.sponsorship.v1",
+  /** The pages of a channel's append-only logs (ADR-0365, home-api.md section 9); offered only where the Home has owner admission. */
+  publicationMirror: PUBLICATION_FEATURE,
 } as const;

@@ -27,7 +27,8 @@
       { "name": "USAGE", "class_name": "UsageMeter" },
       { "name": "PUSH", "class_name": "PushHub" },
       { "name": "SFU", "class_name": "SfuRoom" },
-      { "name": "GUESTS", "class_name": "GuestRegistry" }
+      { "name": "GUESTS", "class_name": "GuestRegistry" },
+      { "name": "PUBLICATIONS", "class_name": "PublicationMirror" }
     ]
   },
   // SQLite-backed Durable Objects are available on the Workers Free plan; no R2, KV or Queues binding is needed.
@@ -42,6 +43,8 @@
     // v5 adds the PushHub (om.relay.push.v1, ADR-0210). Unused, and not advertised, until the owner has admission configured (and OM_PUSH is not 0). It holds this Home's own push signing key, made on first use.
     { "tag": "v5", "new_sqlite_classes": ["PushHub"] },
     { "tag": "v6", "new_sqlite_classes": ["SfuRoom"] },
-    { "tag": "v7", "new_sqlite_classes": ["GuestRegistry"] }
+    { "tag": "v7", "new_sqlite_classes": ["GuestRegistry"] },
+    // v8 (ADR-0365): the publication mirror, one per Home, holding the pages of the owner's channels.
+    { "tag": "v8", "new_sqlite_classes": ["PublicationMirror"] }
   ]
 }

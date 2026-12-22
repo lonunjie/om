@@ -22,7 +22,8 @@
       { "name": "USAGE", "class_name": "UsageMeter" },
       { "name": "PUSH", "class_name": "PushHub" },
       { "name": "SFU", "class_name": "SfuRoom" },
-      { "name": "GUESTS", "class_name": "GuestRegistry" }
+      { "name": "GUESTS", "class_name": "GuestRegistry" },
+      { "name": "PUBLICATIONS", "class_name": "PublicationMirror" }
     ]
   },
   "migrations": [
@@ -32,6 +33,7 @@
     { "tag": "v4", "new_sqlite_classes": ["RecoveryStore"] },
     { "tag": "v5", "new_sqlite_classes": ["PushHub"] },
     { "tag": "v6", "new_sqlite_classes": ["SfuRoom"] },
-    { "tag": "v7", "new_sqlite_classes": ["GuestRegistry"] }
+    { "tag": "v7", "new_sqlite_classes": ["GuestRegistry"] },
+    { "tag": "v8", "new_sqlite_classes": ["PublicationMirror"] }
   ]
 }

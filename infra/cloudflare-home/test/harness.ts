@@ -66,6 +66,7 @@ export async function startHome(opts: { persist?: string; port?: number; vars?: 
       ...(opts.push !== false && /\bPushHub = class\b|\bclass PushHub\b/.test(code) ? { PUSH: { className: "PushHub", useSQLite: true } } : {}),
       ...(/\bGuestRegistry = class\b|\bclass GuestRegistry\b/.test(code) ? { GUESTS: { className: "GuestRegistry", useSQLite: true } } : {}),
       ...(/\bSfuRoom = class\b|\bclass SfuRoom\b/.test(code) ? { SFU: { className: "SfuRoom", useSQLite: true } } : {}),
+      ...(/\bPublicationMirror = class\b|\bclass PublicationMirror\b/.test(code) ? { PUBLICATIONS: { className: "PublicationMirror", useSQLite: true } } : {}),
       ...(opts.blobs !== false && /\bBlobSpool = class\b|\bclass BlobSpool\b/.test(code) ? { BLOBS: { className: "BlobSpool", useSQLite: true } } : {}),
     },
     ...(opts.persist ? { durableObjectsPersist: opts.persist } : {}),

@@ -50,6 +50,11 @@ export const LIMITS = {
   maxDescriptorSeconds: 30 * DAY,
   descriptorReadBurst: 20,
   descriptorReadRefillSeconds: 5,
+  /** Publication mirror (ADR-0365 decision 5): channels per Home, bytes per channel, and each channel's read bucket (all readers together). */
+  maxPublications: 10,
+  maxPublicationBytes: 16 * 1024 * 1024,
+  publicationReadBurst: 600,
+  publicationReadRefillPerSecond: 1,
   /** IntroGate. */
   maxTicketsPerService: 256,
   maxTicketUses: 16,
