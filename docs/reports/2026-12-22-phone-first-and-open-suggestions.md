@@ -31,8 +31,13 @@ phone's own text selection.
   offers real phones: either connect it (needs an account) or remove the line.
 - **Faster cloud tests.** The test machines' processors averaged 13 to 66 percent busy at two tests each, so three or four at once may
   fit. Watch the limit of 16 recovery records per test Home, which more tests on one machine would reach sooner.
-- **A Firefox hang in the group rooms test.** One page sat on "loading" for four minutes and passed on retry (GitHub run
-  51055831786). Different from the Firefox call failure, which is fixed. To reproduce and fix.
+- **A Firefox hang that is not about group rooms.** In run 51055831786 one group test waited four minutes and passed on retry. The log
+  shows that Playwright's `page.goto` never saw the page's `load` event; it does not show a page of OM stuck on a loading screen. The same
+  `page.goto` timeout is in runs 51095473920 and 51011575288 (the device notice test, another server) and 50994702507 (the same-name test,
+  which opens the static development harness with no Beacon and no Core). So it is a navigation in a fresh Firefox page that
+  sometimes never finishes. The cause is not shown: traces are off and test results are not uploaded. No time limit was raised; the one
+  Firefox retry reports such a run as flaky. Next step, if it matters: keep the failed test's results from the run (they hold only made-up
+  identities) or reproduce it where traces can stay local.
 - **Left as they are, on purpose:** the "Turn on notifications" card and the connection bars stay outside the alerts area
   (ADR-0359); an expired blocked request cannot be unblocked (rare, not worth building yet); Block in a contact's details
   still asks first, because unblocking does not bring back messages dropped in between.
