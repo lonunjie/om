@@ -13,8 +13,10 @@ import androidx.webkit.WebViewFeature;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -57,14 +59,23 @@ final class HostBridge {
   private final Activity activity;
   private final Map<String, Op> ops = new HashMap<>();
   private JavaScriptReplyProxy page;
+  private final List<Runnable> onHello = new ArrayList<>();
 
   HostBridge(Activity activity) {
     this.activity = activity;
-    ops.put("hello", (args, reply) -> reply.ok());
+    ops.put("hello", (args, reply) -> {
+      for (Runnable r : onHello) r.run();
+      reply.ok();
+    });
   }
 
   void add(String op, Op handler) {
     ops.put(op, handler);
+  }
+
+  /** Runs when a page starts, before it gets its answer. */
+  void onHello(Runnable r) {
+    onHello.add(r);
   }
 
   /** Injects the object. Must run before the page loads. */

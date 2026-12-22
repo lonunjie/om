@@ -36,10 +36,12 @@ import java.util.List;
 public final class MainActivity extends Activity {
   private static final int REQUEST_FILES = 1;
   private static final int REQUEST_MEDIA_PERMISSIONS = 2;
+  private static final int REQUEST_SAVE = 3;
 
   private WebView web;
   private BundleServer server;
   private HostBridge bridge;
+  private SaveFiles saves;
   private ValueCallback<Uri[]> pendingFiles;
   private PermissionRequest pendingPermission;
 
@@ -77,6 +79,7 @@ public final class MainActivity extends Activity {
     }
 
     bridge = new HostBridge(this);
+    saves = new SaveFiles(this, bridge, REQUEST_SAVE);
     bridge.attach(web, BuildConfig.WEB_HOST);
 
     web.setWebViewClient(new HostClient());
@@ -109,6 +112,7 @@ public final class MainActivity extends Activity {
 
   @Override
   protected void onDestroy() {
+    if (saves != null) saves.close();
     if (web != null) web.destroy();
     super.onDestroy();
   }
@@ -246,6 +250,10 @@ public final class MainActivity extends Activity {
   @Override
   protected void onActivityResult(int requestCode, int resultCode, Intent data) {
     super.onActivityResult(requestCode, resultCode, data);
+    if (requestCode == REQUEST_SAVE) {
+      saves.onResult(resultCode, data);
+      return;
+    }
     if (requestCode != REQUEST_FILES || pendingFiles == null) return;
     pendingFiles.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
     pendingFiles = null;

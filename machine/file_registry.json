@@ -242,6 +242,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/android/app/src/main/java/org/lonunjie/om/SaveFiles.java",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/android/app/src/main/res/drawable/ic_launcher_foreground.xml",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1755,6 +1762,13 @@
     },
     {
       "path": "apps/web/src/core/homeSettings.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/hostSave.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -18527,6 +18541,20 @@
     },
     {
       "path": "packages/om-web-platform/src/host/bridge.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-web-platform/src/host/save.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-web-platform/src/host/save.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

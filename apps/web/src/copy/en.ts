@@ -331,6 +331,8 @@ export const conversationCopy: ConversationCopy = {
     download: (name) => `Download ${name}`,
     downloading: "Downloading",
     downloaded: "Download started",
+    saved: "Saved",
+    notSaved: "Not saved. Try again",
     formatDay: (ms) => shortDay.format(new Date(ms)),
     direct: {
       tooBigNotSent: (limit) => (limit === null || limit <= 0 ? "This file is too big to send, so it was not sent." : `This file is too big to send, so it was not sent. The limit is ${fileSize(limit)}.`),
@@ -2316,6 +2318,7 @@ export const backupCopy = {
     working: "Making your backup. This takes a few seconds.",
     done: (name: string) => `Saved ${name}. Keep a copy somewhere safe, like your cloud drive or a USB stick.`,
     nothing: "You have no chats to back up yet. Come back after your first conversation.",
+    notSaved: "The file was not saved. Try again, or choose another place.",
   },
   restore: {
     heading: "Restore from a backup file",

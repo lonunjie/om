@@ -6,3 +6,4 @@ export * from "./qr/index";
 export { deriveBackupKey } from "./backup";
 export type { BackupCost } from "./backup";
 export * from "./host/bridge";
+export * from "./host/save";

@@ -14,8 +14,16 @@ export const safeFileName = (name: string | undefined, fallback: string): string
   return base === "" || base === "." || base === ".." ? fallback : base.slice(0, 120);
 };
 
-/** Hands decrypted bytes to the browser as a download. The file is never rendered or run inside OM. */
-export function saveBytes(bytes: Uint8Array, name: string): boolean {
+/** Mirrors `SaveFileOutcome` of @om/web-platform, which this package does not depend on. */
+type SaveFileOutcome = "saved" | "cancelled" | "failed";
+type Saver = (file: { readonly name: string; readonly bytes: Uint8Array }) => Promise<SaveFileOutcome>;
+let saver: Saver | undefined;
+/** A host with its own file saver (ADR-0364) registers it once; browsers never do. */
+export function setFileSaver(next: Saver | undefined): void { saver = next; }
+
+/** Hands decrypted bytes to the host's file saver, or to the browser as a download. The file is never rendered or run inside OM. */
+export function saveBytes(bytes: Uint8Array, name: string): boolean | Promise<SaveFileOutcome> {
+  if (saver !== undefined) return saver({ name, bytes });
   if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return false;
   const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" }) /* opaque on purpose: nothing a sender names can make the browser open it as a page */);
   const a = document.createElement("a");
@@ -91,10 +99,17 @@ function FileChip({ services, messageId, a, copy }: { readonly services: Convers
   const name = safeFileName(a.filename, copy.file);
   const status = storedText(a, copy, services.directChannel === true);
   const withdraw = useWithdraw(services, messageId);
+  const [saved, setSaved] = useState<SaveFileOutcome | "choosing" | null>(null);
   const download = async () => {
+    setSaved(null);
     const r = await run();
-    if (r?.ok) saveBytes(r.bytes, safeFileName(r.filename ?? a.filename, copy.file));
+    if (!r?.ok) return;
+    const out = saveBytes(r.bytes, safeFileName(r.filename ?? a.filename, copy.file));
+    if (typeof out === "boolean") return;
+    setSaved("choosing");
+    setSaved(await out);
   };
+  const done = saved === null ? copy.downloaded : saved === "saved" ? copy.saved : saved === "failed" ? copy.notSaved : "";
   return (
     <div className="om-file" data-state={a.state}>
       <span className="om-file__icon" aria-hidden="true"><Icon name="file" /></span>
@@ -114,7 +129,7 @@ function FileChip({ services, messageId, a, copy }: { readonly services: Convers
         <Button variant="quiet" className="om-file__action" disabled={withdraw.busy} onClick={withdraw.run}>{withdraw.busy ? copy.direct.withdrawing : copy.direct.withdraw}</Button>
       ) : null}
       <span className="om-file__note" role="status">
-        {state.status === "done" ? copy.downloaded : state.status === "failed" ? copy.refusal(state.refusal) : ""}
+        {state.status === "done" ? done : state.status === "failed" ? copy.refusal(state.refusal) : ""}
       </span>
     </div>
   );

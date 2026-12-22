@@ -1,5 +1,6 @@
 // Settings > Backup file: save the chats to one file, and read them back from one. Says what a backup holds and does not hold before
 // asking for anything. The password is typed twice to save and once to restore; nothing about how the file is locked is shown.
+import type { SaveFileOutcome } from "@om/web-platform";
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { Button, Icon, PASSPHRASE_MIN_CODE_POINTS, Text, checkNewPassphrase } from "@om/ui";
 import { backupCopy as c, onboardingCopy } from "../copy/en";
@@ -9,7 +10,7 @@ type Notice = { readonly tone: "done" | "problem"; readonly text: string } | nul
 
 const problem = (failure: BackupFailure | "no_chats"): Notice => ({ tone: "problem", text: c.errors[failure] });
 
-export function BackupScreen({ services, download = downloadBytes }: { readonly services: BackupServices; readonly download?: (bytes: Uint8Array, name: string) => void }) {
+export function BackupScreen({ services, download = downloadBytes }: { readonly services: BackupServices; readonly download?: (bytes: Uint8Array, name: string) => Promise<SaveFileOutcome> | undefined | void }) {
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   return (
@@ -31,7 +32,7 @@ export function BackupScreen({ services, download = downloadBytes }: { readonly 
   );
 }
 
-function SaveBackup({ services, download, alive }: { readonly services: BackupServices; readonly download: (bytes: Uint8Array, name: string) => void; readonly alive: { readonly current: boolean } }) {
+function SaveBackup({ services, download, alive }: { readonly services: BackupServices; readonly download: (bytes: Uint8Array, name: string) => Promise<SaveFileOutcome> | undefined | void; readonly alive: { readonly current: boolean } }) {
   const p = onboardingCopy.protect.passphrase;
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -47,9 +48,12 @@ function SaveBackup({ services, download, alive }: { readonly services: BackupSe
     setNotice(null);
     const typed = password;
     setPassword(""); setAgain(""); setShown(false);
-    void services.save(typed).then((r) => {
+    void services.save(typed).then(async (r) => {
       if (!alive.current) return;
-      if (r.ok) { download(r.bytes, r.name); setNotice({ tone: "done", text: c.save.done(r.name) }); } else setNotice(r.failure === "no_chats" ? { tone: "problem", text: c.save.nothing } : problem(r.failure));
+      if (!r.ok) { setNotice(r.failure === "no_chats" ? { tone: "problem", text: c.save.nothing } : problem(r.failure)); return; }
+      const saved = await download(r.bytes, r.name);
+      if (!alive.current || saved === "cancelled") return;
+      setNotice(saved === "failed" ? { tone: "problem", text: c.save.notSaved } : { tone: "done", text: c.save.done(r.name) });
     }).finally(() => { if (alive.current) setBusy(false); });
   };
   return (

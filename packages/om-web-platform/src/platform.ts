@@ -1,3 +1,5 @@
+import { hostBridge } from "./host/bridge";
+import { hostSaver } from "./host/save";
 import type {
   AudioRecording, LocationFix, BackgroundPush, Capability, CapabilityEntry, CapabilityReport, ClipboardWriteResult, FamilyApis,
   FamilyName, LocalContact, LocalContactsMode, LocalDiscoveryMode, PermissionState, PickedFile,
@@ -206,8 +208,10 @@ const builders: Omit<Builders, "expressiveMedia" | "localDelivery"> = {
         return pickViaInput(env, (o?.accept ?? []).join(","), multiple);
       },
     };
-    if (env.showOpenFilePicker !== undefined) return available(api);
-    return env.document?.createElement === undefined ? unavailable("no_file_input") : partial(api, "input_element_fallback");
+    const host = hostBridge(env);
+    const hosted = host === undefined ? api : { ...api, save: hostSaver(host) };
+    if (env.showOpenFilePicker !== undefined) return available(hosted);
+    return env.document?.createElement === undefined ? unavailable("no_file_input") : partial(hosted, "input_element_fallback");
   },
 
   camera: (env) =>
