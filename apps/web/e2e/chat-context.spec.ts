@@ -109,6 +109,7 @@ test("a scheduled message is held on this device and goes out at the chosen time
   const { alice, bob } = await inviteAndChat(browser, BASE);
   const box = alice.getByRole("textbox", { name: /message/i });
   await box.fill("scheduled hello");
+  await alice.getByRole("button", { name: "More", exact: true }).click();
   await alice.getByRole("button", { name: "Schedule for later" }).click();
   const form = alice.getByRole("form", { name: "Schedule this message" });
   await expect(form).toContainText("only while OM is open on this device");

@@ -467,7 +467,9 @@ describe("Room expressive media", () => {
       <GroupComposer {...props} draft="Keep my draft" onDraftChange={() => undefined} />
     </ThemeProvider>;
     const view = render(renderRoom(0));
-    const user = await pick();
+    const user = userEvent.setup();
+    await user.click(button("More"));
+    await user.click(button("Stickers"));
     await install(user);
     await user.click(button("Send Hello smile"));
     expect(await screen.findByText(expressiveCopy.sent)).toBeTruthy();
@@ -503,6 +505,7 @@ describe("Room expressive media", () => {
     render(<GroupComposer {...{ services, groupId, onSent }} copy={groupsCopy} expressive={surface} attachmentCopy={conversationCopy.attachments}
       draft="A pack to share" onDraftChange={() => undefined} />);
     const user = userEvent.setup();
+    await user.click(button("More"));
     await user.click(button(expressiveCopy.attachPack));
     const tray = await screen.findByRole("list", { name: conversationCopy.attachments.tray });
     expect(within(tray).getByText("faces.ompack")).toBeTruthy();
