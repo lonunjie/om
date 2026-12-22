@@ -12,6 +12,7 @@ import {
   type IntroTicketRequest, type IntroductionTicket, type RelayDrainRequest,
 } from "@om/home-wire";
 import type { Env } from "./env";
+import { closed, closesAt, noteEnding, noteMaker } from "./guest-made";
 import { LIMITS, limitsOf } from "./limits";
 import { MAILBOX_SCHEMA, cursorOf, enqueue, nextExpiry, page, purgeExpired } from "./mailbox";
 import { metaNumber, metaString, one, run, setMeta } from "./sql";
@@ -38,17 +39,28 @@ export class IntroGate extends DurableObject<Env> {
   private async schedule(): Promise<void> {
     const t = nextExpiry(this.sql);
     const tickets = one<{ t: number | null }>(this.sql, "SELECT MIN(expires_at) AS t FROM tickets")?.t ?? undefined;
-    const soonest = [t, tickets].filter((x): x is number => x !== undefined);
+    const soonest = [t, tickets, closesAt(this.sql)].filter((x): x is number => x !== undefined);
     if (soonest.length === 0) { await this.ctx.storage.deleteAlarm(); return; }
     await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, Math.min(...soonest) * 1000 + 1000));
   }
 
   override async alarm(): Promise<void> {
     const now = nowSeconds();
+    if (closed(this.sql)) { // the guest's floor is over: nothing stays
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.deleteAll();
+      this.sql.exec(SCHEMA);
+      return;
+    }
     purgeExpired(this.sql, now);
     run(this.sql, "DELETE FROM uses WHERE ticket_id IN (SELECT id FROM tickets WHERE expires_at + ? < ?)", LIMITS.skewSeconds, now);
     run(this.sql, "DELETE FROM tickets WHERE expires_at + ? < ?", LIMITS.skewSeconds, now);
     await this.schedule();
+  }
+
+  /** The guest who made this service has left (guests.ts): it works for the 30-day floor, then closes and keeps nothing (R-266). */
+  async guestEnded(endedAt: number, guestId: string): Promise<void> {
+    if (noteEnding(this.sql, endedAt, guestId)) await this.schedule();
   }
 
   /** Recipient authority over this service: first use claims it, every later use must present the same capability. */
@@ -63,7 +75,7 @@ export class IntroGate extends DurableObject<Env> {
     if (owner !== h) throw new HomeError("unauthorized");
   }
 
-  issueTickets(cap: Uint8Array, req: IntroTicketRequest): Promise<Reply> {
+  issueTickets(cap: Uint8Array, req: IntroTicketRequest, maker = ""): Promise<Reply> {
     return reply(async () => {
       let params;
       try { params = decodeTicketParams(req.params); } catch { throw new HomeError("invalid_request"); }
@@ -72,7 +84,9 @@ export class IntroGate extends DurableObject<Env> {
       if (params.ttlSeconds < 1 || params.ttlSeconds > LIMITS.maxTicketSeconds || params.maxUses < 1 || params.maxUses > LIMITS.maxTicketUses
         || params.payloadLimitBytes < 1 || params.payloadLimitBytes > LIMITS.maxTicketPayload) throw new HomeError("policy_denied");
       // A retried issue request returns the same tickets: ids derive from (service, request_id, index).
+      if (closed(this.sql)) throw new HomeError("revoked");
       await this.serviceAuth(cap, true);
+      noteMaker(this.sql, maker);
       const prefix = cap.slice(0, 8);
       const now = nowSeconds();
       const active = one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM tickets WHERE revoked = 0 AND expires_at + ? >= ?", LIMITS.skewSeconds, now)?.n ?? 0;
@@ -118,6 +132,7 @@ export class IntroGate extends DurableObject<Env> {
       const now = nowSeconds();
       const mr = (() => { try { return parseDeposit(request); } catch { return undefined; } })();
       if (mr?.kind !== "message_request") throw new HomeError("invalid_request");
+      if (closed(this.sql)) throw new HomeError("admission_denied");
       const ticket = one<{ expires_at: number; max_uses: number; used: number; payload_limit: number; revoked: number }>(
         this.sql, "SELECT expires_at, max_uses, used, payload_limit, revoked FROM tickets WHERE id = ?", mr.ticketId);
       if (!ticket || ticket.revoked) throw new HomeError("admission_denied"); // unknown, revoked: one answer, no oracle
@@ -148,6 +163,7 @@ export class IntroGate extends DurableObject<Env> {
   /** Drain accepted requests with sequence greater than `after`; items at or below `after` are acknowledged and deleted. */
   drain(req: RelayDrainRequest): Promise<Reply> {
     return reply(async () => {
+      if (closed(this.sql)) throw new HomeError("revoked");
       await this.serviceAuth(req.cap, false);
       const after = req.after ?? 0;
       run(this.sql, "DELETE FROM items WHERE seq <= ?", after);

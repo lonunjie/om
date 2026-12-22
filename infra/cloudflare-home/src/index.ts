@@ -104,17 +104,17 @@ async function admitted(request: Request, env: Env, only?: readonly string[]): P
 /**
  * Owner admission, or a hosted guest's (ADR-0354). A guest's secret is accepted only to create the resource named by `key` (a queue,
  * key pool, descriptor or introduction service), only while the guest's grant is live, and it counts against the guest's resource
- * budget. Everything else keeps asking for the owner (`admitted`). Returns who was admitted.
+ * budget. Everything else keeps asking for the owner (`admitted`). Returns who was admitted: the guest's id, or "" for the owner.
  */
-async function admittedAs(request: Request, env: Env, key: string): Promise<"owner" | "guest" | false> {
-  if (await admitted(request, env)) return "owner";
+async function admittedAs(request: Request, env: Env, key: string): Promise<string | false> {
+  if (await admitted(request, env)) return "";
   if (!sponsorshipOn(env) || env.GUESTS === undefined) return false;
   const h = request.headers.get(ADMISSION_HEADER);
   if (h === null) return false;
   let secret: Uint8Array;
   try { secret = fromBase64Url(h.trim()); } catch { return false; }
   if (secret.length !== 32) return false;
-  return (await env.GUESTS.get(env.GUESTS.idFromName("guests")).admit(await admissionHash(secret), key, nowS())) ? "guest" : false;
+  return env.GUESTS.get(env.GUESTS.idFromName("guests")).admit(await admissionHash(secret), key, nowS());
 }
 const nowS = (): number => Math.floor(Date.now() / 1000);
 
@@ -403,11 +403,11 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     const who = await admittedAs(request, env, `q:${hex(req.receiveCap.slice(0, 16))}`);
     if (who === false) return fail("unauthorized");
     // From 90% only a guest's first setup (ADR-0354, an invite) may still make a queue; the front door holds every new queue from 97%.
-    if (who !== "guest" && (counted?.level ?? 0) >= 2) return held();
+    if (who === "" && (counted?.level ?? 0) >= 2) return held();
     if (![req.receiveCap, req.depositCap, ...(req.adminCap ? [req.adminCap] : [])].every((c) => wellFormed(c, 16))) return fail("invalid_request");
     const prefix = hex(req.receiveCap.slice(0, 16));
     if (hex(req.depositCap.slice(0, 16)) !== prefix || (req.adminCap && hex(req.adminCap.slice(0, 16)) !== prefix)) return fail("invalid_request");
-    return fromReply(await queueOf(env, req.receiveCap).create(req, who === "guest"));
+    return fromReply(await queueOf(env, req.receiveCap).create(req, who !== ""));
   }
   if (path === "/v1/relay/wake") {
     // The queue is named by a routing label in the subprotocol header, never by the URL; authority arrives in the first frame.
@@ -514,10 +514,11 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     if (m === "GET") return fromReply(await stub.get());
     const cap = bearer(request);
     if (!cap) return fail("unauthorized");
-    if ((m === "PUT" || m === "DELETE") && !(await admittedAs(request, env, `d:${desc[1] ?? ""}`))) return fail("unauthorized");
-    if (m === "PUT") return fromReply(await stub.put(cap, parse(decodeDescriptorPut, await body(request, LIMITS.maxDescriptorBytes + 1024))));
-    if (m === "DELETE") return fromReply(await stub.revoke(cap));
-    return fail("invalid_request");
+    if (m !== "PUT" && m !== "DELETE") return fail("invalid_request");
+    const who = await admittedAs(request, env, `d:${desc[1] ?? ""}`);
+    if (who === false) return fail("unauthorized");
+    if (m === "DELETE") return fromReply(await stub.revoke(cap, who));
+    return fromReply(await stub.put(cap, parse(decodeDescriptorPut, await body(request, LIMITS.maxDescriptorBytes + 1024)), who));
   }
 
   // ----------------------------------------------------------------------------------------------- keys
@@ -525,9 +526,10 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
   if (bundle && m === "PUT") {
     const cap = bearer(request);
     if (!cap) return fail("unauthorized");
-    if (!(await admittedAs(request, env, `k:${bundle[1] ?? ""}`))) return fail("unauthorized");
+    const who = await admittedAs(request, env, `k:${bundle[1] ?? ""}`);
+    if (who === false) return fail("unauthorized");
     const device = fromHex(bundle[1] ?? "");
-    return fromReply(await env.KEYS.get(env.KEYS.idFromName(`k:${bundle[1] ?? ""}`)).publish(cap, device, parse(decodeKeyPublish, await body(request, 4 * LIMITS.maxBundleBytes))));
+    return fromReply(await env.KEYS.get(env.KEYS.idFromName(`k:${bundle[1] ?? ""}`)).publish(cap, device, parse(decodeKeyPublish, await body(request, 4 * LIMITS.maxBundleBytes)), who));
   }
   const grant = /^\/v1\/keys\/bundles\/([0-9a-f]{32})\/fetch-caps$/.exec(path);
   if (grant) {
@@ -566,14 +568,16 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
   // ----------------------------------------------------------------------------------------------- IntroGate
   if (path === "/v1/intro/tickets") {
     const cap = bearer(request);
-    if (!cap || !wellFormed(cap, 8) || !(await admittedAs(request, env, `i:${hex(cap.slice(0, 8))}`))) return fail("unauthorized");
-    return fromReply(await introOf(env, cap).issueTickets(cap, parse(decodeIntroTicketRequest, await body(request, 1024))));
+    if (!cap || !wellFormed(cap, 8)) return fail("unauthorized");
+    const who = await admittedAs(request, env, `i:${hex(cap.slice(0, 8))}`);
+    if (who === false) return fail("unauthorized");
+    return fromReply(await introOf(env, cap).issueTickets(cap, parse(decodeIntroTicketRequest, await body(request, 1024)), who));
   }
   // Revoking an invite revokes its ticket at this gate, so a request that still holds the link fails closed (INVITES_INTROGATE_AND_SPAM 3, 10).
   const ticket = /^\/v1\/intro\/tickets\/([0-9a-f]{32})$/.exec(path);
   if (ticket && m === "DELETE") {
     const cap = bearer(request);
-    if (!cap || !wellFormed(cap, 8) || !(await admittedAs(request, env, `i:${hex(cap.slice(0, 8))}`))) return fail("unauthorized");
+    if (!cap || !wellFormed(cap, 8) || (await admittedAs(request, env, `i:${hex(cap.slice(0, 8))}`)) === false) return fail("unauthorized");
     return fromReply(await introOf(env, cap).revokeTicket(cap, fromHex(ticket[1] ?? "")));
   }
   if (path === "/v1/intro/requests") {

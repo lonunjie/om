@@ -17,6 +17,8 @@ const attempt = <T>(f: () => T): Outcome<T> => {
   try { return { ok: true, value: f() }; } catch (e) { if (e instanceof HomeError) return { ok: false, error: e.errorName }; throw e; }
 };
 
+interface Ending { readonly guest_id: string; readonly ended_at: number; readonly moved: number }
+
 export interface RedeemResult { readonly guest_id: string; readonly expires_at: number }
 
 const hex = (n: number): string => {
@@ -35,9 +37,12 @@ export class GuestRegistry extends DurableObject<Env> {
     this.sql.exec("CREATE TABLE IF NOT EXISTS guests (id TEXT PRIMARY KEY, adm TEXT NOT NULL UNIQUE, redeemed_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, removed_at INTEGER)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS resources (guest_id TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (guest_id, key))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS days (day INTEGER PRIMARY KEY, redeemed INTEGER NOT NULL)");
-    // R-266: a guest's place ended (removed, left, or the grant ran out). `told` is 1 once every queue of the guest has been told; `moved` once the
+    // R-266: a guest's place ended (removed, left, or the grant ran out). `told` is 2 once everything the guest made has been told (1: an older
+    // version told only the queues, so the rest still has to hear); `moved` once the
     // guest said it finished setting up elsewhere (its new route is published to its contacts, so its queues answer deposits with `moved`).
     this.sql.exec("CREATE TABLE IF NOT EXISTS endings (guest_id TEXT PRIMARY KEY, ended_at INTEGER NOT NULL, moved INTEGER NOT NULL DEFAULT 0, told INTEGER NOT NULL DEFAULT 0)");
+    // After an upgrade nothing else may set an alarm for endings an older version already finished.
+    if (one(this.sql, "SELECT 1 AS x FROM endings WHERE told = 1") !== undefined) void this.ctx.storage.setAlarm(Date.now() + 1000);
   }
 
   /** Owner: one new single-use pass. Only its hash is kept. */
@@ -108,7 +113,7 @@ export class GuestRegistry extends DurableObject<Env> {
     await this.tell(now);
   }
 
-  /** Records that a guest's place ended: the earliest end counts, and `moved` only ever turns on. Either change has to reach the queues again. */
+  /** Records that a guest's place ended: the earliest end counts, and `moved` only ever turns on. Either change has to be told again. */
   private ended(guestId: string, at: number, moved: boolean): void {
     run(this.sql, `INSERT INTO endings (guest_id, ended_at, moved, told) VALUES (?, ?, ?, 0) ON CONFLICT(guest_id) DO UPDATE SET
       told = CASE WHEN excluded.ended_at < endings.ended_at OR excluded.moved > endings.moved THEN 0 ELSE endings.told END,
@@ -116,25 +121,33 @@ export class GuestRegistry extends DurableObject<Env> {
   }
 
   /**
-   * Tells every queue of every guest whose place ended (and that has not been told) when it closes and whether the guest moved. Grants that
-   * ran out are noticed here too. A queue that cannot be reached now is tried again by the alarm, so the floor never depends on one call.
+   * Tells everything made by every guest whose place ended (and that has not been told) when it closes, and its queues whether the guest
+   * moved. Grants that ran out are noticed here too. What cannot be reached now is tried again by the alarm, so the floor never depends on one call.
    */
   private async tell(now: number): Promise<void> {
     for (const g of all<{ id: string; expires_at: number }>(this.sql, "SELECT id, expires_at FROM guests WHERE expires_at <= ? AND id NOT IN (SELECT guest_id FROM endings)", now)) this.ended(g.id, g.expires_at, false);
     let failed = false;
-    for (const e of all<{ guest_id: string; ended_at: number; moved: number }>(this.sql, "SELECT guest_id, ended_at, moved FROM endings WHERE told = 0 LIMIT 16")) {
-      const queues = all<{ key: string }>(this.sql, "SELECT key FROM resources WHERE guest_id = ? AND key LIKE 'q:%'", e.guest_id);
+    for (const e of all<Ending>(this.sql, "SELECT guest_id, ended_at, moved FROM endings WHERE told < 2 LIMIT 16")) {
       try {
-        for (const q of queues) await this.env.QUEUES.get(this.env.QUEUES.idFromName(q.key)).guestEnded(e.ended_at, e.moved === 1);
-        run(this.sql, "UPDATE endings SET told = 1 WHERE guest_id = ? AND ended_at = ? AND moved = ?", e.guest_id, e.ended_at, e.moved);
+        for (const r of all<{ key: string }>(this.sql, "SELECT key FROM resources WHERE guest_id = ?", e.guest_id)) await this.tellOne(r.key, e);
+        run(this.sql, "UPDATE endings SET told = 2 WHERE guest_id = ? AND ended_at = ? AND moved = ?", e.guest_id, e.ended_at, e.moved);
       } catch { failed = true; }
     }
     await this.schedule(now, failed);
   }
 
-  /** The next moment something has to be told: a grant running out, or a retry of a queue that could not be reached. */
+  /** A resource key names its kind: `q:` queue, `k:` key pool, `d:` descriptor, `i:` introduction service. */
+  private async tellOne(key: string, e: Ending): Promise<void> {
+    const { QUEUES, KEYS, DESCRIPTORS, INTRO } = this.env;
+    if (key.startsWith("q:")) await QUEUES.get(QUEUES.idFromName(key)).guestEnded(e.ended_at, e.moved === 1);
+    else if (key.startsWith("k:")) await KEYS.get(KEYS.idFromName(key)).guestEnded(e.ended_at, e.guest_id);
+    else if (key.startsWith("d:")) await DESCRIPTORS.get(DESCRIPTORS.idFromName(key)).guestEnded(e.ended_at, e.guest_id);
+    else if (key.startsWith("i:")) await INTRO.get(INTRO.idFromName(key)).guestEnded(e.ended_at, e.guest_id);
+  }
+
+  /** The next moment something has to be told: a grant running out, or a retry of something that could not be reached. */
   private async schedule(now: number, retry: boolean): Promise<void> {
-    const waiting = one(this.sql, "SELECT 1 AS x FROM endings WHERE told = 0") !== undefined;
+    const waiting = one(this.sql, "SELECT 1 AS x FROM endings WHERE told < 2") !== undefined;
     const next = one<{ t: number | null }>(this.sql, "SELECT MIN(expires_at) AS t FROM guests WHERE expires_at > ? AND id NOT IN (SELECT guest_id FROM endings)", now)?.t ?? undefined;
     const due = retry || waiting ? now + 60 : next;
     if (due === undefined) { await this.ctx.storage.deleteAlarm(); return; }
@@ -145,14 +158,14 @@ export class GuestRegistry extends DurableObject<Env> {
     await this.tell(Math.floor(Date.now() / 1000));
   }
 
-  /** May this admission secret create this resource? Counts a new resource against the guest's budget; the same resource again is free. */
-  admit(admHash: string, key: string, now: number): boolean {
+  /** May this admission secret create this resource? Answers the guest's id if so. A new resource counts against the guest's budget; the same one again is free. */
+  admit(admHash: string, key: string, now: number): string | false {
     const g = one<{ id: string; expires_at: number; removed_at: number | null }>(this.sql, "SELECT id, expires_at, removed_at FROM guests WHERE adm = ?", admHash);
     if (g === undefined || g.removed_at !== null || g.expires_at < now) return false;
-    if (one(this.sql, "SELECT 1 AS x FROM resources WHERE guest_id = ? AND key = ?", g.id, key) !== undefined) return true;
+    if (one(this.sql, "SELECT 1 AS x FROM resources WHERE guest_id = ? AND key = ?", g.id, key) !== undefined) return g.id;
     const n = one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM resources WHERE guest_id = ?", g.id)?.n ?? 0;
     if (n >= GUEST_LIMITS.resources) return false;
     run(this.sql, "INSERT INTO resources (guest_id, key) VALUES (?, ?)", g.id, key);
-    return true;
+    return g.id;
   }
 }
