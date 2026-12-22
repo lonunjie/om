@@ -138,7 +138,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
         case "raise_limit": case "update_keys": return Promise.resolve(refuse("large_rooms_off"));
         case "join_call": case "leave_call": case "call_tick": case "describe_call": case "forward_call": return Promise.resolve(refuse("unsupported")); // group calls are engineering-only (ADR-0300)
         // Room topics, moderator removal, services and bridges are engineering-only (ADR-0303), as in a release Core.
-        case "create_topic": case "rename_topic": case "set_topic_status": case "send_in_topic": case "move_to_topic": case "redact":
+        case "create_topic": case "rename_topic": case "set_topic_status": case "send_in_topic": case "move_to_topic":
         case "publish_scope_head": case "announce_scope_record":
         case "admit_scope_member": case "remove_scope_member": return Promise.resolve(refuse("not_in_this_build"));
         case "create": case "create_with_protection": {
@@ -257,6 +257,16 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
           }
           return Promise.resolve(done([{ kind: "message_changed", conversationId: g.id, id: m.id }]));
         }
+        case "redact": {
+          if (!g || !selfIn(g)) return Promise.resolve(refuse("unknown_group"));
+          const at = g.messages.findIndex((m) => m.id === intent.messageId);
+          const m = g.messages[at];
+          if (m === undefined || m.redacted === true) return Promise.resolve(refuse("not_found"));
+          if (m.senderAccount === SELF) return Promise.resolve(refuse("own_message"));
+          if (!g.canManage) return Promise.resolve(refuse("not_authorized"));
+          g.messages[at] = { id: m.id, senderAccount: m.senderAccount, senderDevice: m.senderDevice, epoch: m.epoch, text: "", atMs: m.atMs, outgoing: m.outgoing, redacted: true };
+          return Promise.resolve(done([{ kind: "message_changed", conversationId: g.id, id: m.id }]));
+        }
         case "room_setting": {
           if (!g || !selfIn(g)) return Promise.resolve(refuse("not_a_member"));
           if (!g.canManage) return Promise.resolve(refuse("not_authorized"));
@@ -311,7 +321,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
       }));
       const seen = [...g.messages.map((m) => m.senderAccount), ...g.notices.map((n) => n.byAccount)];
       const former = [...new Set(seen)].filter((a) => !g.members.some((m) => m.account === a)).map((a) => ({ account: a, display: displayOf(ctx, a), you: a === SELF }));
-      return { summary: summary(g), people, former, canSend: selfIn(g), canPost: mayPost(g), description: g.description ?? null, canManageProfile: g.canManage, protection: protectionOf(g.policy) };
+      return { summary: summary(g), people, former, canSend: selfIn(g), canPost: mayPost(g), description: g.description ?? null, canManageProfile: g.canManage, canRedact: g.canManage, protection: protectionOf(g.policy) };
     },
     invites: (ctx) => (loaded ? [...store(ctx).invites.values()] : []).map((i): GroupInviteView => ({ id: i.id, conversationId: i.groupId, groupName: i.groupName, dir: i.dir, state: i.state, relationshipId: i.relationshipId, peerAccount: i.peerAccount, createdMs: i.createdMs })),
     messages: (ctx, id) => {

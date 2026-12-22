@@ -42,7 +42,8 @@ export const groupsTestCopy: GroupsCopy = {
   },
   chat: {
     label: "Group messages", back: "Back", people: (n) => `${String(n)} people`, openPeople: (g) => `People in ${g}`, empty: "No messages yet", incoming: "From", outgoing: "You said",
-    formatTime: (ms) => `t${String(ms)}`, composerLabel: "Message the group", placeholder: "Message", send: "Send", sendFailed: "Not sent", paused: "Updating", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone", notMember: "Not in this group", loadFailed: "Could not open",
+    formatTime: (ms) => `t${String(ms)}`, composerLabel: "Message the group", placeholder: "Message", send: "Send", sendFailed: "Not sent", paused: "Updating", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone", removed: "Removed by an admin",
+    remove: { action: "Remove for everyone", ask: "Remove this message for everyone?", note: "People may have copied it.", confirm: "Yes, remove it", failed: "Not removed" }, notMember: "Not in this group", loadFailed: "Could not open",
     reply: testCopy.reply, react: testCopy.react, change: testCopy.change,
   },
   sameName: {

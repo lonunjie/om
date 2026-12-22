@@ -583,6 +583,9 @@ pub(crate) enum MutationAuth {
         post: bool,
         reply: bool,
         react: bool,
+        /// Absent in records written before moderator removal was held.
+        #[serde(default)]
+        moderate: bool,
     },
 }
 

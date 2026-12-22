@@ -491,6 +491,24 @@ describe("groups UI on the loopback harness", () => {
     expect(await runGroupAction(services, "group-room-setting", { conversationId: gid, setting: { profile: { name: "  ", description: "" } } })).toEqual({ ok: false, refused: "invalid" });
   });
 
+  it("an admin removes another member's message after asking, and a line says so in its place", { timeout: 15000 }, async () => {
+    const { h, services } = setup();
+    h.groups.simulateInvite(services.ctx, ANA, "Family");
+    const view = render(<Screen services={services} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
+    const gid = h.groups.list(services.ctx)[0]?.conversationId ?? asGroupId("");
+    h.groups.simulateMessage(services.ctx, gid, "acct-c-ana", "regrettable words");
+    await userEvent.click(await screen.findByRole("button", { name: /^Remove for everyone/ }, { timeout: 5000 }));
+    expect(await axeViolations(view.container)).toEqual([]);
+    await userEvent.click(within(screen.getByRole("group", { name: "Remove this message for everyone?" })).getByRole("button", { name: "Yes, remove it" }));
+    expect(await screen.findByText("Removed by an admin")).toBeTruthy();
+    expect(screen.queryByText("regrettable words")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Remove for everyone/ })).toBeNull();
+    const id = h.groups.messages(services.ctx, gid)[0]?.id ?? "";
+    expect(await runGroupAction(services, "group-redact-message", { conversationId: gid, messageId: id })).toEqual({ ok: false, refused: "not_found" });
+  });
+
   it("states: held, undeliverable, blocked and an unfinished add are said honestly; a superseded Commit is silent", async () => {
     const { h, services } = setup();
     const { container } = render(<Screen services={services} />);

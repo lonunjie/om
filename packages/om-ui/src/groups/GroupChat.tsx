@@ -1,5 +1,6 @@
 import { PollCard, PollForm } from "./Polls";
 import { GroupProfile } from "./GroupProfile";
+import { RemoveConfirm } from "./RemoveConfirm";
 import { RichText } from "../conversations/richtext";
 import { textWithMentions } from "../conversations/mentions";
 import { useMentions } from "../conversations/MentionPicker";
@@ -97,6 +98,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const [picking, setPicking] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ readonly id: string; readonly text: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [marked, setMarked] = useState<string | null>(null);
   const [receivedPack, setReceivedPack] = useState<{ messageId: MessageId; index: number; sender: string } | null>(null);
@@ -190,7 +192,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                   <div className="om-conv-view__row">
                     <div className="om-conv-view__bubble">
                       {reply === undefined ? null : <Quote reply={reply} name={original === undefined ? "" : senderLabel(original.senderAccount)} copy={c.reply} onJump={(id) => { jumpTo(id); }} />}
-                      {editing?.id === m.id
+                      {m.redacted === true ? <Text as="p" size="sm" tone="secondary">{c.removed}</Text>
+                        : editing?.id === m.id
                         ? <EditForm copy={c.change} text={editing.text} onChange={(next) => { setEditing({ id: m.id, text: next }); }} onSave={() => { act("group-edit-message", { messageId: m.id, text: editing.text }, c.change.editFailed, () => { setEditing(null); }); }} onCancel={() => { setEditing(null); }} />
                         : m.poll !== undefined ? <PollCard question={m.text} poll={m.poll} copy={copy.poll} busy={false} onVote={(optionIds) => { act("group-vote-poll", { pollId: m.id, optionIds }, copy.poll.failed); }} onClose={() => { act("group-close-poll", { pollId: m.id }, copy.poll.failed); }} />
                         : m.text === "" ? null : <div className="om-group-text"><RichText doc={textWithMentions(m.text, (m.mentions ?? []).map((x) => ({ ...x, me: names.isYou(x.account) })))} copy={copy.richText} /></div>}
@@ -206,19 +209,22 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                       )}
                       {expressive !== undefined && m.expressiveFallback === true ? <Text as="p" size="sm" tone="secondary">{expressive.copy.roomFallback}</Text> : null}
                     </div>
-                    {!detail.canSend ? null : (
+                    {!detail.canSend || m.redacted === true ? null : (
                       <ReactionControl
                         copy={c.react} gist={gist} open={picking === m.id} onToggle={() => { setPicking((p) => (p === m.id ? null : m.id)); }} onClose={() => { setPicking(null); }}
                         onPick={react} isMine={(key) => m.reactions?.some((r) => r.key === key && r.mine) ?? false}
                       />
                     )}
-                    {!detail.canSend || !mine ? null : (
+                    {!detail.canSend || mine || m.redacted === true || detail.canRedact !== true ? null : (
+                      <IconButton className="om-conv-view__reply" label={`${c.remove.action}: ${gist}`} icon={<Icon name="trash" size={18} />} onClick={() => { setRemoving(m.id); }} />
+                    )}
+                    {!detail.canSend || !mine || m.redacted === true ? null : (
                       <>
                         {mayPost ? <IconButton className="om-conv-view__reply" label={`${c.change.edit}: ${gist}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: m.id, text: m.text }); }} /> : null}
                         <IconButton className="om-conv-view__reply" label={`${c.change.delete}: ${gist}`} icon={<Icon name="trash" size={18} />} onClick={() => { setEditing(null); setDeleting(m.id); }} />
                       </>
                     )}
-                    {onReply === undefined || !detail.canSend || !mayPost ? null : (
+                    {onReply === undefined || !detail.canSend || !mayPost || m.redacted === true ? null : (
                       <IconButton
                         className="om-conv-view__reply" label={`${c.reply.action}: ${gist}`} icon={<Icon name="reply" size={18} />} aria-pressed={replyingTo === m.id}
                         onClick={() => { onReply({ messageId: asMessageId(m.id), preview: Array.from(m.text).slice(0, 140).join(""), hasAttachment: (m.attachments?.length ?? 0) > 0, outgoing: mine, who: senderLabel(m.senderAccount) }); }}
@@ -226,6 +232,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                     )}
                   </div>
                   {deleting === m.id ? <DeleteConfirm copy={c.change} onConfirm={() => { act("group-delete-message", { messageId: m.id }, c.change.deleteFailed, () => { setDeleting(null); }); }} onCancel={() => { setDeleting(null); }} /> : null}
+                  {removing === m.id && m.redacted !== true ? <RemoveConfirm copy={c.remove} cancel={c.change.cancel} onConfirm={() => { act("group-redact-message", { messageId: m.id }, c.remove.failed, () => { setRemoving(null); }); }} onCancel={() => { setRemoving(null); }} /> : null}
                   <ReactionChips copy={c.react} reactions={m.reactions ?? []} onPick={react} />
                   {m.notSent === true ? <Text as="p" size="sm" tone="secondary" className="om-group-notsent">{c.notSent}</Text> : null}
                   {lastOfRun ? (

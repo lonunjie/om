@@ -3,6 +3,7 @@
 - **Status:** Accepted for engineering (delegated product completion; additive).
 - **Date:** 2026-12-22
 - **Decided by:** the agent, within the job scope set by the operator (the five items below); the judgment calls are named as such.
+- **Amends:** [`ADR-0303`](ADR-0303-room-scope-data-travels-in-the-room.md) rule 9, for `moderation.redact` only (point 4).
 - **Builds on:** ADR-0086, ADR-0121, ADR-0128, ADR-0176, ADR-0189, ADR-0198, ADR-0303.
 - **Design sources read:** the documents of the domains `client_endpoint_distribution`, `crypto_1to1`, `discovery_first_contact`, `identity_control_recovery`, `metadata_privacy`, `relay_reachability`, `time_ordering_events` and `ux_accessibility_personalization`, and [`CONSTITUTION_DIGEST.md`](../docs/constitution/CONSTITUTION_DIGEST.md).
 
@@ -22,10 +23,12 @@ A group had no way to say who may write in it, to share the admin's work, to cha
    - **At least one admin remains:** a change that would leave no member able to hand out the whole `Admin` role is refused `last_admin`.
    - The member list offers each action only where Core's own reducer would accept it, never from a role name.
 3. **Group name and description** are `control.profile.set` under `room.manage_profile`, edited in the group's settings and told to every member. The screen bounds them at 64 and 500 characters, inside the frozen limits (256 and 4096 bytes); an empty description removes it. The avatar reference is carried through unchanged.
+4. **An admin removes a member's message** with the frozen `moderation.redact` body (kind 7) under `room.redact_others`. ADR-0303 carried it in engineering builds only; it moves to every build, and topics, services and bridges stay where they were. It asks first, the message stays listed as "Removed by an admin", and it is distinct from the author's own delete (refused `own_message` here). A removal that arrives before its message is held and applied when the message comes (EVENT_MODEL, dangling state events). It does not claim to erase what people already read or copied.
 
 ## Consequences
 
 - A client that predates this change applies the role edit (an existing operation), refuses its own user's send as `not_authorized`, and words the notice as a change of "a group setting".
 - **The creator cannot leave their group** (unchanged, and short of the design): Core refuses the leave of the last governance principal, and `control.governance.set`, which "transfer ownership" needs, is not built. SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION ("Orphaned governance") says self-leave continues. Open.
 - **Two changes from one state split the group** (existing behaviour, now reachable by two admins): a device accepts its own Commit at once and the one that is not the CommitCoordinator is not pulled back onto the coordinator's branch; each side then refuses the other's Commit as `stale_parent`. ADR-0189 section 2 expects non-reducing changes to be sequenced by the one coordinator, and there is no route today that carries another admin's settings intent to it. Open.
+- A client from before this change ignores kind 7, as it did: it goes on showing the removed message.
 - The beta still says "not independently audited; no security claims".

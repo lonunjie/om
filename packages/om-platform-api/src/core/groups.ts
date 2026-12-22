@@ -59,15 +59,16 @@ export type GroupIntent =
   /** Delete our own message for everyone in the Room; refused `not_author` for another member's (`message.delete`). */
   | { readonly kind: "delete_message"; readonly conversationId: GroupId; readonly messageId: string }
   /**
-   * Room topics and moderator removal (ADR-0303 slice 1), engineering builds only: elsewhere refused `not_in_this_build`.
+   * Room topics (ADR-0303 slice 1), engineering builds only: elsewhere refused `not_in_this_build`.
    * Creating a topic needs `room.create_topic`; renaming or changing its status, its creator or `room.manage_topics`; moving
-   * a message, its author or `room.manage_topics`; removing another member's message, `room.redact_others`.
+   * a message, its author or `room.manage_topics`.
    */
   | { readonly kind: "create_topic"; readonly conversationId: GroupId; readonly title: string }
   | { readonly kind: "rename_topic"; readonly conversationId: GroupId; readonly topicId: string; readonly title: string }
   | { readonly kind: "set_topic_status"; readonly conversationId: GroupId; readonly topicId: string; readonly status: GroupTopicStatus }
   | { readonly kind: "send_in_topic"; readonly conversationId: GroupId; readonly topicId: string; readonly text: string }
   | { readonly kind: "move_to_topic"; readonly conversationId: GroupId; readonly messageId: string; readonly topicId?: string }
+  /** Remove another member's message for everyone; needs `room.redact_others` (ADR-0366 point 4). One's own is `delete_message`. */
   | { readonly kind: "redact"; readonly conversationId: GroupId; readonly messageId: string }
   /**
    * Room services and bridges (ADR-0303 slice 3, wire ADR-0307), engineering builds only. `object` 1 is a service, 2 a
@@ -307,6 +308,8 @@ export interface GroupDetailView {
   readonly description?: string | null;
   /** This person may rename the group and describe it. */
   readonly canManageProfile?: boolean;
+  /** This person may remove another member's message. */
+  readonly canRedact?: boolean;
   readonly protection: GroupProtectionView;
   /** Services and bridges that are members and read everything (ADR-0309). Missing on older Core builds. */
   readonly automated?: readonly GroupAutomatedMemberView[];
@@ -384,7 +387,7 @@ export interface GroupMessageView {
   readonly replyTo?: string;
   /** An accepted edit replaced the text. */
   readonly edited?: boolean;
-  /** A member who may moderate removed it for everyone; `text` is empty (ADR-0303, engineering builds only). */
+  /** A member who may moderate removed it for everyone; `text` is empty. */
   readonly redacted?: true;
   /** Ours, dropped from the queue because this person may no longer send it: it did not reach everyone. */
   readonly notSent?: true;

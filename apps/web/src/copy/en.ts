@@ -998,7 +998,8 @@ export const groupsCopy: GroupsCopy = {
     label: "Group messages", back: "Back to chats", people: (n) => `${String(n)} ${n === 1 ? "person" : "people"}`, openPeople: (g) => `People in ${g}`,
     empty: "No messages yet. Say hello.", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(ms)),
     composerLabel: "Message the group", placeholder: "Message", send: "Send", sendFailed: "That was not sent. Try again.",
-    paused: "The group is being updated. You can write again in a moment.", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone", notMember: "You are not in this group.", loadFailed: "This group could not be opened.",
+    paused: "The group is being updated. You can write again in a moment.", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone", removed: "Removed by an admin",
+    remove: { action: "Remove for everyone", ask: "Remove this message for everyone?", note: "It is removed from this group on people’s devices. Anyone may already have read or copied it.", confirm: "Remove", failed: "That message was not removed. Try again." }, notMember: "You are not in this group.", loadFailed: "This group could not be opened.",
     reply: conversationCopy.reply, react: conversationCopy.react, change: conversationCopy.change,
   },
   sameName: {

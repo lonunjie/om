@@ -402,6 +402,12 @@ const SPECS: Readonly<Record<string, Spec>> = {
     return { group: { kind: "delete_message", conversationId: asGroupId(g), messageId: m } };
   } },
   // Room topics (ADR-0303), engineering builds only: Core refuses `not_in_this_build` elsewhere and checks the capability itself.
+  "group-redact-message": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const m = id(p["messageId"]);
+    if (!exactly(p, ["conversationId", "messageId"]) || g === null || m === null) return null;
+    return { group: { kind: "redact", conversationId: asGroupId(g), messageId: m } };
+  } },
+  // Room topics (ADR-0303), engineering builds only: Core refuses `not_in_this_build` elsewhere and checks the capability itself.
   "group-create-topic": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]); const t = p["title"];
     if (!exactly(p, ["conversationId", "title"]) || g === null || typeof t !== "string" || t.trim() === "" || new TextEncoder().encode(t).length > MAX_TOPIC_TITLE_BYTES) return null;

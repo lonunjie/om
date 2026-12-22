@@ -147,6 +147,10 @@ export interface GroupsCopy {
     readonly paused: string;
     /** Said where the composer is, to a person Core reports may not send. */
     readonly adminsOnly: string;
+    /** An admin removing another member's message for everyone. */
+    readonly remove: { readonly action: string; readonly ask: string; readonly note: string; readonly confirm: string; readonly failed: string };
+    /** In place of a message an admin removed. */
+    readonly removed: string;
     /** On a queued message of ours that was dropped because we may no longer send it. */
     readonly notSent: string;
     readonly notMember: string;

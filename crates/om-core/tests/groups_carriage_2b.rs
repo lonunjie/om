@@ -2834,3 +2834,73 @@ fn an_admin_renames_and_describes_the_room_and_every_member_is_told() {
     drain(&mut ps, 0);
     assert_eq!(ps[2].detail(&conv).description, None);
 }
+
+#[test]
+fn an_admin_removes_another_members_message_and_everyone_sees_that_it_was_removed() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    say(&mut ps[1], &conv, "regrettable").unwrap();
+    drain(&mut ps, 1);
+    let id = message(&ps[0], &conv, "regrettable").id;
+    let remove = GroupIntent::Redact {
+        conversation_id: conv.clone(),
+        message_id: id.clone(),
+    };
+    // a member may not, and the author deletes rather than removes
+    assert!(!ps[2].detail(&conv).can_redact);
+    assert_eq!(
+        ps[2].dob(remove.clone()).unwrap_err().0,
+        "not_authorized"
+    );
+    assert_eq!(ps[1].dob(remove.clone()).unwrap_err().0, "own_message");
+    assert!(ps[0].detail(&conv).can_redact);
+    ps[0].dob(remove.clone()).unwrap();
+    drain(&mut ps, 0);
+    for i in [0usize, 1, 2] {
+        let GroupView::Messages(m) = ps[i].view(GroupQuery::Messages {
+            conversation_id: conv.clone(),
+        }) else {
+            unreachable!()
+        };
+        let m = m.into_iter().find(|x| x.id == id).expect("still listed");
+        assert!(m.redacted && m.text.is_empty(), "member {i}");
+    }
+    // a second removal changes nothing
+    assert_eq!(ps[0].dob(remove).unwrap_err().0, "not_found");
+}
+
+#[test]
+fn a_removal_that_arrives_before_the_message_still_removes_it() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    say(&mut ps[1], &conv, "regrettable").unwrap();
+    // only the admin gets it for now
+    let items = ps[1].outbox();
+    let mut late = vec![];
+    let mut done = vec![];
+    for it in items {
+        for s in ps[1].seal(&it.to_outbound().unwrap()).unwrap() {
+            if hex(&s.device) == ps[0].device_hex() {
+                ps[0].open(&s.wrapper).unwrap();
+            } else {
+                late.push(s);
+            }
+        }
+        done.push(it.id);
+    }
+    let bob = &mut ps[1];
+    let step = bob.rt.core.group_outbox_done(&bob.ctx, &done).unwrap();
+    assert!(bob.rt.settle(&step));
+    let id = message(&ps[0], &conv, "regrettable").id;
+    ps[0]
+        .dob(GroupIntent::Redact {
+            conversation_id: conv.clone(),
+            message_id: id.clone(),
+        })
+        .unwrap();
+    drain(&mut ps, 0);
+    for s in late {
+        ps[2].open(&s.wrapper).unwrap();
+    }
+    assert!(!ps[2].texts(&conv).contains(&"regrettable".to_string()));
+}
