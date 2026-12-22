@@ -1,6 +1,6 @@
 # Design summary: groups
 
-<!-- sources: 7503d756847f07b2546d4e5d1d4dde276d56f6e57c4808edb89bd6cd93e6a4a3 -->
+<!-- sources: f9b90e045298b5d429585dab63b330b6e91ad96edb74459ad7e1c9d91302a5b8 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Group code itself needs the originals in full.
@@ -60,6 +60,7 @@
 - No group server. Each copy is separately sealed per destination device through that device's per-group route; relays never see raw MLS. [GROUP_CHAT_ARCHITECTURE §Delivery; ADR-0189 §1 Carriage]
 - Each device mints its own route and deposit capability per group (own queue); after a removal everyone rotates routes and revokes the old one. A sender with no live route queues, never falls back. [ADR-0189 §1 Carriage; ADR-0214 §Decision]
 - A route lasts 30 days and renews from about day 15; a device that was away sends its fresh route to contacts over the 1:1 lane (kind 21). [ADR-0346 §Decision; ADR-0351 §Decision]
+- A Commit or Welcome too big for one frame is sealed as pieces in a BlobStore, the pointer and key sent end to end (up to 32 MiB). [ADR-0317 §Decision; ADR-0337 §Decision]
 - Early Commits wait in a bounded queue (8 entries, 7 days); buffering grants no authority. [ADR-0212 §Decision]
 - Admission evidence (ACS chain) travels in the Welcome or Add Commit and never replaces existing pins. [ADR-0212 §Decision]
 
