@@ -46,8 +46,11 @@ portability = ["dep:om-archive-reader"]
 # the person turns it on. The engineering scope artifact carries it through `scope-engines`.
 local-delivery = ["om-core/local-delivery"]
 
+# Channels (ADR-0365) and the public feed reader. Both release modules carry it.
+publications = ["om-core/publications"]
+
 # Opt-in scope commands for the separate engineering artifact. Off in every release.
-scope-engines = ["portability", "local-delivery", "om-core/scope-engines"]
+scope-engines = ["portability", "local-delivery", "publications", "om-core/scope-engines"]
 
 [dev-dependencies]
 om-core = { path = "../om-core", features = ["insecure-test-rng", "test-loopback"] }

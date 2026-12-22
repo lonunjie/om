@@ -37,6 +37,9 @@ if (!scope) features.push("portability");
 // envelopes, file-transfer reducers, frame codec, sealed signal and typing hints. The per-contact choice stays off until the person turns it on.
 // The scope artifact already carries it through `scope-engines`.
 if (!scope) features.push("local-delivery");
+// Channels (`publications`, ADR-0365) are packaged into both release modules: the pinned reader and the one-device writer.
+// The scope artifact already carries them through `scope-engines`.
+if (!scope) features.push("publications");
 // `--expressive` keeps its own file name for the browser-path fuzz suite (V-012); it is now the same build as `--groups`.
 if (expressive) features.push("groups-openmls");
 execFileSync("cargo", ["build", "-p", "om-wasm", "--target", "wasm32-unknown-unknown", "--release", "--locked", "--features", features.join(",")], { cwd: root, env, stdio: "inherit" });

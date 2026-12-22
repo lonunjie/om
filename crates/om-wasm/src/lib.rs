@@ -15,6 +15,8 @@ pub mod bridge;
 
 #[allow(unsafe_code)]
 mod abi;
+#[cfg(feature = "publications")]
+mod channels;
 #[cfg(feature = "scope-engines")]
 mod communities;
 #[cfg(feature = "groups-openmls")]
@@ -23,3 +25,5 @@ mod groups_selftest;
 mod plugins;
 #[cfg(feature = "portability")]
 mod portability;
+#[cfg(feature = "publications")]
+mod publications;

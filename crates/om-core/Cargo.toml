@@ -26,7 +26,7 @@ local-delivery = []
 # Channels (ADR-0365): the pinned reader and the writer over the Publication feed. Allowed in production.
 publications = []
 # Engineering-only scoped engines; unavailable in production builds.
-scope-engines = ["local-delivery"]
+scope-engines = ["local-delivery", "publications"]
 # The real MLS engine for ordinary groups: stock OpenMLS 0.10.0-rc.2 (ADR-0306) behind `GroupCrypto` (groups/openmls.rs).
 # DEPENDS ON ADR-0187, which is a proposed delegated draft, not accepted. Off by default; not part of `production`.
 groups-openmls = ["dep:openmls", "dep:openmls_rust_crypto", "dep:openmls_basic_credential", "dep:openmls_traits"]

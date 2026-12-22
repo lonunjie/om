@@ -45,3 +45,7 @@ Photos and files in posts (a Beacon's photo space is a week-long hand-over area,
 - A public channel run by one person can still be recognised by its content, its Beacon address or the owner telling people. The separate account avoids a cryptographic link, not every link: the Beacon address in the link is the same one the owner's contacts know. The create screen says this.
 
 Design-Departures: ADR-0261 point 4 (independent review before release moved to the stability phase by ADR-0347).
+
+## Amendment 2026-12-23: measured size
+
+Measured with `publications` in both release modules: `om_wasm.wasm` 11,246,366 bytes (3,148,394 gzip), `om_wasm_groups.wasm` 13,458,303 bytes (3,811,085 gzip). The groups-minus-base delta that ADR-0187 budgets is +2,211,937 raw and +662,691 gzip, over the limit of +2,169,546 and +652,950. It was already over before this change (ADR-0341 recorded +2,213,154 and +663,083), and the limit is left as it is.

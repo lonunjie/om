@@ -1278,6 +1278,10 @@ pub struct AppState {
         skip_serializing_if = "crate::events::DanglingMutations::is_empty"
     )]
     pub dangling_mutations: crate::events::DanglingMutations,
+    /// Channels this device writes (ADR-0365): PublicationID hex to the hex of `channel::Owner::to_bytes`, which holds the
+    /// channel's secret keys. Kept whatever the build, so a module without `publications` never drops them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub channels: BTreeMap<String, SecretHex>,
     /// Device-local call preferences and replay tombstones. Neither enters account sync or history export.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub calls_disabled: BTreeSet<String>,
