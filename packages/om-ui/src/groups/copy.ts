@@ -211,6 +211,13 @@ export interface GroupsCopy {
     readonly leaveStay: string;
     /** What leaving and removing do not do. */
     readonly leaveNote: string;
+    /** The last person in charge chooses who takes over before the leave question (ADR-0367). */
+    readonly takeOver: string;
+    readonly takeOverNote: string;
+    readonly takeOverAsk: (name: string) => string;
+    /** What the person chosen will be able to do. */
+    readonly takeOverAskNote: string;
+    readonly takeOverConfirm: string;
     readonly removeNote: string;
     /** People who join later see only what is said after they join. */
     readonly historyNote: string;
@@ -294,6 +301,8 @@ export interface GroupsCopy {
     readonly value: (field: string, code: string) => string | null;
     /** "Alice made Ben an admin"; `whom` is null for the person using this device. */
     readonly admin: (who: string, whom: string | null, added: boolean) => string;
+    /** `whom` is null for the person reading. */
+    readonly inCharge: (who: string, whom: string | null) => string;
     readonly youChanged: string;
     readonly someone: string;
     /** The line for a change of the disappearing timer, naming who changed it; `seconds` is null when it was turned off. One line, no full stop. */

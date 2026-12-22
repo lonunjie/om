@@ -4,7 +4,7 @@
 - **Date:** 2026-12-23
 - **Decided by:** the agent, within the job scope set by the operator; the judgment calls are named as such, with the alternatives.
 - **Builds on:** ADR-0121, ADR-0122, ADR-0128, ADR-0163, ADR-0173, ADR-0176, ADR-0189, ADR-0331, ADR-0366.
-- **Design sources read:** the documents of the domains `crypto_1to1`, `discovery_first_contact`, `identity_control_recovery`, `metadata_privacy`, `relay_reachability` and `time_ordering_events`, [`GROUP_COMMIT_AND_STATE_CONVERGENCE.md`](../docs/architecture/groups/GROUP_COMMIT_AND_STATE_CONVERGENCE.md), and [`CONSTITUTION_DIGEST.md`](../docs/constitution/CONSTITUTION_DIGEST.md).
+- **Design sources read:** the documents of the domains `client_endpoint_distribution`, `crypto_1to1`, `discovery_first_contact`, `identity_control_recovery`, `metadata_privacy`, `relay_reachability`, `time_ordering_events` and `ux_accessibility_personalization`, [`GROUP_COMMIT_AND_STATE_CONVERGENCE.md`](../docs/architecture/groups/GROUP_COMMIT_AND_STATE_CONVERGENCE.md), and [`CONSTITUTION_DIGEST.md`](../docs/constitution/CONSTITUTION_DIGEST.md).
 
 ## Context
 
@@ -19,6 +19,7 @@ ADR-0366 left two gaps open. The creator of a group is its only governance princ
 3. **`governance.set` as Core applies it:** only a member who sits in governance may make it (the capability is protected, so the role alone is not enough); every principal is a member and a person; one approval stays enough, because no build collects a second (`quorum_not_supported`); a change after which nobody could hand out the whole `Admin` role is refused `last_admin`; a `reducing` claim that adds authority is refused, as ADR-0176 asks of the receiver. Every member is told who is now in charge.
 4. **Core refuses a leave it knows everyone will refuse**, before anything is sent, so it no longer closes the group on the device that asked.
 5. **Alone in a group, leaving ends it** on that device: there is nobody to tell.
+6. **On screen,** Leave group first says "Choose who takes over" when Core reports that this person is the only one in charge, says what the person chosen will be able to do, and then asks the usual leave question. Nothing is chosen for them.
 
 **Alternatives not taken:** an empty governance set (the wire object is 1 to 64 principals, and the state rules need one); choosing the successor for the person (it hands over authority nobody asked to give).
 

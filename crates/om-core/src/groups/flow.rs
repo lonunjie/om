@@ -1284,6 +1284,13 @@ pub(super) fn device_intent_body(
     )
 }
 
+/// Whether anyone but `me` is in the group. A service or bridge is not a person (ADR-0309).
+fn others_remain(g: &GroupState, me: &Principal) -> bool {
+    g.membership
+        .iter()
+        .any(|x| x.principal.kind == super::PRINCIPAL_ACCOUNT && x.principal != *me)
+}
+
 fn target_args(who: &Principal, incarnation: &[u8]) -> Value {
     m(vec![
         (0, p_val(who)),
@@ -2183,11 +2190,7 @@ impl AppState {
             target_args(&me, &inc),
         );
         // The last person in the group ends it: there is nobody to tell, so it is only dropped here.
-        if !g
-            .membership
-            .iter()
-            .any(|x| x.principal.kind == super::PRINCIPAL_ACCOUNT && x.principal != me)
-        {
+        if !others_remain(&g, &me) {
             self.group_forget(conv);
             rep.events.push(GroupEvent::NoLongerMember {
                 conversation_id: conv.to_vec(),
@@ -4894,7 +4897,7 @@ impl AppState {
                     can_pin: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(CAP_PIN),
-                    leave_needs_successor: g.membership.len() > 1
+                    leave_needs_successor: others_remain(&g, &Principal::account(un(&me)?))
                         && g.governance.principals == [Principal::account(un(&me)?)],
                     protection: ProtectionView {
                         profile: g.policy.security_profile,

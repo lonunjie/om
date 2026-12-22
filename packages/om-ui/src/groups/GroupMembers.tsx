@@ -34,7 +34,7 @@ export interface GroupMembersProps {
   readonly archive?: ArchiveControl | undefined;
 }
 
-type Pending = { readonly kind: "remove"; readonly account: string; readonly name: string } | { readonly kind: "admin"; readonly account: string; readonly name: string; readonly admin: boolean } | { readonly kind: "leave" };
+type Pending = { readonly kind: "remove"; readonly account: string; readonly name: string } | { readonly kind: "admin"; readonly account: string; readonly name: string; readonly admin: boolean } | { readonly kind: "leave" } | { readonly kind: "takeover" } | { readonly kind: "successor"; readonly account: string; readonly name: string };
 
 /**
  * Who is in a group, and what a person can do about it: add, remove, leave. Whether the person is allowed is Core's call and its refusal
@@ -59,6 +59,10 @@ export function GroupMembers({ services, copy, detail, names, invites, chats, on
   ]);
   const shown = (key: string, name: string): string => { const s = same.of(key); return s === null ? name : copy.sameName.of(name, s.index, s.of); };
   const rows = detail.people.map((p) => ({ p, text: shown(keyOfMember(p.account), label(p.account)), seed: same.of(keyOfMember(p.account)) === null ? null : p.account }));
+
+  // The last person in charge chooses who takes over first; choosing leads straight to the leave question.
+  const successors = rows.filter(({ p }) => p.status === "member" && !names.isYou(p.account));
+  const askToLeave = (): void => { setPending({ kind: detail.leaveNeedsSuccessor === true ? "takeover" : "leave" }); };
 
   const run = async (actionId: string, params: Readonly<Record<string, unknown>>, after: () => void): Promise<void> => {
     setBusy(true);
@@ -138,6 +142,33 @@ export function GroupMembers({ services, copy, detail, names, invites, chats, on
 
       {onOpenSettings === undefined ? null : <Button variant="secondary" onClick={onOpenSettings}>{c.settings}</Button>}
 
+      {pending?.kind === "takeover" ? (
+        <div role="group" aria-label={c.takeOver} className="om-request__confirm">
+          <Text as="h3" size="md" weight="bold">{c.takeOver}</Text>
+          <Text as="p" size="sm" tone="secondary">{c.takeOverNote}</Text>
+          <ul className="om-group-members__candidates">
+            {successors.map(({ p, text, seed }) => (
+              <li key={p.account}>
+                <Button variant="secondary" disabled={busy} onClick={() => { setPending({ kind: "successor", account: p.account, name: text }); }}>
+                  {seed === null ? null : <PatternAvatar seed={seed} />}
+                  <bdi>{text}</bdi>
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <Button variant="primary" onClick={() => { setPending(null); }}>{c.leaveStay}</Button>
+        </div>
+      ) : null}
+
+      {pending?.kind === "successor" ? (
+        <div role="group" aria-label={c.takeOverAsk(pending.name)} className="om-request__confirm">
+          <Text as="p">{c.takeOverAsk(pending.name)}</Text>
+          <Text as="p" size="sm" tone="secondary">{c.takeOverAskNote}</Text>
+          <Button variant="secondary" onClick={() => { setPending(null); }}>{c.cancel}</Button>
+          <Button variant="primary" disabled={busy} onClick={() => { void run("group-room-setting", { conversationId: detail.summary.conversationId, setting: { successor: { account: pending.account } } }, () => { onChanged("admin"); setPending({ kind: "leave" }); }); }}>{c.takeOverConfirm}</Button>
+        </div>
+      ) : null}
+
       {pending?.kind === "leave" ? (
         <div role="group" aria-label={c.leaveAsk(group)} className="om-request__confirm">
           <Text as="p">{c.leaveAsk(group)}</Text>
@@ -145,7 +176,7 @@ export function GroupMembers({ services, copy, detail, names, invites, chats, on
           <Button variant="primary" onClick={() => { setPending(null); }}>{c.leaveStay}</Button>
           <Button variant="danger" disabled={busy} onClick={() => { void run("group-leave", { conversationId: detail.summary.conversationId }, onLeft); }}>{c.leaveConfirm}</Button>
         </div>
-      ) : <Button variant="danger" disabled={busy} onClick={() => { setPending({ kind: "leave" }); }}>{c.leave}</Button>}
+      ) : pending?.kind === "takeover" || pending?.kind === "successor" ? null : <Button variant="danger" disabled={busy} onClick={askToLeave}>{c.leave}</Button>}
       {problem === null ? null : <p role="alert" className="om-group-form__problem">{problem}</p>}
     </div>
   );

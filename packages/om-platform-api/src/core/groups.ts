@@ -139,6 +139,8 @@ export type GroupRoomSetting =
   | { readonly profile: { readonly name: string; readonly description: string } }
   /** Give the member `account` (hex) the admin role, or take it away. */
   | { readonly admin: { readonly account: string; readonly admin: boolean } }
+  /** Put the member `account` (hex) in charge beside whoever is (ADR-0367): what the last person in charge does before leaving. */
+  | { readonly successor: { readonly account: string } }
   | { readonly disappearing_timer: number | null };
 
 export type GroupIntentKind = GroupIntent["kind"];
@@ -314,6 +316,8 @@ export interface GroupDetailView {
   readonly canRedact?: boolean;
   /** This person may pin messages for everyone. */
   readonly canPin?: boolean;
+  /** This person is the only one in charge, so they choose who takes over before they can leave (ADR-0367). Missing on older Core builds. */
+  readonly leaveNeedsSuccessor?: boolean;
   readonly protection: GroupProtectionView;
   /** Services and bridges that are members and read everything (ADR-0309). Missing on older Core builds. */
   readonly automated?: readonly GroupAutomatedMemberView[];

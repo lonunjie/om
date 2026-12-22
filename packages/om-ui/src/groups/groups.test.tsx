@@ -473,6 +473,28 @@ describe("groups UI on the loopback harness", () => {
     expect(await runGroupAction(services, "group-room-setting", { conversationId: gid, setting: { admin: { account: "acct-self", admin: false } } })).toEqual({ ok: false, refused: "last_admin" });
   });
 
+  it("the only person in charge chooses who takes over, and is then asked about leaving", { timeout: 15000 }, async () => {
+    const { h, services } = setup();
+    const made = await runGroupAction(services, "group-create", { name: "Family", relationshipIds: [ANA] });
+    expect(made.ok).toBe(true);
+    const gid = h.groups.list(services.ctx)[0]?.conversationId ?? asGroupId("");
+    h.groups.simulateAnswer(services.ctx, h.groups.invites(services.ctx)[0]?.id ?? "", "accept");
+    expect(await runGroupAction(services, "group-leave", { conversationId: gid })).toEqual({ ok: false, refused: "governance_would_empty" });
+    const view = render(<Screen services={services} />);
+    await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "People in Family" }));
+    const sheet = await screen.findByRole("dialog");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Leave group" }));
+    const choose = within(sheet).getByRole("group", { name: "Choose who takes over" });
+    expect(await axeViolations(view.container)).toEqual([]);
+    // the person leaving is not offered, and staying changes nothing
+    expect(within(choose).getAllByRole("button").map((b) => b.textContent)).toEqual(["Ana", "Stay"]);
+    await userEvent.click(within(choose).getByRole("button", { name: "Ana" }));
+    await userEvent.click(within(within(sheet).getByRole("group", { name: "Put Ana in charge?" })).getByRole("button", { name: "Yes, put in charge" }));
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Yes, leave" }));
+    await waitFor(() => { expect(h.groups.list(services.ctx)).toEqual([]); });
+  });
+
   it("name and description: edited in settings, said to the group; a person who may not only reads them", { timeout: 15000 }, async () => {
     const { h, services, sheet, gid, view } = await openSettings();
     const name = within(sheet).getByLabelText("Name of the group");

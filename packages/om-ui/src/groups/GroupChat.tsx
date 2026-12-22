@@ -337,6 +337,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
 /** The words of one change: the disappearing timer has its own line naming who set it; any other field says what it is now. */
 function noticeText(n: GroupsCopy["notices"], who: string, whom: (account: string) => string | null, ch: GroupNoticeView["changes"][number]): string {
   if (ch.field === "admin_added" || ch.field === "admin_removed") return n.admin(who, whom(ch.field === "admin_added" ? ch.to : ch.from), ch.field === "admin_added");
+  if (ch.field === "in_charge_added") return n.inCharge(who, whom(ch.to));
   if (ch.field === "disappearing_timer" && (ch.to === "off" || /^[1-9]\d*$/.test(ch.to))) return n.timer(who, ch.to === "off" ? null : Number(ch.to));
   return n.line(who, n.field[ch.field] ?? n.field["_"] ?? "", n.value(ch.field, ch.to));
 }

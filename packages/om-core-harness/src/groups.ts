@@ -14,7 +14,7 @@ const hex = (n: number): string => Array.from(globalThis.crypto.getRandomValues(
 interface Member { account: string; status: "member" | "invited"; invite?: string; admin?: boolean }
 /** The Room fields of ADR-0189 section 3 (codes as Core's `GroupProtectionView`). */
 interface Policy { profile: number; joinRule: number; newDevicePolicy: number; historyPolicy: number; membersMayInvite: boolean; membersMaySend: boolean; timer: number | null }
-interface Group { id: GroupId; description?: string; name: string; members: Member[]; messages: GroupMessageView[]; epoch: number; policy: Policy; notices: GroupNoticeView[]; quorum: boolean; canManage: boolean; votes?: Map<string, Map<string, readonly number[]>> }
+interface Group { id: GroupId; description?: string; name: string; members: Member[]; messages: GroupMessageView[]; epoch: number; policy: Policy; notices: GroupNoticeView[]; quorum: boolean; canManage: boolean; inCharge: string[]; votes?: Map<string, Map<string, readonly number[]>> }
 const BUNDLES: Readonly<Record<number, Policy>> = {
   1: { profile: 1, joinRule: 1, newDevicePolicy: 1, historyPolicy: 1, membersMayInvite: true, membersMaySend: true, timer: null },
   2: { profile: 2, joinRule: 2, newDevicePolicy: 1, historyPolicy: 1, membersMayInvite: false, membersMaySend: true, timer: null },
@@ -121,6 +121,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
   // The person here, and whoever made the group, are admins until a step says otherwise.
   const isAdmin = (g: Group, m: Member): boolean => m.admin ?? (m.account === SELF || m === g.members[0]);
   // The simulation has one kind of authority: whoever may change the settings is an admin.
+  const needsSuccessor = (g: Group): boolean => g.members.filter((m) => m.status === "member").length > 1 && g.inCharge.length === 1 && g.inCharge[0] === SELF;
   const mayPost = (g: Group): boolean => g.policy.membersMaySend || g.canManage;
   let loaded = true;
   const none = (): Promise<GroupStep> => Promise.resolve(refuse("groups_unavailable"));
@@ -149,7 +150,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
           const bundle = BUNDLES[level];
           if (bundle === undefined) return Promise.resolve(refuse("security_profile_reserved"));
           const policy = intent.kind === "create_with_protection" && intent.adminsOnly === true ? { ...bundle, membersMaySend: false } : bundle;
-          const grp: Group = { id, name: intent.name.trim(), members: [{ account: SELF, status: "member" }], messages: [], epoch: 0, policy, notices: [], quorum: false, canManage: true };
+          const grp: Group = { id, name: intent.name.trim(), members: [{ account: SELF, status: "member" }], messages: [], epoch: 0, policy, notices: [], quorum: false, canManage: true, inCharge: [SELF] };
           s.groups.set(id, grp);
           const events: GroupEvent[] = [{ kind: "created", conversationId: id }];
           for (const r of intent.relationshipIds) {
@@ -172,11 +173,12 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
           if (inv?.dir !== "incoming" || inv.state !== "offered") return Promise.resolve(refuse("unknown_invite"));
           if (intent.kind === "decline") { inv.state = "declined"; return Promise.resolve(done([{ kind: "invite_declined", inviteId: inv.id }])); }
           inv.state = "done";
-          s.groups.set(inv.groupId, { id: inv.groupId, name: inv.groupName, members: [{ account: inv.peerAccount, status: "member" }, { account: SELF, status: "member" }], messages: [], epoch: 1, policy: BUNDLES[1] as Policy, notices: [], quorum: false, canManage: true });
+          s.groups.set(inv.groupId, { id: inv.groupId, name: inv.groupName, members: [{ account: inv.peerAccount, status: "member" }, { account: SELF, status: "member" }], messages: [], epoch: 1, policy: BUNDLES[1] as Policy, notices: [], quorum: false, canManage: true, inCharge: [inv.peerAccount] });
           return Promise.resolve(done([{ kind: "invite_accepted", inviteId: inv.id }, { kind: "joined", conversationId: inv.groupId }]));
         }
         case "leave": {
           if (!g || !selfIn(g)) return Promise.resolve(refuse("unknown_group"));
+          if (needsSuccessor(g)) return Promise.resolve(refuse("governance_would_empty"));
           s.groups.delete(g.id);
           return Promise.resolve(done([{ kind: "no_longer_member", conversationId: g.id }]));
         }
@@ -304,6 +306,20 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
             g.notices.push({ atMs: opts.clock(), byAccount: SELF, changes });
             return Promise.resolve(done([{ kind: "policy_changed", conversationId: g.id, byAccount: SELF, changes }]));
           }
+          if ("successor" in intent.setting) {
+            const { account } = intent.setting.successor;
+            const m = g.members.find((x) => x.account === account && x.status === "member");
+            if (m === undefined || account === SELF) return Promise.resolve(refuse("not_a_member"));
+            if (!g.inCharge.includes(SELF)) return Promise.resolve(refuse("not_authorized"));
+            if (g.inCharge.includes(account)) return Promise.resolve(done([]));
+            const changes: GroupSettingChange[] = isAdmin(g, m) ? [] : [{ field: "admin_added", from: "", to: account, loosened: false }];
+            m.admin = true;
+            changes.push({ field: "in_charge_added", from: "", to: account, loosened: false });
+            g.inCharge.push(account);
+            g.epoch += changes.length;
+            for (const c of changes) g.notices.push({ atMs: opts.clock(), byAccount: SELF, changes: [c] });
+            return Promise.resolve(done([{ kind: "policy_changed", conversationId: g.id, byAccount: SELF, changes }]));
+          }
           if ("disappearing_timer" in intent.setting && intent.setting.disappearing_timer !== null && ![300, 3_600, 28_800, 86_400, 604_800, 2_419_200].includes(intent.setting.disappearing_timer)) return Promise.resolve(refuse("bad_timer"));
           const next = applySetting(g.policy, intent.setting);
           if (next === null) return Promise.resolve(refuse("setting_not_reachable"));
@@ -331,7 +347,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
       }));
       const seen = [...g.messages.map((m) => m.senderAccount), ...g.notices.map((n) => n.byAccount)];
       const former = [...new Set(seen)].filter((a) => !g.members.some((m) => m.account === a)).map((a) => ({ account: a, display: displayOf(ctx, a), you: a === SELF }));
-      return { summary: summary(g), people, former, canSend: selfIn(g), canPost: mayPost(g), description: g.description ?? null, canManageProfile: g.canManage, canRedact: g.canManage, canPin: true, protection: protectionOf(g.policy) };
+      return { summary: summary(g), people, former, canSend: selfIn(g), canPost: mayPost(g), description: g.description ?? null, canManageProfile: g.canManage, canRedact: g.canManage, canPin: true, leaveNeedsSuccessor: needsSuccessor(g), protection: protectionOf(g.policy) };
     },
     invites: (ctx) => (loaded ? [...store(ctx).invites.values()] : []).map((i): GroupInviteView => ({ id: i.id, conversationId: i.groupId, groupName: i.groupName, dir: i.dir, state: i.state, relationshipId: i.relationshipId, peerAccount: i.peerAccount, createdMs: i.createdMs })),
     messages: (ctx, id) => {
