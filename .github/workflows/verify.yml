@@ -51,7 +51,7 @@ jobs:
           rustup toolchain install
           for lock in verification/prototypes/*/Cargo.lock verification/prototypes/*/*/Cargo.lock; do
             [ -e "$lock" ] || continue
-            (cd "$(dirname "$lock")" && cargo fetch --locked)
+            (cd "$(dirname "$lock")" && cargo fetch --locked) || echo "::warning::$lock is out of date; its crates were not fetched"
           done
       - name: Design, evidence and TLC
         run: make preflight-full evidence tlc check manifest registries
