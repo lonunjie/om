@@ -1032,6 +1032,13 @@
   ],
   "design_gate_since": "7e07724",
   "design_gate_late_trailers": {
+    "a543e8b5": {
+      "read": [
+        "discovery_first_contact"
+      ],
+      "departures": "ADR-0361",
+      "note": "Undo button restyle on message requests; discovery_first_contact left out of Design-Read at commit time; recorded 2026-12-22 with the operator's yes (given as 'do as you see fit') after reading in full the five discovery documents and ADR-0004, 0019, 0020, 0021, 0025, 0033, 0040 and 0126; presentation only, no change to invites, message requests or what is sent; the other two domains are as the commit names them"
+    },
     "6083736f": {
       "read": [
         "client_endpoint_distribution",
