@@ -1,0 +1,19 @@
+{
+  "purpose": "V-004 GroupConverge model (GroupConverge.tla, ADR-0367): how a split group comes back together while every device keeps working. Convergence is checked as invariants at states where no honest device has a step left; GroupCommit.tla and its results are unchanged.",
+  "models": [
+    {"module": "GroupConverge", "config": "GroupConverge.cfg", "expect": "pass", "gate": "V-004", "claim": "ADR-0367: a removed member who backdates reductions at every parent they were authorized at, and may vanish, never outranks their own removal by the one who sequences, never regains the group through a recovery re-add, and everyone else ends together"},
+    {"module": "GroupConverge", "config": "GroupConverge_honest.cfg", "expect": "pass", "gate": "V-004", "claim": "ADR-0367: racing ordinary changes with no faulty member and a lost Welcome end on one branch"},
+    {"module": "GroupConverge", "config": "GroupConverge_quiet.cfg", "expect": "pass", "gate": "V-004", "claim": "ADR-0367: the rest condition the convergence checks use is exactly the state in which no honest device has a step left"},
+    {"module": "GroupConverge", "config": "GroupConverge_honest3.cfg", "expect": "pass", "gate": "V-004", "claim": "ADR-0367: a recovery Commit that itself loses a race is recovered from, and the group ends on one branch"},
+    {"module": "GroupConverge", "config": "GroupConverge_races.cfg", "expect": "pass", "gate": "V-004", "claim": "ADR-0367: mutual removal beside an ordinary change ends on one branch and one of the two is out"},
+    {"module": "GroupConverge", "config": "GroupConverge_races2.cfg", "expect": "pass", "gate": "V-004", "claim": "ADR-0367: mutual removal beside two ordinary changes ends on one branch"},
+    {"module": "GroupConverge", "config": "GroupConverge_bad.cfg", "expect": "pass", "gate": "V-004", "claim": "ADR-0367: a valid-looking Commit that no other device can process does not stop the group, also when its author vanishes"},
+    {"module": "GroupConverge", "config": "GroupConverge_lossy.cfg", "expect": "pass", "gate": "V-004", "claim": "ADR-0367: a vanished coordinator and a lost Welcome together still leave the rest on one branch"},
+    {"module": "GroupConverge", "config": "GroupConverge_mut_trust_label.cfg", "expect": "violation", "invariant": "SequencedRemovalStands", "gate": "V-004", "claim": "mutation: believing a Commit's own coordinator-sequenced label lets a member outrank their own removal"},
+    {"module": "GroupConverge", "config": "GroupConverge_mut_readd_removed.cfg", "expect": "violation", "invariant": "ActiveInRoster", "gate": "V-004", "claim": "mutation: answering a re-add request without checking the roster lets a removed member back in"},
+    {"module": "GroupConverge", "config": "GroupConverge_mut_stop_when_lost.cfg", "expect": "violation", "invariant": "NoDeadGroup", "gate": "V-004", "claim": "mutation: stopping on a losing branch until re-added leaves a group in which nobody can act when the winner vanishes"},
+    {"module": "GroupConverge", "config": "GroupConverge_mut_never_ask.cfg", "expect": "violation", "invariant": "TogetherWhenQuiet", "gate": "V-004", "claim": "mutation: without the re-add request a split group stays split"},
+    {"module": "GroupConverge", "config": "GroupConverge_mut_never_give_up.cfg", "expect": "violation", "invariant": "RestTogetherWhenQuiet", "gate": "V-004", "claim": "mutation: a device that waits for ever for a vanished winner answers nobody, and the rest stay split"},
+    {"module": "GroupConverge", "config": "GroupConverge_risk_window.cfg", "expect": "violation", "invariant": "TogetherWhenQuiet", "gate": "V-004", "claim": "residual risk: a device whose split lies further back than the past-epoch window is not brought back by itself and has to be added again by a person"}
+  ]
+}

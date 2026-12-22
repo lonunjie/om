@@ -1,0 +1,51 @@
+{
+ "gate": "V-004",
+ "source": "verification/tla/GroupConverge_mut_trust_label.cfg",
+ "kind": "residual-risk",
+ "claim": "mutation: believing a Commit's own coordinator-sequenced label lets a member outrank their own removal",
+ "violated": "SequencedRemovalStands",
+ "trace": [
+  {
+   "step": 1,
+   "action": "Initial",
+   "vars": {
+    "alive": "[a |-> TRUE, b |-> TRUE, c |-> TRUE]",
+    "gone": "[a |-> {}, b |-> {}, c |-> {}]",
+    "chain": "[a |-> <<>>, b |-> <<>>, c |-> <<>>]",
+    "lost": "0",
+    "pub": "{}",
+    "status": "[a |-> \"active\", b |-> \"active\", c |-> \"active\"]",
+    "seen": "[a |-> {}, b |-> {}, c |-> {}]",
+    "ask": "[ a |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], b |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], c |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ] ]"
+   }
+  },
+  {
+   "step": 2,
+   "action": "PublishIntent",
+   "vars": {
+    "alive": "[a |-> TRUE, b |-> TRUE, c |-> TRUE]",
+    "gone": "[a |-> {}, b |-> {}, c |-> {}]",
+    "chain": "[a |-> <<<<\"a\", \"remove\", \"c\", 0, 0>>>>, b |-> <<>>, c |-> <<>>]",
+    "lost": "0",
+    "pub": "{[a |-> \"a\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>>]}",
+    "status": "[a |-> \"active\", b |-> \"active\", c |-> \"active\"]",
+    "seen": "[ a |-> {[a |-> \"a\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>>]}, b |-> {}, c |-> {} ]",
+    "ask": "[ a |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], b |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], c |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ] ]"
+   }
+  },
+  {
+   "step": 3,
+   "action": "PublishFaulty",
+   "vars": {
+    "alive": "[a |-> TRUE, b |-> TRUE, c |-> TRUE]",
+    "gone": "[a |-> {}, b |-> {}, c |-> {}]",
+    "chain": "[ a |-> <<<<\"a\", \"remove\", \"c\", 0, 0>>>>, b |-> <<>>, c |-> <<<<\"c\", \"remove\", \"a\", 0, 0>>>> ]",
+    "lost": "0",
+    "pub": "{ [a |-> \"a\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>>], [a |-> \"c\", o |-> \"remove\", r |-> \"a\", n |-> 0, bad |-> 0, p |-> <<>>] }",
+    "status": "[a |-> \"active\", b |-> \"active\", c |-> \"active\"]",
+    "seen": "[ a |-> {[a |-> \"a\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>>]}, b |-> {}, c |-> {[a |-> \"c\", o |-> \"remove\", r |-> \"a\", n |-> 0, bad |-> 0, p |-> <<>>]} ]",
+    "ask": "[ a |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], b |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], c |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ] ]"
+   }
+  }
+ ]
+}
