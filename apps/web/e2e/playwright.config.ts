@@ -22,6 +22,10 @@ const cameraArgs = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-med
 const firefoxMediaPrefs = {
   "media.navigator.streams.fake": true,
   "media.navigator.permission.disabled": true,
+  // Firefox does not count a fake device as "in use", and a page with no device in use and no permission may only use the address of the
+  // default route, looked up in the family the page was loaded over. `localhost` is ::1 here, so on a machine with no IPv6 route (the build
+  // host, GitHub's runners) no address is found and no call connects. This makes the fake count, as a real microphone does for a person.
+  "media.navigator.permission.fake": true,
   "media.peerconnection.ice.obfuscate_host_addresses": false,
   "media.peerconnection.ice.loopback": true,
 };
