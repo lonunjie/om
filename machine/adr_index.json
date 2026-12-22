@@ -4024,6 +4024,15 @@
       "path": "decisions/ADR-0359-one-alerts-area-at-the-top-of-the-chat-list.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0360",
+      "title": "Message requests by how they reached you, a short undo, and fewer cards on the chat list",
+      "status": "Accepted by operator direction (Majal, 2026-12-22: \"yes build and improve on all of them\", \"include an undo thing in case the user pressed t",
+      "date": "2026-12-22",
+      "path": "decisions/ADR-0360-message-requests-by-how-they-reached-you-undo-and-fewer-cards.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

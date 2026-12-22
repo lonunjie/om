@@ -1,3 +1,8 @@
+# 2026-12-22 PHT — Message requests, undo, fewer cards (ADR-0360)
+
+- Requests through your public address wait on their own page; invite-link requests stay on top of the chat list. Accept and Block can be undone for 10 seconds, and ignored requests can be shown again.
+- The chat list no longer shows the What's new card or the 80% free-use alert, and the notifications card waits while an alert is showing.
+
 # 2026-12-22 PHT — One alerts area at the top of the chat list (ADR-0359)
 
 - **Direction (operator):** system alerts and their actions come out in one place. One registry with priorities (`apps/web/src/core/systemAlerts.ts`): one alert at a time, at most one button, "Not now" where safe, back later if still true.

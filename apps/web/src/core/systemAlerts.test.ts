@@ -15,18 +15,18 @@ describe("the alert registry", () => {
   });
 
   it("shows the highest first, and the next one once that is put away", () => {
-    const active = [a("guest.finish"), a("beacon.near"), a("beacon.update")];
-    expect(pickAlert(active, 0)?.id).toBe("beacon.update");
-    putAway(a("beacon.update"), 0);
-    expect(pickAlert(active, 1)?.id).toBe("beacon.near");
+    const active = [a("guest.finish"), a("beacon.uploadsWait"), a("beacon.update")];
+    expect(pickAlert(active, 0)?.id).toBe("beacon.uploadsWait");
+    putAway(a("beacon.uploadsWait"), 0);
+    expect(pickAlert(active, 1)?.id).toBe("beacon.update");
   });
 
   it("brings an alert back once its time is up, and at once when it is a new occurrence", () => {
-    const day = entryOf("beacon.near").hideFor as number;
-    putAway(a("beacon.near", "monday"), 100);
-    expect(isPutAway(a("beacon.near", "monday"), 100 + day - 1)).toBe(true);
-    expect(isPutAway(a("beacon.near", "monday"), 100 + day)).toBe(false);
-    expect(isPutAway(a("beacon.near", "tuesday"), 101)).toBe(false);
+    const day = entryOf("beacon.update").hideFor as number;
+    putAway(a("beacon.update", "monday"), 100);
+    expect(isPutAway(a("beacon.update", "monday"), 100 + day - 1)).toBe(true);
+    expect(isPutAway(a("beacon.update", "monday"), 100 + day)).toBe(false);
+    expect(isPutAway(a("beacon.update", "tuesday"), 101)).toBe(false);
   });
 
   it("keeps the guest bar away until OM is next opened", () => {

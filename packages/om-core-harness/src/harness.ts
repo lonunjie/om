@@ -261,7 +261,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         case "GetConversationList":
           { const st = stateFor(q.ctx); return [...st.conversations.values()].map((c) => summary(c, st)); }
         case "GetIntroductions":
-          return [...stateFor(q.ctx).introductions.values()].map(({ id, from, displayName, verification }) => ({ id, from, displayName, verification }));
+          return [...stateFor(q.ctx).introductions.values()].map(({ id, from, displayName, verification, viaAddress }) => ({ id, from, displayName, verification, ...(viaAddress === true ? { viaAddress } : {}) }));
         case "GetIntroductionLoad":
           return stateFor(q.ctx).introductionLoad;
         case "GetConfirmation": {

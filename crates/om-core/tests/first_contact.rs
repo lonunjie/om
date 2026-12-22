@@ -102,6 +102,7 @@ fn the_inviter_sees_an_unverified_intro_key_and_never_the_requesters_account() {
     requested(&mut d);
     let req = first_intro(&d);
     assert_eq!(req.verification, VerificationCode::Unverified);
+    assert!(!req.via_address, "it came through an invite link");
     assert_eq!(
         req.display_name, "Bob",
         "the label is shown, as a self-chosen name"

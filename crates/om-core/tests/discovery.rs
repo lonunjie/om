@@ -139,6 +139,7 @@ fn an_address_is_found_and_becomes_a_contact() {
     assert_eq!(req.len(), 1);
     assert_eq!(req[0].display_name, "Bob");
     assert_eq!(req[0].verification, VerificationCode::Unverified);
+    assert!(req[0].via_address, "it came through the public address");
     w.alice.dispatch(
         &w.a,
         "ok",

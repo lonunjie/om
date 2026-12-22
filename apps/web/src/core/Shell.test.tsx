@@ -43,6 +43,29 @@ async function mount(conversations: ReturnType<typeof contact>[], introductions:
   return render(display === undefined ? shell : <DisplayContext.Provider value={display}>{shell}</DisplayContext.Provider>);
 }
 
+describe("message requests (ADR-0360)", () => {
+  const viaAddress = (id: string, displayName: string) => ({ ...introduction(id, displayName), viaAddress: true });
+
+  it("keeps invite-link requests on top and collects address requests on their own page, where ignoring can be taken back", async () => {
+    const user = userEvent.setup();
+    await mount([], [introduction("one", "Sam"), viaAddress("two", "Maria"), viaAddress("three", "Ana")]);
+    expect(await screen.findAllByRole("region", { name: "Message request" })).toHaveLength(1);
+    expect(screen.queryByText("Maria")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Message requests (2)" }));
+    expect(window.location.pathname).toBe("/requests");
+    const cards = await screen.findAllByRole("region", { name: "Message request" });
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0] as HTMLElement).getByText(/used your public address/i)).toBeTruthy();
+    await user.click(within(cards[0] as HTMLElement).getByRole("button", { name: "Ignore for now" }));
+    expect(screen.getAllByRole("region", { name: "Message request" })).toHaveLength(1);
+    await user.click(screen.getByText("Ignored (1)"));
+    await user.click(screen.getByRole("button", { name: "Show again" }));
+    expect(screen.getAllByRole("region", { name: "Message request" })).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Back to chats" }));
+    expect(await screen.findByRole("button", { name: "Message requests (2)" })).toBeTruthy();
+  });
+});
+
 describe("name cues", () => {
   it("warns about exact and similar names among pending introductions before acceptance", async () => {
     await mount([], [introduction("one", "Sam"), introduction("two", "SAM"), introduction("three", "Maria"), introduction("four", lookalike), introduction("five", "Ana")]);

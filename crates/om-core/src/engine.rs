@@ -4796,6 +4796,11 @@ impl<R: RngCore + CryptoRng> Core<R> {
                                 display_name: i.display_name.clone(),
                                 // A pending request has no binding by construction (ADR-0181 section 7).
                                 verification: VerificationCode::Unverified,
+                                via_address: st
+                                    .app
+                                    .invites
+                                    .get(&i.invite_operation_id)
+                                    .is_some_and(|r| r.address.is_some()),
                             })
                             .collect();
                         Ok(to(&list))

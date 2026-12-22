@@ -126,6 +126,8 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-request__confirm > .om-text { flex-basis: 100%; }
 .om-request__confirm > .om-button[data-variant="danger"] { margin-inline-start: auto; }
 .om-request__actions > .om-button, .om-request__confirm > .om-button { flex: 1 1 auto; white-space: nowrap; }
+.om-request__held { display: flex; align-items: center; justify-content: space-between; gap: var(--om-space-3); }
+.om-request__holding { margin: 0; font-weight: var(--om-weight-bold); }
 .om-request__unknown { display: block; font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }
 .om-request__unverified { display: inline-block; align-self: flex-start; font-size: var(--om-text-sm-size); font-weight: var(--om-weight-bold); color: var(--om-color-warning-fg); background: var(--om-color-warning-bg); border-radius: var(--om-radius-md); padding: 0 var(--om-space-3); }
 .om-pressure { font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); padding-block: var(--om-space-2); }

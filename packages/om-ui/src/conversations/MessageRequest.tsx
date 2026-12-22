@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { IntroductionRequest, OutcomeClass } from "@om/platform-api";
 import { confirmWithCore } from "../actions/confirm";
+import { heldFor, hold, type Choice, type Held, type Settled } from "./heldChoices";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import { PatternAvatar } from "../groups/PatternAvatar";
@@ -24,11 +25,29 @@ export interface MessageRequestProps {
   readonly sameName?: SameName | null;
   readonly sameNameCopy?: SameNameCopy;
   readonly onResolved?: (action: "accept" | "block", outcome: OutcomeClass) => void;
+  /** How long Accept and Block wait before anything is sent, with an Undo button meanwhile (ADR-0360). 0 sends at once. */
+  readonly holdMs?: number;
 }
 
-type Phase = "idle" | "confirm_block" | "confirm_report" | "busy" | "done";
+type Phase = "idle" | "confirm_block" | "confirm_report" | "held" | "busy" | "done";
 
-export function MessageRequest({ services, request, copy, contacts, sameName, sameNameCopy, onIgnore, onResolved }: MessageRequestProps) {
+/** Sends the choice to Core. The block confirmation is issued here, at the moment it is sent, not when the button was pressed. */
+async function send(services: ConversationServices, request: IntroductionRequest, choice: Choice): Promise<Settled> {
+  let r;
+  if (choice === "accept") {
+    r = resolveIntent(services, "accept-introduction", { requestId: request.id });
+  } else {
+    const params = { personId: request.from, scope: "local" } as const;
+    const issued = await confirmWithCore(services, "block-person", params);
+    if (issued.status !== "issued") return { kind: "failed" };
+    r = resolveIntent(services, "block-person", params, issued.token);
+  }
+  if (r.status !== "intent") return { kind: "failed" };
+  const handle = await services.client.dispatch(r.intent);
+  return { kind: "outcome", outcome: await firstOutcome(services, handle.operationId) };
+}
+
+export function MessageRequest({ services, request, copy, contacts, sameName, sameNameCopy, onIgnore, onResolved, holdMs = 0 }: MessageRequestProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [status, setStatus] = useState<string | null>(null);
   const [reported, setReported] = useState(false);
@@ -38,34 +57,39 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
   const same = sameName ?? (contacts === undefined ? null : requestCollision(request.id, request.displayName, contacts));
 
   const report = services.reportForm;
-  const run = async (action: "accept" | "block", andReport = false): Promise<void> => {
-    setPhase("busy");
+  const undoRef = useRef<HTMLDivElement>(null);
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const resolved = useRef(onResolved);
+  resolved.current = onResolved;
+
+  /** Shows a held choice until it is sent and answered; also picks one up again after moving around OM. */
+  const follow = (h: Held): void => {
+    setChoice(h.choice);
     setStatus(null);
-    try {
-      let r;
-      if (action === "accept") {
-        r = resolveIntent(services, "accept-introduction", { requestId: request.id });
-      } else {
-        const params = { personId: request.from, scope: "local" } as const;
-        const issued = await confirmWithCore(services, "block-person", params);
-        if (issued.status !== "issued") { setPhase("idle"); setStatus(c.failed); return; }
-        r = resolveIntent(services, "block-person", params, issued.token);
-      }
-      if (r.status !== "intent") { setPhase("idle"); setStatus(c.failed); return; }
-      const handle = await services.client.dispatch(r.intent);
-      const outcome = await firstOutcome(services, handle.operationId);
+    setPhase(h.sent() ? "busy" : "held");
+    void h.started.then(() => { if (mounted.current) setPhase("busy"); });
+    void h.settled.then((result) => {
       if (!mounted.current) return;
-      onResolved?.(action, outcome);
+      if (result.kind === "failed") { setPhase("idle"); setStatus(c.failed); return; }
+      const { outcome } = result;
+      resolved.current?.(h.choice === "accept" ? "accept" : "block", outcome);
       switch (outcome.kind) {
-        case "Committed": setPhase("done"); if (andReport) setReported(true); else setStatus(c.done); break;
+        case "Committed": setPhase("done"); if (h.choice === "report") setReported(true); else setStatus(c.done); break;
         case "Rejected": setPhase("idle"); setStatus(c.rejected[outcome.reason]); break;
         case "NeedsUserAction": setPhase("idle"); setStatus(c.failed); break;
         default: setPhase("done"); setStatus(c.pending); break;
       }
-    } catch {
-      if (mounted.current) { setPhase("idle"); setStatus(c.failed); }
-    }
+    });
   };
+  useEffect(() => {
+    const h = heldFor(services.client, request.id);
+    if (h !== undefined) follow(h);
+  }, [services.client, request.id]);
+  // The button just pressed is gone: put the keyboard and screen reader on what replaced it.
+  useEffect(() => { if (phase === "held") undoRef.current?.querySelector("button")?.focus(); }, [phase]);
+
+  const choose = (next: Choice): void => { follow(hold(services.client, request.id, next, holdMs, () => send(services, request, next))); };
+  const undo = (): void => { if (heldFor(services.client, request.id)?.undo() === true) { setChoice(null); setPhase("idle"); } };
 
   const idle = phase === "idle";
   return (
@@ -74,12 +98,17 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
       {same === null || sameNameCopy === undefined ? null : <PatternAvatar seed={request.id} />}
       <Text as="p" className="om-request__sender"><bdi>{same === null || sameNameCopy === undefined ? request.displayName : sameNameCopy.of(request.displayName, same.index, same.of)}</bdi> <span className="om-request__unknown">{c.unknownSender}</span>{request.verification === "unverified" ? <> <span className="om-request__unverified" data-verification="unverified">{c.unverified}</span></> : null}</Text>
       {same === null || sameNameCopy === undefined ? null : <Text as="p" size="sm" tone="secondary" className="om-group-samename" data-samename={same.kind}><bdi>{requestLine(sameNameCopy, same)}</bdi></Text>}
-      <Text as="p" size="sm" tone="secondary">{c.hint}</Text>
-      {phase === "confirm_report" && report !== undefined ? (
+      <Text as="p" size="sm" tone="secondary">{request.viaAddress === true ? c.addressHint : c.hint}</Text>
+      {phase === "held" && choice !== null ? (
+        <div ref={undoRef} className="om-request__held">
+          <p className="om-request__holding" role="status">{c.holding[choice]}</p>
+          <Button onClick={undo}>{c.undo}</Button>
+        </div>
+      ) : phase === "confirm_report" && report !== undefined ? (
         <div role="group" aria-label={c.reportPrompt} className="om-request__confirm">
           <Text as="p">{c.reportPrompt}</Text>
           <Button variant="primary" onClick={() => { setPhase("idle"); }}>{c.blockCancel}</Button>
-          <Button variant="danger" onClick={() => { void run("block", true); }}>{c.reportConfirm}</Button>
+          <Button variant="danger" onClick={() => { choose("report"); }}>{c.reportConfirm}</Button>
         </div>
       ) : reported && report !== undefined ? (
         <div role="status" className="om-request__confirm">
@@ -91,11 +120,11 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
         <div role="group" aria-label={c.blockPrompt} className="om-request__confirm">
           <Text as="p">{c.blockPrompt}</Text>
           <Button variant="primary" onClick={() => { setPhase("idle"); }}>{c.blockCancel}</Button>
-          <Button variant="danger" onClick={() => { void run("block"); }}>{c.blockConfirm}</Button>
+          <Button variant="danger" onClick={() => { choose("block"); }}>{c.blockConfirm}</Button>
         </div>
       ) : (
         <div className="om-request__actions">
-          <Button variant="primary" disabled={!idle} onClick={() => { void run("accept"); }}>{c.accept}</Button>
+          <Button variant="primary" disabled={!idle} onClick={() => { choose("accept"); }}>{c.accept}</Button>
           <Button disabled={!idle} onClick={() => { onIgnore(request.id); }}>{c.ignore}</Button>
           <Button variant="quiet" disabled={!idle} onClick={() => { setPhase("confirm_block"); }}>{c.block}</Button>
           {report === undefined ? null : <Button variant="quiet" disabled={!idle} onClick={() => { setPhase("confirm_report"); }}>{c.report}</Button>}

@@ -28,17 +28,25 @@ describe("the alerts area", () => {
 
   it("shows one at a time with one button, details behind the info button, and the next once put away", async () => {
     let opened = 0;
-    const { container } = render(<SystemAlerts onUpdate={() => { opened += 1; }} freeUse={use(view(82, "soft"))} update={update(() => true)} />);
+    const { container } = render(<SystemAlerts onUpdate={() => { opened += 1; }} update={update(() => true)} guest={{ closing: false, occurrence: "setup", body: <p>guest bar</p> }} />);
     await userEvent.click(await screen.findByRole("button", { name: c.updateAction }));
     expect(opened).toBe(1);
-    expect(screen.queryByText(freeUseCopy.nearTitle)).toBeNull();
+    expect(screen.queryByText("guest bar")).toBeNull();
     expect(await passes(container)).toEqual([]);
-    await userEvent.click(screen.getByRole("button", { name: c.later }));
-    expect(await screen.findByText(freeUseCopy.nearTitle)).toBeTruthy();
     const info = screen.getByRole("button", { name: c.more });
     expect(info.getAttribute("aria-expanded")).toBe("false");
     await userEvent.click(info);
     expect(info.getAttribute("aria-expanded")).toBe("true");
+    await userEvent.click(screen.getByRole("button", { name: c.later }));
+    expect(await screen.findByText("guest bar")).toBeTruthy();
+  });
+
+  it("raises nothing while there is still free use left and nothing has stopped working", async () => {
+    const said: boolean[] = [];
+    const { container } = render(<SystemAlerts onUpdate={() => undefined} freeUse={use(view(82, "soft"))} onShowing={(x) => { said.push(x); }} />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(container.firstChild).toBeNull();
+    expect(said).not.toContain(true);
   });
 
   it("cannot put away the step where new messages wait", async () => {

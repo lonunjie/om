@@ -21,7 +21,11 @@ export interface PersonSummary { readonly id: PersonId; readonly displayName: st
  * chose for itself. `bound`: an IntroIdentityBinding verified. A pending request is always `unverified` (ADR-0181).
  */
 export type VerificationCode = "unverified" | "bound";
-export interface IntroductionRequest { readonly id: string; readonly from: PersonId; readonly displayName: string; readonly verification: VerificationCode }
+export interface IntroductionRequest {
+  readonly id: string; readonly from: PersonId; readonly displayName: string; readonly verification: VerificationCode;
+  /** True when it came through your public address, which anyone who knows it can use; else through an invite link you made. */
+  readonly viaAddress?: boolean;
+}
 /** Whether first-contact requests from strangers are being dropped (a machine flag; the UI owns the notice copy). */
 export interface IntroductionLoad { readonly throttled: boolean; readonly dropped: number }
 /** A Core-issued, single-use confirmation nonce (UI-11); read once after `IssueConfirmation`. */

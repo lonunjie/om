@@ -1,6 +1,6 @@
 # ADR-0359 — One alerts area at the top of the chat list, fed by one registry with priorities
 
-- **Status:** Accepted by operator direction (Majal, 2026-12-22: "we should have this banner system where system messages (this time we could really call them alerts) and actions can come out"). It amends no audited text. It changes decision 1 of [`ADR-0358`](ADR-0358-update-your-beacon-from-the-app-with-the-setup-sign-in.md) ("no bar ... or background check") and closes the open point of [`ADR-0356`](ADR-0356-free-use-ring-batched-counter-on-every-owned-beacon.md) that its notices show only inside Settings. Nothing here is released.
+- **Status:** Accepted by operator direction (Majal, 2026-12-22: "we should have this banner system where system messages (this time we could really call them alerts) and actions can come out"). It amends no audited text. It changes decision 1 of [`ADR-0358`](ADR-0358-update-your-beacon-from-the-app-with-the-setup-sign-in.md) ("no bar ... or background check") and closes the open point of [`ADR-0356`](ADR-0356-free-use-ring-batched-counter-on-every-owned-beacon.md) that its notices show only inside Settings. Nothing here is released. Amended the same day by [`ADR-0360`](ADR-0360-message-requests-by-how-they-reached-you-undo-and-fewer-cards.md): no 80% alert, no What's new card, the notifications card waits for alerts, and the stranger notice moved to message requests.
 - **Date:** 2026-12-22
 - **Decided by:** operator (the area, one at a time by priority, one button, dismissible where safe, returning if still true, short copy); the agent (the sources, the times, what stays where).
 - **Builds on:** ADR-UIUX-0019 (one registry), ADR-0354 (guest bar), ADR-0356, ADR-0358, ADR-0340 (construction phase).
@@ -22,18 +22,16 @@ An owner learned that a Beacon update was ready, or that the free daily allowanc
 | 3 | Guest: finish setting up by a day, or the place has ended | the setup sign-in | no |
 | 4 | Photos and files are waiting (90%) | none | 4 hours |
 | 5 | Beacon update is ready | Update (opens Settings > Your Beacon) | 3 days |
-| 6 | Most of today's free use is gone (80%) | none | 1 day |
-| 7 | Guest: finish setting up | the setup sign-in | until OM is next opened |
+| 6 | Guest: finish setting up | the setup sign-in | until OM is next opened |
 
 A new day's free-use reading is a new occurrence, so yesterday's "Not now" does not hide it.
 
 3. **What it costs.** The area reads only the owner's own Beacon, with the setup secret already on the device, and only while the chat list is on screen: free use at most every 15 minutes, the update check at most every 6 hours (and again when the list is reopened while an update is offered, so the offer goes once done). The update check also reads OM's signed release list, as the Settings card does. Nothing new leaves the device and nothing is pushed. Guests are never asked to read either.
-4. **What stays where it is.** Security notices (the linked-device strip) are reserved interface and are never queued or put away. What other people send (requests, invites, group invitations) is not OM speaking. These would need a redesign and stay: the notifications ask (one card, two choices, ADR-UIUX-0019 amendment), What's new (a list), the stranger-pressure notice, and the "messages are waiting to send" and "not connected" bars, which belong on every screen and not only the chat list.
+4. **What stays where it is.** Security notices (the linked-device strip) are reserved interface and are never queued or put away. What other people send (requests, invites, group invitations) is not OM speaking. These stay where they are: the notifications ask (ADR-0360) and the "messages are waiting to send" and "not connected" bars, which belong on every screen and not only the chat list.
 
 ## Consequences
 
 - An owner is told about an update and about free use without opening Settings. The Settings cards are unchanged.
 - The guest bar moved into the area and now has "Not now", as ADR-0354 decision 7 describes it ("dismissible, back at next launch"). Its first line lost its full stop.
-- The area and the notifications card can both be on screen.
 - The info button's details (`InfoMore`) never actually hid, on every screen that uses it, because a style rule overrode `hidden`. Fixed with this change.
 - A free-use step reached while OM is closed is shown at the next open; there is no push for it.

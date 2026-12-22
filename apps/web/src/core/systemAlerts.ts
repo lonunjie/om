@@ -2,6 +2,9 @@
 // is the priority: one alert shows at a time, the first one here that is true and not put away. A new system alert finds its place by
 // adding a row; `systemAlerts.test.ts` fails on an alert that is shown without one.
 //
+// What earns a row: something the person can act on, or that explains why a thing they expect is not happening. News (What's new)
+// and early warnings with nothing to do (most of today's free use gone) stay where people look for them, not here.
+//
 // Not here, on purpose: security notices (reserved, never queued or put away, THEMES and ENDPOINT_COERCION), and what other people
 // send (requests, invites), which are not OM speaking.
 
@@ -25,7 +28,6 @@ export const SYSTEM_ALERTS = [
   { id: "guest.closing", hideFor: null, adr: "ADR-0354" },
   { id: "beacon.uploadsWait", hideFor: 4 * HOUR, adr: "ADR-0356" },
   { id: "beacon.update", hideFor: 3 * DAY, adr: "ADR-0358" },
-  { id: "beacon.near", hideFor: DAY, adr: "ADR-0356" },
   { id: "guest.finish", hideFor: "launch", adr: "ADR-0354" },
 ] as const satisfies readonly SystemAlertEntry[];
 

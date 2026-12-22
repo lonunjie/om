@@ -3,6 +3,7 @@
 //
 //   /                  chats (the root)          /settings/profile        Settings > Profile
 //   /chats#<id>        one chat                  /settings/notifications  Settings > Notifications
+//   /requests          message requests
 //   /settings          Settings                  /settings/privacy        Settings > Privacy and safety
 //   /safety-code       the safety-code steps     /settings/storage        Settings > Chats and storage
 //                                                /settings/devices        Settings > Devices
@@ -25,7 +26,8 @@ export type SettingsSection = "alerts" | "lock" | "protection" | "recovery" | "b
 export type Place =
   | { readonly kind: "chats"; readonly chat: string | null }
   | { readonly kind: "settings"; readonly page: SettingsPage; /** Only from an old address: the section to bring into view. Never part of the address. */ readonly section?: SettingsSection }
-  | { readonly kind: "safety-code" };
+  | { readonly kind: "safety-code" }
+  | { readonly kind: "requests" };
 
 export const CHATS: Place = { kind: "chats", chat: null };
 const SETTINGS_PATH: Readonly<Record<SettingsPage, string>> = {
@@ -53,6 +55,7 @@ export function parsePlace(pathname: string, hash: string): Place {
   const legacy = LEGACY_SETTINGS[path];
   if (legacy !== undefined) return { kind: "settings", page: legacy.page, section: legacy.section };
   if (path === "/safety-code") return { kind: "safety-code" };
+  if (path === "/requests") return { kind: "requests" };
   if (path === "/chats") {
     let id = "";
     try { id = decodeURIComponent(hash.replace(/^#/, "")); } catch { /* a malformed fragment is no chat */ }
@@ -65,6 +68,7 @@ export function placeUrl(place: Place): string {
   switch (place.kind) {
     case "settings": return SETTINGS_PATH[place.page];
     case "safety-code": return "/safety-code";
+    case "requests": return "/requests";
     case "chats": return place.chat === null ? "/" : `/chats#${encodeURIComponent(place.chat)}`;
   }
 }

@@ -2,10 +2,10 @@ import type { CallMediaProvider } from "@om/provider-http";
 // The connected application shell shared by the production Core composition and the dev/e2e entries: conversation
 // list, requests, conversation view, composer, Settings > Devices / Recovery. It only talks to a CoreClient.
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
-import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type IntroductionRequest, type MessageId, type OperationId } from "@om/platform-api";
+import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type MessageId, type OperationId } from "@om/platform-api";
 import {
-  AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ExpressivePackImport, ExpressivePickerControl, ConnectedProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, MessageRequest, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, StrangerPressure, Text, useActiveProfile, useLayoutMode, useLocalSearch,
-  type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions, introductionCollisions,
+  AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ExpressivePackImport, ExpressivePickerControl, ConnectedProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
+  type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions,
   GroupChat, GroupComposer, GroupInvites, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, digestOfGroup, groupApiOf, useGroupEvents, useGroups, useHeldGroupInvites,
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type OnboardingPlatform,
 } from "@om/ui";
@@ -29,12 +29,11 @@ import { CHATS, placeTitle, placeUrl, usePlace, type SettingsPage, type Settings
 import { ALL_PAGES, MAIN_LIST, SETTINGS_REGISTRY, sectionsOf, settingEntry, type SettingKey, type SettingsPageId } from "./settingsRegistry";
 import { SettingsPassProvider, Tiered, passOfTier, type SettingsPass } from "./settingsTiers";
 import { Diagnostics, EditAllSettings, type RawValue, type RawValues } from "./AdvancedScreen";
-import { AboutApp, WhatsNewCard } from "./AboutScreen";
+import { AboutApp } from "./AboutScreen";
+import { RequestsOnTop, RequestsPage, useRequests } from "./RequestsArea";
 import { BeaconSees, StorageUsed } from "./SettingsInfo";
 import { useInstall } from "../install/useInstall";
-import { useWhatsNewOnce } from "../update/whatsNew";
 import { SystemAlerts } from "./SystemAlerts";
-import { appVersion } from "./HelpScreen";
 import { APPEARANCES, DENSITIES, MOTIONS, TEXT_SIZES, type DisplayPrefs } from "./displayPrefs";
 import "./shell.css";
 import { HelpScreen } from "./HelpScreen";
@@ -342,6 +341,8 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
   const settings: SettingsPage | null = place.kind === "settings" ? place.page : null;
   const display = useDisplay();
   const savingCode = place.kind === "safety-code" && safetyCode !== undefined;
+  const requests = useRequests(services);
+  const [alertShowing, setAlertShowing] = useState(false);
   // The open chat is shown, so it is seen; a chat met for the first time starts as seen (history that was here before is not "new").
   useEffect(() => {
     if (seen === null || draftSync?.saveSeen === undefined) return;
@@ -459,9 +460,6 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
   };
   const canCopySecret = invite !== undefined && invite.platform.clipboard().state !== "unavailable";
   const installState = useInstall();
-  // What's new: shown once at the top of the chat list after an update, never on a first install.
-  const version = appVersion();
-  const whatsNew = useWhatsNewOnce(version);
   // Which parts of Settings this host can show (ADR-UIUX-0019): a page with none of its sections is not offered.
   const sectionOn: Readonly<Record<SettingsSection, boolean>> = {
     // The photo is set on the profile card itself (ADR-0357), so its section never renders as a block of its own.
@@ -845,7 +843,9 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
         {...common}
         conversationOpen={selected !== null}
         onBack={toChats}
-        list={
+        list={place.kind === "requests" ? (
+          <RequestsPage services={services} requests={requests} contacts={requestContacts} backLabel={t.backToChats} onBack={toChats} />
+        ) : (
           <>
             <header className="om-page-head om-page-head--row">
               <Text as="h1" size="xl" weight="bold">{t.chats}</Text>
@@ -855,6 +855,7 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
               </span>
             </header>
             <SystemAlerts
+              onShowing={setAlertShowing}
               freeUse={home?.freeUse} update={home?.update} onUpdate={() => { openSettings("beacon", "delivery", "beacon.update"); }}
               repair={home?.repair} onRepair={() => { openSettings("beacon", "delivery", "beacon.repair"); }}
               guest={guest !== undefined && (guest.stage === "bar" || (guest.closesAt !== undefined && guest.stage !== "send_waits")) ? {
@@ -880,7 +881,7 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
                 onDismissUndeliverable={groupEvents.dismissUndeliverable} onDismissSettingBlocked={groupEvents.dismissSettingBlocked} onDismissAdmitBlocked={groupEvents.dismissAdmitBlocked}
               />
             ) : null}
-            {alerts === undefined ? null : <AlertsAsk alerts={alerts} ready={(chatRows?.length ?? 0) > 0 || [...digests.values()].some((d) => d.incomingAt.length > 0)} />}
+            {alerts === undefined || alertShowing ? null : <AlertsAsk alerts={alerts} ready={(chatRows?.length ?? 0) > 0 || [...digests.values()].some((d) => d.incomingAt.length > 0)} />}
             {incoming?.token != null ? (
               <section className="om-page om-stack">
                 <AcceptInvite
@@ -896,9 +897,7 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
                 <ReconnectContacts services={services} copy={reconnectCopy} contacts={reconnectContacts} inviteLink={invite.shareLink ?? ((link) => link)} copyText={copyText} onOpen={select} />
               </div>
             )}
-            <StrangerPressure services={services} copy={conversationCopy.pressure} />
-            <WhatsNewCard version={version} notes={whatsNew.notes} onDismiss={whatsNew.dismiss} />
-            <Requests services={services} contacts={requestContacts} />
+            <RequestsOnTop services={services} requests={requests} contacts={requestContacts} heading={t.requestsHeading} onOpen={() => { go({ kind: "requests" }); }} />
             {list.status === "loading" ? <div className="om-page"><Text>{t.loading}</Text></div> : null}
             {list.status === "failed" ? <div className="om-page"><Text role="alert">{t.loadFailed}</Text></div> : null}
             {emptyInviteFirst ? (
@@ -933,7 +932,7 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
               </>
             )) : null}
           </>
-        }
+        )}
         detail={
           selected === null ? <div className="om-page om-page--empty"><span className="om-empty-art om-empty-art--mark"><OmMark size="6rem" /></span></div> : selectedIsGroup(selected) ? (
             <GroupChat
@@ -1016,30 +1015,6 @@ function SubPage({ label, onBack, children }: { readonly label: string; readonly
       <IconButton className="om-subpage__back" label={label} icon={<Icon name="back" />} onClick={onBack} />
       <div className="om-subpage__body">{children}</div>
     </div>
-  );
-}
-
-function Requests({ services, contacts }: { readonly services: ConversationServices; readonly contacts: readonly { readonly id: string; readonly name: string }[] }) {
-  const [items, setItems] = useState<readonly IntroductionRequest[]>([]);
-  const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
-  useEffect(() => {
-    let live = true;
-    // Live: a request can arrive while this list is on screen (the host polls the provider in the background).
-    let unsubscribe: (() => void) | undefined;
-    try { unsubscribe = services.client.subscribe({ kind: "GetIntroductions", ctx: services.ctx }, (r) => { if (live) setItems(r); }); } catch { /* stale context */ }
-    services.client.query({ kind: "GetIntroductions", ctx: services.ctx }).then((r) => { if (live) setItems(r); }, () => { if (live) setItems([]); });
-    return () => { live = false; unsubscribe?.(); };
-  }, [services.client, services.ctx]);
-  const shown = items.filter((r) => !gone.has(r.id));
-  if (shown.length === 0) return null;
-  const collisionOf = introductionCollisions(contacts, shown);
-  const hide = (id: string): void => { setGone((g) => new Set(g).add(id)); };
-  return (
-    <section className="om-page om-stack" aria-label={t.requestsHeading}>
-      {shown.map((r) => (
-        <div key={r.id} className="om-card"><MessageRequest services={services} request={r} copy={conversationCopy} sameName={collisionOf(r.id)} sameNameCopy={groupsCopy.sameName} onIgnore={hide} /></div>
-      ))}
-    </section>
   );
 }
 

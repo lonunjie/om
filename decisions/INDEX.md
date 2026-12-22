@@ -366,3 +366,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0357 — Optional profile photo: made small on the device, sent only to contacts inside their 1:1 sessions](ADR-0357-optional-profile-photo-sent-only-to-contacts-in-session.md)
 - [ADR-0358 — A Beacon is updated from the person's OM app with the setup sign-in: no Worker Loader, no stored Cloudflare credential, no paid plan](ADR-0358-update-your-beacon-from-the-app-with-the-setup-sign-in.md)
 - [ADR-0359 — One alerts area at the top of the chat list, fed by one registry with priorities](ADR-0359-one-alerts-area-at-the-top-of-the-chat-list.md)
+- [ADR-0360 — Message requests by how they reached you, a short undo, and fewer cards on the chat list](ADR-0360-message-requests-by-how-they-reached-you-undo-and-fewer-cards.md)

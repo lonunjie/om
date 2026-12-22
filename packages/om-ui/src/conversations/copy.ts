@@ -301,6 +301,11 @@ export interface ConversationCopy {
     /** Shown once blocked, with the link to the form. */
     readonly reportDone: string;
     readonly reportLink: string;
+    /** What is about to happen while it can still be undone (ADR-0360). */
+    readonly holding: Readonly<Record<"accept" | "block" | "report", string>>;
+    readonly undo: string;
+    /** Instead of `hint` when the request came through the public address. */
+    readonly addressHint: string;
     readonly pending: string;
     readonly done: string;
     readonly rejected: Readonly<Record<RejectReason, string>>;

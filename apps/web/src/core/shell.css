@@ -186,3 +186,13 @@ a.om-menu__row { text-decoration: none; }
 .om-contents { display: contents; }
 .om-whatsnew { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: var(--om-space-1); }
 .om-licenses { max-block-size: 60dvh; overflow: auto; }
+
+/* Message requests (ADR-0360): the row on the chat list and its page. */
+.om-requests-row { display: flex; align-items: center; justify-content: space-between; gap: var(--om-space-3); width: 100%; min-height: 44px; padding: var(--om-space-3) var(--om-space-4); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); background: transparent; color: var(--om-color-text-primary); font: inherit; text-align: start; cursor: pointer; }
+.om-requests-row__text { display: flex; flex-direction: column; }
+.om-requests-row__title { font-weight: var(--om-weight-bold); }
+.om-requests-row__hint { font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }
+.om-requests-head { display: flex; align-items: center; gap: var(--om-space-3); }
+.om-requests-ignored > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.om-requests-ignored ul { list-style: none; margin: 0; padding: 0; }
+.om-requests-ignored li { display: flex; align-items: center; justify-content: space-between; gap: var(--om-space-3); }

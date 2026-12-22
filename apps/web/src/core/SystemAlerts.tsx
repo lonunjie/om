@@ -104,10 +104,12 @@ export interface SystemAlertsProps {
   readonly onRepair?: () => void;
   /** The guest's finish-setting-up bar (ADR-0354): `closing` once the inviter's service has said when the place ends. */
   readonly guest?: { readonly closing: boolean; readonly occurrence: string; readonly body: ReactNode } | undefined;
+  /** Told whether an alert is on screen, so that quieter cards can wait their turn. */
+  readonly onShowing?: (showing: boolean) => void;
   readonly now?: () => number;
 }
 
-export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, guest, now = Date.now }: SystemAlertsProps) {
+export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, guest, onShowing, now = Date.now }: SystemAlertsProps) {
   const at = useClock(now);
   const [, setPutCount] = useState(0);
   const use = useFreeUse(freeUse, at);
@@ -120,13 +122,14 @@ export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, gues
     const occurrence = String(use.resetsAt);
     if (level === "full") active.push({ id: "beacon.full", occurrence, line: freeUseCopy.fullTitle, more: [freeUseCopy.fullBody(use.resetsAt)] });
     if (level === "uploads") active.push({ id: "beacon.uploadsWait", occurrence, line: freeUseCopy.uploadsTitle, more: [freeUseCopy.uploadsBody(use.resetsAt)] });
-    if (level === "near") active.push({ id: "beacon.near", occurrence, line: freeUseCopy.nearTitle, more: [freeUseCopy.nearBody(use.resetsAt)] });
   }
   if (repairNeeded && onRepair !== undefined) active.push({ id: "beacon.repair", occurrence: "down", line: c.repairLine, more: [beaconRepairCopy.body], action: { label: c.repairAction, run: onRepair } });
   if (updateReady) active.push({ id: "beacon.update", occurrence: "ready", line: c.updateLine, more: [beaconUpdateCopy.body], action: { label: c.updateAction, run: onUpdate } });
   if (guest !== undefined) active.push({ id: guest.closing ? "guest.closing" : "guest.finish", occurrence: guest.occurrence, body: guest.body });
 
   const alert = pickAlert(active, now());
+  const showing = alert !== undefined;
+  useEffect(() => { onShowing?.(showing); }, [showing, onShowing]);
   if (alert === undefined) return null;
   return (
     <div className="om-system-alert" role="region" aria-label={c.label} data-alert={alert.id}>

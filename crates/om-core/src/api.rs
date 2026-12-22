@@ -1303,6 +1303,10 @@ pub struct IntroductionRequest {
     /// A label the requester chose for itself. Never verified.
     pub display_name: String,
     pub verification: VerificationCode,
+    /// True when the request came through this profile's public address (ADR-0290), which anyone who knows it can use.
+    /// False when it came through an invite link this profile made.
+    #[serde(default)]
+    pub via_address: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

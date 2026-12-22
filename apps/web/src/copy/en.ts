@@ -287,6 +287,9 @@ export const conversationCopy: ConversationCopy = {
     accept: "Accept",
     ignore: "Ignore for now",
     block: "Block",
+    holding: { accept: "Accepting", block: "Blocking", report: "Blocking" },
+    undo: "Undo",
+    addressHint: "They used your public address. They typed the name themselves, so accept only if you know them.",
     blockConfirm: "Yes, block",
     blockCancel: "Cancel",
     blockPrompt: "Block this sender? They will not be able to contact you.",
@@ -836,7 +839,7 @@ export interface AppStrings {
     readonly copyFailed: string;
     readonly servedBy: (host: string) => string;
     readonly install: { readonly title: string; readonly hint: string; readonly iosTitle: string; readonly iosHint: string };
-    readonly whatsNew: { readonly title: string; readonly hint: string; readonly heading: (version: string) => string; readonly none: string; readonly dismiss: string };
+    readonly whatsNew: { readonly title: string; readonly hint: string; readonly heading: (version: string) => string; readonly none: string };
     readonly licenses: { readonly title: string; readonly hint: string; readonly show: string; readonly loading: string; readonly failed: string; readonly label: string };
   };
   /** Settings > Your Beacon > What your Beacon can see. Plain facts from the metadata design; no security claims. */
@@ -1392,7 +1395,6 @@ export const appStrings: AppStrings = {
       hint: "The changes in this version",
       heading: (version) => `What's new in OM ${version}`,
       none: "No notes for this version yet",
-      dismiss: "Got it",
     },
     licenses: {
       title: "Open-source licenses",
@@ -3605,6 +3607,16 @@ export const systemAlertsCopy = {
   updateAction: "Update",
   repairLine: "Your Beacon isn't answering",
   repairAction: "Repair",
+} as const;
+
+/** Message requests from people who were not sent an invite (ADR-0360). */
+export const requestsCopy = {
+  title: "Message requests",
+  row: (n: number) => (n === 0 ? "Message requests" : `Message requests (${String(n)})`),
+  dropping: "Many strangers are asking. People you invited can still reach you",
+  none: "No requests waiting",
+  ignored: (n: number) => `Ignored (${String(n)})`,
+  showAgain: "Show again",
 } as const;
 
 /** When the service that carries messages cannot be reached. Calm, no blame, nothing to do. */

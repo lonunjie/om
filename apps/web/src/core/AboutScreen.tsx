@@ -88,17 +88,3 @@ export function Licenses({ fetchText = async () => { const r = await fetch("/lic
     </section>
   );
 }
-
-/** Shown once at the top of the chat list after an update; the same notes stay under Help and about. */
-export function WhatsNewCard({ version, notes, onDismiss }: { readonly version: string; readonly notes: readonly string[]; readonly onDismiss: () => void }) {
-  if (notes.length === 0) return null;
-  return (
-    <section className="om-page" aria-labelledby="om-whatsnew-card-h">
-      <div className="om-card om-stack">
-        <Text as="h2" size="md" weight="bold" id="om-whatsnew-card-h">{c.whatsNew.heading(version)}</Text>
-        <ul className="om-whatsnew">{notes.map((n) => <li key={n}>{n}</li>)}</ul>
-        <div className="om-onb__actions"><Button variant="primary" onClick={onDismiss}>{c.whatsNew.dismiss}</Button></div>
-      </div>
-    </section>
-  );
-}
