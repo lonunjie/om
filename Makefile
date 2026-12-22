@@ -5,12 +5,12 @@ ifneq ($(wildcard /opt/homebrew/opt/rustup/bin),)
 export PATH := /opt/homebrew/opt/rustup/bin:$(PATH)
 endif
 
-.PHONY: help constitution tests hooks design-gate core-check core-wasm core-guard web-guard web-check web-release-check web-e2e web-e2e-local check verify verify-drop validate docs docs-check file-registry evidence evidence-drop tlc export import reuse registries manifest bundle preflight preflight-drop preflight-full
+.PHONY: help constitution design-digest tests hooks design-gate core-check core-wasm core-guard web-guard web-check web-release-check web-e2e web-e2e-local check verify verify-drop validate docs docs-check file-registry evidence evidence-drop tlc export import reuse registries manifest bundle preflight preflight-drop preflight-full
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
 
-check: validate docs-check file-registry evolution design-gate constitution web-guard core-guard ## fast checks: validator + docs links + current file registry + protocol-evolution policy
+check: validate docs-check file-registry evolution design-gate constitution design-digest web-guard core-guard ## fast checks: validator + docs links + current file registry + protocol-evolution policy
 
 verify-drop: preflight-drop evidence-drop check manifest ## fresh design-drop checks; no Git history or heavyweight toolchain required
 
@@ -31,6 +31,9 @@ design-gate: ## every code path maps to a design domain (machine/architecture_ma
 
 constitution: ## constitution digest: sources resolve, ids unique, within word budget, machine/constitution_index.json and adr_index.json current
 	$(PY) tools/constitution.py check
+
+design-digest: ## design summaries: sources resolve, within word limit, unchanged since last looked at (ADR-0370)
+	$(PY) tools/design_digest.py check
 
 tests: ## unit tests for tools (tests/)
 	$(PY) -m unittest discover -s tests -v

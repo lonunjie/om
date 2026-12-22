@@ -19835,6 +19835,13 @@
       "authority": "executable_guardrail"
     },
     {
+      "path": "tests/test_design_digest.py",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "tests/test_design_gate.py",
       "class": "architecture_doc",
       "domain": "architecture_process",
@@ -20214,6 +20221,13 @@
     },
     {
       "path": "tools/core_guard.py",
+      "class": "architecture_tool",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "executable_guardrail"
+    },
+    {
+      "path": "tools/design_digest.py",
       "class": "architecture_tool",
       "domain": "architecture_process",
       "license": "Apache-2.0",

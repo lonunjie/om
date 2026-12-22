@@ -96,6 +96,9 @@ invite carry the inviter's introduction service. That cost a day of rework. The 
       this for test, fixture and copy files; elsewhere it still asks for the `full` domains.
    5. The trailer says which: `Design-Read: groups, crypto_1to1 (summary)`. Never claim more than was read.
 
+   Every summary line ends with its source; `python3 tools/design_digest.py check` (in `make check`) fails when a source
+   changes, until you compare the summary with it and run `design_digest.py seen <domain>`.
+
    A domain without a summary is read in full. Read them; a grep is not reading. (For the constitution, the digest-first rule
    in the box above applies.) Then also read any ADR that amends them ([`decisions/INDEX.md`](decisions/INDEX.md), newest first).
 2. **Every code commit carries two trailers**, enforced by the `commit-msg` hook (`make hooks` installs it once per clone;
