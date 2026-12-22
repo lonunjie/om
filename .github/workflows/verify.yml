@@ -72,7 +72,8 @@ jobs:
             echo "::group::$r"; bash "$r"; echo "::endgroup::"
           done
       - name: Evidence must match the commit
-        run: git diff --exit-code -- verification/results verification/vectors verification/GATE_PASS_CRITERIA.md
+        # The one counterexample left out is a different, equally valid trace on each run (TLC with several workers).
+        run: git diff --exit-code -- verification/results verification/vectors verification/GATE_PASS_CRITERIA.md ':!verification/vectors/tla-GroupCommit_mut_no_detect.json'
 
   core:
     runs-on: ubuntu-24.04
