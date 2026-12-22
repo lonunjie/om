@@ -11,7 +11,7 @@ import {
 } from "@om/home-wire";
 import type { Env } from "./env";
 import { CloudflareRealtime, ForwarderError, type ForwardingBackend, type PullTrack, type Rid } from "./sfu-backend";
-import { all, getMeta, metaNumber, one, run, setMeta } from "./sql";
+import { all, getMeta, metaNumber, one, run, setMeta, metered, type Metered } from "./sql";
 import { capHash, nowSeconds, randomBytes, reply, type Reply } from "./util";
 
 /** A seat that has not checked in (session or track list) for this long has its tracks closed. Clients list tracks at least every 20 s. */
@@ -54,10 +54,12 @@ interface PullRow { idx: number; mid: string; t_idx: number; t_serial: number; l
 
 export class SfuRoom extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly store: Metered;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    this.store = metered(ctx, env);
+    this.sql = this.store.sql;
     this.init();
   }
 
@@ -96,7 +98,7 @@ export class SfuRoom extends DurableObject<Env> {
   private async schedule(): Promise<void> {
     const busy = one<{ n: number }>(this.sql, "SELECT count(*) AS n FROM sessions")?.n ?? 0;
     const at = busy > 0 ? nowSeconds() + TICK_SECONDS : this.expiresAt();
-    if (at > 0) await this.ctx.storage.setAlarm(at * 1000);
+    if (at > 0) await this.store.setAlarm(at * 1000);
   }
 
   // ---- owner ----
@@ -362,6 +364,7 @@ export class SfuRoom extends DurableObject<Env> {
     for (const s of all<{ idx: number }>(this.sql, "SELECT idx FROM sessions")) await this.dropSeat(s.idx);
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    await this.store.emptied();
     this.init();
     setMeta(this.sql, "ended", 1); // the same room id is never made again
   }

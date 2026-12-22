@@ -6,8 +6,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { HomeError, encodeKeyFetchResponse, quotaDetail, readBundleFacts, type KeyPublishRequest } from "@om/home-wire";
 import type { Env } from "./env";
+import { closed, closesAt, noteEnding, noteMaker } from "./guest-made";
 import { LIMITS } from "./limits";
-import { all, metaNumber, metaString, one, run, setMeta } from "./sql";
+import { all, metaNumber, metaString, one, run, setMeta, metered, type Metered } from "./sql";
 import { capHash, fingerprint, nowSeconds, reply, takeToken, type Reply } from "./util";
 
 const SCHEMA = `
@@ -19,10 +20,16 @@ CREATE TABLE IF NOT EXISTS fetch_caps (h TEXT PRIMARY KEY, tokens REAL NOT NULL,
 
 export class KeyPool extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly store: Metered;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    this.store = metered(ctx, env);
+    this.sql = this.store.sql;
+    this.init();
+  }
+
+  private init(): void {
     this.sql.exec(SCHEMA);
     // One-time rows remember the generation of the bundle that was current when they were published (0 = unknown, older Homes).
     if (!all<{ name: string }>(this.sql, "SELECT name FROM pragma_table_info('prekeys')").some((c) => c.name === "gen")) {
@@ -32,6 +39,35 @@ export class KeyPool extends DurableObject<Env> {
 
   private get hard(): boolean {
     return this.env.OM_HARD_FREE_TIER === "1";
+  }
+
+  private notClosed(): void {
+    if (closed(this.sql)) throw new HomeError("revoked");
+  }
+
+  /** The guest who made this pool has left (guests.ts): it keeps working for the 30-day floor, then closes (R-266). */
+  async guestEnded(endedAt: number, guestId: string): Promise<void> {
+    if (noteEnding(this.sql, endedAt, guestId)) await this.store.setAlarm(Math.max(Date.now() + 1000, (closesAt(this.sql) ?? 0) * 1000 + 1000));
+  }
+
+  /** Closing drops everything but the closing time; that tombstone is swept after the retry horizon, like a retired queue's. */
+  override async alarm(): Promise<void> {
+    const at = closesAt(this.sql);
+    if (at === undefined) return;
+    const sweep = at + LIMITS.idempotencySeconds;
+    if (nowSeconds() >= sweep) {
+      await this.ctx.storage.deleteAll();
+      await this.store.emptied();
+      this.init();
+      return;
+    }
+    if (closed(this.sql)) {
+      run(this.sql, "DELETE FROM prekeys");
+      run(this.sql, "DELETE FROM fetch_caps");
+      run(this.sql, "DELETE FROM ops");
+      run(this.sql, "DELETE FROM meta WHERE k <> 'closes_at'");
+    }
+    await this.store.setAlarm((closed(this.sql) ? sweep : at) * 1000 + 1000);
   }
 
   /** key_publish_cap: the first publish for a DeviceID claims it; every later publish/revoke must present the same capability. */
@@ -46,12 +82,14 @@ export class KeyPool extends DurableObject<Env> {
     if (owner !== h) throw new HomeError("unauthorized");
   }
 
-  publish(cap: Uint8Array, deviceId: Uint8Array, req: KeyPublishRequest): Promise<Reply> {
+  publish(cap: Uint8Array, deviceId: Uint8Array, req: KeyPublishRequest, maker = ""): Promise<Reply> {
     return reply(async () => {
       const fp = await fingerprint(req.bundle, ...req.opks, ...req.pqopks);
       const rid = await fingerprint(req.requestId);
       const prior = one<{ fp: string }>(this.sql, "SELECT fp FROM ops WHERE request_id = ?", rid);
+      this.notClosed();
       await this.publishAuth(cap, true);
+      noteMaker(this.sql, maker);
       if (prior) {
         if (prior.fp !== fp) throw new HomeError("invalid_request", { hint: "request_id reused with different operation" });
         return new Uint8Array(0);
@@ -90,6 +128,7 @@ export class KeyPool extends DurableObject<Env> {
    */
   grantFetch(cap: Uint8Array, caps: readonly Uint8Array[]): Promise<Reply> {
     return reply(async () => {
+      this.notClosed();
       await this.publishAuth(cap, false);
       const now = nowSeconds();
       const have = one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM fetch_caps")?.n ?? 0;
@@ -111,6 +150,7 @@ export class KeyPool extends DurableObject<Env> {
    */
   fetchItems(cap: Uint8Array): Promise<Reply> {
     return reply(async () => {
+      this.notClosed();
       const h = await capHash(cap);
       const granted = one<{ tokens: number; tokens_at: number }>(this.sql, "SELECT tokens, tokens_at FROM fetch_caps WHERE h = ?", h);
       if (!granted) throw new HomeError("unauthorized");
@@ -139,6 +179,7 @@ export class KeyPool extends DurableObject<Env> {
   /** Best-effort cleanup after rotation or compromise: idempotent, and never evidence that an older generation is safe (PC-K06). */
   revokeGeneration(cap: Uint8Array, generation: number): Promise<Reply> {
     return reply(async () => {
+      this.notClosed();
       await this.publishAuth(cap, false);
       if (metaNumber(this.sql, "bundle_generation", -1) === generation) {
         run(this.sql, "DELETE FROM meta WHERE k = 'bundle'");

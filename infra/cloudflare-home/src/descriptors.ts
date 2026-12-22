@@ -6,8 +6,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { HomeError, encodeDescriptorGet, type DescriptorPutRequest } from "@om/home-wire";
 import type { Env } from "./env";
+import { closed, closesAt, noteEnding, noteMaker } from "./guest-made";
 import { LIMITS } from "./limits";
-import { metaNumber, metaString, one, run, setMeta } from "./sql";
+import { metaNumber, metaString, one, run, setMeta, metered, type Metered } from "./sql";
 import { capHash, fingerprint, nowSeconds, reply, takeToken, type Reply } from "./util";
 
 const SCHEMA = `
@@ -17,22 +18,47 @@ CREATE TABLE IF NOT EXISTS ops (request_id TEXT PRIMARY KEY, fp TEXT NOT NULL, e
 
 export class DescriptorStore extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly store: Metered;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    this.store = metered(ctx, env);
+    this.sql = this.store.sql;
     this.sql.exec(SCHEMA);
   }
 
   private async schedule(): Promise<void> {
     const until = metaNumber(this.sql, "keep_until", 0);
-    if (until > 0) await this.ctx.storage.setAlarm(until * 1000 + LIMITS.skewSeconds * 1000);
+    const closes = metaNumber(this.sql, "revoked") === 1 ? undefined : closesAt(this.sql);
+    const due = [until > 0 ? until + LIMITS.skewSeconds : undefined, closes].filter((t): t is number => t !== undefined);
+    if (due.length > 0) await this.store.setAlarm(Math.min(...due) * 1000);
+  }
+
+  /** The guest who made this descriptor has left (guests.ts): it stays for the 30-day floor, then is revoked (R-266). */
+  async guestEnded(endedAt: number, guestId: string): Promise<void> {
+    if (noteEnding(this.sql, endedAt, guestId)) await this.schedule();
+  }
+
+  private closeIfDue(): void {
+    if (metaNumber(this.sql, "revoked") !== 1 && closed(this.sql)) this.tombstone();
+  }
+
+  private tombstone(): void {
+    setMeta(this.sql, "revoked", 1);
+    run(this.sql, "DELETE FROM meta WHERE k = 'body'");
+    if (metaNumber(this.sql, "keep_until", 0) === 0) setMeta(this.sql, "keep_until", nowSeconds() + LIMITS.maxDescriptorSeconds);
   }
 
   override async alarm(): Promise<void> {
-    if (metaNumber(this.sql, "keep_until", 0) + LIMITS.skewSeconds <= nowSeconds()) {
+    this.closeIfDue();
+    const until = metaNumber(this.sql, "keep_until", 0);
+    if (until > 0 && until + LIMITS.skewSeconds <= nowSeconds()) {
       await this.ctx.storage.deleteAll(); // the descriptor and its tombstone are past their own expiry
+      await this.store.emptied();
+      this.sql.exec(SCHEMA);
+      return;
     }
+    await this.schedule();
   }
 
   private async auth(cap: Uint8Array, claim: boolean): Promise<void> {
@@ -46,13 +72,15 @@ export class DescriptorStore extends DurableObject<Env> {
     if (owner !== h) throw new HomeError("unauthorized");
   }
 
-  put(cap: Uint8Array, req: DescriptorPutRequest): Promise<Reply> {
+  put(cap: Uint8Array, req: DescriptorPutRequest, maker = ""): Promise<Reply> {
     return reply(async () => {
       const fp = await fingerprint(req.body, new TextEncoder().encode(String(req.expiresAt)));
       const rid = await fingerprint(req.requestId);
       const prior = one<{ fp: string }>(this.sql, "SELECT fp FROM ops WHERE request_id = ?", rid);
+      this.closeIfDue();
       await this.auth(cap, true);
       if (metaNumber(this.sql, "revoked") === 1) throw new HomeError("revoked");
+      noteMaker(this.sql, maker);
       if (prior) {
         if (prior.fp !== fp) throw new HomeError("invalid_request", { hint: "request_id reused with different operation" });
         return new Uint8Array(0);
@@ -74,6 +102,7 @@ export class DescriptorStore extends DurableObject<Env> {
   /** Public read. Missing, expired and revoked are all `not_found`, so a reader learns nothing about a revoked invite. */
   get(): Promise<Reply> {
     return reply(() => {
+      this.closeIfDue();
       const now = nowSeconds();
       const t = takeToken(metaNumber(this.sql, "read_tokens", LIMITS.descriptorReadBurst), metaNumber(this.sql, "read_at", now), now, LIMITS.descriptorReadBurst, 1 / LIMITS.descriptorReadRefillSeconds);
       setMeta(this.sql, "read_tokens", t.tokens);
@@ -86,12 +115,11 @@ export class DescriptorStore extends DurableObject<Env> {
     });
   }
 
-  revoke(cap: Uint8Array): Promise<Reply> {
+  revoke(cap: Uint8Array, maker = ""): Promise<Reply> {
     return reply(async () => {
       await this.auth(cap, true); // revoking an id before its publish landed still tombstones it
-      setMeta(this.sql, "revoked", 1);
-      run(this.sql, "DELETE FROM meta WHERE k = 'body'");
-      if (metaNumber(this.sql, "keep_until", 0) === 0) setMeta(this.sql, "keep_until", nowSeconds() + LIMITS.maxDescriptorSeconds);
+      noteMaker(this.sql, maker);
+      this.tombstone();
       await this.schedule();
       return new Uint8Array(0);
     });

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // R-266 / PC-D06 against the production guest registry and queue classes, with the SQLite storage surface and a moving clock: once a
 // guest's place ends (removed, left, or the grant ran out) its queues keep working for the 30-day floor, announce the end on every drain,
-// answer deposits with a typed `moved` once the guest says it moved, and then close with the ordinary closed answer (`revoked`).
+// answer deposits with a typed `moved` once the guest says it moved, and then close with the ordinary closed answer (`revoked`). The key
+// pools, descriptors and introduction services the guest made close on the same floor.
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { encodeTicketParams } from "@om/home-wire";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Reply } from "../src/util";
-import { newCaps, rand, sealed } from "./kit";
+import { messageRequest, newCaps, rand, sealed } from "./kit";
 
 vi.mock("cloudflare:workers", () => ({
   DurableObject: class { constructor(readonly ctx: unknown, readonly env: unknown) {} },
@@ -34,7 +36,10 @@ function context(db: DatabaseSync, alarm: Alarm) {
       },
       setAlarm: (t: number) => { alarm.time = t; return Promise.resolve(); },
       deleteAlarm: () => { alarm.time = undefined; return Promise.resolve(); },
-      deleteAll: () => Promise.resolve(),
+      deleteAll: () => {
+        for (const t of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all()) db.exec(`DROP TABLE "${String(t["name"])}"`);
+        return Promise.resolve();
+      },
     },
     setWebSocketAutoResponse() {},
     getWebSockets: () => [],
@@ -42,16 +47,34 @@ function context(db: DatabaseSync, alarm: Alarm) {
 }
 
 interface Q {
-  create(r: { requestId: Uint8Array; receiveCap: Uint8Array; depositCap: Uint8Array; adminCap: Uint8Array }, guest?: boolean): Promise<Reply>;
+  create(r: { requestId: Uint8Array; receiveCap: Uint8Array; depositCap: Uint8Array; adminCap: Uint8Array }, guest?: boolean, maker?: string): Promise<Reply>;
   deposit(r: { requestId: Uint8Array; envelope: Uint8Array; cap: Uint8Array }): Promise<Reply>;
   drain(r: { requestId: Uint8Array; cap: Uint8Array }): Promise<Reply>;
-  guestEnded(endedAt: number, moved: boolean): Promise<void>;
+  guestEnded(endedAt: number, moved: boolean, guestId?: string): Promise<void>;
+  alarm(): Promise<void>;
+}
+interface K {
+  publish(cap: Uint8Array, deviceId: Uint8Array, req: { requestId: Uint8Array; bundle: Uint8Array; opks: Uint8Array[]; pqopks: Uint8Array[] }, maker?: string): Promise<Reply>;
+  grantFetch(cap: Uint8Array, caps: Uint8Array[]): Promise<Reply>;
+  fetchItems(cap: Uint8Array): Promise<Reply>;
+  inventory(): { ec: number; pq: number };
+  alarm(): Promise<void>;
+}
+interface D {
+  put(cap: Uint8Array, req: { requestId: Uint8Array; body: Uint8Array; expiresAt: number }, maker?: string): Promise<Reply>;
+  get(): Promise<Reply>;
+  alarm(): Promise<void>;
+}
+interface I {
+  issueTickets(cap: Uint8Array, req: { requestId: Uint8Array; params: Uint8Array }, maker?: string): Promise<Reply>;
+  submit(request: Uint8Array): Promise<Reply>;
+  drain(r: { requestId: Uint8Array; cap: Uint8Array }): Promise<Reply>;
   alarm(): Promise<void>;
 }
 interface R {
   mint(pass: string, expiresAt: number, now: number): unknown;
   redeem(pass: string, adm: string, now: number): Promise<{ ok: boolean }>;
-  admit(adm: string, key: string, now: number): boolean;
+  admit(adm: string, key: string, now: number): string | false;
   remove(id: string, now: number): Promise<void>;
   release(adm: string, now: number, moved?: boolean): Promise<void>;
   list(now: number): { guest_id: string }[];
@@ -77,15 +100,39 @@ async function world(opts: { unreachable?: number } = {}) {
       return known.q;
     },
   };
+  const { KeyPool } = await import(/* @vite-ignore */ fileURLToPath(new URL("../src/keys.ts", import.meta.url))) as { KeyPool: new (ctx: unknown, env: unknown) => K };
+  const { DescriptorStore } = await import(/* @vite-ignore */ fileURLToPath(new URL("../src/descriptors.ts", import.meta.url))) as { DescriptorStore: new (ctx: unknown, env: unknown) => D };
+  const { IntroGate } = await import(/* @vite-ignore */ fileURLToPath(new URL("../src/intro.ts", import.meta.url))) as { IntroGate: new (ctx: unknown, env: unknown) => I };
+  /** A namespace of real objects made on first use, each with its own database. */
+  const namespace = <T extends object>(make: (ctx: unknown, env: unknown) => T) => {
+    const all = new Map<string, { o: T; alarm: Alarm }>();
+    const at = (n: string): { o: T; alarm: Alarm } => {
+      let e = all.get(n);
+      if (e === undefined) { const alarm: Alarm = { time: undefined }; e = { o: make(context(new DatabaseSync(":memory:"), alarm), {}), alarm }; all.set(n, e); }
+      return e;
+    };
+    return { at, ns: { idFromName: (n: string) => n, get: (n: string) => {
+      if (failures > 0) { failures--; return { guestEnded: () => Promise.reject(new Error("unreachable")) }; }
+      return at(n).o;
+    } } };
+  };
+  const keys = namespace((c, e) => new KeyPool(c, e));
+  const descriptors = namespace((c, e) => new DescriptorStore(c, e));
+  const intro = namespace((c, e) => new IntroGate(c, e));
   const regAlarm: Alarm = { time: undefined };
-  const reg = new GuestRegistry(context(new DatabaseSync(":memory:"), regAlarm), { QUEUES });
+  const regDb = new DatabaseSync(":memory:");
+  const env = { QUEUES, KEYS: keys.ns, DESCRIPTORS: descriptors.ns, INTRO: intro.ns };
+  const reg = new GuestRegistry(context(regDb, regAlarm), env);
+  /** The registry as an upgraded deployment loads it again. */
+  const restart = (): R => new GuestRegistry(context(regDb, regAlarm), env);
   const guestQueue = async (adm: string, guest = true) => {
     const alarm: Alarm = { time: undefined };
     const q = new MailboxQueue(context(new DatabaseSync(":memory:"), alarm), {});
     const c = newCaps();
     const key = `q:${hex(c.receive.slice(0, 16))}`;
-    if (guest) expect(reg.admit(adm, key, nowS())).toBe(true);
-    expect((await q.create({ requestId: rand(16), receiveCap: c.receive, depositCap: c.deposit, adminCap: c.admin }, guest)).ok).toBe(true);
+    const maker = guest ? reg.admit(adm, key, nowS()) : "";
+    expect(maker).not.toBe(false);
+    expect((await q.create({ requestId: rand(16), receiveCap: c.receive, depositCap: c.deposit, adminCap: c.admin }, guest, maker || "")).ok).toBe(true);
     queues.set(key, { q, alarm });
     return { q, c, alarm };
   };
@@ -97,8 +144,162 @@ async function world(opts: { unreachable?: number } = {}) {
     const id = reg.list(nowS())[0]?.guest_id ?? "";
     return { adm, id };
   };
-  return { reg, regAlarm, guestQueue, join, queues };
+  return { reg, regAlarm, regDb, restart, guestQueue, join, queues, keys, descriptors, intro };
 }
+
+/** A key pool, a descriptor and an introduction service, each written by the guest `adm` (or by the owner when `adm` is undefined). */
+async function made(w: Awaited<ReturnType<typeof world>>, adm: string | undefined, name = hex(rand(16))) {
+  const who = (key: string): string => {
+    if (adm === undefined) return "";
+    const id = w.reg.admit(adm, key, nowS());
+    expect(id).not.toBe(false);
+    return id as string;
+  };
+  const cap = rand(48);
+  const fetchCap = rand(32);
+  const prefix = hex(cap.slice(0, 8));
+  const pool = w.keys.at(`k:${name}`);
+  const desc = w.descriptors.at(`d:${name}`);
+  const gate = w.intro.at(`i:${prefix}`);
+  const publish = (by = who(`k:${name}`)) => pool.o.publish(cap, rand(16), { requestId: rand(16), bundle: rand(64), opks: [rand(32)], pqopks: [] }, by);
+  const put = (by = who(`d:${name}`)) => desc.o.put(cap, { requestId: rand(16), body: rand(64), expiresAt: nowS() + 90 * DAY }, by);
+  const tickets = () => gate.o.issueTickets(cap, { requestId: rand(16), params: encodeTicketParams({ ttlSeconds: 14 * DAY, maxUses: 4, payloadLimitBytes: 2048 }) }, who(`i:${prefix}`));
+  expect((await publish()).ok).toBe(true);
+  expect((await pool.o.grantFetch(cap, [fetchCap])).ok).toBe(true);
+  expect((await put()).ok).toBe(true);
+  expect((await tickets()).ok).toBe(true);
+  return { cap, fetchCap, pool, desc, gate, publish, put, tickets };
+}
+type Made = Awaited<ReturnType<typeof made>>;
+
+/** The alarm each object set, run once its time has come. */
+async function ring(m: Made): Promise<void> {
+  for (const { o, alarm } of [m.pool, m.desc, m.gate]) if (alarm.time !== undefined && alarm.time <= Date.now()) await o.alarm();
+}
+
+async function expectOpen(m: Made): Promise<void> {
+  expect((await m.pool.o.fetchItems(m.fetchCap)).ok).toBe(true);
+  expect((await m.desc.o.get()).ok).toBe(true);
+  expect((await m.tickets()).ok).toBe(true);
+  expect((await m.gate.o.drain({ requestId: rand(16), cap: m.cap })).ok).toBe(true);
+}
+
+async function expectClosed(m: Made): Promise<void> {
+  expect(await m.pool.o.fetchItems(m.fetchCap)).toMatchObject({ ok: false, error: "revoked" });
+  expect(m.pool.o.inventory()).toEqual({ ec: 0, pq: 0 });
+  expect(await m.desc.o.get()).toMatchObject({ ok: false, error: "not_found" });
+  expect(await m.desc.o.put(m.cap, { requestId: rand(16), body: rand(64), expiresAt: nowS() + DAY }, "")).toMatchObject({ ok: false, error: "revoked" });
+  expect((await m.gate.o.submit(messageRequest(rand(16)))).ok).toBe(false);
+  expect(await m.gate.o.drain({ requestId: rand(16), cap: m.cap })).toMatchObject({ ok: false, error: "unauthorized" }); // nothing is kept
+}
+
+const start = () => { vi.useFakeTimers(); vi.setSystemTime(new Date("2027-01-10T12:00:00Z")); };
+
+it("a guest's key pool, descriptor and introduction service work through the floor and close after it", async () => {
+  start();
+  const w = await world();
+  const { adm, id } = await w.join();
+  const m = await made(w, adm);
+  const removedAt = nowS();
+  await w.reg.remove(id, removedAt);
+  vi.setSystemTime((removedAt + 30 * DAY - 5) * 1000);
+  await ring(m);
+  // the owner's side keeps working; nobody new can be admitted, so only the reads and the owner of each resource are tried
+  expect((await m.pool.o.fetchItems(m.fetchCap)).ok).toBe(true);
+  expect((await m.desc.o.get()).ok).toBe(true);
+  expect((await m.gate.o.drain({ requestId: rand(16), cap: m.cap })).ok).toBe(true);
+  vi.setSystemTime((removedAt + 30 * DAY + 2) * 1000);
+  await ring(m);
+  await expectClosed(m);
+  // the key pool's tombstone is swept after the retry horizon, like a retired queue's
+  vi.setSystemTime((removedAt + 37 * DAY + 5) * 1000);
+  await ring(m);
+  expect(await m.pool.o.fetchItems(m.fetchCap)).toMatchObject({ ok: false, error: "unauthorized" });
+});
+
+it("a guest that moved closes the same way, and a closed object refuses even before its alarm runs", async () => {
+  start();
+  const w = await world();
+  const { adm } = await w.join();
+  const m = await made(w, adm);
+  await w.reg.release(adm, nowS(), true);
+  vi.setSystemTime(Date.now() + (30 * DAY + 2) * 1000);
+  expect(await m.pool.o.fetchItems(m.fetchCap)).toMatchObject({ ok: false, error: "revoked" });
+  expect(await m.desc.o.get()).toMatchObject({ ok: false, error: "not_found" });
+  expect(await m.gate.o.drain({ requestId: rand(16), cap: m.cap })).toMatchObject({ ok: false, error: "revoked" });
+  await ring(m);
+  await expectClosed(m);
+});
+
+it("what the owner or a later guest wrote is not closed by an earlier guest's end", async () => {
+  start();
+  const w = await world();
+  const first = await w.join();
+  const owners = await made(w, undefined);
+  // a guest is counted for a key it could not write (the capability is not its own): the owner's resource stays
+  const probe = hex(rand(16));
+  const theirs = await made(w, undefined, probe);
+  expect(w.reg.admit(first.adm, `d:${probe}`, nowS())).not.toBe(false);
+  const shared = hex(rand(16));
+  const before = await made(w, first.adm, shared);
+  const again = await w.join();
+  const later = w.reg.admit(again.adm, `k:${shared}`, nowS()) as string;
+  expect((await before.publish(later)).ok).toBe(true); // the same person, back on a new pass before the floor ended
+  await w.reg.remove(first.id, nowS());
+  vi.setSystemTime(Date.now() + (30 * DAY + 2) * 1000);
+  for (const m of [owners, theirs, before]) await ring(m);
+  expect((await theirs.desc.o.get()).ok).toBe(true);
+  expect((await before.pool.o.fetchItems(before.fetchCap)).ok).toBe(true);
+  expect((await owners.pool.o.fetchItems(owners.fetchCap)).ok).toBe(true);
+});
+
+it("an object that cannot be reached is told by the next alarm", async () => {
+  start();
+  const w = await world({ unreachable: 1 });
+  const { adm, id } = await w.join();
+  const m = await made(w, adm);
+  const removedAt = nowS();
+  await w.reg.remove(id, removedAt);
+  expect(w.regAlarm.time).toBe((removedAt + 60) * 1000 + 1000);
+  vi.setSystemTime(Date.now() + 61_000);
+  await w.reg.alarm();
+  vi.setSystemTime((removedAt + 30 * DAY + 2) * 1000);
+  await ring(m);
+  await expectClosed(m);
+});
+
+it("after an upgrade, an ending already told to the queues is told to the rest", async () => {
+  start();
+  const w = await world();
+  const { adm, id } = await w.join();
+  const m = await made(w, adm);
+  const removedAt = nowS();
+  // what the older version left: the ending marked told, the objects with no writer recorded and no closing time
+  w.regDb.exec(`UPDATE guests SET removed_at = ${String(removedAt)}`);
+  w.regDb.exec(`INSERT INTO endings (guest_id, ended_at, moved, told) VALUES ('${id}', ${String(removedAt)}, 0, 1)`);
+  w.regAlarm.time = undefined;
+  const upgraded = w.restart();
+  expect(w.regAlarm.time).toBeDefined();
+  vi.setSystemTime(Date.now() + 2000);
+  await upgraded.alarm();
+  vi.setSystemTime((removedAt + 30 * DAY - 5) * 1000);
+  await ring(m);
+  expect((await m.desc.o.get()).ok).toBe(true);
+  vi.setSystemTime((removedAt + 30 * DAY + 2) * 1000);
+  await ring(m);
+  await expectClosed(m);
+  w.restart(); // told once: a later start sets no alarm
+});
+
+it("before anyone leaves, nothing has a closing time", async () => {
+  start();
+  const w = await world();
+  const { adm } = await w.join();
+  const m = await made(w, adm);
+  vi.setSystemTime(Date.now() + 10 * DAY * 1000);
+  await ring(m);
+  await expectOpen(m);
+});
 
 const closesHeader = (r: Reply): number | undefined => {
   const v = r.ok ? r.headers?.["OM-Mailbox-Closes-At"] : undefined;
@@ -190,4 +391,19 @@ it("a queue that cannot be told now is told by the next alarm; an owner's queue 
   await owner.q.guestEnded(nowS(), true);
   expect((await owner.q.deposit({ requestId: rand(16), envelope: sealed(), cap: owner.c.deposit })).ok).toBe(true);
   expect(closesHeader(await owner.q.drain({ requestId: rand(16), cap: owner.c.receive }))).toBeUndefined();
+});
+
+it("a guest who names another guest's queue cannot close it by leaving", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2027-01-10T12:00:00Z"));
+  const w = await world();
+  const victim = await w.join();
+  const { q, c } = await w.guestQueue(victim.adm);
+  const other = await w.join();
+  // Counted for the address (contacts know it), though the queue itself refuses the create.
+  const otherId = w.reg.admit(other.adm, `q:${hex(c.receive.slice(0, 16))}`, nowS());
+  await w.reg.remove(otherId as string, nowS());
+  await w.reg.alarm();
+  expect(closesHeader(await q.drain({ requestId: rand(16), cap: c.receive }))).toBeUndefined();
+  expect((await q.deposit({ requestId: rand(16), envelope: sealed(), cap: c.deposit })).ok).toBe(true);
 });

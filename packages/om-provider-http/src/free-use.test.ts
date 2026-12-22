@@ -34,6 +34,12 @@ describe("readFreeUse", () => {
 });
 
 describe("freeUsePercent", () => {
+  it("counts rows written, leaves stored data out, and skips a later metric it does not know", () => {
+    const u = parseUsageState({ ...doc(1000, 0), more_metrics: [{ name: "rows_written", used: 45_000, ceiling: 100_000 }, { name: "stored_bytes", used: 4, ceiling: 5 }, { name: "something_later", used: 1, ceiling: 1 }] });
+    expect(u.metrics.map((m) => m.name)).toEqual(["worker_requests", "durable_object_requests", "rows_written", "stored_bytes"]);
+    expect(freeUsePercent(u)).toBe(45);
+  });
+
   it("takes the worse metric, rounds down and stops at 100", () => {
     expect(freeUsePercent(parseUsageState(doc(12_000, 30_000)))).toBe(30);
     expect(freeUsePercent(parseUsageState(doc(79_999, 0)))).toBe(79);

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { freeUseCopy } from "../copy/en";
 
 const resetsAt = 1_800_000_000;
-const oneLine = [freeUseCopy.heading, freeUseCopy.today(83), freeUseCopy.nearTitle, freeUseCopy.uploadsTitle, freeUseCopy.fullTitle, freeUseCopy.startsAgain(resetsAt), freeUseCopy.counted];
+const oneLine = [freeUseCopy.heading, freeUseCopy.today(83), freeUseCopy.nearTitle, freeUseCopy.uploadsTitle, freeUseCopy.fullTitle, freeUseCopy.startsAgain(resetsAt), freeUseCopy.counted, freeUseCopy.storedNearTitle, freeUseCopy.storedFullTitle, freeUseCopy.storedNote, freeUseCopy.metric.rows, freeUseCopy.metric.stored];
 const bodies = [freeUseCopy.nearBody(resetsAt), freeUseCopy.uploadsBody(resetsAt), freeUseCopy.fullBody(resetsAt)];
 
 describe("free-use notices", () => {
@@ -13,7 +13,11 @@ describe("free-use notices", () => {
   });
 
   it("use plain words: no relay, Worker, Home or Cloudflare", () => {
-    for (const text of [...oneLine, ...bodies]) expect(text, text).not.toMatch(/\brelay|\bworker|\bhome\b|cloudflare/i);
+    for (const text of [...oneLine, ...bodies, freeUseCopy.storedNearBody, freeUseCopy.storedFullBody]) expect(text, text).not.toMatch(/\brelay|\bworker|\bhome\b|cloudflare/i);
+  });
+
+  it("stored data never promises a time", () => {
+    for (const body of [freeUseCopy.storedNearBody, freeUseCopy.storedFullBody]) expect(body).not.toMatch(/starts again|until \d/);
   });
 
   it("each step says what waits and when it starts again", () => {

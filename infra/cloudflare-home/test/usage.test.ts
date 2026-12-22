@@ -23,6 +23,9 @@ async function queue(h: Home): Promise<Caps> {
   return caps;
 }
 
+/** No object reports its rows, for the tests that count requests exactly. */
+const QUIET = { OM_USAGE_ROWS_BATCH: "1000000000" };
+
 describe("the default profile is unchanged", () => {
   let home: Home;
   beforeAll(async () => { home = await startHome(); }, 120_000);
@@ -98,7 +101,7 @@ describe("personal profile", () => {
 
 describe("PC-C03 usage_state honesty (personal profile)", () => {
   let raw: Home;
-  beforeAll(async () => { raw = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_BATCH: "1" } }); }, 120_000);
+  beforeAll(async () => { raw = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_BATCH: "1", ...QUIET } }); }, 120_000);
   afterAll(async () => { await raw.dispose(); });
 
   it("reported usage matches the runner's own accounting within 1% (and, the Home counting itself, exactly)", async () => {
@@ -114,10 +117,10 @@ describe("PC-C03 usage_state honesty (personal profile)", () => {
     expect(r.status).toBe(200);
     const u = parseUsageState(await r.json());
     const used = (n: string): number => u.metrics.find((m) => m.name === n)?.used ?? NaN;
-    expect(Math.abs(used("worker_requests") - t.worker) / t.worker).toBeLessThanOrEqual(0.01);
-    expect(Math.abs(used("durable_object_requests") - t.durable) / t.durable).toBeLessThanOrEqual(0.01);
     expect(used("worker_requests")).toBe(t.worker);
-    expect(used("durable_object_requests")).toBe(t.durable);
+    // The runner cannot see the queue's own reports (one per 64 KiB its database grows, sql.ts); each is a real call the Home counts.
+    expect(used("durable_object_requests")).toBeGreaterThanOrEqual(t.durable);
+    expect(used("durable_object_requests")).toBeLessThanOrEqual(t.durable + 4);
   });
 });
 
@@ -188,7 +191,7 @@ function decodeDetail(cls: number): Uint8Array {
 describe("key fetch is metered by its real fan-out", () => {
   const cbor = { "content-type": "application/cbor" };
   let raw: Home;
-  beforeAll(async () => { raw = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_BATCH: "1" } }); }, 120_000);
+  beforeAll(async () => { raw = await startHome({ vars: { OM_PROFILE: "personal", OM_USAGE_BATCH: "1", ...QUIET } }); }, 120_000);
   afterAll(async () => { await raw.dispose(); });
 
   /** A structurally valid signed-AsyncKeyBundle shell: the Home reads device id, generation and expiry, and verifies nothing. */
@@ -303,6 +306,78 @@ describe("key fetch at the hard stop and without the counter", () => {
       expect((await fetchKeys(raw, d.cap, [d.id])).status).toBe(200);
     } finally { await raw.dispose(); }
   });
+});
+
+describe("rows written and stored data (ADR-0356 amended 2026-12-22)", () => {
+  const owner = rand(32);
+  const adm = { "om-admission": toBase64Url(owner) };
+  const boot = async (extra: Record<string, string>): Promise<Home> => startHome({ vars: { OM_ADMISSION: await admissionHash(owner), OM_USAGE_BATCH: "1", OM_USAGE_ROWS_BATCH: "1", ...extra } });
+  const usage = async (h: Home) => parseUsageState(await (await h.fetch(USAGE_PATH, { headers: adm })).json());
+  const metric = async (h: Home, name: string): Promise<number> => (await usage(h)).metrics.find((m) => m.name === name)?.used ?? NaN;
+  /** Reports are sent after the answer, so the figure is waited for. */
+  const until = async (h: Home, name: string, done: (n: number) => boolean): Promise<number> => {
+    let n = await metric(h, name);
+    for (let i = 0; i < 100 && !done(n); i++) { await new Promise((r) => setTimeout(r, 50)); n = await metric(h, name); }
+    return n;
+  };
+  const create = async (h: Home): Promise<Caps> => {
+    const caps = newCaps();
+    const r = await h.fetch("/v1/relay/queues", { method: "POST", headers: { "content-type": "application/cbor", ...adm }, body: asBody(encodeQueueCreate({ requestId: rand(16), receiveCap: caps.receive, depositCap: caps.deposit, adminCap: caps.admin })) });
+    expect(r.status).toBeLessThan(300);
+    return caps;
+  };
+  const upload = async (h: Home) => (await blobs.put(h, { ciphertext: rand(64), admission: adm })).result;
+
+  it("reports both beside the two older metrics, apart from them, and they grow with use", async () => {
+    const h = await boot({});
+    try {
+      const c = await create(h);
+      const raw = (await (await h.fetch(USAGE_PATH, { headers: adm })).json()) as { metrics: { name: string }[]; more_metrics: { name: string; ceiling: number }[] };
+      expect(raw.metrics.map((m) => m.name)).toEqual(["worker_requests", "durable_object_requests"]);
+      expect(raw.more_metrics.map((m) => [m.name, m.ceiling])).toEqual([["rows_written", 100_000], ["stored_bytes", 5_000_000_000]]);
+      const rows = await until(h, "rows_written", (n) => n > 0);
+      for (let i = 0; i < 10; i++) expect((await relay.deposit(h, c.deposit, sealed({ ct: 16_400 }))).ok).toBe(true);
+      expect(await until(h, "rows_written", (n) => n >= rows + 30)).toBeGreaterThanOrEqual(rows + 30); // an item, its replay rows, the alarm
+      expect(await until(h, "stored_bytes", (n) => n > 160_000)).toBeGreaterThan(160_000);
+    } finally { await h.dispose(); }
+  }, 120_000);
+
+  it("rows written near the ceiling hold new work, never drains or acks", async () => {
+    const h = await boot({ OM_USAGE_CEILING_ROWS: "200" });
+    try {
+      const c = await create(h);
+      let sent = 0;
+      while (sent < 100 && (await relay.deposit(h, c.deposit, sealed())).ok) sent++;
+      expect(sent).toBeLessThan(100);
+      expect((await usage(h)).state).toBe("hard");
+      const items = await drainAll(h, c.receive);
+      expect(items.length).toBe(sent);
+      expect((await relay.ack(h, c.receive, items.map((x) => x.id))).ok).toBe(true);
+    } finally { await h.dispose(); }
+  }, 120_000);
+
+  it("stored data near the ceiling holds uploads, then new messages; acks are served and free the space", async () => {
+    const h = await boot({ OM_USAGE_CEILING_BYTES: "1200000" });
+    try {
+      const c = await create(h);
+      let sent = 0;
+      let uploadHeldAt: number | undefined;
+      while (sent < 40) {
+        const r = await relay.deposit(h, c.deposit, sealed({ ct: 65_552 }));
+        if (!r.ok) { expect(errorOf(r).name).toBe("quota"); break; }
+        sent++;
+        await until(h, "stored_bytes", (n) => n >= sent * 65_000);
+        if (uploadHeldAt === undefined && !(await upload(h)).ok) uploadHeldAt = sent;
+      }
+      expect(sent).toBeLessThan(40);
+      expect(uploadHeldAt).toBeDefined();
+      expect(uploadHeldAt).toBeLessThan(sent);
+      const full = await metric(h, "stored_bytes");
+      for (let items = await drainAll(h, c.receive); items.length > 0; items = await drainAll(h, c.receive)) expect((await relay.ack(h, c.receive, items.map((x) => x.id))).ok).toBe(true);
+      expect(await until(h, "stored_bytes", (n) => n < full / 2)).toBeLessThan(full / 2);
+      expect((await relay.deposit(h, c.deposit, sealed())).ok).toBe(true);
+    } finally { await h.dispose(); }
+  }, 120_000);
 });
 
 describe("a Beacon with owner admission (the default profile, as deployed; ADR-0356)", () => {

@@ -55,6 +55,10 @@ export interface Env {
   readonly OM_USAGE_BATCH?: string;
   readonly OM_USAGE_CEILING_WORKER?: string;
   readonly OM_USAGE_CEILING_DO?: string;
+  readonly OM_USAGE_CEILING_ROWS?: string;
+  readonly OM_USAGE_CEILING_BYTES?: string;
+  /** Rows an object writes before it reports to the meter (sql.ts); a whole number from 1, default 64. */
+  readonly OM_USAGE_ROWS_BATCH?: string;
   /** Public name in ProviderCapabilities.provider_id (default "om-reference-home"). */
   readonly OM_PROVIDER_ID?: string;
   /** Free-plan guard: `1` declares that exhausting a limit is a hard stop (reported in quota details). */

@@ -11,7 +11,7 @@ export const USAGE_PATH = "/v1/relay/usage";
 export const USAGE_STATES = ["healthy", "soft", "hard", "unknown"] as const;
 export type UsageStateName = (typeof USAGE_STATES)[number];
 
-export const USAGE_METRICS = ["worker_requests", "durable_object_requests"] as const;
+export const USAGE_METRICS = ["worker_requests", "durable_object_requests", "rows_written", "stored_bytes"] as const;
 export type UsageMetricName = (typeof USAGE_METRICS)[number];
 
 export interface UsageMetric { readonly name: UsageMetricName; readonly used: number; readonly ceiling: number }
@@ -42,10 +42,16 @@ export function parseUsageState(raw: unknown): ProviderUsageState {
   if (typeof state !== "string" || !(USAGE_STATES as readonly string[]).includes(state)) return UNKNOWN_USAGE;
   const metrics: UsageMetric[] = [];
   if (!Array.isArray(o["metrics"])) return UNKNOWN_USAGE;
-  for (const m of o["metrics"] as unknown[]) {
+  // `metrics` names only what every reader has always known; later ones come in `more_metrics`, where a name this reader lacks is skipped.
+  const more = Array.isArray(o["more_metrics"]) ? o["more_metrics"] as unknown[] : [];
+  for (const [i, m] of [...(o["metrics"] as unknown[]), ...more].entries()) {
     if (typeof m !== "object" || m === null) return UNKNOWN_USAGE;
     const { name, used, ceiling } = m as Record<string, unknown>;
-    if (typeof name !== "string" || !(USAGE_METRICS as readonly string[]).includes(name) || !isCount(used) || !isCount(ceiling)) return UNKNOWN_USAGE;
+    if (typeof name !== "string" || !isCount(used) || !isCount(ceiling)) return UNKNOWN_USAGE;
+    if (!(USAGE_METRICS as readonly string[]).includes(name)) {
+      if (i >= (o["metrics"] as unknown[]).length) continue;
+      return UNKNOWN_USAGE;
+    }
     metrics.push({ name: name as UsageMetricName, used, ceiling });
   }
   const starts = o["window_starts_at"];

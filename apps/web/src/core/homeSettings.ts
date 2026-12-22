@@ -48,6 +48,7 @@ export type HomeHost = HomeSettingsServices & {
 
 // The last free-use reading, kept on this device: a Beacon that has used up its day answers a browser with nothing at all, so this
 // is what still tells the two apart from a broken one. Only today's figure means anything.
+const FREE_USE_NAMES = { worker_requests: "requests", durable_object_requests: "storage", rows_written: "rows", stored_bytes: "stored" } as const;
 const FREE_USE_LAST = "om.free-use-last-v1";
 function keepFreeUse<R extends { readonly kind: "ok"; readonly view: FreeUseView }>(baseUrl: string, result: R): R {
   try { globalThis.localStorage.setItem(FREE_USE_LAST, JSON.stringify({ baseUrl, percent: result.view.percent, state: result.view.state, resetsAt: result.view.resetsAt })); } catch { /* it is only a hint */ }
@@ -166,8 +167,8 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
           kind: "ok",
           view: {
             percent: freeUsePercent(u), state: u.state, resetsAt: u.window.resetsAt,
-            // The parser accepts only these two metric names, so anything else never reaches the screen.
-            metrics: u.metrics.map((m): FreeUseMetric => ({ name: m.name === "worker_requests" ? "requests" : "storage", used: m.used, ceiling: m.ceiling })),
+            // The parser keeps only the names it knows, so anything else never reaches the screen.
+            metrics: u.metrics.map((m): FreeUseMetric => ({ name: FREE_USE_NAMES[m.name], used: m.used, ceiling: m.ceiling })),
           },
         });
       } catch { return { kind: "failed" }; }

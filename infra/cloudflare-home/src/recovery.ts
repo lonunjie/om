@@ -15,7 +15,7 @@ import {
 } from "@om/home-wire";
 import type { Env } from "./env";
 import { LIMITS, limitsOf } from "./limits";
-import { all, getMeta, metaNumber, one, run, setMeta } from "./sql";
+import { all, getMeta, metaNumber, one, run, setMeta, metered, type Metered } from "./sql";
 import { nowSeconds, randomBytes, reply, takeToken, type Reply } from "./util";
 
 const SCHEMA = `
@@ -48,10 +48,12 @@ const bytesOf = (v: Uint8Array): Uint8Array => new Uint8Array(v);
 
 export class RecoveryStore extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly store: Metered;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    this.store = metered(ctx, env);
+    this.sql = this.store.sql;
     this.sql.exec(SCHEMA);
     if (!one(this.sql, "SELECT 1 FROM pragma_table_info('reqs') WHERE name = 'item_id'")) {
       run(this.sql, "ALTER TABLE reqs ADD COLUMN item_id BLOB");
@@ -98,7 +100,7 @@ export class RecoveryStore extends DurableObject<Env> {
     const ops = one<{ t: number | null }>(this.sql, "SELECT MIN(expires_at) AS t FROM ops")?.t;
     if (ops !== null && ops !== undefined) t = Math.min(t ?? Infinity, ops);
     if (t === undefined) { await this.ctx.storage.deleteAlarm(); return; }
-    await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, t * 1000 + 1000));
+    await this.store.setAlarm(Math.max(Date.now() + 1000, t * 1000 + 1000));
   }
 
   override async alarm(): Promise<void> {

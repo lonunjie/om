@@ -12,7 +12,7 @@ import { pushOn } from "./capabilities";
 import { DAY, GUEST_LIMITS, LIMITS, MAILBOX_CLOSES_HEADER, limitsOf } from "./limits";
 import { depositCapStatus, receiveStatus, sealedExpiry } from "./rules";
 import { MAILBOX_SCHEMA, ack, cursorOf, enqueue, nextExpiry, page, purgeExpired } from "./mailbox";
-import { metaNumber, metaString, one, run, setMeta } from "./sql";
+import { metaNumber, metaString, one, run, setMeta, metered, type Metered } from "./sql";
 import { capHash, fingerprint, nowSeconds, randomBytes, reply, takeToken, type Reply } from "./util";
 
 const SCHEMA = `${MAILBOX_SCHEMA}
@@ -34,10 +34,12 @@ interface CapRow { hash: string; id: Uint8Array; generation: number; expires_at:
 
 export class MailboxQueue extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly store: Metered;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    this.store = metered(ctx, env);
+    this.sql = this.store.sql;
     this.sql.exec(SCHEMA);
     // Keepalive without waking the object: a client `ping` is answered by the runtime while the queue sleeps.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(WAKE_PING, WAKE_PONG));
@@ -90,8 +92,11 @@ export class MailboxQueue extends DurableObject<Env> {
    * the guest finished setting up elsewhere, so deposits are answered `moved` and the sender uses the newer route the contact already sent it
    * (never a pointer from here: a Home's word is not a route). Only a queue a guest made listens: an owner's queue is never closed this way.
    */
-  async guestEnded(endedAt: number, moved: boolean): Promise<void> {
+  async guestEnded(endedAt: number, moved: boolean, guestId?: string): Promise<void> {
     if (!this.guest || this.retired() || !this.exists()) return;
+    // A queue's address is known to contacts, so another guest can be counted for it without having made it: only its maker's end closes it.
+    const maker = metaString(this.sql, "maker");
+    if (maker !== undefined && maker !== guestId) return;
     const known = metaNumber(this.sql, "ended_at", -1);
     const at = known < 0 ? endedAt : Math.min(known, endedAt);
     setMeta(this.sql, "ended_at", at);
@@ -148,7 +153,7 @@ export class MailboxQueue extends DurableObject<Env> {
   private async schedule(): Promise<void> {
     const due = this.retired() ? metaNumber(this.sql, "tomb_until") : [nextExpiry(this.sql), this.idleAt(), this.closesAt()].reduce<number | undefined>((m, t) => (t === undefined ? m : m === undefined ? t : Math.min(m, t)), undefined);
     if (due === undefined) { await this.ctx.storage.deleteAlarm(); return; }
-    await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, due * 1000 + 1000));
+    await this.store.setAlarm(Math.max(Date.now() + 1000, due * 1000 + 1000));
   }
 
   override async alarm(): Promise<void> {
@@ -157,6 +162,7 @@ export class MailboxQueue extends DurableObject<Env> {
       if (now >= metaNumber(this.sql, "tomb_until")) {
         await this.ctx.storage.deleteAlarm();
         await this.ctx.storage.deleteAll(); // the tombstone is past its horizon: the address is unknown again, and nothing stays
+        await this.store.emptied();
       } else await this.schedule();
       return;
     }
@@ -174,7 +180,7 @@ export class MailboxQueue extends DurableObject<Env> {
 
   // ---------------------------------------------------------------------------------------------------- create
 
-  create(req: QueueCreateRequest, guest = false): Promise<Reply> {
+  create(req: QueueCreateRequest, guest = false, maker = ""): Promise<Reply> {
     return reply(async () => {
       const fp = await fingerprint(req.receiveCap, req.depositCap, req.adminCap ?? new Uint8Array(0));
       const done = await this.replay(req.requestId, fp);
@@ -189,6 +195,7 @@ export class MailboxQueue extends DurableObject<Env> {
         setMeta(this.sql, "generation", 0);
         if (ah !== undefined) setMeta(this.sql, "admin", ah);
         if (guest) setMeta(this.sql, "guest", 1);
+        if (maker !== "") setMeta(this.sql, "maker", maker);
         run(this.sql, "INSERT INTO dcaps (hash, id, generation, tokens, tokens_at) VALUES (?, ?, 0, ?, ?)", dh, randomBytes(16), LIMITS.depositBurst, nowSeconds());
       }
       this.touch();
