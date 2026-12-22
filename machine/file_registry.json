@@ -9118,6 +9118,13 @@
       "authority": "derived_non_normative"
     },
     {
+      "path": "docs/design-digests/time_ordering_events.md",
+      "class": "design_summary",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "derived_non_normative"
+    },
+    {
       "path": "docs/design-digests/ux_accessibility_personalization.md",
       "class": "design_summary",
       "domain": "architecture_process",
