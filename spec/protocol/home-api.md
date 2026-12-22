@@ -138,7 +138,7 @@ A Home that counts its own use advertises `om.relay.usage.v1`. The figure is the
 |---|---|---|---|---|
 | read usage | `GET /v1/relay/usage` | none | JSON, `Cache-Control: no-store`: `{ state, billable_overage, budget_remaining, window_starts_at, resets_at, metrics: [{ name, used, ceiling }], more_metrics, profile }` | `unauthorized`; `not_found` where the Home does not count |
 
-Rules. (1) Owner-only. A Home with owner admission takes only the owner's admission secret (`om-admission`); a guest's admission secret or queue capability is refused. A Home without admission takes the admin capability of any queue it holds as `Authorization: Bearer` (section 3.1). (2) `state` is `healthy`, `soft` (from 80% of the worse metric's ceiling), `hard` (from 97%) or `unknown`. As the worse metric rises, the Home holds work back in steps (amended 2026-12-21, ADR-0356): from 80% optional extras it can identify (none today: a sealed deposit cannot be told from a message); from 90% also blob puts and queue creation that is not made under a live guest admission (section 3.4; a guest's first setup after an invite); from 97% also new deposits, introduction requests and every queue creation. Held work is answered `quota`, detail class 3, `hard = true`, and the sender keeps it and retries after `resets_at`. Drains, acks and reads are always served, so the last 3% stays the owner's. The steps are implementation parameters, not protocol constants; a reader learns the step from `metrics`, not from `state`. `billable_overage` is `never` and `budget_remaining` is 0 for these request allowances, which have no paid resource; call media past its free allowance (ADR-0304) is the owner's separate setting and is not reported here. (3) `metrics` holds `worker_requests` and `durable_object_requests` per UTC day. `more_metrics` (added 2026-12-22, same entry shape) holds `rows_written` per UTC day and `stored_bytes`, the bytes held now, which does not reset. They are kept apart because a reader of `metrics` refuses a name it does not know; a reader of `more_metrics` skips one. Names and the free-plan ceilings the Home measures against are implementation parameters, not protocol constants. `rows_written` joins the steps of rule 2 like the request figures. `stored_bytes` joins them for what it can protect (from 90% uploads and the queue creation held there, from 97% also new deposits, introduction requests and every queue creation) and stays until data is removed, not until `resets_at`; drains and acks are never held, since they free space. Both can read low: an object reports its rows in batches and its size in steps (ADR-0356). (4) A Home may batch its count. It answers this read with everything the answering copy has seen, and counts every request at once from `soft`. A copy that stops before sending may lose a small tally, so while `healthy` the figure can read slightly low; the provider's own limit stays the backstop. The reference Home's batch (16 requests or 30 seconds) is a benchmarked operational value, not a protocol constant (ARCHITECTURE_RESOLUTIONS Q-022). (5) The JSON body is a departure from the CBOR rule for protocol bodies, recorded as D29 in the relay status; the shape is defined once in `@om/home-wire` (`parseUsageState`), and a reader treats anything else as `unknown`.
+Rules. (1) Owner-only. A Home with owner admission takes only the owner's admission secret (`om-admission`); a guest's admission secret or queue capability is refused. A Home without admission takes the admin capability of any queue it holds as `Authorization: Bearer` (section 3.1). (2) `state` is `healthy`, `soft` (from 80% of the worse metric's ceiling), `hard` (from 97%) or `unknown`. As the worse metric rises, the Home holds work back in steps (amended 2026-12-21, ADR-0356): from 80% optional extras it can identify (none today: a sealed deposit cannot be told from a message); from 90% also blob puts and queue creation that is not made under a live guest admission (section 3.4; a guest's first setup after an invite); from 97% also new deposits, introduction requests and every queue creation. Held work is answered `quota`, detail class 3, `hard = true`, and the sender keeps it and retries after `resets_at`. The pages of a publication mirror (section 9) are held first: reads from 80% and writes from 90%, never a delete. Drains, acks and every other read are always served, so the last 3% stays the owner's. The steps are implementation parameters, not protocol constants; a reader learns the step from `metrics`, not from `state`. `billable_overage` is `never` and `budget_remaining` is 0 for these request allowances, which have no paid resource; call media past its free allowance (ADR-0304) is the owner's separate setting and is not reported here. (3) `metrics` holds `worker_requests` and `durable_object_requests` per UTC day. `more_metrics` (added 2026-12-22, same entry shape) holds `rows_written` per UTC day and `stored_bytes`, the bytes held now, which does not reset. They are kept apart because a reader of `metrics` refuses a name it does not know; a reader of `more_metrics` skips one. Names and the free-plan ceilings the Home measures against are implementation parameters, not protocol constants. `rows_written` joins the steps of rule 2 like the request figures. `stored_bytes` joins them for what it can protect (from 90% uploads and the queue creation held there, from 97% also new deposits, introduction requests and every queue creation) and stays until data is removed, not until `resets_at`; drains and acks are never held, since they free space. Both can read low: an object reports its rows in batches and its size in steps (ADR-0356). (4) A Home may batch its count. It answers this read with everything the answering copy has seen, and counts every request at once from `soft`. A copy that stops before sending may lose a small tally, so while `healthy` the figure can read slightly low; the provider's own limit stays the backstop. The reference Home's batch (16 requests or 30 seconds) is a benchmarked operational value, not a protocol constant (ARCHITECTURE_RESOLUTIONS Q-022). (5) The JSON body is a departure from the CBOR rule for protocol bodies, recorded as D29 in the relay status; the shape is defined once in `@om/home-wire` (`parseUsageState`), and a reader treats anything else as `unknown`.
 
 ### 3.6 Release read (ADR-0358, feature `om.relay.release.v1`)
 
@@ -271,3 +271,65 @@ class in the same list format, bounded by 8 controller entries and 16 public ent
 
 For board reads, a Home uses a secret-keyed mapping of the request digest to one of 256 token buckets. Each bucket admits a
 burst of 10 reads and refills one token every 30 seconds. The same pacing applies to all digests.
+
+## 9. Publication mirror (ADR-0365, feature `om.publication.mirror.v1`)
+
+Optional. It keeps the public logs of the owner's channels so that readers who hold a channel link can fetch them. A Home
+offers it only with owner admission. A Home that does not list the feature, including one from before it existed, cannot
+host a channel; a client checks the capability document before it offers to make one.
+
+The Home treats page bytes as opaque. It parses nothing, verifies no signature and is never authority for them: a reader
+checks every object against the pin of its link and the Publication rules.
+
+### 9.1 Addresses and pages
+
+A publication is named by its 32-byte `PublicationID`. It has one `control` log and one `posts` log per signing key, named
+by the 32-byte key reference (SHA-256 of that segment's public key). Both 32-byte values are written base64url without
+padding, in canonical form. A log is a sequence of pages numbered from 0. A page is at most 65,536 bytes and is a CBOR
+sequence (RFC 8742) of byte strings, one per log entry, in log order. An entry is never split, so appending an entry only
+extends a page or starts the next one.
+
+The `control` log holds the genesis `AccountControlState`, its device credential, then each signed
+`PublicationControlState`. A `posts` log holds the segment's public key, then its signed events.
+
+| Operation | Who | Answer |
+|---|---|---|
+| `GET /v1/publications/{id}/{log}/{page}` | anyone | `200` `application/cbor-seq` with `ETag`; `304` when `If-None-Match` is that ETag; `not_found` |
+| `PUT /v1/publications/{id}/{log}/{page}` | owner | `204` with the stored page's `ETag` |
+| `DELETE /v1/publications/{id}` | owner | `204` |
+
+The `ETag` is the base64url SHA-256 of the page bytes.
+
+### 9.2 Reading
+
+A read asks for no cookie, account or follower identifier, and the Home looks at none and stores nothing about the reader.
+It learns what any HTTP server does: the network address and the time of a request. An absent page, an absent publication
+and a deleted one are all `not_found`.
+
+### 9.3 Writing and deleting
+
+A write or delete needs both the owner's admission (`om-admission`; a guest's secret is refused) and the publication's
+32-byte publish capability in `Authorization: Bearer` (section 3.1). The first successful write claims the publication for
+that capability; the Home stores only its hash. The request carries no `request_id`: a write is made idempotent by the
+page bytes themselves.
+
+- The stored page, or a leading part of it, sent again succeeds and changes nothing.
+- The last page of a log may be replaced by bytes that begin with it and go on.
+- A new page must be the next one of its log.
+- Anything else is `stale_generation`, including different bytes at a position already written. The writer reads the log
+  again.
+
+A delete removes every page and leaves a tombstone, also for an id nothing was written to. A later write under that id is
+`revoked`, whatever capability it carries. Deleting again succeeds. A wrong capability is `unauthorized`.
+
+### 9.4 Bounds and free use (implementation parameters, advertised in `ProviderCapabilities.limits`)
+
+| Limit | Value | Past it |
+|---|---|---|
+| publications per Home (`max_publications`), deleted ones not counted | 10 | `quota`, detail class 4 |
+| page bytes per publication (`max_publication_bytes`) | 16 MiB | `quota`, detail class 4 |
+| one page (`max_publication_page_bytes`) | 65,536 bytes | `payload_too_large` |
+| reads per publication, all readers together (`publication_read_rate`) | burst 600, then 1 per second | `rate_limited` |
+
+The read bucket is kept in memory, so it can start full again after the Home restarts. When the Home's free use (section
+3.5) reaches 80%, page reads are answered `quota`, detail class 3; from 90% page writes too. A delete is never held.

@@ -9,6 +9,7 @@ import type { RecoveryStore } from "./recovery";
 import type { SfuRoom } from "./sfu";
 import type { UsageMeter } from "./usage";
 import type { GuestRegistry } from "./guests";
+import type { PublicationMirror } from "./publications";
 
 /** Bindings. A Home holds only hashes of the capabilities it was handed; its one optional secret is the forwarder token (OM_REALTIME_APP_TOKEN, a Workers secret). */
 export interface Env {
@@ -28,6 +29,9 @@ export interface Env {
   readonly GUESTS?: DurableObjectNamespace<GuestRegistry>;
   /** `0` turns guest hosting off even where it is bound and admission is configured. */
   readonly OM_SPONSORSHIP?: string;
+  /** The publication mirror of the owner's channels (om.publication.mirror.v1, ADR-0365); `OM_PUBLICATIONS=0` switches it off. */
+  readonly PUBLICATIONS?: DurableObjectNamespace<PublicationMirror>;
+  readonly OM_PUBLICATIONS?: string;
   /** `personal` selects the personal limits profile (smaller limits, usage counter, work held in steps from 80%, ADR-0356). Unset or `default`: the ordinary limits. */
   readonly OM_PROFILE?: string;
   /** Optional trusted issuer and byte-budget enforcement at the media plane. Never a public URL. */

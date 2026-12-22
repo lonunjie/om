@@ -7,13 +7,14 @@ import {
   ADMISSION_HEADER, BLOB_DIGEST_HEADER, RECOVERY_CAP_BYTES, RECOVERY_RECORD_MAX_BYTES, RECOVERY_SIGNED_OBJECT_MAX_BYTES, REQUEST_ID_HEADER, checkRecordEnvelope, checkSignedRequest, checkSignedVeto, decodeFanout, decodeInboxAck, decodeInboxDrain, decodeInboxRegister, decodeRecordPut, toBase64Url, RELEASE_PATH, releaseBody, USAGE_PATH, quotaDetail, type UsageStateName, admissionHash, blobLocatorPattern, decodeBlobPutRequest, parseBlobDigestHeader, fromBase64Url, decodeKeyPublish, decodeMintRequest, decodeQueueCreate, decodeQueueRetireRequest, decodeRotateRequest, parseWakeProtocols, encodeKeyFetchResponse, decodeKeyFetchResponse, PUSH_PATHS, parsePushRequest, fromHex, decode, Obj, type HomeErrorName,
   MEDIA_SFU_PATHS, MEDIA_SFU_ROOM_HEADER, decodeSfuAdd, decodeSfuClose, decodeSfuPull, decodeSfuRenegotiate, decodeSfuRevoke, decodeSfuRoomRef,
   decodeSfuRoomRequest, decodeSfuSession, sha256,
+  PUBLICATIONS_PATH, PUBLICATION_CAP_BYTES, PUBLICATION_PAGE_MAX_BYTES, PUBLICATION_PAGE_TYPE, parsePublicationPath,
   MEDIA_SETTINGS_PATH, mediaSettingsStateBody, parseMediaSettings, type MediaSettings,
 } from "@om/home-wire";
 import { version as RELEASE } from "../package.json";
 import { mediaOwnerHash } from "./media-owner";
-import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, mediaCapabilities, pushOn, recoveryOn, sfuOn, sponsorshipOn, wakeOn } from "./capabilities";
+import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, mediaCapabilities, publicationsOn, pushOn, recoveryOn, sfuOn, sponsorshipOn, wakeOn } from "./capabilities";
 import type { Env } from "./env";
-import { bearer, fail, fromReply, json, ok, okEtag, preflight, privateJson, readBody } from "./http";
+import { bearer, fail, fromReply, json, notModified, ok, okEtag, preflight, privateJson, readBody } from "./http";
 import { DAY, GUEST_LIMITS, LIMITS } from "./limits";
 import { UsageMeter, ceilings, classify, shedLevel, usageDocument, usageOn, type LeaseOutcome, type LeaseRecord, type ShedLevel, type UsageSnapshot } from "./usage";
 import { UsageBatch, batchSizeOf } from "./usage-batch";
@@ -24,12 +25,13 @@ import { DescriptorStore } from "./descriptors";
 import { IntroGate } from "./intro";
 import { KeyPool } from "./keys";
 import { MailboxQueue } from "./queue";
+import { PublicationMirror } from "./publications";
 import { PushHub } from "./push";
 import { RecoveryStore } from "./recovery";
 import { SfuRoom, mediaBudgetBytes } from "./sfu";
 import { turnBackendOf } from "./turn-backend";
 
-export { BlobSpool, DescriptorStore, GuestRegistry, IntroGate, KeyPool, MailboxQueue, PushHub, RecoveryStore, SfuRoom, UsageMeter };
+export { BlobSpool, DescriptorStore, GuestRegistry, IntroGate, KeyPool, MailboxQueue, PublicationMirror, PushHub, RecoveryStore, SfuRoom, UsageMeter };
 
 const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const queueOf = (env: Env, cap: Uint8Array): DurableObjectStub<MailboxQueue> => env.QUEUES.get(env.QUEUES.idFromName(`q:${hex(cap.slice(0, 16))}`));
@@ -39,6 +41,9 @@ const BODY_MAX = LIMITS.maxDepositBytes + 2048;
 const BLOB_BODY_MAX = LIMITS.maxBlobBytes + 2048;
 /** One spool for the whole Home: the spool quota is the Home's, and the owner is the only one who can create into it. */
 const spoolOf = (env: Env): DurableObjectStub<BlobSpool> | undefined => env.BLOBS?.get(env.BLOBS.idFromName("spool"));
+
+/** One publication mirror for the whole Home: the channel count is the Home's. */
+const mirrorOf = (env: Env): DurableObjectStub<PublicationMirror> | undefined => env.PUBLICATIONS?.get(env.PUBLICATIONS.idFromName("mirror"));
 
 /** One RecoveryStore for the whole Home: the per-Home caps and the Home-wide rate buckets need one view (ADR-0201). */
 const recoveryOf = (env: Env): DurableObjectStub<RecoveryStore> | undefined => env.RECOVERY?.get(env.RECOVERY.idFromName("store"));
@@ -249,9 +254,11 @@ async function chargeCalls(env: Env, made: number): Promise<void> {
  * The shed level (usage.ts `shedLevel`) from which the front door holds a request with a typed `quota`, or 0 for never. Drains, acks,
  * rotations, reads and revocations are never held, so the last 3% is the owner's. Level 1 (extras) holds nothing yet: typing hints and read
  * signals do not pass through a Beacon today, and a deposit is sealed, so the Beacon cannot tell one from a message (ADR-0356 amendment).
- * A new queue is held from level 2 unless a guest makes it (inside the queue route, where the caller is known), and from level 3 always.
+ * Channel pages are held before anything else of the personal service (ADR-0365 decision 6): reads from level 1, writes from level 2; a delete
+ * frees space and is never held. A new queue is held from level 2 unless a guest makes it (inside the queue route, where the caller is known), and from level 3 always.
  */
 function heldFrom(request: Request, path: string): ShedLevel {
+  if (path.startsWith(`${PUBLICATIONS_PATH}/`)) return request.method === "GET" ? 1 : request.method === "PUT" ? 2 : 0;
   if (request.method !== "POST") return 0;
   if (path === "/v1/blobs") return 2;
   return path === "/v1/relay/queues" || path === "/v1/relay/deposit" || path === "/v1/intro/requests" ? 3 : 0;
@@ -478,6 +485,13 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     }
     if (m === "DELETE") return fromReply(await spool.remove(fromHex(locator), cap));
     return fail("invalid_request");
+  }
+
+  // ----------------------------------------------------------------------------------------------- publication mirror (om.publication.mirror.v1, ADR-0365)
+  if (path.startsWith(`${PUBLICATIONS_PATH}/`)) {
+    const mirror = publicationsOn(env) ? mirrorOf(env) : undefined;
+    if (!mirror) return fail("not_found"); // not offered here (no binding, switched off, or no owner admission)
+    return publication(request, path, mirror, env);
   }
 
   // ----------------------------------------------------------------------------------------------- push wake (om.relay.push.v1, ADR-0210)
@@ -713,6 +727,33 @@ async function recovery(request: Request, path: string, store: DurableObjectStub
     return req.cap.length === RECOVERY_CAP_BYTES ? fromReply(await store.ack(inboxId, req.cap, req.itemIds)) : fail("unauthorized");
   }
   return fail("not_found");
+}
+
+// ------------------------------------------------------------------------------------------------------------------- publication mirror routes
+
+/**
+ * A page is read by anyone who knows its address; no header of the reader is looked at except `If-None-Match`. Writing and deleting are
+ * the owner's alone: the owner's admission (never a guest's) and the publish capability the publication's first write claimed.
+ */
+async function publication(request: Request, path: string, mirror: DurableObjectStub<PublicationMirror>, env: Env): Promise<Response> {
+  const m = request.method;
+  const at = parsePublicationPath(path);
+  if (!at) return fail("not_found");
+  if (m === "GET") {
+    if (!("page" in at)) return fail("invalid_request");
+    const r = await mirror.get(at.id, at.log, at.page);
+    if (!r.ok) return fromReply(r);
+    const etag = toBase64Url(await sha256(r.body));
+    return request.headers.get("if-none-match")?.trim() === `"${etag}"` ? notModified(etag) : okEtag(r.body, etag, PUBLICATION_PAGE_TYPE);
+  }
+  if (m !== ("page" in at ? "PUT" : "DELETE")) return fail("invalid_request");
+  const cap = bearer(request);
+  if (!(await admitted(request, env)) || cap?.length !== PUBLICATION_CAP_BYTES) return fail("unauthorized"); // before the body is read
+  if (!("page" in at)) return fromReply(await mirror.remove(at.id, cap));
+  const page = await body(request, PUBLICATION_PAGE_MAX_BYTES);
+  if (page.length === 0) return fail("invalid_request");
+  const r = await mirror.put(at.id, at.log, at.page, cap, page);
+  return r.ok ? okEtag(new Uint8Array(0), toBase64Url(r.body)) : fromReply(r);
 }
 
 function ticketPrefix(b: Uint8Array): Uint8Array | undefined {

@@ -31,6 +31,11 @@ export function okEtag(body: Uint8Array, etag: string, contentType = CBOR): Resp
   return new Response(body.length === 0 ? null : body, { status: body.length === 0 ? 204 : 200, headers: { ...BASE_HEADERS, "Content-Type": contentType, ETag: `"${etag}"` } });
 }
 
+/** `If-None-Match` named the current ETag: nothing to send again. */
+export function notModified(etag: string): Response {
+  return new Response(null, { status: 304, headers: { ...BASE_HEADERS, ETag: `"${etag}"` } });
+}
+
 export function json(value: unknown): Response {
   return new Response(JSON.stringify(value), { status: 200, headers: { ...BASE_HEADERS, "Content-Type": "application/json", "Cache-Control": "public, max-age=300" } });
 }
