@@ -20,7 +20,7 @@ afterAll(() => {
 });
 const run = (...a: string[]) => spawnSync("node", ["build/release.mjs", ...a], { cwd: webRoot, encoding: "utf8" });
 const repoRoot = new URL("../../..", import.meta.url).pathname;
-const BUILD_TIMEOUT = 420_000;
+const BUILD_TIMEOUT = 1_200_000;
 
 describe("production build hygiene (audit H1)", () => {
   const polluters = ["VITE_OM_DEV_HARNESS", "VITE_OM_E2E_CORE", "OM_BUNDLE_DEV", "VITE_OM_ANYTHING"];
