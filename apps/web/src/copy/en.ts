@@ -1042,6 +1042,7 @@ export const groupsCopy: GroupsCopy = {
       archivedNow: "This group is archived on this device.",
     },
   },
+  profile: { heading: "Name and description", nameLabel: "Group name", descriptionLabel: "Description (optional)", save: "Save", saved: "Saved" },
   settings: {
     title: (g) => `Settings for ${g}`, close: "Close", back: "Back to people",
     level: "Protection level", current: "Current", useLevel: (l) => `Use ${l}`,
@@ -1098,11 +1099,12 @@ export const groupsCopy: GroupsCopy = {
     line: (who, field, value) => (value === null ? `${who} changed ${field}.` : `${who} changed ${field}: now ${value}.`),
     loosened: "Less strict",
     field: {
-      members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "how new devices of members join",
+      name: "the group name", description: "the description", members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "how new devices of members join",
       history_policy: "earlier messages for new people", disappearing_timer: "disappearing messages", security_profile: "the protection level", _: "a group setting",
     },
     value: (field, code) => {
       switch (field) {
+        case "name": return code;
         case "members_may_send": return code === "everyone" ? "everyone" : code === "admins_only" ? "only admins" : null;
         case "members_may_invite": return code === "anyone" ? "anyone in the group" : code === "admins_only" ? "only admins" : null;
         case "join_rule": return code === "invite_only" ? "automatic once they tap Join" : code === "admin_approval" ? "an admin approves each person" : code === "open" ? "anyone can join" : null;

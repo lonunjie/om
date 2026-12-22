@@ -342,7 +342,8 @@ impl crate::state::AppState {
                 CommitPlan::Remove(_),
             )
             | (
-                op::ROLE_DEFINE
+                op::PROFILE_SET
+                | op::ROLE_DEFINE
                 | op::ROLE_ASSIGN
                 | op::ADMISSION_SET
                 | op::SECURITY_POLICY_SET

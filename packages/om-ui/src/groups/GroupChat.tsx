@@ -1,4 +1,5 @@
 import { PollCard, PollForm } from "./Polls";
+import { GroupProfile } from "./GroupProfile";
 import { RichText } from "../conversations/richtext";
 import { textWithMentions } from "../conversations/mentions";
 import { useMentions } from "../conversations/MentionPicker";
@@ -256,6 +257,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       {sheet === "settings" ? (
         <Sheet title={copy.settings.title(group)} closeLabel={copy.settings.close} onClose={() => { setSheet(null); }}>
           <Button variant="quiet" onClick={() => { setSheet("people"); }}>{copy.settings.back}</Button>
+          <GroupProfile services={services} copy={copy} detail={detail} onChanged={() => { setBump((n) => n + 1); onChanged?.(); }} />
           <RoomSettings services={services} copy={copy} detail={detail} onChanged={() => { setBump((n) => n + 1); onChanged?.(); }} />
           <RoomScope services={services} copy={copy} detail={detail} />
         </Sheet>

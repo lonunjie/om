@@ -21,6 +21,7 @@ A group had no way to say who may write in it, to share the admin's work, to cha
    - **Taking a role away is held to the same ceiling as giving it** (judgment call; the design states the ceiling for assigning and is silent on removal). Without it an appointed admin could strip the creator and nobody could ever appoint again. This only narrows what Core accepts.
    - **At least one admin remains:** a change that would leave no member able to hand out the whole `Admin` role is refused `last_admin`.
    - The member list offers each action only where Core's own reducer would accept it, never from a role name.
+3. **Group name and description** are `control.profile.set` under `room.manage_profile`, edited in the group's settings and told to every member. The screen bounds them at 64 and 500 characters, inside the frozen limits (256 and 4096 bytes); an empty description removes it. The avatar reference is carried through unchanged.
 
 ## Consequences
 

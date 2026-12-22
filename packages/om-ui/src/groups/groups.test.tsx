@@ -473,6 +473,24 @@ describe("groups UI on the loopback harness", () => {
     expect(await runGroupAction(services, "group-room-setting", { conversationId: gid, setting: { admin: { account: "acct-self", admin: false } } })).toEqual({ ok: false, refused: "last_admin" });
   });
 
+  it("name and description: edited in settings, said to the group; a person who may not only reads them", { timeout: 15000 }, async () => {
+    const { h, services, sheet, gid, view } = await openSettings();
+    const name = within(sheet).getByLabelText("Name of the group");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Cousins");
+    await userEvent.type(within(sheet).getByLabelText("Description"), "Family plans");
+    expect(await axeViolations(view.container)).toEqual([]);
+    await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(h.groups.get(services.ctx, gid)?.summary.name).toBe("Cousins"); });
+    expect(h.groups.get(services.ctx, gid)?.description).toBe("Family plans");
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Settings for Cousins" })).getByRole("button", { name: "Close" }));
+    expect(await screen.findByText("You changed the group name: now Cousins.")).toBeTruthy();
+    expect(screen.getByText("You changed the description.")).toBeTruthy();
+    h.groups.simulateNoAuthority(services.ctx, gid);
+    expect(await runGroupAction(services, "group-room-setting", { conversationId: gid, setting: { profile: { name: "X", description: "" } } })).toEqual({ ok: false, refused: "not_authorized" });
+    expect(await runGroupAction(services, "group-room-setting", { conversationId: gid, setting: { profile: { name: "  ", description: "" } } })).toEqual({ ok: false, refused: "invalid" });
+  });
+
   it("states: held, undeliverable, blocked and an unfinished add are said honestly; a superseded Commit is silent", async () => {
     const { h, services } = setup();
     const { container } = render(<Screen services={services} />);

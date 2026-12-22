@@ -14,7 +14,7 @@ const hex = (n: number): string => Array.from(globalThis.crypto.getRandomValues(
 interface Member { account: string; status: "member" | "invited"; invite?: string; admin?: boolean }
 /** The Room fields of ADR-0189 section 3 (codes as Core's `GroupProtectionView`). */
 interface Policy { profile: number; joinRule: number; newDevicePolicy: number; historyPolicy: number; membersMayInvite: boolean; membersMaySend: boolean; timer: number | null }
-interface Group { id: GroupId; name: string; members: Member[]; messages: GroupMessageView[]; epoch: number; policy: Policy; notices: GroupNoticeView[]; quorum: boolean; canManage: boolean; votes?: Map<string, Map<string, readonly number[]>> }
+interface Group { id: GroupId; description?: string; name: string; members: Member[]; messages: GroupMessageView[]; epoch: number; policy: Policy; notices: GroupNoticeView[]; quorum: boolean; canManage: boolean; votes?: Map<string, Map<string, readonly number[]>> }
 const BUNDLES: Readonly<Record<number, Policy>> = {
   1: { profile: 1, joinRule: 1, newDevicePolicy: 1, historyPolicy: 1, membersMayInvite: true, membersMaySend: true, timer: null },
   2: { profile: 2, joinRule: 2, newDevicePolicy: 1, historyPolicy: 1, membersMayInvite: false, membersMaySend: true, timer: null },
@@ -260,6 +260,18 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
         case "room_setting": {
           if (!g || !selfIn(g)) return Promise.resolve(refuse("not_a_member"));
           if (!g.canManage) return Promise.resolve(refuse("not_authorized"));
+          if ("profile" in intent.setting) {
+            const { name, description } = intent.setting.profile;
+            const changes: GroupSettingChange[] = [];
+            if (name !== g.name) changes.push({ field: "name", from: g.name, to: name, loosened: false });
+            if (description !== (g.description ?? "")) changes.push({ field: "description", from: g.description ?? "", to: description, loosened: false });
+            if (changes.length === 0) return Promise.resolve(done([]));
+            g.name = name;
+            g.description = description;
+            g.epoch += 1;
+            g.notices.push({ atMs: opts.clock(), byAccount: SELF, changes });
+            return Promise.resolve(done([{ kind: "policy_changed", conversationId: g.id, byAccount: SELF, changes }]));
+          }
           if ("admin" in intent.setting) {
             const { account, admin } = intent.setting.admin;
             const m = g.members.find((x) => x.account === account && x.status === "member");
@@ -299,7 +311,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
       }));
       const seen = [...g.messages.map((m) => m.senderAccount), ...g.notices.map((n) => n.byAccount)];
       const former = [...new Set(seen)].filter((a) => !g.members.some((m) => m.account === a)).map((a) => ({ account: a, display: displayOf(ctx, a), you: a === SELF }));
-      return { summary: summary(g), people, former, canSend: selfIn(g), canPost: mayPost(g), protection: protectionOf(g.policy) };
+      return { summary: summary(g), people, former, canSend: selfIn(g), canPost: mayPost(g), description: g.description ?? null, canManageProfile: g.canManage, protection: protectionOf(g.policy) };
     },
     invites: (ctx) => (loaded ? [...store(ctx).invites.values()] : []).map((i): GroupInviteView => ({ id: i.id, conversationId: i.groupId, groupName: i.groupName, dir: i.dir, state: i.state, relationshipId: i.relationshipId, peerAccount: i.peerAccount, createdMs: i.createdMs })),
     messages: (ctx, id) => {

@@ -2798,3 +2798,39 @@ fn the_creator_makes_and_removes_admins_within_the_ceiling_and_one_always_remain
         assert_eq!(person(&ps[i], &conv, &a[1]).roles, ["Member"], "member {i}");
     }
 }
+
+#[test]
+fn an_admin_renames_and_describes_the_room_and_every_member_is_told() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let rename = |name: &str, description: &str| GroupIntent::RoomSetting {
+        conversation_id: conv.clone(),
+        setting: Setting::Profile {
+            name: name.into(),
+            description: description.into(),
+        },
+        confirmed: false,
+    };
+    assert!(ps[0].detail(&conv).can_manage_profile);
+    assert!(!ps[1].detail(&conv).can_manage_profile);
+    assert_eq!(
+        ps[1].dob(rename("Mine", "")).unwrap_err().0,
+        "not_authorized"
+    );
+    assert!(ps[0].dob(rename("", "")).is_err());
+    ps[0].dob(rename("Readers", "One book a month")).unwrap();
+    drain(&mut ps, 0);
+    for i in [0usize, 1, 2] {
+        let d = ps[i].detail(&conv);
+        assert_eq!(d.summary.name, "Readers", "member {i}");
+        assert_eq!(d.description.as_deref(), Some("One book a month"));
+        assert!(ps[i].notices(&conv).iter().any(|n| {
+            n.changes
+                .iter()
+                .any(|c| c.field == "name" && c.from == "Book club" && c.to == "Readers")
+        }));
+    }
+    ps[0].dob(rename("Readers", "")).unwrap();
+    drain(&mut ps, 0);
+    assert_eq!(ps[2].detail(&conv).description, None);
+}

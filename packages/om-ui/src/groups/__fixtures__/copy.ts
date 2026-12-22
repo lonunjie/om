@@ -62,6 +62,7 @@ export const groupsTestCopy: GroupsCopy = {
     mute: { heading: "Mute this group", hint: "This device only.", hours: "For 8 hours", week: "For a week", always: "Until I turn it back on", mutedUntil: (u) => `Muted until ${String(u)}.`, mutedAlways: "Muted until you turn it back on.", unmute: "Unmute" },
     archive: { heading: "Archive this group", hint: "This device only.", archive: "Archive", unarchive: "Move back to chats", archivedNow: "This group is archived on this device." },
   },
+  profile: { heading: "Name and description", nameLabel: "Name of the group", descriptionLabel: "Description", save: "Save", saved: "Saved" },
   settings: {
     title: (g) => `Settings for ${g}`, close: "Close", back: "Back to people", level: "Protection level", current: "Current", useLevel: (l) => `Use ${l}`,
     rows: {
@@ -83,8 +84,8 @@ export const groupsTestCopy: GroupsCopy = {
     label: "Group setting changed",
     line: (who, field, value) => (value === null ? `${who} changed ${field}.` : `${who} changed ${field}: now ${value}.`),
     loosened: "Less strict",
-    field: { members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "new devices", _: "a setting" },
-    value: (f, c) => (f === "members_may_send" ? (c === "everyone" ? "everyone" : "only admins") : f === "members_may_invite" ? (c === "anyone" ? "anyone in the group" : "only admins") : f === "join_rule" ? (c === "admin_approval" ? "an admin approves" : "automatic") : f === "new_device_policy" ? c : null),
+    field: { name: "the group name", description: "the description", members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "new devices", _: "a setting" },
+    value: (f, c) => (f === "name" ? c : f === "members_may_send" ? (c === "everyone" ? "everyone" : "only admins") : f === "members_may_invite" ? (c === "anyone" ? "anyone in the group" : "only admins") : f === "join_rule" ? (c === "admin_approval" ? "an admin approves" : "automatic") : f === "new_device_policy" ? c : null),
     admin: (who, whom, added) => (added ? `${who} made ${whom ?? "you"} an admin` : `${who} removed ${whom ?? "you"} as admin`),
     youChanged: "You", someone: "Someone",
     timer: (who, s) => (s === null ? `${who} turned off disappearing messages` : `${who} set messages to disappear after ${String(s)} seconds`),

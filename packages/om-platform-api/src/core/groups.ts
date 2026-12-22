@@ -132,6 +132,8 @@ export type GroupRoomSetting =
   | { readonly members_may_invite: boolean }
   /** Whether everyone can send messages; `false` is only admins. Never a loosening. */
   | { readonly members_may_send: boolean }
+  /** Rename the group and describe it; an empty description removes it. */
+  | { readonly profile: { readonly name: string; readonly description: string } }
   /** Give the member `account` (hex) the admin role, or take it away. */
   | { readonly admin: { readonly account: string; readonly admin: boolean } }
   | { readonly disappearing_timer: number | null };
@@ -302,6 +304,9 @@ export interface GroupDetailView {
   readonly canUpload?: boolean;
   /** This person may send messages in this Room. Unlike `canSend` it is lasting. Missing on older Core builds. */
   readonly canPost?: boolean;
+  readonly description?: string | null;
+  /** This person may rename the group and describe it. */
+  readonly canManageProfile?: boolean;
   readonly protection: GroupProtectionView;
   /** Services and bridges that are members and read everything (ADR-0309). Missing on older Core builds. */
   readonly automated?: readonly GroupAutomatedMemberView[];

@@ -217,6 +217,14 @@ export interface GroupsCopy {
     /** Archive this group on this device (ADR-0316 amendment): the same row as a chat's, said for a group. */
     readonly archive: ConversationCopy["contact"]["archive"];
   };
+  /** The group's name and description, in its settings. */
+  readonly profile: {
+    readonly heading: string;
+    readonly nameLabel: string;
+    readonly descriptionLabel: string;
+    readonly save: string;
+    readonly saved: string;
+  };
   /** Room settings: tighten at once, loosen only after a confirmation that names what changes. */
   readonly settings: {
     readonly title: (group: string) => string;

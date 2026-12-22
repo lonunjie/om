@@ -72,6 +72,8 @@ pub enum Setting {
     MembersMaySend(bool),
     /// Give the member `account` (hex) the `Admin` role, or return them to `Member`.
     Admin { account: String, admin: bool },
+    /// The group's name and description (`control.profile.set`); an empty description removes it.
+    Profile { name: String, description: String },
     /// Seconds; `None` turns it off.
     DisappearingTimer(Option<u64>),
 }
@@ -144,6 +146,8 @@ pub fn label(field: &str) -> &'static str {
     match field {
         "members_may_invite" => "Who can add people",
         "members_may_send" => "Who can send messages",
+        "name" => "Group name",
+        "description" => "Description",
         "admin_added" => "New admin",
         "admin_removed" => "No longer an admin",
         "join_rule" => "Do new people need an admin's OK?",
@@ -225,6 +229,19 @@ pub fn diff(before: &GroupState, after: &GroupState) -> Vec<Change> {
     if sb != sa {
         let w = |x: bool| if x { "everyone" } else { "admins_only" };
         ch("members_may_send", w(sb).into(), w(sa).into(), false);
+    }
+    let (pb, pa) = (&before.profile, &after.profile);
+    if pb.name != pa.name {
+        ch("name", pb.name.clone(), pa.name.clone(), false);
+    }
+    if pb.description != pa.description {
+        let text = |x: &Option<String>| x.clone().unwrap_or_default();
+        ch(
+            "description",
+            text(&pb.description),
+            text(&pa.description),
+            false,
+        );
     }
     // Admins: one change per person who stayed a member; `to` is the account, which the client names.
     let (was, is) = (admins(before), admins(after));

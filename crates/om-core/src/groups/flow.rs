@@ -853,6 +853,9 @@ pub struct GroupDetail {
     pub can_upload: bool,
     /// This person holds `room.post` in the Room's state. `false` is lasting, unlike `can_send`, which is a moment.
     pub can_post: bool,
+    pub description: Option<String>,
+    /// This person holds `room.manage_profile`: they may rename the group and describe it.
+    pub can_manage_profile: bool,
     pub protection: ProtectionView,
     /// Services and bridges that are members (ADR-0309): never in `people`.
     pub automated: Vec<AutomatedMemberView>,
@@ -2489,6 +2492,13 @@ impl AppState {
             Setting::MembersMaySend(x) => (room::members_may_send(g) != *x)
                 .then(|| sending(*x))
                 .transpose()?,
+            Setting::Profile { name, description } => {
+                let mut profile = g.profile.clone();
+                profile.name = name.clone();
+                profile.description = (!description.is_empty()).then(|| description.clone());
+                (profile != g.profile)
+                    .then(|| (op::PROFILE_SET, m(vec![(0, profile.value())])))
+            }
             Setting::Admin { account, admin } => {
                 // A member who left meanwhile has nothing left to change.
                 let Some(member) = g
@@ -4642,6 +4652,10 @@ impl AppState {
                     can_post: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(CAP_POST),
+                    description: g.profile.description.clone(),
+                    can_manage_profile: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains("room.manage_profile"),
                     protection: ProtectionView {
                         profile: g.policy.security_profile,
                         custom: room::custom(&g),
