@@ -1,7 +1,7 @@
 # 2026-12-22 PHT — Invites add by themselves; the undo countdown (ADR-0361)
 
 - A new invite adds its first user without asking, for a day; the switch on the invite turns this off. The chat says they joined with your invite and offers Block.
-- Undo is a quieter gray button that turns disabled as the time runs out, leaving OM sends the choice instead of losing it, and a contact can be blocked before the connection has completed.
+- Blocking a message request happens at once and can be undone. Accept shows "Added" while Undo is offered. Undo is a quieter gray button that turns disabled as the time runs out, leaving OM sends the choice instead of losing it, and a contact can be blocked before the connection has completed.
 
 # 2026-12-22 PHT — Message requests, undo, fewer cards (ADR-0360)
 

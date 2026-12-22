@@ -4801,6 +4801,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                                     .invites
                                     .get(&i.invite_operation_id)
                                     .is_some_and(|r| r.address.is_some()),
+                                blocked: i.blocked,
                             })
                             .collect();
                         Ok(to(&list))

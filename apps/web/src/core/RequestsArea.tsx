@@ -3,10 +3,10 @@
 // The page also keeps what was ignored, so a wrong tap can be taken back.
 import { useEffect, useMemo, useState } from "react";
 import type { IntroductionLoad, IntroductionRequest } from "@om/platform-api";
-import { Button, Icon, IconButton, MessageRequest, StrangerPressure, Text, introductionCollisions, resumeHeld, type ConversationServices, type HoldStore } from "@om/ui";
+import { Button, Icon, IconButton, MessageRequest, QuietUndo, StrangerPressure, Text, introductionCollisions, resolveIntent, resumeHeld, type ConversationServices, type HoldStore } from "@om/ui";
 import { conversationCopy, groupsCopy, requestsCopy as c } from "../copy/en";
 
-/** How long Accept and Block can be undone before anything is sent (ADR-0360). */
+/** How long Accept can be undone before anything is sent (ADR-0360). Block acts at once and can be undone later (ADR-0362). */
 export const REQUEST_HOLD_MS = 10_000;
 
 const KEY = "om.requests-ignored-v1.";
@@ -19,7 +19,7 @@ const readIgnored = (profile: string): ReadonlySet<string> => {
 };
 
 const HELD_KEY = "om.requests-held-v1.";
-/** Accept or Block chosen and not yet sent, so that closing OM does not lose it. */
+/** Accept chosen and not yet sent, so that closing OM does not lose it. */
 const holdStore = (profile: string): HoldStore => ({
   read: () => { try { return globalThis.localStorage.getItem(HELD_KEY + profile); } catch { return null; } },
   write: (value) => { try { globalThis.localStorage.setItem(HELD_KEY + profile, value); } catch { /* it still sends while OM is open */ } },
@@ -35,6 +35,11 @@ export interface Requests {
   readonly throttled: boolean;
   readonly ignore: (id: string) => void;
   readonly restore: (id: string) => void;
+  readonly blocked: readonly IntroductionRequest[];
+  /** Blocked since OM was opened: shown where the card was, with Undo, and the report link if it was a report. */
+  readonly justBlocked: ReadonlyMap<string, boolean>;
+  readonly noteBlock: (id: string, reported: boolean) => void;
+  readonly unblock: (request: IntroductionRequest) => void;
 }
 
 export function useRequests(services: ConversationServices): Requests {
@@ -60,14 +65,23 @@ export function useRequests(services: ConversationServices): Requests {
     try { globalThis.localStorage.setItem(KEY + profile, JSON.stringify([...next].slice(-KEEP))); } catch { /* ignored until OM closes, at least */ }
   };
   const holds = useMemo(() => holdStore(profile), [profile]);
+  const [justBlocked, setJustBlocked] = useState<ReadonlyMap<string, boolean>>(new Map());
   // What was chosen before OM closed goes out now, wherever the person happens to be.
-  useEffect(() => { resumeHeld(services, items, REQUEST_HOLD_MS, holds); }, [services, items, holds]);
-  const shown = items.filter((r) => !ids.has(r.id));
+  useEffect(() => { resumeHeld(services, items.filter((r) => r.blocked !== true), REQUEST_HOLD_MS, holds); }, [services, items, holds]);
+  const shown = items.filter((r) => r.blocked !== true && !ids.has(r.id));
+  const unblock = (request: IntroductionRequest): void => {
+    const r = resolveIntent(services, "unblock-person", { personId: request.from });
+    if (r.status === "intent") void services.client.dispatch(r.intent);
+  };
   return {
     holds,
     invited: shown.filter((r) => r.viaAddress !== true),
     others: shown.filter((r) => r.viaAddress === true),
-    ignored: items.filter((r) => ids.has(r.id)),
+    ignored: items.filter((r) => r.blocked !== true && ids.has(r.id)),
+    blocked: items.filter((r) => r.blocked === true),
+    justBlocked,
+    noteBlock: (id, reported) => { setJustBlocked((m) => new Map(m).set(id, reported)); },
+    unblock,
     throttled: load?.throttled === true,
     ignore: (id) => { set(new Set(ids).add(id)); },
     restore: (id) => { const next = new Set(ids); next.delete(id); set(next); },
@@ -76,7 +90,24 @@ export function useRequests(services: ConversationServices): Requests {
 
 interface Named { readonly id: string; readonly name: string }
 
-function Cards({ services, requests, among, contacts, ignore, holds }: {
+/** Where a card was blocked a moment ago: what happened, and the way back. */
+function BlockedRows({ services, state, list }: { readonly services: ConversationServices; readonly state: Requests; readonly list: readonly IntroductionRequest[] }) {
+  const report = services.reportForm;
+  const copy = conversationCopy.request;
+  return list.filter((r) => state.justBlocked.has(r.id)).map((r) => (
+    <div key={r.id} className="om-card om-request__held">
+      <div>
+        <p className="om-request__holding" role="status">{c.blockedName(r.displayName)}</p>
+        {/* A plain link the person opens: no chat content, no prefilled fields (ADR-0017). */}
+        {state.justBlocked.get(r.id) === true && report !== undefined ? <a href={report} target="_blank" rel="noopener noreferrer">{copy.reportLink}</a> : null}
+      </div>
+      <QuietUndo label={copy.undo} onUndo={() => { state.unblock(r); }} />
+    </div>
+  ));
+}
+
+function Cards({ services, requests, among, contacts, ignore, holds, onBlocking }: {
+  readonly onBlocking: (id: string, reported: boolean) => void;
   readonly holds: HoldStore;
   readonly services: ConversationServices;
   readonly requests: readonly IntroductionRequest[];
@@ -88,7 +119,7 @@ function Cards({ services, requests, among, contacts, ignore, holds }: {
   const collisionOf = introductionCollisions(contacts, among);
   return requests.map((r) => (
     <div key={r.id} className="om-card">
-      <MessageRequest services={services} request={r} copy={conversationCopy} sameName={collisionOf(r.id)} sameNameCopy={groupsCopy.sameName} onIgnore={ignore} holdMs={REQUEST_HOLD_MS} holdStore={holds} />
+      <MessageRequest services={services} request={r} copy={conversationCopy} sameName={collisionOf(r.id)} sameNameCopy={groupsCopy.sameName} onIgnore={ignore} onBlocking={onBlocking} holdMs={REQUEST_HOLD_MS} holdStore={holds} />
     </div>
   ));
 }
@@ -97,12 +128,14 @@ function Cards({ services, requests, among, contacts, ignore, holds }: {
 export function RequestsOnTop({ services, requests, contacts, heading, onOpen }: {
   readonly services: ConversationServices; readonly requests: Requests; readonly contacts: readonly Named[]; readonly heading: string; readonly onOpen: () => void;
 }) {
-  const { invited, others, ignored, throttled, ignore } = requests;
-  const row = others.length > 0 || ignored.length > 0 || throttled;
+  const { invited, others, ignored, blocked, throttled, ignore } = requests;
+  const undoable = blocked.filter((r) => r.viaAddress !== true);
+  const row = others.length > 0 || ignored.length > 0 || blocked.length > 0 || throttled;
   if (invited.length === 0 && !row) return null;
   return (
     <section className="om-page om-stack" aria-label={heading}>
-      <Cards services={services} requests={invited} among={[...invited, ...others]} contacts={contacts} ignore={ignore} holds={requests.holds} />
+      <Cards services={services} requests={invited} among={[...invited, ...others]} contacts={contacts} ignore={ignore} holds={requests.holds} onBlocking={requests.noteBlock} />
+      <BlockedRows services={services} state={requests} list={undoable} />
       {row ? (
         <button type="button" className="om-requests-row" onClick={onOpen}>
           <span className="om-requests-row__text">
@@ -119,7 +152,7 @@ export function RequestsOnTop({ services, requests, contacts, heading, onOpen }:
 export function RequestsPage({ services, requests, contacts, backLabel, onBack }: {
   readonly services: ConversationServices; readonly requests: Requests; readonly contacts: readonly Named[]; readonly backLabel: string; readonly onBack: () => void;
 }) {
-  const { invited, others, ignored, ignore, restore } = requests;
+  const { invited, others, ignored, blocked, ignore, restore, unblock } = requests;
   return (
     <>
       <header className="om-page-head om-requests-head">
@@ -128,7 +161,8 @@ export function RequestsPage({ services, requests, contacts, backLabel, onBack }
       </header>
       <div className="om-page om-stack">
         <StrangerPressure services={services} copy={conversationCopy.pressure} />
-        <Cards services={services} requests={others} among={[...invited, ...others]} contacts={contacts} ignore={ignore} holds={requests.holds} />
+        <Cards services={services} requests={others} among={[...invited, ...others]} contacts={contacts} ignore={ignore} holds={requests.holds} onBlocking={requests.noteBlock} />
+        <BlockedRows services={services} state={requests} list={blocked.filter((r) => r.viaAddress === true)} />
         {others.length === 0 ? <Text as="p" tone="secondary">{c.none}</Text> : null}
         {ignored.length === 0 ? null : (
           <details className="om-requests-ignored">
@@ -138,6 +172,19 @@ export function RequestsPage({ services, requests, contacts, backLabel, onBack }
                 <li key={r.id}>
                   <span><bdi>{r.displayName}</bdi></span>
                   <Button variant="quiet" onClick={() => { restore(r.id); }}>{c.showAgain}</Button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {blocked.length === 0 ? null : (
+          <details className="om-requests-ignored">
+            <summary>{c.blocked(blocked.length)}</summary>
+            <ul>
+              {blocked.map((r) => (
+                <li key={r.id}>
+                  <span><bdi>{r.displayName}</bdi></span>
+                  <Button variant="quiet" onClick={() => { unblock(r); }}>{c.unblock}</Button>
                 </li>
               ))}
             </ul>

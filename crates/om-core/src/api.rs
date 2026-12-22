@@ -1317,6 +1317,9 @@ pub struct IntroductionRequest {
     /// False when it came through an invite link this profile made.
     #[serde(default)]
     pub via_address: bool,
+    /// Blocked while pending (ADR-0362): not waiting for an answer, and can be unblocked until it expires.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blocked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

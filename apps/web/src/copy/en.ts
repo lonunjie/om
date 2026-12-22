@@ -289,7 +289,7 @@ export const conversationCopy: ConversationCopy = {
     accept: "Accept",
     ignore: "Ignore for now",
     block: "Block",
-    holding: { accept: "Accepting", block: "Blocking", report: "Blocking" },
+    added: "Added",
     undo: "Undo",
     addressHint: "They used your public address. They typed the name themselves, so accept only if you know them.",
     blockConfirm: "Yes, block",
@@ -3623,6 +3623,9 @@ export const requestsCopy = {
   none: "No requests waiting",
   ignored: (n: number) => `Ignored (${String(n)})`,
   showAgain: "Show again",
+  blockedName: (name: string) => `Blocked ${name}`,
+  blocked: (n: number) => `Blocked (${String(n)})`,
+  unblock: "Unblock",
 } as const;
 
 /** When the service that carries messages cannot be reached. Calm, no blame, nothing to do. */

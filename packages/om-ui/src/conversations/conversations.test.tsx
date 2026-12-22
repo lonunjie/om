@@ -294,26 +294,37 @@ describe("MessageRequest", () => {
     expect((await screen.findByRole("status")).textContent).toBe("Done");
   });
 
-  it("sends nothing while Accept or Block can still be undone, and sends once the wait is over (ADR-0360)", async () => {
+  it("sends nothing while Accept can still be undone, and sends once the wait is over (ADR-0360)", async () => {
     const { h, services } = setup(["op-acc", "op-ic", "op-block"]);
     const req = { id: "req-1", from: asPersonId("stranger"), displayName: "Stranger", verification: "unverified" as const };
     const sent = async () => (await h.pendingOperations(services.ctx)).map((o: PendingOperationView) => o.intentKind);
-    const card = () => <MessageRequest services={services} request={req} copy={testCopy} onIgnore={() => undefined} holdMs={150} />;
+    const card = () => <MessageRequest services={services} request={req} copy={testCopy} onIgnore={() => undefined} holdMs={1500} />;
     const { container } = render(card());
     await userEvent.click(screen.getByRole("button", { name: "Accept" }));
     const undo = screen.getByRole("button", { name: "Undo" });
     expect(document.activeElement).toBe(undo);
-    expect(screen.getByRole("status").textContent).toBe("Accepting");
+    expect(screen.getByRole("status").textContent).toBe("Added");
     expect(await axeViolations(container)).toEqual([]);
     await userEvent.click(undo);
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 1700));
     expect(await sent()).toEqual([]);
     // Moving around keeps the choice and its clock: the card comes back still waiting, then it is sent.
     await userEvent.click(screen.getByRole("button", { name: "Accept" }));
     cleanup();
     render(card());
     expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
-    await waitFor(async () => { expect(await sent()).toEqual(["AcceptIntroduction"]); });
+    await waitFor(async () => { expect(await sent()).toEqual(["AcceptIntroduction"]); }, { timeout: 4000 });
+  });
+
+  it("blocks at once, without a wait, and tells the host so it can offer the way back (ADR-0362)", async () => {
+    const { h, services } = setup(["op-ic", "op-block"]);
+    const told: [string, boolean][] = [];
+    render(<MessageRequest services={services} request={{ id: "req-1", from: asPersonId("stranger"), displayName: "Stranger", verification: "unverified" as const }} copy={testCopy} onIgnore={() => undefined} onBlocking={(id, reported) => told.push([id, reported])} holdMs={60_000} />);
+    await userEvent.click(screen.getByRole("button", { name: "Block" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, block" }));
+    expect(told).toEqual([["req-1", false]]);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    await waitFor(async () => { expect((await h.pendingOperations(services.ctx)).map((o: PendingOperationView) => o.intentKind)).toEqual(["IssueConfirmation", "BlockPerson"]); });
   });
 
   it("sends at once when OM is left, and finishes at the next open what never went (ADR-0361)", async () => {

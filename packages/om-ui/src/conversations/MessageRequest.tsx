@@ -25,7 +25,9 @@ export interface MessageRequestProps {
   readonly sameName?: SameName | null;
   readonly sameNameCopy?: SameNameCopy;
   readonly onResolved?: (action: "accept" | "block", outcome: OutcomeClass) => void;
-  /** How long Accept and Block wait before anything is sent, with an Undo button meanwhile (ADR-0360). 0 sends at once. */
+  /** Block or Report was confirmed: it is applied at once, and the host shows the way back (ADR-0362). */
+  readonly onBlocking?: (requestId: string, reported: boolean) => void;
+  /** How long Accept waits before anything is sent, with an Undo button meanwhile (ADR-0360, ADR-0362). 0 sends at once. */
   readonly holdMs?: number;
   /** Where a choice not yet sent is kept, so that closing OM does not lose it. */
   readonly holdStore?: HoldStore;
@@ -62,7 +64,16 @@ function UndoButton({ held, label, onUndo }: { readonly held: Held; readonly lab
   );
 }
 
-export function MessageRequest({ services, request, copy, contacts, sameName, sameNameCopy, onIgnore, onResolved, holdMs = 0, holdStore }: MessageRequestProps) {
+/** Undo with no clock on it, for what can be taken back at any time (ADR-0362). The same quiet gray button as the timed one. */
+export function QuietUndo({ label, onUndo }: { readonly label: string; readonly onUndo: () => void }) {
+  return (
+    <span className="om-undo" data-calm="">
+      <Button onClick={onUndo}><span className="om-undo__face">{label}</span></Button>
+    </span>
+  );
+}
+
+export function MessageRequest({ services, request, copy, contacts, sameName, sameNameCopy, onIgnore, onResolved, onBlocking, holdMs = 0, holdStore }: MessageRequestProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [status, setStatus] = useState<string | null>(null);
   const [reported, setReported] = useState(false);
@@ -103,7 +114,11 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
   // The button just pressed is gone: put the keyboard and screen reader on what replaced it.
   useEffect(() => { if (phase === "held") undoRef.current?.querySelector("button")?.focus(); }, [phase]);
 
-  const choose = (next: Choice): void => { follow(hold(services, request, next, holdMs, holdStore)); };
+  // Only accept waits: it tells the other person something and cannot be called back. Blocking sends nothing and can be undone.
+  const choose = (next: Choice): void => {
+    if (next !== "accept") onBlocking?.(request.id, next === "report");
+    follow(hold(services, request, next, next === "accept" ? holdMs : 0, holdStore));
+  };
   const undo = (): void => { if (heldFor(services.client, request.id)?.undo() === true) { setHeld(null); setPhase("idle"); } };
 
   const idle = phase === "idle";
@@ -114,9 +129,9 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
       <Text as="p" className="om-request__sender"><bdi>{same === null || sameNameCopy === undefined ? request.displayName : sameNameCopy.of(request.displayName, same.index, same.of)}</bdi> <span className="om-request__unknown">{c.unknownSender}</span>{request.verification === "unverified" ? <> <span className="om-request__unverified" data-verification="unverified">{c.unverified}</span></> : null}</Text>
       {same === null || sameNameCopy === undefined ? null : <Text as="p" size="sm" tone="secondary" className="om-group-samename" data-samename={same.kind}><bdi>{requestLine(sameNameCopy, same)}</bdi></Text>}
       <Text as="p" size="sm" tone="secondary">{request.viaAddress === true ? c.addressHint : c.hint}</Text>
-      {phase === "held" && held !== null ? (
+      {phase === "held" && held?.choice === "accept" ? (
         <div ref={undoRef} className="om-request__held">
-          <p className="om-request__holding" role="status">{c.holding[held.choice]}</p>
+          <p className="om-request__holding" role="status">{c.added}</p>
           <UndoButton held={held} label={c.undo} onUndo={undo} />
         </div>
       ) : phase === "confirm_report" && report !== undefined ? (

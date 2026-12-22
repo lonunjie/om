@@ -1086,17 +1086,17 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         OutcomeClass::Committed
                     }
                     // A sender whose message request is still pending has no relationship yet: blocking drops the
-                    // request and remembers its intro key, so the same requester can't ask again (ADR-0295).
+                    // request aside and remembers its intro key, so the same requester can't ask again (ADR-0295, ADR-0362).
                     None => match self
                         .st
                         .app
                         .intros
-                        .values()
+                        .values_mut()
                         .find(|i| &i.person_id == person_id)
-                        .map(|i| (i.request_id.clone(), i.peer_intro_pk.clone()))
                     {
-                        Some((request_id, key)) => {
-                            self.st.app.intros.remove(&request_id);
+                        Some(i) => {
+                            i.blocked = true;
+                            let key = i.peer_intro_pk.clone();
                             self.st.app.blocked_requesters.insert(key);
                             OutcomeClass::Committed
                         }
@@ -1104,21 +1104,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     },
                 },
             },
-            // Unblock (ADR-0319): only a relationship this profile blocked. A dropped message request left no person to
-            // unblock; its intro key stays refused. The LAN seed destroyed at block is not restored.
-            IntentBody::UnblockPerson { person_id } => match self
-                .st
-                .app
-                .relationships
-                .values_mut()
-                .find(|r| &r.person_id == person_id && r.blocked)
-            {
-                Some(r) => {
-                    r.blocked = false;
-                    OutcomeClass::Committed
-                }
-                None => rejected(RejectReason::NotFound),
-            },
+            IntentBody::UnblockPerson { person_id } => self.unblock_person(person_id),
             // Presentation-only: Core holds no navigation state, so these are vacuously committed (ACTION_TO_CORE_INTENT_MAP.md).
             IntentBody::ClearAdaptiveNavigation
             | IntentBody::OpenOmnibarResult { .. }
@@ -1639,9 +1625,40 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     /// The inviter accepts a pending request: the relationship is `ACCEPTED_UNBOUND` (no account is known), and one
     /// Accept goes to the requester's reply route, sealed to its request-scoped bootstrap key (ADR-0181 section 3).
+    /// Unblock (ADR-0319, ADR-0362): a relationship this profile blocked, or a message request it blocked that has not
+    /// expired. The LAN seed destroyed at block is not restored.
+    fn unblock_person(&mut self, person_id: &str) -> OutcomeClass {
+        if let Some(r) = self
+            .st
+            .app
+            .relationships
+            .values_mut()
+            .find(|r| r.person_id == person_id && r.blocked)
+        {
+            r.blocked = false;
+            return OutcomeClass::Committed;
+        }
+        if let Some(i) = self
+            .st
+            .app
+            .intros
+            .values_mut()
+            .find(|i| i.person_id == person_id && i.blocked)
+        {
+            i.blocked = false;
+            let key = i.peer_intro_pk.clone();
+            self.st.app.blocked_requesters.remove(&key);
+            return OutcomeClass::Committed;
+        }
+        OutcomeClass::Rejected {
+            reason: RejectReason::NotFound,
+        }
+    }
+
     fn accept_introduction(&mut self, op: &OperationId, request_id: &str) -> OutcomeClass {
         let rejected = |reason| OutcomeClass::Rejected { reason };
-        let Some(intro) = self.st.app.intros.get(request_id).cloned() else {
+        let found = self.st.app.intros.get(request_id).filter(|i| !i.blocked);
+        let Some(intro) = found.cloned() else {
             return rejected(RejectReason::NotFound);
         };
         let Some(inv) = self.st.app.invites.get(&intro.invite_operation_id).cloned() else {
@@ -4439,6 +4456,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 peer_route: route,
                 reply_key: pub_key(&reply_key),
                 request_digest: Some(request_digest),
+                blocked: false,
             },
         );
         if auto {

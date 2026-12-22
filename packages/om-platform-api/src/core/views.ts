@@ -25,6 +25,8 @@ export interface IntroductionRequest {
   readonly id: string; readonly from: PersonId; readonly displayName: string; readonly verification: VerificationCode;
   /** True when it came through your public address, which anyone who knows it can use; else through an invite link you made. */
   readonly viaAddress?: boolean;
+  /** Blocked while pending (ADR-0362): not waiting for an answer, and can be unblocked until it expires. */
+  readonly blocked?: boolean;
 }
 /** Whether first-contact requests from strangers are being dropped (a machine flag; the UI owns the notice copy). */
 export interface IntroductionLoad { readonly throttled: boolean; readonly dropped: number }

@@ -261,7 +261,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         case "GetConversationList":
           { const st = stateFor(q.ctx); return [...st.conversations.values()].map((c) => summary(c, st)); }
         case "GetIntroductions":
-          return [...stateFor(q.ctx).introductions.values()].map(({ id, from, displayName, verification, viaAddress }) => ({ id, from, displayName, verification, ...(viaAddress === true ? { viaAddress } : {}) }));
+          return [...stateFor(q.ctx).introductions.values()].map(({ id, from, displayName, verification, viaAddress, blocked }) => ({ id, from, displayName, verification, ...(viaAddress === true ? { viaAddress } : {}), ...(blocked === true ? { blocked } : {}) }));
         case "GetIntroductionLoad":
           return stateFor(q.ctx).introductionLoad;
         case "GetConfirmation": {
@@ -745,15 +745,20 @@ export function createHarness(options: HarnessOptions = {}): Harness {
       }
       case "BlockPerson": {
         const p = st.persons.get(intent.personId);
-        if (!p) return rejected("not_found");
-        p.blocked = true;
+        // As Core (ADR-0295, ADR-0362): a pending request is set aside, not dropped.
+        const pending = [...st.introductions.values()].find((i) => i.personId === intent.personId);
+        if (!p && pending === undefined) return rejected("not_found");
+        if (pending !== undefined) st.introductions.set(pending.id, { ...pending, blocked: true });
+        if (p) p.blocked = true;
         return record(intent, { kind: "Committed" });
       }
       case "UnblockPerson": {
         // As Core (ADR-0319): only someone this profile blocked.
         const p = st.persons.get(intent.personId);
-        if (p?.blocked !== true) return rejected("not_found");
-        p.blocked = false;
+        const pending = [...st.introductions.values()].find((i) => i.personId === intent.personId && i.blocked === true);
+        if (p?.blocked !== true && pending === undefined) return rejected("not_found");
+        if (pending !== undefined) st.introductions.set(pending.id, { ...pending, blocked: false });
+        if (p) p.blocked = false;
         return record(intent, { kind: "Committed" });
       }
       default:

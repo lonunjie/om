@@ -64,6 +64,26 @@ describe("message requests (ADR-0360)", () => {
     await user.click(screen.getByRole("button", { name: "Back to chats" }));
     expect(await screen.findByRole("button", { name: "Message requests (2)" })).toBeTruthy();
   });
+
+  it("blocks at once, with the way back where the card was and on the requests page (ADR-0362)", async () => {
+    const user = userEvent.setup();
+    await mount([], [introduction("one", "Sam")]);
+    const block = async (): Promise<void> => {
+      await user.click(within(await screen.findByRole("region", { name: "Message request" })).getByRole("button", { name: "Block" }));
+      await user.click(screen.getByRole("button", { name: "Yes, block" }));
+    };
+    await block();
+    expect(await screen.findByText("Blocked Sam")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Message request" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("region", { name: "Message request" })).toBeTruthy();
+    await block();
+    await user.click(await screen.findByRole("button", { name: "Message requests" }));
+    await user.click(screen.getByText("Blocked (1)"));
+    await user.click(screen.getByRole("button", { name: "Unblock" }));
+    await user.click(screen.getByRole("button", { name: "Back to chats" }));
+    expect(await screen.findByRole("region", { name: "Message request" })).toBeTruthy();
+  });
 });
 
 describe("name cues", () => {

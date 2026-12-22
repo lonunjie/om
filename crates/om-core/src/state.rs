@@ -211,6 +211,10 @@ pub struct IntroRec {
     /// for a request kept from before ADR-0308: the invite's own key then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_digest: Option<Hex>,
+    /// Blocked while pending (ADR-0362): kept until it would expire, so that unblocking can bring it back. It cannot be
+    /// accepted meanwhile, and nothing was ever sent about it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blocked: bool,
 }
 
 /// Public half of a sealed-delivery key (`DeliveryKeyMaterial`), as hex.

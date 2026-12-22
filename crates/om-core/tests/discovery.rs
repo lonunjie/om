@@ -396,7 +396,7 @@ fn a_profile_cannot_take_the_same_address_twice_or_find_its_own() {
 }
 
 #[test]
-fn blocking_a_pending_request_drops_it_and_remembers_the_requester() {
+fn blocking_a_pending_request_sets_it_aside_until_unblocked() {
     let mut w = world();
     publish(&mut w.alice, &w.a, "pub", "alice", None);
     assert_eq!(
@@ -425,9 +425,41 @@ fn blocking_a_pending_request_drops_it_and_remembers_the_requester() {
         w.alice.outcome(&w.a, "block"),
         Some(OutcomeClass::Committed)
     );
-    assert!(intros(&w.alice, &w.a).is_empty());
+    let blocked = intros(&w.alice, &w.a);
+    assert!(blocked.len() == 1 && blocked[0].blocked);
     let st = app_state(&w.alice, &w.a);
     assert_eq!(st["blockedRequesters"].as_array().map(Vec::len), Some(1));
+    // It cannot be accepted while blocked.
+    w.alice.dispatch(
+        &w.a,
+        "acc-blocked",
+        IntentBody::AcceptIntroduction {
+            request_id: blocked[0].id.clone(),
+        },
+    );
+    assert_eq!(
+        w.alice.outcome(&w.a, "acc-blocked"),
+        Some(OutcomeClass::Rejected {
+            reason: RejectReason::NotFound
+        })
+    );
+    // Unblocking brings the same request back and forgets the refusal (ADR-0362).
+    w.alice.dispatch(
+        &w.a,
+        "unblock",
+        IntentBody::UnblockPerson {
+            person_id: blocked[0].from.clone(),
+        },
+    );
+    assert_eq!(
+        w.alice.outcome(&w.a, "unblock"),
+        Some(OutcomeClass::Committed)
+    );
+    let back = intros(&w.alice, &w.a);
+    assert!(back.len() == 1 && !back[0].blocked);
+    let st = app_state(&w.alice, &w.a);
+    // An empty set is not written out.
+    assert!(st["blockedRequesters"].is_null());
     // The address itself stays published for everyone else.
     assert_eq!(addresses(&w.alice, &w.a).len(), 1);
 }
