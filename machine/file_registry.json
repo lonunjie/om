@@ -9097,6 +9097,13 @@
       "authority": "derived_non_normative"
     },
     {
+      "path": "docs/design-digests/provider_deployment_supply_chain.md",
+      "class": "design_summary",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "derived_non_normative"
+    },
+    {
       "path": "docs/design-digests/relay_reachability.md",
       "class": "design_summary",
       "domain": "architecture_process",
