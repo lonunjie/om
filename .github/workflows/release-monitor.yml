@@ -1,6 +1,5 @@
 # OM watching its own releases: an early warning if a release key signs something OM did not list. It is run by OM, so it does NOT count
-# as an independent monitor (README.md here). A failed run emails the maintainer. Not switched on: it goes to .github/workflows/.
-# to run, which needs a GitHub login allowed to change workflows.
+# as an independent monitor (deploy/monitor/README.md). A failed run emails the maintainer.
 name: release-monitor
 on:
   schedule: [{ cron: "41 */6 * * *" }]

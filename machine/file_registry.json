@@ -7753,7 +7753,7 @@
       "authority": "canonical_normative"
     },
     {
-      "path": "deploy/monitor/om-own-alarm.yml",
+      "path": ".github/workflows/release-monitor.yml",
       "class": "repo_plumbing",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

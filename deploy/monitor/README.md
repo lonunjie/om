@@ -49,5 +49,5 @@ is version 0 and not frozen.
 
 ## OM's own alarm
 
-[`om-own-alarm.yml`](om-own-alarm.yml) runs the same check, unsigned, from OM's repository. It runs once copied to
-`.github/workflows/release-monitor.yml`. It is an early warning only and is never listed as a monitor.
+[`release-monitor.yml`](../../.github/workflows/release-monitor.yml) runs the same check, unsigned, from OM's repository every six hours.
+It is an early warning only and is never listed as a monitor.
