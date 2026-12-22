@@ -7,7 +7,7 @@ The PWA stays the canonical client. This note is where the next native job start
 
 | Piece | Where | State |
 |---|---|---|
-| Android host (WebView serving the packaged bundle as `https://om.lonunjie.org`) | [`apps/android`](../../apps/android/README.md) | builds: the first CI run on 117f086 produced an unsigned APK and AAB (about 16 MB zipped together with a dev web bundle); never run on a phone or emulator |
+| Android host (WebView serving the packaged bundle as `https://om.lonunjie.org`) | [`apps/android`](../../apps/android/README.md) | builds an unsigned APK and AAB; a manual CI run also opens a debug build on an emulator; never run on a phone |
 | Unsigned APK and AAB in CI | [`.github/workflows/android.yml`](../../.github/workflows/android.yml) | works (run 50812124520, about 10 minutes, most of it the Core wasm build); a push touching `apps/android` or a manual run starts it |
 | Signing on the operator's machine | [`deploy/android-sign.sh`](../../deploy/android-sign.sh) | tested here with a throwaway key on a fake bundle (AAB path, refusal paths); the APK path needs the SDK's `zipalign` and `apksigner` and is untested |
 | App Links file | [`apps/android/assetlinks.template.json`](../../apps/android/assetlinks.template.json) | template only; publish at `/.well-known/assetlinks.json` once Play shows the app-signing key |
@@ -18,21 +18,20 @@ and later the Apple Developer Program (USD 99 a year) for iOS. Nothing here need
 
 ## Android host quirks (WebView, not Chrome)
 
-- **No Web Push in a WebView.** The installed PWA gets notifications; the Android app gets none while closed until a wake
-  adapter exists (ADR-0152: `unifiedpush` or `persistent` first, `fcm` optional, `none` valid). The app also needs the
-  `POST_NOTIFICATIONS` runtime permission (Android 13+), asked in OM's own first-run moment, not at launch. Notification
-  channels (Messages, Calls, Other) are created by the host; people can then turn each off in Android settings. A call
-  that rings a locked phone needs a full-screen-intent notification and, on Android 14+, Play's declaration for it.
+- **No Web Push in a WebView.** While notifications are turned on, the host's foreground service holds the Beacon's wake
+  sockets and shows a content-free notice ([ADR-0364](../../decisions/ADR-0364-android-host-bridge-and-persistent-wake.md)).
+  It asks `POST_NOTIFICATIONS` from the person's tap and creates the Messages, Calls and Other channels. Alerts stop after
+  the process ends or the phone restarts until OM is opened. `unifiedpush` is not built: the Home's sender refuses a
+  distributor's endpoint. A call that rings a locked phone still needs a full-screen-intent notification and, on Android
+  14+, Play's declaration for it.
 - **Updates come only with the app.** The service worker's manifest and update checks are answered from the package, so
   a new web release reaches the app only as a new app version. Unchecked: whether the web runtime refuses a packaged
   release once its delegation expires (`update/floor.ts` checks the delegation; if it does so at every start, each app
   version must be replaced before its delegation's `expires`).
-- **Sign-in pages refuse embedded web views.** Google (and so "Continue with Google" on Cloudflare) blocks sign-in inside
-  a WebView. The host opens every other site in the browser, so the "Sign in to Cloudflare" setup leaves the app; the
-  return needs a Custom Tab plus an App Link back into the app (or a redirect the host catches). Not built.
-- **Downloads.** History export, backups and "save file" that the web app offers as a `blob:` download do not reach a
-  WebView's DownloadListener as a fetchable address. Needs a host capability (a save-file bridge into the system file
-  saver). File *picking* works (`onShowFileChooser`).
+- **Sign-in pages refuse embedded web views**, so the host opens Cloudflare's in a Custom Tab. The return is an App Link;
+  until `assetlinks.json` is published it lands in the browser, where a page offers one link back into the app.
+- **Downloads.** A WebView drops `blob:` downloads; the page saves through the host bridge into the system file saver.
+  File *picking* works (`onShowFileChooser`).
 - **Camera and microphone** need both the web permission and Android's runtime permission; the host maps one to the other
   and grants only OM's own page. Calls in the background: Android may stop the camera and microphone when the app leaves
   the screen unless a foreground service with the `camera`/`microphone` type runs (Android 14+ rules). Not built.
@@ -41,8 +40,8 @@ and later the Apple Developer Program (USD 99 a year) for iOS. Nothing here need
   should close on Back, the web app needs to push a history entry for it.
 - **Edge to edge.** Target SDK 35+ draws behind the system bars; the host pads the WebView by the bars and the keyboard, so
   `env(safe-area-inset-*)` stays 0 inside. Display cutouts in landscape are not handled yet.
-- **Share target.** "Share to OM" from other apps needs an intent filter in the host and a page route in the web app; the
-  PWA manifest has no `share_target` either (see gaps below).
+- **Share target.** The host takes `SEND` intents and the installed PWA has a `share_target`; in both the person picks the
+  chat and presses send.
 - **WebView version.** The WebView is updated through Play, separately from Android. Very old WebViews lack features the
   web app needs (Trusted Types, WebRTC insertable streams); the web app's capability probe should name the problem
   rather than fail silently.
@@ -52,7 +51,7 @@ and later the Apple Developer Program (USD 99 a year) for iOS. Nothing here need
   verification needs the app-signing key's SHA-256 in `assetlinks.json`. Android developer verification (ADR-0178
   context) applies to directly installed APKs on certified devices where it is enforced.
 - **Not yet in the host:** `FLAG_SECURE` and the other Hardened controls in the capability matrix, Android Keystore
-  wrapping of the device vault key, a `PlatformAdapter` bridge object for the web app to ask the host for any of the above.
+  wrapping of the device vault key. The page asks the host through `window.omHost` (ADR-0364).
 
 ## iOS notes (Home Screen PWA now; host later)
 
@@ -69,25 +68,18 @@ and later the Apple Developer Program (USD 99 a year) for iOS. Nothing here need
   push and other native capabilities is what ADR-0178 and ADR-0355 describe. The host would be WKWebView with a custom
   scheme handler serving the packaged bundle, built on GitHub's macOS runners unsigned and signed on the operator's Mac.
 
-## PWA manifest gaps (`apps/web/public/manifest.webmanifest`)
+## Web app manifest
 
-- No `share_target` (Android "Share to OM" for the installed PWA).
-- No `screenshots`: Chrome's richer install sheet on Android needs at least one, with `form_factor` narrow and wide.
-- No `shortcuts` (for example "New chat").
-- One `theme_color` (light). A dark one needs `theme_color` meta tags with `media` in `index.html`; the manifest cannot
-  hold two.
-- No `related_applications` / `prefer_related_applications`. Leave it out: ADR-0178 makes the PWA canonical, and setting
-  it would make Chrome push people to the store app.
-- Icons: 192 and 512 `any`, one 512 `maskable`, an SVG; a 192 `maskable` and a `monochrome` icon (Android themed icons)
-  are missing.
-- `id` is `/`: correct, keep it fixed forever, or installed copies split.
+Has share target, shortcuts, narrow and wide screenshots, 192 and 512 `any` and `maskable` icons and a `monochrome` icon;
+the dark theme colour is a `theme_color` meta tag in `index.html`. Retake the screenshots when the welcome screen changes.
+Leave out `related_applications` / `prefer_related_applications` (ADR-0178: the PWA is canonical). `id` stays `/` forever,
+or installed copies split.
 
 ## Next jobs, one each
 
-1. First phone run: sign a CI APK with a throwaway key, install it (operator or the emeth batch with an emulator),
-   check the first screen, a chat, a call, and a file pick.
-2. Android wake adapter (ADR-0152) with notification channels and the `POST_NOTIFICATIONS` ask.
-3. Cloudflare sign-in from the app: Custom Tab out, App Link back.
-4. Save-file bridge for exports and backups; share target (host intent filter and `share_target` in the PWA manifest).
-5. PWA manifest gaps above (screenshots, shortcuts, maskable 192, monochrome icon, dark theme colour).
-6. iOS host, only when the operator decides to pay for the Apple Developer Program.
+1. First phone run: sign a CI APK with a throwaway key and check a chat, a call, notifications (also with the screen off
+   for hours), share, save and sign-in. The CI emulator job checks only the first screen, the bridge, Back and the file
+   picker.
+2. Decide whether a Home may call a UnifiedPush endpoint; then build `unifiedpush`.
+3. Publish `assetlinks.json` once the app-signing key exists.
+4. iOS host, only when the operator decides to pay for the Apple Developer Program.

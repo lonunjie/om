@@ -5,9 +5,8 @@ the app ([ADR-0355](../../decisions/ADR-0355-android-first-a-thin-host-that-pack
 [ADR-0178](../../decisions/ADR-0178-pwa-canonical-store-independent-distribution.md)). The web app (PWA)
 stays the canonical client. This host adds only platform capabilities; no messaging, crypto or account logic lives in Java.
 
-**Status: construction.** Never built on a person's phone yet. It has no notifications while closed (a WebView has no Web
-Push; the wake adapter is later work), and some web features need a host bridge first. See
-[`2026-12-21-native-apps.md`](../../docs/handoff/2026-12-21-native-apps.md) for what works, what does not, and the next jobs.
+**Status: construction.** Never run on a person's phone yet. See
+[`2026-12-21-native-apps.md`](../../docs/handoff/2026-12-21-native-apps.md) for the quirks and the next jobs.
 
 ## What it does
 
@@ -19,9 +18,18 @@ Push; the wake adapter is later work), and some web features need a host bridge 
 - Links to any other site open in the person's browser.
 - Camera and microphone: the page's request is mapped to Android's runtime permission; only OM's own page may ask.
 - File picking through the system picker. Back goes back in OM, then leaves.
+- One bridge, `window.omHost`, for OM's own page only ([ADR-0364](../../decisions/ADR-0364-android-host-bridge-and-persistent-wake.md)):
+  save a file through the system saver (`SaveFiles.java`), take a share from another app (`ShareIn.java`), open sign-in in
+  a Custom Tab (`SignInTab.java`) and, while notifications are on, listen for new messages (`HostAlerts.java`,
+  `WakeService.java`). No messaging or crypto logic is in Java.
 - No cloud backup and no device-to-device copy of app data (OM moves to a new device by linking it).
 - App Links: `https://om.lonunjie.org/...` links open the app once the site serves `/.well-known/assetlinks.json`
   (template: [`assetlinks.template.json`](assetlinks.template.json)).
+
+## Check on an emulator
+
+A manual run of the workflow, on any branch (`gh workflow run android.yml --ref <branch>`), also installs a debug-signed
+APK on an emulator and runs [`ci/emulator-check.mjs`](ci/emulator-check.mjs); screenshots and logcat are artifacts.
 
 ## Build
 
