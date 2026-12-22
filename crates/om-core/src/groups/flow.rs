@@ -22,7 +22,7 @@
 //! The wire payloads of [`GroupWire`] are Core-internal JSON and are NOT a frozen wire: which 1:1 object type
 //! carries them is an open design question (plan, "Slice 3 build status").
 
-use super::binding::KIND_COORDINATOR_SEQUENCED;
+use super::converge::label_of;
 use super::journal::{CommitPlan, ReceiveOutcome};
 use super::mls::{CryptoEnv, GroupCrypto, MlsError};
 use super::rejoin::RejoinView;
@@ -1040,6 +1040,10 @@ pub enum GroupEvent {
     CommitSuperseded {
         intent_id: String,
     },
+    /// A Commit arrived that sorts before one this device merged: it is on a losing branch (ADR-0367).
+    Behind {
+        conversation_id: Vec<u8>,
+    },
 }
 
 // ---- wire (Core-internal, not frozen) ----------------------------------------------------------------------------
@@ -1633,10 +1637,14 @@ impl AppState {
         if let Some(j) = self.group_journal.get_mut(&e.intent_id) {
             j.signed_intent = Some(h(&signed));
         }
+        // Said as it is (ADR-0367): a reduction the coordinator did not sequence is a direct one.
+        let intent = Intent::decode(body)?;
+        let head = self.group_state(&intent.conversation_id)?;
+        let kind = label_of(&head, intent.reducing, ctx.engine.device_id());
         let ok = self.group_journal_prepare(
             &e.intent_id,
             plan,
-            KIND_COORDINATOR_SEQUENCED,
+            kind,
             &mut *ctx.engine,
             env!(ctx),
             ctx.signer,
@@ -2244,6 +2252,7 @@ impl AppState {
         self.group_scope_members.remove(&key);
         self.group_leaving.remove(&key);
         self.group_room_queue.remove(&key);
+        self.group_past.remove(&key);
     }
 
     fn group_remove(
@@ -4592,7 +4601,15 @@ impl AppState {
                     rep.events.push(GroupEvent::CommitSuperseded { intent_id });
                 }
                 if !still_member {
+                    // This removal may turn out to be on a losing branch, where it is no removal (ADR-0173 rule 5):
+                    // what is needed to notice that stays, unless the person asked to leave.
+                    let key = h(conv);
+                    let past = self.group_past.remove(&key);
+                    let left = self.group_leaving.contains(&key);
                     self.group_forget(conv);
+                    if let Some(past) = past.filter(|_| !left) {
+                        self.group_past.insert(key, past);
+                    }
                     rep.events.push(GroupEvent::NoLongerMember {
                         conversation_id: conv.to_vec(),
                     });

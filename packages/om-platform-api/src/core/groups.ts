@@ -179,6 +179,8 @@ export type GroupEvent =
   | { readonly kind: "room_setting_blocked"; readonly conversationId: GroupId; readonly reason: string }
   /** This device's own Commit lost a same-parent race or its parent moved: nothing of it was merged. */
   | { readonly kind: "commit_superseded"; readonly intentId: string }
+  /** This device is on the losing side of two changes made at once (ADR-0367). Core repairs it; nothing to show yet. */
+  | { readonly kind: "behind"; readonly conversationId: GroupId }
   /** A relay refused a deposit for good, so that frame will not arrive ("could not deliver"); never silent. The wording is for the client. */
   | { readonly kind: "undeliverable"; readonly count: number }
   /** A group call in the Room changed (someone joined or left, or a key changed): read `calls` again and take the keys. */

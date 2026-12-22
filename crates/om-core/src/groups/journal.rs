@@ -33,6 +33,7 @@ use super::binding::{
     BindingParams, KIND_COORDINATOR_SEQUENCED, KIND_KEY_UPDATE, KIND_MIGRATION, KIND_RECOVERY,
     binding_body, mls_commit_hash, sign_binding, verify_binding,
 };
+use super::converge::Rank;
 use super::migration::{
     LimitMove, OldGroup, Policy, apply_limit_move, migration_signer, prepare_limit_move,
     registry_pins, verify_migration,
@@ -560,6 +561,7 @@ impl crate::state::AppState {
                 return err("epoch_integrity");
             }
             let next = reanchor(&head, info.epoch);
+            self.group_past_push(&head, &vb, &verify_own_body(&un(&c.signed_binding)?)?);
             self.groups
                 .insert(e.conversation_id.clone(), super::GroupRec::of(&next));
             self.group_accepted
@@ -584,6 +586,7 @@ impl crate::state::AppState {
             // The engine has merged; this cannot be undone here, so it is a hard integrity failure.
             return err("epoch_integrity");
         }
+        self.group_past_push(&head, &vb, &verify_own_body(&un(&c.signed_binding)?)?);
         self.groups
             .insert(e.conversation_id.clone(), super::GroupRec::of(&next));
         self.group_accepted
@@ -704,8 +707,8 @@ impl crate::state::AppState {
             let oc = own.candidate.as_ref().expect("filtered");
             let ob = un(&oc.signed_binding)?;
             let obody = verify_own_body(&ob)?;
-            let theirs = bd.ordering_key(&vb.body);
-            let ours = Binding::decode(&obody)?.ordering_key(&obody);
+            let theirs = Rank::of(bd, &vb.body, &head);
+            let ours = Rank::of(&Binding::decode(&obody)?, &obody, &head);
             if theirs == ours {
                 return Ok(ReceiveOutcome::OwnCandidate(own.intent_id));
             }
@@ -723,6 +726,7 @@ impl crate::state::AppState {
             superseded = Some(id);
         }
         let info = mls(engine.process_commit(env, &gid, commit))?;
+        self.group_past_push(&head, bd, &vb.body);
         self.groups
             .insert(conv_hex.clone(), super::GroupRec::of(&next));
         self.group_accepted.insert(conv_hex, h(&chash));
@@ -775,7 +779,7 @@ impl crate::state::AppState {
 /// ADR-0330: the head after an in-place move. No ACS field changes (ADR-0328: the move carries no intent); only the
 /// epoch reference follows MLS, so the next Commit's parent names the epoch the engine is at. Every device derives
 /// the same head from the same accepted move.
-fn reanchor(head: &GroupState, epoch: u64) -> GroupState {
+pub(super) fn reanchor(head: &GroupState, epoch: u64) -> GroupState {
     let mut next = head.clone();
     next.mls_epoch_ref = epoch;
     next
@@ -920,8 +924,8 @@ impl crate::state::AppState {
         if let Some(own) = own {
             let oc = own.candidate.as_ref().expect("filtered");
             let obody = verify_own_body(&un(&oc.signed_binding)?)?;
-            let theirs = vb.binding.ordering_key(&vb.body);
-            let ours = Binding::decode(&obody)?.ordering_key(&obody);
+            let theirs = Rank::of(&vb.binding, &vb.body, &head);
+            let ours = Rank::of(&Binding::decode(&obody)?, &obody, &head);
             if theirs == ours {
                 return Ok(ReceiveOutcome::OwnCandidate(own.intent_id));
             }
@@ -954,6 +958,7 @@ impl crate::state::AppState {
             return err("epoch_integrity");
         }
         let next = reanchor(&head, info.epoch);
+        self.group_past_push(&head, &vb.binding, &vb.body);
         self.groups
             .insert(conv_hex.clone(), super::GroupRec::of(&next));
         self.group_accepted.insert(conv_hex, h(&chash));
@@ -1101,8 +1106,8 @@ impl crate::state::AppState {
         if let Some(own) = own {
             let oc = own.candidate.as_ref().expect("filtered");
             let obody = verify_own_body(&un(&oc.signed_binding)?)?;
-            let theirs = bd.ordering_key(&vb.body);
-            let ours = Binding::decode(&obody)?.ordering_key(&obody);
+            let theirs = Rank::of(bd, &vb.body, &head);
+            let ours = Rank::of(&Binding::decode(&obody)?, &obody, &head);
             if theirs == ours {
                 return Ok(ReceiveOutcome::OwnCandidate(own.intent_id));
             }
@@ -1131,6 +1136,7 @@ impl crate::state::AppState {
             return err("epoch_integrity");
         }
         let next = reanchor(&head, info.epoch);
+        self.group_past_push(&head, bd, &vb.body);
         self.groups
             .insert(conv_hex.clone(), super::GroupRec::of(&next));
         self.group_accepted.insert(conv_hex, h(&chash));

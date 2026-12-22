@@ -1449,6 +1449,10 @@ pub struct AppState {
     /// ConversationID (hex) -> the last accepted Commit's `mls_commit_hash` (hex): the idempotency marker.
     #[serde(default)]
     pub group_accepted: BTreeMap<Hex, Hex>,
+    /// ConversationID (hex) -> the last few parents this device moved on from, and the better Commit it saw at one of
+    /// them, if any (ADR-0367). Bounded. Additive: absent in older records.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_past: BTreeMap<Hex, crate::groups::converge::GroupPast>,
     /// ConversationID (hex) -> when this device's own leaf falls due for a refresh (ms, ADR-0331). Absent: this device
     /// joined the Room and has not refreshed its leaf yet (ADR-0314 rule 3.2). Read only for profile-4 Rooms.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

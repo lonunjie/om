@@ -531,7 +531,64 @@ fn the_head_persists_in_app_state_and_survives_a_profile_round_trip() {
     assert!(old.groups.is_empty());
 }
 
+#[test]
+fn a_claim_to_take_something_away_is_recomputed_not_believed() {
+    let g = world();
+    let s = admit(&g, &acct(CREATOR), 2, 0x22, &[ADMIN]).unwrap();
+    let assign = |roles: &[u8], reducing: bool| {
+        let args = m(vec![
+            (0, p_val(&acct(2))),
+            (1, bytes(id16(0x22))),
+            (
+                2,
+                Value::Array(roles.iter().map(|r| bytes(id16(*r))).collect()),
+            ),
+        ]);
+        let mut i = intent(&s, op::ROLE_ASSIGN, 1, args).unwrap();
+        i.reducing = reducing;
+        apply(&s, &i, &acct(CREATOR), 2)
+            .map(|_| ())
+            .map_err(|e| e.0)
+    };
+    let lie = Err("reducing_flag_mismatch");
+    // a role this person did not have is not a reduction; one role instead of another is not either
+    assert_eq!(assign(&[ADMIN, MEMBER], true), lie);
+    assert_eq!(assign(&[MEMBER], true), lie);
+    assert_eq!(assign(&[MEMBER], false), Ok(()));
+    // nothing more than before is one, and saying nothing about it is always allowed
+    assert_eq!(assign(&[ADMIN], true), Ok(()));
+    assert_eq!(assign(&[ADMIN], false), Ok(()));
+}
+
 // ------------------------------------------------------------------ binding order key
+
+#[test]
+fn who_sequences_is_read_from_the_group_not_from_the_label() {
+    let g = world();
+    let first = g.coordinator_succession[0].clone();
+    let mk = |kind: u64, reducing: bool, device: Vec<u8>| Binding {
+        conversation_id: g.conversation_id.clone(),
+        binding_kind: kind,
+        reducing,
+        previous_state_hash: g.hash().to_vec(),
+        previous_state_version: g.state_version,
+        previous_mls_epoch: 0,
+        resulting_mls_epoch: 1,
+        intent_hash: Some(vec![2; 32]),
+        mls_commit_hash: vec![3; 32],
+        resulting_state_hash: vec![4; 32],
+        committer_device: device,
+        has_readded: false,
+    };
+    let rank = |b: &Binding| converge::Rank::of(b, b"x", &g);
+    let by_first = mk(1, true, first.clone());
+    // another member's reduction labelled "sequenced", from the lowest possible DeviceID
+    let posing = mk(1, true, id16(0));
+    assert!(posing.ordering_key(b"x") < by_first.ordering_key(b"x"));
+    assert!(rank(&by_first) < rank(&posing));
+    assert_eq!(rank(&posing), rank(&mk(2, true, id16(0))));
+    assert!(rank(&posing) < rank(&mk(1, false, first)));
+}
 
 #[test]
 fn the_ordering_key_ranks_reduction_then_sequenced_then_device_then_hash() {

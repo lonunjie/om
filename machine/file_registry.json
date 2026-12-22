@@ -3756,6 +3756,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/groups/converge.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/groups/endpoint.rs",
       "class": "product_code",
       "domain": "crypto_1to1",

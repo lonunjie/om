@@ -2787,7 +2787,7 @@ fn the_creator_makes_and_removes_admins_within_the_ceiling_and_one_always_remain
     assert!(!person(&ps[1], &conv, &a[0]).can_remove_admin);
     assert!(person(&ps[0], &conv, &a[1]).can_remove_admin);
 
-    // the second admin's change reaches everyone (in turn: two Commits from one head split the Room, ADR-0366)
+    // the second admin's change reaches everyone (in turn: two changes from one state are the race tests at the end of this file)
     ps[1].dob(sending(&conv, false)).unwrap();
     drain(&mut ps, 1);
     for i in [0usize, 2] {
@@ -3081,4 +3081,174 @@ fn the_last_person_in_a_group_ends_it_by_leaving() {
             .any(|e| matches!(e, GroupEvent::NoLongerMember { .. }))
     );
     assert_eq!(ps[0].groups(), 0);
+}
+
+// ---- two changes from one state (ADR-0367) ---------------------------------------------------------------------
+
+/// `from`'s outbox sealed and taken, not yet delivered: `(destination, wrapper)`.
+fn pack(ps: &mut [P], from: usize) -> Vec<(usize, Vec<u8>)> {
+    let mut out = vec![];
+    let mut done = vec![];
+    for it in ps[from].outbox() {
+        for s in ps[from].seal(&it.to_outbound().unwrap()).unwrap() {
+            let to = (0..ps.len())
+                .find(|i| ps[*i].device_hex() == hex(&s.device))
+                .expect("a destination Core");
+            out.push((to, s.wrapper));
+        }
+        done.push(it.id);
+    }
+    let step = core!(ps[from], group_outbox_done, &done).unwrap();
+    assert!(ps[from].rt.settle(&step));
+    out
+}
+
+fn deliver(ps: &mut [P], frames: &[(usize, Vec<u8>)], to: usize) -> Vec<GroupEvent> {
+    let mut all = vec![];
+    for (_, w) in frames.iter().filter(|(t, _)| *t == to) {
+        all.extend(ps[to].open(w).unwrap().events);
+    }
+    all
+}
+
+/// What this device keeps about the group's recent past (`GroupPast`).
+fn past(p: &P, conv: &[u8]) -> serde_json::Value {
+    p.rt.core.debug_app_state(&p.ctx).unwrap()["groupPast"][hex(conv)].clone()
+}
+
+fn behind(p: &P, conv: &[u8]) -> bool {
+    !past(p, conv)["wanted"].is_null()
+}
+
+fn person_out(conv: &[u8], account: &str) -> GroupIntent {
+    GroupIntent::Remove {
+        conversation_id: conv.to_vec(),
+        account: om_codec::cbor::unhex(account),
+    }
+}
+
+/// Alice, Bob and Carol in one group with Bob an admin; their accounts.
+fn two_admins() -> (Vec<P>, Vec<u8>, Vec<String>) {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let a = accounts(&mut ps, &conv);
+    ps[0].dob(admin(&conv, &a[1], true)).unwrap();
+    drain(&mut ps, 0);
+    (ps, conv, a)
+}
+
+#[test]
+fn the_side_that_lost_a_race_knows_it_in_either_order_and_after_a_restart() {
+    for alice_first in [true, false] {
+        let (mut ps, conv, _) = two_admins();
+        ps[0].dob(sending(&conv, false)).unwrap();
+        ps[1].dob(sending(&conv, false)).unwrap();
+        let from_alice = pack(&mut ps, 0);
+        let from_bob = pack(&mut ps, 1);
+        deliver(&mut ps, &from_bob, 0);
+        assert!(!behind(&ps[0], &conv), "the coordinator's change stands");
+        let told = deliver(&mut ps, &from_alice, 1);
+        assert!(
+            told.iter().any(|e| matches!(e, GroupEvent::Behind { .. })),
+            "{told:?}"
+        );
+        assert!(behind(&ps[1], &conv));
+        // Carol only receives: she is behind exactly when the losing change came first
+        let (first, second) = if alice_first {
+            (&from_alice, &from_bob)
+        } else {
+            (&from_bob, &from_alice)
+        };
+        deliver(&mut ps, first, 2);
+        deliver(&mut ps, second, 2);
+        assert_eq!(behind(&ps[2], &conv), !alice_first);
+
+        ps[1].restart();
+        assert!(behind(&ps[1], &conv), "kept across a restart");
+        // the same Commit again changes nothing and is no error
+        let kept = past(&ps[1], &conv);
+        ps[0].restart();
+        assert!(!behind(&ps[0], &conv));
+        assert_eq!(past(&ps[1], &conv), kept);
+        // a device that is behind goes on working in its branch
+        say(&mut ps[1], &conv, "still writing").unwrap();
+    }
+}
+
+#[test]
+fn a_removal_beats_a_settings_change_made_at_the_same_time() {
+    let (mut ps, conv, a) = two_admins();
+    ps[0].dob(sending(&conv, false)).unwrap();
+    ps[1].dob(person_out(&conv, &a[2])).unwrap();
+    let from_alice = pack(&mut ps, 0);
+    let from_bob = pack(&mut ps, 1);
+    deliver(&mut ps, &from_bob, 0);
+    deliver(&mut ps, &from_alice, 1);
+    assert!(behind(&ps[0], &conv), "even the coordinator's");
+    assert!(!behind(&ps[1], &conv));
+}
+
+#[test]
+fn a_late_change_is_judged_two_changes_later_and_not_after_that() {
+    for later in [1usize, 2] {
+        let (mut ps, conv, _) = two_admins();
+        ps[0].dob(sending(&conv, false)).unwrap();
+        let late = pack(&mut ps, 0);
+        // Bob and Carol go on without it
+        for i in 0..=later {
+            ps[1].dob(sending(&conv, i % 2 == 1)).unwrap();
+            let f = pack(&mut ps, 1);
+            deliver(&mut ps, &f, 2);
+        }
+        let kept = past(&ps[2], &conv)["parents"].as_array().unwrap().len();
+        assert!(
+            kept <= 2,
+            "the group's past_epoch_window bounds what is kept"
+        );
+        for (_, w) in late.iter().filter(|(t, _)| *t == 2) {
+            let _ = ps[2].open(w);
+        }
+        assert_eq!(behind(&ps[2], &conv), later == 1, "{later} later");
+    }
+}
+
+#[test]
+fn an_altered_late_change_is_refused_and_leaves_no_trace() {
+    let (mut ps, conv, _) = two_admins();
+    ps[0].dob(sending(&conv, false)).unwrap();
+    ps[1].dob(sending(&conv, false)).unwrap();
+    pack(&mut ps, 1);
+    let real = ps[0].outbox()[0].to_outbound().unwrap();
+    let flip = |x: &str| {
+        let mut b = om_codec::cbor::unhex(x);
+        let n = b.len() - 1;
+        b[n] ^= 1;
+        hex(&b)
+    };
+    let before = past(&ps[1], &conv);
+    for field in 0..3 {
+        let mut forged = real.clone();
+        if let GroupWire::Commit {
+            signed_binding,
+            commit,
+            signed_intent,
+            ..
+        } = &mut forged.wire
+        {
+            match field {
+                0 => *signed_binding = flip(signed_binding),
+                1 => *commit = flip(commit),
+                _ => *signed_intent = signed_intent.as_deref().map(flip),
+            }
+        }
+        for s in ps[0].seal(&forged).unwrap_or_default() {
+            if hex(&s.device) == ps[1].device_hex() {
+                assert!(ps[1].open(&s.wrapper).is_err(), "field {field}");
+            }
+        }
+        assert_eq!(past(&ps[1], &conv), before, "field {field}");
+    }
+    let good = pack(&mut ps, 0);
+    deliver(&mut ps, &good, 1);
+    assert!(behind(&ps[1], &conv));
 }

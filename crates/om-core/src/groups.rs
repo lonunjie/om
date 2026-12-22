@@ -94,6 +94,7 @@ impl std::error::Error for GroupError {}
 pub mod binding;
 pub mod carriage;
 pub mod carry;
+pub mod converge;
 pub mod endpoint;
 pub mod flow;
 pub mod journal;
@@ -962,9 +963,10 @@ impl Binding {
         })
     }
 
-    /// The ADR-0173 rule 1 same-parent ordering key, computable from the binding alone: a reduction sorts before a
+    /// The ADR-0173 rule 1 same-parent ordering key as the binding's own label gives it: a reduction sorts before a
     /// non-reduction, a coordinator-sequenced Commit before a direct one, then committer DeviceID, then the binding
-    /// hash. The minimum is canonical. A migration counts as coordinator-sequenced (ADR-0286 section 3), so only a
+    /// hash. The minimum is canonical. Core ranks with [`converge::Rank`], which derives "direct" from the parent
+    /// instead of believing the label (ADR-0367). A migration counts as coordinator-sequenced (ADR-0286 section 3), so only a
     /// direct reduction, a recovery or a key update (ADR-0331: it yields to every other change) sorts as direct. (Used
     /// by the ordering slice; here so the key is defined once.)
     pub fn ordering_key(&self, binding_body: &[u8]) -> (bool, bool, Vec<u8>, [u8; 32]) {
@@ -1308,7 +1310,34 @@ fn governance_set(parent: &GroupState, next: &mut GroupState, args: &Value) -> R
     Ok(())
 }
 
-/// Whether a `governance.set` takes authority away and adds none: the claim its `reducing` flag makes (ADR-0176).
+/// Whether a change takes something away and adds nothing: the claim the `reducing` flag of the five operations makes
+/// that are not a reduction by nature, which a receiver recomputes against the parent (ADR-0176, ADR-0367). Anything
+/// that is not plainly narrower is not.
+fn only_narrows(parent: &GroupState, next: &GroupState) -> bool {
+    let within = |is: &[String], was: &[String]| is.iter().all(|x| was.contains(x));
+    let scope = |r: &RoleDef| r.grantable_scope.clone().unwrap_or_default();
+    let roles = next.role_definitions.iter().all(|d| {
+        parent
+            .role_definitions
+            .iter()
+            .any(|w| w.id == d.id && within(&d.grants, &w.grants) && within(&scope(d), &scope(w)))
+    });
+    let members = next.membership.iter().all(|m| {
+        parent
+            .member(&m.principal)
+            .is_some_and(|w| m.role_ids.iter().all(|r| w.role_ids.contains(r)))
+    });
+    let (was, is) = (&parent.policy, &next.policy);
+    // stricter admission is the lower number, stricter new-device handling the higher, less shared history the lower
+    let policy = is.join_rule <= was.join_rule
+        && is.new_device_policy >= was.new_device_policy
+        && is.history_policy <= was.history_policy
+        && (is.history_policy != was.history_policy
+            || is.history_window_seconds <= was.history_window_seconds)
+        && is.security_profile == was.security_profile;
+    roles && members && policy && governance_only_narrows(parent, next)
+}
+
 fn governance_only_narrows(parent: &GroupState, next: &GroupState) -> bool {
     let (was, is) = (&parent.governance, &next.governance);
     is.principals.iter().all(|p| was.principals.contains(p))
@@ -1543,11 +1572,22 @@ fn apply_with_device_evidence(
                 return err("quorum_not_supported");
             }
             governance_set(parent, &mut next, args)?;
-            if intent.reducing && !governance_only_narrows(parent, &next) {
-                return err("reducing_flag_mismatch");
-            }
         }
         _ => return err("unsupported_operation"),
+    }
+    // A false claim would let an ordinary change outrank a removal (ADR-0173 rule 1), so it is refused.
+    if intent.reducing
+        && matches!(
+            intent.operation,
+            op::ROLE_DEFINE
+                | op::ROLE_ASSIGN
+                | op::ADMISSION_SET
+                | op::SECURITY_POLICY_SET
+                | op::GOVERNANCE_SET
+        )
+        && !only_narrows(parent, &next)
+    {
+        return err("reducing_flag_mismatch");
     }
     next.normalize();
     validate_state(&next)?;

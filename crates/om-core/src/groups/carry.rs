@@ -11,6 +11,7 @@
 use super::carriage::{
     self as cg, DeviceEvidence, FrameBody, LaneBody, LaneIn, MyRoute, Release, RouteRecord, Sealed,
 };
+use super::converge::Claim;
 use super::flow::{
     DeviceRelease, GroupCtx, GroupEvent, GroupReply, GroupWire, InviteDir, InviteState, Outbound,
     Sender, Target,
@@ -2168,6 +2169,14 @@ impl AppState {
             return err("welcome_missing");
         }
         let conv = un(room)?;
+        let claim = Claim {
+            signed_binding: &binding,
+            commit: &commit,
+            signed_intent: None,
+        };
+        if let Some(lost) = self.group_judge_late(&conv, &claim)? {
+            return Ok(late(&conv, lost));
+        }
         let signer = super::migration::migration_signer(&record).ok_or(GroupError("malformed"))?;
         let dir = self.group_devices.get(room).cloned().unwrap_or_default();
         let pk = dir
@@ -2211,6 +2220,14 @@ impl AppState {
             return err("welcome_missing");
         }
         let conv = un(room)?;
+        let claim = Claim {
+            signed_binding: &binding,
+            commit: &commit,
+            signed_intent: None,
+        };
+        if let Some(lost) = self.group_judge_late(&conv, &claim)? {
+            return Ok(late(&conv, lost));
+        }
         let signer = super::binding::claimed_signer(&binding).ok_or(GroupError("malformed"))?;
         let dir = self.group_devices.get(room).cloned().unwrap_or_default();
         let pk = dir
@@ -2427,6 +2444,14 @@ impl AppState {
             return self.carry_hold(held, "welcome_missing", vec![], vec![]);
         }
         let conv = un(room)?;
+        let claim = Claim {
+            signed_binding: &binding,
+            commit: &commit,
+            signed_intent: Some(&intent),
+        };
+        if let Some(lost) = self.group_judge_late(&conv, &claim)? {
+            return Ok(late(&conv, lost));
+        }
         let dir = self.group_devices.get(room).cloned().unwrap_or_default();
         let (actor, body) = cg::open_intent(&intent, |d| {
             dir.get(&hex(d)).and_then(|r| unhex(&r.pk).ok())
@@ -2459,6 +2484,16 @@ impl AppState {
                 return err("committer_not_authorized");
             }
             return self.carry_hold(held, "commit_parent_missing", vec![], vec![]);
+        }
+        // Signed and valid, but this device's engine cannot read it: the branch it starts may still be the group's.
+        if committer[..] != *gctx.engine.device_id()
+            && gctx
+                .engine
+                .inspect_commit(&self.group_mls_id(&conv)?, &commit)
+                .is_err()
+            && self.group_judge_unreadable(&conv, &claim)?
+        {
+            return Ok(late(&conv, true));
         }
         // D93: signed heads the committer attached for the accounts the added devices belong to. Each one is verified
         // here exactly as a Welcome's (`carry_room_head`) and is used only for an account this device holds no head
@@ -2705,6 +2740,17 @@ impl AppState {
         }
         Ok(rep)
     }
+}
+
+/// The answer to a Commit that was judged and not merged (ADR-0367).
+fn late(conv: &[u8], lost: bool) -> GroupReply {
+    let mut rep = GroupReply::default();
+    if lost {
+        rep.events.push(GroupEvent::Behind {
+            conversation_id: conv.to_vec(),
+        });
+    }
+    rep
 }
 
 /// The verdict of [`AppState::carry_room_head`].

@@ -1608,6 +1608,9 @@ fn group_event_json(e: &GroupEvent) -> Value {
         GroupEvent::CommitSuperseded { intent_id } => {
             json!({ "kind": "commit_superseded", "intentId": intent_id })
         }
+        GroupEvent::Behind { conversation_id } => {
+            json!({ "kind": "behind", "conversationId": hex(conversation_id) })
+        }
     }
 }
 
