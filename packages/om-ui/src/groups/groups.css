@@ -72,3 +72,7 @@
 .om-poll-form__check { display: flex; gap: 8px; align-items: center; min-height: 44px; }
 .om-poll-form__group { border: 0; padding: 0; margin: 0; }
 .om-poll-form__note { margin: 0; font-size: 0.875rem; }
+.om-group-pins { display: flex; flex-wrap: wrap; align-items: center; gap: var(--om-space-2); padding: 0 var(--om-space-4); background: var(--om-color-bg-sunken); }
+.om-group-pins__item { display: flex; flex: 1; align-items: center; gap: var(--om-space-2); min-inline-size: 0; min-block-size: var(--om-target-min); padding: 0; border: 0; background: none; color: var(--om-color-text-primary); font: inherit; font-size: var(--om-text-sm-size); text-align: start; cursor: pointer; }
+.om-group-pins__item bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.om-group-pins__rest { display: flex; flex-direction: column; flex-basis: 100%; max-block-size: 40vh; overflow-y: auto; }

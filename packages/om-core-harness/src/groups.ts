@@ -257,6 +257,16 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
           }
           return Promise.resolve(done([{ kind: "message_changed", conversationId: g.id, id: m.id }]));
         }
+        case "set_pin": {
+          if (!g || !selfIn(g)) return Promise.resolve(refuse("unknown_group"));
+          const at = g.messages.findIndex((m) => m.id === intent.messageId);
+          const m = g.messages[at];
+          if (m === undefined || m.redacted === true) return Promise.resolve(refuse("not_found"));
+          const rest: { -readonly [K in keyof GroupMessageView]: GroupMessageView[K] } = { ...m };
+          delete rest.pinnedAt;
+          g.messages[at] = intent.present ? { ...rest, pinnedAt: opts.clock() } : rest;
+          return Promise.resolve(done([{ kind: "message_changed", conversationId: g.id, id: m.id }]));
+        }
         case "redact": {
           if (!g || !selfIn(g)) return Promise.resolve(refuse("unknown_group"));
           const at = g.messages.findIndex((m) => m.id === intent.messageId);
@@ -321,7 +331,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
       }));
       const seen = [...g.messages.map((m) => m.senderAccount), ...g.notices.map((n) => n.byAccount)];
       const former = [...new Set(seen)].filter((a) => !g.members.some((m) => m.account === a)).map((a) => ({ account: a, display: displayOf(ctx, a), you: a === SELF }));
-      return { summary: summary(g), people, former, canSend: selfIn(g), canPost: mayPost(g), description: g.description ?? null, canManageProfile: g.canManage, canRedact: g.canManage, protection: protectionOf(g.policy) };
+      return { summary: summary(g), people, former, canSend: selfIn(g), canPost: mayPost(g), description: g.description ?? null, canManageProfile: g.canManage, canRedact: g.canManage, canPin: true, protection: protectionOf(g.policy) };
     },
     invites: (ctx) => (loaded ? [...store(ctx).invites.values()] : []).map((i): GroupInviteView => ({ id: i.id, conversationId: i.groupId, groupName: i.groupName, dir: i.dir, state: i.state, relationshipId: i.relationshipId, peerAccount: i.peerAccount, createdMs: i.createdMs })),
     messages: (ctx, id) => {

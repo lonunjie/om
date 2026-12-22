@@ -54,9 +54,12 @@ const CAP_POST: &str = "room.post";
 const CAP_REPLY: &str = "room.reply";
 const CAP_REACT: &str = "room.react";
 const CAP_UPLOAD: &str = "room.upload";
+const CAP_PIN: &str = "room.pin";
 const CAP_MODERATE: &str = "room.redact_others";
 /// `moderation.redact` (frozen W1 body `ModerationRedact`).
 const K_REDACT: u64 = 7;
+/// `pin.set` (frozen W1 body `PinSet`).
+const K_PIN: u64 = 6;
 /// Polls kept open for tallying (ADR-0223 section 6). Closed polls are not counted: they stay in the Room's message log as ordinary
 /// messages with their final tally, under the log's own retention, never dropped to make room.
 const MAX_POLLS: usize = 64;
@@ -239,6 +242,9 @@ pub struct GroupMsg {
     /// The Room topic the message is placed in (TopicID, hex), as the topic reducer says (ADR-0303). Engineering builds only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub topic: Option<String>,
+    /// The shared pin register of this message (`pin.set`): kept when it is off, so a late older pin cannot revive it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<GroupPinRec>,
     /// The order of the text register: `(sending epoch, EventClock)` of the create or of the last accepted edit. A message that
     /// arrived as the older JSON text keeps `(0, 0, 0)`, so any edit is later than it.
     #[serde(default)]
@@ -324,6 +330,18 @@ pub struct GroupReactionRec {
     pub epoch: u64,
     pub clock_ms: u64,
     pub clock_logical: u32,
+}
+
+/// The shared pin of one message, the latest by `(sending epoch, EventClock)` wins (ADR-0121 rule 3); the sending device
+/// and EventID break a tie, so two pins made in the same instant settle alike everywhere.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupPinRec {
+    pub present: bool,
+    pub epoch: u64,
+    pub clock_ms: u64,
+    pub clock_logical: u32,
+    pub tie: String,
 }
 
 /// One member's vote register in a poll, ordered by `(sending epoch, EventClock)` (ADR-0121 rule 3).
@@ -673,6 +691,12 @@ pub enum GroupIntent {
         conversation_id: Vec<u8>,
         message_id: String,
     },
+    /// Pin or unpin a message for everyone in the Room (`pin.set`); needs `room.pin`.
+    SetPin {
+        conversation_id: Vec<u8>,
+        message_id: String,
+        present: bool,
+    },
     /// The host reports that the prepared Commit was published to its group.
     CommitPublished {
         intent_id: String,
@@ -860,6 +884,8 @@ pub struct GroupDetail {
     pub can_manage_profile: bool,
     /// This person holds `room.redact_others`: they may remove another member's message.
     pub can_redact: bool,
+    /// This person holds `room.pin`.
+    pub can_pin: bool,
     pub protection: ProtectionView,
     /// Services and bridges that are members (ADR-0309): never in `people`.
     pub automated: Vec<AutomatedMemberView>,
@@ -1264,7 +1290,7 @@ fn target_args(who: &Principal, incarnation: &[u8]) -> Value {
 
 /// The message a Room event changes, when it changes one that may not have arrived yet (EVENT_MODEL "dangling").
 fn room_target(ev: &events::Event) -> Option<[u8; 16]> {
-    if ev.kind == K_REDACT {
+    if ev.kind == K_REDACT || ev.kind == K_PIN {
         return ev.body.get(0).ok()?.b().ok()?.try_into().ok();
     }
     events::mutation_target(ev)
@@ -1699,6 +1725,20 @@ impl AppState {
                 conversation_id,
                 message_id,
             } => self.group_redact(ctx, &conversation_id, &message_id, &mut rep)?,
+            GroupIntent::SetPin {
+                conversation_id,
+                message_id,
+                present,
+            } => {
+                if self.group_shown(&conversation_id, &message_id).is_none() {
+                    return err("not_found");
+                }
+                let body = V::M(vec![
+                    (0, V::B(id16(&message_id)?.to_vec())),
+                    (1, V::Bool(present)),
+                ]);
+                self.group_emit(ctx, &conversation_id, K_PIN, body, Some(CAP_PIN), &mut rep)?
+            }
             GroupIntent::SendText {
                 conversation_id,
                 text,
@@ -3409,6 +3449,7 @@ impl AppState {
             }
             events::K_REACTION | events::K_POLL_VOTE => needs.push(CAP_REACT),
             K_REDACT => needs.push(CAP_MODERATE),
+            K_PIN => needs.push(CAP_PIN),
             _ => {}
         }
         let caps = g.capabilities_of(&Principal::account(account.to_vec()));
@@ -3836,6 +3877,41 @@ impl AppState {
                 (m.ord_epoch, m.clock_ms, m.clock_logical) = order;
                 Applied::Changed(id)
             }
+            K_PIN => {
+                // as for a removal: the W0 registry keeps this body opaque, so hold it to its frozen W1 struct
+                if om_codec::Registry::w1()
+                    .check_struct("PinSet", &cbor::encode(&ev.body), 65536)
+                    .is_err()
+                {
+                    return Applied::Refused("unsupported_event");
+                }
+                let (Some(id), Some(&V::Bool(present))) = (target(ev), ev.body.opt(1)) else {
+                    return Applied::Refused("unsupported_event");
+                };
+                if !author.caps.contains(CAP_PIN) {
+                    return Applied::Refused("sender_not_authorized");
+                }
+                let Some(m) = log.iter_mut().find(|m| m.id == id) else {
+                    return Applied::Nothing;
+                };
+                if author.epoch < m.epoch {
+                    return Applied::Refused("event_before_target");
+                }
+                let new = GroupPinRec {
+                    present,
+                    epoch: order.0,
+                    clock_ms: order.1,
+                    clock_logical: order.2,
+                    tie: format!("{}{}", author.device, hex(&ev.event_id)),
+                };
+                let key = |p: &GroupPinRec| (p.epoch, p.clock_ms, p.clock_logical, p.tie.clone());
+                if m.pin.as_ref().is_some_and(|old| key(old) >= key(&new)) {
+                    return Applied::Nothing;
+                }
+                // on a deleted or removed message the pin is kept and never shown (EVENT_MODEL)
+                m.pin = Some(new);
+                Applied::Changed(id)
+            }
             K_REDACT => {
                 // the Room path decodes with the W0 registry, which keeps this body opaque: hold it to its frozen W1 struct
                 if om_codec::Registry::w1()
@@ -3930,6 +4006,7 @@ impl AppState {
             let reply = author.caps.contains(CAP_REPLY);
             let react = author.caps.contains(CAP_REACT);
             let moderate = author.caps.contains(CAP_MODERATE);
+            let pin = author.caps.contains(CAP_PIN);
             match ev.kind {
                 events::K_EDIT
                     if !ev
@@ -3948,6 +4025,7 @@ impl AppState {
                 }
                 events::K_REACTION if !react => return Applied::Refused("sender_not_authorized"),
                 K_REDACT if !moderate => return Applied::Refused("sender_not_authorized"),
+                K_PIN if !pin => return Applied::Refused("sender_not_authorized"),
                 _ => {}
             }
             let proof = events::MutationAuth::Room {
@@ -3957,6 +4035,7 @@ impl AppState {
                 reply,
                 react,
                 moderate,
+                pin,
             };
             self.dangling_mutations
                 .hold(&room, target, ev, proof, bytes, author.at_ms);
@@ -3981,6 +4060,7 @@ impl AppState {
                 reply,
                 react,
                 moderate,
+                pin,
             } = auth
             {
                 let caps = [
@@ -3988,6 +4068,7 @@ impl AppState {
                     (reply, CAP_REPLY),
                     (react, CAP_REACT),
                     (moderate, CAP_MODERATE),
+                    (pin, CAP_PIN),
                 ]
                     .into_iter()
                     .filter(|(enabled, _)| *enabled)
@@ -4736,6 +4817,9 @@ impl AppState {
                     can_redact: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(CAP_MODERATE),
+                    can_pin: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains(CAP_PIN),
                     protection: ProtectionView {
                         profile: g.policy.security_profile,
                         custom: room::custom(&g),

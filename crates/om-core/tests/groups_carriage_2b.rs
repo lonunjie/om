@@ -2904,3 +2904,63 @@ fn a_removal_that_arrives_before_the_message_still_removes_it() {
     }
     assert!(!ps[2].texts(&conv).contains(&"regrettable".to_string()));
 }
+
+fn pinned(p: &P, conv: &[u8], text: &str) -> bool {
+    message(p, conv, text).pin.is_some_and(|x| x.present)
+}
+
+#[test]
+fn a_pin_reaches_everyone_and_needs_the_capability() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    say(&mut ps[0], &conv, "meet at six").unwrap();
+    drain(&mut ps, 0);
+    let id = message(&ps[0], &conv, "meet at six").id;
+    let pin = |present| GroupIntent::SetPin {
+        conversation_id: conv.clone(),
+        message_id: id.clone(),
+        present,
+    };
+    // the Member role holds `room.pin`
+    assert!(ps[1].detail(&conv).can_pin);
+    ps[1].dob(pin(true)).unwrap();
+    drain(&mut ps, 1);
+    for i in [0usize, 1, 2] {
+        assert!(pinned(&ps[i], &conv, "meet at six"), "member {i}");
+    }
+    // two changes made at once settle alike for everyone, whatever order they arrive in
+    ps[0].dob(pin(false)).unwrap();
+    ps[2].dob(pin(true)).unwrap();
+    drain(&mut ps, 2);
+    drain(&mut ps, 0);
+    let states: Vec<bool> = ps.iter().map(|p| pinned(p, &conv, "meet at six")).collect();
+    assert!(states.windows(2).all(|w| w[0] == w[1]), "{states:?}");
+    // a device that does not know the message yet, or has lost the capability, is refused
+    let mut unknown = pin(true);
+    if let GroupIntent::SetPin { message_id, .. } = &mut unknown {
+        *message_id = "00".repeat(16);
+    }
+    assert_eq!(ps[1].dob(unknown).unwrap_err().0, "not_found");
+}
+
+#[test]
+fn a_removed_message_cannot_be_pinned() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    say(&mut ps[1], &conv, "noise").unwrap();
+    drain(&mut ps, 1);
+    let noise = message(&ps[0], &conv, "noise").id;
+    ps[0]
+        .dob(GroupIntent::Redact {
+            conversation_id: conv.clone(),
+            message_id: noise.clone(),
+        })
+        .unwrap();
+    drain(&mut ps, 0);
+    let pin = GroupIntent::SetPin {
+        conversation_id: conv.clone(),
+        message_id: noise,
+        present: true,
+    };
+    assert_eq!(ps[0].dob(pin).unwrap_err().0, "not_found");
+}

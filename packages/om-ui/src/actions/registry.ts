@@ -402,6 +402,11 @@ const SPECS: Readonly<Record<string, Spec>> = {
     return { group: { kind: "delete_message", conversationId: asGroupId(g), messageId: m } };
   } },
   // Room topics (ADR-0303), engineering builds only: Core refuses `not_in_this_build` elsewhere and checks the capability itself.
+  "group-pin-message": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const m = id(p["messageId"]); const present = p["present"];
+    if (!exactly(p, ["conversationId", "messageId", "present"]) || g === null || m === null || typeof present !== "boolean") return null;
+    return { group: { kind: "set_pin", conversationId: asGroupId(g), messageId: m, present } };
+  } },
   "group-redact-message": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]); const m = id(p["messageId"]);
     if (!exactly(p, ["conversationId", "messageId"]) || g === null || m === null) return null;

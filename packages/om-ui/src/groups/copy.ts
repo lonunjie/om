@@ -147,6 +147,18 @@ export interface GroupsCopy {
     readonly paused: string;
     /** Said where the composer is, to a person Core reports may not send. */
     readonly adminsOnly: string;
+    /** Shared pins: everyone in the group sees them. */
+    readonly pin: {
+      readonly pin: string;
+      readonly unpin: string;
+      readonly label: string;
+      /** Before the words of the pinned message. */
+      readonly pinned: string;
+      /** A pinned message with no words. */
+      readonly attachment: string;
+      readonly all: (n: number) => string;
+      readonly failed: string;
+    };
     /** An admin removing another member's message for everyone. */
     readonly remove: { readonly action: string; readonly ask: string; readonly note: string; readonly confirm: string; readonly failed: string };
     /** In place of a message an admin removed. */

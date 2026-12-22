@@ -68,6 +68,8 @@ export type GroupIntent =
   | { readonly kind: "set_topic_status"; readonly conversationId: GroupId; readonly topicId: string; readonly status: GroupTopicStatus }
   | { readonly kind: "send_in_topic"; readonly conversationId: GroupId; readonly topicId: string; readonly text: string }
   | { readonly kind: "move_to_topic"; readonly conversationId: GroupId; readonly messageId: string; readonly topicId?: string }
+  /** Pin or unpin a message for everyone in the Room (`pin.set`); needs `room.pin` (ADR-0366 point 5). */
+  | { readonly kind: "set_pin"; readonly conversationId: GroupId; readonly messageId: string; readonly present: boolean }
   /** Remove another member's message for everyone; needs `room.redact_others` (ADR-0366 point 4). One's own is `delete_message`. */
   | { readonly kind: "redact"; readonly conversationId: GroupId; readonly messageId: string }
   /**
@@ -310,6 +312,8 @@ export interface GroupDetailView {
   readonly canManageProfile?: boolean;
   /** This person may remove another member's message. */
   readonly canRedact?: boolean;
+  /** This person may pin messages for everyone. */
+  readonly canPin?: boolean;
   readonly protection: GroupProtectionView;
   /** Services and bridges that are members and read everything (ADR-0309). Missing on older Core builds. */
   readonly automated?: readonly GroupAutomatedMemberView[];
@@ -391,6 +395,8 @@ export interface GroupMessageView {
   readonly redacted?: true;
   /** Ours, dropped from the queue because this person may no longer send it: it did not reach everyone. */
   readonly notSent?: true;
+  /** Pinned for everyone: when, by the pinning device's clock (for order only). Absent when not pinned. */
+  readonly pinnedAt?: number;
   /** The Room topic it is placed in (ADR-0303, engineering builds only). */
   readonly topicId?: string;
   /** Present when this message is a poll; `text` is then its question. */

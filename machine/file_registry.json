@@ -17210,6 +17210,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/groups/PinnedBar.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/groups/Polls.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",

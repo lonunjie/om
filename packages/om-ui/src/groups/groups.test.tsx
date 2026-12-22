@@ -509,6 +509,31 @@ describe("groups UI on the loopback harness", () => {
     expect(await runGroupAction(services, "group-redact-message", { conversationId: gid, messageId: id })).toEqual({ ok: false, refused: "not_found" });
   });
 
+  it("pins for everyone: a bar at the top opens the message, several are behind one press, and a removed one leaves it", { timeout: 15000 }, async () => {
+    const { h, services } = setup();
+    h.groups.simulateInvite(services.ctx, ANA, "Family");
+    const view = render(<Screen services={services} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
+    const gid = h.groups.list(services.ctx)[0]?.conversationId ?? asGroupId("");
+    h.groups.simulateMessage(services.ctx, gid, "acct-c-ana", "meet at six");
+    h.groups.simulateMessage(services.ctx, gid, "acct-c-ana", "bring bread");
+    expect(screen.queryByRole("region", { name: "Pinned messages" })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Pin for everyone: meet at six" }, { timeout: 5000 }));
+    const bar = await screen.findByRole("region", { name: "Pinned messages" });
+    expect(within(bar).getByRole("button", { name: /meet at six/ })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Pin for everyone: bring bread" }));
+    await userEvent.click(await within(bar).findByRole("button", { name: "All pinned (2)" }));
+    expect(await axeViolations(view.container)).toEqual([]);
+    await userEvent.click(within(bar).getByRole("button", { name: /meet at six/ }));
+    await waitFor(() => { expect(document.querySelector("[data-found=true]")?.textContent).toContain("meet at six"); });
+    await userEvent.click(screen.getByRole("button", { name: "Unpin for everyone: bring bread" }));
+    await waitFor(() => { expect(within(bar).queryByRole("button", { name: /bring bread/ })).toBeNull(); });
+    await userEvent.click(screen.getByRole("button", { name: "Remove for everyone: meet at six" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, remove it" }));
+    await waitFor(() => { expect(screen.queryByRole("region", { name: "Pinned messages" })).toBeNull(); });
+  });
+
   it("states: held, undeliverable, blocked and an unfinished add are said honestly; a superseded Commit is silent", async () => {
     const { h, services } = setup();
     const { container } = render(<Screen services={services} />);

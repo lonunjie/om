@@ -586,6 +586,8 @@ pub(crate) enum MutationAuth {
         /// Absent in records written before moderator removal was held.
         #[serde(default)]
         moderate: bool,
+        #[serde(default)]
+        pin: bool,
     },
 }
 

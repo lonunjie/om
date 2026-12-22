@@ -1,6 +1,7 @@
 import { PollCard, PollForm } from "./Polls";
 import { GroupProfile } from "./GroupProfile";
 import { RemoveConfirm } from "./RemoveConfirm";
+import { PinnedBar } from "./PinnedBar";
 import { RichText } from "../conversations/richtext";
 import { textWithMentions } from "../conversations/mentions";
 import { useMentions } from "../conversations/MentionPicker";
@@ -167,6 +168,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       ))}
       {names.sharedNames.map((g) => <Text key={g.name} as="p" size="sm" tone="secondary" className="om-group-samename"><bdi>{(g.kind === "alike" ? copy.sameName.alike : copy.sameName.here)(g.name, g.count)}</bdi></Text>)}
       {failed === null ? null : <p className="om-conv-view__relationship" role="status">{failed}</p>}
+      <PinnedBar copy={c.pin} messages={messages} onOpen={jumpTo} />
       <div role="log" aria-label={c.label} className="om-conv-view__log">
         {entries.length === 0 ? <p className="om-conv-view__empty">{c.empty}</p> : (
           <ol className="om-conv-view__timeline">
@@ -214,6 +216,10 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                         copy={c.react} gist={gist} open={picking === m.id} onToggle={() => { setPicking((p) => (p === m.id ? null : m.id)); }} onClose={() => { setPicking(null); }}
                         onPick={react} isMine={(key) => m.reactions?.some((r) => r.key === key && r.mine) ?? false}
                       />
+                    )}
+                    {!detail.canSend || m.redacted === true || detail.canPin !== true ? null : (
+                      <IconButton className="om-conv-view__reply" label={`${m.pinnedAt === undefined ? c.pin.pin : c.pin.unpin}: ${gist}`} icon={<Icon name="pin" size={18} />} aria-pressed={m.pinnedAt !== undefined}
+                        onClick={() => { act("group-pin-message", { messageId: m.id, present: m.pinnedAt === undefined }, c.pin.failed); }} />
                     )}
                     {!detail.canSend || mine || m.redacted === true || detail.canRedact !== true ? null : (
                       <IconButton className="om-conv-view__reply" label={`${c.remove.action}: ${gist}`} icon={<Icon name="trash" size={18} />} onClick={() => { setRemoving(m.id); }} />
