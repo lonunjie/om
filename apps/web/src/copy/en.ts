@@ -335,6 +335,8 @@ export const conversationCopy: ConversationCopy = {
     downloading: "Downloading",
     photo: { open: "View", view: (name) => `View ${name}`, title: (n, total) => `Photo ${String(n)} of ${String(total)}`, previous: "Previous", next: "Next", zoom: "Zoom", save: "Save", close: "Close" },
     downloaded: "Download started",
+    saved: "Saved",
+    notSaved: "Not saved. Try again",
     formatDay: (ms) => shortDay.format(new Date(ms)),
     direct: {
       tooBigNotSent: (limit) => (limit === null || limit <= 0 ? "This file is too big to send, so it was not sent." : `This file is too big to send, so it was not sent. The limit is ${fileSize(limit)}.`),
@@ -871,6 +873,8 @@ export interface AppStrings {
   readonly settingsPlugins: string;
   readonly settingsHistory: string;
   readonly backToChats: string;
+  /** Another app shared something to OM (ADR-0364); the person picks the chat. */
+  readonly shareIn: { readonly title: string; readonly what: (files: number, text: boolean) => string; readonly skipped: (n: number) => string; readonly cancel: string };
   readonly backToSettings: string;
   readonly safetyCode: { readonly reminder: string; readonly action: string };
   /** The new-conversation action beside the chat list (NAVIGATION_AND_OMNIBAR.md, default shell). */
@@ -1500,6 +1504,15 @@ export const appStrings: AppStrings = {
   settingsPlugins: "Plugins",
   settingsHistory: "Import and export",
   backToChats: "Back to chats",
+  shareIn: {
+    title: "Choose a chat to share to",
+    what: (files, text) => {
+      const parts = [...(text ? ["text"] : []), ...(files === 0 ? [] : [files === 1 ? "1 file" : `${String(files)} files`])];
+      return parts.length === 0 ? "Nothing here can be shared." : `Adds ${parts.join(" and ")} to your message. Nothing is sent until you press send.`;
+    },
+    skipped: (n) => (n === 1 ? "1 file was left out because it is too big or unreadable." : `${String(n)} files were left out because they are too big or unreadable.`),
+    cancel: "Cancel",
+  },
   backToSettings: "Back to settings",
   safetyCode: {
     reminder: "If you lose this device, only your safety code can get your account back. Keep a paper copy; it takes a minute and shows only once.",
@@ -1893,6 +1906,8 @@ export const onboardingCopy: OnboardingCopy = {
 
 /** The one notice shown for a push while OM is closed: no name, count, chat or text (ADR-0210). Stored for the service worker when alerts are turned on. */
 export const alertsNotice = { title: "OM", body: "New message" } as const;
+/** The Android app's own standing notice while it listens (ADR-0364). */
+export const alertsListening = "Waiting for new messages";
 export const alertsCopy: AlertsCopy = {
   heading: "Notifications",
   intro: "Get notified on this device when someone writes, even when OM is closed",
@@ -2340,6 +2355,7 @@ export const backupCopy = {
     working: "Making your backup. This takes a few seconds.",
     done: (name: string) => `Saved ${name}. Keep a copy somewhere safe, like your cloud drive or a USB stick.`,
     nothing: "You have no chats to back up yet. Come back after your first conversation.",
+    notSaved: "The file was not saved. Try again, or choose another place.",
   },
   restore: {
     heading: "Restore from a backup file",
@@ -3754,3 +3770,18 @@ export const homeScreenFirstCopy: HomeScreenFirstCopy = {
   whyLabel: "Why the Home Screen",
   continueAnyway: "Continue in the browser anyway",
 };
+
+/** A sign-in begun in the Android app came back to the browser (ADR-0364). */
+export const appReturnCopy = {
+  title: "Finish in the OM app",
+  body: "You signed in from the OM app, but your phone opened this page in the browser. Go back to the app to finish the setup.",
+  open: "Open the OM app",
+};
+
+/** Inside the Android app OM listens to the person's Beacon itself, with no push service (ADR-0364). */
+export const appAlertsCopy: AlertsCopy = {
+  ...alertsCopy,
+  privacy: "A notification only says New message. No Google or other push service is involved: the app stays connected to your Beacon and keeps what it needs for that in memory, not on disk. Your Beacon sees that this device is connected, and when.",
+  limit: "This uses some battery. Alerts can come late or not at all while the phone saves power, and stop when the phone restarts until you open OM again. Nothing is lost: opening OM always brings in everything waiting for you.",
+};
+export const appAlertsAsk = "Turn on notifications to hear about new messages. This uses some battery";

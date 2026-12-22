@@ -47,6 +47,8 @@ export interface GeolocationLike {
 export type NotificationPermissionLike = "granted" | "denied" | "default";
 
 export interface WebEnv {
+  /** The Android host's message port (ADR-0364), read through `hostBridge`; absent in every browser. */
+  readonly omHost?: unknown;
   readonly navigator?: {
     readonly onLine?: boolean;
     readonly share?: (data: { title?: string; text?: string; url?: string }) => Promise<void>;

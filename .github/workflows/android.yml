@@ -1,6 +1,7 @@
 # Builds OM's Android host (apps/android, ADR-0355) UNSIGNED and uploads the APK and AAB as a workflow artifact.
 # No signing key or release secret is in GitHub (operator decision 2026-12-12): sign on the operator's machine with deploy/android-sign.sh.
 #   push to main touching the host  -> packages a development web bundle built from that commit (unsigned web bundle, dev mode)
+#   manual run (any branch)          -> also boots an emulator and checks a debug-signed build (job "emulator")
 #   manual run with a release zip   -> packages that signed web release after the repository's own verifier accepts it
 #                                      (verify-release.mjs at this commit pins the release roots; the zip's own verify.mjs is not used)
 name: android
@@ -74,6 +75,15 @@ jobs:
           echo "APP_WEB_KIND=signed web release from $RELEASE_URL" >> "$GITHUB_ENV"
       - name: Build unsigned APK and AAB
         run: gradle -p apps/android --no-daemon :app:assembleRelease :app:bundleRelease "-PomWebDir=$APP_WEB_DIR" "-PomBuild=$APP_BUILD_NUMBER"
+      - name: Debug-signed APK for the emulator job
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: gradle -p apps/android --no-daemon :app:assembleDebug "-PomWebDir=$APP_WEB_DIR" "-PomBuild=$APP_BUILD_NUMBER"
+      - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        with:
+          name: om-android-debug-${{ github.sha }}
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 3
       - name: Collect
         run: |
           set -eu
@@ -94,4 +104,51 @@ jobs:
         with:
           name: om-android-unsigned-${{ github.sha }}
           path: ${{ runner.temp }}/out/
+          retention-days: 14
+  emulator:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # API 35 with SwiftShader behind ANGLE (-gpu swangle_indirect below): with plain swiftshader_indirect the emulator
+      # process died a few seconds after the WebView first drew, on API 35 and 34. "guest" also passed, but draws inside the
+      # guest, further from how a phone does it.
+      IMAGE: system-images;android-35;google_apis;x86_64
+      # avdmanager and the emulator otherwise disagree about where the AVD lives on this runner.
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v4
+        with:
+          name: om-android-debug-${{ github.sha }}
+          path: apk
+      - name: Boot an emulator
+        run: |
+          set -eu
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$tools/sdkmanager" --licenses > /dev/null || true
+          "$tools/sdkmanager" "platform-tools" "emulator" "$IMAGE" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd -n ci -k "$IMAGE" -d pixel_6
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/emulator"
+          { st=0; nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -camera-back none -gpu swangle_indirect || st=$?; echo "emulator exited $st"; } > "$RUNNER_TEMP/emulator/emulator.log" 2>&1 &
+          timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { cat "$RUNNER_TEMP/emulator/emulator.log"; exit 1; }
+          timeout 600 bash -c 'until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 5; done' || { tail -50 "$RUNNER_TEMP/emulator/emulator.log"; exit 1; }
+      - name: Check the app
+        timeout-minutes: 8
+        run: |
+          node apps/android/ci/emulator-check.mjs apk/app-debug.apk "$RUNNER_TEMP/emulator" || { tail -5 "$RUNNER_TEMP/emulator/emulator.log"; pgrep -af qemu-system | cut -c1-120 || echo "the emulator process is gone"; sudo dmesg | grep -i "segfault\|out of memory\|killed process\|general protection\|qemu" | tail -15; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: om-android-emulator-${{ github.sha }}
+          path: ${{ runner.temp }}/emulator/
           retention-days: 14

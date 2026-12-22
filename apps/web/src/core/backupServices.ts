@@ -1,6 +1,8 @@
 // What Settings > Backup file can do, over the open identity's Core. Kept apart from the screen so each step can be tested without a DOM.
 // The password never reaches Core: this derives a key from it (Argon2id, the same cost the app's own password lock uses), hands Core
 // the key, and wipes it. Core writes and reads the file; it refuses a wrong password, a damaged or altered file, or a newer format by name.
+import type { SaveFileOutcome } from "@om/web-platform";
+import { hostFileSaver } from "./hostSave";
 import type { ProfileExecutionContext } from "@om/platform-api";
 import { backupRefusal, fromHex, type BackupRefusal, type ImportSummary, type WasmCoreClient } from "@om/core-wasm";
 import { deriveBackupKey } from "@om/web-platform";
@@ -65,8 +67,11 @@ export function createBackupServices(init: { readonly rt: WasmCoreClient; readon
   };
 }
 
-/** Hands the browser a file to save. The object URL is released straight after the click. */
-export function downloadBytes(bytes: Uint8Array, name: string): void {
+/** Hands the browser a file to save. The object URL is released straight after the click. In the Android app the system file
+ *  saver is used instead, and only then is there an outcome to wait for. */
+export function downloadBytes(bytes: Uint8Array, name: string): Promise<SaveFileOutcome> | undefined {
+  const save = hostFileSaver();
+  if (save !== undefined) return save({ name, bytes });
   const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" }));
   const a = document.createElement("a");
   a.href = url;
@@ -76,4 +81,5 @@ export function downloadBytes(bytes: Uint8Array, name: string): void {
   a.click();
   a.remove();
   setTimeout(() => { URL.revokeObjectURL(url); }, 10_000);
+  return undefined;
 }

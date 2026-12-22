@@ -24,5 +24,8 @@ await render(sized(mark("om-mark-color-light.svg"), 192), 192, 192, "icons/icon-
 await render(sized(mark("om-mark-color-light.svg"), 512), 512, 512, "icons/icon-512.png", true);
 await render(sized(maskable, 512), 512, 512, "icons/icon-maskable-512.png", false);
 await render(sized(maskable, 180), 180, 180, "icons/apple-touch-icon.png", false);
+await render(sized(maskable, 192), 192, 192, "icons/icon-maskable-192.png", false);
+// Themed icons use the shape only, on transparent.
+await render(sized(readFileSync(join(pub, "icons/icon-monochrome.svg"), "utf8"), 512), 512, 512, "icons/icon-monochrome-512.png", true);
 await render(`<div style="width:1200px;height:630px;background:#0F1217;display:flex;align-items:center;padding-left:140px;box-sizing:border-box">${sized(mark("om-mark-color-dark.svg"), 280)}</div>`, 1200, 630, "og-image.png", false);
 await browser.close();

@@ -4,7 +4,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import type { AttachmentRefusal, ConversationTimelineItem, MessageId } from "@om/platform-api";
 import { Sheet } from "../shell/layout/Sheet";
 import { Button } from "../shell/primitives/Button";
-import { isPhoto, safeFileName, saveBytes } from "./Attachments";
+import { isPhoto, safeFileName, saveBytes, savedWords } from "./Attachments";
 import type { AttachmentCopy } from "./copy";
 import type { ConversationServices } from "./services";
 
@@ -38,7 +38,9 @@ export function PhotoViewer({ services, photos, start, copy, onClose }: {
   const [at, setAt] = useState(start);
   const [loaded, setLoaded] = useState<ReadonlyMap<string, Loaded>>(new Map());
   const [view, setView] = useState<View>(FIT);
-  const [saved, setSaved] = useState(false);
+  const [note, setNote] = useState("");
+  /** Counts saves and page turns, so a host saver's late answer is never said over another picture. */
+  const turn = useRef(0);
   const urls = useRef<string[]>([]);
   const asked = useRef(new Set<string>());
   const alive = useRef(true);
@@ -73,7 +75,8 @@ export function PhotoViewer({ services, photos, start, copy, onClose }: {
     if (next === undefined) return;
     setAt({ messageId: next.messageId, index: next.index });
     setView(FIT);
-    setSaved(false);
+    turn.current += 1;
+    setNote("");
   };
   const goRef = useRef(go);
   goRef.current = go;
@@ -123,6 +126,15 @@ export function PhotoViewer({ services, photos, start, copy, onClose }: {
     begin();
   };
 
+  const save = (bytes: Uint8Array, name: string): void => {
+    const mine = ++turn.current;
+    const out = saveBytes(bytes, name);
+    if (typeof out === "boolean") { setNote(out ? copy.downloaded : ""); return; }
+    setNote("");
+    const say = (words: string): void => { if (alive.current && turn.current === mine) setNote(words); };
+    out.then((answer) => { say(savedWords(answer, copy)); }, () => { say(copy.notSaved); });
+  };
+
   const p = copy.photo;
   const zoomed = view.scale > 1;
   const toggle = (): void => { setView(zoomed ? FIT : { scale: ZOOM, x: 0, y: 0 }); };
@@ -139,9 +151,9 @@ export function PhotoViewer({ services, photos, start, copy, onClose }: {
           {photos.length < 2 ? null : <Button variant="quiet" disabled={position === 0} onClick={() => { go(-1); }}>{p.previous}</Button>}
           {photos.length < 2 ? null : <Button variant="quiet" disabled={position === photos.length - 1} onClick={() => { go(1); }}>{p.next}</Button>}
           <Button variant="quiet" aria-pressed={zoomed} onClick={toggle}>{p.zoom}</Button>
-          <Button variant="secondary" disabled={current === undefined || "refusal" in current} onClick={() => { if (current !== undefined && !("refusal" in current)) setSaved(saveBytes(current.bytes, photo.name)); }}>{p.save}</Button>
+          <Button variant="secondary" disabled={current === undefined || "refusal" in current} onClick={() => { if (current !== undefined && !("refusal" in current)) save(current.bytes, photo.name); }}>{p.save}</Button>
         </div>
-        <p className="om-photo__note" role="status">{saved ? copy.downloaded : ""}</p>
+        <p className="om-photo__note" role="status">{note}</p>
       </Sheet>
     </div>
   );

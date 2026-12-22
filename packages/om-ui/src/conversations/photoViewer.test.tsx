@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 // @vitest-environment jsdom
 import { asMessageId, type CoreClient } from "@om/platform-api";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testCopy } from "./__fixtures__/copy";
+import { setFileSaver } from "./Attachments";
 import { PhotoViewer, photosOf } from "./PhotoViewer";
 import type { ConversationServices } from "./services";
 
@@ -22,7 +23,7 @@ beforeEach(() => {
   URL.revokeObjectURL = revoke;
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { setFileSaver(undefined); cleanup(); vi.restoreAllMocks(); });
 
 describe("photo viewer", () => {
   it("pages through raster pictures only", () => {
@@ -53,5 +54,31 @@ describe("photo viewer", () => {
     expect(onClose).toHaveBeenCalled();
     unmount();
     expect(revoke).toHaveBeenCalledWith("blob:x");
+  });
+
+  it("says what the host's saver answered, nothing for a cancel, and never over another picture", async () => {
+    const answers: ((out: "saved" | "cancelled" | "failed") => void)[] = [];
+    setFileSaver(() => new Promise((resolve) => { answers.push(resolve); }));
+    const open = vi.fn(() => Promise.resolve({ ok: true as const, bytes: new Uint8Array([1]), mediaType: "image/jpeg" }));
+    const services = { client: { attachments: { open } } as unknown as CoreClient, ctx: {} } as unknown as ConversationServices;
+    render(<PhotoViewer services={services} photos={photosOf(items, "File")} start={{ messageId: asMessageId("m1"), index: 0 }} copy={copy} onClose={() => undefined} />);
+    await screen.findByRole("img", { name: "one.jpg" });
+    const save = async (out: "saved" | "cancelled" | "failed"): Promise<void> => {
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await act(async () => { answers.at(-1)?.(out); await Promise.resolve(); });
+    };
+    await save("saved");
+    expect(screen.getByText(copy.saved)).toBeTruthy();
+    await save("cancelled");
+    expect(screen.queryByText(copy.saved)).toBeNull();
+    expect(screen.queryByText(copy.notSaved)).toBeNull();
+    expect(screen.queryByText(copy.downloaded)).toBeNull();
+    await save("failed");
+    expect(screen.getByText(copy.notSaved)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await act(async () => { answers.at(-1)?.("saved"); await Promise.resolve(); });
+    expect(screen.queryByText(copy.saved)).toBeNull();
+    expect(screen.queryByText(copy.notSaved)).toBeNull();
   });
 });

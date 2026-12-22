@@ -97,9 +97,9 @@ export const pkceChallenge = async (verifier: string): Promise<string> =>
   b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
 
 /** Makes a fresh verifier and state, keeps them in `store`, and returns the address to open (same tab). */
-export async function beginSignIn(profile: CloudflareInstallProfile, store: PendingStore, now = Date.now(), origin: SignInOrigin = "first_run"): Promise<string> {
+export async function beginSignIn(profile: CloudflareInstallProfile, store: PendingStore, now = Date.now(), origin: SignInOrigin = "first_run", statePrefix = ""): Promise<string> {
   const verifier = randomB64(32);
-  const state = randomB64(16);
+  const state = statePrefix + randomB64(16);
   store.setItem(PENDING, JSON.stringify({ verifier, state, at: now, origin }));
   const u = new URL(profile.authorizeUrl);
   u.searchParams.set("response_type", "code");

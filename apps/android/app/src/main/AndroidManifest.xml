@@ -9,6 +9,10 @@
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+  <!-- Alerts (ADR-0364): asked for only when the person turns notifications on. -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
   <uses-feature android:name="android.hardware.camera" android:required="false" />
   <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -42,6 +46,22 @@
         <category android:name="android.intent.category.BROWSABLE" />
         <data android:scheme="https" android:host="om.lonunjie.org" />
       </intent-filter>
+      <!-- Sharing to OM (ADR-0364): the person still picks the chat and presses send. */* covers text and links. -->
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="*/*" />
+      </intent-filter>
     </activity>
+
+    <service
+      android:name=".WakeService"
+      android:exported="false"
+      android:foregroundServiceType="specialUse">
+      <property
+        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="Keeps the user's own delivery server connection open to announce new messages without a vendor push service" />
+    </service>
   </application>
 </manifest>

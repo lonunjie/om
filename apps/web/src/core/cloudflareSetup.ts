@@ -3,7 +3,9 @@
 // only in this closure for one setup and is handed back as soon as the deployment is done or has failed; the address is stored
 // only after it answered as a delivery service that asks for this device's setup value, exactly like a typed address.
 import type { CloudflareSetupOutcome, CloudflareSetupStep, CloudflareSignInServices, HomeProbeResult } from "@om/ui";
+import { hostBridge } from "@om/web-platform";
 import type { TrustRoot } from "../update/signature";
+import { APP_STATE_PREFIX } from "./appReturn";
 import {
   beginSignIn, deployRelay, fetchVerifiedRelease, finishSignIn, isSignInReturn, pendingOrigin, readInstallProfile, revokeToken,
   type CloudflareInstallEnv, type CloudflareInstallProfile, type PendingStore, type SignInOrigin, type VerifiedRelease,
@@ -17,6 +19,8 @@ export interface SignInInput {
   readonly profile: CloudflareInstallProfile;
   /** Which screen this block is on; the return reopens the same screen. */
   readonly origin: SignInOrigin;
+  /** Set inside the Android app, so a return that lands in the browser can find its way back (ADR-0364). */
+  readonly statePrefix?: string;
   readonly store: PendingStore;
   readonly fetch: typeof fetch;
   readonly trustRoot: TrustRoot;
@@ -75,7 +79,7 @@ export function createSignInSession(input: SignInInput) {
           store.setItem(START_AFTER_UPDATE, JSON.stringify({ origin: input.origin, at: Date.now() }));
           return true; // the page reloads into the newer release and starts the sign-in there
         }
-        input.go(await beginSignIn(profile, store, Date.now(), input.origin));
+        input.go(await beginSignIn(profile, store, Date.now(), input.origin, input.statePrefix));
         return true;
       } catch { return false; }
     },
@@ -185,7 +189,7 @@ export function browserSignInStore(): PendingStore | undefined {
 }
 
 /** The page-wide pieces of the sign-in setup in a browser tab, or `undefined` when this build carries no complete profile. */
-export type SignInHost = Pick<CloudflareSetupInput, "profile" | "store" | "fetch" | "trustRoot" | "pageUrl" | "go" | "clearReturn" | "freshen">;
+export type SignInHost = Pick<CloudflareSetupInput, "profile" | "store" | "fetch" | "trustRoot" | "pageUrl" | "go" | "clearReturn" | "freshen" | "statePrefix">;
 export function browserSignInHost(env: CloudflareInstallEnv, trustRoot: TrustRoot, freshen?: () => Promise<boolean>): SignInHost | undefined {
   const g = globalThis as Partial<Pick<typeof globalThis, "location" | "history">> & Pick<typeof globalThis, "fetch">;
   const store = browserSignInStore();
@@ -194,10 +198,14 @@ export function browserSignInHost(env: CloudflareInstallEnv, trustRoot: TrustRoo
   if (profile === undefined) return undefined;
   const loc = g.location;
   const hist = g.history;
+  const host = hostBridge();
   return {
     profile, store, fetch: g.fetch.bind(g), trustRoot,
     pageUrl: () => loc.href,
-    go: (url) => { loc.assign(url); },
+    ...(host === undefined
+      ? { go: (url: string) => { loc.assign(url); } }
+      // In the Android app the sign-in page opens over it; the pending sign-in stays in this page's storage either way.
+      : { statePrefix: APP_STATE_PREFIX, go: (url: string) => { void host.request("signIn.open", { url }).catch(() => { loc.assign(url); }); } }),
     clearReturn: () => { hist.replaceState(hist.state, "", loc.pathname + loc.hash); },
     ...(freshen === undefined ? {} : { freshen }),
   };

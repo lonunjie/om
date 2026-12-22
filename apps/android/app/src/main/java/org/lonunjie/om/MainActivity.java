@@ -30,14 +30,23 @@ import java.util.List;
 
 /**
  * OM's Android host (ADR-0355): one WebView showing the packaged web bundle at https://om.lonunjie.org. It adds platform
- * capabilities only (files, camera and microphone permission, back, links); no messaging, crypto or account logic lives here.
+ * capabilities only (files, camera and microphone permission, back, links, and the bridge of ADR-0364); no messaging, crypto or
+ * account logic lives here.
  */
 public final class MainActivity extends Activity {
   private static final int REQUEST_FILES = 1;
   private static final int REQUEST_MEDIA_PERMISSIONS = 2;
+  private static final int REQUEST_SAVE = 3;
+  private static final int REQUEST_NOTIFY = 4;
+  /** Whether the app is on screen; the wake service stays quiet then. */
+  static volatile boolean visible;
 
   private WebView web;
   private BundleServer server;
+  private HostBridge bridge;
+  private SaveFiles saves;
+  private ShareIn shares;
+  private HostAlerts alerts;
   private ValueCallback<Uri[]> pendingFiles;
   private PermissionRequest pendingPermission;
 
@@ -74,6 +83,13 @@ public final class MainActivity extends Activity {
       });
     }
 
+    bridge = new HostBridge(this);
+    saves = new SaveFiles(this, bridge, REQUEST_SAVE);
+    shares = new ShareIn(this, bridge);
+    SignInTab.add(this, bridge);
+    alerts = new HostAlerts(this, bridge, REQUEST_NOTIFY);
+    bridge.attach(web, BuildConfig.WEB_HOST);
+
     web.setWebViewClient(new HostClient());
     web.setWebChromeClient(new HostChrome());
 
@@ -85,12 +101,15 @@ public final class MainActivity extends Activity {
       web.restoreState(savedInstanceState);
     } else {
       web.loadUrl(startAddress(getIntent()));
+      // A share that started the app; not one replayed from the recent apps list. The page asks for it once it is up.
+      if ((getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) shares.receive(getIntent());
     }
   }
 
   @Override
   protected void onNewIntent(Intent intent) {
     super.onNewIntent(intent);
+    if (shares.receive(intent)) return;
     Uri data = intent.getData();
     // An invite or chat link opened while OM is running (an App Link to om.lonunjie.org).
     if (data != null && isOwnOrigin(data)) web.loadUrl(data.toString());
@@ -103,7 +122,22 @@ public final class MainActivity extends Activity {
   }
 
   @Override
+  protected void onStart() {
+    super.onStart();
+    visible = true;
+    WakeService.clearArrived(this);
+  }
+
+  @Override
+  protected void onStop() {
+    visible = false;
+    super.onStop();
+  }
+
+  @Override
   protected void onDestroy() {
+    if (saves != null) saves.close();
+    if (shares != null) shares.close();
     if (web != null) web.destroy();
     super.onDestroy();
   }
@@ -211,6 +245,10 @@ public final class MainActivity extends Activity {
   @Override
   public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
     super.onRequestPermissionsResult(requestCode, permissions, results);
+    if (requestCode == REQUEST_NOTIFY) {
+      alerts.onPermissionResult(results);
+      return;
+    }
     if (requestCode != REQUEST_MEDIA_PERMISSIONS || pendingPermission == null) return;
     PermissionRequest request = pendingPermission;
     pendingPermission = null;
@@ -241,6 +279,10 @@ public final class MainActivity extends Activity {
   @Override
   protected void onActivityResult(int requestCode, int resultCode, Intent data) {
     super.onActivityResult(requestCode, resultCode, data);
+    if (requestCode == REQUEST_SAVE) {
+      saves.onResult(resultCode, data);
+      return;
+    }
     if (requestCode != REQUEST_FILES || pendingFiles == null) return;
     pendingFiles.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
     pendingFiles = null;

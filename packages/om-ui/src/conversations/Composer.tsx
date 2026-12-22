@@ -5,7 +5,7 @@ import { useMentions } from "./MentionPicker";
 import type { MentionCandidate } from "./mentions";
 import { useEffect, useRef, useState } from "react";
 import type { ClipboardEvent, KeyboardEvent, ReactNode, SyntheticEvent } from "react";
-import type { AttachmentPlanView, AudioRecording, ConversationId, CoreIntent, FilesApi, LocationApi, LocationFix, MicrophoneApi, OperationHandle, OutcomeClass, RejectReason } from "@om/platform-api";
+import type { AttachmentPlanView, AudioRecording, ConversationId, CoreIntent, FilesApi, LocationApi, LocationFix, MicrophoneApi, OperationHandle, OutcomeClass, RejectReason, PickedFile } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
 import { IconButton } from "../shell/primitives/IconButton";
@@ -59,6 +59,9 @@ export interface ComposerProps {
   /** Controls placed immediately before Send, in the strong lower-trailing reach area (the Omnibar trigger; OMNIBAR_TRIGGER_AND_TRANSITION.md s2). */
   readonly trailing?: ReactNode;
   readonly capture?: ComposerCapture;
+  /** Files another app shared to this chat (ADR-0364): staged like picked ones, never sent by themselves. */
+  readonly incoming?: readonly PickedFile[];
+  readonly onIncomingTaken?: () => void;
   /** Controlled tray (the parent keeps it across remounts); without it the Composer keeps its own. */
   readonly staged?: readonly StagedItem[];
   readonly onStagedChange?: (next: readonly StagedItem[]) => void;
@@ -108,7 +111,7 @@ function VoicePreview({ item, label }: { readonly item: StagedItem; readonly lab
   return url === null ? null : <audio className="om-staged__audio" controls src={url} aria-label={label} />;
 }
 
-export function Composer({ services, conversationId, copy, peerName, peerAccount, schedule, draft, onDraftChange, inputPrivacy = PRIVATE_DEFAULT, onSent, trailing, capture, staged, onStagedChange, replyTo, onCancelReply, linkPreviews = false, expressive }: ComposerProps) {
+export function Composer({ services, conversationId, copy, peerName, peerAccount, schedule, draft, onDraftChange, inputPrivacy = PRIVATE_DEFAULT, onSent, trailing, capture, staged, onStagedChange, incoming, onIncomingTaken, replyTo, onCancelReply, linkPreviews = false, expressive }: ComposerProps) {
   const att = copy.attachments;
   const refusal = (reason: RejectReason): string => (reason === "peer_recovering" && peerName !== undefined ? copy.composer.peerRecovering(peerName) : copy.composer.rejected[reason]);
   const [busy, setBusy] = useState(false);
@@ -187,6 +190,10 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
     let picked;
     try { picked = await files.pick({ multiple: true }); } catch { return; }
     if (!alive()) return;
+    await addFiles(picked);
+  };
+
+  const addFiles = async (picked: readonly PickedFile[]): Promise<void> => {
     const next = [...itemsRef.current];
     let refused: string | null = null;
     for (const f of picked) {
@@ -216,6 +223,14 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
     setItems(next);
     if (refused !== null) setNotice(refused);
   };
+
+  const taken = useRef<readonly PickedFile[] | null>(null);
+  useEffect(() => {
+    if (incoming === undefined || incoming === taken.current || services.client.attachments === undefined) return;
+    taken.current = incoming;
+    onIncomingTaken?.();
+    void addFiles(incoming);
+  }, [incoming]);
 
   // ---- voice note ----
   const [recording, setRecording] = useState<Recording | null>(null);

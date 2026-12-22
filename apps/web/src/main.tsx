@@ -6,6 +6,11 @@ import { browserSignInStore, routeSignInReturn } from "./core/cloudflareSetup";
 import { applyWhenIdle, registerServiceWorker } from "./sw/register";
 import { startDiagLog, diagLog } from "./core/diagLog";
 import { appVersion } from "./core/HelpScreen";
+import { setFileSaver } from "@om/ui";
+import { hostFileSaver } from "./core/hostSave";
+import { hostBridge } from "@om/web-platform";
+import { appReturnUrl } from "./core/appReturn";
+import { AppReturnScreen } from "./core/AppReturnScreen";
 import "./landing/landing.css";
 
 const root = document.getElementById("root");
@@ -33,10 +38,12 @@ if (import.meta.env.DEV || import.meta.env.VITE_OM_DEV_HARNESS === "1") {
 } else if (import.meta.env.VITE_OM_E2E_CORE === "1") {
   void import("./dev/main.e2e-core").then((m) => { m.mountE2eCore(root); });
 } else {
+  setFileSaver(hostFileSaver());
+  const back = appReturnUrl(window.location.href, hostBridge() !== undefined);
   void registerServiceWorker({ onUpdateReady: (apply) => { applyWhenIdle(apply); } });
   createRoot(root).render(
     <StrictMode>
-      <ConfiguredApp banner={import.meta.env.VITE_OM_ALLOW_LOOPBACK_RELAY === "1" ? <div className="om-dev-banner" role="note">E2E LOCAL RELAY, NOT PRODUCTION (OM-E2E-LOOPBACK-RELAY-NOT-FOR-PRODUCTION).</div> : undefined} pollMs={import.meta.env.VITE_OM_ALLOW_LOOPBACK_RELAY === "1" ? 400 : undefined} />
+      {back !== undefined ? <AppReturnScreen href={back} /> : <ConfiguredApp banner={import.meta.env.VITE_OM_ALLOW_LOOPBACK_RELAY === "1" ? <div className="om-dev-banner" role="note">E2E LOCAL RELAY, NOT PRODUCTION (OM-E2E-LOOPBACK-RELAY-NOT-FOR-PRODUCTION).</div> : undefined} pollMs={import.meta.env.VITE_OM_ALLOW_LOOPBACK_RELAY === "1" ? 400 : undefined} />}
     </StrictMode>,
   );
 }

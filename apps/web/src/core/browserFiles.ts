@@ -25,9 +25,13 @@ export function createBrowserFileHost(doc: Document = document): FileHost {
       doc.body.append(input);
       input.click();
     }),
-    save: (_ctx, _format, files) => {
-      for (const file of files) downloadBytes(file.bytes, file.name);
-      return Promise.resolve(files.length === 0 ? "cancelled" : "saved");
+    save: async (_ctx, _format, files) => {
+      for (const file of files) {
+        const outcome = await downloadBytes(file.bytes, file.name);
+        if (outcome === "failed") throw new Error("save_failed");
+        if (outcome === "cancelled") return "cancelled";
+      }
+      return files.length === 0 ? "cancelled" : "saved";
     },
   };
 }

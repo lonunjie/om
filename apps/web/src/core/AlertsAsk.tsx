@@ -6,7 +6,8 @@
 // Where the browser needs OM on the home screen first (iPhone), it says so instead, once.
 import { useEffect, useState } from "react";
 import { Button, Icon, Text, type AlertsServices } from "@om/ui";
-import { alertsAskCopy as c } from "../copy/en";
+import { hostBridge } from "@om/web-platform";
+import { alertsAskCopy as c, appAlertsAsk } from "../copy/en";
 import { diagLog } from "./diagLog";
 
 const KEY = "om.alerts-ask-v2";
@@ -60,7 +61,7 @@ export function AlertsAsk({ alerts, ready, now = Date.now }: { readonly alerts: 
       <div className="om-card om-stack om-notify-ask">
         <span className="om-notify-ask__icon" aria-hidden="true"><Icon name="bell" size={28} /></span>
         <Text as="h2" size="md" weight="bold">{c.heading}</Text>
-        <Text as="p" role="status">{show === "ask" ? c.ask : c.install}</Text>
+        <Text as="p" role="status">{show !== "ask" ? c.install : hostBridge() === undefined ? c.ask : appAlertsAsk}</Text>
         {show === "ask" ? (
           <div className="om-notify-ask__actions">
             <Button variant="primary" className="om-notify-ask__yes" disabled={busy} onClick={yes}>{c.yes}</Button>

@@ -375,6 +375,9 @@ export interface AttachmentCopy {
     readonly close: string;
   };
   readonly downloaded: string;
+  /** Said instead of `downloaded` where the host has its own file saver (ADR-0364). */
+  readonly saved: string;
+  readonly notSaved: string;
   readonly formatDay: (epochMs: number) => string;
   /**
    * A file too big for the delivery service can be offered to go straight to the other person while they are online.
