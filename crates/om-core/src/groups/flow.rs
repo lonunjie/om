@@ -886,6 +886,9 @@ pub struct GroupDetail {
     pub can_redact: bool,
     /// This person holds `room.pin`.
     pub can_pin: bool,
+    /// This person is the only one in charge and others remain: they choose who takes over
+    /// ([`Setting::Successor`]) before they can leave (ADR-0367).
+    pub leave_needs_successor: bool,
     pub protection: ProtectionView,
     /// Services and bridges that are members (ADR-0309): never in `people`.
     pub automated: Vec<AutomatedMemberView>,
@@ -2179,6 +2182,21 @@ impl AppState {
             3,
             target_args(&me, &inc),
         );
+        // The last person in the group ends it: there is nobody to tell, so it is only dropped here.
+        if !g
+            .membership
+            .iter()
+            .any(|x| x.principal.kind == super::PRINCIPAL_ACCOUNT && x.principal != me)
+        {
+            self.group_forget(conv);
+            rep.events.push(GroupEvent::NoLongerMember {
+                conversation_id: conv.to_vec(),
+            });
+            return Ok(());
+        }
+        // Refused here when every receiver would refuse it (`governance_would_empty`: hand over first, ADR-0367), so a
+        // leave that cannot happen never closes the group on this device.
+        apply(&g, &Intent::decode(&body)?, &me, g.mls_epoch_ref + 1)?;
         // D-g14: nobody commits their own removal; the coordinator (first of the succession) sequences it.
         let dir = self.group_dir(conv);
         let my_dev = h(ctx.engine.device_id());
@@ -2213,6 +2231,16 @@ impl AppState {
             },
         });
         Ok(())
+    }
+
+    /// Drop what this device holds of a group it is no longer in.
+    fn group_forget(&mut self, conv: &[u8]) {
+        let key = h(conv);
+        self.groups.remove(&key);
+        self.group_devices.remove(&key);
+        self.group_scope_members.remove(&key);
+        self.group_leaving.remove(&key);
+        self.group_room_queue.remove(&key);
     }
 
     fn group_remove(
@@ -2478,7 +2506,7 @@ impl AppState {
 
     /// The next step of a Room setting, from the state `g`: the single operation and its arguments, or `None` when `g`
     /// already satisfies the setting.
-    fn room_next_op(g: &GroupState, s: &Setting) -> R<Option<(u64, Value)>> {
+    fn room_next_op(&self, g: &GroupState, s: &Setting) -> R<Option<(u64, Value)>> {
         let policy_args = |a: Vec<(u64, Value)>| (op::SECURITY_POLICY_SET, m(a));
         let role = |want: bool| -> R<(u64, Value)> {
             let mut r = room::member_role(g)
@@ -2574,6 +2602,50 @@ impl AppState {
                 args.push((2, Value::Array(vec![Value::Bytes(role.id.clone())])));
                 Some((op::ROLE_ASSIGN, m(args)))
             }
+            Setting::Successor { account } => {
+                let Some(member) = g.membership.iter().find(|x| h(&x.principal.id) == *account)
+                else {
+                    return Ok(None);
+                };
+                if !room::admins(g).contains(account) {
+                    return self.room_next_op(
+                        g,
+                        &Setting::Admin {
+                            account: account.clone(),
+                            admin: true,
+                        },
+                    );
+                }
+                let theirs = self.group_devices_of(&g.conversation_id, &member.principal.id);
+                let first = g.coordinator_succession.first();
+                let seated = g.governance.principals.contains(&member.principal);
+                if seated && (theirs.is_empty() || first.is_some_and(|d| theirs.contains(d))) {
+                    return Ok(None);
+                }
+                let mut governance = g.governance.clone();
+                if !seated {
+                    governance.principals.push(member.principal.clone());
+                    governance.normalize();
+                }
+                let mut succession = theirs.clone();
+                succession.extend(
+                    g.coordinator_succession
+                        .iter()
+                        .filter(|d| !theirs.contains(d))
+                        .cloned(),
+                );
+                succession.truncate(super::MAX_SUCCESSION);
+                Some((
+                    op::GOVERNANCE_SET,
+                    m(vec![
+                        (0, governance.value()),
+                        (
+                            1,
+                            Value::Array(succession.into_iter().map(Value::Bytes).collect()),
+                        ),
+                    ]),
+                ))
+            }
             Setting::DisappearingTimer(t) => (p.disappearing_timer != *t).then(|| {
                 (
                     op::DISAPPEARING_TIMER_SET,
@@ -2593,7 +2665,7 @@ impl AppState {
             account: h(&who.id),
             admin,
         };
-        let Ok(Some((operation, args))) = Self::room_next_op(g, &setting) else {
+        let Ok(Some((operation, args))) = self.room_next_op(g, &setting) else {
             return false;
         };
         let body = intent_body(g, &[0u8; 16], operation, 1, args);
@@ -2629,15 +2701,23 @@ impl AppState {
         {
             return err("not_a_member");
         }
+        if let Setting::Successor { account } = &setting
+            && (*account == h(&ctx.my_account)
+                || !g.membership.iter().any(|x| {
+                    x.principal.kind == super::PRINCIPAL_ACCOUNT && h(&x.principal.id) == *account
+                }))
+        {
+            return err("not_a_member");
+        }
         let mut cur = g.clone();
         for _ in 0..6 {
-            let Some((operation, args)) = Self::room_next_op(&cur, &setting)? else {
+            let Some((operation, args)) = self.room_next_op(&cur, &setting)? else {
                 break;
             };
             let body = intent_body(&cur, &[0u8; 16], operation, 1, args);
             cur = apply(&cur, &Intent::decode(&body)?, &me, cur.mls_epoch_ref + 1)?;
         }
-        if Self::room_next_op(&cur, &setting)?.is_some() {
+        if self.room_next_op(&cur, &setting)?.is_some() {
             return err("setting_not_reachable");
         }
         let loosens = room::diff(&g, &cur).iter().any(|c| c.loosened);
@@ -2678,7 +2758,7 @@ impl AppState {
         let mut keep = vec![];
         let mut next = None;
         for s in queue {
-            match Self::room_next_op(&g, &s)? {
+            match self.room_next_op(&g, &s)? {
                 Some(o) if next.is_none() => {
                     next = Some(o);
                     keep.push(s);
@@ -4509,10 +4589,7 @@ impl AppState {
                     rep.events.push(GroupEvent::CommitSuperseded { intent_id });
                 }
                 if !still_member {
-                    self.groups.remove(&h(conv));
-                    self.group_devices.remove(&h(conv));
-                    self.group_scope_members.remove(&h(conv));
-                    self.group_leaving.remove(&h(conv));
+                    self.group_forget(conv);
                     rep.events.push(GroupEvent::NoLongerMember {
                         conversation_id: conv.to_vec(),
                     });
@@ -4817,6 +4894,8 @@ impl AppState {
                     can_pin: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(CAP_PIN),
+                    leave_needs_successor: g.membership.len() > 1
+                        && g.governance.principals == [Principal::account(un(&me)?)],
                     protection: ProtectionView {
                         profile: g.policy.security_profile,
                         custom: room::custom(&g),

@@ -347,6 +347,7 @@ impl crate::state::AppState {
                 | op::ROLE_ASSIGN
                 | op::ADMISSION_SET
                 | op::SECURITY_POLICY_SET
+                | op::GOVERNANCE_SET
                 | op::DISAPPEARING_TIMER_SET,
                 CommitPlan::Update,
             ) => {}

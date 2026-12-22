@@ -2963,3 +2963,122 @@ fn a_removed_message_cannot_be_pinned() {
     };
     assert_eq!(ps[0].dob(pin).unwrap_err().0, "not_found");
 }
+
+fn successor(conv: &[u8], account: &str) -> GroupIntent {
+    GroupIntent::RoomSetting {
+        conversation_id: conv.to_vec(),
+        setting: Setting::Successor {
+            account: account.into(),
+        },
+        confirmed: false,
+    }
+}
+
+fn leave(conv: &[u8]) -> GroupIntent {
+    GroupIntent::Leave {
+        conversation_id: conv.to_vec(),
+    }
+}
+
+#[test]
+fn the_creator_hands_the_group_over_and_then_leaves() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let a = accounts(&mut ps, &conv);
+    // the only person in charge cannot leave yet, and asking does not close the group on this device
+    assert!(ps[0].detail(&conv).leave_needs_successor);
+    assert!(!ps[1].detail(&conv).leave_needs_successor);
+    assert_eq!(
+        ps[0].dob(leave(&conv)).unwrap_err().0,
+        "governance_would_empty"
+    );
+    say(&mut ps[0], &conv, "still here").unwrap();
+    drain(&mut ps, 0);
+    // nobody else can appoint, and nobody can appoint themselves or a stranger
+    assert_eq!(
+        ps[1].dob(successor(&conv, &a[2])).unwrap_err().0,
+        "not_authorized"
+    );
+    for who in [a[0].clone(), "00".repeat(32)] {
+        assert_eq!(
+            ps[0].dob(successor(&conv, &who)).unwrap_err().0,
+            "not_a_member"
+        );
+    }
+
+    ps[0].dob(successor(&conv, &a[1])).unwrap();
+    drain(&mut ps, 0);
+    for i in [0usize, 1, 2] {
+        assert_eq!(person(&ps[i], &conv, &a[1]).roles, ["Admin"], "member {i}");
+        assert!(!ps[i].detail(&conv).leave_needs_successor, "member {i}");
+        assert!(ps[i].notices(&conv).iter().any(|n| {
+            n.changes
+                .iter()
+                .any(|c| c.field == "in_charge_added" && c.to == a[1])
+        }));
+    }
+    // handing over twice changes nothing
+    ps[0].dob(successor(&conv, &a[1])).unwrap();
+    assert!(ps[0].outbox().is_empty());
+
+    ps[0].dob(leave(&conv)).unwrap();
+    drain(&mut ps, 0);
+    drain(&mut ps, 1);
+    assert_eq!(ps[0].groups(), 0);
+    for i in [1usize, 2] {
+        assert_eq!(ps[i].detail(&conv).summary.members, 2, "member {i}");
+    }
+    // Bob holds everything the creator held: he can appoint an admin, and hand over in turn
+    ps[1].dob(admin(&conv, &a[2], true)).unwrap();
+    drain(&mut ps, 1);
+    assert_eq!(person(&ps[2], &conv, &a[2]).roles, ["Admin"]);
+    assert!(ps[1].detail(&conv).leave_needs_successor);
+}
+
+#[test]
+fn a_handover_left_half_done_leaves_both_in_charge_and_can_be_finished() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let a = accounts(&mut ps, &conv);
+    // the first step alone (the admin role), as if the app closed there
+    ps[0].dob(admin(&conv, &a[1], true)).unwrap();
+    drain(&mut ps, 0);
+    assert!(ps[0].detail(&conv).leave_needs_successor);
+    ps[0].dob(successor(&conv, &a[1])).unwrap();
+    drain(&mut ps, 0);
+    // both are in charge: either may go
+    assert!(!ps[0].detail(&conv).leave_needs_successor);
+    ps[1].dob(leave(&conv)).unwrap();
+    drain(&mut ps, 1);
+    drain(&mut ps, 0);
+    assert_eq!(ps[1].groups(), 0);
+    assert_eq!(ps[2].detail(&conv).summary.members, 2);
+    assert!(ps[0].detail(&conv).leave_needs_successor);
+}
+
+#[test]
+fn the_last_person_in_a_group_ends_it_by_leaving() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1], room::RECOMMENDED);
+    let a = {
+        say(&mut ps[1], &conv, "hi").unwrap();
+        drain(&mut ps, 1);
+        message(&ps[1], &conv, "hi").sender_account
+    };
+    ps[0]
+        .dob(GroupIntent::Remove {
+            conversation_id: conv.clone(),
+            account: om_core::crypto::unhex(&a).unwrap(),
+        })
+        .unwrap();
+    drain(&mut ps, 0);
+    assert!(!ps[0].detail(&conv).leave_needs_successor);
+    let r = ps[0].dob(leave(&conv)).unwrap();
+    assert!(r.out.is_empty());
+    assert!(
+        r.events
+            .iter()
+            .any(|e| matches!(e, GroupEvent::NoLongerMember { .. }))
+    );
+    assert_eq!(ps[0].groups(), 0);
+}

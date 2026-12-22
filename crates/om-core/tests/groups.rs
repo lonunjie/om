@@ -381,11 +381,12 @@ fn role_edits_are_grants_inside_the_actors_ceiling() {
 #[test]
 fn unsupported_operations_and_evidence_kinds_are_refused_not_approximated() {
     let g = world();
+    // `coordinator.replace` waits for a clock and a live succession this slice does not have
     let i = intent(
         &g,
-        op::GOVERNANCE_SET,
-        1,
-        m(vec![(1, Value::Array(vec![bytes(id16(0xd1))]))]),
+        op::COORDINATOR_REPLACE,
+        3,
+        m(vec![(0, bytes(id16(0xd1))), (1, bytes(id16(0xd2)))]),
     )
     .unwrap();
     assert_eq!(
@@ -404,6 +405,74 @@ fn unsupported_operations_and_evidence_kinds_are_refused_not_approximated() {
     assert_eq!(
         apply(&g, &i, &acct(CREATOR), 1).unwrap_err().0,
         "unsupported_operation"
+    );
+}
+
+/// `governance.set` naming `who` with this threshold, and this coordinator succession.
+fn govern(s: &GroupState, who: &[u8], threshold: u64, devices: &[u8]) -> Intent {
+    let mut p: Vec<Value> = who.iter().map(|n| p_val(&acct(*n))).collect();
+    p.sort_by_key(encode);
+    let args = m(vec![
+        (
+            0,
+            m(vec![(0, Value::Array(p)), (1, Value::Uint(threshold))]),
+        ),
+        (
+            1,
+            Value::Array(devices.iter().map(|d| bytes(id16(*d))).collect()),
+        ),
+    ]);
+    intent(s, op::GOVERNANCE_SET, 1, args).unwrap()
+}
+
+#[test]
+fn governance_is_set_by_whoever_is_in_charge_and_only_to_members() {
+    let g = world();
+    let s = admit(&g, &acct(CREATOR), 2, 0x22, &[ADMIN]).unwrap();
+    let s = admit(&s, &acct(CREATOR), 3, 0x33, &[MEMBER]).unwrap();
+    let e = |i: &Intent, by: u8| apply(&s, i, &acct(by), 3).unwrap_err().0;
+    let hand = govern(&s, &[CREATOR, 2], 1, &[0xd2, 0xd1]);
+    // an appointed admin holds the role but not the seat, and a member neither
+    assert_eq!(e(&hand, 2), "not_authorized");
+    assert_eq!(e(&hand, 3), "not_authorized");
+    assert_eq!(
+        e(&govern(&s, &[CREATOR, 9], 1, &[0xd1]), CREATOR),
+        "governance_principal_not_member"
+    );
+    // no build collects a second approval, so nobody may ask for one
+    assert_eq!(
+        e(&govern(&s, &[CREATOR, 2], 2, &[0xd1]), CREATOR),
+        "quorum_not_supported"
+    );
+    // a seat without the role could not appoint anyone: the group would lose its last full admin
+    assert_eq!(e(&govern(&s, &[3], 1, &[0xd3]), CREATOR), "last_admin");
+    // adding someone is not a reduction, whatever the intent claims (T-161)
+    let mut lying = hand.clone();
+    lying.reducing = true;
+    assert_eq!(e(&lying, CREATOR), "reducing_flag_mismatch");
+
+    let two = apply(&s, &hand, &acct(CREATOR), 3).unwrap();
+    assert_eq!(two.governance.principals.len(), 2);
+    assert_eq!(two.coordinator_succession, vec![id16(0xd2), id16(0xd1)]);
+    assert_eq!(GroupState::decode(&two.encode()).unwrap(), two);
+    // now the creator may go, and the successor holds the whole of it
+    let left = apply(
+        &two,
+        &intent(
+            &two,
+            op::MEMBER_LEAVE,
+            3,
+            m(vec![(0, p_val(&acct(CREATOR))), (1, bytes(id16(0x11)))]),
+        )
+        .unwrap(),
+        &acct(CREATOR),
+        4,
+    )
+    .unwrap();
+    assert_eq!(left.governance.principals, vec![acct(2)]);
+    assert!(
+        left.capabilities_of(&acct(2))
+            .contains("room.manage_governance")
     );
 }
 

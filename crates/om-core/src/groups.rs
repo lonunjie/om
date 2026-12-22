@@ -430,6 +430,12 @@ impl Governance {
                 .transpose()?,
         })
     }
+    fn normalize(&mut self) {
+        self.principals.sort_by_cached_key(|p| encode(&p.value()));
+        if let Some(p) = &mut self.protected_operations {
+            p.sort();
+        }
+    }
     fn value(&self) -> Value {
         let mut m = vec![
             (
@@ -655,12 +661,7 @@ impl GroupState {
         });
         self.role_definitions
             .sort_by_cached_key(|r| encode(&r.value()));
-        self.governance
-            .principals
-            .sort_by_cached_key(|p| encode(&p.value()));
-        if let Some(p) = &mut self.governance.protected_operations {
-            p.sort();
-        }
+        self.governance.normalize();
         self.invites.sort_by_cached_key(|i| encode(&i.value()));
     }
 
@@ -1245,6 +1246,9 @@ fn roles_within_ceiling(parent: &GroupState, actor: &Principal, role_ids: &[Vec<
     Ok(())
 }
 
+/// The CDDL bound of `coordinator_succession`.
+pub(crate) const MAX_SUCCESSION: usize = 64;
+
 /// Whether some member can still hand out everything the `Admin` role holds, so that admins can still be made.
 fn has_full_admin(g: &GroupState) -> bool {
     let Some(admin) = room::admin_role(g) else {
@@ -1273,6 +1277,44 @@ fn drop_member(next: &mut GroupState, who: &Principal) -> R<()> {
         .approval_threshold
         .min(next.governance.principals.len() as u64);
     Ok(())
+}
+
+/// `governance.set` (ADR-0367): who is in charge and the coordinator succession. Only people who are members can be in
+/// charge, and one approval stays enough: no build collects more yet, so a higher threshold would freeze the Room.
+fn governance_set(parent: &GroupState, next: &mut GroupState, args: &Value) -> R<()> {
+    if let Some(v) = args.get(0) {
+        let g = Governance::parse(v)?;
+        if g.approval_threshold != 1 {
+            return err("quorum_not_supported");
+        }
+        if g.principals.is_empty()
+            || !unique(&g.principals)
+            || g.principals.iter().any(|p| p.kind != PRINCIPAL_ACCOUNT)
+        {
+            return err("governance_invalid");
+        }
+        next.governance = g;
+    }
+    if let Some(v) = args.get(1) {
+        let devices = bytes_set(v)?;
+        if devices.is_empty() || devices.len() > MAX_SUCCESSION {
+            return err("succession_invalid");
+        }
+        next.coordinator_succession = devices;
+    }
+    if has_full_admin(parent) && !has_full_admin(next) {
+        return err("last_admin");
+    }
+    Ok(())
+}
+
+/// Whether a `governance.set` takes authority away and adds none: the claim its `reducing` flag makes (ADR-0176).
+fn governance_only_narrows(parent: &GroupState, next: &GroupState) -> bool {
+    let (was, is) = (&parent.governance, &next.governance);
+    is.principals.iter().all(|p| was.principals.contains(p))
+        && is.approval_threshold == was.approval_threshold
+        && is.protected_operations == was.protected_operations
+        && next.coordinator_succession == parent.coordinator_succession
 }
 
 fn target_of(args: &Value) -> R<(Principal, Vec<u8>)> {
@@ -1488,6 +1530,22 @@ fn apply_with_device_evidence(
                 0 => None,
                 n => Some(n),
             };
+        }
+        op::GOVERNANCE_SET => {
+            // the capability is protected: the role alone is not enough, the actor must sit in governance (ADR-0122)
+            if !capability
+                || !authorized_by_capability(parent, actor, name)
+                || !parent.is_governance(actor)
+            {
+                return err("not_authorized");
+            }
+            if parent.governance.approval_threshold > 1 {
+                return err("quorum_not_supported");
+            }
+            governance_set(parent, &mut next, args)?;
+            if intent.reducing && !governance_only_narrows(parent, &next) {
+                return err("reducing_flag_mismatch");
+            }
         }
         _ => return err("unsupported_operation"),
     }

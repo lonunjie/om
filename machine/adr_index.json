@@ -4100,6 +4100,15 @@
       ],
       "index_title": "What people expect of groups",
       "amended_by": []
+    },
+    {
+      "id": "ADR-0367",
+      "title": "The creator can leave, and a group does not stay split",
+      "status": "Accepted for engineering (delegated product completion; additive).",
+      "date": "2026-12-23",
+      "path": "decisions/ADR-0367-the-creator-can-leave-and-a-group-does-not-stay-split.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
