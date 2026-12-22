@@ -138,7 +138,8 @@ class RepoMapTests(unittest.TestCase):
     def test_every_placed_file_exists(self):
         for rule in g.load()["code_paths"]:
             if rule.get("placed"):
-                self.assertTrue((ROOT / rule["glob"]).is_file(), rule["glob"])
+                glob = rule["glob"]
+                self.assertTrue((ROOT / glob[:-3]).is_dir() if glob.endswith("/**") else (ROOT / glob).is_file(), glob)
 
     def test_placement_by_area(self):
         amap = g.load()

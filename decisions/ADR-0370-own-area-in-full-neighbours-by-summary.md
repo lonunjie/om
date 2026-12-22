@@ -40,3 +40,7 @@ What `design_gate.py needs --brief` lists for one file, before this decision (at
 | `crates/om-core/src/channel.rs` | 77 files, 61558 words | 63 files, 54349 words |
 | `apps/web/src/core/Shell.tsx` | 63 files, 41961 words | 4 files, 3272 words |
 | `infra/cloudflare-home/src/index.ts` | 71 files, 49422 words | 38 files, 29174 words |
+
+**Screens.** App and shared interface code forces the UX design in full; a feature's own folder (groups) forces that feature, with UX by summary plus [`AGENT_UX_BRIEF.md`](../docs/ux-design/AGENT_UX_BRIEF.md); `apps/web/src/core` and `apps/android` force the client design. The Shell.tsx size above was measured before this.
+
+**Known limit of the first summaries.** ADRs that amend a domain's documents were read only in part, so a later amendment may be missing (among others ADR-0199, 0225, 0226, 0229, 0232, 0234, 0286 and 0331). The duty to read the ADRs that amend your area stays.

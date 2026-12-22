@@ -1047,6 +1047,10 @@
     },
     {
       "glob": "apps/**",
+      "fallback": true,
+      "full": [
+        "ux_accessibility_personalization"
+      ],
       "domains": [
         "ux_accessibility_personalization",
         "client_endpoint_distribution",
@@ -1056,6 +1060,10 @@
     },
     {
       "glob": "packages/om-ui/**",
+      "fallback": true,
+      "full": [
+        "ux_accessibility_personalization"
+      ],
       "domains": [
         "ux_accessibility_personalization",
         "client_endpoint_distribution",
@@ -1072,6 +1080,10 @@
     },
     {
       "glob": "packages/om-design/**",
+      "fallback": true,
+      "full": [
+        "ux_accessibility_personalization"
+      ],
       "domains": [
         "ux_accessibility_personalization"
       ]
@@ -1122,15 +1134,9 @@
         "groups"
       ]
     },
-    {
-      "glob": "packages/om-ui/src/groups/**",
-      "domains": [
-        "groups"
-      ],
-      "full": [
-        "groups"
-      ]
-    },
+    {"glob": "packages/om-ui/src/groups/**", "placed": true, "domains": ["groups"], "full": ["groups"]},
+    {"glob": "apps/android/**", "placed": true, "full": ["client_endpoint_distribution"]},
+    {"glob": "apps/web/src/core/**", "placed": true, "full": ["client_endpoint_distribution"]},
     {
       "glob": "crates/om-core/tests/groups*.rs",
       "domains": [
