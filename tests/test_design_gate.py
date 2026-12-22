@@ -18,6 +18,12 @@ MAP = {
     "code_paths": [{"glob": "crates/**", "domains": ["crypto_1to1"], "full": ["crypto_1to1"]}],
 }
 GROUP_RULE = {"glob": GROUPS, "domains": ["groups"], "full": ["groups"]}
+NARROW = {"code_paths": [
+    {"glob": "crates/**", "full": ["crypto_1to1", "metadata_privacy"], "fallback": True},
+    {"glob": "crates/narrowed.rs", "placed": True, "full": ["metadata_privacy"]},
+    {"glob": "crates/event.rs", "placed": True, "full": ["time_ordering_events"]},
+    {"glob": "crates/added.rs", "full": ["groups"]},
+]}
 
 
 class Fixture(unittest.TestCase):
@@ -110,7 +116,40 @@ class AuditTests(Fixture):
                 self.assertEqual(code, 1, out)
 
 
+class PlacedFileTests(unittest.TestCase):
+    def full(self, path):
+        return g.full_for([path], NARROW)
+
+    def test_placed_file_drops_the_fallback(self):
+        self.assertEqual(self.full("crates/narrowed.rs"), {"metadata_privacy"})
+        self.assertEqual(self.full("crates/event.rs"), {"time_ordering_events"})
+
+    def test_unplaced_file_keeps_the_fallback(self):
+        self.assertEqual(self.full("crates/other.rs"), {"crypto_1to1", "metadata_privacy"})
+
+    def test_rule_that_only_adds_keeps_the_fallback(self):
+        self.assertEqual(self.full("crates/added.rs"), {"crypto_1to1", "metadata_privacy", "groups"})
+
+    def test_another_unplaced_change_brings_the_fallback_back(self):
+        self.assertIn("crypto_1to1", g.full_for(["crates/narrowed.rs", "crates/other.rs"], NARROW))
+
+
 class RepoMapTests(unittest.TestCase):
+    def test_every_placed_file_exists(self):
+        for rule in g.load()["code_paths"]:
+            if rule.get("placed"):
+                glob = rule["glob"]
+                self.assertTrue((ROOT / glob[:-3]).is_dir() if glob.endswith("/**") else (ROOT / glob).is_file(), glob)
+
+    def test_placement_by_area(self):
+        amap = g.load()
+        three = {"crypto_1to1", "identity_control_recovery", "metadata_privacy"}
+        for path, want in (("crates/om-core/src/groups.rs", {"groups", "crypto_1to1", "metadata_privacy"}),
+                           ("crates/om-core/src/room_topics.rs", {"groups", "communities_broadcast_topics", "time_ordering_events"}),
+                           ("crates/om-core/src/engine.rs", three),
+                           ("crates/om-core/src/channel.rs", three | {"communities_broadcast_topics"})):
+            self.assertEqual(g.full_for([path], amap), want, path)
+
     def test_own_areas_are_full(self):
         amap = g.load()
         for path, dom in ((GROUPS, "groups"), ("packages/om-ui/src/groups/GroupChat.tsx", "groups"),

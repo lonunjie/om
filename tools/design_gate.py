@@ -19,7 +19,8 @@ domains they implement. This tool turns that into three things:
 
 Own area in full, neighbours by summary (ADR-0370): a rule may name `full` domains beside `domains`. A `full` domain must be
 read in full; any other mapped domain may be read as docs/design-digests/<domain>.md and listed as `<domain> (summary)`.
-`full` does not apply to test, fixture or copy files. A demand counts for a commit only if the map in that commit's own tree
+`full` does not apply to test, fixture or copy files. A `placed` rule names all that one file must be read in full for (with
+any other rule that matches it), and so replaces the `full` of a `fallback` rule; a file nobody placed keeps the fallback. A demand counts for a commit only if the map in that commit's own tree
 already made it, so a new rule never fails older commits.
 
 The trailers are an attestation and an audit trail, not proof of reading: the rule is in AGENTS.md ("Design gate"),
@@ -66,8 +67,16 @@ def domains_for(paths: list[str], amap: dict) -> dict[str, list[str]]:
 
 def full_for(paths: list[str], amap: dict) -> set[str]:
     """domains that must be read in full for these paths"""
-    return {dom for p in paths if not NO_BEHAVIOUR.search(p)
-            for rule in amap.get("code_paths", []) if match(rule["glob"], p) for dom in rule.get("full", [])}
+    out: set[str] = set()
+    for p in paths:
+        if NO_BEHAVIOUR.search(p):
+            continue
+        rules = [r for r in amap.get("code_paths", []) if match(r["glob"], p)]
+        placed = any(r.get("placed") for r in rules)
+        for rule in rules:
+            if not (placed and rule.get("fallback")):
+                out.update(rule.get("full", []))
+    return out
 
 
 def has_summary(dom: str) -> bool:

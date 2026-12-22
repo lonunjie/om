@@ -893,6 +893,7 @@
   "code_paths": [
     {
       "glob": "crates/**",
+      "fallback": true,
       "domains": [
         "crypto_1to1",
         "identity_control_recovery",
@@ -1046,6 +1047,10 @@
     },
     {
       "glob": "apps/**",
+      "fallback": true,
+      "full": [
+        "ux_accessibility_personalization"
+      ],
       "domains": [
         "ux_accessibility_personalization",
         "client_endpoint_distribution",
@@ -1055,6 +1060,10 @@
     },
     {
       "glob": "packages/om-ui/**",
+      "fallback": true,
+      "full": [
+        "ux_accessibility_personalization"
+      ],
       "domains": [
         "ux_accessibility_personalization",
         "client_endpoint_distribution",
@@ -1071,6 +1080,10 @@
     },
     {
       "glob": "packages/om-design/**",
+      "fallback": true,
+      "full": [
+        "ux_accessibility_personalization"
+      ],
       "domains": [
         "ux_accessibility_personalization"
       ]
@@ -1121,15 +1134,9 @@
         "groups"
       ]
     },
-    {
-      "glob": "packages/om-ui/src/groups/**",
-      "domains": [
-        "groups"
-      ],
-      "full": [
-        "groups"
-      ]
-    },
+    {"glob": "packages/om-ui/src/groups/**", "placed": true, "domains": ["groups"], "full": ["groups"]},
+    {"glob": "apps/android/**", "placed": true, "full": ["client_endpoint_distribution"]},
+    {"glob": "apps/web/src/core/**", "placed": true, "full": ["client_endpoint_distribution"]},
     {
       "glob": "crates/om-core/tests/groups*.rs",
       "domains": [
@@ -1258,7 +1265,81 @@
         "storage_retention",
         "identity_control_recovery"
       ]
-    }
+    },
+    {"glob": "crates/om-core/src/crypto/kdf.rs", "placed": true, "full": ["crypto_1to1"]},
+    {"glob": "crates/om-core/src/crypto/rng.rs", "placed": true, "full": ["crypto_1to1"]},
+    {"glob": "crates/om-core/src/crypto/error.rs", "placed": true, "full": ["crypto_1to1"]},
+    {"glob": "crates/om-core/src/crypto/hpke.rs", "placed": true, "full": ["crypto_1to1"]},
+    {"glob": "crates/om-core/src/crypto/ratchet.rs", "placed": true, "full": ["crypto_1to1"]},
+    {"glob": "crates/om-core/src/crypto/ledger.rs", "placed": true, "full": ["crypto_1to1"]},
+    {"glob": "crates/om-core/src/crypto/mod.rs", "placed": true, "full": ["crypto_1to1"]},
+    {"glob": "crates/om-core/src/crypto/sig.rs", "placed": true, "full": ["crypto_1to1", "identity_control_recovery"]},
+    {"glob": "crates/om-core/src/crypto/profile.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/crypto/session.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/crypto/pqxdh.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/crypto/delivery.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/crypto/direct_receipt.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/crypto/lan_rendezvous.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/crypto/lan_signal.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/groups.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/groups/binding.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/groups/journal.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/groups/migration.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/groups/mls.rs", "placed": true, "full": ["crypto_1to1"]},
+    {"glob": "crates/om-core/src/groups/openmls.rs", "placed": true, "full": ["crypto_1to1"]},
+    {"glob": "crates/om-core/src/groups/store.rs", "placed": true, "full": ["crypto_1to1"]},
+    {"glob": "crates/om-core/src/groups/room.rs", "placed": true, "full": ["metadata_privacy"]},
+    {"glob": "crates/om-core/src/groups/flow/topics.rs", "placed": true, "full": ["metadata_privacy", "time_ordering_events"]},
+    {"glob": "crates/om-core/src/flows/group_lane.rs", "placed": true, "full": ["metadata_privacy"]},
+    {"glob": "crates/om-core/src/calls/mod.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/calls/group_call.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/calls/group_keys.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/calls/group_wire.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/calls/forward_grant.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/calls/wire.rs", "placed": true, "full": ["metadata_privacy"]},
+    {"glob": "crates/om-core/src/publication.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy", "communities_broadcast_topics"]},
+    {"glob": "crates/om-core/src/attach.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/flows/blobs.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/direct.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/events.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy", "time_ordering_events"]},
+    {"glob": "crates/om-core/src/flows/social.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy", "time_ordering_events"]},
+    {"glob": "crates/om-core/src/present.rs", "placed": true, "full": ["metadata_privacy"]},
+    {"glob": "crates/om-core/src/typing.rs", "placed": true, "full": ["metadata_privacy", "time_ordering_events"]},
+    {"glob": "crates/om-core/src/flows/photo.rs", "placed": true, "full": ["metadata_privacy"]},
+    {"glob": "crates/om-core/src/route.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/relayset.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/lan.rs", "placed": true, "full": ["metadata_privacy"]},
+    {"glob": "crates/om-core/src/lan_frame.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/lan_route.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/lan_transfer.rs", "placed": true, "full": ["metadata_privacy"]},
+    {"glob": "crates/om-core/src/lan_async_key.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/flows/lan_delivery.rs", "placed": true, "full": ["metadata_privacy"]},
+    {"glob": "crates/om-core/src/flows/lan_grant.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/expressive/mod.rs", "placed": true, "full": ["metadata_privacy"]},
+    {"glob": "crates/om-core/src/expressive/asset.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/expressive/pack.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/expressive/pack/file.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/expressive/webp.rs", "placed": true, "full": []},
+    {"glob": "crates/om-core/src/expressive/fuzz_entry.rs", "placed": true, "full": []},
+    {"glob": "crates/om-core/src/room_moderation.rs", "placed": true, "full": ["communities_broadcast_topics", "groups"]},
+    {"glob": "crates/om-core/src/room_topics.rs", "placed": true, "full": ["communities_broadcast_topics", "groups", "time_ordering_events"]},
+    {"glob": "crates/om-core/src/space_control.rs", "placed": true, "full": ["crypto_1to1", "communities_broadcast_topics"]},
+    {"glob": "crates/om-core/src/space_binding.rs", "placed": true, "full": ["communities_broadcast_topics"]},
+    {"glob": "crates/om-core/src/service_control.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/service_authorship.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/service_automation.rs", "placed": true, "full": ["time_ordering_events"]},
+    {"glob": "crates/om-core/src/service_broker.rs", "placed": true, "full": ["metadata_privacy"]},
+    {"glob": "crates/om-core/src/service_invocation.rs", "placed": true, "full": ["metadata_privacy"]},
+    {"glob": "crates/om-core/src/service_offer.rs", "placed": true, "full": ["metadata_privacy"]},
+    {"glob": "crates/om-core/src/service_room_member.rs", "placed": true, "full": ["metadata_privacy", "groups"]},
+    {"glob": "crates/om-core/src/bridge_control.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/bridge_fidelity.rs", "placed": true, "full": ["metadata_privacy"]},
+    {"glob": "crates/om-core/src/bridge_identity.rs", "placed": true, "full": ["identity_control_recovery", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/bridge_provenance.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/bridge_room.rs", "placed": true, "full": ["metadata_privacy", "groups"]},
+    {"glob": "crates/om-core/src/plugin_control.rs", "placed": true, "full": ["crypto_1to1"]},
+    {"glob": "crates/om-core/src/plugin_component.rs", "placed": true, "full": ["crypto_1to1", "metadata_privacy"]},
+    {"glob": "crates/om-core/src/plugin_host.rs", "placed": true, "full": ["metadata_privacy"]}
   ],
   "design_gate_since": "7e07724",
   "design_gate_late_trailers": {
