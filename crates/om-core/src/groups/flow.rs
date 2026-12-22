@@ -1903,7 +1903,8 @@ impl AppState {
                 .iter_mut()
                 .filter(|r| r.display_name == "Member")
             {
-                r.grants.retain(|c| !room::SENDING_CAPS.contains(&c.as_str()));
+                r.grants
+                    .retain(|c| !room::SENDING_CAPS.contains(&c.as_str()));
             }
             g.normalize();
         }
@@ -2551,15 +2552,11 @@ impl AppState {
                 let mut profile = g.profile.clone();
                 profile.name = name.clone();
                 profile.description = (!description.is_empty()).then(|| description.clone());
-                (profile != g.profile)
-                    .then(|| (op::PROFILE_SET, m(vec![(0, profile.value())])))
+                (profile != g.profile).then(|| (op::PROFILE_SET, m(vec![(0, profile.value())])))
             }
             Setting::Admin { account, admin } => {
                 // A member who left meanwhile has nothing left to change.
-                let Some(member) = g
-                    .membership
-                    .iter()
-                    .find(|x| h(&x.principal.id) == *account)
+                let Some(member) = g.membership.iter().find(|x| h(&x.principal.id) == *account)
                 else {
                     return Ok(None);
                 };
@@ -4070,10 +4067,10 @@ impl AppState {
                     (moderate, CAP_MODERATE),
                     (pin, CAP_PIN),
                 ]
-                    .into_iter()
-                    .filter(|(enabled, _)| *enabled)
-                    .map(|(_, cap)| cap.to_owned())
-                    .collect();
+                .into_iter()
+                .filter(|(enabled, _)| *enabled)
+                .map(|(_, cap)| cap.to_owned())
+                .collect();
                 let account = h(&event.author_account);
                 let author = Author {
                     mine,

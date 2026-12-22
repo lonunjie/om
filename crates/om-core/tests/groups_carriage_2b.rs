@@ -2630,7 +2630,10 @@ fn only_admins_send_is_announced_refuses_a_member_and_can_be_undone() {
                 .any(|c| c.field == "members_may_send" && c.to == "admins_only" && !c.loosened)
         }));
     }
-    assert_eq!(say(&mut ps[1], &conv, "no").unwrap_err().0, "not_authorized");
+    assert_eq!(
+        say(&mut ps[1], &conv, "no").unwrap_err().0,
+        "not_authorized"
+    );
     assert_eq!(
         ps[1]
             .dob(GroupIntent::SendReply {
@@ -2729,8 +2732,7 @@ fn accounts(ps: &mut [P], conv: &[u8]) -> Vec<String> {
 }
 
 fn person(p: &P, conv: &[u8], account: &str) -> MemberView {
-    p.rt
-        .core
+    p.rt.core
         .group_query(
             &p.ctx,
             GroupQuery::Group {
@@ -2848,10 +2850,7 @@ fn an_admin_removes_another_members_message_and_everyone_sees_that_it_was_remove
     };
     // a member may not, and the author deletes rather than removes
     assert!(!ps[2].detail(&conv).can_redact);
-    assert_eq!(
-        ps[2].dob(remove.clone()).unwrap_err().0,
-        "not_authorized"
-    );
+    assert_eq!(ps[2].dob(remove.clone()).unwrap_err().0, "not_authorized");
     assert_eq!(ps[1].dob(remove.clone()).unwrap_err().0, "own_message");
     assert!(ps[0].detail(&conv).can_redact);
     ps[0].dob(remove.clone()).unwrap();

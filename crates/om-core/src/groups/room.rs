@@ -71,9 +71,15 @@ pub enum Setting {
     /// Whether everyone can send messages (`false`: only admins). Not a protection field: no profile sets it.
     MembersMaySend(bool),
     /// Give the member `account` (hex) the `Admin` role, or return them to `Member`.
-    Admin { account: String, admin: bool },
+    Admin {
+        account: String,
+        admin: bool,
+    },
     /// The group's name and description (`control.profile.set`); an empty description removes it.
-    Profile { name: String, description: String },
+    Profile {
+        name: String,
+        description: String,
+    },
     /// Seconds; `None` turns it off.
     DisappearingTimer(Option<u64>),
 }
@@ -87,7 +93,9 @@ pub fn member_role(g: &GroupState) -> Option<&RoleDef> {
 
 /// The Room's `Admin` role, by its display name (as the flow creates it).
 pub fn admin_role(g: &GroupState) -> Option<&RoleDef> {
-    g.role_definitions.iter().find(|r| r.display_name == "Admin")
+    g.role_definitions
+        .iter()
+        .find(|r| r.display_name == "Admin")
 }
 
 /// The accounts (hex) holding the `Admin` role.
