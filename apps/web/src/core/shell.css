@@ -147,6 +147,8 @@ a.om-menu__row { text-decoration: none; }
 /* Settings (ADR-UIUX-0019): the profile card on top, the seven rows, then Advanced, smaller and apart. */
 .om-settings-card { min-block-size: 5rem; }
 .om-settings-card__avatar, .om-settings-profile__avatar { flex: none; display: grid; place-items: center; inline-size: 3rem; block-size: 3rem; }
+/* The profile photo has "Remove photo" under it: let the box grow, or the button prints over the next heading. */
+.om-settings-profile__avatar { block-size: auto; inline-size: auto; min-inline-size: 3rem; }
 .om-menu__list--advanced { margin-block-start: var(--om-space-4); border-block-start: 1px solid var(--om-hairline); }
 .om-menu__row--small { min-block-size: var(--om-target-min); }
 .om-menu__row--small .om-menu__title { font-weight: var(--om-weight-regular, 400); }
