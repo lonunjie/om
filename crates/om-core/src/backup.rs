@@ -36,7 +36,7 @@ use crate::api::DeliveryState;
 use crate::api::HistoryRetention;
 use crate::crypto::cbor::{self, V};
 use crate::crypto::kdf::hkdf_expand;
-use crate::state::{AppState, Hex, RelState, RestoredChat, RestoredMsg, SecretHex};
+use crate::state::{AppState, Hex, ProfilePhoto, RelState, RestoredChat, RestoredMsg, SecretHex};
 use chacha20poly1305::XChaCha20Poly1305;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use hkdf::Hkdf;
@@ -77,6 +77,9 @@ const BODY_VERSION_FLOOR: u64 = 3;
 /// Body version written when the profile writes at least one channel (body key 5, ADR-0365 amendment 2026-12-23).
 /// Readers accept 1 to 4; key 5 only in version 4.
 const BODY_VERSION_OWN: u64 = 4;
+/// Added to the sequence of a restored profile photo when this device is the account's only one, so that it and every
+/// later change are newer than anything contacts were sent after the file was made (ADR-0357).
+pub(crate) const PHOTO_RESTORE_STEP: u64 = 1 << 16;
 /// The type tag of the channel section: the secret object type the OM Portable Archive must never carry
 /// (`om-secret-object-types.json`). This sealed file is the one place it goes.
 const CHANNEL_KEYS_TYPE: &str = "om.publication.controller.private";
@@ -420,6 +423,8 @@ pub struct HistoryArchive {
     pub chats: Vec<ArchivedChat>,
     /// The channels this device writes, as [`AppState::channels`] holds them. Secret.
     pub channels: BTreeMap<Hex, SecretHex>,
+    /// The person's own profile photo, or its removal (ADR-0357).
+    pub photo: Option<ProfilePhoto>,
 }
 
 fn delivery_code(d: &DeliveryState) -> u8 {
@@ -523,6 +528,7 @@ pub fn collect(app: &AppState, exported_at_ms: u64) -> Result<HistoryArchive, Ba
         owner_label: app.label.clone(),
         chats,
         channels: app.channels.clone(),
+        photo: app.my_photo.clone(),
     })
 }
 
@@ -582,7 +588,7 @@ pub fn encode_body(a: &HistoryArchive) -> Vec<u8> {
             V::M(fields)
         })
         .collect();
-    let version = if !a.channels.is_empty() {
+    let version = if !a.channels.is_empty() || a.photo.is_some() {
         BODY_VERSION_OWN
     } else if a
         .chats
@@ -617,6 +623,17 @@ pub fn encode_body(a: &HistoryArchive) -> Vec<u8> {
             5,
             V::M(vec![(0, V::T(CHANNEL_KEYS_TYPE.into())), (1, V::A(pairs))]),
         ));
+    }
+    // Body key 6: `{0: seq, ? 1: media_type, ? 2: bytes}`; 1 and 2 together, both absent for a removed photo.
+    if let Some(p) = &a.photo {
+        let mut fields = vec![(0, V::U(p.seq))];
+        if let (Some(t), Some(d)) = (&p.media_type, &p.data)
+            && let Ok(bytes) = crate::crypto::unhex(d)
+        {
+            fields.push((1, V::T(t.clone())));
+            fields.push((2, V::B(bytes)));
+        }
+        body.push((6, V::M(fields)));
     }
     cbor::encode(&V::M(body))
 }
@@ -692,6 +709,28 @@ fn decode_floor(pairs: &[V]) -> Result<BTreeMap<Hex, u64>, BackupError> {
         out.insert(crate::crypto::hex(dev), g);
     }
     Ok(out)
+}
+
+fn decode_photo(v: &V) -> Result<ProfilePhoto, BackupError> {
+    let bad = |_| BackupError::InvalidContent;
+    let seq = v.get(0).and_then(|x| x.u()).map_err(bad)?;
+    if seq == 0 {
+        return Err(BackupError::InvalidContent);
+    }
+    match (v.opt(1), v.opt(2)) {
+        (None, None) => Ok(ProfilePhoto {
+            seq,
+            ..Default::default()
+        }),
+        (Some(V::T(t)), Some(V::B(d))) if crate::flows::photo::valid_photo(t, d) => {
+            Ok(ProfilePhoto {
+                seq,
+                media_type: Some(t.clone()),
+                data: Some(crate::crypto::hex(d)),
+            })
+        }
+        _ => Err(BackupError::InvalidContent),
+    }
 }
 
 /// Strict decode with every limit checked: unknown body versions, wrong types, duplicate ids, oversize text and
@@ -788,11 +827,18 @@ pub fn decode_body(bytes: &[u8]) -> Result<HistoryArchive, BackupError> {
         (BODY_VERSION_OWN, Some(c)) => decode_channels(c)?,
         _ => return Err(BackupError::InvalidContent),
     };
+    // Body key 6 likewise.
+    let photo = match (version, v.opt(6)) {
+        (_, None) => None,
+        (BODY_VERSION_OWN, Some(p)) => Some(decode_photo(p)?),
+        _ => return Err(BackupError::InvalidContent),
+    };
     Ok(HistoryArchive {
         exported_at_ms: v.get(2).and_then(|x| x.u()).map_err(bad)?,
         owner_label,
         chats,
         channels,
+        photo,
     })
 }
 
@@ -827,6 +873,12 @@ pub fn apply_import(
     }
     if app.channels.len() > MAX_OWN_CHANNELS {
         return Err(BackupError::TooLarge);
+    }
+    // Newer wins here too: an old file never brings back an old photo.
+    if let Some(p) = archive.photo
+        && app.my_photo.as_ref().is_none_or(|mine| p.seq > mine.seq)
+    {
+        app.my_photo = Some(p);
     }
     for c in archive.chats {
         if let Some(r) = app.relationships.get_mut(&c.id) {

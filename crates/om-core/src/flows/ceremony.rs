@@ -2426,6 +2426,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 exported_at_ms: archive.exported_at_ms,
                 owner_label: archive.owner_label.clone(),
                 channels: Default::default(),
+                photo: None,
                 chats,
             });
             #[allow(unused_mut)]

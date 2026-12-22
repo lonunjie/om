@@ -1,6 +1,6 @@
 # Design summary: metadata_privacy
 
-<!-- sources: 2f42b908002c7a0e7951bb9a3ab60a6c21e9a89d54ead8b169e350d02ef35140 -->
+<!-- sources: b642c6dd2abf9b929c61c3492b1149f592d4a7a0067e0edbb327466fe9e8e05d -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > This area is read in full by the code that changes what a Beacon or another person learns. These lines are what neighbouring work must not break.
@@ -25,7 +25,7 @@
 
 ## Things that reveal something start off or stay direct
 - Typing: off by default per direction, only on an already open direct channel, never through a Beacon or a group, nothing stored. [ADR-0204]
-- Profile photo: optional, small, re-encoded without EXIF, sent only to contacts inside 1:1 sessions, never published or in invites. [ADR-0357 §Decision]
+- Profile photo: optional, small, re-encoded without EXIF, sent only to contacts inside 1:1 sessions and kept in step between own devices and in the sealed backup, never published or in invites. [ADR-0357 §Decision; ADR-0357 §Amendment 2026-12-23: own devices, backups and a contact's new device (decision 6)]
 - Push carries no text or identifier and one token is never shared across profiles toward different parties. [METADATA_THREAT_MODEL §9]
 - Direct calls can show the peer your IP; say so. [METADATA_THREAT_MODEL §15; METADATA_THREAT_MODEL §18]
 

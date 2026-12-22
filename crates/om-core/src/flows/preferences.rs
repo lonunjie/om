@@ -339,6 +339,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     }
 
     pub(super) fn on_preference(&mut self, sender: &[u8; 16], p: &V) -> bool {
+        // The person's own profile photo (ADR-0357) is a preference record with its own codec.
+        if p.get(1).and_then(|v| v.b32()).ok() == Some(photo::OWN_PHOTO_CODEC)
+            && p.get(2).and_then(|v| v.u()).ok() == Some(1)
+        {
+            return self.on_own_photo(sender, p).is_some();
+        }
         if p.get(1).and_then(|v| v.b32()).ok() != Some(CODEC)
             || p.get(2).and_then(|v| v.u()).ok() != Some(1)
         {

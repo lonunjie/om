@@ -27,6 +27,7 @@ fn sample_body() -> Vec<u8> {
         exported_at_ms: 1_790_000_123_000,
         owner_label: "Alice".into(),
         channels: Default::default(),
+        photo: None,
         chats: vec![backup::ArchivedChat {
             id: "c-1".into(),
             display_name: "Bob".into(),
@@ -1112,4 +1113,76 @@ fn a_channel_already_here_is_not_replaced_and_a_broken_section_is_refused() {
         Err(BackupError::InvalidContent),
         "a state filed under another channel's id"
     );
+}
+
+#[test]
+fn a_backup_carries_the_photo_and_an_older_file_never_brings_back_an_old_one() {
+    let mut a = backup::decode_body(&sample_body()).unwrap();
+    a.photo = Some(om_core::state::ProfilePhoto {
+        seq: 3,
+        media_type: Some("image/jpeg".into()),
+        data: Some(format!("ffd8ff{}", "00".repeat(30))),
+    });
+    let back = backup::decode_body(&backup::encode_body(&a)).unwrap();
+    assert_eq!(back.photo, a.photo);
+    let mut app = om_core::state::AppState::default();
+    backup::apply_import(&mut app, back.clone(), 5).unwrap();
+    assert_eq!(app.my_photo, a.photo);
+    let newer = om_core::state::ProfilePhoto {
+        seq: 4,
+        ..Default::default()
+    };
+    app.my_photo = Some(newer.clone());
+    backup::apply_import(&mut app, back, 5).unwrap();
+    assert_eq!(app.my_photo, Some(newer));
+    // A removal is carried too, and a photo that is not a picture fails the body.
+    a.photo = Some(om_core::state::ProfilePhoto {
+        seq: 9,
+        ..Default::default()
+    });
+    assert_eq!(
+        backup::decode_body(&backup::encode_body(&a)).unwrap().photo,
+        a.photo
+    );
+    a.photo.as_mut().unwrap().media_type = Some("image/jpeg".into());
+    a.photo.as_mut().unwrap().data = Some("00".repeat(30));
+    assert_eq!(
+        backup::decode_body(&backup::encode_body(&a)),
+        Err(backup::BackupError::InvalidContent)
+    );
+}
+
+#[test]
+fn a_restore_onto_the_accounts_only_device_moves_the_photo_past_later_changes() {
+    let mut p = pair();
+    let a = p.a.clone();
+    let mut picture = b"RIFF\0\0\0\0WEBPVP8 ".to_vec();
+    picture.resize(64, 7);
+    p.alice.dispatch(
+        &a,
+        "photo",
+        IntentBody::SetProfilePhoto {
+            media_type: Some("image/webp".into()),
+            data: Some(picture.iter().map(|b| format!("{b:02x}")).collect()),
+        },
+    );
+    let file = export(&mut p.alice, &a, &[9; 32]);
+    let fresh_net = LoopbackNetwork::default();
+    let mut fresh = Runtime::new("fresh", &fresh_net);
+    let f = common::create_profile(&mut fresh, "pf", "Alice");
+    import(&mut fresh, &f, &file, &[9; 32]).unwrap();
+    let own = |rt: &Runtime, c: &ProfileExecutionContext| {
+        rt.query::<Option<String>>(Query::GetPhoto {
+            ctx: c.clone(),
+            conversation_id: None,
+        })
+    };
+    assert_eq!(own(&fresh, &f), own(&p.alice, &a));
+    let again = export(&mut fresh, &f, &[9; 32]);
+    let mut key = [9; 32];
+    let seq = |file: &[u8], key: &mut [u8; 32]| {
+        let body = backup::open(file, key).unwrap();
+        backup::decode_body(&body).unwrap().photo.unwrap().seq
+    };
+    assert_eq!(seq(&again, &mut key), seq(&file, &mut key) + (1 << 16));
 }

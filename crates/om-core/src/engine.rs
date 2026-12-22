@@ -4659,7 +4659,21 @@ impl<R: RngCore + CryptoRng> Core<R> {
         let archive = archive.map_err(CoreError::Backup)?;
         let now = self.clock.now_ms();
         self.txn(&ctx.profile_id, |tx| {
-            backup::apply_import(&mut tx.st.app, archive, now).map_err(CoreError::Backup)
+            let had = tx.st.app.my_photo.as_ref().map(|p| p.seq);
+            let summary =
+                backup::apply_import(&mut tx.st.app, archive, now).map_err(CoreError::Backup)?;
+            let only_device = tx.st.device.as_ref().is_none_or(|d| {
+                !d.peer_devices
+                    .iter()
+                    .any(|p| p.3 && p.1 == d.account_id && p.2 != d.device_id)
+            });
+            if only_device
+                && let Some(p) = &mut tx.st.app.my_photo
+                && had != Some(p.seq)
+            {
+                p.seq = p.seq.saturating_add(backup::PHOTO_RESTORE_STEP);
+            }
+            Ok(summary)
         })
     }
 

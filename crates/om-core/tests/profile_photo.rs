@@ -176,3 +176,96 @@ fn only_small_known_pictures_are_taken() {
     assert_eq!(alice.outcome(&a, "half"), rejected);
     assert_eq!(photo(&alice, &a, None), None);
 }
+
+/// Alice links `phone` as a second device of her account while `carol` is already her contact.
+fn link_phone(
+    alice: &mut Runtime,
+    a: &ProfileExecutionContext,
+    carol: &mut Runtime,
+    c: &ProfileExecutionContext,
+    phone: &mut Runtime,
+    n: &ProfileExecutionContext,
+) {
+    alice.dispatch(a, "offer", IntentBody::OfferDeviceLink);
+    alice.flush_net(a);
+    let link = alice
+        .query::<Option<LinkOfferView>>(Query::GetLinkOffer {
+            ctx: a.clone(),
+            operation_id: "offer".into(),
+        })
+        .unwrap()
+        .link;
+    phone.dispatch(n, "ask", IntentBody::RequestDeviceLink { link });
+    settle_all(&mut [(&mut *alice, a), (&mut *carol, c), (&mut *phone, n)]);
+    let devices: DevicesView = alice.query(Query::GetDevices { ctx: a.clone() });
+    let request_id = devices.link_requests[0].request_id.clone();
+    let confirmation = common::confirmation(alice, a, "ApproveDeviceLink", &request_id);
+    alice.dispatch(
+        a,
+        "ok",
+        IntentBody::ApproveDeviceLink {
+            request_id,
+            confirmation,
+        },
+    );
+    for _ in 0..3 {
+        settle_all(&mut [(&mut *alice, a), (&mut *carol, c), (&mut *phone, n)]);
+    }
+}
+
+#[test]
+fn own_devices_keep_one_photo_and_a_new_device_of_either_side_gets_it() {
+    let net = LoopbackNetwork::default();
+    let mut alice = Runtime::new("alice-own", &net);
+    let mut carol = Runtime::new("carol-own", &net);
+    let mut phone = Runtime::new("phone-own", &net);
+    let a = common::create_profile(&mut alice, "p-a", "Alice");
+    let c = common::create_profile(&mut carol, "p-c", "Carol");
+    let n = phone.open("p-n");
+    let (ac, ca) = connect(&mut alice, &a, &mut carol, &c, "ac");
+    set_photo(&mut alice, &a, "a1", Some(webp(1)));
+    set_photo(&mut carol, &c, "c1", Some(webp(9)));
+    settle_all(&mut [(&mut alice, &a), (&mut carol, &c)]);
+    let carols = photo(&carol, &c, None).unwrap();
+
+    link_phone(&mut alice, &a, &mut carol, &c, &mut phone, &n);
+    // The new device has both: her own photo from her other device, and Carol's from Carol (a contact's newly linked
+    // device gets the photo).
+    let on_phone = ids(&phone, &n)[0].clone();
+    assert_eq!(photo(&phone, &n, None), photo(&alice, &a, None));
+    assert_eq!(photo(&phone, &n, Some(&on_phone)), Some(carols));
+    assert_eq!(
+        photo(&alice, &a, Some(&ac)),
+        photo(&carol, &c, None),
+        "unchanged"
+    );
+
+    let settle = |alice: &mut Runtime, carol: &mut Runtime, phone: &mut Runtime| {
+        for _ in 0..3 {
+            settle_all(&mut [(&mut *alice, &a), (&mut *carol, &c), (&mut *phone, &n)]);
+        }
+    };
+    // A change on the phone reaches the other device and the contact.
+    set_photo(&mut phone, &n, "p1", Some(webp(2)));
+    settle(&mut alice, &mut carol, &mut phone);
+    assert_eq!(photo(&alice, &a, None), photo(&phone, &n, None));
+    assert_eq!(photo(&carol, &c, Some(&ca)), photo(&phone, &n, None));
+    // And a removal on the other device.
+    set_photo(&mut alice, &a, "a2", None);
+    settle(&mut alice, &mut carol, &mut phone);
+    assert_eq!(photo(&phone, &n, None), None);
+    assert_eq!(photo(&carol, &c, Some(&ca)), None);
+
+    // Two changes made apart get the same seq: both devices end with the same one, and so does the contact.
+    set_photo(&mut alice, &a, "a3", Some(webp(3)));
+    set_photo(&mut phone, &n, "p3", Some(webp(4)));
+    settle(&mut alice, &mut carol, &mut phone);
+    let one = photo(&alice, &a, None).expect("a photo");
+    assert_eq!(photo(&phone, &n, None).as_ref(), Some(&one));
+    assert_eq!(photo(&carol, &c, Some(&ca)).as_ref(), Some(&one));
+
+    // Carol's later change reaches Alice's newly linked device as well as her first one.
+    set_photo(&mut carol, &c, "c2", Some(webp(5)));
+    settle(&mut alice, &mut carol, &mut phone);
+    assert_eq!(photo(&phone, &n, Some(&on_phone)), photo(&carol, &c, None));
+}
