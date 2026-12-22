@@ -249,6 +249,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/android/app/src/main/java/org/lonunjie/om/ShareIn.java",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/android/app/src/main/res/drawable/ic_launcher_foreground.xml",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -2433,6 +2440,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/share/incomingShare.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/share/incomingShare.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/sw/busy.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -2483,6 +2504,13 @@
     },
     {
       "path": "apps/web/src/sw/register.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/sw/shareInbox.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -18555,6 +18583,20 @@
     },
     {
       "path": "packages/om-web-platform/src/host/save.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-web-platform/src/host/share.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-web-platform/src/host/share.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

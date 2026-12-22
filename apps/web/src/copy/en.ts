@@ -869,6 +869,8 @@ export interface AppStrings {
   readonly settingsPlugins: string;
   readonly settingsHistory: string;
   readonly backToChats: string;
+  /** Another app shared something to OM (ADR-0364); the person picks the chat. */
+  readonly shareIn: { readonly title: string; readonly what: (files: number, text: boolean) => string; readonly skipped: (n: number) => string; readonly cancel: string };
   readonly backToSettings: string;
   readonly safetyCode: { readonly reminder: string; readonly action: string };
   /** The new-conversation action beside the chat list (NAVIGATION_AND_OMNIBAR.md, default shell). */
@@ -1478,6 +1480,15 @@ export const appStrings: AppStrings = {
   settingsPlugins: "Plugins",
   settingsHistory: "Import and export",
   backToChats: "Back to chats",
+  shareIn: {
+    title: "Choose a chat to share to",
+    what: (files, text) => {
+      const parts = [...(text ? ["text"] : []), ...(files === 0 ? [] : [files === 1 ? "1 file" : `${String(files)} files`])];
+      return parts.length === 0 ? "Nothing here can be shared." : `Adds ${parts.join(" and ")} to your message. Nothing is sent until you press send.`;
+    },
+    skipped: (n) => (n === 1 ? "1 file was left out because it is too big or unreadable." : `${String(n)} files were left out because they are too big or unreadable.`),
+    cancel: "Cancel",
+  },
   backToSettings: "Back to settings",
   safetyCode: {
     reminder: "If you lose this device, only your safety code can get your account back. Keep a paper copy; it takes a minute and shows only once.",

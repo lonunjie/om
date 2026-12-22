@@ -1,6 +1,8 @@
 import type { CallMediaProvider } from "@om/provider-http";
 // The connected application shell shared by the production Core composition and the dev/e2e entries: conversation
 // list, requests, conversation view, composer, Settings > Devices / Recovery. It only talks to a CoreClient.
+import type { PickedFile } from "@om/platform-api";
+import { useIncomingShare, type IncomingShare, type ShareStore } from "../share/incomingShare";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type MessageId, type OperationId } from "@om/platform-api";
 import {
@@ -98,6 +100,8 @@ const NO_STAGED: readonly StagedItem[] = [];
 
 export interface ShellProps {
   readonly services: ConversationServices;
+  /** What another app shared to OM (ADR-0364); the page's own inbox when absent. */
+  readonly shareStore?: ShareStore;
   readonly callDriver?: CallDriver | undefined;
   /** Room calls (ADR-0300), present only in engineering builds that turned group calls on. */
   readonly groupCallDriver?: GroupCallDriver | undefined;
@@ -155,7 +159,7 @@ export function Shell(props: ShellProps) {
   return <PhotoSourceContext.Provider value={photos}><ShellBody {...props} /></PhotoSourceContext.Provider>;
 }
 
-function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest }: ShellProps) {
+function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest }: ShellProps) {
   useAlertsRefresh(services, alerts); // renews the Home's registration at start when alerts are on (ADR-0210)
   const inviteScan = useQrScanner(scannerCopy);
   const mine = useMyPhoto(services);
@@ -206,6 +210,10 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
     return () => { live = false; };
   }, [draftSync]);
   const list = useConversationList(services);
+  const { share, clear: clearShare } = useIncomingShare(shareStore);
+  const [shared, setShared] = useState<ReadonlyMap<ConversationId, readonly PickedFile[]>>(() => new Map());
+  // A share is offered from the chat list: only a chat the person picks after it arrived receives it.
+  const offered = useRef<IncomingShare | null>(null);
   const reconnect = useLiveQuery(services, { kind: "GetRelationshipRestore", ctx: services.ctx }, "reconnect");
   const reconnectContacts = reconnect.status === "ready" ? reconnect.value.value : [];
   // What each row shows beyond name and time: the latest message, and what has arrived since the chat was last shown here.
@@ -527,6 +535,20 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
   const attention = safetyCode !== undefined;
   // Chats is a place, not "back": going there must not walk the history through the settings pages that were open.
   const toChatsRoot = (): void => { go(CHATS); };
+  useEffect(() => { if (share !== null) go(CHATS); }, [share, go]);
+  useEffect(() => {
+    if (share === null) return;
+    if (selected === null) { offered.current = share; return; }
+    if (offered.current !== share || selectedIsGroup(selected) || list.status !== "ready" || !list.value.some((c) => c.id === selected && c.relationship !== "restored")) return;
+    if (share.text !== "") {
+      const before = drafts.get(selected) ?? "";
+      const next = before === "" ? share.text : `${before}\n${share.text}`;
+      setDrafts((d) => new Map(d).set(selected, next));
+      draftSync?.save(selected, next);
+    }
+    if (share.files.length > 0) setShared((m) => new Map(m).set(selected, share.files));
+    clearShare();
+  }, [share, selected, list]);
   const profileControl = (
     <>
       <ConnectedProfileSwitcher labels={switcherLabels} />
@@ -854,6 +876,14 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
                 {invite !== undefined && !emptyInviteFirst ? <Button variant="quiet" onClick={() => { openNew("share"); }}><Icon name="plus" size={20} />{t.newConversation.action}</Button> : null}
               </span>
             </header>
+            {share === null ? null : (
+              <section className="om-page om-stack" aria-labelledby="om-share-h">
+                <Text as="h2" size="lg" weight="bold" id="om-share-h">{t.shareIn.title}</Text>
+                <Text as="p" tone="secondary">{t.shareIn.what(share.files.length, share.text !== "")}</Text>
+                {share.skipped > 0 ? <p role="alert">{t.shareIn.skipped(share.skipped)}</p> : null}
+                <Button variant="quiet" onClick={clearShare}>{t.shareIn.cancel}</Button>
+              </section>
+            )}
             <SystemAlerts
               onShowing={setAlertShowing}
               freeUse={home?.freeUse} update={home?.update} onUpdate={() => { openSettings("beacon", "delivery", "beacon.update"); }}
@@ -982,6 +1012,7 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
             onDraftChange={(next) => { setDrafts((d) => new Map(d).set(selected, next)); draftSync?.save(selected, next); }}
             {...(capture === undefined ? {} : { capture })} staged={staged.get(selected) ?? NO_STAGED}
             onStagedChange={(next) => { setStaged((m) => new Map(m).set(selected, next)); }}
+            {...(shared.has(selected) ? { incoming: shared.get(selected) as readonly PickedFile[], onIncomingTaken: () => { setShared((m) => { const n = new Map(m); n.delete(selected); return n; }); } } : {})}
             replyTo={replies.get(selected) ?? null} onCancelReply={() => { setReplies((m) => { const n = new Map(m); n.delete(selected); return n; }); }}
             linkPreviews={linkPreviews && !disappearing}
             trailing={<>

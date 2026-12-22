@@ -8,6 +8,7 @@ import { asConversationId, asOperationId, asPersonId, asProfileId, unavailable, 
 import type { CapabilityEntry, CapabilityReport, FamilyName } from "@om/platform-api";
 import { createActionRegistry, createMemoryKeyValue, createProfileScopedState, ProfileProvider, type PluginsService, type PortabilityService } from "@om/ui";
 import { Shell } from "./Shell";
+import { createShareStore } from "../share/incomingShare";
 import { DisplayContext, type DisplayServices } from "./DisplayScreen";
 import { DEFAULT_DISPLAY } from "./displayPrefs";
 import { SECTION_PAGE, settingEntry } from "./settingsRegistry";
@@ -377,5 +378,22 @@ describe("archive (ADR-0316)", () => {
     const chats = screen.getByRole("listbox", { name: "Conversations" });
     expect(within(chats).queryByRole("option", { name: /Bob/ })).toBeNull();
     expect(within(chats).getByRole("option", { name: /Ann/ })).toBeTruthy();
+  });
+});
+
+describe("sharing into OM (ADR-0364)", () => {
+  it("asks for a chat, fills that chat's composer and sends nothing", async () => {
+    const user = userEvent.setup();
+    const file = { name: "note.txt", size: 2, mimeType: "text/plain", bytes: () => Promise.resolve(new Uint8Array([1, 2])) };
+    const shareStore = createShareStore({ take: () => Promise.resolve({ text: "look at this", files: [file], skipped: 0 }), subscribe: () => () => undefined });
+    await mount([contact("bob", "Bob", "hello")], [], undefined, undefined, "/chats#bob", undefined, undefined, { shareStore });
+    expect(await screen.findByRole("heading", { name: "Choose a chat to share to" })).toBeTruthy();
+    // The chat that happened to be open is not taken as the choice.
+    expect(window.location.pathname).toBe("/");
+    await user.click(within(screen.getByRole("listbox", { name: "Conversations" })).getByRole("option", { name: /Bob/ }));
+    expect((await screen.findByRole<HTMLTextAreaElement>("textbox")).value).toBe("look at this");
+    expect(await screen.findByText("note.txt")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Choose a chat to share to" })).toBeNull();
+    expect(screen.getAllByText("hello").length).toBeGreaterThan(0);
   });
 });

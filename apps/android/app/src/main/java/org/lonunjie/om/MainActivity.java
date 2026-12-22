@@ -42,6 +42,7 @@ public final class MainActivity extends Activity {
   private BundleServer server;
   private HostBridge bridge;
   private SaveFiles saves;
+  private ShareIn shares;
   private ValueCallback<Uri[]> pendingFiles;
   private PermissionRequest pendingPermission;
 
@@ -80,6 +81,7 @@ public final class MainActivity extends Activity {
 
     bridge = new HostBridge(this);
     saves = new SaveFiles(this, bridge, REQUEST_SAVE);
+    shares = new ShareIn(this, bridge);
     bridge.attach(web, BuildConfig.WEB_HOST);
 
     web.setWebViewClient(new HostClient());
@@ -113,6 +115,7 @@ public final class MainActivity extends Activity {
   @Override
   protected void onDestroy() {
     if (saves != null) saves.close();
+    if (shares != null) shares.close();
     if (web != null) web.destroy();
     super.onDestroy();
   }

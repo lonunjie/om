@@ -4,6 +4,7 @@
 import { createShell, type ShellCache, type ShellStorage } from "./core";
 import { idbKv } from "./idb-kv";
 import { onNotificationClick, onPush, type PushDeps, type WindowLike } from "./push";
+import { SHARE_PATH, idbShareSlot, receiveShare } from "./shareInbox";
 import { TRUST_ROOT } from "./trust-root";
 
 interface ExtendableEventLike extends Event {
@@ -71,7 +72,10 @@ sw.addEventListener("message", (e) => {
 sw.addEventListener("fetch", (e) => {
   const { request } = e;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== sw.location.origin) return;
+  if (url.origin !== sw.location.origin) return;
+  // The system's share sheet posts here (ADR-0364); the worker answers, so what was shared never leaves the device.
+  if (request.method === "POST" && url.pathname === SHARE_PATH) { e.respondWith(receiveShare(request, idbShareSlot)); return; }
+  if (request.method !== "GET") return;
   e.respondWith(shell.respond(url.pathname, request.mode === "navigate").then((r) => r ?? fetch(request), () => fetch(request)));
 });
 
