@@ -31,6 +31,13 @@ const firefoxMediaPrefs = {
 };
 const OTHER_ENGINE_IGNORE = /(chromium|live-relay|live-invite)\.spec\.ts/;
 
+// An iPhone browser tab is first asked to add OM to the Home Screen (ADR-UIUX-0020). The iPhone-size runs start as someone
+// who chose to carry on in the browser; phone-first-run.spec.ts checks the step itself.
+const homeScreenAnswered = {
+  cookies: [],
+  origins: [4174, 4175, 4176, 4177, 4178, 4179, 4180, 4181].map((port) => ({ origin: `http://localhost:${String(port)}`, localStorage: [{ name: "om-home-screen-first-skipped-v1", value: "1" }] })),
+};
+
 export default defineConfig({
   testDir: ".",
   testMatch: "*.spec.ts",
@@ -70,6 +77,9 @@ export default defineConfig({
     // WebKit gets one retry (Firefox one, for a call-recovery reason above): on a loaded macOS host it intermittently times out a test that passes alone (lock, the long three-person Rooms run,
     // peer-recovery confirm); every such test passed in isolation and on Chromium and Firefox. A retried pass is reported as "flaky", never hidden. (The 2026-11-23 full run on the build host had two such cases, a WebKit "Page crashed" and a closed WebKit context; both passed on the retry.)
     { name: "webkit", use: { ...devices["Desktop Safari"] }, testIgnore: OTHER_ENGINE_IGNORE, retries: 1 },
+    // Phone-sized runs: the same specs with a phone's screen size, touch and user agent in the desktop engines. This is emulation, not a test on a phone.
+    { name: "phone-chromium", use: { ...devices["Pixel 7"], launchOptions: { args: cameraArgs } }, testIgnore: /(cross|live-relay|live-invite)\.spec\.ts/ },
+    { name: "phone-webkit", use: { ...devices["iPhone 15"], storageState: homeScreenAnswered }, testIgnore: OTHER_ENGINE_IGNORE, retries: 1 },
     ...(live ? [{ name: "live-chromium", use: { ...devices["Desktop Chrome"] }, testMatch: /live-(relay|invite)\.spec\.ts/, timeout: 240_000 }] : []),
   ],
 });

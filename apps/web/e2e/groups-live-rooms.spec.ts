@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 import {
   closeAll, createGroup, expectSealedOnly, firstLink, hears, joinByLink, joinGroup, meet, nextLink, openGroup, readyGroups, roomLog, say, startPerson, type Person,
 } from "./groups-live-people.ts";
-import { reopen } from "./helpers.ts";
+import { reopen, toList } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4180" });
 test.setTimeout(240_000);
@@ -21,6 +21,7 @@ test("New group is reachable from the Omnibar and Chats", async ({ browser }) =>
   const bob = await joinByLink(browser, "Bob", await firstLink(alice), alice);
   everyone.push(bob);
 
+  await toList(alice.page);
   await alice.page.getByRole("option", { name: /Bob/ }).click();
   await alice.page.keyboard.press("Control+K");
   const omni = alice.page.getByRole("dialog", { name: "Omnibar" });
@@ -33,6 +34,7 @@ test("New group is reachable from the Omnibar and Chats", async ({ browser }) =>
   await sheet.getByRole("checkbox", { name: /Bob/ }).check();
   await sheet.getByRole("button", { name: "Close", exact: true }).click();
   await expect(sheet).toBeHidden();
+  await toList(alice.page);
   await expect(alice.page.getByRole("option", { name: /Weekend plans/ })).toHaveCount(0);
 
   await alice.page.getByRole("button", { name: "New group", exact: true }).click();
@@ -203,6 +205,7 @@ test("three people who all know each other: join, names from each device's conta
   await sheet.getByRole("group", { name: "Remove Carol from Trio?" }).getByRole("button", { name: "Remove", exact: true }).click();
   await expect(sheet.getByRole("list", { name: "People in this group" }).getByRole("listitem").filter({ hasText: "Carol" })).toHaveCount(0);
   await sheet.getByRole("button", { name: "Close" }).click();
+  await toList(carol.page);
   await expect(carol.page.getByRole("option", { name: /Trio/ })).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(() => minted(alice), { timeout: 60_000 }).toBeGreaterThan(before.alice);
   await expect.poll(() => minted(bob), { timeout: 60_000 }).toBeGreaterThan(before.bob);
@@ -228,6 +231,7 @@ test("a held invitation: the device has no groups module yet, the reload keeps t
 
   // Bob's base Core verifies the invitation and holds it: a calm entry, nothing accepted, nobody told.
   const held = bob.page.getByRole("region", { name: "Group invitations waiting" });
+  await toList(bob.page); // the entry sits above the chat list, which a phone shows on its own
   await expect(held.getByText("You have a group invitation")).toBeVisible({ timeout: 60_000 });
   await expect(held.getByText("Alice invited you to Chess club")).toBeVisible();
   await expect(bob.page.getByRole("button", { name: "Join" })).toHaveCount(0);
@@ -235,6 +239,7 @@ test("a held invitation: the device has no groups module yet, the reload keeps t
   // Bob closes the page and opens it again while the invitation is held and the module is still not loaded: the entry is still there.
   await bob.page.reload();
   await reopen(bob.page);
+  await toList(bob.page);
   await expect(held.getByText("Alice invited you to Chess club")).toBeVisible({ timeout: 60_000 });
   expect(bob.wasm.filter((u) => /om_wasm_groups/.test(u))).toEqual([]);
 

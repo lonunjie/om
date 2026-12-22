@@ -4,7 +4,7 @@
 // and polled from per-Room mailboxes. The groups module is a lazily loaded signed asset (ADR-0187): the page does not fetch it at first load, fetches
 // and verifies it when a person first uses groups, then restarts onto it. The bundle is dev-marked only because the local Home needs the loopback flags. The Home only ever sees sealed objects; the test checks that on the wire.
 import { expect, test, type Page } from "@playwright/test";
-import { noPasskeys, onboard, walkSetup, addIdentity } from "./helpers.ts";
+import { noPasskeys, onboard, walkSetup, addIdentity, toList } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4180" });
 
@@ -13,7 +13,7 @@ const RELAY = "http://127.0.0.1:8788";
 type Who = "alice" | "bob";
 async function asIdentity(page: Page, state: { who: Who }, who: Who): Promise<void> {
   if (state.who === who) return;
-  await page.getByRole("button", { name: "Settings" }).waitFor();
+  await toList(page);
   const other = page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator(":not([aria-current])"));
   await other.click();
   await expect(page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator("[aria-current]"))).toHaveCount(1);

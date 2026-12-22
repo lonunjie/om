@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 const axeSource = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 
@@ -101,17 +101,57 @@ export async function addIdentity(page: Page): Promise<void> {
   await page.getByRole("button", { name: /Add another profile/ }).click();
 }
 
+// A wide screen names the button that opens Settings "<name>, Settings"; the lower-case "Back to settings" on a phone is not it.
+const settingsButton = (page: Page) => page.getByRole("button", { name: /(^|, )Settings/ });
+
+/**
+ * Presses one of a message's actions the way this screen offers it: its own button where the screen can hover; on a phone,
+ * the menu that a tap on the message opens (ADR-UIUX-0021). For "React" the menu itself holds the choices.
+ */
+export async function pressMessageAction(button: Locator): Promise<void> {
+  const page = button.page();
+  if (!(await page.evaluate(() => matchMedia("(hover: none)").matches))) { await button.click(); return; }
+  const action = (await button.getAttribute("aria-label"))?.split(":")[0] ?? "";
+  // A tap while typing only puts the keyboard away, so put it away first.
+  await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
+  const row = button.locator("xpath=ancestor::div[contains(concat(' ', @class, ' '), ' om-conv-view__row ')][1]");
+  await row.locator(".om-conv-view__bubble").tap({ position: { x: 12, y: 6 } });
+  if (action !== "React") await page.getByRole("dialog", { name: "Message options" }).getByRole("button", { name: action, exact: true }).click();
+}
+
+/** The app proper is on screen: its Settings button, or on a phone the chat that is open. */
+export const appUp = (page: Page) => settingsButton(page).or(page.getByRole("button", { name: "Back to chats" })).filter({ visible: true }).first();
+
+/** A phone shows one pane at a time: from a chat or a Settings page, step back to the list, where the Settings button and the profiles are. */
+export async function toList(page: Page): Promise<void> {
+  const settings = settingsButton(page);
+  const back = page.getByRole("button", { name: /^(Back to chats|Back to settings|Chats)$/ }).filter({ visible: true });
+  for (let step = 0; step < 2; step++) { // at most: a Settings sub-page, then Settings itself
+    await expect(settings.or(back).filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
+    if (await settings.isVisible()) return;
+    await back.first().click();
+  }
+  await settings.waitFor();
+}
+
+/** From Settings to the chat list: a wide screen closes it with the button that opened it, a phone steps back. */
+export async function closeSettings(page: Page): Promise<void> {
+  const toggle = page.getByRole("button", { name: /, Settings/ });
+  if (await toggle.isVisible()) await toggle.click();
+  else await toList(page);
+}
+
 /**
  * After a reload every identity is behind its vault. A key kept in this browser opens by itself; a vault that wants a click
- * shows "Open my chats". Either way, finish when the app proper (its Settings button) is up.
+ * shows "Open my chats". Either way, finish when the app proper is up: its Settings button, or on a phone the chat that was open.
  */
 export async function reopen(page: Page, timeout = 30_000): Promise<void> {
-  const settings = page.getByRole("button", { name: "Settings" });
+  const up = appUp(page);
   const unlock = page.getByRole("button", { name: "Open my chats", exact: true });
   for (const deadline = Date.now() + timeout; Date.now() < deadline;) {
-    if (await settings.isVisible()) return;
+    if (await up.isVisible()) return;
     if (await unlock.isVisible()) await unlock.click({ timeout: 2_000 }).catch(() => undefined); // it may have unlocked by itself meanwhile
     await page.waitForTimeout(200);
   }
-  await expect(settings).toBeVisible({ timeout: 1_000 });
+  await expect(up).toBeVisible({ timeout: 1_000 });
 }

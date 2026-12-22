@@ -459,6 +459,8 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
     }
   };
   const canCopySecret = invite !== undefined && invite.platform.clipboard().state !== "unavailable";
+  // Copying a message's text from its touch menu (ADR-UIUX-0021): private content, so the same path as a secret.
+  const copyMessage = canCopySecret ? async (text: string): Promise<boolean> => (await copySecret(text)) !== "failed" : undefined;
   const installState = useInstall();
   // Which parts of Settings this host can show (ADR-UIUX-0019): a page with none of its sections is not offered.
   const sectionOn: Readonly<Record<SettingsSection, boolean>> = {
@@ -942,6 +944,7 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
               onBack={toChats} onLeft={() => { groups.refresh(); toChats(); }} refreshKey={groupTick} onChanged={groups.refresh} events={groupEvents}
               rejoinReviews={groups.rejoin.reviews.filter((r) => r.conversationId === asGroupId(selected))}
               onReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }} replyingTo={replies.get(selected)?.messageId ?? null}
+              onCopyText={copyMessage}
               focusMessageId={hitFocus !== null && hitFocus.chat === selected && hitFocus.ctx === services.ctx ? hitFocus.messageId : undefined}
               mute={muteFor(selected)}
               archive={archiveFor(selected)}
@@ -962,6 +965,7 @@ function ShellBody({ services, callDriver, groupCallDriver, callMedia, groupsSet
                   ))}
                 </ul>
               ) : undefined}
+              onCopyText={copyMessage}
               onReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }} replyingTo={replies.get(selected)?.messageId ?? null} focusMessageId={hitFocus !== null && hitFocus.chat === selected && hitFocus.ctx === services.ctx ? hitFocus.messageId : undefined} />
           )
         }

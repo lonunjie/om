@@ -1,6 +1,7 @@
 # Phone first, and the other open suggestions (2026-12-22)
 
-**Status:** approved items are being built; the rest are recorded so they are not lost.
+**Status:** items 1, 2, 3 and 5 are built; the rest are recorded so they are not lost. Later the same day the orchestrator
+session for Construction took over the open work: the phone chat screen and composer, the Firefox group rooms hang, and more.
 
 **Design sources read:** [`AGENT_UX_BRIEF.md`](../ux-design/AGENT_UX_BRIEF.md), [`UI_UX_SYSTEM.md`](../architecture/ux/UI_UX_SYSTEM.md),
 [`OMNIBAR_AND_NAVIGATION.md`](../ux-design/specs/OMNIBAR_AND_NAVIGATION.md), [`MOBILE_SHELL_PROTOTYPE.md`](../ux-design/specs/MOBILE_SHELL_PROTOTYPE.md)
@@ -14,11 +15,15 @@ phone size failed 11 tests. All those examined were tests assuming two panes, no
 
 | # | Suggestion | State (2026-12-22) |
 |---|---|---|
-| 1 | Run the browser tests at phone size every time (Pixel on Chromium, iPhone on WebKit). This is emulation, not a device test. | approved, being built |
-| 2 | Design for the phone first: the UX brief's definition of done says phone first, the wide screen is the adaptation. | approved, being built |
-| 3 | On a phone, clean message bubbles: press and hold for a message's actions, swipe to reply. A named button stays for screen readers and keyboards, because a gesture can never be the only way. | approved, being built |
-| 4 | Try it on a real phone (about ten minutes, not a release blocker): keyboard over the message box, notifications, install, camera and QR, share sheet, back swipe. Emulation shows none of these well. | open, needs a person |
-| 5 | Two tests still force a desktop window in the phone profiles: the group rooms test (`groups-live-people.ts`) and the live account recovery test (`peer-recovery-live.spec.ts`). Let them take the profile's size. | approved with 1 |
+| 1 | Run the browser tests at phone size every time (Pixel on Chromium, iPhone on WebKit). This is emulation, not a device test. | built |
+| 2 | Design for the phone first: the UX brief's definition of done says phone first, the wide screen is the adaptation. | built |
+| 3 | On a phone, clean message bubbles: press and hold for a message's actions, swipe to reply. A named button stays for screen readers and keyboards, because a gesture can never be the only way. | built |
+| 4 | Try it on a real phone (about ten minutes, not a release blocker): keyboard over the message box, notifications, install, camera and QR, share sheet, back swipe. Emulation shows none of these well. Add: press-and-hold and swipe to reply on an iPhone, where the tests can only tap. | open, needs a person |
+| 5 | Two tests still force a desktop window in the phone profiles: the group rooms test (`groups-live-people.ts`) and the live account recovery test (`peer-recovery-live.spec.ts`). Let them take the profile's size. | built |
+
+What item 3 turned into: [`ADR-UIUX-0021`](../ux-design/design-decisions/ADR-UIUX-0021-message-actions-on-touch-and-phone-first.md).
+A plain tap opens the same menu as press-and-hold, and the menu has Copy text, because holding a message replaces the
+phone's own text selection.
 
 ## Other open suggestions
 

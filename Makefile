@@ -58,7 +58,7 @@ core-wasm: ## core_kernel: build packages/om-core-wasm/dist/om_wasm.wasm (releas
 web-guard: ## web workspace guard: no remote subresources, inline scripts, or harness import in app code (no Node needed)
 	$(PY) tools/web_guard.py
 
-web-e2e: ## browser suite on GitHub, the default (pushed commit, 18 machines); waits for the result
+web-e2e: ## browser suite on GitHub, the default (pushed commit, 20 machines); waits for the result
 	sh tools/e2e_cloud.sh
 
 web-e2e-local: ## the same suite on this machine, when GitHub cannot be used (Playwright cache; no downloads)

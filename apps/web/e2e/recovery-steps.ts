@@ -2,7 +2,7 @@
 // sheet, and the Recovery screen. Each does only what a person can do on screen.
 import { expect, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET } from "./admission-fixture.ts";
-import { chooseOwnRelay } from "./helpers.ts";
+import { chooseOwnRelay, toList } from "./helpers.ts";
 
 // A name with a dot: a key sheet cannot name a bare address, and `*.localhost` is this machine (RFC 6761).
 export const HOME = "http://home.localhost:8789";
@@ -34,6 +34,7 @@ export async function connectToHome(page: Page): Promise<void> {
 
 /** Settings > Save my safety code: the groups, written back in as the check asks. */
 export async function saveSafetyCode(page: Page): Promise<string[]> {
+  await toList(page); // a phone may be showing a chat, without the Settings button
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Save my safety code" }).click();
   return writeDown(page);
@@ -53,7 +54,8 @@ export async function writeDown(page: Page): Promise<string[]> {
     await box.fill(groups[n - 1] ?? "");
   }
   await page.getByRole("button", { name: "Confirm" }).click();
-  await expect(page.getByRole("button", { name: "Settings" })).toBeVisible({ timeout: 30_000 });
+  // Back in the app: a wide screen shows the Settings button, a phone stays on the Settings screen.
+  await expect(page.getByRole("button", { name: "Settings" }).or(page.getByRole("heading", { name: "Settings", exact: true })).filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 });
   return groups;
 }
 

@@ -99,6 +99,15 @@ export interface ConversationCopy {
     readonly failed: string;
   };
   /** The contact detail sheet and the nickname (ADR-0196). */
+  /** The menu of one message's actions, opened from the message on a touch screen (ADR-UIUX-0021). */
+  readonly messageActions: {
+    /** Title of the menu. */
+    readonly title: string;
+    readonly close: string;
+    readonly copyText: string;
+    readonly copied: string;
+    readonly copyFailed: string;
+  };
   /** Said in the chat of someone added without asking (ADR-0361). The name is the one they typed. */
   readonly joinedByInvite: (name: string) => string;
   readonly contact: {

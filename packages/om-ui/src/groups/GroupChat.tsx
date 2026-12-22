@@ -25,6 +25,8 @@ import { ExpressivePickerControl, ExpressivePickerSheet } from "../expressive/Pi
 import type { ExpressiveSurface } from "../expressive/host";
 import type { ReplyTarget } from "../conversations/ConversationView";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, ReplyChip, gistOf } from "../conversations/chatContext";
+import { MessageActionsSheet, TouchBubble, useTouchScreen, type MessageAction } from "../conversations/touchActions";
+import { useToast } from "../shell/layout/Toast";
 import type { GroupsCopy } from "./copy";
 import { useUnexpired } from "../conversations/disappearing";
 import { GroupMembers } from "./GroupMembers";
@@ -64,6 +66,8 @@ export interface GroupChatProps {
   readonly onReply?: (target: ReplyTarget) => void;
   /** The message a reply is being written to, marked in the timeline. */
   readonly replyingTo?: MessageId | null;
+  /** Puts a message's text on the clipboard, at the person's request. Without it the touch menu offers no copy. */
+  readonly onCopyText?: ((text: string) => Promise<boolean>) | undefined;
   readonly expressive?: ExpressiveSurface | undefined;
   readonly attachmentCopy?: AttachmentCopy;
   /** Mute this group on this device (ADR-0311 amendment), offered in the people sheet; without it no mute is offered. */
@@ -82,7 +86,7 @@ function timeline(messages: readonly GroupMessageView[], notices: readonly Group
 }
 
 /** A group is an ordinary conversation with more people: the same header, bubbles and rhythm as a chat, plus who said it and a people sheet. */
-export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, focusMessageId, expressive, attachmentCopy, mute, archive }: GroupChatProps) {
+export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive }: GroupChatProps) {
   const c = copy.chat;
   const api = groupApiOf(services);
   const [bump, setBump] = useState(0);
@@ -98,6 +102,9 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const [deleting, setDeleting] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [marked, setMarked] = useState<string | null>(null);
+  const touch = useTouchScreen();
+  const toast = useToast();
+  const [actionsFor, setActionsFor] = useState<string | null>(null);
   const [receivedPack, setReceivedPack] = useState<{ messageId: MessageId; index: number; sender: string } | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const count = messages.length + notices.length;
@@ -143,6 +150,45 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     setMarked(target);
     setTimeout(() => { setMarked((m) => (m === target ? null : m)); }, 2400);
   };
+  const reply = (m: GroupMessageView): void => {
+    onReply?.({ messageId: asMessageId(m.id), preview: Array.from(m.text).slice(0, 140).join(""), hasAttachment: (m.attachments?.length ?? 0) > 0, outgoing: names.isYou(m.senderAccount), who: senderLabel(m.senderAccount) });
+  };
+  const copyText = (text: string): void => {
+    const fail = (): void => { setFailed(c.messageActions.copyFailed); };
+    onCopyText?.(text).then((ok) => {
+      if (!ok) { fail(); return; }
+      setFailed(null);
+      if (toast === null) setSaid(c.messageActions.copied); else toast.show(c.messageActions.copied);
+    }, fail);
+  };
+  /** What can be done with one message, the same for its buttons and for the touch menu. */
+  const offered = (m: GroupMessageView) => {
+    const canChange = detail.canSend && names.isYou(m.senderAccount);
+    return {
+      canReact: detail.canSend,
+      canReply: onReply !== undefined && detail.canSend,
+      canEdit: canChange,
+      canDelete: canChange,
+      canCopy: onCopyText !== undefined && m.text.trim() !== "",
+    };
+  };
+  const menu = (m: GroupMessageView) => {
+    const can = offered(m);
+    const actions: MessageAction[] = [];
+    if (can.canReply) actions.push({ key: "reply", label: c.reply.action, icon: "reply", run: () => { reply(m); } });
+    if (can.canCopy) actions.push({ key: "copy", label: c.messageActions.copyText, icon: "copy", run: () => { copyText(m.text); } });
+    if (can.canEdit) actions.push({ key: "edit", label: c.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id: m.id, text: m.text }); } });
+    if (can.canDelete) actions.push({ key: "delete", label: c.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(m.id); } });
+    return (
+      <MessageActionsSheet title={c.messageActions.title} closeLabel={c.messageActions.close} onClose={() => { setActionsFor(null); }} actions={actions}
+        react={!can.canReact ? undefined : {
+          label: c.react.picker, set: c.react.set,
+          onPick: (key, present) => { act("group-react-message", { messageId: m.id, reaction: key, present }, c.react.failed); },
+          isMine: (key) => m.reactions?.some((r) => r.key === key && r.mine) ?? false,
+        }} />
+    );
+  };
+  const menuMessage = actionsFor === null ? undefined : messages.find((m) => m.id === actionsFor);
   const changed = (what: "invited" | "removed"): void => { setBump((n) => n + 1); setSaid(what === "invited" ? copy.done.invited : copy.done.removed); onChanged?.(); };
   return (
     <section className="om-conv-view" aria-label={group}>
@@ -173,20 +219,21 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
               const sameAsPrev = prev?.kind === "message" && prev.m.senderAccount === m.senderAccount && m.atMs - prev.m.atMs < RUN_GAP_MS;
               const lastOfRun = next?.kind !== "message" || next.m.senderAccount !== m.senderAccount || next.m.atMs - m.atMs >= RUN_GAP_MS;
               const direction = m.outgoing ? "outgoing" : "incoming";
-              const mine = names.isYou(m.senderAccount);
               const gist = gistOf(m.text, c.reply.attachment);
               const attachmentMessageId = m.attachmentMessageId;
               const original = m.replyTo === undefined ? undefined : messages.find((x) => x.id === m.replyTo);
-              const reply: ReplyView | undefined = m.replyTo === undefined ? undefined
+              const quoted: ReplyView | undefined = m.replyTo === undefined ? undefined
                 : original === undefined ? { messageId: asMessageId(m.replyTo), available: false }
                 : { messageId: asMessageId(original.id), available: true, outgoing: names.isYou(original.senderAccount), preview: Array.from(original.text).slice(0, 140).join("") };
+              const can = offered(m);
+              const inTouch = touch && editing?.id !== m.id && (can.canReact || can.canCopy);
               const react = (key: string, present: boolean): void => { setPicking(null); act("group-react-message", { messageId: m.id, reaction: key, present }, c.react.failed); };
               return (
                 <li key={m.id} id={`om-gmsg-${m.id}`} className="om-conv-view__item" data-found={marked === m.id ? "true" : undefined} data-direction={direction} data-joined={sameAsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
                   {m.outgoing || sameAsPrev ? <VisuallyHidden>{m.outgoing ? c.outgoing : c.incoming}</VisuallyHidden> : <span className="om-group-sender"><bdi>{senderLabel(m.senderAccount)}</bdi></span>}
                   <div className="om-conv-view__row">
-                    <div className="om-conv-view__bubble">
-                      {reply === undefined ? null : <Quote reply={reply} name={original === undefined ? "" : senderLabel(original.senderAccount)} copy={c.reply} onJump={(id) => { jumpTo(id); }} />}
+                    <TouchBubble className="om-conv-view__bubble" onOpenActions={inTouch ? () => { setActionsFor(m.id); } : undefined} onSwipeReply={inTouch && can.canReply ? () => { reply(m); } : undefined}>
+                      {quoted === undefined ? null : <Quote reply={quoted} name={original === undefined ? "" : senderLabel(original.senderAccount)} copy={c.reply} onJump={(id) => { jumpTo(id); }} />}
                       {editing?.id === m.id
                         ? <EditForm copy={c.change} text={editing.text} onChange={(next) => { setEditing({ id: m.id, text: next }); }} onSave={() => { act("group-edit-message", { messageId: m.id, text: editing.text }, c.change.editFailed, () => { setEditing(null); }); }} onCancel={() => { setEditing(null); }} />
                         : m.poll !== undefined ? <PollCard question={m.text} poll={m.poll} copy={copy.poll} busy={false} onVote={(optionIds) => { act("group-vote-poll", { pollId: m.id, optionIds }, copy.poll.failed); }} onClose={() => { act("group-close-poll", { pollId: m.id }, copy.poll.failed); }} />
@@ -202,23 +249,23 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                           }} />
                       )}
                       {expressive !== undefined && m.expressiveFallback === true ? <Text as="p" size="sm" tone="secondary">{expressive.copy.roomFallback}</Text> : null}
-                    </div>
-                    {!detail.canSend ? null : (
+                    </TouchBubble>
+                    {!can.canReact ? null : (
                       <ReactionControl
                         copy={c.react} gist={gist} open={picking === m.id} onToggle={() => { setPicking((p) => (p === m.id ? null : m.id)); }} onClose={() => { setPicking(null); }}
                         onPick={react} isMine={(key) => m.reactions?.some((r) => r.key === key && r.mine) ?? false}
                       />
                     )}
-                    {!detail.canSend || !mine ? null : (
+                    {!can.canEdit ? null : (
                       <>
                         <IconButton className="om-conv-view__reply" label={`${c.change.edit}: ${gist}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: m.id, text: m.text }); }} />
                         <IconButton className="om-conv-view__reply" label={`${c.change.delete}: ${gist}`} icon={<Icon name="trash" size={18} />} onClick={() => { setEditing(null); setDeleting(m.id); }} />
                       </>
                     )}
-                    {onReply === undefined || !detail.canSend ? null : (
+                    {!can.canReply ? null : (
                       <IconButton
                         className="om-conv-view__reply" label={`${c.reply.action}: ${gist}`} icon={<Icon name="reply" size={18} />} aria-pressed={replyingTo === m.id}
-                        onClick={() => { onReply({ messageId: asMessageId(m.id), preview: Array.from(m.text).slice(0, 140).join(""), hasAttachment: (m.attachments?.length ?? 0) > 0, outgoing: mine, who: senderLabel(m.senderAccount) }); }}
+                        onClick={() => { reply(m); }}
                       />
                     )}
                   </div>
@@ -242,6 +289,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       )}
       {detail.canSend ? null : <p className="om-group-paused" role="status">{c.paused}</p>}
       {footer}
+      {menuMessage === undefined ? null : menu(menuMessage)}
       {expressive !== undefined && receivedPack !== null && messages.some((m) => m.attachmentMessageId === receivedPack.messageId && !m.outgoing)
         ? <ExpressivePickerSheet services={services} surface={expressive} receivedPack={receivedPack} onClose={() => { setReceivedPack(null); }} /> : null}
       <p className="om-visually-hidden" role="status">{said}</p>

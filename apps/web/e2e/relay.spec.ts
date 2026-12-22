@@ -3,7 +3,7 @@
 // each other through it, and a reload does not lose the install's right to its own mailboxes. Everything the Home sees
 // is captured on the wire and checked for plaintext and for capabilities in URLs.
 import { expect, test, type Page } from "@playwright/test";
-import { noPasskeys, onboard, walkSetup, addIdentity, reopen } from "./helpers.ts";
+import { noPasskeys, onboard, walkSetup, addIdentity, reopen, toList } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4177" });
 
@@ -12,7 +12,7 @@ const RELAY = "http://127.0.0.1:8788";
 type Who = "alice" | "bob";
 async function asIdentity(page: Page, state: { who: Who }, who: Who): Promise<void> {
   if (state.who === who) return;
-  await page.getByRole("button", { name: "Settings" }).waitFor();
+  await toList(page);
   const other = page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator(":not([aria-current])"));
   await other.click();
   await expect(page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator("[aria-current]"))).toHaveCount(1);
@@ -72,6 +72,7 @@ test("two identities talk through the configured reference Home; the Home sees o
   // Reload: unlock both identities; the install keeps its right to its own mailboxes, so a new message still arrives.
   await page.reload();
   await reopen(page, 30_000);
+  await toList(page);
   const after = { who: "alice" as Who };
   await page.getByRole("option").click();
   await page.getByRole("textbox", { name: /message/i }).fill("after the reload");

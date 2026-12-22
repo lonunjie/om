@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup } from "./helpers.ts";
+import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, toList } from "./helpers.ts";
 
 // Permissions are granted by name only where the engine knows the name: Playwright's Firefox rejects "microphone" at context creation.
 // Geolocation is granted everywhere; the microphone, and the voice-note leg that needs it, only on Chromium (fake device flags in the config).
@@ -17,7 +17,7 @@ const MARKER = "SEED-FILE-CONTENT-7f3a-do-not-leak";
 type Who = "alice" | "bob";
 async function asIdentity(page: Page, state: { who: Who }, who: Who): Promise<void> {
   if (state.who === who) return;
-  await page.getByRole("button", { name: "Settings" }).waitFor();
+  await toList(page);
   const other = page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator(":not([aria-current])"));
   await other.click();
   await expect(page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator("[aria-current]"))).toHaveCount(1);

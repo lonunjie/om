@@ -4,7 +4,7 @@
 // passed between the contexts except what a person would carry: the invite link and the safety code. The dev-harness spec (peer-recovery.spec.ts)
 // covers the same screens with a stand-in Core; this one proves the real Core holds the text.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { noPasskeys, walkSetup } from "./helpers.ts";
+import { appUp, noPasskeys, toList, walkSetup } from "./helpers.ts";
 import { connectToHome, saveSafetyCode } from "./recovery-steps.ts";
 
 const APP = "http://localhost:4179";
@@ -22,7 +22,7 @@ async function start(context: BrowserContext, name: string): Promise<Page> {
 test("a text written while a contact is recovering is held on the real Core, never sent on its own, and handed back when declined", async ({ browser }) => {
   test.setTimeout(360_000);
   const contexts: BrowserContext[] = [];
-  const fresh = async (): Promise<BrowserContext> => { const c = await browser.newContext({ baseURL: APP, viewport: { width: 1280, height: 800 } }); contexts.push(c); return c; };
+  const fresh = async (): Promise<BrowserContext> => { const c = await browser.newContext({ baseURL: APP }); contexts.push(c); return c; };
   try {
     const alice = await start(await fresh(), "Alice");
     await alice.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
@@ -34,7 +34,8 @@ test("a text written while a contact is recovering is held on the real Core, nev
     await bob.getByText("Have an invite?").click();
     await bob.getByLabel("Invitation link").fill(new URL(link).href);
     await bob.getByRole("button", { name: "Accept invitation" }).click();
-    await expect(bob.getByRole("button", { name: "Settings" })).toBeVisible({ timeout: 60_000 });
+    await expect(appUp(bob)).toBeVisible({ timeout: 60_000 });
+    await toList(alice); // a phone shows one pane: the request is at the top of the list
     const request = alice.getByRole("region", { name: "Message request" }).filter({ hasText: "Bob" });
     await expect(request).toBeVisible({ timeout: 60_000 });
     await request.getByRole("button", { name: "Accept", exact: true }).click();
@@ -43,6 +44,7 @@ test("a text written while a contact is recovering is held on the real Core, nev
     // Bob saves the safety code after Alice is a contact, so the saved account knows her route. His side finishes connecting a few
     // exchanges after hers: until then the record leaves her out, is rewritten at most daily (ADR-0199), and a new device cannot tell
     // her. A text of his that reaches her shows both sides are done. His chat says so while it cannot send yet.
+    await toList(bob);
     await bob.getByRole("option", { name: /Alice/ }).click();
     await expect(bob.getByRole("textbox", { name: "Message" })).toBeVisible();
     await expect(bob.getByText("Waiting for them to accept")).toBeHidden({ timeout: 60_000 });
@@ -67,6 +69,7 @@ test("a text written while a contact is recovering is held on the real Core, nev
     await expect(fresh2.getByRole("heading", { name: "Waiting to get your account back" })).toBeVisible({ timeout: 60_000 });
 
     // Alice sees one calm banner in her chat with Bob.
+    await toList(alice);
     await alice.getByRole("option", { name: /Bob/ }).click();
     const banner = alice.getByRole("region", { name: "Bob is recovering their account on a new device" });
     await expect(banner).toBeVisible({ timeout: 120_000 });
@@ -79,7 +82,9 @@ test("a text written while a contact is recovering is held on the real Core, nev
     const log = alice.getByRole("log");
     await expect(log.getByText(text, { exact: true })).toBeVisible();
     await expect(log.getByText("Waiting until their new device is confirmed")).toBeVisible();
+    await toList(bob);
     await bob.getByRole("option").first().click({ timeout: 5_000 }).catch(() => undefined); // her chat if it is listed; a text that arrived would show in the list too
+    await expect(bob.getByRole("log").getByText("hi", { exact: true })).toBeVisible(); // his chat is the one on screen
     await bob.waitForTimeout(8_000);
     await expect(bob.getByText(text, { exact: true })).toHaveCount(0);
 

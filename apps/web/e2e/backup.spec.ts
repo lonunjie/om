@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { addIdentity, noPasskeys, onboard, reopen, walkSetup } from "./helpers.ts";
+import { addIdentity, noPasskeys, onboard, reopen, walkSetup, toList, closeSettings } from "./helpers.ts";
 
 const CORE = "http://localhost:4176";
 test.use({ baseURL: CORE });
@@ -14,7 +14,7 @@ const SLOW = { timeout: 120_000 };
 const PASSWORD = "correct horse battery staple";
 
 async function switchIdentity(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Settings" }).waitFor();
+  await toList(page);
   const other = page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator(":not([aria-current])"));
   await other.click();
   await expect(page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator("[aria-current]"))).toHaveCount(1);
@@ -55,6 +55,7 @@ async function talk(page: Page): Promise<void> {
 }
 
 async function openBackupPage(page: Page): Promise<void> {
+  await toList(page);
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: /^Chats and storage/ }).click();
   await expect(page.getByRole("heading", { name: "Backup file", exact: true })).toBeVisible();
@@ -118,14 +119,14 @@ test("save a backup file, restore it on a fresh install, read the history, canno
   writeFileSync(cutFile, bytes.subarray(0, bytes.length - 10));
   await restoreWith(page2, cutFile, PASSWORD);
   await expect(page2.getByRole("alert")).toContainText("incomplete");
-  await page2.getByRole("button", { name: /^.*, Settings/ }).click(); // back to Chats: nothing was imported by any of the above
+  await closeSettings(page2); // back to Chats: nothing was imported by any of the above
   await expect(page2.getByRole("option")).toHaveCount(0);
 
   // The right file and password: the chat appears as a saved copy.
   await openBackupPage(page2);
   await restoreWith(page2, file, PASSWORD);
   await expect(page2.getByText("Restored 1 chat with 2 messages.")).toBeVisible(SLOW);
-  await page2.getByRole("button", { name: /Settings/ }).click();
+  await closeSettings(page2);
   await expect(page2.getByRole("option")).toHaveCount(1);
   await page2.getByRole("option").click();
   await expect(page2.getByRole("log").getByText("hello from alice")).toBeVisible();
@@ -137,9 +138,10 @@ test("save a backup file, restore it on a fresh install, read the history, canno
   await openBackupPage(page2);
   await restoreWith(page2, file, PASSWORD);
   await expect(page2.getByText(/nothing new for this device/)).toBeVisible(SLOW);
-  await page2.getByRole("button", { name: /Settings/ }).click(); // back to Chats, so the reload opens the list
+  await closeSettings(page2); // back to Chats, so the reload opens the list
   await page2.reload();
   await reopen(page2, 30_000);
+  await toList(page2);
   await expect(page2.getByRole("option")).toHaveCount(1);
   await page2.getByRole("option").click();
   await expect(page2.getByRole("log").getByText("hello from alice")).toBeVisible();
@@ -148,6 +150,7 @@ test("save a backup file, restore it on a fresh install, read the history, canno
 
 test("a nickname is set from the contact sheet, shows in the list, survives a reload and a backup restore, and the original name stays reachable", async ({ page, browser }) => {
   await talk(page);
+  await toList(page);
   await page.getByRole("option").click();
   await page.getByRole("button", { name: /^About / }).click();
   const sheet = page.getByRole("dialog", { name: /^About / });
@@ -158,11 +161,13 @@ test("a nickname is set from the contact sheet, shows in the list, survives a re
   await expect(sheet.getByText("Saved.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { name: "Bobby from work", level: 2 })).toBeVisible();
+  await toList(page);
   await expect(page.getByRole("option", { name: /Bobby from work/ })).toBeVisible();
 
   // It survives a reload (Core's stored contact record).
   await page.reload();
   await reopen(page, 30_000);
+  await toList(page);
   await expect(page.getByRole("option", { name: /Bobby from work/ })).toBeVisible();
 
   // And it travels in the backup file to a fresh install, where the original name is still reachable.
@@ -182,7 +187,7 @@ test("a nickname is set from the contact sheet, shows in the list, survives a re
   await openBackupPage(page2);
   await restoreWith(page2, file, PASSWORD);
   await expect(page2.getByText("Restored 1 chat with 2 messages.")).toBeVisible(SLOW);
-  await page2.getByRole("button", { name: /Settings/ }).click();
+  await closeSettings(page2);
   await expect(page2.getByRole("option", { name: /Bobby from work/ })).toBeVisible();
   await page2.getByRole("option").click();
   await page2.getByRole("button", { name: /^About / }).click();

@@ -35,6 +35,10 @@ adapters. Never fork a flow per platform.
 
 Layout states are Compact, Split, Expanded, Multi-pane, chosen by window size, not by device name.
 
+**Phone first** (operator, 2026-12-22; [`ADR-UIUX-0021`](design-decisions/ADR-UIUX-0021-message-actions-on-touch-and-phone-first.md)):
+design and check every screen at phone size first; a wide window is the same screen with more beside it. Ask of any control:
+how does a thumb reach it, and what shows when nothing can hover?
+
 ## 3. Pages and shell
 
 - **Chats is the only root.** No one-item tab bar. Other destinations (Calls, People, Spaces, Files) are opt-in presentation
@@ -122,6 +126,7 @@ Expressive delight (OhMessenger) is separate, optional and owned by the recipien
 Product screens share the same few rules, all from tokens (`om-ui` conversations.css, shell.css; app layout in `apps/web/src/core/shell.css`; the production bundle loads no `dev.css`, so nothing the app shows may be styled there):
 - **Chat:** a sticky header (Back on a phone, initial avatar, name); bubbles with the tail on the last of a run, your messages in the accent colour, theirs raised; the time shows once per run (an unsettled or refused message always says so); a new
   message rises in (`om-rise`), the view follows it if it is yours or you were reading the end; the composer is one pill that grows with the text, Enter sends with a keyboard (a touch screen keeps Enter as a new line), the round send button is an icon with a name.
+- **Message actions** (ADR-UIUX-0021): where nothing can hover, messages carry no buttons. A tap or a press-and-hold on a message opens one sheet (reactions, then Reply, Forward, Copy text, Edit, Delete as they apply) and a swipe along the line replies; the buttons stay for screen readers and keyboards. A screen that can hover keeps the buttons as before. A new message action goes in both places (`conversations/touchActions.tsx`).
 - **Lists and menus:** edge-to-edge rows with hairlines, a leading bar plus background for the selected row (never colour alone), press feedback (`scale(.97)`, instant) and hover only where hover exists.
 - **Cards** (`om-card`) hold one request or reminder each; banners are calm (`om-notice-bar`) and sit in the flow, a test build's banner (`om-dev-banner`) is loud on purpose.
 - **Alerts from OM** (ADR-0359) go in the one area at the top of the chat list, never in a new bar or card: add a row to `apps/web/src/core/systemAlerts.ts` (its order is the priority), one line with no full stop, at most one button, details behind the info button, and no "Not now" only when something the person relies on is not working. Security notices and what other people send do not go there. An alert is something the person can act on, or that explains why a thing they expect is not happening; news never is (ADR-0360).
@@ -168,7 +173,7 @@ keyboard path for every gesture; headings are real headings; live regions for as
 
 1. Uses `om-ui` primitives and design tokens only (no hard-coded colours, sizes or milliseconds); light and dark both checked.
 2. Copy in the copy objects; no jargon; no vendor names.
-3. Looked at, not just tested: screenshots at **390×844** and **1280×800** (real Chromium, `playwright@1.63.0` from the repo cache; never install another browser set), plus the failure and slow states.
+3. Looked at, not just tested: screenshots at **390×844** first, then **1280×800** (real Chromium, `playwright@1.63.0` from the repo cache; never install another browser set), plus the failure and slow states. The browser suite also runs at a Pixel and an iPhone size (`phone-chromium`, `phone-webkit`: emulation, never called a test on a phone).
 4. Component test with axe; the flow's unhappy paths (denied permission, slow network, error, retry) have tests.
 5. `pnpm typecheck && pnpm lint && pnpm test`, and `make check` for docs. Anything touching the vault or onboarding also runs `make web-e2e`.
 6. This brief updated if you made or changed a decision.

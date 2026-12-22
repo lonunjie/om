@@ -2,6 +2,7 @@
 // The same two people and the same session carry the later gestures in this file.
 import { expect, test } from "@playwright/test";
 import { inviteAndChat } from "./invite-flow.ts";
+import { pressMessageAction } from "./helpers.ts";
 
 const BASE = "http://localhost:4177";
 test.use({ baseURL: BASE });
@@ -10,7 +11,7 @@ test("a reply quotes the original for both people, and a tap on the quote moves 
   const { alice, bob } = await inviteAndChat(browser, BASE);
 
   // Bob answers Alice's "hello bob": Reply puts a chip above the box, Send clears it.
-  await bob.getByRole("button", { name: "Reply: hello bob" }).click();
+  await pressMessageAction(bob.getByRole("button", { name: "Reply: hello bob" }));
   await expect(bob.getByText("Replying to Alice")).toBeVisible();
   await bob.getByRole("textbox", { name: /message/i }).fill("hello back, with a quote");
   await bob.getByRole("button", { name: /send/i }).click();
@@ -28,7 +29,7 @@ test("a reply quotes the original for both people, and a tap on the quote moves 
   await expect(alice.locator("[data-found='true']")).toContainText("hello bob");
 
   // Escape drops a reply that was started and not sent.
-  await alice.getByRole("button", { name: "Reply: hi alice" }).click();
+  await pressMessageAction(alice.getByRole("button", { name: "Reply: hi alice" }));
   await expect(alice.getByText("Replying to Bob")).toBeVisible();
   await alice.getByRole("textbox", { name: /message/i }).press("Escape");
   await expect(alice.getByText("Replying to Bob")).toHaveCount(0);
@@ -39,7 +40,7 @@ test("a reaction reaches the other person, counts both people, and either can re
   const thumbs = "\u{1F44D}";
 
   // Bob reacts to Alice's "hello bob" from the picker.
-  await bob.getByRole("button", { name: "React: hello bob" }).click();
+  await pressMessageAction(bob.getByRole("button", { name: "React: hello bob" }));
   await expect(bob.getByRole("group", { name: "Choose a reaction" }).getByRole("button")).toHaveCount(6);
   await bob.getByRole("button", { name: `React with ${thumbs}` }).click();
   await expect(bob.getByRole("button", { name: `${thumbs} 1, including you. Remove your reaction` })).toBeVisible({ timeout: 30_000 });
@@ -62,7 +63,7 @@ test("an edit shows on both sides marked Edited, and delete for everyone removes
   const { alice, bob } = await inviteAndChat(browser, BASE);
 
   // Alice fixes the text of her first message.
-  await alice.getByRole("button", { name: "Edit: hello bob" }).click();
+  await pressMessageAction(alice.getByRole("button", { name: "Edit: hello bob" }));
   const box = alice.getByRole("textbox", { name: "Edit message" });
   await box.fill("hello bob, fixed");
   await alice.getByRole("button", { name: "Save" }).click();
@@ -74,7 +75,7 @@ test("an edit shows on both sides marked Edited, and delete for everyone removes
   await expect(bob.getByRole("button", { name: /^(Edit|Delete): hello bob/ })).toHaveCount(0);
 
   // Alice deletes it for everyone, after being told what that means.
-  await alice.getByRole("button", { name: "Delete: hello bob, fixed" }).click();
+  await pressMessageAction(alice.getByRole("button", { name: "Delete: hello bob, fixed" }));
   await expect(alice.getByRole("group", { name: "Delete for everyone?" })).toContainText("may still have a copy");
   await alice.getByRole("button", { name: "Delete for everyone" }).click();
   await expect(alice.getByRole("log").getByText("hello bob, fixed")).toHaveCount(0, { timeout: 30_000 });

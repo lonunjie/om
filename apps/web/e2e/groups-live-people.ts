@@ -3,7 +3,7 @@
 // does only what a person can do on screen. The only thing passed between contexts is the invite link a person would send in any chat app.
 import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { chooseOwnRelay, noPasskeys, reopen, walkSetup } from "./helpers.ts";
+import { chooseOwnRelay, noPasskeys, reopen, toList, walkSetup } from "./helpers.ts";
 
 export const GROUPS_APP = "http://localhost:4180";
 export const RELAY = "http://127.0.0.1:8788";
@@ -31,7 +31,7 @@ function watch(name: string, page: Page, context: BrowserContext): Person {
 }
 
 async function newPage(browser: Browser, baseURL = GROUPS_APP): Promise<{ page: Page; context: BrowserContext }> {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, baseURL });
+  const context = await browser.newContext({ baseURL });
   const page = await context.newPage();
   await noPasskeys(page);
   return { page, context };
@@ -85,6 +85,7 @@ export async function firstLink(p: Person): Promise<string> {
 
 /** A further invite link from the shell: New conversation, Show my QR. */
 export async function nextLink(p: Person): Promise<string> {
+  await toList(p.page);
   await p.page.getByRole("button", { name: "New conversation" }).click();
   const sheet = p.page.getByRole("dialog", { name: "New conversation" });
   await sheet.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
@@ -108,6 +109,7 @@ export async function joinByLink(browser: Browser, name: string, link: string, i
   await expect(page.getByRole("heading", { name: "Accept this invite?" })).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Accept invite" }).click();
   await expect(page.getByRole("heading", { name: inviter.name })).toBeVisible({ timeout: 60_000 });
+  await toList(inviter.page);
   const request = inviter.page.getByRole("region", { name: "Message request" }).filter({ hasText: name });
   await expect(request).toBeVisible({ timeout: 60_000 });
   await request.getByRole("button", { name: "Accept", exact: true }).click();
@@ -122,6 +124,7 @@ export async function meet(accepter: Person, owner: Person, link: string): Promi
   const card = accepter.page.getByRole("heading", { name: "Accept this invite?" });
   await expect(card).toBeVisible({ timeout: 60_000 });
   await accepter.page.getByRole("button", { name: "Accept invite" }).click();
+  await toList(owner.page);
   const request = owner.page.getByRole("region", { name: "Message request" }).filter({ hasText: accepter.name });
   await expect(request).toBeVisible({ timeout: 60_000 });
   await request.getByRole("button", { name: "Accept", exact: true }).click();
@@ -130,6 +133,7 @@ export async function meet(accepter: Person, owner: Person, link: string): Promi
 
 /** First use of groups on this device: the module is fetched, checked and kept, the app restarts onto it, and the New group sheet opens (then closed). */
 export async function readyGroups(p: Person): Promise<void> {
+  await toList(p.page);
   await p.page.getByRole("button", { name: "New group" }).click();
   const sheet = p.page.getByRole("dialog", { name: "New group" });
   await expect(sheet).toBeVisible({ timeout: 60_000 });
@@ -138,6 +142,7 @@ export async function readyGroups(p: Person): Promise<void> {
 }
 
 export async function createGroup(p: Person, group: string, others: readonly string[], level?: "Hardened" | "Maximum Privacy"): Promise<void> {
+  await toList(p.page);
   await p.page.getByRole("button", { name: "New group" }).click();
   const make = p.page.getByRole("dialog", { name: "New group" });
   await expect(make).toBeVisible({ timeout: 60_000 });
@@ -153,6 +158,7 @@ export async function createGroup(p: Person, group: string, others: readonly str
 
 /** The invitation card for `group` on this person's screen, joined with one tap; then the Room is open and it is possible to send. */
 export async function joinGroup(p: Person, group: string, inviter: string): Promise<void> {
+  await toList(p.page);
   const card = p.page.getByRole("region", { name: "Group invitations", exact: true }).locator(".om-group-invite").filter({ hasText: group });
   // On a device that has not loaded the groups module yet the invitation is first held; opening it loads the module.
   const held = p.page.getByRole("region", { name: "Group invitations waiting" });
@@ -164,7 +170,11 @@ export async function joinGroup(p: Person, group: string, inviter: string): Prom
 }
 
 export async function openGroup(p: Person, group: string): Promise<void> {
-  await p.page.getByRole("option", { name: new RegExp(group) }).click();
+  // Already open: a phone shows the chat alone, with no list to click in.
+  if (!(await p.page.getByRole("heading", { name: group, level: 2 }).isVisible())) {
+    await toList(p.page);
+    await p.page.getByRole("option", { name: new RegExp(group) }).click();
+  }
   await expect(p.page.getByRole("log", { name: "Group messages" })).toBeVisible();
 }
 

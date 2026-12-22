@@ -149,6 +149,7 @@ export interface GroupsCopy {
     readonly reply: ConversationCopy["reply"];
     readonly react: ConversationCopy["react"];
     readonly change: ConversationCopy["change"];
+    readonly messageActions: ConversationCopy["messageActions"];
   };
   /** Two people who show the same name (GROUPS_AND_SPACES_UX section 10): calm, one line, nothing to dismiss. */
   readonly sameName: {

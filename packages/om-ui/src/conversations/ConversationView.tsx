@@ -26,6 +26,8 @@ import { useConversationView } from "./hooks";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, gistOf } from "./chatContext";
 import { ForwardPicker, forwardable } from "./Forward";
 import { PeerRecovery } from "./PeerRecovery";
+import { MessageActionsSheet, TouchBubble, useTouchScreen, type MessageAction } from "./touchActions";
+import { useToast } from "../shell/layout/Toast";
 import { timerChangeAt, useUnexpired } from "./disappearing";
 
 const NO_ITEMS: readonly ConversationTimelineItem[] = [];
@@ -74,6 +76,8 @@ export interface ConversationViewProps {
   readonly mute?: MuteControl | undefined;
   /** Archive this chat on this device (ADR-0316), offered in the contact sheet. */
   readonly archive?: ArchiveControl | undefined;
+  /** Puts a message's text on the clipboard, at the person's request. Without it the touch menu offers no copy. */
+  readonly onCopyText?: ((text: string) => Promise<boolean>) | undefined;
 }
 
 /** Messages from one person within this gap read as one run: the time (and the tail of the bubble) is shown once. */
@@ -92,7 +96,7 @@ const scrollerOf = (el: HTMLElement): HTMLElement | null => {
 /** A short spoken name for a message, so "Reply" says which one. */
 const messageGist = (item: ConversationTimelineItem, copy: ConversationCopy): string => gistOf(item.text, copy.reply.attachment);
 
-export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, callNotices, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, mute, archive }: ConversationViewProps) {
+export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, callNotices, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, mute, archive, onCopyText }: ConversationViewProps) {
   const photoOf = usePhotoSource();
   const state = useConversationView(services, conversationId);
   const expressive = services.client.expressive?.available() === true ? surface : undefined;
@@ -106,7 +110,11 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   const [editing, setEditing] = useState<{ readonly id: MessageId; readonly text: string } | null>(null);
   const [deleting, setDeleting] = useState<MessageId | null>(null);
   const [changeFailed, setChangeFailed] = useState<string | null>(null);
-  // Forward: the message whose chat list is open, and the one line said after (sent, or not).
+  // On a touch screen a message's actions open from the message itself; this is the one whose menu is open.
+  const touch = useTouchScreen();
+  const toast = useToast();
+  const [actionsFor, setActionsFor] = useState<MessageId | null>(null);
+  // Forward: the message whose chat list is open, and the one line said after (sent, copied, or not).
   const [forwarding, setForwarding] = useState<MessageId | null>(null);
   const [forwardSaid, setForwardSaid] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -199,6 +207,51 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     services.client.dispatch(r.intent).then(done, done);
   };
 
+  /** What can be done with one message, the same for its buttons and for the touch menu. */
+  const offered = (item: ConversationTimelineItem) => {
+    const delivery = item.direction === "outgoing" ? deliveryOf(item.delivery, item.readOnly === true ? undefined : ops.get(item.operationId)) : null;
+    const settled = delivery === null || delivery.kind === "sent" || delivery.kind === "delivered";
+    const live = item.readOnly !== true && view.summary.relationship === "active";
+    const canDelete = item.direction === "outgoing" && live && settled;
+    return {
+      canReact: live && settled,
+      canReply: onReply !== undefined && live && settled,
+      canForward: forwardable(item) && settled,
+      canDelete,
+      canEdit: canDelete && item.presentation?.locationCard === undefined,
+      canCopy: onCopyText !== undefined && item.text.trim() !== "" && item.retention !== "view_once",
+    };
+  };
+  const reply = (item: ConversationTimelineItem): void => {
+    onReply?.({ messageId: item.messageId, preview: Array.from(item.text).slice(0, 140).join(""), hasAttachment: (item.attachments?.length ?? 0) > 0, outgoing: item.direction === "outgoing" });
+  };
+  const copyText = (text: string): void => {
+    setForwardSaid(null);
+    const failed = (): void => { setForwardSaid(copy.messageActions.copyFailed); };
+    onCopyText?.(text).then((ok) => {
+      if (!ok) failed(); else if (toast === null) setForwardSaid(copy.messageActions.copied); else toast.show(copy.messageActions.copied);
+    }, failed);
+  };
+  const menuItem = actionsFor === null ? undefined : view.timeline.find((i) => i.messageId === actionsFor);
+  const menu = (item: ConversationTimelineItem) => {
+    const can = offered(item);
+    const id = item.messageId;
+    const actions: MessageAction[] = [];
+    if (can.canReply) actions.push({ key: "reply", label: copy.reply.action, icon: "reply", run: () => { reply(item); } });
+    if (can.canForward) actions.push({ key: "forward", label: copy.forward.action, icon: "forward", run: () => { setForwardSaid(null); setForwarding(id); } });
+    if (can.canCopy) actions.push({ key: "copy", label: copy.messageActions.copyText, icon: "copy", run: () => { copyText(item.text); } });
+    if (can.canEdit) actions.push({ key: "edit", label: copy.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id, text: item.text }); } });
+    if (can.canDelete) actions.push({ key: "delete", label: copy.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(id); } });
+    return (
+      <MessageActionsSheet title={copy.messageActions.title} closeLabel={copy.messageActions.close} onClose={() => { setActionsFor(null); }} actions={actions}
+        react={!can.canReact ? undefined : {
+          label: copy.react.picker, set: copy.react.set, onPick: (key, present) => { react(id, key, present); },
+          isMine: (key) => item.reactions?.some((r) => r.key === key && r.mine) ?? false,
+          more: expressive === undefined ? undefined : <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setActionsFor(null); setCustomReaction(id); }}>{expressive.copy.reactions}</Button>,
+        }} />
+    );
+  };
+
   return (
     <section className="om-conv-view" aria-label={shownName(view.summary)}>
       <header className="om-conv-view__header">
@@ -246,12 +299,15 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
               // A message that is not settled (sending, waiting, refused) always says so, even in the middle of a run.
               const unsettled = delivery !== null && delivery.kind !== "sent" && delivery.kind !== "delivered";
               const timerChange = timerChangeAt(view.timeline, i);
+              const { canReact, canEdit, canDelete, canReply, canForward, canCopy } = offered(item);
+              const inTouch = touch && editing?.id !== item.messageId && (canReact || canDelete || canReply || canForward || canCopy);
               return (
                 <li key={item.messageId} id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-direction={item.direction} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
                   {timerChange === null ? null : <p className="om-conv-view__timer-change" data-timer={timerChange}>{copy.contact.disappearing.changed(timerChange)}</p>}
                   <VisuallyHidden>{outgoing ? copy.view.outgoing : copy.view.incoming}</VisuallyHidden>
                   <div className="om-conv-view__row">
-                  <div className="om-conv-view__bubble" data-state={delivery?.kind} data-expressive-only={expressive !== undefined && item.reply === undefined && item.attachments?.length === 1 && item.attachments[0]?.mediaType === "image/webp" ? "" : undefined}>
+                  <TouchBubble className="om-conv-view__bubble" data-state={delivery?.kind} data-expressive-only={expressive !== undefined && item.reply === undefined && item.attachments?.length === 1 && item.attachments[0]?.mediaType === "image/webp" ? "" : undefined}
+                    onOpenActions={inTouch ? () => { setActionsFor(item.messageId); } : undefined} onSwipeReply={inTouch && canReply ? () => { reply(item); } : undefined}>
                     {item.reply === undefined ? null : <Quote reply={item.reply} name={shownName(view.summary)} copy={copy.reply} onJump={jumpTo} />}
                     {editable && editing?.id === item.messageId ? (
                       <EditForm copy={copy.change} text={editing.text} onChange={(next) => { setEditing({ id: item.messageId, text: next }); }} onSave={() => { change("edit-message", item.messageId, editing.text, copy.change.editFailed); }} onCancel={() => { setEditing(null); }} />
@@ -265,8 +321,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                         },
                       }}
                       renderWebp={expressive === undefined ? undefined : (index, fallback) => <ExpressiveAsset services={services} surface={expressive} messageId={item.messageId} source={{ kind: "attachment", index }} size="message" fallback={fallback} revision={item.attachments?.find((attachment) => attachment.index === index)?.state} />} />
-                  </div>
-                  {!editable || (item.direction === "outgoing" && delivery !== null && delivery.kind !== "sent" && delivery.kind !== "delivered") ? null : (
+                  </TouchBubble>
+                  {!canReact ? null : (
                     <ReactionControl
                       copy={copy.react} gist={messageGist(item, copy)} open={picking === item.messageId}
                       onToggle={() => { setPicking((p) => (p === item.messageId ? null : item.messageId)); }} onClose={() => { setPicking(null); }}
@@ -274,20 +330,20 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                       custom={expressive === undefined ? null : <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setCustomReaction(item.messageId); }}>{expressive.copy.reactions}</Button>}
                     />
                   )}
-                  {outgoing && editable && (delivery?.kind === "sent" || delivery?.kind === "delivered") ? (
+                  {canDelete ? (
                     <>
-                      {item.presentation?.locationCard === undefined ? <IconButton className="om-conv-view__reply" label={`${copy.change.edit}: ${messageGist(item, copy)}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: item.messageId, text: item.text }); }} /> : null}
+                      {canEdit ? <IconButton className="om-conv-view__reply" label={`${copy.change.edit}: ${messageGist(item, copy)}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: item.messageId, text: item.text }); }} /> : null}
                       <IconButton className="om-conv-view__reply" label={`${copy.change.delete}: ${messageGist(item, copy)}`} icon={<Icon name="trash" size={18} />} onClick={() => { setEditing(null); setDeleting(item.messageId); }} />
                     </>
                   ) : null}
-                  {onReply === undefined || !editable || (item.direction === "outgoing" && delivery !== null && delivery.kind !== "sent" && delivery.kind !== "delivered") ? null : (
+                  {!canReply ? null : (
                     <IconButton
                       className="om-conv-view__reply" label={`${copy.reply.action}: ${messageGist(item, copy)}`} icon={<Icon name="reply" size={18} />}
                       aria-pressed={replyingTo === item.messageId}
-                      onClick={() => { onReply({ messageId: item.messageId, preview: Array.from(item.text).slice(0, 140).join(""), hasAttachment: (item.attachments?.length ?? 0) > 0, outgoing: outgoing }); }}
+                      onClick={() => { reply(item); }}
                     />
                   )}
-                  {!forwardable(item) || (item.direction === "outgoing" && delivery !== null && delivery.kind !== "sent" && delivery.kind !== "delivered") ? null : (
+                  {!canForward ? null : (
                     <IconButton
                       className="om-conv-view__reply" label={`${copy.forward.action}: ${messageGist(item, copy)}`} icon={<Icon name="forward" size={18} />}
                       aria-expanded={forwarding === item.messageId}
@@ -323,6 +379,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       </div>
       {services.typing === undefined ? null : <TypingIndicator service={services.typing} conversationId={conversationId} name={shownName(view.summary)} words={copy.typingNow} />}
       {footer}
+      {menuItem === undefined ? null : menu(menuItem)}
       {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} /> : null}
       {expressive !== undefined && receivedPack !== null && view.timeline.some((item) => item.messageId === receivedPack.messageId && item.direction === "incoming")
         ? <ExpressivePickerSheet services={services} surface={expressive} conversationId={conversationId} receivedPack={receivedPack}

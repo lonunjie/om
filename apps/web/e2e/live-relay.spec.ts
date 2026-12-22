@@ -9,7 +9,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { decodeDepositRequest, decodeDrainResponse, decodeKeyPublish, encodeAckRequest, encodeDrainRequest, readBundleFacts, toBase64Url } from "@om/home-wire";
-import { noPasskeys, onboard, walkSetup, addIdentity, reopen } from "./helpers.ts";
+import { noPasskeys, onboard, walkSetup, addIdentity, reopen, toList } from "./helpers.ts";
 
 test.skip(process.env["OM_LIVE_RELAY"] !== "1", "opt-in: set OM_LIVE_RELAY=1 (this talks to the live Home)");
 test.skip(!process.env["OM_LIVE_RELAY_URL"], "set OM_LIVE_RELAY_URL to the live Home's https address (not kept in this public repo)");
@@ -21,7 +21,7 @@ const MAX_HOME_REQUESTS = 1500; // free-tier sanity: a run is a few hundred poll
 type Who = "alice" | "bob";
 async function asIdentity(page: Page, state: { who: Who }, who: Who): Promise<void> {
   if (state.who === who) return;
-  await page.getByRole("button", { name: "Settings" }).waitFor();
+  await toList(page);
   const other = page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator(":not([aria-current])"));
   await other.click();
   await expect(page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator("[aria-current]"))).toHaveCount(1);
@@ -190,6 +190,7 @@ test("two fresh identities exchange messages through the LIVE Home with the prod
     // A reload (both identities unlock again) and one more message: the install keeps its right to its own mailboxes.
     await page.reload();
     await reopen(page, 60_000);
+    await toList(page);
     who.who = "alice";
     const s3 = await send("alice", "live check three");
     await receive("bob", "live check three", s3);

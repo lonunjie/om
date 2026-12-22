@@ -3,7 +3,7 @@
 // never sees a vendor name, a delivery service or a setup page on the way in.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { chooseOwnRelay, noPasskeys, walkSetup } from "./helpers.ts";
+import { chooseOwnRelay, noPasskeys, walkSetup, appUp } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4179" });
 
@@ -57,12 +57,13 @@ test("a guest opens the link, joins with a name, and both people can message", a
   expect(text).not.toMatch(/Cloudflare|GitHub|Beacon|relay|delivery service/i);
   await guest.getByLabel("Your name").fill("Maya");
   await guest.getByRole("button", { name: "Join" }).click();
-  await expect(guest.getByRole("button", { name: "Settings" })).toBeVisible({ timeout: 90_000 });
+  await expect(appUp(guest)).toBeVisible({ timeout: 90_000 }); // a phone leaves the guest in the chat
 
   // The owner sees the request and accepts.
   await page.getByRole("region", { name: "Message request" }).getByRole("button", { name: "Accept", exact: true }).click();
   await expect(page.getByRole("option", { name: /Maya/ })).toBeVisible({ timeout: 60_000 });
-  await expect(guest.getByRole("option", { name: /Lena/ })).toBeVisible({ timeout: 60_000 });
+  // A phone leaves the guest inside the chat; a wide screen shows the list beside it.
+  await expect(guest.getByRole("option", { name: /Lena/ }).or(guest.getByRole("heading", { name: "Lena" })).filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
 
   const open = async (p: Page): Promise<void> => {
     const box = p.getByRole("textbox", { name: /message/i });
@@ -88,7 +89,7 @@ async function join(guest: Page, link: string, name: string): Promise<void> {
   await expect(guest.getByRole("heading", { name: /invited you/ })).toBeVisible({ timeout: 30_000 });
   await guest.getByLabel("Your name").fill(name);
   await guest.getByRole("button", { name: "Join" }).click();
-  await expect(guest.getByRole("button", { name: "Settings" })).toBeVisible({ timeout: 90_000 });
+  await expect(appUp(guest)).toBeVisible({ timeout: 90_000 }); // a phone leaves the guest in the chat
 }
 
 test("the owner sees the guest in Settings and can remove them", async ({ page, browser }) => {
