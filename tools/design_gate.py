@@ -17,6 +17,11 @@ domains they implement. This tool turns that into three things:
                         and clones without the hook; runs in `make check`)
   selfcheck             every tracked code file is covered by a rule; every rule's domains exist (runs in `make check`)
 
+Own area in full, neighbours by summary (ADR-0370): a rule may name `full` domains beside `domains`. A `full` domain must be
+read in full; any other mapped domain may be read as docs/design-digests/<domain>.md and listed as `<domain> (summary)`.
+`full` does not apply to test, fixture or copy files. A demand counts for a commit only if the map in that commit's own tree
+already made it, so a new rule never fails older commits.
+
 The trailers are an attestation and an audit trail, not proof of reading: the rule is in AGENTS.md ("Design gate"),
 and `git commit --no-verify` is a violation of it. Install the hook once per clone: `make hooks`.
 """
@@ -31,6 +36,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MAP = ROOT / "machine/architecture_map.json"
+SUMMARIES = "docs/design-digests"
+# No behaviour of their own, so a `full` mark does not apply to them (ADR-0370 point 4).
+NO_BEHAVIOUR = re.compile(r"(^|/)(tests|e2e|__fixtures__)/|\.(test|spec)\.[a-z]+$|_tests\.rs$|(^|/)copy\.ts$")
 CODE_ROOTS = ("crates/", "infra/", "packages/", "apps/", "spec/cddl/", "deploy/")
 SKIP_PARTS = {"node_modules", "dist", "test-results", "target", "__pycache__", ".wrangler"}
 
@@ -50,9 +58,30 @@ def domains_for(paths: list[str], amap: dict) -> dict[str, list[str]]:
     for p in paths:
         for rule in amap.get("code_paths", []):
             if match(rule["glob"], p):
-                for dom in rule["domains"]:
-                    out.setdefault(dom, []).append(p)
+                for dom in dict.fromkeys(rule.get("domains", []) + rule.get("full", [])):
+                    if p not in out.setdefault(dom, []):
+                        out[dom].append(p)
     return out
+
+
+def full_for(paths: list[str], amap: dict) -> set[str]:
+    """domains that must be read in full for these paths"""
+    return {dom for p in paths if not NO_BEHAVIOUR.search(p)
+            for rule in amap.get("code_paths", []) if match(rule["glob"], p) for dom in rule.get("full", [])}
+
+
+def has_summary(dom: str) -> bool:
+    return (ROOT / SUMMARIES / f"{dom}.md").is_file()
+
+
+def read_trailer(text: str) -> tuple[set[str], set[str]]:
+    """(domains listed as read, those of them read only by summary)"""
+    m = TRAILER("Design-Read", text)
+    plain, summary = set(), set()
+    for item in (m.group(1).split(",") if m else []):
+        dom, mark = re.match(r"\s*(.*?)\s*(\(summary\))?\s*$", item, re.I).groups()
+        (summary if mark else plain).add(dom)
+    return plain | summary, summary - plain
 
 
 def staged() -> list[str]:
@@ -63,10 +92,18 @@ def staged() -> list[str]:
 BRIEF_POINTER = "read docs/constitution/CONSTITUTION_DIGEST.md (or: tools/constitution.py find <topic>)"
 
 
-def show(doms: dict[str, list[str]], amap: dict, brief: bool = False) -> None:
+def show(doms: dict[str, list[str]], amap: dict, brief: bool = False, full: set[str] = frozenset()) -> list[str]:
+    """Print what to read; return the Design-Read entries that match it."""
+    listed = []
     for dom in sorted(doms):
         d = amap["domains"][dom]
-        print(f"{dom}  ({len(doms[dom])} path(s))")
+        if dom not in full and has_summary(dom):
+            print(f"{dom}  ({len(doms[dom])} path(s), neighbour: summary)")
+            print(f"    {SUMMARIES}/{dom}.md")
+            listed.append(f"{dom} (summary)")
+            continue
+        listed.append(dom)
+        print(f"{dom}  ({len(doms[dom])} path(s){', in full' if dom in full else ''})")
         pointed = False
         for doc in d.get("docs", []):
             if brief and dom == "constitution_governance" and doc.startswith("docs/constitution/"):
@@ -77,6 +114,7 @@ def show(doms: dict[str, list[str]], amap: dict, brief: bool = False) -> None:
             print(f"    {doc}")
         if d.get("adrs"):
             print("    " + ", ".join(d["adrs"]))
+    return listed
 
 
 def cmd_needs(args: list[str]) -> int:
@@ -87,8 +125,10 @@ def cmd_needs(args: list[str]) -> int:
     if not doms:
         print("no mapped code path: the design gate does not apply")
         return 0
-    show(doms, amap, brief)
-    print("\nAfter reading them, commit with:\n  Design-Read: " + ", ".join(sorted(doms)) + "\n  Design-Departures: none")
+    listed = show(doms, amap, brief, full_for(paths, amap))
+    if any("(summary)" in x for x in listed):
+        print("\nA domain whose behaviour your change alters is read in full even if listed as a neighbour (AGENTS.md, 'Design gate').")
+    print("\nAfter reading them, commit with:\n  Design-Read: " + ", ".join(listed) + "\n  Design-Departures: none")
     return 0
 
 
@@ -105,11 +145,16 @@ def cmd_commit_msg(file: str) -> int:
     if not doms:
         return 0
     missing = []
-    read = TRAILER("Design-Read", text)
-    have = {x.strip() for x in read.group(1).split(",")} if read else set()
+    have, summary = read_trailer(text)
     left = sorted(set(doms) - have)
     if left:
         missing.append("Design-Read must list every domain this change touches; missing: " + ", ".join(left))
+    full = full_for(paths, amap)
+    if full & summary:
+        missing.append("Design-Read marks (summary) a domain that must be read in full: " + ", ".join(sorted(full & summary)))
+    none = sorted(d for d in summary if not has_summary(d))
+    if none:
+        missing.append(f"Design-Read marks (summary) a domain with no summary in {SUMMARIES}/: " + ", ".join(none))
     dep = TRAILER("Design-Departures", text)
     if not dep:
         missing.append("Design-Departures: none | <ADR/waiver/requirement ids that accept the departure>")
@@ -124,6 +169,11 @@ def cmd_commit_msg(file: str) -> int:
     for dom in sorted(doms):
         print(f"  {dom}: " + ", ".join(Path(x).name for x in amap['domains'][dom].get('docs', [])), file=sys.stderr)
     return 1
+
+
+def map_at(sha: str) -> dict:
+    r = subprocess.run(["git", "show", f"{sha}:{MAP.relative_to(ROOT)}"], cwd=ROOT, capture_output=True, text=True)
+    return json.loads(r.stdout) if r.returncode == 0 else {}
 
 
 def cmd_audit() -> int:
@@ -148,8 +198,14 @@ def cmd_audit() -> int:
         doms = domains_for(files, amap)
         if not doms:
             continue
-        read = TRAILER("Design-Read", msg)
-        have = {x.strip() for x in read.group(1).split(",")} if read else set()
+        # A demand counts only if the map in that commit's own tree already made it (ADR-0370).
+        then = map_at(full)
+        doms = set(doms) & set(domains_for(files, then))
+        if not doms:
+            continue
+        have, summary = read_trailer(msg)
+        must = full_for(files, amap) & full_for(files, then)
+        have -= must & summary
         dep = TRAILER("Design-Departures", msg)
         fix = next((v for k, v in late.items() if full.startswith(k)), None)
         if fix and (set(doms) - have) <= set(fix.get("read", [])) and (dep or fix.get("departures")):
@@ -172,7 +228,7 @@ def cmd_selfcheck() -> int:
     amap = load()
     bad = 0
     for rule in amap.get("code_paths", []):
-        for dom in rule["domains"]:
+        for dom in rule.get("domains", []) + rule.get("full", []):
             if dom not in amap["domains"]:
                 print(f"design_gate: rule {rule['glob']} names unknown domain {dom}")
                 bad += 1

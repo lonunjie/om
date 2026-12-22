@@ -7865,6 +7865,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0370-own-area-in-full-neighbours-by-summary.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -19826,6 +19833,13 @@
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
       "authority": "executable_guardrail"
+    },
+    {
+      "path": "tests/test_design_gate.py",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
     },
     {
       "path": "third_party/openmls-wasm-shims/README.md",
