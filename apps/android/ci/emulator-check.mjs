@@ -28,25 +28,27 @@ async function until(what, probe, ms = 60_000) {
   }
 }
 
-/** A devtools session on the app's one page; evaluate() counts as the person's own gesture. */
-async function devtools() {
-  const pid = await until("the app process", () => shell("pidof", APP).trim());
+/** One Runtime.evaluate on the app's page, on a fresh devtools connection each time, so a reload or a closed socket is retried. */
+async function evaluate(expression) {
+  const pid = shell("pidof", APP).trim();
   adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
-  const page = await until("the WebView page", async () => (await (await fetch("http://127.0.0.1:9222/json")).json()).find((t) => t.type === "page"));
+  const page = (await (await fetch("http://127.0.0.1:9222/json", { signal: AbortSignal.timeout(10_000) })).json()).find((t) => t.type === "page");
+  if (!page) throw new Error("no WebView page");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error("devtools socket")); });
-  let id = 0;
-  const waiting = new Map();
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); waiting.get(m.id)?.(m); waiting.delete(m.id); };
-  return {
-    close: () => ws.close(),
-    evaluate: async (expression) => {
-      const n = ++id;
-      const answer = new Promise((r) => waiting.set(n, r));
-      ws.send(JSON.stringify({ id: n, method: "Runtime.evaluate", params: { expression, returnByValue: true, userGesture: true } }));
-      return (await answer).result?.result?.value;
-    },
-  };
+  let timer;
+  try {
+    const answer = await new Promise((ok, no) => {
+      timer = setTimeout(() => no(new Error("devtools did not answer")), 15_000);
+      ws.onerror = () => no(new Error("devtools socket"));
+      ws.onclose = () => no(new Error("devtools closed"));
+      ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === 1) ok(m); };
+      ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, returnByValue: true, userGesture: true } }));
+    });
+    return answer.result?.result?.value;
+  } finally {
+    clearTimeout(timer);
+    ws.close();
+  }
 }
 
 let failed;
@@ -54,24 +56,23 @@ try {
   adb("install", "-r", apk);
   adb("logcat", "-c");
   shell("am", "start", "-W", "-n", `${APP}/.MainActivity`);
-  const page = await devtools();
-  await until("the first screen", () => page.evaluate(`document.body.innerText.includes("Say hi")`), 120_000);
+  await until("the first screen", () => evaluate(`document.body.innerText.includes("Say hi")`), 120_000);
   await sleep(2000);
   shot("1-first-screen");
   shell("uiautomator", "dump", "/sdcard/ui.xml");
   writeFileSync(join(out, "first-screen.xml"), adb("exec-out", "cat", "/sdcard/ui.xml"));
-  if (await page.evaluate("location.origin") !== "https://om.lonunjie.org") throw new Error("not the packaged origin");
-  if (!await page.evaluate("typeof window.omHost?.postMessage === 'function'")) throw new Error("no host bridge");
+  if (await evaluate("location.origin") !== "https://om.lonunjie.org") throw new Error("not the packaged origin");
+  if (!await evaluate("typeof window.omHost?.postMessage === 'function'")) throw new Error("no host bridge");
   console.log("ok first screen and bridge");
 
-  await page.evaluate(`history.pushState({}, "", "/ci-second-page")`);
+  await evaluate(`history.pushState({}, "", "/ci-second-page")`);
   await sleep(1000);
   shell("input", "keyevent", "KEYCODE_BACK");
-  await until("Back to return to the first page", () => page.evaluate("location.pathname === '/'"), 15_000);
+  await until("Back to return to the first page", () => evaluate("location.pathname === '/'"), 15_000);
   if (!front().includes(APP)) throw new Error("Back left the app too early");
   console.log("ok back");
 
-  await page.evaluate(`{ const i = document.createElement("input"); i.type = "file"; document.body.append(i); i.click(); }`);
+  await evaluate(`{ const i = document.createElement("input"); i.type = "file"; document.body.append(i); i.click(); }`);
   await until("the system file picker", () => /documentsui/i.test(front()), 30_000);
   await sleep(2000);
   shot("2-file-picker");
@@ -83,10 +84,10 @@ try {
   shell("input", "keyevent", "KEYCODE_BACK");
   await until("Back to leave the app", () => !front().includes(APP), 15_000);
   console.log("ok back leaves");
-  page.close();
 } catch (e) {
   failed = e;
   try { shot("failure"); } catch { /* the device is gone */ }
+  try { console.log("page:", await evaluate("location.href + ' | ' + document.body.innerText.slice(0, 500)")); } catch (why) { console.log("page: not reachable:", why.message); }
 } finally {
   writeFileSync(join(out, "logcat.txt"), adb("logcat", "-d"));
 }
