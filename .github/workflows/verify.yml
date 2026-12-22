@@ -1,4 +1,4 @@
-# ADR-0116 (amended 2026-09-25 and 2026-12-22): runs nightly on main, on checkpoint/* tags and on manual dispatch.
+# ADR-0116 (amended 2026-09-25 and 2026-12-22): runs twice a day on main when it has changed, on checkpoint/* tags and on manual dispatch.
 # The same targets as `make verify`, split over three machines (design + evidence + TLC, Rust Core, web).
 # Public repository: logs are public; no secrets are used.
 name: verify
@@ -6,7 +6,7 @@ on:
   push:
     tags: ["checkpoint/*"]
   schedule:
-    - cron: "23 17 * * *"   # nightly on main (ADR-0116, amended 2026-12-22)
+    - cron: "23 5,17 * * *"   # twice a day on main, skipped if unchanged (ADR-0116, amended 2026-12-22)
   workflow_dispatch:
     inputs:
       prototypes:
@@ -15,8 +15,30 @@ on:
         default: false
 permissions:
   contents: read
+  actions: read   # to see whether this commit has already been checked
 jobs:
+  changed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            # A scheduled run is skipped when this commit already has a finished run, passed or failed. If GitHub cannot be asked, run.
+            done_runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/verify.yml/runs?head_sha=$GITHUB_SHA&status=completed" \
+              -q '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")] | length') || done_runs=0
+            [ "$done_runs" = 0 ] || run=false
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
   design:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -78,6 +100,8 @@ jobs:
         run: git diff --exit-code -- verification/results verification/vectors verification/GATE_PASS_CRITERIA.md ':!verification/vectors/tla-GroupCommit_mut_no_detect.json'
 
   core:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -108,6 +132,8 @@ jobs:
           make core-check core-wasm
 
   web:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:

@@ -24,7 +24,7 @@ check; the pinned tools, the checks run and the evidence-drift rule are unchange
 
 Decided by the agent under the operator's delegation ("decide what's worth for the full check ... amend adr if needed").
 
-**Decision.** The workflow also runs once a night on `main`, as well as on `checkpoint/*` tags and manual dispatch. It
+**Decision.** The workflow also runs twice a day on `main`, skipping a commit it has already checked, as well as on `checkpoint/*` tags and manual dispatch. It
 runs the targets of `make verify` on three machines. A failure is fixed or recorded the next working session; it does not
 block commits. While working, run the targeted checks for what changed; running all of `make verify` locally after every
 commit is no longer asked.
@@ -34,8 +34,8 @@ commit is no longer asked.
   runners are free for public repositories.
 - "Local `make verify` is the per-commit check" did not hold. It takes hours on the shared build host, and on 2026-12-22
   it found a lint error, committed evidence that no longer matched its producer, and a CI workflow that could not run at
-  all. A nightly run bounds that drift to about a day.
-- Not on every push: `main` gets 13 to 38 commits a day and a run takes about 50 minutes, so most runs would be
+  all. Two runs a day bound that drift to about half a day.
+- Not on every push, and not more often than twice a day: `main` gets 13 to 38 commits a day and a run takes about 50 minutes, so most runs would be
   superseded or report the same fault many times.
 - It asks nothing of the person and gates nothing, so it fits the construction phase (ADR-0340). The batched full check
   before the first real release is unchanged.
