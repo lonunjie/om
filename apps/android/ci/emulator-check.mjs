@@ -79,7 +79,7 @@ try {
 
   await evaluate(`{ const i = document.createElement("input"); i.type = "file"; document.body.append(i); i.click(); }`);
   await until("the system file picker", () => /documentsui/i.test(front()), 30_000);
-  await sleep(2000);
+  await sleep(10_000); // the picker is in front seconds before a software-drawn screen shows it
   shot("2-file-picker");
   console.log("ok file picker");
   shell("input", "keyevent", "KEYCODE_BACK");
