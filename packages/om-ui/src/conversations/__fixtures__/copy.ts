@@ -49,7 +49,7 @@ export const testCopy: ConversationCopy = {
     rejected: rec(REASONS, (r) => `Not sent: ${r}`),
   },
   typingNow: (n) => `${n} is typing`,
-  composer: { label: "Message", placeholder: "Write a message", send: "Send", sendFailed: "Send failed", rejected: rec(REASONS, (r) => `Rejected: ${r}`), peerRecovering: (n) => `${n} is recovering`, needsAction: rec(ACTIONS, (a) => `Action: ${a}`) },
+  composer: { label: "Message", placeholder: "Write a message", send: "Send", more: "More", moreClose: "Close", sendFailed: "Send failed", rejected: rec(REASONS, (r) => `Rejected: ${r}`), peerRecovering: (n) => `${n} is recovering`, needsAction: rec(ACTIONS, (a) => `Action: ${a}`) },
   relationship: { awaiting_acceptance: "Waiting for acceptance", accepted_unbound: "Not verified yet", establishing: "Establishing", restored: "Restored from a backup file" },
   pressure: { notice: "Many requests from strangers" },
   request: {
@@ -61,7 +61,7 @@ export const testCopy: ConversationCopy = {
     attach: "Attach a file", recordVoice: "Record a voice note", shareLocation: "Share your location", removeStaged: (n) => `Remove ${n}`, tray: "Ready to send",
     size: (b) => `${String(b)} bytes`, tooBig: (m) => (m === null ? "This file is too big to send right now." : `This file is too big to send right now. Up to ${String(m)} bytes.`),
     refusal: (r) => (r.error === "too_large" ? `Too big: ${String(r.max)}` : `Refused: ${r.error}`),
-    file: "File", uploading: "Uploading", keptUntil: (w) => `Kept until ${w}`, download: (n) => `Download ${n}`.trim(), downloading: "Downloading", downloaded: "Download started", formatDay: (ms) => `day${String(ms)}`,
+    file: "File", uploading: "Uploading", keptUntil: (w) => `Kept until ${w}`, download: (n) => `Download ${n}`.trim(), downloading: "Downloading", photo: { open: "View", view: (n) => `View ${n}`, title: (n, t) => `Photo ${String(n)} of ${String(t)}`, previous: "Previous", next: "Next", zoom: "Zoom", save: "Save", close: "Close" }, downloaded: "Download started", formatDay: (ms) => `day${String(ms)}`,
     direct: {
       tooBigNotSent: (l) => `Too big for the service, not sent. Up to ${String(l)}.`, offer: "Send it straight to them while they are online.", send: "Send it straight to them", unavailable: "Straight to them: not available here yet.",
       alone: "Straight-to-them files go alone.", waiting: "Waiting for them", waitingNoWay: "Not sent: no way to send straight to them here.", sending: "Sending now", peerSaysReceived: "They say they have it, waiting for their device to confirm", delivered: "They have it", notConfirmed: "They said they received it, but OM could not check it", sendAgain: "Send again", notOffered: "No longer offered",

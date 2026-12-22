@@ -60,6 +60,7 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
   await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
 
   const log = page.getByRole("log", { name: "Messages" });
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await pick(page, page.getByRole("button", { name: "Attach a file" }), "faces.ompack", first.hex);
   await expect(page.getByRole("list", { name: "Ready to send" })).toContainText("faces.ompack");
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -85,6 +86,7 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
 
   const stickers = page.getByRole("button", { name: "Stickers", exact: true });
   const picker = page.getByRole("dialog", { name: "Stickers" });
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await stickers.click();
   await picker.getByRole("button", { name: "Little faces" }).click();
   await picker.getByRole("button", { name: "Send Hello smile" }).click();

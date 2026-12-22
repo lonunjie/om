@@ -131,6 +131,7 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-composer { inline-size: 100%; display: flex; align-items: flex-end; gap: var(--om-space-2); }
 .om-composer__input { flex: 1 1 auto; min-inline-size: 0; box-sizing: border-box; min-block-size: var(--om-target-min); max-block-size: 10rem; padding: calc((var(--om-target-min) - var(--om-text-md-line)) / 2 - 1px) var(--om-space-4); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-lg); background: var(--om-color-bg-canvas); color: var(--om-color-text-primary); font: inherit; line-height: var(--om-text-md-line); resize: none; transition: border-color var(--om-motion-quick) var(--om-ease-enter); }
 .om-composer__input::placeholder { color: var(--om-color-text-muted); }
+.om-composer__more { flex: none; }
 .om-composer__send { flex: none; inline-size: var(--om-target-min); block-size: var(--om-target-min); }
 .om-composer__notice { flex-basis: 100%; margin: 0; color: var(--om-color-danger-fg); font-size: var(--om-text-sm-size); }
 .om-composer { flex-wrap: wrap; }
@@ -171,7 +172,6 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-voice__audio, .om-staged__audio { inline-size: 100%; min-inline-size: 0; max-inline-size: 18rem; }
 
 /* ---- the tray, recording bar and location confirm (in the composer) ---- */
-.om-composer__tools { flex-basis: 100%; display: flex; gap: var(--om-space-1); }
 .om-staged { flex-basis: 100%; display: grid; gap: var(--om-space-2); margin: 0; padding: 0; list-style: none; }
 .om-staged__item { display: flex; align-items: center; flex-wrap: wrap; gap: var(--om-space-2); padding: var(--om-space-1) var(--om-space-2); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); }
 .om-staged__meta { flex: 1 1 8rem; min-inline-size: 0; display: grid; }
@@ -238,7 +238,7 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 /* The offered link card in the composer (ADR-0327): the host read from the link, the title the person can change, and Remove. */
 .om-link-draft { display: flex; align-items: center; gap: var(--om-space-2); flex-basis: 100%; padding: var(--om-space-1) var(--om-space-2); border: 1px solid var(--om-color-border); border-inline-start: 3px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); }
 .om-link-draft__host { flex: none; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); color: var(--om-color-text-secondary); }
-.om-link-draft__title { flex: 1 1 auto; min-inline-size: 0; font: inherit; color: var(--om-color-text-primary); }
+.om-link-draft__title { flex: 1 1 auto; min-inline-size: 0; min-block-size: var(--om-target-min); font: inherit; color: var(--om-color-text-primary); }
 .om-link-draft__offer { flex-basis: 100%; justify-content: flex-start; }
 
 /* The undo countdown (ADR-0361): quieter and smaller than the other buttons. The gray is the part still pressable-looking; the disabled look
@@ -257,3 +257,12 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 @media (forced-colors: active) { .om-undo__face { border: 1px solid ButtonText; } }
 
 .om-conv-view__joined { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: var(--om-space-2); padding: 0 var(--om-space-4); }
+
+/* The photo viewer: the whole screen, the picture in the middle, its controls in thumb reach. */
+.om-photo .om-sheet__panel { block-size: 100dvh; max-block-size: 100dvh; inline-size: 100%; max-inline-size: none; border-radius: 0; }
+.om-photo .om-sheet__body { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--om-space-2); }
+.om-photo__stage { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; touch-action: none; }
+.om-photo__image { grid-area: 1 / 1; max-inline-size: 100%; max-block-size: 100%; min-block-size: 0; object-fit: contain; -webkit-user-select: none; user-select: none; }
+.om-photo__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--om-space-2); }
+.om-photo__note { margin: 0; text-align: center; font-size: var(--om-text-sm-size); }
+.om-photo__note:empty { display: none; }

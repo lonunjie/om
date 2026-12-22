@@ -13,6 +13,7 @@ export * from "./heldChoices";
 export * from "./StrangerPressure";
 export * from "./Avatar";
 export * from "./Attachments";
+export * from "./PhotoViewer";
 export * from "./shownName";
 export * from "./ContactDetail";
 export * from "./nameCues";

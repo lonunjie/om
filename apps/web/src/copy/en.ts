@@ -268,6 +268,8 @@ export const conversationCopy: ConversationCopy = {
     label: "Message",
     placeholder: "Write a message",
     send: "Send",
+    more: "More",
+    moreClose: "Close",
     sendFailed: "The message could not be sent. Your text is still here.",
     rejected: withPrefix("Not sent."),
     peerRecovering: (name) => `Not sent. ${name} is recovering their account; you can message them once it finishes.`,
@@ -331,6 +333,7 @@ export const conversationCopy: ConversationCopy = {
     keptUntil: (when) => `Kept for them until ${when}`,
     download: (name) => `Download ${name}`,
     downloading: "Downloading",
+    photo: { open: "View", view: (name) => `View ${name}`, title: (n, total) => `Photo ${String(n)} of ${String(total)}`, previous: "Previous", next: "Next", zoom: "Zoom", save: "Save", close: "Close" },
     downloaded: "Download started",
     formatDay: (ms) => shortDay.format(new Date(ms)),
     direct: {
@@ -998,7 +1001,7 @@ export const groupsCopy: GroupsCopy = {
   chat: {
     label: "Group messages", back: "Back to chats", people: (n) => `${String(n)} ${n === 1 ? "person" : "people"}`, openPeople: (g) => `People in ${g}`,
     empty: "No messages yet. Say hello.", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(ms)),
-    composerLabel: "Message the group", placeholder: "Message", send: "Send", sendFailed: "That was not sent. Try again.",
+    composerLabel: "Message the group", placeholder: "Message", send: "Send", more: "More", moreClose: "Close", sendFailed: "That was not sent. Try again.",
     paused: "The group is being updated. You can write again in a moment.", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
     pin: { pin: "Pin for everyone", unpin: "Unpin for everyone", label: "Pinned messages", pinned: "Pinned", attachment: "Attachment", all: (n) => `All pinned (${String(n)})`, failed: "That pin did not change. Try again." },
     removed: "Removed by an admin",

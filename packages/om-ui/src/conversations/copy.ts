@@ -284,6 +284,9 @@ export interface ConversationCopy {
     readonly label: string;
     readonly placeholder: string;
     readonly send: string;
+    /** The "+" button and the heading of its sheet, and the sheet's close control. */
+    readonly more: string;
+    readonly moreClose: string;
     readonly sendFailed: string;
     readonly rejected: Readonly<Record<RejectReason, string>>;
     /** Said in place of the generic refusal when the contact is recovering their account (ADR-0190 section 5): nothing is sent or queued. */
@@ -360,6 +363,17 @@ export interface AttachmentCopy {
   readonly keptUntil: (when: string) => string;
   readonly download: (name: string) => string;
   readonly downloading: string;
+  /** The photo viewer. `view` names the control on one picture. */
+  readonly photo: {
+    readonly open: string;
+    readonly view: (name: string) => string;
+    readonly title: (n: number, total: number) => string;
+    readonly previous: string;
+    readonly next: string;
+    readonly zoom: string;
+    readonly save: string;
+    readonly close: string;
+  };
   readonly downloaded: string;
   readonly formatDay: (epochMs: number) => string;
   /**
