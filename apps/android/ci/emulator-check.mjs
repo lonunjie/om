@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MPL-2.0
+// Smoke check of the Android host on a booted emulator (ADR-0355, ADR-0364), run by .github/workflows/android.yml:
+// the first screen renders from the packaged bundle, the bridge is there, Back goes back and then leaves, and a file
+// input opens the system picker. It drives adb and the debug build's WebView devtools; screenshots and logcat go to OUT.
+// Usage: node apps/android/ci/emulator-check.mjs <app-debug.apk> <out dir>
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const [apk, out] = process.argv.slice(2);
+if (!apk || !out) throw new Error("usage: emulator-check.mjs <apk> <out dir>");
+mkdirSync(out, { recursive: true });
+const APP = "org.lonunjie.om";
+
+const adb = (...args) => execFileSync("adb", args, { maxBuffer: 64 * 1024 * 1024 });
+const shell = (...args) => adb("shell", ...args).toString();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const shot = (name) => writeFileSync(join(out, `${name}.png`), adb("exec-out", "screencap", "-p"));
+const front = () => shell("dumpsys", "activity", "activities").split("\n").find((l) => /ResumedActivity/.test(l)) ?? "";
+
+async function until(what, probe, ms = 60_000) {
+  const end = Date.now() + ms;
+  let last;
+  for (;;) {
+    try { const v = await probe(); if (v) return v; } catch (e) { last = e; }
+    if (Date.now() > end) throw new Error(`timed out: ${what}${last ? ` (${last.message})` : ""}`);
+    await sleep(1000);
+  }
+}
+
+/** A devtools session on the app's one page; evaluate() counts as the person's own gesture. */
+async function devtools() {
+  const pid = await until("the app process", () => shell("pidof", APP).trim());
+  adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
+  const page = await until("the WebView page", async () => (await (await fetch("http://127.0.0.1:9222/json")).json()).find((t) => t.type === "page"));
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error("devtools socket")); });
+  let id = 0;
+  const waiting = new Map();
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); waiting.get(m.id)?.(m); waiting.delete(m.id); };
+  return {
+    close: () => ws.close(),
+    evaluate: async (expression) => {
+      const n = ++id;
+      const answer = new Promise((r) => waiting.set(n, r));
+      ws.send(JSON.stringify({ id: n, method: "Runtime.evaluate", params: { expression, returnByValue: true, userGesture: true } }));
+      return (await answer).result?.result?.value;
+    },
+  };
+}
+
+let failed;
+try {
+  adb("install", "-r", apk);
+  adb("logcat", "-c");
+  shell("am", "start", "-W", "-n", `${APP}/.MainActivity`);
+  const page = await devtools();
+  await until("the first screen", () => page.evaluate(`document.body.innerText.includes("Say hi")`), 120_000);
+  await sleep(2000);
+  shot("1-first-screen");
+  shell("uiautomator", "dump", "/sdcard/ui.xml");
+  writeFileSync(join(out, "first-screen.xml"), adb("exec-out", "cat", "/sdcard/ui.xml"));
+  if (await page.evaluate("location.origin") !== "https://om.lonunjie.org") throw new Error("not the packaged origin");
+  if (!await page.evaluate("typeof window.omHost?.postMessage === 'function'")) throw new Error("no host bridge");
+  console.log("ok first screen and bridge");
+
+  await page.evaluate(`history.pushState({}, "", "/ci-second-page")`);
+  await sleep(1000);
+  shell("input", "keyevent", "KEYCODE_BACK");
+  await until("Back to return to the first page", () => page.evaluate("location.pathname === '/'"), 15_000);
+  if (!front().includes(APP)) throw new Error("Back left the app too early");
+  console.log("ok back");
+
+  await page.evaluate(`{ const i = document.createElement("input"); i.type = "file"; document.body.append(i); i.click(); }`);
+  await until("the system file picker", () => /documentsui/i.test(front()), 30_000);
+  await sleep(2000);
+  shot("2-file-picker");
+  console.log("ok file picker");
+  shell("input", "keyevent", "KEYCODE_BACK");
+  await until("the app again", () => front().includes(APP), 15_000);
+  shot("3-after-picker");
+
+  shell("input", "keyevent", "KEYCODE_BACK");
+  await until("Back to leave the app", () => !front().includes(APP), 15_000);
+  console.log("ok back leaves");
+  page.close();
+} catch (e) {
+  failed = e;
+  try { shot("failure"); } catch { /* the device is gone */ }
+} finally {
+  writeFileSync(join(out, "logcat.txt"), adb("logcat", "-d"));
+}
+if (failed) { console.error(failed.message); process.exit(1); }
+process.exit(0);
