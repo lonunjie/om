@@ -55,6 +55,20 @@ describe("Settings > Lock: what it says", () => {
 });
 
 describe("Settings > Lock: changing it", () => {
+  it("a second copy on the same page (\"More\") learns of a new password at once", async () => {
+    let now = wrap({});
+    const services = fake(now, {
+      wrapping: () => Promise.resolve(now),
+      setPassword: vi.fn(() => { now = wrap({ passphraseProtected: true }); return Promise.resolve({ ok: true as const, wrapping: now }); }),
+    });
+    render(<><LockScreen services={services} /><LockScreen services={services} /></>);
+    await userEvent.click((await screen.findAllByRole("button", { name: new RegExp(lockCopy.actions.addPassword.title) }))[0] as HTMLElement);
+    await userEvent.type(screen.getByLabelText("New password"), GOOD);
+    await userEvent.type(screen.getByLabelText("Type it again"), GOOD);
+    await userEvent.click(screen.getByRole("button", { name: lockCopy.password.save }));
+    await waitFor(() => { expect(screen.queryByText(lockCopy.idle.needsLock)).toBeNull(); });
+  });
+
   it("adds a password only when it is long enough and typed twice, and shows a tick that fades", async () => {
     const services = fake(wrap({}));
     const { container } = render(<LockScreen services={services} />);

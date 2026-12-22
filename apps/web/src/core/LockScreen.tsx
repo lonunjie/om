@@ -17,6 +17,9 @@ type Wrapping = { readonly k: "loading" } | { readonly k: "failed" } | { readonl
 
 const problemText = (reason: VaultErrorReason): string => onboardingCopy.protect.errors[reason];
 
+/** The page shows Lock twice (the method at the top, "Lock when away" in "More"): a change made in one must show in the other. */
+const lockChanged = new Set<(w: VaultWrappingInfo) => void>();
+
 export function LockScreen({ services }: { readonly services: LockServices }) {
   const [state, setState] = useState<Wrapping>({ k: "loading" });
   const [view, setView] = useState<View>("home");
@@ -34,7 +37,12 @@ export function LockScreen({ services }: { readonly services: LockServices }) {
   const refresh = (): void => {
     services.wrapping().then((w) => { if (mounted.current) setState(w === null ? { k: "failed" } : { k: "ready", w }); }, () => { if (mounted.current) setState({ k: "failed" }); });
   };
-  useEffect(() => { refresh(); }, [services]);
+  useEffect(() => {
+    refresh();
+    const adopt = (w: VaultWrappingInfo): void => { setState({ k: "ready", w }); };
+    lockChanged.add(adopt);
+    return () => { lockChanged.delete(adopt); };
+  }, [services]);
   // A saved tick shows for a moment and goes by itself.
   useEffect(() => {
     if (!saved) return;
@@ -52,7 +60,7 @@ export function LockScreen({ services }: { readonly services: LockServices }) {
       if (!r.ok) { setProblem(problemText(r.reason)); return; }
       const note = onOk?.(r.wrapping) ?? null;
       if (note !== null) { setProblem(note); refresh(); return; }
-      setState({ k: "ready", w: r.wrapping });
+      for (const adopt of lockChanged) adopt(r.wrapping);
       setView("home");
       setSaved(true);
     } catch {
