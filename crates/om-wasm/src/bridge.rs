@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The JSON command layer over [`om_core::Core`]. Pure safe Rust and host-independent, so it is unit-tested natively.
 
+#[cfg(feature = "publications")]
+use crate::channels;
 #[cfg(feature = "scope-engines")]
 use crate::communities;
+#[cfg(feature = "publications")]
+use crate::publications;
 use om_core::Core;
 use om_core::api::{HomeSummary, Intent, ProfileExecutionContext, Query};
 use om_core::attach::Meta;
@@ -409,11 +413,16 @@ enum Command {
     LanFrameDecode {
         bytes: String,
     },
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "publications")]
+    ChannelDo {
+        ctx: ProfileExecutionContext,
+        op: channels::ChannelOp,
+    },
+    #[cfg(feature = "publications")]
     PublicationDo {
         ctx: ProfileExecutionContext,
         handle: String,
-        op: communities::PublicationOp,
+        op: publications::PublicationOp,
     },
     #[cfg(feature = "scope-engines")]
     SpaceDo {
@@ -1773,6 +1782,10 @@ pub struct Bridge<R: RngCore + CryptoRng> {
     test_only_lan: Option<lan::Handles>,
     #[cfg(feature = "scope-engines")]
     community_handles: communities::Handles,
+    #[cfg(feature = "publications")]
+    publication_handles: publications::Handles,
+    #[cfg(feature = "publications")]
+    channel_handles: channels::Handles,
     #[cfg(feature = "scope-engines")]
     plugin_handles: std::collections::BTreeMap<String, crate::plugins::Handles>,
     /// ADR-0336: fetched pieces of one large frame, waiting for `group_frame_receive_large` (memory only).
@@ -1805,6 +1818,10 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             test_only_lan: None,
             #[cfg(feature = "scope-engines")]
             community_handles: Default::default(),
+            #[cfg(feature = "publications")]
+            publication_handles: Default::default(),
+            #[cfg(feature = "publications")]
+            channel_handles: Default::default(),
             #[cfg(feature = "scope-engines")]
             plugin_handles: Default::default(),
             large_stage: Vec::new(),
@@ -1834,6 +1851,12 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             .ok_or(CoreError::Invalid("monotonic clock unavailable"))?;
         self.last_runtime_ms = Some(now);
         Ok(now)
+    }
+
+    #[cfg(feature = "publications")]
+    fn clear_channel_profile(&mut self, profile: &str) {
+        self.publication_handles.close_profile(profile);
+        self.channel_handles.close_profile(profile);
     }
 
     #[cfg(feature = "scope-engines")]
@@ -2075,6 +2098,8 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 let ctx = self.core()?.open_profile(&profile_id, &records)?;
                 #[cfg(feature = "scope-engines")]
                 self.clear_scope_profile(&profile_id);
+                #[cfg(feature = "publications")]
+                self.clear_channel_profile(&profile_id);
                 #[cfg(feature = "local-delivery")]
                 self.lan_handles.remove(&profile_id);
                 Ok(enc(&ctx))
@@ -2083,6 +2108,8 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 self.core()?.close_profile(&profile_id);
                 #[cfg(feature = "scope-engines")]
                 self.clear_scope_profile(&profile_id);
+                #[cfg(feature = "publications")]
+                self.clear_channel_profile(&profile_id);
                 #[cfg(feature = "local-delivery")]
                 self.lan_handles.remove(&profile_id);
                 Ok(Value::Null)
@@ -2560,17 +2587,25 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             Command::LanFrameEncode { frame } => Ok(lan::lan_frame_encode(frame)),
             #[cfg(feature = "local-delivery")]
             Command::LanFrameDecode { bytes } => Ok(lan::lan_frame_decode(&bytes)),
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "publications")]
+            Command::ChannelDo { ctx, op } => {
+                let core = self
+                    .core
+                    .as_mut()
+                    .ok_or(CoreError::Invalid("not initialised"))?;
+                self.channel_handles.run(core, &ctx, op)
+            }
+            #[cfg(feature = "publications")]
             Command::PublicationDo { ctx, handle, op } => {
                 let core = self.core()?;
                 core.community_reader(&ctx)?;
-                let accounts = if matches!(op, communities::PublicationOp::AcceptControl { .. }) {
+                let accounts = if matches!(op, publications::PublicationOp::AcceptControl { .. }) {
                     core.room_control_accounts(&ctx)?
                 } else {
                     Vec::new()
                 };
                 Ok(self
-                    .community_handles
+                    .publication_handles
                     .publication_do(&ctx, &handle, op, &accounts))
             }
             #[cfg(feature = "scope-engines")]
