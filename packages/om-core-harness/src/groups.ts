@@ -11,14 +11,14 @@ import type {
 const SELF = "acct-self";
 const hex = (n: number): string => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
 
-interface Member { account: string; status: "member" | "invited"; invite?: string }
+interface Member { account: string; status: "member" | "invited"; invite?: string; admin?: boolean }
 /** The Room fields of ADR-0189 section 3 (codes as Core's `GroupProtectionView`). */
-interface Policy { profile: number; joinRule: number; newDevicePolicy: number; historyPolicy: number; membersMayInvite: boolean; timer: number | null }
-interface Group { id: GroupId; name: string; members: Member[]; messages: GroupMessageView[]; epoch: number; policy: Policy; notices: GroupNoticeView[]; quorum: boolean; canManage: boolean; votes?: Map<string, Map<string, readonly number[]>> }
+interface Policy { profile: number; joinRule: number; newDevicePolicy: number; historyPolicy: number; membersMayInvite: boolean; membersMaySend: boolean; timer: number | null }
+interface Group { id: GroupId; description?: string; name: string; members: Member[]; messages: GroupMessageView[]; epoch: number; policy: Policy; notices: GroupNoticeView[]; quorum: boolean; canManage: boolean; votes?: Map<string, Map<string, readonly number[]>> }
 const BUNDLES: Readonly<Record<number, Policy>> = {
-  1: { profile: 1, joinRule: 1, newDevicePolicy: 1, historyPolicy: 1, membersMayInvite: true, timer: null },
-  2: { profile: 2, joinRule: 2, newDevicePolicy: 1, historyPolicy: 1, membersMayInvite: false, timer: null },
-  3: { profile: 3, joinRule: 2, newDevicePolicy: 2, historyPolicy: 1, membersMayInvite: false, timer: null },
+  1: { profile: 1, joinRule: 1, newDevicePolicy: 1, historyPolicy: 1, membersMayInvite: true, membersMaySend: true, timer: null },
+  2: { profile: 2, joinRule: 2, newDevicePolicy: 1, historyPolicy: 1, membersMayInvite: false, membersMaySend: true, timer: null },
+  3: { profile: 3, joinRule: 2, newDevicePolicy: 2, historyPolicy: 1, membersMayInvite: false, membersMaySend: true, timer: null },
 };
 const JOIN = (v: number): [string, number] => (v === 1 ? ["invite_only", 1] : v === 2 ? ["admin_approval", 2] : ["open", 0]);
 const NEWDEV = (v: number): [string, number] => (v === 2 ? ["admin_approval", 1] : ["automatic", 0]);
@@ -33,6 +33,7 @@ function diffPolicy(b: Policy, a: Policy): GroupSettingChange[] {
   if (b.historyPolicy !== a.historyPolicy) add("history_policy", HIST(b.historyPolicy), HIST(a.historyPolicy));
   if (b.profile !== a.profile) add("security_profile", PROF(b.profile), PROF(a.profile));
   if (b.membersMayInvite !== a.membersMayInvite) out.push({ field: "members_may_invite", from: b.membersMayInvite ? "anyone" : "admins_only", to: a.membersMayInvite ? "anyone" : "admins_only", loosened: a.membersMayInvite });
+  if (b.membersMaySend !== a.membersMaySend) out.push({ field: "members_may_send", from: b.membersMaySend ? "everyone" : "admins_only", to: a.membersMaySend ? "everyone" : "admins_only", loosened: false });
   if (b.timer !== a.timer) {
     const loosened = b.timer !== null && (a.timer === null || a.timer > b.timer);
     out.push({ field: "disappearing_timer", from: b.timer === null ? "off" : String(b.timer), to: a.timer === null ? "off" : String(a.timer), loosened });
@@ -40,12 +41,13 @@ function diffPolicy(b: Policy, a: Policy): GroupSettingChange[] {
   return out;
 }
 function applySetting(p: Policy, s: GroupRoomSetting): Policy | null {
-  if ("protection" in s) return BUNDLES[s.protection] ?? null;
+  if ("protection" in s) { const bundle = BUNDLES[s.protection]; return bundle === undefined ? null : { ...bundle, membersMaySend: p.membersMaySend }; }
+  if ("members_may_send" in s) return { ...p, membersMaySend: s.members_may_send };
   if ("join_rule" in s) return s.join_rule === 1 || s.join_rule === 2 ? { ...p, joinRule: s.join_rule } : null; // `open` is never reachable from here
   if ("new_device_policy" in s) return s.new_device_policy === 1 || s.new_device_policy === 2 ? { ...p, newDevicePolicy: s.new_device_policy } : null;
   if ("history_policy" in s) return s.history_policy === 1 || s.history_policy === 2 || s.history_policy === 3 ? { ...p, historyPolicy: s.history_policy } : null;
   if ("members_may_invite" in s) return { ...p, membersMayInvite: s.members_may_invite };
-  return { ...p, timer: s.disappearing_timer };
+  return "disappearing_timer" in s ? { ...p, timer: s.disappearing_timer } : null;
 }
 /** Content sent while the Room's timer is on disappears that long after it was sent (EVENT_MODEL "Expiry", groups). */
 const expiringAt = (g: Group, now: number): { expiresAt?: number } => (g.policy.timer === null ? {} : { expiresAt: now + g.policy.timer * 1000 });
@@ -76,6 +78,8 @@ export interface GroupSim extends GroupApi {
   simulateMessage(ctx: ProfileExecutionContext, conversationId: GroupId, fromAccount: string, text: string): boolean;
   /** Another member changes a Room setting (everyone gets the notice). `false`: not a group or the setting is not reachable. */
   simulateSettingChange(ctx: ProfileExecutionContext, conversationId: GroupId, fromAccount: string, setting: GroupRoomSetting): boolean;
+  /** A queued message of ours that this person may no longer send (Core's `notSent`). `false`: no such message. */
+  simulateNotSent(ctx: ProfileExecutionContext, conversationId: GroupId, messageId: string): boolean;
   /** The Room needs more than one holder's agreement to loosen: a loosening is refused `quorum_not_supported` (Core deviation D39). */
   simulateQuorum(ctx: ProfileExecutionContext, conversationId: GroupId): boolean;
   /** This person stops holding the capability to change Room settings: `room_setting` is refused `not_authorized`. */
@@ -88,7 +92,7 @@ export interface GroupSim extends GroupApi {
 function protectionOf(p: Policy): GroupProtectionView {
   const b = BUNDLES[p.profile];
   const custom = b === undefined || b.joinRule !== p.joinRule || b.newDevicePolicy !== p.newDevicePolicy || b.historyPolicy !== p.historyPolicy || b.membersMayInvite !== p.membersMayInvite;
-  return { profile: p.profile, custom, joinRule: p.joinRule, newDevicePolicy: p.newDevicePolicy, historyPolicy: p.historyPolicy, membersMayInvite: p.membersMayInvite, disappearingTimer: p.timer };
+  return { profile: p.profile, custom, joinRule: p.joinRule, newDevicePolicy: p.newDevicePolicy, historyPolicy: p.historyPolicy, membersMayInvite: p.membersMayInvite, membersMaySend: p.membersMaySend, disappearingTimer: p.timer };
 }
 
 export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecutionContext) => unknown; readonly hasRelationship: (ctx: ProfileExecutionContext, id: ConversationId) => boolean; readonly clock: () => number; readonly contactName?: (ctx: ProfileExecutionContext, id: ConversationId) => string | null }): GroupSim {
@@ -114,6 +118,10 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
     s.invites.set(inv.id, inv);
     return inv;
   };
+  // The person here, and whoever made the group, are admins until a step says otherwise.
+  const isAdmin = (g: Group, m: Member): boolean => m.admin ?? (m.account === SELF || m === g.members[0]);
+  // The simulation has one kind of authority: whoever may change the settings is an admin.
+  const mayPost = (g: Group): boolean => g.policy.membersMaySend || g.canManage;
   let loaded = true;
   const none = (): Promise<GroupStep> => Promise.resolve(refuse("groups_unavailable"));
   const selfIn = (g: Group): boolean => g.members.some((m) => m.account === SELF && m.status === "member");
@@ -130,7 +138,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
         case "raise_limit": case "update_keys": return Promise.resolve(refuse("large_rooms_off"));
         case "join_call": case "leave_call": case "call_tick": case "describe_call": case "forward_call": return Promise.resolve(refuse("unsupported")); // group calls are engineering-only (ADR-0300)
         // Room topics, moderator removal, services and bridges are engineering-only (ADR-0303), as in a release Core.
-        case "create_topic": case "rename_topic": case "set_topic_status": case "send_in_topic": case "move_to_topic": case "redact":
+        case "create_topic": case "rename_topic": case "set_topic_status": case "send_in_topic": case "move_to_topic":
         case "publish_scope_head": case "announce_scope_record":
         case "admit_scope_member": case "remove_scope_member": return Promise.resolve(refuse("not_in_this_build"));
         case "create": case "create_with_protection": {
@@ -138,8 +146,9 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
           if (intent.name.trim() === "") return Promise.resolve(refuse("invalid_name"));
           const id = asGroupId(hex(16));
           const level = intent.kind === "create_with_protection" ? intent.protection : 1;
-          const policy = BUNDLES[level];
-          if (policy === undefined) return Promise.resolve(refuse("security_profile_reserved"));
+          const bundle = BUNDLES[level];
+          if (bundle === undefined) return Promise.resolve(refuse("security_profile_reserved"));
+          const policy = intent.kind === "create_with_protection" && intent.adminsOnly === true ? { ...bundle, membersMaySend: false } : bundle;
           const grp: Group = { id, name: intent.name.trim(), members: [{ account: SELF, status: "member" }], messages: [], epoch: 0, policy, notices: [], quorum: false, canManage: true };
           s.groups.set(id, grp);
           const events: GroupEvent[] = [{ kind: "created", conversationId: id }];
@@ -180,6 +189,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
         }
         case "send_text": {
           if (!g || !selfIn(g)) return Promise.resolve(refuse("unknown_group"));
+          if (!mayPost(g)) return Promise.resolve(refuse("not_authorized"));
           if (intent.text.trim() === "") return Promise.resolve(refuse("empty_message"));
           const id = hex(16);
           g.messages.push({ id, senderAccount: SELF, senderDevice: "dev-self", epoch: g.epoch, text: intent.text, atMs: opts.clock(), outgoing: true, ...expiring(g) });
@@ -247,9 +257,53 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
           }
           return Promise.resolve(done([{ kind: "message_changed", conversationId: g.id, id: m.id }]));
         }
+        case "set_pin": {
+          if (!g || !selfIn(g)) return Promise.resolve(refuse("unknown_group"));
+          const at = g.messages.findIndex((m) => m.id === intent.messageId);
+          const m = g.messages[at];
+          if (m === undefined || m.redacted === true) return Promise.resolve(refuse("not_found"));
+          const rest: { -readonly [K in keyof GroupMessageView]: GroupMessageView[K] } = { ...m };
+          delete rest.pinnedAt;
+          g.messages[at] = intent.present ? { ...rest, pinnedAt: opts.clock() } : rest;
+          return Promise.resolve(done([{ kind: "message_changed", conversationId: g.id, id: m.id }]));
+        }
+        case "redact": {
+          if (!g || !selfIn(g)) return Promise.resolve(refuse("unknown_group"));
+          const at = g.messages.findIndex((m) => m.id === intent.messageId);
+          const m = g.messages[at];
+          if (m === undefined || m.redacted === true) return Promise.resolve(refuse("not_found"));
+          if (m.senderAccount === SELF) return Promise.resolve(refuse("own_message"));
+          if (!g.canManage) return Promise.resolve(refuse("not_authorized"));
+          g.messages[at] = { id: m.id, senderAccount: m.senderAccount, senderDevice: m.senderDevice, epoch: m.epoch, text: "", atMs: m.atMs, outgoing: m.outgoing, redacted: true };
+          return Promise.resolve(done([{ kind: "message_changed", conversationId: g.id, id: m.id }]));
+        }
         case "room_setting": {
           if (!g || !selfIn(g)) return Promise.resolve(refuse("not_a_member"));
           if (!g.canManage) return Promise.resolve(refuse("not_authorized"));
+          if ("profile" in intent.setting) {
+            const { name, description } = intent.setting.profile;
+            const changes: GroupSettingChange[] = [];
+            if (name !== g.name) changes.push({ field: "name", from: g.name, to: name, loosened: false });
+            if (description !== (g.description ?? "")) changes.push({ field: "description", from: g.description ?? "", to: description, loosened: false });
+            if (changes.length === 0) return Promise.resolve(done([]));
+            g.name = name;
+            g.description = description;
+            g.epoch += 1;
+            g.notices.push({ atMs: opts.clock(), byAccount: SELF, changes });
+            return Promise.resolve(done([{ kind: "policy_changed", conversationId: g.id, byAccount: SELF, changes }]));
+          }
+          if ("admin" in intent.setting) {
+            const { account, admin } = intent.setting.admin;
+            const m = g.members.find((x) => x.account === account && x.status === "member");
+            if (m === undefined) return Promise.resolve(refuse("not_a_member"));
+            if (account === SELF && !admin) return Promise.resolve(refuse("last_admin"));
+            if (isAdmin(g, m) === admin) return Promise.resolve(done([]));
+            m.admin = admin;
+            g.epoch += 1;
+            const changes: GroupSettingChange[] = [admin ? { field: "admin_added", from: "", to: account, loosened: false } : { field: "admin_removed", from: account, to: "", loosened: false }];
+            g.notices.push({ atMs: opts.clock(), byAccount: SELF, changes });
+            return Promise.resolve(done([{ kind: "policy_changed", conversationId: g.id, byAccount: SELF, changes }]));
+          }
           if ("disappearing_timer" in intent.setting && intent.setting.disappearing_timer !== null && ![300, 3_600, 28_800, 86_400, 604_800, 2_419_200].includes(intent.setting.disappearing_timer)) return Promise.resolve(refuse("bad_timer"));
           const next = applySetting(g.policy, intent.setting);
           if (next === null) return Promise.resolve(refuse("setting_not_reachable"));
@@ -272,10 +326,12 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
     get(ctx, id): GroupDetailView | null {
       const g = loaded ? store(ctx).groups.get(id) : undefined;
       if (!g) return null;
-      const people: GroupMemberView[] = g.members.map((m) => ({ account: m.account, roles: m.account === SELF || m === g.members[0] ? ["admin"] : ["member"], status: m.status, display: displayOf(ctx, m.account), you: m.account === SELF }));
+      const people: GroupMemberView[] = g.members.map((m) => ({ account: m.account, roles: isAdmin(g, m) ? ["admin"] : ["member"], status: m.status, display: displayOf(ctx, m.account), you: m.account === SELF,
+        canMakeAdmin: g.canManage && m.status === "member" && !isAdmin(g, m), canRemoveAdmin: g.canManage && m.status === "member" && m.account !== SELF && isAdmin(g, m),
+      }));
       const seen = [...g.messages.map((m) => m.senderAccount), ...g.notices.map((n) => n.byAccount)];
       const former = [...new Set(seen)].filter((a) => !g.members.some((m) => m.account === a)).map((a) => ({ account: a, display: displayOf(ctx, a), you: a === SELF }));
-      return { summary: summary(g), people, former, canSend: selfIn(g), protection: protectionOf(g.policy) };
+      return { summary: summary(g), people, former, canSend: selfIn(g), canPost: mayPost(g), description: g.description ?? null, canManageProfile: g.canManage, canRedact: g.canManage, canPin: true, protection: protectionOf(g.policy) };
     },
     invites: (ctx) => (loaded ? [...store(ctx).invites.values()] : []).map((i): GroupInviteView => ({ id: i.id, conversationId: i.groupId, groupName: i.groupName, dir: i.dir, state: i.state, relationshipId: i.relationshipId, peerAccount: i.peerAccount, createdMs: i.createdMs })),
     messages: (ctx, id) => {
@@ -340,6 +396,14 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
       g.epoch += 1;
       g.notices.push({ atMs: opts.clock(), byAccount: fromAccount, changes });
       emit(ctx, [{ kind: "policy_changed", conversationId, byAccount: fromAccount, changes }]);
+      return true;
+    },
+    simulateNotSent(ctx, conversationId, messageId) {
+      const g = store(ctx).groups.get(conversationId);
+      const at = g?.messages.findIndex((m) => m.id === messageId) ?? -1;
+      const m = g?.messages[at];
+      if (g === undefined || m === undefined) return false;
+      g.messages[at] = { ...m, notSent: true };
       return true;
     },
     simulateQuorum(ctx, conversationId) {

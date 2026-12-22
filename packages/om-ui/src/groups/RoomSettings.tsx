@@ -80,6 +80,7 @@ export function RoomSettings({ services, copy, detail, onChanged }: RoomSettings
       ))}
     </li>
   );
+  const who = c.rows.send; const maySend = p.membersMaySend !== false;
   const add = c.rows.add; const join = c.rows.join; const dev = c.rows.device;
   const joinOpen = p.joinRule !== 1 && p.joinRule !== 2;
 
@@ -103,6 +104,9 @@ export function RoomSettings({ services, copy, detail, onChanged }: RoomSettings
       </section>
 
       <ul className="om-group-settings__rows">
+        {row(who.title, maySend ? who.everyone : who.admins, maySend
+          ? [{ label: who.restrict, cost: who.restrictCost, setting: { members_may_send: false } }]
+          : [{ label: who.open, setting: { members_may_send: true } }])}
         {row(add.title, p.membersMayInvite ? add.anyone : add.admins, p.membersMayInvite
           ? [{ label: add.tighten, cost: add.tightenCost, setting: { members_may_invite: false } }]
           : [{ label: add.loosen, setting: { members_may_invite: true } }])}

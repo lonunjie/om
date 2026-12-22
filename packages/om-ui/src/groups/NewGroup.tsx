@@ -29,6 +29,7 @@ export function NewGroup({ services, copy, chats, onCreated }: NewGroupProps) {
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
   const [level, setLevel] = useState<GroupProtectionLevel>(1);
+  const [adminsOnly, setAdminsOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const same = findSameNames(eligible.map((x) => ({ id: x.id, name: shownName(x) })));
@@ -44,7 +45,7 @@ export function NewGroup({ services, copy, chats, onCreated }: NewGroupProps) {
     setBusy(true);
     setProblem(null);
     const chosen = eligible.filter((x) => picked.has(x.id)).map((x) => shownName(x));
-    const r = await runGroupAction(services, "group-create", { name: name.trim() === "" ? c.unnamed(chosen) : name.trim(), relationshipIds: [...picked], ...(level === 1 ? {} : { protection: level }) });
+    const r = await runGroupAction(services, "group-create", { name: name.trim() === "" ? c.unnamed(chosen) : name.trim(), relationshipIds: [...picked], ...(level === 1 ? {} : { protection: level }), ...(adminsOnly ? { adminsOnly: true } : {}) });
     setBusy(false);
     if (r.ok) onCreated(name.trim()); else setProblem(copy.refused(r.refused));
   };
@@ -78,6 +79,10 @@ export function NewGroup({ services, copy, chats, onCreated }: NewGroupProps) {
           <Text as="p" size="sm" tone="secondary">{copy.protection.later}</Text>
         </fieldset>
       </details>
+      <label className="om-group-form__person">
+        <input type="checkbox" checked={adminsOnly} onChange={(e) => { setAdminsOnly(e.target.checked); }} />
+        <span>{c.adminsOnly}</span>
+      </label>
       <Text as="p" size="sm" tone="secondary">{c.consent}</Text>
       <Button type="submit" variant="primary" disabled={busy || picked.size === 0}>{busy ? c.creating : picked.size === 0 ? c.create : `${c.create} · ${c.selected(picked.size)}`}</Button>
       {problem === null ? null : <p role="alert" className="om-group-form__problem">{problem}</p>}

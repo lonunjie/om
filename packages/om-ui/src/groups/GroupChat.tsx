@@ -1,4 +1,7 @@
 import { PollCard, PollForm } from "./Polls";
+import { GroupProfile } from "./GroupProfile";
+import { RemoveConfirm } from "./RemoveConfirm";
+import { PinnedBar } from "./PinnedBar";
 import { RichText } from "../conversations/richtext";
 import { textWithMentions } from "../conversations/mentions";
 import { useMentions } from "../conversations/MentionPicker";
@@ -100,6 +103,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const [picking, setPicking] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ readonly id: string; readonly text: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [marked, setMarked] = useState<string | null>(null);
   const touch = useTouchScreen();
@@ -135,6 +139,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const shown = (a: string, name: string): string => { const s = names.sameName(a); return s === null ? name : copy.sameName.of(name, s.index, s.of); };
   const senderLabel = (a: string): string => { const n = names.nameOf(a); return n === null ? copy.members.someone(names.unnamedNumber(a)) : shown(a, n); };
   const entries = timeline(messages, notices);
+  // Core's answer, never a role label: replies, edits and the composer need it; reactions do not.
+  const mayPost = detail.canPost !== false;
   const whoLabel = (a: string): string => (names.isYou(a) ? copy.notices.youChanged : shown(a, names.nameOf(a) ?? copy.notices.someone));
   /** One typed step on a message (react, edit, delete). A refusal is said once, plainly; the message stays as it was. */
   const act = (actionId: string, params: Readonly<Record<string, unknown>>, fail: string, done?: () => void): void => {
@@ -163,13 +169,17 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   };
   /** What can be done with one message, the same for its buttons and for the touch menu. */
   const offered = (m: GroupMessageView) => {
-    const canChange = detail.canSend && names.isYou(m.senderAccount);
+    const mine = names.isYou(m.senderAccount);
+    const open = detail.canSend && m.redacted !== true;
+    const canChange = open && mine;
     return {
-      canReact: detail.canSend,
-      canReply: onReply !== undefined && detail.canSend,
-      canEdit: canChange,
+      canReact: open,
+      canReply: onReply !== undefined && open && mayPost,
+      canEdit: canChange && mayPost,
       canDelete: canChange,
-      canCopy: onCopyText !== undefined && m.text.trim() !== "",
+      canPin: open && detail.canPin === true,
+      canRemove: open && !mine && detail.canRedact === true,
+      canCopy: onCopyText !== undefined && m.redacted !== true && m.text.trim() !== "",
     };
   };
   const menu = (m: GroupMessageView) => {
@@ -177,8 +187,10 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     const actions: MessageAction[] = [];
     if (can.canReply) actions.push({ key: "reply", label: c.reply.action, icon: "reply", run: () => { reply(m); } });
     if (can.canCopy) actions.push({ key: "copy", label: c.messageActions.copyText, icon: "copy", run: () => { copyText(m.text); } });
+    if (can.canPin) actions.push({ key: "pin", label: m.pinnedAt === undefined ? c.pin.pin : c.pin.unpin, icon: "pin", run: () => { act("group-pin-message", { messageId: m.id, present: m.pinnedAt === undefined }, c.pin.failed); } });
     if (can.canEdit) actions.push({ key: "edit", label: c.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id: m.id, text: m.text }); } });
     if (can.canDelete) actions.push({ key: "delete", label: c.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(m.id); } });
+    if (can.canRemove) actions.push({ key: "remove", label: c.remove.action, icon: "trash", run: () => { setRemoving(m.id); } });
     return (
       <MessageActionsSheet title={c.messageActions.title} closeLabel={c.messageActions.close} onClose={() => { setActionsFor(null); }} actions={actions}
         react={!can.canReact ? undefined : {
@@ -189,7 +201,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     );
   };
   const menuMessage = actionsFor === null ? undefined : messages.find((m) => m.id === actionsFor);
-  const changed = (what: "invited" | "removed"): void => { setBump((n) => n + 1); setSaid(what === "invited" ? copy.done.invited : copy.done.removed); onChanged?.(); };
+  const changed = (what: "invited" | "removed" | "admin"): void => { setBump((n) => n + 1); if (what !== "admin") setSaid(what === "invited" ? copy.done.invited : copy.done.removed); onChanged?.(); };
   return (
     <section className="om-conv-view" aria-label={group}>
       <header className="om-conv-view__header">
@@ -208,11 +220,12 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       ))}
       {names.sharedNames.map((g) => <Text key={g.name} as="p" size="sm" tone="secondary" className="om-group-samename"><bdi>{(g.kind === "alike" ? copy.sameName.alike : copy.sameName.here)(g.name, g.count)}</bdi></Text>)}
       {failed === null ? null : <p className="om-conv-view__relationship" role="status">{failed}</p>}
+      <PinnedBar copy={c.pin} messages={messages} onOpen={jumpTo} />
       <div role="log" aria-label={c.label} className="om-conv-view__log">
         {entries.length === 0 ? <p className="om-conv-view__empty">{c.empty}</p> : (
           <ol className="om-conv-view__timeline">
             {entries.map((e, i) => {
-              if (e.kind === "notice") return <NoticeLine key={`n-${String(e.n.atMs)}-${String(i)}`} copy={copy} notice={e.n} who={whoLabel(e.n.byAccount)} />;
+              if (e.kind === "notice") return <NoticeLine key={`n-${String(e.n.atMs)}-${String(i)}`} copy={copy} notice={e.n} who={whoLabel(e.n.byAccount)} whom={(a) => (names.isYou(a) ? null : shown(a, names.nameOf(a) ?? copy.notices.someone))} />;
               const m = e.m;
               const prev = entries[i - 1];
               const next = entries[i + 1];
@@ -223,7 +236,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
               const attachmentMessageId = m.attachmentMessageId;
               const original = m.replyTo === undefined ? undefined : messages.find((x) => x.id === m.replyTo);
               const quoted: ReplyView | undefined = m.replyTo === undefined ? undefined
-                : original === undefined ? { messageId: asMessageId(m.replyTo), available: false }
+                : original === undefined || original.redacted === true ? { messageId: asMessageId(m.replyTo), available: false }
                 : { messageId: asMessageId(original.id), available: true, outgoing: names.isYou(original.senderAccount), preview: Array.from(original.text).slice(0, 140).join("") };
               const can = offered(m);
               const inTouch = touch && editing?.id !== m.id && (can.canReact || can.canCopy);
@@ -234,7 +247,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                   <div className="om-conv-view__row">
                     <TouchBubble className="om-conv-view__bubble" onOpenActions={inTouch ? () => { setActionsFor(m.id); } : undefined} onSwipeReply={inTouch && can.canReply ? () => { reply(m); } : undefined}>
                       {quoted === undefined ? null : <Quote reply={quoted} name={original === undefined ? "" : senderLabel(original.senderAccount)} copy={c.reply} onJump={(id) => { jumpTo(id); }} />}
-                      {editing?.id === m.id
+                      {m.redacted === true ? <Text as="p" size="sm" tone="secondary">{c.removed}</Text>
+                        : editing?.id === m.id
                         ? <EditForm copy={c.change} text={editing.text} onChange={(next) => { setEditing({ id: m.id, text: next }); }} onSave={() => { act("group-edit-message", { messageId: m.id, text: editing.text }, c.change.editFailed, () => { setEditing(null); }); }} onCancel={() => { setEditing(null); }} />
                         : m.poll !== undefined ? <PollCard question={m.text} poll={m.poll} copy={copy.poll} busy={false} onVote={(optionIds) => { act("group-vote-poll", { pollId: m.id, optionIds }, copy.poll.failed); }} onClose={() => { act("group-close-poll", { pollId: m.id }, copy.poll.failed); }} />
                         : m.text === "" ? null : <div className="om-group-text"><RichText doc={textWithMentions(m.text, (m.mentions ?? []).map((x) => ({ ...x, me: names.isYou(x.account) })))} copy={copy.richText} /></div>}
@@ -256,9 +270,16 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                         onPick={react} isMine={(key) => m.reactions?.some((r) => r.key === key && r.mine) ?? false}
                       />
                     )}
-                    {!can.canEdit ? null : (
+                    {!can.canPin ? null : (
+                      <IconButton className="om-conv-view__reply" label={`${m.pinnedAt === undefined ? c.pin.pin : c.pin.unpin}: ${gist}`} icon={<Icon name="pin" size={18} />} aria-pressed={m.pinnedAt !== undefined}
+                        onClick={() => { act("group-pin-message", { messageId: m.id, present: m.pinnedAt === undefined }, c.pin.failed); }} />
+                    )}
+                    {!can.canRemove ? null : (
+                      <IconButton className="om-conv-view__reply" label={`${c.remove.action}: ${gist}`} icon={<Icon name="trash" size={18} />} onClick={() => { setRemoving(m.id); }} />
+                    )}
+                    {!can.canDelete ? null : (
                       <>
-                        <IconButton className="om-conv-view__reply" label={`${c.change.edit}: ${gist}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: m.id, text: m.text }); }} />
+                        {mayPost ? <IconButton className="om-conv-view__reply" label={`${c.change.edit}: ${gist}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: m.id, text: m.text }); }} /> : null}
                         <IconButton className="om-conv-view__reply" label={`${c.change.delete}: ${gist}`} icon={<Icon name="trash" size={18} />} onClick={() => { setEditing(null); setDeleting(m.id); }} />
                       </>
                     )}
@@ -270,7 +291,9 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                     )}
                   </div>
                   {deleting === m.id ? <DeleteConfirm copy={c.change} onConfirm={() => { act("group-delete-message", { messageId: m.id }, c.change.deleteFailed, () => { setDeleting(null); }); }} onCancel={() => { setDeleting(null); }} /> : null}
+                  {removing === m.id && m.redacted !== true ? <RemoveConfirm copy={c.remove} cancel={c.change.cancel} onConfirm={() => { act("group-redact-message", { messageId: m.id }, c.remove.failed, () => { setRemoving(null); }); }} onCancel={() => { setRemoving(null); }} /> : null}
                   <ReactionChips copy={c.react} reactions={m.reactions ?? []} onPick={react} />
+                  {m.notSent === true ? <Text as="p" size="sm" tone="secondary" className="om-group-notsent">{c.notSent}</Text> : null}
                   {lastOfRun ? (
                     <span className="om-conv-view__foot">
                       <time dateTime={new Date(m.atMs).toISOString()}>{c.formatTime(m.atMs)}</time>
@@ -288,7 +311,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
         <GroupStatus copy={copy} states={events.states} scope={{ groupId, groupName: group }} onDismissUndeliverable={events.dismissUndeliverable} onDismissSettingBlocked={events.dismissSettingBlocked} onDismissAdmitBlocked={events.dismissAdmitBlocked} />
       )}
       {detail.canSend ? null : <p className="om-group-paused" role="status">{c.paused}</p>}
-      {footer}
+      {mayPost ? footer : <p className="om-group-paused" role="status">{c.adminsOnly}</p>}
       {menuMessage === undefined ? null : menu(menuMessage)}
       {expressive !== undefined && receivedPack !== null && messages.some((m) => m.attachmentMessageId === receivedPack.messageId && !m.outgoing)
         ? <ExpressivePickerSheet services={services} surface={expressive} receivedPack={receivedPack} onClose={() => { setReceivedPack(null); }} /> : null}
@@ -301,6 +324,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       {sheet === "settings" ? (
         <Sheet title={copy.settings.title(group)} closeLabel={copy.settings.close} onClose={() => { setSheet(null); }}>
           <Button variant="quiet" onClick={() => { setSheet("people"); }}>{copy.settings.back}</Button>
+          <GroupProfile services={services} copy={copy} detail={detail} onChanged={() => { setBump((n) => n + 1); onChanged?.(); }} />
           <RoomSettings services={services} copy={copy} detail={detail} onChanged={() => { setBump((n) => n + 1); onChanged?.(); }} />
           <RoomScope services={services} copy={copy} detail={detail} />
         </Sheet>
@@ -310,20 +334,21 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
 }
 
 /** The words of one change: the disappearing timer has its own line naming who set it; any other field says what it is now. */
-function noticeText(n: GroupsCopy["notices"], who: string, ch: GroupNoticeView["changes"][number]): string {
+function noticeText(n: GroupsCopy["notices"], who: string, whom: (account: string) => string | null, ch: GroupNoticeView["changes"][number]): string {
+  if (ch.field === "admin_added" || ch.field === "admin_removed") return n.admin(who, whom(ch.field === "admin_added" ? ch.to : ch.from), ch.field === "admin_added");
   if (ch.field === "disappearing_timer" && (ch.to === "off" || /^[1-9]\d*$/.test(ch.to))) return n.timer(who, ch.to === "off" ? null : Number(ch.to));
   return n.line(who, n.field[ch.field] ?? n.field["_"] ?? "", n.value(ch.field, ch.to));
 }
 
 /** A change of the group's settings, said as a system line. A loosening is marked in words (never colour alone). */
-function NoticeLine({ copy, notice, who }: { readonly copy: GroupsCopy; readonly notice: GroupNoticeView; readonly who: string }) {
+function NoticeLine({ copy, notice, who, whom }: { readonly copy: GroupsCopy; readonly notice: GroupNoticeView; readonly who: string; readonly whom: (account: string) => string | null }) {
   const n = copy.notices;
   return (
     <li className="om-group-notice" aria-label={n.label}>
       {notice.changes.map((ch) => (
-        <p key={ch.field} className="om-group-notice__line" data-loosened={ch.loosened ? "true" : undefined}>
+        <p key={`${ch.field}-${ch.from}-${ch.to}`} className="om-group-notice__line" data-loosened={ch.loosened ? "true" : undefined}>
           {ch.loosened ? <strong className="om-group-notice__mark">{n.loosened}</strong> : null}
-          {ch.loosened ? " " : null}<bdi>{noticeText(n, who, ch)}</bdi>
+          {ch.loosened ? " " : null}<bdi>{noticeText(n, who, whom, ch)}</bdi>
         </p>
       ))}
     </li>

@@ -3488,7 +3488,9 @@
       "date": "2026-12-12",
       "path": "decisions/ADR-0303-room-scope-data-travels-in-the-room.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0366"
+      ]
     },
     {
       "id": "ADR-0304",
@@ -4085,6 +4087,18 @@
       "date": "2026-12-22",
       "path": "decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0366",
+      "title": "What people expect of groups: who can send, admins, name and description, removal by an admin, pins",
+      "status": "Accepted for engineering (delegated product completion; additive).",
+      "date": "2026-12-22",
+      "path": "decisions/ADR-0366-what-people-expect-of-groups.md",
+      "amends": [
+        "ADR-0303"
+      ],
+      "index_title": "What people expect of groups",
       "amended_by": []
     }
   ]

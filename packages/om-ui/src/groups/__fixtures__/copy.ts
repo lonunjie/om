@@ -16,7 +16,7 @@ export const groupsTestCopy: GroupsCopy = {
   list: { mark: (n) => `Group, ${String(n)} people`, noActivity: "No messages yet" },
   newGroup: {
     action: "New group", close: "Close", nameLabel: "Group name", namePlaceholder: "Name", unnamed: (names) => (typeof names === "number" ? "New group" : Array.from(names).join(", ")),
-    pick: "Choose people", nobody: "Nobody to add yet", selected: (n) => `${String(n)} chosen`, create: "Create group", creating: "Creating", consent: "Each person is only added if they say yes.",
+    pick: "Choose people", nobody: "Nobody to add yet", selected: (n) => `${String(n)} chosen`, create: "Create group", creating: "Creating", consent: "Each person is only added if they say yes.", adminsOnly: "Only admins can send messages",
   },
   protection: {
     legend: "Protection", summary: (l) => `Protection: ${l}`,
@@ -42,7 +42,11 @@ export const groupsTestCopy: GroupsCopy = {
   },
   chat: {
     label: "Group messages", back: "Back", people: (n) => `${String(n)} people`, openPeople: (g) => `People in ${g}`, empty: "No messages yet", incoming: "From", outgoing: "You said",
-    formatTime: (ms) => `t${String(ms)}`, composerLabel: "Message the group", placeholder: "Message", send: "Send", sendFailed: "Not sent", paused: "Updating", notMember: "Not in this group", loadFailed: "Could not open",
+    formatTime: (ms) => `t${String(ms)}`, composerLabel: "Message the group", placeholder: "Message", send: "Send", sendFailed: "Not sent", paused: "Updating", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
+    pin: { pin: "Pin for everyone", unpin: "Unpin for everyone", label: "Pinned messages", pinned: "Pinned", attachment: "Attachment", all: (n) => `All pinned (${String(n)})`, failed: "Pin failed" },
+    removed: "Removed by an admin",
+    remove: { action: "Remove for everyone", ask: "Remove this message for everyone?", note: "People may have copied it.", confirm: "Yes, remove it", failed: "Not removed" },
+    notMember: "Not in this group", loadFailed: "Could not open",
     reply: testCopy.reply, react: testCopy.react, change: testCopy.change, messageActions: testCopy.messageActions,
   },
   sameName: {
@@ -56,13 +60,17 @@ export const groupsTestCopy: GroupsCopy = {
     removeShort: "Remove", remove: (n) => `Remove ${n}`, removeAsk: (n, g) => `Remove ${n} from ${g}?`, removeConfirm: "Yes, remove", removeKeep: "Keep",
     add: "Add someone", addNobody: "Everyone is here", addLabel: (n) => `Invite ${n}`, adding: "Inviting",
     leave: "Leave group", leaveAsk: (g) => `Leave ${g}?`, leaveConfirm: "Yes, leave", leaveStay: "Stay", leaveNote: "Others keep what they have.", removeNote: "They keep what they have.",
-    historyNote: "Later joiners see only later messages.", proofNote: "Messages can be shown as proof.", settings: "Group settings", membersSeeNote: "Everyone can see who is in it.",
+    historyNote: "Later joiners see only later messages.", proofNote: "Messages can be shown as proof.", settings: "Group settings", makeAdminShort: "Make admin", makeAdmin: (n) => `Make ${n} an admin`, makeAdminAsk: (n) => `Make ${n} an admin?`, makeAdminNote: "Admins can change settings.", makeAdminConfirm: "Yes, make admin",
+    removeAdminShort: "Remove as admin", removeAdmin: (n) => `Remove ${n} as admin`, removeAdminAsk: (n) => `Remove ${n} as admin?`, removeAdminConfirm: "Yes, remove", cancel: "Cancel",
+    membersSeeNote: "Everyone can see who is in it.",
     mute: { heading: "Mute this group", hint: "This device only.", hours: "For 8 hours", week: "For a week", always: "Until I turn it back on", mutedUntil: (u) => `Muted until ${String(u)}.`, mutedAlways: "Muted until you turn it back on.", unmute: "Unmute" },
     archive: { heading: "Archive this group", hint: "This device only.", archive: "Archive", unarchive: "Move back to chats", archivedNow: "This group is archived on this device." },
   },
+  profile: { heading: "Name and description", nameLabel: "Name of the group", descriptionLabel: "Description", save: "Save", saved: "Saved" },
   settings: {
     title: (g) => `Settings for ${g}`, close: "Close", back: "Back to people", level: "Protection level", current: "Current", useLevel: (l) => `Use ${l}`,
     rows: {
+      send: { title: "Who can send messages", everyone: "Everyone can send", admins: "Only admins can send", restrict: "Only admins can send messages", restrictCost: "Others can only read", open: "Let everyone send messages" },
       add: { title: "Who can add people", anyone: "Anyone can add.", admins: "Only admins can add.", tighten: "Only admins can add people", tightenCost: "Adding may take longer.", loosen: "Let anyone add people" },
       join: { title: "Do new people need an admin's OK?", auto: "No.", approval: "Yes.", open: "Anyone can join.", tighten: "An admin approves each new person", tightenCost: "Joining can be delayed.", loosen: "Joining is automatic" },
       device: { title: "A member's new device", auto: "Automatic.", approval: "Admin approves.", tighten: "An admin approves new devices", tightenCost: "New devices wait.", loosen: "New devices join automatically" },
@@ -80,8 +88,9 @@ export const groupsTestCopy: GroupsCopy = {
     label: "Group setting changed",
     line: (who, field, value) => (value === null ? `${who} changed ${field}.` : `${who} changed ${field}: now ${value}.`),
     loosened: "Less strict",
-    field: { members_may_invite: "who can add people", join_rule: "how new people join", new_device_policy: "new devices", _: "a setting" },
-    value: (f, c) => (f === "members_may_invite" ? (c === "anyone" ? "anyone in the group" : "only admins") : f === "join_rule" ? (c === "admin_approval" ? "an admin approves" : "automatic") : f === "new_device_policy" ? c : null),
+    field: { name: "the group name", description: "the description", members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "new devices", _: "a setting" },
+    value: (f, c) => (f === "name" ? c : f === "members_may_send" ? (c === "everyone" ? "everyone" : "only admins") : f === "members_may_invite" ? (c === "anyone" ? "anyone in the group" : "only admins") : f === "join_rule" ? (c === "admin_approval" ? "an admin approves" : "automatic") : f === "new_device_policy" ? c : null),
+    admin: (who, whom, added) => (added ? `${who} made ${whom ?? "you"} an admin` : `${who} removed ${whom ?? "you"} as admin`),
     youChanged: "You", someone: "Someone",
     timer: (who, s) => (s === null ? `${who} turned off disappearing messages` : `${who} set messages to disappear after ${String(s)} seconds`),
   },

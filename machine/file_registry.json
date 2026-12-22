@@ -7655,6 +7655,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0366-what-people-expect-of-groups.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -17217,6 +17224,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/groups/GroupProfile.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/groups/GroupRejoin.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -17252,7 +17266,21 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/groups/PinnedBar.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/groups/Polls.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/groups/RemoveConfirm.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -17379,6 +17407,13 @@
     },
     {
       "path": "packages/om-ui/src/groups/services.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/groups/touch-actions.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

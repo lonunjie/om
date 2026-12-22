@@ -59,15 +59,18 @@ export type GroupIntent =
   /** Delete our own message for everyone in the Room; refused `not_author` for another member's (`message.delete`). */
   | { readonly kind: "delete_message"; readonly conversationId: GroupId; readonly messageId: string }
   /**
-   * Room topics and moderator removal (ADR-0303 slice 1), engineering builds only: elsewhere refused `not_in_this_build`.
+   * Room topics (ADR-0303 slice 1), engineering builds only: elsewhere refused `not_in_this_build`.
    * Creating a topic needs `room.create_topic`; renaming or changing its status, its creator or `room.manage_topics`; moving
-   * a message, its author or `room.manage_topics`; removing another member's message, `room.redact_others`.
+   * a message, its author or `room.manage_topics`.
    */
   | { readonly kind: "create_topic"; readonly conversationId: GroupId; readonly title: string }
   | { readonly kind: "rename_topic"; readonly conversationId: GroupId; readonly topicId: string; readonly title: string }
   | { readonly kind: "set_topic_status"; readonly conversationId: GroupId; readonly topicId: string; readonly status: GroupTopicStatus }
   | { readonly kind: "send_in_topic"; readonly conversationId: GroupId; readonly topicId: string; readonly text: string }
   | { readonly kind: "move_to_topic"; readonly conversationId: GroupId; readonly messageId: string; readonly topicId?: string }
+  /** Pin or unpin a message for everyone in the Room (`pin.set`); needs `room.pin` (ADR-0366 point 5). */
+  | { readonly kind: "set_pin"; readonly conversationId: GroupId; readonly messageId: string; readonly present: boolean }
+  /** Remove another member's message for everyone; needs `room.redact_others` (ADR-0366 point 4). One's own is `delete_message`. */
   | { readonly kind: "redact"; readonly conversationId: GroupId; readonly messageId: string }
   /**
    * Room services and bridges (ADR-0303 slice 3, wire ADR-0307), engineering builds only. `object` 1 is a service, 2 a
@@ -84,7 +87,7 @@ export type GroupIntent =
   /** The host reports that the prepared Commit was published to its group (progress only: Core accepts its own Commit itself, ADR-0189 section 2). */
   | { readonly kind: "commit_published"; readonly intentId: string }
   /** Create a Room from a protection level (1 Recommended, 2 Hardened, 3 Maximum Privacy). `create` is Recommended. */
-  | { readonly kind: "create_with_protection"; readonly name: string; readonly relationshipIds: readonly ConversationId[]; readonly protection: GroupProtectionLevel }
+  | { readonly kind: "create_with_protection"; readonly name: string; readonly relationshipIds: readonly ConversationId[]; readonly protection: GroupProtectionLevel; readonly adminsOnly?: boolean }
   /** Change one Room setting. Anything that loosens the Room is refused `loosening_needs_confirmation` unless `confirmed` (ADR-0189 section 3). */
   | { readonly kind: "room_setting"; readonly conversationId: GroupId; readonly setting: GroupRoomSetting; readonly confirmed?: boolean }
   /**
@@ -130,6 +133,12 @@ export type GroupRoomSetting =
   | { readonly new_device_policy: number }
   | { readonly history_policy: number }
   | { readonly members_may_invite: boolean }
+  /** Whether everyone can send messages; `false` is only admins. Never a loosening. */
+  | { readonly members_may_send: boolean }
+  /** Rename the group and describe it; an empty description removes it. */
+  | { readonly profile: { readonly name: string; readonly description: string } }
+  /** Give the member `account` (hex) the admin role, or take it away. */
+  | { readonly admin: { readonly account: string; readonly admin: boolean } }
   | { readonly disappearing_timer: number | null };
 
 export type GroupIntentKind = GroupIntent["kind"];
@@ -230,7 +239,7 @@ export type GroupCallKeyChange =
 
 export type GroupCallDescriptionKind = "offer" | "answer" | "ice_update";
 
-/** One visible difference between two states of a Room (`field`: join_rule, new_device_policy, history_policy, members_may_invite, disappearing_timer, security_profile). */
+/** One visible difference between two states of a Room (`field`: join_rule, new_device_policy, history_policy, members_may_invite, members_may_send, disappearing_timer, security_profile). */
 export interface GroupSettingChange { readonly field: string; readonly from: string; readonly to: string; readonly loosened: boolean }
 /** One announced change of a Room's settings, kept so it is never silent. */
 export interface GroupNoticeView { readonly atMs: number; readonly byAccount: string; readonly changes: readonly GroupSettingChange[] }
@@ -269,6 +278,9 @@ export interface GroupMemberView {
   readonly display: string | null;
   /** This account is the person using this device (`display` is then `null`; the client says "You"). */
   readonly you: boolean;
+  /** Core's answer for the person using this device: they may make this member an admin, or take that away. */
+  readonly canMakeAdmin?: boolean;
+  readonly canRemoveAdmin?: boolean;
 }
 /** An account named in the Room's messages or notices that is no longer on its member list (removed or left), so older lines keep their name. */
 export interface GroupFormerView { readonly account: string; readonly display: string | null; readonly you: boolean }
@@ -280,6 +292,8 @@ export interface GroupProtectionView {
   readonly newDevicePolicy: number;
   readonly historyPolicy: number;
   readonly membersMayInvite: boolean;
+  /** `false`: only admins can send messages. Missing on older Core builds (everyone can). */
+  readonly membersMaySend?: boolean;
   readonly disappearingTimer: number | null;
 }
 export interface GroupDetailView {
@@ -291,6 +305,15 @@ export interface GroupDetailView {
   readonly canSend: boolean;
   /** The committed Room state permits posting attachments. Missing on older Core builds. */
   readonly canUpload?: boolean;
+  /** This person may send messages in this Room. Unlike `canSend` it is lasting. Missing on older Core builds. */
+  readonly canPost?: boolean;
+  readonly description?: string | null;
+  /** This person may rename the group and describe it. */
+  readonly canManageProfile?: boolean;
+  /** This person may remove another member's message. */
+  readonly canRedact?: boolean;
+  /** This person may pin messages for everyone. */
+  readonly canPin?: boolean;
   readonly protection: GroupProtectionView;
   /** Services and bridges that are members and read everything (ADR-0309). Missing on older Core builds. */
   readonly automated?: readonly GroupAutomatedMemberView[];
@@ -368,8 +391,12 @@ export interface GroupMessageView {
   readonly replyTo?: string;
   /** An accepted edit replaced the text. */
   readonly edited?: boolean;
-  /** A member who may moderate removed it for everyone; `text` is empty (ADR-0303, engineering builds only). */
+  /** A member who may moderate removed it for everyone; `text` is empty. */
   readonly redacted?: true;
+  /** Ours, dropped from the queue because this person may no longer send it: it did not reach everyone. */
+  readonly notSent?: true;
+  /** Pinned for everyone: when, by the pinning device's clock (for order only). Absent when not pinned. */
+  readonly pinnedAt?: number;
   /** The Room topic it is placed in (ADR-0303, engineering builds only). */
   readonly topicId?: string;
   /** Present when this message is a poll; `text` is then its question. */

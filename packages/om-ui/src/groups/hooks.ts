@@ -148,7 +148,8 @@ export function usePeopleNames(detail: GroupDetailView | null): PeopleNames {
 
 /** The row of a group in the chat list, in the same shape as a chat's. */
 export function digestOfGroup(messages: readonly GroupMessageView[]): ConversationDigest {
-  const last = messages[messages.length - 1];
+  // A removed message has nothing to preview.
+  const last = [...messages].reverse().find((m) => m.redacted !== true);
   return {
     lastText: last === undefined ? null : last.text.replace(/\s+/g, " ").trim(),
     lastFromMe: last?.outgoing === true,

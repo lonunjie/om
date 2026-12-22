@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Room topics and moderator removal carried in the Room itself (ADR-0303 slice 1). Engineering builds only
+//! Room topics carried in the Room itself (ADR-0303 slice 1). Engineering builds only
 //! (`scope-engines`, ADR-0268).
 //!
 //! The bodies are the frozen W1 ones (kinds 7 and 11 to 14, `message.create` key 6); the Room's MLS sender and the
@@ -10,7 +10,6 @@
 use super::*;
 use crate::room_topics::{Mode, RoomTopics, TopicError};
 
-pub(super) const K_REDACT: u64 = 7;
 const K_TOPIC_CREATE: u64 = 11;
 const K_TOPIC_UPDATE: u64 = 12;
 const K_TOPIC_STATUS: u64 = 13;
@@ -24,7 +23,7 @@ const TOPIC_CAPS: [&str; 3] = [
 ];
 
 pub(super) fn is_scope_kind(kind: u64) -> bool {
-    kind == K_REDACT || (K_TOPIC_CREATE..=K_MESSAGE_TOPIC).contains(&kind)
+    (K_TOPIC_CREATE..=K_MESSAGE_TOPIC).contains(&kind)
 }
 
 /// The capabilities a W1 creator holds in an engineering build: topics are W3 capabilities, granted to the Room's Admin
@@ -123,7 +122,7 @@ pub(super) fn check_topic(log: Option<&Vec<GroupTopicRec>>, topic: &str) -> bool
 /// The body against its frozen W1 struct (om-w1-event-bodies.json): no unknown key, every bound.
 fn strict_body(ev: &events::Event) -> bool {
     let name = match ev.kind {
-        K_REDACT => "ModerationRedact",
+        super::K_REDACT => "ModerationRedact",
         K_TOPIC_CREATE => "TopicCreate",
         K_TOPIC_UPDATE => "TopicUpdate",
         K_TOPIC_STATUS => "TopicStatusSet",
@@ -181,7 +180,7 @@ impl AppState {
         let _ = self.group_topic_accept(conv, rec);
     }
 
-    /// Apply an authenticated event of a Room scope kind (moderation.redact or a topic kind).
+    /// Apply an authenticated event of a Room scope kind (a topic kind).
     pub(super) fn group_apply_scope(
         &mut self,
         conv: &[u8],
@@ -192,47 +191,7 @@ impl AppState {
         if !strict_body(ev) {
             return Applied::Refused("unsupported_event");
         }
-        match ev.kind {
-            K_REDACT => self.group_apply_redact(conv, author, ev),
-            _ => self.group_apply_topic(conv, author, ev),
-        }
-    }
-
-    fn group_apply_redact(&mut self, conv: &[u8], author: &Author, ev: &events::Event) -> Applied {
-        let Some(target) = bytes16(ev.body.opt(0)) else {
-            return Applied::Refused("unsupported_event");
-        };
-        if !author.caps.contains(CAP_MODERATE) {
-            return Applied::Refused("sender_not_authorized");
-        }
-        let id = hex(&target);
-        let Some(m) = self
-            .group_msgs
-            .get_mut(&h(conv))
-            .and_then(|log| log.iter_mut().find(|m| m.id == id))
-        else {
-            return Applied::Nothing;
-        };
-        // one's own content is deleted, not redacted (`room_moderation`: SelfAction)
-        if m.sender_account == author.account {
-            return Applied::Refused("self_action");
-        }
-        if author.epoch < m.epoch {
-            return Applied::Refused("event_before_target");
-        }
-        if m.deleted {
-            return Applied::Nothing;
-        }
-        m.deleted = true;
-        m.redacted = true;
-        m.poll = None;
-        m.text.clear();
-        m.mentions.clear();
-        m.reactions.clear();
-        if let Some(a) = self.group_attachments.get_mut(&h(conv)) {
-            a.remove(&id);
-        }
-        Applied::Changed(id)
+        self.group_apply_topic(conv, author, ev)
     }
 
     fn group_apply_topic(&mut self, conv: &[u8], author: &Author, ev: &events::Event) -> Applied {
@@ -513,24 +472,6 @@ impl AppState {
         }
         self.group_emit(ctx, conv, K_MESSAGE_TOPIC, V::M(entries), None, rep)
     }
-
-    pub(super) fn group_redact(
-        &mut self,
-        ctx: &mut GroupCtx<'_>,
-        conv: &[u8],
-        message: &str,
-        rep: &mut GroupReply,
-    ) -> R<()> {
-        let Some(m) = self.group_shown(conv, message) else {
-            return err("not_found");
-        };
-        if m.sender_account == h(&ctx.my_account) {
-            return err("own_message");
-        }
-        let target = id16(message)?;
-        let body = V::M(vec![(0, V::B(target.to_vec()))]);
-        self.group_emit(ctx, conv, K_REDACT, body, Some(CAP_MODERATE), rep)
-    }
 }
 
 #[cfg(test)]
@@ -574,7 +515,7 @@ mod tests {
         let status = V::M(vec![(0, V::B(vec![9; 16])), (1, V::U(4))]);
         assert!(!strict_body(&event(K_TOPIC_STATUS, status)));
         let reason = V::M(vec![(0, V::B(vec![9; 16])), (1, V::T("x".repeat(257)))]);
-        assert!(!strict_body(&event(K_REDACT, reason)));
+        assert!(!strict_body(&event(super::super::K_REDACT, reason)));
         let moved = V::M(vec![(0, V::B(vec![9; 16]))]);
         assert!(strict_body(&event(K_MESSAGE_TOPIC, moved)));
     }

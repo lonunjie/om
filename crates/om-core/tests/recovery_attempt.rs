@@ -1867,6 +1867,7 @@ mod room_rejoin {
                 name: name.into(),
                 relationship_ids: vec![relationship],
                 protection: 3,
+                admins_only: false,
             },
         )
         .unwrap();

@@ -307,6 +307,7 @@ fn join_all(ps: &mut [P], creator: usize, invitees: &[usize], protection: u64) -
             name: "Book club".into(),
             relationship_ids: rels,
             protection,
+            admins_only: false,
         })
         .unwrap();
     ps[creator].send_lane(&rep);
@@ -614,6 +615,7 @@ fn a_messaging_only_device_joins_a_room() {
             name: "Phone room".into(),
             relationship_ids: vec![rel],
             protection: room::RECOMMENDED,
+            admins_only: false,
         })
         .unwrap();
     ps[0].send_lane(&rep);
@@ -1361,6 +1363,7 @@ fn an_accept_newer_than_the_pin_waits_for_verified_refresh_across_restart() {
             name: "Head refresh".into(),
             relationship_ids: vec![relationship_id.clone()],
             protection: room::RECOMMENDED,
+            admins_only: false,
         })
         .unwrap();
     ps[0].send_lane(&invite);
@@ -1630,6 +1633,7 @@ fn invitations_are_kept_by_core_across_a_restart_and_leave_exactly_once() {
             name: "Book club".into(),
             relationship_ids: rels,
             protection: room::RECOMMENDED,
+            admins_only: false,
         })
         .unwrap();
     // no driver keeper exists: the two invitations are in Core's own state, in the step's commit
@@ -1663,6 +1667,7 @@ fn a_caller_that_still_sends_the_lane_itself_does_not_duplicate_it() {
             name: "Book club".into(),
             relationship_ids: vec![rel],
             protection: room::RECOMMENDED,
+            admins_only: false,
         })
         .unwrap();
     ps[0].send_lane(&rep);
@@ -1689,6 +1694,7 @@ fn the_lane_keeper_is_bounded_and_a_full_one_refuses_the_step() {
             name: format!("Room {i}"),
             relationship_ids: vec![rel.clone()],
             protection: room::RECOMMENDED,
+            admins_only: false,
         }) {
             Ok(_) => assert!(i < MAX_LANE_OUT),
             Err(e) => {
@@ -1710,6 +1716,7 @@ fn a_lane_item_that_needs_a_route_offer_waits_and_goes_once() {
             name: "Book club".into(),
             relationship_ids: vec![rel],
             protection: room::RECOMMENDED,
+            admins_only: false,
         })
         .unwrap();
     ps[0].send_lane(&rep);
@@ -1755,6 +1762,7 @@ fn a_lane_item_older_than_the_horizon_is_dropped_and_counted() {
             name: "Book club".into(),
             relationship_ids: vec![rel],
             protection: room::RECOMMENDED,
+            admins_only: false,
         })
         .unwrap();
     ps[0].send_lane(&rep);
@@ -2570,4 +2578,389 @@ fn a_device_away_from_day_10_to_day_60_comes_back_over_the_one_to_one_lane() {
         }
     }
     talk_both_ways(&mut ps, &conv, "day 80 from");
+}
+
+fn say(p: &mut P, conv: &[u8], text: &str) -> Result<GroupReply, GroupError> {
+    p.dob(GroupIntent::SendText {
+        conversation_id: conv.to_vec(),
+        text: text.into(),
+    })
+}
+
+fn sending(conv: &[u8], everyone: bool) -> GroupIntent {
+    GroupIntent::RoomSetting {
+        conversation_id: conv.to_vec(),
+        setting: Setting::MembersMaySend(everyone),
+        confirmed: false,
+    }
+}
+
+fn message(p: &P, conv: &[u8], text: &str) -> GroupMsg {
+    match p.view(GroupQuery::Messages {
+        conversation_id: conv.to_vec(),
+    }) {
+        GroupView::Messages(m) => m.into_iter().find(|x| x.text == text).expect(text),
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn only_admins_send_is_announced_refuses_a_member_and_can_be_undone() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    say(&mut ps[1], &conv, "before").unwrap();
+    drain(&mut ps, 1);
+    let first = message(&ps[1], &conv, "before").id;
+    // a member may not change it
+    assert_eq!(
+        ps[1].dob(sending(&conv, false)).unwrap_err().0,
+        "not_authorized"
+    );
+    // neither way is a protection loosening, so no confirmation
+    ps[0].dob(sending(&conv, false)).unwrap();
+    drain(&mut ps, 0);
+    for i in [0usize, 1, 2] {
+        let d = ps[i].detail(&conv);
+        assert!(!d.protection.members_may_send, "member {i}");
+        assert!(!d.protection.custom, "not a protection field");
+        assert_eq!(d.can_post, i == 0, "member {i}");
+        assert!(ps[i].notices(&conv).iter().any(|n| {
+            n.changes
+                .iter()
+                .any(|c| c.field == "members_may_send" && c.to == "admins_only" && !c.loosened)
+        }));
+    }
+    assert_eq!(say(&mut ps[1], &conv, "no").unwrap_err().0, "not_authorized");
+    assert_eq!(
+        ps[1]
+            .dob(GroupIntent::SendReply {
+                conversation_id: conv.clone(),
+                text: "no".into(),
+                reply_to: first.clone(),
+            })
+            .unwrap_err()
+            .0,
+        "not_authorized"
+    );
+    // reacting stays
+    ps[1]
+        .dob(GroupIntent::SetReaction {
+            conversation_id: conv.clone(),
+            message_id: first,
+            key: "+".into(),
+            present: true,
+        })
+        .unwrap();
+    drain(&mut ps, 1);
+    say(&mut ps[0], &conv, "admin").unwrap();
+    drain(&mut ps, 0);
+    assert!(ps[2].texts(&conv).contains(&"admin".to_string()));
+
+    ps[0].dob(sending(&conv, true)).unwrap();
+    drain(&mut ps, 0);
+    assert!(ps[1].detail(&conv).can_post);
+    say(&mut ps[1], &conv, "again").unwrap();
+    drain(&mut ps, 1);
+    assert!(ps[0].texts(&conv).contains(&"again".to_string()));
+}
+
+#[test]
+fn a_message_still_queued_when_only_admins_may_send_is_marked_not_sent_and_dropped() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    // Bob writes while offline: the frames stay queued
+    say(&mut ps[1], &conv, "queued").unwrap();
+    assert!(!ps[1].outbox().is_empty());
+    ps[0].dob(sending(&conv, false)).unwrap();
+    drain(&mut ps, 0);
+    assert!(
+        ps[1]
+            .outbox()
+            .iter()
+            .all(|o| !matches!(o.wire, GroupWire::App { .. })),
+        "nothing left to retry"
+    );
+    assert!(message(&ps[1], &conv, "queued").not_sent);
+    drain(&mut ps, 1);
+    for i in [0usize, 2] {
+        assert!(!ps[i].texts(&conv).contains(&"queued".to_string()));
+    }
+}
+
+#[test]
+fn a_room_created_for_admins_only_starts_that_way() {
+    let mut ps = trio();
+    let rels = vec![ps[0].rels[&1].clone()];
+    ps[0]
+        .dob(GroupIntent::CreateWithProtection {
+            name: "News".into(),
+            relationship_ids: rels,
+            protection: room::RECOMMENDED,
+            admins_only: true,
+        })
+        .unwrap();
+    let conv = ps[0].conv();
+    let d = ps[0].detail(&conv);
+    assert!(d.can_post);
+    assert!(!d.protection.members_may_send);
+}
+
+fn admin(conv: &[u8], account: &str, admin: bool) -> GroupIntent {
+    GroupIntent::RoomSetting {
+        conversation_id: conv.to_vec(),
+        setting: Setting::Admin {
+            account: account.into(),
+            admin,
+        },
+        confirmed: false,
+    }
+}
+
+/// Each person's account, learnt from a message they send into the Room.
+fn accounts(ps: &mut [P], conv: &[u8]) -> Vec<String> {
+    (0..ps.len())
+        .map(|i| {
+            let text = format!("hello from {i}");
+            say(&mut ps[i], conv, &text).unwrap();
+            drain(ps, i);
+            message(&ps[i], conv, &text).sender_account
+        })
+        .collect()
+}
+
+fn person(p: &P, conv: &[u8], account: &str) -> MemberView {
+    p.rt
+        .core
+        .group_query(
+            &p.ctx,
+            GroupQuery::Group {
+                conversation_id: conv.to_vec(),
+            },
+        )
+        .unwrap()
+        .map(|v| match v {
+            GroupView::Group(d) => d.people.into_iter().find(|x| x.account == account),
+            _ => unreachable!(),
+        })
+        .unwrap()
+        .unwrap()
+}
+
+#[test]
+fn the_creator_makes_and_removes_admins_within_the_ceiling_and_one_always_remains() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let a = accounts(&mut ps, &conv);
+    assert_eq!(person(&ps[0], &conv, &a[0]).roles, ["Admin"]);
+    assert!(person(&ps[0], &conv, &a[1]).can_make_admin);
+    assert!(!person(&ps[1], &conv, &a[2]).can_make_admin);
+    assert_eq!(
+        ps[1].dob(admin(&conv, &a[2], true)).unwrap_err().0,
+        "not_authorized"
+    );
+    // the only admin cannot stop being one
+    assert_eq!(
+        ps[0].dob(admin(&conv, &a[0], false)).unwrap_err().0,
+        "last_admin"
+    );
+    ps[0].dob(admin(&conv, &a[1], true)).unwrap();
+    drain(&mut ps, 0);
+    for i in [0usize, 1, 2] {
+        assert_eq!(person(&ps[i], &conv, &a[1]).roles, ["Admin"], "member {i}");
+        assert!(ps[i].notices(&conv).iter().any(|n| {
+            n.changes
+                .iter()
+                .any(|c| c.field == "admin_added" && c.to == a[1])
+        }));
+    }
+    // an appointed admin holds less than the creator: it can neither appoint nor unseat
+    assert_eq!(
+        ps[1].dob(admin(&conv, &a[2], true)).unwrap_err().0,
+        "role_exceeds_ceiling"
+    );
+    assert_eq!(
+        ps[1].dob(admin(&conv, &a[0], false)).unwrap_err().0,
+        "role_exceeds_ceiling"
+    );
+    assert!(!person(&ps[1], &conv, &a[0]).can_remove_admin);
+    assert!(person(&ps[0], &conv, &a[1]).can_remove_admin);
+
+    // the second admin's change reaches everyone (in turn: two Commits from one head split the Room, ADR-0366)
+    ps[1].dob(sending(&conv, false)).unwrap();
+    drain(&mut ps, 1);
+    for i in [0usize, 2] {
+        assert!(!ps[i].detail(&conv).protection.members_may_send);
+    }
+
+    ps[0].dob(admin(&conv, &a[1], false)).unwrap();
+    drain(&mut ps, 0);
+    for i in [0usize, 1, 2] {
+        assert_eq!(person(&ps[i], &conv, &a[1]).roles, ["Member"], "member {i}");
+    }
+}
+
+#[test]
+fn an_admin_renames_and_describes_the_room_and_every_member_is_told() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let rename = |name: &str, description: &str| GroupIntent::RoomSetting {
+        conversation_id: conv.clone(),
+        setting: Setting::Profile {
+            name: name.into(),
+            description: description.into(),
+        },
+        confirmed: false,
+    };
+    assert!(ps[0].detail(&conv).can_manage_profile);
+    assert!(!ps[1].detail(&conv).can_manage_profile);
+    assert_eq!(
+        ps[1].dob(rename("Mine", "")).unwrap_err().0,
+        "not_authorized"
+    );
+    assert!(ps[0].dob(rename("", "")).is_err());
+    ps[0].dob(rename("Readers", "One book a month")).unwrap();
+    drain(&mut ps, 0);
+    for i in [0usize, 1, 2] {
+        let d = ps[i].detail(&conv);
+        assert_eq!(d.summary.name, "Readers", "member {i}");
+        assert_eq!(d.description.as_deref(), Some("One book a month"));
+        assert!(ps[i].notices(&conv).iter().any(|n| {
+            n.changes
+                .iter()
+                .any(|c| c.field == "name" && c.from == "Book club" && c.to == "Readers")
+        }));
+    }
+    ps[0].dob(rename("Readers", "")).unwrap();
+    drain(&mut ps, 0);
+    assert_eq!(ps[2].detail(&conv).description, None);
+}
+
+#[test]
+fn an_admin_removes_another_members_message_and_everyone_sees_that_it_was_removed() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    say(&mut ps[1], &conv, "regrettable").unwrap();
+    drain(&mut ps, 1);
+    let id = message(&ps[0], &conv, "regrettable").id;
+    let remove = GroupIntent::Redact {
+        conversation_id: conv.clone(),
+        message_id: id.clone(),
+    };
+    // a member may not, and the author deletes rather than removes
+    assert!(!ps[2].detail(&conv).can_redact);
+    assert_eq!(
+        ps[2].dob(remove.clone()).unwrap_err().0,
+        "not_authorized"
+    );
+    assert_eq!(ps[1].dob(remove.clone()).unwrap_err().0, "own_message");
+    assert!(ps[0].detail(&conv).can_redact);
+    ps[0].dob(remove.clone()).unwrap();
+    drain(&mut ps, 0);
+    for i in [0usize, 1, 2] {
+        let GroupView::Messages(m) = ps[i].view(GroupQuery::Messages {
+            conversation_id: conv.clone(),
+        }) else {
+            unreachable!()
+        };
+        let m = m.into_iter().find(|x| x.id == id).expect("still listed");
+        assert!(m.redacted && m.text.is_empty(), "member {i}");
+    }
+    // a second removal changes nothing
+    assert_eq!(ps[0].dob(remove).unwrap_err().0, "not_found");
+}
+
+#[test]
+fn a_removal_that_arrives_before_the_message_still_removes_it() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    say(&mut ps[1], &conv, "regrettable").unwrap();
+    // only the admin gets it for now
+    let items = ps[1].outbox();
+    let mut late = vec![];
+    let mut done = vec![];
+    for it in items {
+        for s in ps[1].seal(&it.to_outbound().unwrap()).unwrap() {
+            if hex(&s.device) == ps[0].device_hex() {
+                ps[0].open(&s.wrapper).unwrap();
+            } else {
+                late.push(s);
+            }
+        }
+        done.push(it.id);
+    }
+    let bob = &mut ps[1];
+    let step = bob.rt.core.group_outbox_done(&bob.ctx, &done).unwrap();
+    assert!(bob.rt.settle(&step));
+    let id = message(&ps[0], &conv, "regrettable").id;
+    ps[0]
+        .dob(GroupIntent::Redact {
+            conversation_id: conv.clone(),
+            message_id: id.clone(),
+        })
+        .unwrap();
+    drain(&mut ps, 0);
+    for s in late {
+        ps[2].open(&s.wrapper).unwrap();
+    }
+    assert!(!ps[2].texts(&conv).contains(&"regrettable".to_string()));
+}
+
+fn pinned(p: &P, conv: &[u8], text: &str) -> bool {
+    message(p, conv, text).pin.is_some_and(|x| x.present)
+}
+
+#[test]
+fn a_pin_reaches_everyone_and_needs_the_capability() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    say(&mut ps[0], &conv, "meet at six").unwrap();
+    drain(&mut ps, 0);
+    let id = message(&ps[0], &conv, "meet at six").id;
+    let pin = |present| GroupIntent::SetPin {
+        conversation_id: conv.clone(),
+        message_id: id.clone(),
+        present,
+    };
+    // the Member role holds `room.pin`
+    assert!(ps[1].detail(&conv).can_pin);
+    ps[1].dob(pin(true)).unwrap();
+    drain(&mut ps, 1);
+    for i in [0usize, 1, 2] {
+        assert!(pinned(&ps[i], &conv, "meet at six"), "member {i}");
+    }
+    // two changes made at once settle alike for everyone, whatever order they arrive in
+    ps[0].dob(pin(false)).unwrap();
+    ps[2].dob(pin(true)).unwrap();
+    drain(&mut ps, 2);
+    drain(&mut ps, 0);
+    let states: Vec<bool> = ps.iter().map(|p| pinned(p, &conv, "meet at six")).collect();
+    assert!(states.windows(2).all(|w| w[0] == w[1]), "{states:?}");
+    // a device that does not know the message yet, or has lost the capability, is refused
+    let mut unknown = pin(true);
+    if let GroupIntent::SetPin { message_id, .. } = &mut unknown {
+        *message_id = "00".repeat(16);
+    }
+    assert_eq!(ps[1].dob(unknown).unwrap_err().0, "not_found");
+}
+
+#[test]
+fn a_removed_message_cannot_be_pinned() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    say(&mut ps[1], &conv, "noise").unwrap();
+    drain(&mut ps, 1);
+    let noise = message(&ps[0], &conv, "noise").id;
+    ps[0]
+        .dob(GroupIntent::Redact {
+            conversation_id: conv.clone(),
+            message_id: noise.clone(),
+        })
+        .unwrap();
+    drain(&mut ps, 0);
+    let pin = GroupIntent::SetPin {
+        conversation_id: conv.clone(),
+        message_id: noise,
+        present: true,
+    };
+    assert_eq!(ps[0].dob(pin).unwrap_err().0, "not_found");
 }

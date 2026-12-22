@@ -54,7 +54,12 @@ const CAP_POST: &str = "room.post";
 const CAP_REPLY: &str = "room.reply";
 const CAP_REACT: &str = "room.react";
 const CAP_UPLOAD: &str = "room.upload";
+const CAP_PIN: &str = "room.pin";
 const CAP_MODERATE: &str = "room.redact_others";
+/// `moderation.redact` (frozen W1 body `ModerationRedact`).
+const K_REDACT: u64 = 7;
+/// `pin.set` (frozen W1 body `PinSet`).
+const K_PIN: u64 = 6;
 /// Polls kept open for tallying (ADR-0223 section 6). Closed polls are not counted: they stay in the Room's message log as ordinary
 /// messages with their final tally, under the log's own retention, never dropped to make room.
 const MAX_POLLS: usize = 64;
@@ -230,9 +235,16 @@ pub struct GroupMsg {
     /// the Room shows that a moderator removed it. Engineering builds only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub redacted: bool,
+    /// Ours, and still queued when this person stopped being allowed to send it: the queued frames were dropped, so it
+    /// did not reach everyone and is not tried again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_sent: bool,
     /// The Room topic the message is placed in (TopicID, hex), as the topic reducer says (ADR-0303). Engineering builds only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub topic: Option<String>,
+    /// The shared pin register of this message (`pin.set`): kept when it is off, so a late older pin cannot revive it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<GroupPinRec>,
     /// The order of the text register: `(sending epoch, EventClock)` of the create or of the last accepted edit. A message that
     /// arrived as the older JSON text keeps `(0, 0, 0)`, so any edit is later than it.
     #[serde(default)]
@@ -318,6 +330,18 @@ pub struct GroupReactionRec {
     pub epoch: u64,
     pub clock_ms: u64,
     pub clock_logical: u32,
+}
+
+/// The shared pin of one message, the latest by `(sending epoch, EventClock)` wins (ADR-0121 rule 3); the sending device
+/// and EventID break a tie, so two pins made in the same instant settle alike everywhere.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupPinRec {
+    pub present: bool,
+    pub epoch: u64,
+    pub clock_ms: u64,
+    pub clock_logical: u32,
+    pub tie: String,
 }
 
 /// One member's vote register in a poll, ordered by `(sending epoch, EventClock)` (ADR-0121 rule 3).
@@ -565,6 +589,8 @@ pub enum GroupIntent {
         name: String,
         relationship_ids: Vec<String>,
         protection: u64,
+        /// Only admins can send messages from the start (the `Member` role is made without the sending capabilities).
+        admins_only: bool,
     },
     /// Change one Room setting, or move the whole Room to a protection profile (one Commit per field that differs, one
     /// after another). Tightening needs only `room.manage_security_policy` (or the admission or role capability the
@@ -664,6 +690,12 @@ pub enum GroupIntent {
     DeleteMessage {
         conversation_id: Vec<u8>,
         message_id: String,
+    },
+    /// Pin or unpin a message for everyone in the Room (`pin.set`); needs `room.pin`.
+    SetPin {
+        conversation_id: Vec<u8>,
+        message_id: String,
+        present: bool,
     },
     /// The host reports that the prepared Commit was published to its group.
     CommitPublished {
@@ -820,6 +852,10 @@ pub struct MemberView {
     pub display: Option<String>,
     /// This account is the person using this device.
     pub you: bool,
+    /// The person using this device may make this member an admin now.
+    pub can_make_admin: bool,
+    /// The person using this device may take this member's admin role away now.
+    pub can_remove_admin: bool,
 }
 
 /// An account that appears in a Room's messages or notices but is not on its member list any more (removed or left), so
@@ -841,6 +877,15 @@ pub struct GroupDetail {
     pub former: Vec<FormerView>,
     pub can_send: bool,
     pub can_upload: bool,
+    /// This person holds `room.post` in the Room's state. `false` is lasting, unlike `can_send`, which is a moment.
+    pub can_post: bool,
+    pub description: Option<String>,
+    /// This person holds `room.manage_profile`: they may rename the group and describe it.
+    pub can_manage_profile: bool,
+    /// This person holds `room.redact_others`: they may remove another member's message.
+    pub can_redact: bool,
+    /// This person holds `room.pin`.
+    pub can_pin: bool,
     pub protection: ProtectionView,
     /// Services and bridges that are members (ADR-0309): never in `people`.
     pub automated: Vec<AutomatedMemberView>,
@@ -867,6 +912,8 @@ pub struct ProtectionView {
     pub new_device_policy: u64,
     pub history_policy: u64,
     pub members_may_invite: bool,
+    /// `false`: only admins can send messages.
+    pub members_may_send: bool,
     pub disappearing_timer: Option<u64>,
 }
 
@@ -1241,6 +1288,14 @@ fn target_args(who: &Principal, incarnation: &[u8]) -> Value {
     ])
 }
 
+/// The message a Room event changes, when it changes one that may not have arrived yet (EVENT_MODEL "dangling").
+fn room_target(ev: &events::Event) -> Option<[u8; 16]> {
+    if ev.kind == K_REDACT || ev.kind == K_PIN {
+        return ev.body.get(0).ok()?.b().ok()?.try_into().ok();
+    }
+    events::mutation_target(ev)
+}
+
 /// Who an event is from, as MLS and the Room's directory say (never as the event says).
 struct Author {
     account: String,
@@ -1596,12 +1651,27 @@ impl AppState {
             GroupIntent::Create {
                 name,
                 relationship_ids,
-            } => self.group_create(ctx, &name, &relationship_ids, room::RECOMMENDED, &mut rep)?,
+            } => self.group_create(
+                ctx,
+                &name,
+                &relationship_ids,
+                room::RECOMMENDED,
+                false,
+                &mut rep,
+            )?,
             GroupIntent::CreateWithProtection {
                 name,
                 relationship_ids,
                 protection,
-            } => self.group_create(ctx, &name, &relationship_ids, protection, &mut rep)?,
+                admins_only,
+            } => self.group_create(
+                ctx,
+                &name,
+                &relationship_ids,
+                protection,
+                admins_only,
+                &mut rep,
+            )?,
             GroupIntent::RoomSetting {
                 conversation_id,
                 setting,
@@ -1645,12 +1715,29 @@ impl AppState {
             | GroupIntent::SetTopicStatus { .. }
             | GroupIntent::SendInTopic { .. }
             | GroupIntent::MoveToTopic { .. }
-            | GroupIntent::Redact { .. }
             | GroupIntent::PublishScopeHead { .. }
             | GroupIntent::AnnounceScopeRecord { .. }
             | GroupIntent::AdmitScopeMember { .. }
             | GroupIntent::RemoveScopeMember { .. } => {
                 self.group_scope_intent(ctx, intent, &mut rep)?
+            }
+            GroupIntent::Redact {
+                conversation_id,
+                message_id,
+            } => self.group_redact(ctx, &conversation_id, &message_id, &mut rep)?,
+            GroupIntent::SetPin {
+                conversation_id,
+                message_id,
+                present,
+            } => {
+                if self.group_shown(&conversation_id, &message_id).is_none() {
+                    return err("not_found");
+                }
+                let body = V::M(vec![
+                    (0, V::B(id16(&message_id)?.to_vec())),
+                    (1, V::Bool(present)),
+                ]);
+                self.group_emit(ctx, &conversation_id, K_PIN, body, Some(CAP_PIN), &mut rep)?
             }
             GroupIntent::SendText {
                 conversation_id,
@@ -1783,6 +1870,7 @@ impl AppState {
         name: &str,
         rels: &[String],
         protection: u64,
+        admins_only: bool,
         rep: &mut GroupReply,
     ) -> R<()> {
         room::bundle(protection)?; // reserved values are refused before anything is created
@@ -1799,7 +1887,7 @@ impl AppState {
         }
         let conv = fill(ctx.rng, 32);
         let gid = fill(ctx.rng, 24);
-        let g = genesis(&GenesisParams {
+        let mut g = genesis(&GenesisParams {
             conversation_id: conv.clone(),
             creator: Principal::account(ctx.my_account.clone()),
             creator_incarnation: rand16(ctx.rng),
@@ -1809,6 +1897,16 @@ impl AppState {
             name: name.to_string(),
             protection,
         })?;
+        if admins_only {
+            for r in g
+                .role_definitions
+                .iter_mut()
+                .filter(|r| r.display_name == "Member")
+            {
+                r.grants.retain(|c| !room::SENDING_CAPS.contains(&c.as_str()));
+            }
+            g.normalize();
+        }
         let profile = if ctx.large_rooms {
             super::migration::HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE
         } else {
@@ -2391,6 +2489,20 @@ impl AppState {
             }
             Ok((op::ROLE_DEFINE, m(vec![(0, r.value())])))
         };
+        let sending = |everyone: bool| -> R<(u64, Value)> {
+            let mut r = room::member_role(g)
+                .cloned()
+                .ok_or(GroupError("no_member_role"))?;
+            r.grants
+                .retain(|c| !room::SENDING_CAPS.contains(&c.as_str()));
+            if everyone {
+                // `room.start_call` is not a Member capability at genesis, so turning sending back on does not add it.
+                r.grants
+                    .extend([CAP_POST, CAP_REPLY, CAP_UPLOAD].map(String::from));
+                r.grants.sort();
+            }
+            Ok((op::ROLE_DEFINE, m(vec![(0, r.value())])))
+        };
         let p = &g.policy;
         Ok(match s {
             Setting::Protection(x) => {
@@ -2432,6 +2544,39 @@ impl AppState {
             Setting::MembersMayInvite(x) => (room::members_may_invite(g) != *x)
                 .then(|| role(*x))
                 .transpose()?,
+            Setting::MembersMaySend(x) => (room::members_may_send(g) != *x)
+                .then(|| sending(*x))
+                .transpose()?,
+            Setting::Profile { name, description } => {
+                let mut profile = g.profile.clone();
+                profile.name = name.clone();
+                profile.description = (!description.is_empty()).then(|| description.clone());
+                (profile != g.profile)
+                    .then(|| (op::PROFILE_SET, m(vec![(0, profile.value())])))
+            }
+            Setting::Admin { account, admin } => {
+                // A member who left meanwhile has nothing left to change.
+                let Some(member) = g
+                    .membership
+                    .iter()
+                    .find(|x| h(&x.principal.id) == *account)
+                else {
+                    return Ok(None);
+                };
+                if room::admins(g).contains(account) == *admin {
+                    return Ok(None);
+                }
+                let role = if *admin {
+                    room::admin_role(g)
+                } else {
+                    room::member_role(g)
+                }
+                .ok_or(GroupError("no_member_role"))?;
+                let mut args = vec![(0, p_val(&member.principal))];
+                args.push((1, Value::Bytes(member.incarnation.clone())));
+                args.push((2, Value::Array(vec![Value::Bytes(role.id.clone())])));
+                Some((op::ROLE_ASSIGN, m(args)))
+            }
             Setting::DisappearingTimer(t) => (p.disappearing_timer != *t).then(|| {
                 (
                     op::DISAPPEARING_TIMER_SET,
@@ -2439,6 +2584,25 @@ impl AppState {
                 )
             }),
         })
+    }
+
+    /// Whether `me` (account, hex) could make `who` an admin (or stop them being one) from the state `g`: what the
+    /// reducer itself would answer, so a screen never guesses from a role name.
+    fn group_admin_allowed(&self, g: &GroupState, me: &str, who: &Principal, admin: bool) -> bool {
+        let Ok(me) = unhex(me).map(Principal::account) else {
+            return false;
+        };
+        let setting = Setting::Admin {
+            account: h(&who.id),
+            admin,
+        };
+        let Ok(Some((operation, args))) = Self::room_next_op(g, &setting) else {
+            return false;
+        };
+        let body = intent_body(g, &[0u8; 16], operation, 1, args);
+        Intent::decode(&body)
+            .and_then(|i| apply(g, &i, &me, g.mls_epoch_ref + 1))
+            .is_ok()
     }
 
     /// Change a Room setting (see [`GroupIntent::RoomSetting`]). The whole sequence is simulated against the state
@@ -2461,6 +2625,11 @@ impl AppState {
         let g = self.group_state(conv)?;
         let me = Principal::account(ctx.my_account.clone());
         if g.member(&me).is_none() {
+            return err("not_a_member");
+        }
+        if let Setting::Admin { account, .. } = &setting
+            && !g.membership.iter().any(|x| h(&x.principal.id) == *account)
+        {
             return err("not_a_member");
         }
         let mut cur = g.clone();
@@ -2685,10 +2854,6 @@ impl AppState {
                 topic_id.as_deref(),
                 rep,
             ),
-            GroupIntent::Redact {
-                conversation_id,
-                message_id,
-            } => self.group_redact(ctx, &conversation_id, &message_id, rep),
             GroupIntent::PublishScopeHead {
                 conversation_id,
                 object,
@@ -2962,6 +3127,24 @@ impl AppState {
         self.group_emit(ctx, conv, events::K_DELETE, body, None, rep)
     }
 
+    /// `moderation.redact`: remove another member's message for everyone.
+    fn group_redact(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        message_id: &str,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let Some(m) = self.group_shown(conv, message_id) else {
+            return err("not_found");
+        };
+        if m.sender_account == h(&ctx.my_account) {
+            return err("own_message");
+        }
+        let body = V::M(vec![(0, V::B(id16(message_id)?.to_vec()))]);
+        self.group_emit(ctx, conv, K_REDACT, body, Some(CAP_MODERATE), rep)
+    }
+
     fn group_post_check(&self, conv: &[u8], account: &[u8], needs: &[&str]) -> R<GroupState> {
         let g = self.group_state(conv)?;
         if self.group_leaving.contains(&h(conv)) {
@@ -3196,6 +3379,14 @@ impl AppState {
             let Ok(plain) = unhex(&r.plain) else {
                 continue;
             };
+            // Receivers judge a frame by the Room as it is at the epoch they open it in, so one this person may no
+            // longer send would be refused by every one of them: drop it here and say so, never send it again.
+            if let Some(ev) = events::parse(&plain)
+                && !self.group_may_still_send(&conv, &ctx.my_account, &ev)
+            {
+                self.group_drop_queued(&conv, &key, &ev);
+                continue;
+            }
             let Ok(ct) = ctx.engine.encrypt_application(env!(ctx), &gid, &plain) else {
                 continue;
             };
@@ -3221,6 +3412,70 @@ impl AppState {
                     ..r
                 },
             );
+        }
+    }
+
+    /// Whether `account` still holds what the queued event `ev` needs (ADR-0121 rule 7).
+    fn group_may_still_send(&self, conv: &[u8], account: &[u8], ev: &events::Event) -> bool {
+        let Ok(g) = self.group_state(conv) else {
+            return true;
+        };
+        let target = events::mutation_target(ev).map(|t| h(&t));
+        let has_file = |id: &str| {
+            self.group_attachments
+                .get(&h(conv))
+                .is_some_and(|a| a.contains_key(id))
+        };
+        let mut needs = vec![];
+        match ev.kind {
+            events::K_CREATE => {
+                needs.push(if ev.body.opt(2).is_some() {
+                    CAP_REPLY
+                } else {
+                    CAP_POST
+                });
+                if has_file(&h(&ev.event_id)) {
+                    needs.push(CAP_UPLOAD);
+                }
+            }
+            events::K_POLL_CREATE => needs.push(CAP_POST),
+            events::K_EDIT => {
+                if let Some(t) = &target {
+                    needs.push(self.group_post_cap(conv, t));
+                    if has_file(t) {
+                        needs.push(CAP_UPLOAD);
+                    }
+                }
+            }
+            events::K_REACTION | events::K_POLL_VOTE => needs.push(CAP_REACT),
+            K_REDACT => needs.push(CAP_MODERATE),
+            K_PIN => needs.push(CAP_PIN),
+            _ => {}
+        }
+        let caps = g.capabilities_of(&Principal::account(account.to_vec()));
+        needs.iter().all(|c| caps.contains(*c))
+    }
+
+    /// Drop every queued frame of the application ciphertext `key`, and mark the message it made or changed.
+    fn group_drop_queued(&mut self, conv: &[u8], key: &str, ev: &events::Event) {
+        self.group_carriage.outbox.retain(|o| {
+            !matches!(&o.wire, GroupWire::App { ciphertext, .. } if super::carriage::app_key(ciphertext) == key)
+        });
+        self.group_carriage.app_resend.remove(key);
+        let id = match ev.kind {
+            events::K_CREATE | events::K_POLL_CREATE => h(&ev.event_id),
+            events::K_EDIT => match events::mutation_target(ev) {
+                Some(t) => h(&t),
+                None => return,
+            },
+            _ => return,
+        };
+        if let Some(m) = self
+            .group_msgs
+            .get_mut(&h(conv))
+            .and_then(|l| l.iter_mut().find(|m| m.id == id))
+        {
+            m.not_sent = true;
         }
     }
 
@@ -3622,6 +3877,79 @@ impl AppState {
                 (m.ord_epoch, m.clock_ms, m.clock_logical) = order;
                 Applied::Changed(id)
             }
+            K_PIN => {
+                // as for a removal: the W0 registry keeps this body opaque, so hold it to its frozen W1 struct
+                if om_codec::Registry::w1()
+                    .check_struct("PinSet", &cbor::encode(&ev.body), 65536)
+                    .is_err()
+                {
+                    return Applied::Refused("unsupported_event");
+                }
+                let (Some(id), Some(&V::Bool(present))) = (target(ev), ev.body.opt(1)) else {
+                    return Applied::Refused("unsupported_event");
+                };
+                if !author.caps.contains(CAP_PIN) {
+                    return Applied::Refused("sender_not_authorized");
+                }
+                let Some(m) = log.iter_mut().find(|m| m.id == id) else {
+                    return Applied::Nothing;
+                };
+                if author.epoch < m.epoch {
+                    return Applied::Refused("event_before_target");
+                }
+                let new = GroupPinRec {
+                    present,
+                    epoch: order.0,
+                    clock_ms: order.1,
+                    clock_logical: order.2,
+                    tie: format!("{}{}", author.device, hex(&ev.event_id)),
+                };
+                let key = |p: &GroupPinRec| (p.epoch, p.clock_ms, p.clock_logical, p.tie.clone());
+                if m.pin.as_ref().is_some_and(|old| key(old) >= key(&new)) {
+                    return Applied::Nothing;
+                }
+                // on a deleted or removed message the pin is kept and never shown (EVENT_MODEL)
+                m.pin = Some(new);
+                Applied::Changed(id)
+            }
+            K_REDACT => {
+                // the Room path decodes with the W0 registry, which keeps this body opaque: hold it to its frozen W1 struct
+                if om_codec::Registry::w1()
+                    .check_struct("ModerationRedact", &cbor::encode(&ev.body), 65536)
+                    .is_err()
+                {
+                    return Applied::Refused("unsupported_event");
+                }
+                let Some(id) = target(ev) else {
+                    return Applied::Refused("unsupported_event");
+                };
+                if !author.caps.contains(CAP_MODERATE) {
+                    return Applied::Refused("sender_not_authorized");
+                }
+                let Some(m) = log.iter_mut().find(|m| m.id == id) else {
+                    return Applied::Nothing;
+                };
+                // one's own content is deleted, not redacted (`room_moderation`: SelfAction)
+                if m.sender_account == author.account {
+                    return Applied::Refused("self_action");
+                }
+                if author.epoch < m.epoch {
+                    return Applied::Refused("event_before_target");
+                }
+                if m.deleted {
+                    return Applied::Nothing;
+                }
+                m.deleted = true;
+                m.redacted = true;
+                m.poll = None;
+                m.text.clear();
+                m.mentions.clear();
+                m.reactions.clear();
+                if let Some(a) = self.group_attachments.get_mut(&h(conv)) {
+                    a.remove(&id);
+                }
+                Applied::Changed(id)
+            }
             events::K_REACTION => {
                 let Some((id, key, present)) = read_reaction(ev) else {
                     return Applied::Refused("unsupported_event");
@@ -3668,7 +3996,7 @@ impl AppState {
         bytes: &[u8],
     ) -> Applied {
         let room = h(conv);
-        if let Some(target) = events::mutation_target(ev)
+        if let Some(target) = room_target(ev)
             && !self.group_msgs.get(&room).is_some_and(|log| {
                 let target = h(&target);
                 log.iter().any(|message| message.id == target)
@@ -3677,6 +4005,8 @@ impl AppState {
             let post = author.caps.contains(CAP_POST);
             let reply = author.caps.contains(CAP_REPLY);
             let react = author.caps.contains(CAP_REACT);
+            let moderate = author.caps.contains(CAP_MODERATE);
+            let pin = author.caps.contains(CAP_PIN);
             match ev.kind {
                 events::K_EDIT
                     if !ev
@@ -3694,6 +4024,8 @@ impl AppState {
                     return Applied::Refused("sender_not_authorized");
                 }
                 events::K_REACTION if !react => return Applied::Refused("sender_not_authorized"),
+                K_REDACT if !moderate => return Applied::Refused("sender_not_authorized"),
+                K_PIN if !pin => return Applied::Refused("sender_not_authorized"),
                 _ => {}
             }
             let proof = events::MutationAuth::Room {
@@ -3702,6 +4034,8 @@ impl AppState {
                 post,
                 reply,
                 react,
+                moderate,
+                pin,
             };
             self.dangling_mutations
                 .hold(&room, target, ev, proof, bytes, author.at_ms);
@@ -3725,9 +4059,17 @@ impl AppState {
                 post,
                 reply,
                 react,
+                moderate,
+                pin,
             } = auth
             {
-                let caps = [(post, CAP_POST), (reply, CAP_REPLY), (react, CAP_REACT)]
+                let caps = [
+                    (post, CAP_POST),
+                    (reply, CAP_REPLY),
+                    (react, CAP_REACT),
+                    (moderate, CAP_MODERATE),
+                    (pin, CAP_PIN),
+                ]
                     .into_iter()
                     .filter(|(enabled, _)| *enabled)
                     .map(|(_, cap)| cap.to_owned())
@@ -4403,6 +4745,8 @@ impl AppState {
                         status: "member",
                         display: None,
                         you: false,
+                        can_make_admin: self.group_admin_allowed(&g, &me, &mem.principal, true),
+                        can_remove_admin: self.group_admin_allowed(&g, &me, &mem.principal, false),
                     })
                     .collect();
                 people.extend(
@@ -4414,6 +4758,8 @@ impl AppState {
                             status: "invited",
                             display: None,
                             you: false,
+                            can_make_admin: false,
+                            can_remove_admin: false,
                         }),
                 );
                 for p in &mut people {
@@ -4461,6 +4807,19 @@ impl AppState {
                         && self.group_scope_send_ok(&conversation_id)
                         && !self.group_leaving.contains(&h(&conversation_id)),
                     can_upload: self.group_upload_check(&conversation_id, &un(&me)?).is_ok(),
+                    can_post: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains(CAP_POST),
+                    description: g.profile.description.clone(),
+                    can_manage_profile: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains("room.manage_profile"),
+                    can_redact: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains(CAP_MODERATE),
+                    can_pin: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains(CAP_PIN),
                     protection: ProtectionView {
                         profile: g.policy.security_profile,
                         custom: room::custom(&g),
@@ -4468,6 +4827,7 @@ impl AppState {
                         new_device_policy: g.policy.new_device_policy,
                         history_policy: g.policy.history_policy,
                         members_may_invite: room::members_may_invite(&g),
+                        members_may_send: room::members_may_send(&g),
                         disappearing_timer: g.policy.disappearing_timer,
                     },
                     automated: self.group_automated_view(&g),

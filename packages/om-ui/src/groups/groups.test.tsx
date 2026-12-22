@@ -91,7 +91,7 @@ describe("groups UI on the loopback harness", () => {
     const user = userEvent.setup();
     render(<Screen services={services} />);
     await user.type(await screen.findByLabelText("Group name"), "At the limit");
-    const people = await screen.findAllByRole<HTMLInputElement>("checkbox");
+    const people = await screen.findAllByRole<HTMLInputElement>("checkbox", { name: /^Contact/ });
     for (const person of people) await user.click(person);
     await user.click(screen.getByRole("button", { name: /Create group/ }));
     expect(screen.getByRole("alert").textContent).toBe("Refused: group_full");
@@ -413,6 +413,125 @@ describe("groups UI on the loopback harness", () => {
     await userEvent.click(within(again).getByRole("button", { name: "Close" }));
     const off = await screen.findByText("You turned off disappearing messages");
     expect(off.closest("p")?.textContent).toBe("Less strict You turned off disappearing messages");
+  });
+
+  it("only admins can send: a member loses the composer, edit and reply, keeps reactions, and sees what was not sent", { timeout: 15000 }, async () => {
+    const { h, services } = setup();
+    h.groups.simulateInvite(services.ctx, ANA, "Family");
+    const view = render(<Screen services={services} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
+    const gid = h.groups.list(services.ctx)[0]?.conversationId ?? asGroupId("");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Message the group" }), "from before");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("from before")).toBeTruthy();
+    h.groups.simulateNotSent(services.ctx, gid, h.groups.messages(services.ctx, gid)[0]?.id ?? "");
+    h.groups.simulateNoAuthority(services.ctx, gid);
+    h.groups.simulateSettingChange(services.ctx, gid, "acct-c-ana", { members_may_send: false });
+    expect(await screen.findByText("Only admins can send messages", { selector: ".om-group-paused" }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Message the group" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Edit/ })).toBeNull();
+    expect(screen.getByText("Ana changed who can send messages: now only admins.")).toBeTruthy();
+    expect(screen.getByText("Not sent to everyone")).toBeTruthy();
+    expect(screen.queryByText("Less strict")).toBeNull();
+    expect(await runGroupAction(services, "group-send-text", { conversationId: gid, text: "no" })).toEqual({ ok: false, refused: "not_authorized" });
+    expect(await axeViolations(view.container)).toEqual([]);
+  });
+
+  it("only admins can send: the setting applies at once, and a new group can start that way", async () => {
+    const { h, services, sheet, gid } = await openSettings();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Only admins can send messages" }));
+    await waitFor(() => { expect(h.groups.get(services.ctx, gid)?.protection.membersMaySend).toBe(false); });
+    expect(within(sheet).queryByText("Make this group less strict?")).toBeNull();
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Let everyone send messages" }));
+    await waitFor(() => { expect(h.groups.get(services.ctx, gid)?.protection.membersMaySend).toBe(true); });
+    const registry = createActionRegistry({ newOperationId: () => asOperationId("op") });
+    expect(registry.resolve({ actionId: "group-create", params: { name: "News", relationshipIds: ["c-ana"], adminsOnly: true }, ctx: services.ctx, origin: "direct" }))
+      .toMatchObject({ status: "group", intent: { kind: "create_with_protection", protection: 1, adminsOnly: true } });
+    expect(registry.resolve({ actionId: "group-create", params: { name: "News", relationshipIds: ["c-ana"], adminsOnly: "yes" }, ctx: services.ctx, origin: "direct" })).toMatchObject({ status: "rejected" });
+  });
+
+  it("admins: make one and take it away, each asked first, with a line naming who", { timeout: 15000 }, async () => {
+    const { h, services } = setup();
+    h.groups.simulateInvite(services.ctx, ANA, "Family");
+    const view = render(<Screen services={services} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
+    const gid = h.groups.list(services.ctx)[0]?.conversationId ?? asGroupId("");
+    await userEvent.click(await screen.findByRole("button", { name: "People in Family" }));
+    const sheet = await screen.findByRole("dialog");
+    // the person who invited is an admin already, as is this one in the simulation
+    await userEvent.click(within(sheet).getByRole("button", { name: "Remove Ana as admin" }));
+    await userEvent.click(within(within(sheet).getByRole("group", { name: "Remove Ana as admin?" })).getByRole("button", { name: "Yes, remove" }));
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Make Ana an admin" }));
+    expect(await axeViolations(view.container)).toEqual([]);
+    await userEvent.click(within(within(sheet).getByRole("group", { name: "Make Ana an admin?" })).getByRole("button", { name: "Yes, make admin" }));
+    await waitFor(() => { expect(h.groups.get(services.ctx, gid)?.people.find((p) => p.account === "acct-c-ana")?.roles).toEqual(["admin"]); });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    expect(await screen.findByText("You removed Ana as admin")).toBeTruthy();
+    expect(screen.getByText("You made Ana an admin")).toBeTruthy();
+    expect(await runGroupAction(services, "group-room-setting", { conversationId: gid, setting: { admin: { account: "acct-self", admin: false } } })).toEqual({ ok: false, refused: "last_admin" });
+  });
+
+  it("name and description: edited in settings, said to the group; a person who may not only reads them", { timeout: 15000 }, async () => {
+    const { h, services, sheet, gid, view } = await openSettings();
+    const name = within(sheet).getByLabelText("Name of the group");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Cousins");
+    await userEvent.type(within(sheet).getByLabelText("Description"), "Family plans");
+    expect(await axeViolations(view.container)).toEqual([]);
+    await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(h.groups.get(services.ctx, gid)?.summary.name).toBe("Cousins"); });
+    expect(h.groups.get(services.ctx, gid)?.description).toBe("Family plans");
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Settings for Cousins" })).getByRole("button", { name: "Close" }));
+    expect(await screen.findByText("You changed the group name: now Cousins.")).toBeTruthy();
+    expect(screen.getByText("You changed the description.")).toBeTruthy();
+    h.groups.simulateNoAuthority(services.ctx, gid);
+    expect(await runGroupAction(services, "group-room-setting", { conversationId: gid, setting: { profile: { name: "X", description: "" } } })).toEqual({ ok: false, refused: "not_authorized" });
+    expect(await runGroupAction(services, "group-room-setting", { conversationId: gid, setting: { profile: { name: "  ", description: "" } } })).toEqual({ ok: false, refused: "invalid" });
+  });
+
+  it("an admin removes another member's message after asking, and a line says so in its place", { timeout: 15000 }, async () => {
+    const { h, services } = setup();
+    h.groups.simulateInvite(services.ctx, ANA, "Family");
+    const view = render(<Screen services={services} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
+    const gid = h.groups.list(services.ctx)[0]?.conversationId ?? asGroupId("");
+    h.groups.simulateMessage(services.ctx, gid, "acct-c-ana", "regrettable words");
+    await userEvent.click(await screen.findByRole("button", { name: /^Remove for everyone/ }, { timeout: 5000 }));
+    expect(await axeViolations(view.container)).toEqual([]);
+    await userEvent.click(within(screen.getByRole("group", { name: "Remove this message for everyone?" })).getByRole("button", { name: "Yes, remove it" }));
+    expect(await screen.findByText("Removed by an admin")).toBeTruthy();
+    expect(screen.queryByText("regrettable words")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Remove for everyone/ })).toBeNull();
+    const id = h.groups.messages(services.ctx, gid)[0]?.id ?? "";
+    expect(await runGroupAction(services, "group-redact-message", { conversationId: gid, messageId: id })).toEqual({ ok: false, refused: "not_found" });
+  });
+
+  it("pins for everyone: a bar at the top opens the message, several are behind one press, and a removed one leaves it", { timeout: 15000 }, async () => {
+    const { h, services } = setup();
+    h.groups.simulateInvite(services.ctx, ANA, "Family");
+    const view = render(<Screen services={services} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
+    const gid = h.groups.list(services.ctx)[0]?.conversationId ?? asGroupId("");
+    h.groups.simulateMessage(services.ctx, gid, "acct-c-ana", "meet at six");
+    h.groups.simulateMessage(services.ctx, gid, "acct-c-ana", "bring bread");
+    expect(screen.queryByRole("region", { name: "Pinned messages" })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Pin for everyone: meet at six" }, { timeout: 5000 }));
+    const bar = await screen.findByRole("region", { name: "Pinned messages" });
+    expect(within(bar).getByRole("button", { name: /meet at six/ })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Pin for everyone: bring bread" }));
+    await userEvent.click(await within(bar).findByRole("button", { name: "All pinned (2)" }));
+    expect(await axeViolations(view.container)).toEqual([]);
+    await userEvent.click(within(bar).getByRole("button", { name: /meet at six/ }));
+    await waitFor(() => { expect(document.querySelector("[data-found=true]")?.textContent).toContain("meet at six"); });
+    await userEvent.click(screen.getByRole("button", { name: "Unpin for everyone: bring bread" }));
+    await waitFor(() => { expect(within(bar).queryByRole("button", { name: /bring bread/ })).toBeNull(); });
+    await userEvent.click(screen.getByRole("button", { name: "Remove for everyone: meet at six" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, remove it" }));
+    await waitFor(() => { expect(screen.queryByRole("region", { name: "Pinned messages" })).toBeNull(); });
   });
 
   it("states: held, undeliverable, blocked and an unfinished add are said honestly; a superseded Commit is silent", async () => {

@@ -62,6 +62,8 @@ export interface GroupsCopy {
     readonly creating: string;
     /** Said under the button: nobody is added until they say yes. */
     readonly consent: string;
+    /** A choice at creation, off by default. */
+    readonly adminsOnly: string;
   };
   /** The three protection levels (ADR-0189 section 3), by their existing names, each with what it means for the group in one line. */
   readonly protection: {
@@ -143,6 +145,26 @@ export interface GroupsCopy {
     readonly sendFailed: string;
     /** `canSend` is false while the group is changing or this person is leaving. */
     readonly paused: string;
+    /** Said where the composer is, to a person Core reports may not send. */
+    readonly adminsOnly: string;
+    /** Shared pins: everyone in the group sees them. */
+    readonly pin: {
+      readonly pin: string;
+      readonly unpin: string;
+      readonly label: string;
+      /** Before the words of the pinned message. */
+      readonly pinned: string;
+      /** A pinned message with no words. */
+      readonly attachment: string;
+      readonly all: (n: number) => string;
+      readonly failed: string;
+    };
+    /** An admin removing another member's message for everyone. */
+    readonly remove: { readonly action: string; readonly ask: string; readonly note: string; readonly confirm: string; readonly failed: string };
+    /** In place of a message an admin removed. */
+    readonly removed: string;
+    /** On a queued message of ours that was dropped because we may no longer send it. */
+    readonly notSent: string;
     readonly notMember: string;
     readonly loadFailed: string;
     /** Reply, reactions, edit and delete are the chat's own words (the same strings, so a group speaks them as a chat does). */
@@ -192,6 +214,17 @@ export interface GroupsCopy {
     readonly historyNote: string;
     /** Messages in a group can be shown to others as proof of who wrote them (ADR-0138: no deniability). */
     readonly proofNote: string;
+    readonly makeAdminShort: string;
+    readonly makeAdmin: (name: string) => string;
+    readonly makeAdminAsk: (name: string) => string;
+    /** What an admin can and cannot do. */
+    readonly makeAdminNote: string;
+    readonly makeAdminConfirm: string;
+    readonly removeAdminShort: string;
+    readonly removeAdmin: (name: string) => string;
+    readonly removeAdminAsk: (name: string) => string;
+    readonly removeAdminConfirm: string;
+    readonly cancel: string;
     /** The button that opens Room settings. */
     readonly settings: string;
     /** Said once in the details: membership is known to everyone in the group (ADR-0189 "Hide the member list" is not offered). */
@@ -200,6 +233,14 @@ export interface GroupsCopy {
     readonly mute: ConversationCopy["contact"]["mute"];
     /** Archive this group on this device (ADR-0316 amendment): the same row as a chat's, said for a group. */
     readonly archive: ConversationCopy["contact"]["archive"];
+  };
+  /** The group's name and description, in its settings. */
+  readonly profile: {
+    readonly heading: string;
+    readonly nameLabel: string;
+    readonly descriptionLabel: string;
+    readonly save: string;
+    readonly saved: string;
   };
   /** Room settings: tighten at once, loosen only after a confirmation that names what changes. */
   readonly settings: {
@@ -212,6 +253,7 @@ export interface GroupsCopy {
     readonly current: string;
     readonly useLevel: (levelLabel: string) => string;
     readonly rows: {
+      readonly send: { readonly title: string; readonly everyone: string; readonly admins: string; readonly restrict: string; readonly restrictCost: string; readonly open: string };
       readonly add: { readonly title: string; readonly anyone: string; readonly admins: string; readonly tighten: string; readonly tightenCost: string; readonly loosen: string };
       readonly join: { readonly title: string; readonly auto: string; readonly approval: string; readonly open: string; readonly tighten: string; readonly tightenCost: string; readonly loosen: string };
       readonly device: { readonly title: string; readonly auto: string; readonly approval: string; readonly tighten: string; readonly tightenCost: string; readonly loosen: string };
@@ -248,6 +290,8 @@ export interface GroupsCopy {
     readonly field: Readonly<Record<string, string>>;
     /** The words for the new value of a field; `null` when the code is not known here. */
     readonly value: (field: string, code: string) => string | null;
+    /** "Alice made Ben an admin"; `whom` is null for the person using this device. */
+    readonly admin: (who: string, whom: string | null, added: boolean) => string;
     readonly youChanged: string;
     readonly someone: string;
     /** The line for a change of the disappearing timer, naming who changed it; `seconds` is null when it was turned off. One line, no full stop. */

@@ -68,6 +68,12 @@ pub enum Setting {
     NewDevicePolicy(u64),
     HistoryPolicy(u64),
     MembersMayInvite(bool),
+    /// Whether everyone can send messages (`false`: only admins). Not a protection field: no profile sets it.
+    MembersMaySend(bool),
+    /// Give the member `account` (hex) the `Admin` role, or return them to `Member`.
+    Admin { account: String, admin: bool },
+    /// The group's name and description (`control.profile.set`); an empty description removes it.
+    Profile { name: String, description: String },
     /// Seconds; `None` turns it off.
     DisappearingTimer(Option<u64>),
 }
@@ -79,9 +85,34 @@ pub fn member_role(g: &GroupState) -> Option<&RoleDef> {
         .find(|r| r.display_name == "Member")
 }
 
+/// The Room's `Admin` role, by its display name (as the flow creates it).
+pub fn admin_role(g: &GroupState) -> Option<&RoleDef> {
+    g.role_definitions.iter().find(|r| r.display_name == "Admin")
+}
+
+/// The accounts (hex) holding the `Admin` role.
+pub fn admins(g: &GroupState) -> Vec<String> {
+    let Some(admin) = admin_role(g) else {
+        return vec![];
+    };
+    g.membership
+        .iter()
+        .filter(|m| m.role_ids.contains(&admin.id))
+        .map(|m| crate::crypto::hex(&m.principal.id))
+        .collect()
+}
+
 /// Whether anyone in the group can add people (the `Member` role holds `room.invite`).
 pub fn members_may_invite(g: &GroupState) -> bool {
     member_role(g).is_some_and(|r| r.grants.iter().any(|c| c == "room.invite"))
+}
+
+/// What the `Member` role gives up while only admins can send messages. Reacting and voting (`room.react`) stay.
+pub const SENDING_CAPS: [&str; 4] = ["room.post", "room.reply", "room.upload", "room.start_call"];
+
+/// Whether everyone can send messages (the `Member` role holds `room.post`).
+pub fn members_may_send(g: &GroupState) -> bool {
+    member_role(g).is_some_and(|r| r.grants.iter().any(|c| c == "room.post"))
 }
 
 /// Whether the Room's fields differ from the bundle of its own protection level (the client shows "Custom").
@@ -114,6 +145,11 @@ pub struct Change {
 pub fn label(field: &str) -> &'static str {
     match field {
         "members_may_invite" => "Who can add people",
+        "members_may_send" => "Who can send messages",
+        "name" => "Group name",
+        "description" => "Description",
+        "admin_added" => "New admin",
+        "admin_removed" => "No longer an admin",
         "join_rule" => "Do new people need an admin's OK?",
         "history_policy" => "Earlier messages for new people",
         "disappearing_timer" => "Disappearing messages",
@@ -187,6 +223,41 @@ pub fn diff(before: &GroupState, after: &GroupState) -> Vec<Change> {
     if mb != ma {
         let w = |x: bool| if x { "anyone" } else { "admins_only" };
         ch("members_may_invite", w(mb).into(), w(ma).into(), ma && !mb);
+    }
+    // Who speaks is not a protection: it changes neither who can join nor who can read, so neither way is "loosened".
+    let (sb, sa) = (members_may_send(before), members_may_send(after));
+    if sb != sa {
+        let w = |x: bool| if x { "everyone" } else { "admins_only" };
+        ch("members_may_send", w(sb).into(), w(sa).into(), false);
+    }
+    let (pb, pa) = (&before.profile, &after.profile);
+    if pb.name != pa.name {
+        ch("name", pb.name.clone(), pa.name.clone(), false);
+    }
+    if pb.description != pa.description {
+        let text = |x: &Option<String>| x.clone().unwrap_or_default();
+        ch(
+            "description",
+            text(&pb.description),
+            text(&pa.description),
+            false,
+        );
+    }
+    // Admins: one change per person who stayed a member; `to` is the account, which the client names.
+    let (was, is) = (admins(before), admins(after));
+    let stayed = |x: &String| {
+        let of = |g: &GroupState| {
+            g.membership
+                .iter()
+                .any(|m| crate::crypto::hex(&m.principal.id) == *x)
+        };
+        of(before) && of(after)
+    };
+    for x in is.iter().filter(|x| !was.contains(x) && stayed(x)) {
+        ch("admin_added", String::new(), x.clone(), false);
+    }
+    for x in was.iter().filter(|x| !is.contains(x) && stayed(x)) {
+        ch("admin_removed", x.clone(), String::new(), false);
     }
     if b.disappearing_timer != a.disappearing_timer {
         let w = |x: Option<u64>| x.map_or("off".to_string(), |n| n.to_string());

@@ -861,6 +861,8 @@ enum GroupIntentJson {
         name: String,
         relationship_ids: Vec<String>,
         protection: u64,
+        #[serde(default)]
+        admins_only: bool,
     },
     RoomSetting {
         conversation_id: String,
@@ -985,6 +987,11 @@ enum GroupIntentJson {
         conversation_id: String,
         message_id: String,
     },
+    SetPin {
+        conversation_id: String,
+        message_id: String,
+        present: bool,
+    },
     /// Relay a signed service (`object` 1) or bridge (2) control head into the Room, hex bytes (ADR-0307).
     PublishScopeHead {
         conversation_id: String,
@@ -1076,10 +1083,12 @@ impl GroupIntentJson {
                 name,
                 relationship_ids,
                 protection,
+                admins_only,
             } => GroupIntent::CreateWithProtection {
                 name,
                 relationship_ids,
                 protection,
+                admins_only,
             },
             Self::RoomSetting {
                 conversation_id,
@@ -1276,6 +1285,15 @@ impl GroupIntentJson {
                 conversation_id: unhex(&conversation_id)?,
                 message_id,
                 topic_id,
+            },
+            Self::SetPin {
+                conversation_id,
+                message_id,
+                present,
+            } => GroupIntent::SetPin {
+                conversation_id: unhex(&conversation_id)?,
+                message_id,
+                present,
             },
             Self::Redact {
                 conversation_id,
@@ -1655,6 +1673,12 @@ fn group_message_json(m: &om_core::groups::flow::GroupMsg) -> Value {
     }
     if m.redacted {
         v["redacted"] = json!(true);
+    }
+    if let Some(p) = m.pin.as_ref().filter(|p| p.present && !m.deleted) {
+        v["pinnedAt"] = json!(p.clock_ms);
+    }
+    if m.not_sent {
+        v["notSent"] = json!(true);
     }
     if let Some(t) = &m.topic {
         v["topicId"] = json!(t);

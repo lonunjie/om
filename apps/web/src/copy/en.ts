@@ -894,6 +894,8 @@ const GROUP_REFUSED: Readonly<Record<string, string>> = {
   unknown_invite: "That invitation is not here anymore.",
   unknown_relationship: "You can only add people you are already chatting with.",
   not_a_member: "That person is not in this group.",
+  last_admin: "A group needs at least one admin.",
+  role_exceeds_ceiling: "Only the person who made the group can do that.",
   invalid_name: "Give the group a different name.",
   empty_message: "Write something to send.",
   commit_in_flight: "The group is being updated. Try again in a moment.",
@@ -943,6 +945,7 @@ export const groupsCopy: GroupsCopy = {
     pick: "Choose people", nobody: "Groups are made from people you already chat with. Invite someone first, then come back.",
     selected: (n) => `${String(n)} chosen`, create: "Create group", creating: "Creating…",
     consent: "Each person gets an invitation and is only added if they say yes.",
+    adminsOnly: "Only admins can send messages",
   },
   protection: {
     legend: "Protection", summary: (level) => `Protection: ${level}`,
@@ -996,7 +999,11 @@ export const groupsCopy: GroupsCopy = {
     label: "Group messages", back: "Back to chats", people: (n) => `${String(n)} ${n === 1 ? "person" : "people"}`, openPeople: (g) => `People in ${g}`,
     empty: "No messages yet. Say hello.", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(ms)),
     composerLabel: "Message the group", placeholder: "Message", send: "Send", sendFailed: "That was not sent. Try again.",
-    paused: "The group is being updated. You can write again in a moment.", notMember: "You are not in this group.", loadFailed: "This group could not be opened.",
+    paused: "The group is being updated. You can write again in a moment.", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
+    pin: { pin: "Pin for everyone", unpin: "Unpin for everyone", label: "Pinned messages", pinned: "Pinned", attachment: "Attachment", all: (n) => `All pinned (${String(n)})`, failed: "That pin did not change. Try again." },
+    removed: "Removed by an admin",
+    remove: { action: "Remove for everyone", ask: "Remove this message for everyone?", note: "It is removed from this group on people’s devices. Anyone may already have read or copied it.", confirm: "Remove", failed: "That message was not removed. Try again." },
+    notMember: "You are not in this group.", loadFailed: "This group could not be opened.",
     reply: conversationCopy.reply, react: conversationCopy.react, change: conversationCopy.change, messageActions: conversationCopy.messageActions,
   },
   sameName: {
@@ -1016,6 +1023,10 @@ export const groupsCopy: GroupsCopy = {
     removeNote: "They will stop getting new messages. They keep the messages they already received.",
     historyNote: "People who join later see only what is said after they join.",
     proofNote: "Anyone in a group can show its messages to others as proof of who wrote them.",
+    makeAdminShort: "Make admin", makeAdmin: (n) => `Make ${n} an admin`, makeAdminAsk: (n) => `Make ${n} an admin?`,
+    makeAdminNote: "Admins can change the group’s settings and add or remove people. They can’t make or remove admins.", makeAdminConfirm: "Make admin",
+    removeAdminShort: "Remove as admin", removeAdmin: (n) => `Remove ${n} as admin`, removeAdminAsk: (n) => `Remove ${n} as admin?`, removeAdminConfirm: "Remove as admin",
+    cancel: "Cancel",
     settings: "Group settings",
     membersSeeNote: "Everyone in the group can see who is in it.",
     mute: {
@@ -1036,10 +1047,16 @@ export const groupsCopy: GroupsCopy = {
       archivedNow: "This group is archived on this device.",
     },
   },
+  profile: { heading: "Name and description", nameLabel: "Group name", descriptionLabel: "Description (optional)", save: "Save", saved: "Saved" },
   settings: {
     title: (g) => `Settings for ${g}`, close: "Close", back: "Back to people",
     level: "Protection level", current: "Current", useLevel: (l) => `Use ${l}`,
     rows: {
+      send: {
+        title: "Who can send messages", everyone: "Everyone in the group can send messages.", admins: "Only admins can send messages. Others can still react.",
+        restrict: "Only admins can send messages", restrictCost: "Other people will be able to read and react, not write.",
+        open: "Let everyone send messages",
+      },
       add: {
         title: "Who can add people", anyone: "Anyone in the group can add people.", admins: "Only admins can add people.",
         tighten: "Only admins can add people", tightenCost: "Fewer people can add others, so adding someone may take longer.",
@@ -1087,11 +1104,13 @@ export const groupsCopy: GroupsCopy = {
     line: (who, field, value) => (value === null ? `${who} changed ${field}.` : `${who} changed ${field}: now ${value}.`),
     loosened: "Less strict",
     field: {
-      members_may_invite: "who can add people", join_rule: "how new people join", new_device_policy: "how new devices of members join",
+      name: "the group name", description: "the description", members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "how new devices of members join",
       history_policy: "earlier messages for new people", disappearing_timer: "disappearing messages", security_profile: "the protection level", _: "a group setting",
     },
     value: (field, code) => {
       switch (field) {
+        case "name": return code;
+        case "members_may_send": return code === "everyone" ? "everyone" : code === "admins_only" ? "only admins" : null;
         case "members_may_invite": return code === "anyone" ? "anyone in the group" : code === "admins_only" ? "only admins" : null;
         case "join_rule": return code === "invite_only" ? "automatic once they tap Join" : code === "admin_approval" ? "an admin approves each person" : code === "open" ? "anyone can join" : null;
         case "new_device_policy": return code === "automatic" ? "automatic" : code === "admin_approval" ? "an admin approves each one" : null;
@@ -1101,6 +1120,7 @@ export const groupsCopy: GroupsCopy = {
         default: return null;
       }
     },
+    admin: (who, whom, added) => (added ? `${who} made ${whom ?? "you"} an admin` : `${who} removed ${whom ?? "you"} as admin`),
     youChanged: "You", someone: "Someone",
     timer: (who, s) => (s === null ? `${who} turned off disappearing messages` : `${who} set messages to disappear after ${DISAPPEAR_NAMES[s] ?? duration(s)}`),
   },
