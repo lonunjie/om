@@ -735,6 +735,10 @@ impl Owner {
             None => (0, None),
         };
         if current.key_ref == self.key.key_ref() {
+            // Without that segment the tip would read as zero and a used number would be signed again.
+            if !reader.keys.contains_key(&current.key_ref) {
+                return Err(Error::TipUnknown);
+            }
             if let Some(pending) = &self.pending {
                 let (body, _) = open(pending)?;
                 let event = Event::from_body(&body).map_err(|_| Error::Malformed)?;

@@ -116,8 +116,10 @@ fn a_crash_before_upload_reuses_the_signed_bytes_and_the_tip_must_be_read() {
     assert_eq!(o.pending(), Some(signed.as_slice()));
     assert_eq!(o.post("two", 2, &mut r), Err(Error::TipUnknown));
     // The log never got it: it stays pending and nothing else is signed over its number.
-    let empty = reader(&o);
+    let mut empty = reader(&o);
     let log = o.control_log().to_vec();
+    assert_eq!(o.sync(&log, &empty), Err(Error::TipUnknown));
+    empty.open_segment(o.public_key()).unwrap();
     o.sync(&log, &empty).unwrap();
     assert_eq!(o.pending(), Some(signed.as_slice()));
     assert_eq!(o.post("two", 2, &mut r), Err(Error::Pending));
