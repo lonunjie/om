@@ -3,7 +3,7 @@
 // `prev` is the sha256 (hex) of the previous line's exact text (genesis = 64 zeros), so editing or dropping a line breaks every later link.
 // `sig` is Ed25519 by the delegated release key over DOMAIN + canonical JSON of the entry without `sig`; the delegation is referenced by
 // version and sha256 of its canonical JSON and stored under delegations/<sha256>.json next to the log (also embedded in each signed manifest).
-// This is NOT a transparency log: one operator writes it, nobody independent monitors it, and the operator could rewrite it and re-sign it
+// This is NOT a transparency log by itself (public-log.mjs puts each line on one): one operator writes it, nobody independent monitors it, and the operator could rewrite it and re-sign it
 // (see deploy/release-log/README.md). It only makes casual after-the-fact edits visible to someone holding an earlier copy.
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync } from "node:fs";
@@ -19,10 +19,11 @@ export const DEFAULT_LOG = join(repoRoot, "deploy/release-log/digests.jsonl");
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const HEX64 = /^[0-9a-f]{64}$/;
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
-const delegationsDir = (logFile) => join(dirname(logFile), "delegations");
+export const delegationsDir = (logFile) => join(dirname(logFile), "delegations");
 const unsignedPart = (e) => ({ ...e, signature: { alg: e.signature.alg, keyId: e.signature.keyId, delegation: e.signature.delegation } });
-const entryPayload = (e) => Buffer.from(LOG_DOMAIN + canonicalJson(unsignedPart(e)), "utf8");
-const lineTexts = (file) => (existsSync(file) ? readFileSync(file, "utf8").split("\n").filter((l) => l !== "") : []);
+/** The exact bytes a log line's signature covers. */
+export const entryPayload = (e) => Buffer.from(LOG_DOMAIN + canonicalJson(unsignedPart(e)), "utf8");
+export const lineTexts = (file) => (existsSync(file) ? readFileSync(file, "utf8").split("\n").filter((l) => l !== "") : []);
 
 /**
  * Appends one signed entry to `logFile` (created if absent) and stores the delegation beside it. Refuses (throws) unless sign.mjs requireDelegation
@@ -54,7 +55,7 @@ export const appendEntry = (logFile, { version, commit, manifestSha256, sha256su
  * Verifies the whole log: line format, `prev` chain from genesis, unique versions, and each signature (pinned root -> stored delegation -> release key).
  * `delegations` (array) overrides the delegations/ directory. Returns { ok, errors, entries }.
  */
-export const verifyLog = (logFile, { roots = PINNED_ROOTS, threshold = PINNED_ROOT_THRESHOLD, now = Date.now(), pq = roots === PINNED_ROOTS ? PINNED_PQ_ROOT : null, pqRequired = roots === PINNED_ROOTS ? PINNED_PQ_REQUIRED : false, delegations } = {}) => {
+export const verifyLog = (logFile, { roots = PINNED_ROOTS, threshold = PINNED_ROOT_THRESHOLD, now, pq = roots === PINNED_ROOTS ? PINNED_PQ_ROOT : null, pqRequired = roots === PINNED_ROOTS ? PINNED_PQ_REQUIRED : false, delegations } = {}) => {
   const errors = [];
   const byHash = new Map();
   const pool = delegations ?? (existsSync(delegationsDir(logFile)) ? readdirSync(delegationsDir(logFile)).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(delegationsDir(logFile), f), "utf8"))) : []);
@@ -78,7 +79,8 @@ export const verifyLog = (logFile, { roots = PINNED_ROOTS, threshold = PINNED_RO
       const del = byHash.get(s.delegation.sha256);
       if (!del) errors.push(`${at}: delegation ${s.delegation.sha256.slice(0, 12)} not found`);
       else {
-        const dv = verifyDelegation(del, { keys: roots, threshold, pq, pqRequired }, { now });
+        // Judged when the entry was written, like the key below: a delegation that has ended since does not invalidate history.
+        const dv = verifyDelegation(del, { keys: roots, threshold, pq, pqRequired }, { now: now ?? Date.parse(e.time) });
         if (!dv.ok) errors.push(`${at}: delegation: ${dv.reason}`);
         else {
           // The key must have been valid when the entry was written (entry.time), so a later-expired key does not invalidate history.

@@ -94,6 +94,10 @@ if [ -n "$relay_folder" ]; then
   printf '%s\n' "$relay_line" >> "$om/deploy/release-log/relay-digests.jsonl"
   git -C "$om" add deploy/release-log/relay-digests.jsonl
 fi
+# Sigstore's public log takes the signature made above; no key is read. If it is down the release goes on: the next run, or
+# `node build/public-log.mjs publish` in apps/web, publishes what is missing.
+(cd "$om/apps/web" && node build/public-log.mjs publish) || printf 'NOTE: not everything is on the public log yet; run it again later\n'
+[ ! -f "$om/deploy/release-log/public-log.jsonl" ] || git -C "$om" add deploy/release-log/public-log.jsonl
 git -C "$om" commit -q -m "release log: om-web $version" \
   -m "Signed with deploy/release-sign-and-stage.sh from a clean worktree of $commit (tag $tag); the release verified signed with provenance. Log-line append only, no code change. The mapped design documents were not re-read for this line." \
   -m "Design-Read: constitution_governance, discovery_first_contact, metadata_privacy, provider_deployment_supply_chain, relay_reachability" -m "Design-Departures: none"
