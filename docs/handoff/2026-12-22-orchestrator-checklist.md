@@ -3,7 +3,7 @@
 One page that says what is left before the first real release, and who has it. Update it in the same push as the work.
 Rules: [`AGENTS.md`](../../AGENTS.md), [`ROADMAP.md`](../../ROADMAP.md). Base: `4f8807ba`, full check green on GitHub.
 
-States: **done** (on main, tests green), **built** (full checks on GitHub still to pass), **building**, **next**, **waiting for a person**.
+States: **done** (on main, tests green), **building**, **next**, **waiting for a person**.
 
 ## 1. Phone first
 | Item | State | Note |
@@ -32,11 +32,11 @@ States: **done** (on main, tests green), **built** (full checks on GitHub still 
 ## 4. Android ([native apps note](2026-12-21-native-apps.md))
 | Item | State | Note |
 |---|---|---|
-| Emulator run | built | passes on GitHub: opens, goes back, picks files |
-| Wake adapter and the notification ask | built | ADR-0152; needs a real phone; after a restart, alerts wait until OM is opened |
-| Cloudflare sign-in returns to the app | built | needs a real phone |
-| Save files from the app, share to OM | built | needs a real phone |
-| Web app manifest gaps | built | |
+| Emulator run | done | passes on GitHub: opens, goes back, picks files |
+| Wake adapter and the notification ask | done | ADR-0152; needs a real phone; after a restart, alerts wait until OM is opened |
+| Cloudflare sign-in returns to the app | done | needs a real phone |
+| Save files from the app, share to OM | done | needs a real phone |
+| Web app manifest gaps | done | |
 
 ## 5. Profile photo and release monitors
 | Item | State | Note |
@@ -51,10 +51,11 @@ States: **done** (on main, tests green), **built** (full checks on GitHub still 
 | Two people changing a group at the same moment can split it for good | building | must be fixed before the release; the repair is designed in ADR-0173 and was never built |
 | The creator of a group can leave it | building | with the split repair |
 | Photos, files, voice notes, forwarding and link previews in groups | next | groups accept only a sticker or a pack file today; the baseline lists files as core |
-| Group controls: what each admin may do, more than one owner, pause a person, slow mode, block, recent changes | next | must be in the first release: a client that does not know an operation stops following the group |
+| Group controls level with other messengers: rights of each admin, more than one owner, pause a person, slow mode, block, invite links, topics, recent changes | next | the most used first, the rest one tap deeper; must be in the first release, because a client that does not know an operation stops following the group |
+| Groups larger than 32 people | next | a product number, not a protocol limit; measured first, with the group controls |
 | Channels (Publications) | building | Core and storage on the owner's Beacon are built; channel keys in the backup, then screens, are next. Decided in [ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md) |
 | Copy text, photo viewer | done | the viewer is in one-to-one chats; groups get it with photos |
-| Not planned before the first release: presence, chat folders, starred messages, notes to self, group invite links, topics on screen | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
+| Not planned before the first release: presence, chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
 | Read receipts | open | optional in the baseline; would start off |
 
 ## 7. Release preparation
