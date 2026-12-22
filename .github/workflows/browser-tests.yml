@@ -113,8 +113,23 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile
           tar -xf "$RUNNER_TEMP/bundles.tar"
+      # Usually under a minute. GitHub's own Ubuntu mirror is now and then slower than the whole test run (seen: 83 minutes), so an
+      # attempt gets 4 minutes, and the next one uses Ubuntu's main server. What was already downloaded is kept.
+      - name: Install the browser
+        timeout-minutes: 25
+        run: |
+          set -u
           project=${{ matrix.project }}
-          pnpm exec playwright install --with-deps "${project#phone-}"
+          for limit in 240 480 720; do
+            timeout "$limit" pnpm exec playwright install --with-deps "${project#phone-}" && exit 0
+            echo "::warning::browser install stopped or failed after at most $limit seconds; trying Ubuntu's main server"
+            sudo pkill -x apt-get || true
+            sleep 2
+            sudo dpkg --configure -a
+            sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt || true
+            sudo sed -i 's/azure\.archive\.ubuntu\.com/archive.ubuntu.com/g' /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || true
+          done
+          exit 1
       - name: Browser tests
         working-directory: apps/web
         run: |
