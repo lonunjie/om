@@ -4,7 +4,7 @@
 // passed between the contexts except what a person would carry: the invite link and the safety code. The dev-harness spec (peer-recovery.spec.ts)
 // covers the same screens with a stand-in Core; this one proves the real Core holds the text.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { appUp, noPasskeys, toList, walkSetup } from "./helpers.ts";
+import { appUp, closeSettings, noPasskeys, toList, walkSetup } from "./helpers.ts";
 import { connectToHome, saveSafetyCode } from "./recovery-steps.ts";
 
 const APP = "http://localhost:4179";
@@ -82,7 +82,7 @@ test("a text written while a contact is recovering is held on the real Core, nev
     const log = alice.getByRole("log");
     await expect(log.getByText(text, { exact: true })).toBeVisible();
     await expect(log.getByText("Waiting until their new device is confirmed")).toBeVisible();
-    await toList(bob);
+    await closeSettings(bob); // he is still in Settings, where he saved the code
     await bob.getByRole("option").first().click({ timeout: 5_000 }).catch(() => undefined); // her chat if it is listed; a text that arrived would show in the list too
     await expect(bob.getByRole("log").getByText("hi", { exact: true })).toBeVisible(); // his chat is the one on screen
     await bob.waitForTimeout(8_000);
