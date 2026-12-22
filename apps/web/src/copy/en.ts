@@ -1882,6 +1882,8 @@ export const onboardingCopy: OnboardingCopy = {
 
 /** The one notice shown for a push while OM is closed: no name, count, chat or text (ADR-0210). Stored for the service worker when alerts are turned on. */
 export const alertsNotice = { title: "OM", body: "New message" } as const;
+/** The Android app's own standing notice while it listens (ADR-0364). */
+export const alertsListening = "Waiting for new messages";
 export const alertsCopy: AlertsCopy = {
   heading: "Notifications",
   intro: "Get notified on this device when someone writes, even when OM is closed",
@@ -3745,3 +3747,11 @@ export const appReturnCopy = {
   body: "You signed in from the OM app, but your phone opened this page in the browser. Go back to the app to finish the setup.",
   open: "Open the OM app",
 };
+
+/** Inside the Android app OM listens to the person's Beacon itself, with no push service (ADR-0364). */
+export const appAlertsCopy: AlertsCopy = {
+  ...alertsCopy,
+  privacy: "A notification only says New message. No Google or other push service is involved: the app stays connected to your Beacon and keeps what it needs for that in memory, not on disk. Your Beacon sees that this device is connected, and when.",
+  limit: "This uses some battery. Alerts can come late or not at all while the phone saves power, and stop when the phone restarts until you open OM again. Nothing is lost: opening OM always brings in everything waiting for you.",
+};
+export const appAlertsAsk = "Turn on notifications to hear about new messages. This uses some battery";

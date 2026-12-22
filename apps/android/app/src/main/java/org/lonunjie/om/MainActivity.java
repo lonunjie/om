@@ -37,12 +37,16 @@ public final class MainActivity extends Activity {
   private static final int REQUEST_FILES = 1;
   private static final int REQUEST_MEDIA_PERMISSIONS = 2;
   private static final int REQUEST_SAVE = 3;
+  private static final int REQUEST_NOTIFY = 4;
+  /** Whether the app is on screen; the wake service stays quiet then. */
+  static volatile boolean visible;
 
   private WebView web;
   private BundleServer server;
   private HostBridge bridge;
   private SaveFiles saves;
   private ShareIn shares;
+  private HostAlerts alerts;
   private ValueCallback<Uri[]> pendingFiles;
   private PermissionRequest pendingPermission;
 
@@ -83,6 +87,7 @@ public final class MainActivity extends Activity {
     saves = new SaveFiles(this, bridge, REQUEST_SAVE);
     shares = new ShareIn(this, bridge);
     SignInTab.add(this, bridge);
+    alerts = new HostAlerts(this, bridge, REQUEST_NOTIFY);
     bridge.attach(web, BuildConfig.WEB_HOST);
 
     web.setWebViewClient(new HostClient());
@@ -111,6 +116,19 @@ public final class MainActivity extends Activity {
   protected void onSaveInstanceState(Bundle outState) {
     super.onSaveInstanceState(outState);
     web.saveState(outState);
+  }
+
+  @Override
+  protected void onStart() {
+    super.onStart();
+    visible = true;
+    WakeService.clearArrived(this);
+  }
+
+  @Override
+  protected void onStop() {
+    visible = false;
+    super.onStop();
   }
 
   @Override
@@ -224,6 +242,10 @@ public final class MainActivity extends Activity {
   @Override
   public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
     super.onRequestPermissionsResult(requestCode, permissions, results);
+    if (requestCode == REQUEST_NOTIFY) {
+      alerts.onPermissionResult(results);
+      return;
+    }
     if (requestCode != REQUEST_MEDIA_PERMISSIONS || pendingPermission == null) return;
     PermissionRequest request = pendingPermission;
     pendingPermission = null;

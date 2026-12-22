@@ -3991,7 +3991,9 @@
       "path": "decisions/ADR-0355-android-first-a-thin-host-that-packages-the-web-bundle.md",
       "amends": [],
       "index_title": "Android first: a thin host that packages the signed web bundle; iOS stays the Home Screen PWA for now (native distribution, by delegation; implements ADR-0178, amends nothing)",
-      "amended_by": []
+      "amended_by": [
+        "ADR-0364"
+      ]
     },
     {
       "id": "ADR-0356",
@@ -4075,6 +4077,17 @@
       "path": "decisions/ADR-0363-block-on-a-request-takes-one-press.md",
       "amends": [
         "ADR-0362"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0364",
+      "title": "Android host: one bridge, the platform's saver and share sheet, sign-in in a tab, and persistent wake",
+      "status": "Accepted",
+      "date": "2026-12-22",
+      "path": "decisions/ADR-0364-android-host-bridge-and-persistent-wake.md",
+      "amends": [
+        "ADR-0355"
       ],
       "amended_by": []
     }

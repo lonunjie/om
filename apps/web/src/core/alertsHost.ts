@@ -2,9 +2,11 @@
 // worker shows. Nothing here runs until the person opens Settings > Alerts (or alerts were already on, at start).
 import type { PushClient } from "@om/provider-http";
 import type { AlertsServices } from "@om/ui";
-import { alertsNotice } from "../copy/en";
+import { hostBridge } from "@om/web-platform";
+import { alertsListening, alertsNotice } from "../copy/en";
 import { idbKv } from "../sw/idb-kv";
 import { NOTICE_KEY } from "../sw/push";
+import { createHostAlerts } from "./hostAlerts";
 import { createAlertsServices, matchesPushKey, type RegistrationLike } from "./pushAlerts";
 import { diagLog } from "./diagLog";
 
@@ -31,15 +33,21 @@ export function browserAlerts(provider: { readonly push: PushClient } | null, pr
   const ua = nav.userAgent;
   const store = (() => { try { return w.localStorage; } catch { return undefined; } })();
   const sw = "serviceWorker" in nav && typeof PushManager !== "undefined" ? { ready: nav.serviceWorker.ready as unknown as Promise<RegistrationLike> } : undefined;
-  const services = createAlertsServices({
+  const keep = {
+    get: (k: string) => { try { return store?.getItem(k) ?? null; } catch { return null; } },
+    set: (k: string, v: string) => { try { store?.setItem(k, v); } catch { /* the choice lasts until the page closes only */ } },
+    remove: (k: string) => { try { store?.removeItem(k); } catch { /* nothing to remove */ } },
+  };
+  // The Android app has no Web Push: its host keeps the Home's wake sockets instead (ADR-0364).
+  const bridge = hostBridge();
+  const services = bridge !== undefined ? createHostAlerts({
+    bridge, provider, profileCount, store: keep, text: { ...alertsNotice, listening: alertsListening },
+    onHidden: (listener) => { w.document.addEventListener("visibilitychange", () => { if (w.document.visibilityState === "hidden") listener(); }); },
+  }) : createAlertsServices({
     provider,
     serviceWorker: sw,
     notification: typeof w.Notification === "undefined" ? undefined : w.Notification,
-    store: {
-      get: (k) => { try { return store?.getItem(k) ?? null; } catch { return null; } },
-      set: (k, v) => { try { store?.setItem(k, v); } catch { /* the choice lasts until the page closes only */ } },
-      remove: (k) => { try { store?.removeItem(k); } catch { /* nothing to remove */ } },
-    },
+    store: keep,
     isIos: /iPad|iPhone|iPod/.test(ua) || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1),
     standalone: nav.standalone === true || (typeof w.matchMedia === "function" && w.matchMedia("(display-mode: standalone)").matches),
     profileCount,

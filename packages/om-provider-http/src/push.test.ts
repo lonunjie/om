@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Client side of the optional push wake (om.relay.push.v1, ADR-0210): what is sent to the Home, to which mailboxes, and how every refusal reads.
 import { describe, expect, it } from "vitest";
-import { ADMISSION_HEADER, FEATURES, HomeError, PUSH_PATHS, encodeHomeError, toBase64Url } from "@om/home-wire";
+import { ADMISSION_HEADER, FEATURES, HomeError, PUSH_PATHS, encodeHomeError, encodeWakeAuth, toBase64Url, wakeLabel, WAKE_SUBPROTOCOL } from "@om/home-wire";
 import { createPushClient } from "./push";
 import { createHttpProvider } from "./provider";
 import { createMemorySecretStore } from "./secrets";
@@ -55,6 +55,13 @@ describe("push client", () => {
     expect((await full.c.register(ENDPOINT)).reason).toBe("full");
     const down = client(() => { throw new Error("offline"); });
     expect(await down.c.register(ENDPOINT)).toEqual({ registered: 0, failed: 2, reason: "unreachable" });
+  });
+  it("gives a background host the wake socket of each mailbox that is not muted, and nothing without the feature (ADR-0364)", async () => {
+    expect(await client(keyResponse).c.background?.()).toBeUndefined();
+    const { c, seen } = client(keyResponse, { features: [FEATURES.relayWake] });
+    await c.quiet(new Set([boxes[0]?.mailbox as string]));
+    expect(await c.background?.()).toEqual([{ url: "wss://home.example/v1/relay/wake", protocols: [WAKE_SUBPROTOCOL, wakeLabel(new Uint8Array(16).fill(2))], auth: encodeWakeAuth({ cap: caps[1] as Uint8Array }) }]);
+    expect(seen).toHaveLength(0);
   });
   it("a Home without the feature is not called at all", async () => {
     const { c, seen } = client(keyResponse, { features: [] });

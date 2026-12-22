@@ -2,7 +2,7 @@
 // Client side of the optional push wake (om.relay.push.v1, ADR-0210). One browser push endpoint is registered at the person's own Home for
 // every mailbox this install holds there, so the Home can send that endpoint an empty wake when something arrives and nobody is connected.
 // The receive capability travels as the bearer and the owner's admission secret in its header; the endpoint is the only thing in the body.
-import { FEATURES, PUSH_PATHS, fromBase64Url, parsePushRequest } from "@om/home-wire";
+import { FEATURES, PUSH_PATHS, fromBase64Url, parsePushRequest, WAKE_SUBPROTOCOL, encodeWakeAuth, wakeLabel } from "@om/home-wire";
 import { exchange, type HttpOptions } from "./http";
 
 /** Why a registration did not (fully) happen, in the words the screen needs. */
@@ -15,7 +15,19 @@ export interface PushRegistration {
   readonly reason: PushRefusal | undefined;
 }
 
+/** What a host that listens while the page is closed needs for one mailbox (ADR-0364): exactly what the page sends itself. */
+export interface BackgroundSocket {
+  readonly url: string;
+  readonly protocols: readonly string[];
+  /** The first frame; it carries the mailbox's receive capability. */
+  readonly auth: Uint8Array;
+}
+
 export interface PushClient {
+  /**
+   * The wake sockets of every mailbox held here that is not muted, at most 16; `undefined` when the Home has no wake channel.
+   */
+  background?(): Promise<readonly BackgroundSocket[] | undefined>;
   /** The Home advertises om.relay.push.v1. */
   supported(): Promise<boolean>;
   /** The Home's public signing key (65-byte P-256 point), the `applicationServerKey` of the browser subscription; `undefined` when unavailable or malformed. */
@@ -48,6 +60,8 @@ export interface PushClientOptions {
 
 const JSON_HEADERS = { "content-type": "application/json" } as const;
 
+const WAKE_PATH = "/v1/relay/wake";
+
 export function createPushClient(opts: PushClientOptions): PushClient {
   let kept: { endpoint: string; allowed: () => boolean } | undefined;
   let revision = 0;
@@ -69,6 +83,12 @@ export function createPushClient(opts: PushClientOptions): PushClient {
 
   return {
     supported,
+    async background() {
+      if (!(await opts.features())?.includes(FEATURES.relayWake)) return undefined;
+      const url = `${opts.base.replace(/^http/, "ws")}${WAKE_PATH}`;
+      return (await opts.receiveCaps()).filter((c) => !quieted.has(c.mailbox)).slice(0, 16)
+        .map(({ cap }) => ({ url, protocols: [WAKE_SUBPROTOCOL, wakeLabel(cap.subarray(0, 16))], auth: encodeWakeAuth({ cap }) }));
+    },
     async publicKey() {
       const r = await exchange(opts.http, `${opts.base}${PUSH_PATHS.key}`, { method: "GET" });
       if (r.kind !== "ok") return undefined;
