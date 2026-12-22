@@ -274,8 +274,8 @@ it("after an upgrade, an ending already told to the queues is told to the rest",
   const m = await made(w, adm);
   const removedAt = nowS();
   // what the older version left: the ending marked told, the objects with no writer recorded and no closing time
-  w.regDb.exec(`UPDATE guests SET removed_at = ${removedAt}`);
-  w.regDb.exec(`INSERT INTO endings (guest_id, ended_at, moved, told) VALUES ('${id}', ${removedAt}, 0, 1)`);
+  w.regDb.exec(`UPDATE guests SET removed_at = ${String(removedAt)}`);
+  w.regDb.exec(`INSERT INTO endings (guest_id, ended_at, moved, told) VALUES ('${id}', ${String(removedAt)}, 0, 1)`);
   w.regAlarm.time = undefined;
   const upgraded = w.restart();
   expect(w.regAlarm.time).toBeDefined();
