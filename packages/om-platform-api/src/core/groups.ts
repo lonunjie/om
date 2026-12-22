@@ -180,6 +180,8 @@ export type GroupEvent =
   /** This device's own Commit lost a same-parent race or its parent moved: nothing of it was merged. */
   | { readonly kind: "commit_superseded"; readonly intentId: string }
   /** This device is on the losing side of two changes made at once (ADR-0367). Core repairs it; nothing to show yet. */
+  /** This device is on the branch of the group that counts again (ADR-0367). */
+  | { readonly kind: "caught_up"; readonly conversationId: GroupId }
   | { readonly kind: "behind"; readonly conversationId: GroupId }
   /** A relay refused a deposit for good, so that frame will not arrive ("could not deliver"); never silent. The wording is for the client. */
   | { readonly kind: "undeliverable"; readonly count: number }

@@ -303,6 +303,8 @@ export interface GroupsCopy {
     readonly admin: (who: string, whom: string | null, added: boolean) => string;
     /** `whom` is null for the person reading. */
     readonly inCharge: (who: string, whom: string | null) => string;
+    /** A change of this person that lost against another made at the same time and is no longer possible (ADR-0367). */
+    readonly notKept: string;
     readonly youChanged: string;
     readonly someone: string;
     /** The line for a change of the disappearing timer, naming who changed it; `seconds` is null when it was turned off. One line, no full stop. */

@@ -22,7 +22,7 @@
 //! The wire payloads of [`GroupWire`] are Core-internal JSON and are NOT a frozen wire: which 1:1 object type
 //! carries them is an open design question (plan, "Slice 3 build status").
 
-use super::converge::label_of;
+use super::converge::{Sent, label_of};
 use super::journal::{CommitPlan, ReceiveOutcome};
 use super::mls::{CryptoEnv, GroupCrypto, MlsError};
 use super::rejoin::RejoinView;
@@ -1044,6 +1044,10 @@ pub enum GroupEvent {
     Behind {
         conversation_id: Vec<u8>,
     },
+    /// This device is on the branch that counts again (ADR-0367).
+    CaughtUp {
+        conversation_id: Vec<u8>,
+    },
 }
 
 // ---- wire (Core-internal, not frozen) ----------------------------------------------------------------------------
@@ -1133,6 +1137,31 @@ pub enum GroupWire {
         signed_binding: String,
         commit: String,
     },
+    /// ADR-0367, to one device of the branch that counts: add me again. Carried as the `readd_request` frame (kind 12),
+    /// which the carriage signs and completes with this device's route.
+    ReaddRequest {
+        conversation_id: String,
+        request_id: String,
+        parent_epoch: u64,
+        wanted: String,
+        key_package: String,
+    },
+    /// ADR-0367, to the group's devices: the Commit that adds one of them again, as the `recovery` frame (kind 13).
+    Recovery {
+        conversation_id: String,
+        signed_binding: String,
+        commit: String,
+        /// The `signed-GroupReaddRequest` it answers.
+        request: String,
+    },
+    /// ADR-0367, to that device: a `welcome` frame on the group's own route whose `invite_id` is the request's id.
+    ReaddWelcome {
+        conversation_id: String,
+        request_id: String,
+        welcome: String,
+        state: String,
+        directory: Vec<(String, String, String)>,
+    },
     /// One MLS application ciphertext; delivery wraps it once per recipient device.
     App {
         conversation_id: String,
@@ -1199,6 +1228,9 @@ macro_rules! env {
         }
     };
 }
+
+/// Coming back to the branch that counts (ADR-0367). After `env!`, which it uses.
+mod readd;
 
 // ---- intent bodies -----------------------------------------------------------------------------------------------
 
@@ -2423,6 +2455,13 @@ impl AppState {
             return Ok(());
         }
         let conv = un(&e.conversation_id)?;
+        if let Some(request) = &e.readd {
+            let welcome = (e.candidate.as_ref())
+                .and_then(|c| c.welcome.clone())
+                .ok_or(GroupError("record_corrupt"))?;
+            self.group_journal_accept(intent_id, &mut *ctx.engine)?;
+            return self.group_readd_accepted(ctx, &conv, &un(request)?, &welcome, rep);
+        }
         let before = self.group_state(&conv)?;
         let actor = un(&e.actor_account)?;
         let intent = Intent::decode(&un(&e.intent_body)?)?;
@@ -2876,6 +2915,9 @@ impl AppState {
     /// tombstone with no text, reply, mentions, reactions or poll, and the attachment reference (which holds the content
     /// key) is dropped (section 6). Runs at the start of every group step and with Core's own sweep.
     pub fn group_expire(&mut self, now_s: u64) {
+        for p in self.group_past.values_mut() {
+            p.expire_sent(now_s);
+        }
         for (room, log) in self.group_msgs.iter_mut() {
             for m in log.iter_mut() {
                 if m.expires_at_s != 0 && m.expires_at_s <= now_s && !m.deleted {
@@ -3391,6 +3433,18 @@ impl AppState {
             mine: true,
             caps,
         };
+        self.group_past_sent(
+            conv,
+            Sent {
+                epoch,
+                id: h(&event_id),
+                expires_s: ev.expiry_s,
+                plain: h(&plain).into(),
+            },
+            (kind == events::K_DELETE)
+                .then(|| events::mutation_target(&ev).map(|t| h(&t)))
+                .flatten(),
+        );
         let wire = GroupWire::App {
             conversation_id: h(conv),
             ciphertext: h(&ct),
@@ -3449,6 +3503,7 @@ impl AppState {
     pub fn group_outbox_rekey(&mut self, ctx: &mut GroupCtx<'_>) {
         self.group_carriage.forget_sent_apps();
         let keys: Vec<String> = self.group_carriage.app_resend.keys().cloned().collect();
+        let mut moved = BTreeSet::new();
         for key in keys {
             let Some(r) = self.group_carriage.app_resend.get(&key).cloned() else {
                 continue;
@@ -3493,6 +3548,7 @@ impl AppState {
             let over = was.len().saturating_sub(super::carriage::MAX_APP_WAS);
             was.drain(..over);
             self.group_carriage.app_resend.remove(&key);
+            moved.insert(super::carriage::app_key(&fresh));
             self.group_carriage.app_resend.insert(
                 super::carriage::app_key(&fresh),
                 super::carriage::AppResend {
@@ -3502,6 +3558,15 @@ impl AppState {
                 },
             );
         }
+        // The Commit that opened the epoch may be this device's own and still queued: a frame of that epoch goes after it.
+        let (mut first, last): (Vec<_>, Vec<_>) = std::mem::take(&mut self.group_carriage.outbox)
+            .into_iter()
+            .partition(|o| {
+                !matches!(&o.wire, GroupWire::App { ciphertext, .. }
+                    if moved.contains(&super::carriage::app_key(ciphertext)))
+            });
+        first.extend(last);
+        self.group_carriage.outbox = first;
     }
 
     /// Whether `account` still holds what the queued event `ev` needs (ADR-0121 rule 7).
@@ -4209,6 +4274,13 @@ impl AppState {
                 Sender::Relationship(rel),
             ) => {
                 let peer = self.group_active_peer(&rel)?;
+                if self.group_invited_again(&invite_id, &rel, profile) {
+                    // The person said yes to this very invitation; only its Commit was on a losing branch (ADR-0367).
+                    self.group_invites.get_mut(&invite_id).expect("found").state =
+                        InviteState::Offered;
+                    self.group_accept(ctx, &invite_id, vec![], &mut rep)?;
+                    return Ok(rep);
+                }
                 let open = self
                     .group_invites
                     .values()
@@ -4426,6 +4498,17 @@ impl AppState {
         {
             return err("welcome_state_mismatch");
         }
+        // Invited again after the branch this person was added on lost (ADR-0367): the old one goes, with this whole step or not
+        // at all.
+        if self.groups.contains_key(&h(&st.conversation_id)) {
+            if inv.conversation_id.is_empty() {
+                return err("wrong_conversation");
+            }
+            self.group_branch_drop(ctx, &st.conversation_id)?;
+            self.group_devices.remove(&h(&st.conversation_id));
+            self.group_accepted.remove(&h(&st.conversation_id));
+            self.group_past.remove(&h(&st.conversation_id));
+        }
         // Every leaf of the group this Welcome joins must be proven by a head this device
         // validated; the directory the sender supplies is only compared against that proof.
         let eps = mls(ctx.engine.welcome_endpoints(&un(welcome)?))?;
@@ -4582,6 +4665,7 @@ impl AppState {
             }
             self.rejoin_coordinator(&before, committer, &Principal::account(account.clone()))?;
         }
+        let profile = ctx.engine.group_profile(&self.group_mls_id(conv)?).ok();
         let out = self.group_receive_commit(
             signed,
             &pk,
@@ -4607,7 +4691,8 @@ impl AppState {
                     let past = self.group_past.remove(&key);
                     let left = self.group_leaving.contains(&key);
                     self.group_forget(conv);
-                    if let Some(past) = past.filter(|_| !left) {
+                    if let Some(mut past) = past.filter(|_| !left) {
+                        past.profile = profile;
                         self.group_past.insert(key, past);
                     }
                     rep.events.push(GroupEvent::NoLongerMember {

@@ -11,15 +11,16 @@
 
 use super::binding::{
     KIND_COORDINATOR_SEQUENCED, KIND_DIRECT_REDUCTION, KIND_KEY_UPDATE, KIND_MIGRATION,
-    mls_commit_hash, verify_binding,
+    KIND_RECOVERY, mls_commit_hash, verify_binding,
 };
 use super::carriage as cg;
 use super::flow::GroupDeviceRec;
 use super::{Binding, GroupError, GroupRec, GroupState, Intent, LBL_BINDING_HASH, Principal, R};
 use super::{err, op};
+use crate::crypto::cbor::{self, V};
 use crate::crypto::sig::ds_hash;
 use crate::crypto::{hex, unhex};
-use crate::state::AppState;
+use crate::state::{AppState, SecretHex};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -27,6 +28,17 @@ use std::collections::BTreeMap;
 const MAX_PARENTS: u64 = 8;
 /// Accepted Commits remembered per group, by hash only: enough to know the branch this device is on.
 const MAX_TRAIL: usize = 64;
+/// Better Commits remembered at once. More than one only while the branch of the best one does not answer.
+const MAX_WANTED: usize = 4;
+/// Events of this device kept to be sent again after a repair, and their size in hex characters.
+const MAX_SENT: usize = 100;
+const MAX_SENT_BYTES: usize = 128 * 1024;
+/// Events still to be sent again, and ids of requests remembered after the fact.
+const MAX_OWED: usize = 400;
+const MAX_ASKED_BEFORE: usize = 8;
+/// Unanswered requests after which a device stops waiting, and how long it goes on asking about once a day.
+pub(super) const FAST_TRIES: u32 = 6;
+pub(super) const KEEP_ASKING_MS: u64 = 14 * 24 * 60 * 60 * 1000;
 
 fn un(x: &str) -> R<Vec<u8>> {
     unhex(x).map_err(|_| GroupError("record_corrupt"))
@@ -39,7 +51,7 @@ fn un(x: &str) -> R<Vec<u8>> {
 pub struct Rank {
     not_reducing: bool,
     direct: bool,
-    device: String,
+    pub(super) device: String,
     binding_hash: String,
 }
 
@@ -84,26 +96,176 @@ pub struct PastParent {
 pub struct Wanted {
     /// The epoch of the parent the two branches share.
     pub(super) parent_epoch: u64,
+    pub(super) parent: GroupRec,
     pub(super) rank: Rank,
     /// Its `mls_commit_hash` (hex).
     pub(super) commit: String,
     /// The state it leads to, and the devices that were in the group at the parent.
     pub(super) result: GroupRec,
     pub(super) devices: BTreeMap<String, GroupDeviceRec>,
+    /// When it was first seen, how often this device asked, and when it asks next.
+    pub(super) since_ms: u64,
+    pub(super) tries: u32,
+    pub(super) next_ms: u64,
+    /// The ids of the last requests, any of which may still be answered.
+    #[serde(default)]
+    pub(super) asked: Vec<String>,
+    /// The KeyPackage released with them (hex), and when it was made.
+    #[serde(default)]
+    pub(super) key_package: Option<(String, u64)>,
 }
 
-/// What a device keeps about one group's recent past. Bounded: at most [`MAX_PARENTS`] parents, [`MAX_TRAIL`] hashes and
-/// one wanted Commit, however many late Commits arrive.
+impl Wanted {
+    pub(super) fn waiting(&self) -> bool {
+        self.tries < FAST_TRIES
+    }
+    /// The account that made it (hex), as the directory at its parent has it.
+    pub(super) fn committer_account(&self) -> String {
+        self.devices
+            .get(&self.rank.device)
+            .map(|r| r.account.clone())
+            .unwrap_or_default()
+    }
+    fn place(&self) -> (u64, &Rank) {
+        (self.parent_epoch, &self.rank)
+    }
+}
+
+/// One Commit this device merged.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Step {
+    pub(super) parent_epoch: u64,
+    /// Its `mls_commit_hash` (hex).
+    pub(super) commit: String,
+    /// The intent id and body (hex), if this device committed it: what it has to ask for again if the branch loses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) mine: Option<(String, String)>,
+}
+
+/// An event this device sent, kept while the branch it was sent on can still lose.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sent {
+    pub(super) epoch: u64,
+    pub(super) id: String,
+    /// When its content ends (seconds), if it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) expires_s: Option<u64>,
+    pub(super) plain: SecretHex,
+}
+
+/// What a device keeps about one group's recent past. Every list is bounded, however many late Commits arrive.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupPast {
     /// Oldest first.
     #[serde(default)]
     pub(super) parents: Vec<PastParent>,
-    /// The hashes of the Commits this device merged, newest last.
+    /// The Commits this device merged, newest last.
     #[serde(default)]
-    pub(super) trail: Vec<String>,
+    pub(super) trail: Vec<Step>,
+    /// The Commits it should be on instead, the one that counts first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) wanted: Vec<Wanted>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) sent: Vec<Sent>,
+    /// Requests of others answered here, by anyone: `(request id, device, when in ms)`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) answered: Vec<(String, String, u64)>,
+    /// The request this device last came back by, until the recovery Commit that answered it is seen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) wanted: Option<Wanted>,
+    pub(super) back_by: Option<(String, GroupRec)>,
+    /// Requests of this device whose Commit was dropped from `wanted`: a late answer to one still names it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) asked_before: Vec<String>,
+    /// Events still to be sent again: to one device, or to everyone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) owed: Vec<(Option<String>, Sent)>,
+    /// Intents of this device that were on a losing branch and are asked for again here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) again: Vec<(String, String)>,
+    /// Not before this: a new Commit at once would outrun what the others are sending again.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(super) again_ms: u64,
+    /// The group's crypto profile, kept when this device is removed: the removal may turn out not to count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) profile: Option<u64>,
+}
+
+impl GroupPast {
+    /// Forget what cannot be needed again: events older than the oldest parent still judged or wanted, ended ones, and
+    /// the oldest beyond the bounds.
+    fn prune_sent(&mut self, now_epoch: u64) {
+        let floor = (self.parents.iter())
+            .filter_map(|p| p.state.open().ok().map(|s| s.mls_epoch_ref))
+            .chain(self.wanted.iter().map(|w| w.parent_epoch))
+            .min()
+            .unwrap_or(now_epoch);
+        self.sent.retain(|s| s.epoch >= floor);
+        let mut size: usize = self.sent.iter().map(|s| s.plain.len()).sum();
+        while self.sent.len() > MAX_SENT || size > MAX_SENT_BYTES {
+            size -= self.sent.remove(0).plain.len();
+        }
+    }
+
+    /// Drop events whose content has ended (disappearing messages).
+    pub(super) fn expire_sent(&mut self, now_s: u64) {
+        let there = |s: &Sent| s.expires_s.is_none_or(|e| e > now_s);
+        self.sent.retain(there);
+        self.owed.retain(|(_, s)| there(s));
+    }
+
+    /// Whether a Commit has the same parent as the one this device came back by, which it has not seen yet.
+    pub(super) fn beside_return(&self, c: &Claim<'_>) -> bool {
+        let joined = (self.back_by.as_ref()).and_then(|(_, s)| s.open().ok());
+        let bound = cg::envelope_body(c.signed_binding)
+            .and_then(|b| Binding::decode(&b))
+            .ok();
+        joined.zip(bound).is_some_and(|(s, b)| {
+            let parent = super::journal::reanchor(&s, s.mls_epoch_ref.saturating_sub(1));
+            b.previous_mls_epoch == parent.mls_epoch_ref
+                && b.previous_state_hash.as_slice() == parent.hash().as_slice()
+        })
+    }
+
+    /// Whether this device waits for the answer to its request `id`.
+    pub(super) fn asked(&self, id: &str) -> bool {
+        self.wanted.iter().any(|w| w.asked.iter().any(|x| x == id))
+    }
+
+    pub(super) fn owe(&mut self, to: Option<&str>, events: Vec<Sent>) {
+        self.owed
+            .extend(events.into_iter().map(|s| (to.map(str::to_string), s)));
+        let over = self.owed.len().saturating_sub(MAX_OWED);
+        self.owed.drain(..over);
+    }
+
+    /// This device moved to the branch of `w`: what it keeps of the past is that branch's. `head` is the state it joined.
+    pub(super) fn moved(&mut self, w: &Wanted, request_id: &str, head: &GroupRec) {
+        self.parents.retain(|p| {
+            p.state
+                .open()
+                .is_ok_and(|s| s.mls_epoch_ref < w.parent_epoch)
+        });
+        self.parents.push(PastParent {
+            state: w.parent.clone(),
+            devices: w.devices.clone(),
+            merged: w.rank.clone(),
+        });
+        self.trail.retain(|t| t.parent_epoch < w.parent_epoch);
+        self.trail.push(Step {
+            parent_epoch: w.parent_epoch,
+            commit: w.commit.clone(),
+            mine: None,
+        });
+        for x in self.wanted.iter().filter(|x| x.place() >= w.place()) {
+            self.asked_before.extend(x.asked.iter().cloned());
+        }
+        self.asked_before.retain(|x| x != request_id);
+        let over = self.asked_before.len().saturating_sub(MAX_ASKED_BEFORE);
+        self.asked_before.drain(..over);
+        self.wanted.retain(|x| x.place() < w.place());
+        self.back_by = Some((request_id.to_string(), head.clone()));
+        self.profile = None;
+    }
 }
 
 /// A Commit as its signatures alone describe it.
@@ -115,9 +277,15 @@ pub(super) struct Claim<'a> {
 }
 
 impl AppState {
-    /// The group moved from `parent` by the Commit `bd` (its body: `body`). Called with the directory still as it was at
-    /// the parent, in the same write as the new head.
-    pub(super) fn group_past_push(&mut self, parent: &GroupState, bd: &Binding, body: &[u8]) {
+    /// The group moved from `parent` by the Commit `bd` (its body: `body`; `mine`: the intent id and body, if this device
+    /// committed it). Called with the directory still as it was at the parent, in the same write as the new head.
+    pub(super) fn group_past_push(
+        &mut self,
+        parent: &GroupState,
+        bd: &Binding,
+        body: &[u8],
+        mine: Option<(String, String)>,
+    ) {
         let conv = hex(&parent.conversation_id);
         let devices = self.group_devices.get(&conv).cloned().unwrap_or_default();
         let past = self.group_past.entry(conv).or_default();
@@ -129,22 +297,83 @@ impl AppState {
         let window = parent.policy.past_epoch_window.min(MAX_PARENTS) as usize;
         let over = past.parents.len().saturating_sub(window);
         past.parents.drain(..over);
-        past.trail.push(hex(&bd.mls_commit_hash));
+        past.trail.push(Step {
+            parent_epoch: parent.mls_epoch_ref,
+            commit: hex(&bd.mls_commit_hash),
+            mine,
+        });
         let over = past.trail.len().saturating_sub(MAX_TRAIL);
         past.trail.drain(..over);
+        past.prune_sent(parent.mls_epoch_ref + 1);
+    }
+
+    /// The Commit this device came back by, now that it is known: its parent is judged from here on like any other.
+    pub(super) fn group_past_back(
+        &mut self,
+        parent: &GroupState,
+        devices: BTreeMap<String, GroupDeviceRec>,
+        bd: &Binding,
+        body: &[u8],
+    ) {
+        let past = self
+            .group_past
+            .entry(hex(&parent.conversation_id))
+            .or_default();
+        past.back_by = None;
+        // In its place: this device may have merged later ones since.
+        let place = |e: Option<u64>| e.is_none_or(|e| e <= parent.mls_epoch_ref);
+        let i = (past.parents.iter())
+            .take_while(|p| place(p.state.open().ok().map(|s| s.mls_epoch_ref)))
+            .count();
+        past.parents.insert(
+            i,
+            PastParent {
+                state: GroupRec::of(parent),
+                devices,
+                merged: Rank::of(bd, body, parent),
+            },
+        );
+        let i = (past.trail.iter())
+            .take_while(|t| place(Some(t.parent_epoch)))
+            .count();
+        past.trail.insert(
+            i,
+            Step {
+                parent_epoch: parent.mls_epoch_ref,
+                commit: hex(&bd.mls_commit_hash),
+                mine: None,
+            },
+        );
+    }
+
+    /// Keep an event this device just sent in `epoch`. A deletion also takes back the copy of what it deletes.
+    pub(super) fn group_past_sent(&mut self, conv: &[u8], s: Sent, deletes: Option<String>) {
+        let past = self.group_past.entry(hex(conv)).or_default();
+        if let Some(id) = deletes {
+            past.sent.retain(|x| x.id != id);
+            past.owed.retain(|(_, x)| x.id != id);
+        }
+        let epoch = s.epoch;
+        past.sent.push(s);
+        past.prune_sent(epoch);
     }
 
     /// Whether this device is on a losing branch of `conv` and waits to be added again on the winning one.
     pub fn group_behind(&self, conv: &[u8]) -> bool {
         self.group_past
             .get(&hex(conv))
-            .is_some_and(|p| p.wanted.is_some())
+            .is_some_and(|p| p.wanted.iter().any(Wanted::waiting))
     }
 
     /// Judge a Commit whose parent this device already moved on from. `None`: its parent is not a saved one (the caller
     /// goes on as before). `Some(true)`: it sorts before the Commit merged there and this device now wants it.
     /// `Some(false)`: nothing to do. An error means it is not a valid Commit at that parent, and nothing changed.
-    pub(super) fn group_judge_late(&mut self, conv: &[u8], c: &Claim<'_>) -> R<Option<bool>> {
+    pub(super) fn group_judge_late(
+        &mut self,
+        conv: &[u8],
+        c: &Claim<'_>,
+        now_ms: u64,
+    ) -> R<Option<bool>> {
         let bd = Binding::decode(&cg::envelope_body(c.signed_binding)?)?;
         let key = hex(conv);
         let Some(past) = self.group_past.get(&key) else {
@@ -166,27 +395,64 @@ impl AppState {
         if rank >= p.merged {
             return Ok(Some(false));
         }
-        if let Some(w) = &past.wanted
-            && (w.parent_epoch < parent.mls_epoch_ref
-                || (w.parent_epoch == parent.mls_epoch_ref && w.rank <= rank))
-        {
-            return Ok(Some(false));
-        }
         let devices = p.devices.clone();
-        let result = self.group_claim_result(&parent, &devices, c)?;
-        self.group_past.entry(key).or_default().wanted = Some(Wanted {
+        Ok(Some(self.group_want(&parent, devices, rank, c, now_ms)?))
+    }
+
+    /// Remember a better Commit, if there is room for it: `true` if it is new here. Known ones cost no signature check,
+    /// and one whose branch did not answer makes room before one that has not been asked for yet.
+    fn group_want(
+        &mut self,
+        parent: &GroupState,
+        devices: BTreeMap<String, GroupDeviceRec>,
+        rank: Rank,
+        c: &Claim<'_>,
+        now_ms: u64,
+    ) -> R<bool> {
+        let key = hex(&parent.conversation_id);
+        let commit = hex(&mls_commit_hash(c.commit));
+        let known = |p: &GroupPast| p.wanted.iter().any(|w| w.commit == commit);
+        let full =
+            |p: &GroupPast| p.wanted.len() >= MAX_WANTED && p.wanted.iter().all(Wanted::waiting);
+        if self
+            .group_past
+            .get(&key)
+            .is_some_and(|p| known(p) || full(p))
+        {
+            return Ok(false);
+        }
+        let result = self.group_claim_result(parent, &devices, c)?;
+        let past = self.group_past.entry(key).or_default();
+        if past.wanted.len() >= MAX_WANTED
+            && let Some(i) = past.wanted.iter().rposition(|w| !w.waiting())
+        {
+            past.wanted.remove(i);
+        }
+        past.wanted.push(Wanted {
             parent_epoch: parent.mls_epoch_ref,
+            parent: GroupRec::of(parent),
             rank,
-            commit: hex(&mls_commit_hash(c.commit)),
+            commit,
             result: GroupRec::of(&result),
             devices,
+            since_ms: now_ms,
+            tries: 0,
+            next_ms: now_ms,
+            asked: vec![],
+            key_package: None,
         });
-        Ok(Some(true))
+        past.wanted.sort_by(|a, b| a.place().cmp(&b.place()));
+        Ok(true)
     }
 
     /// A Commit at this device's own head that its engine cannot read, though everything signed about it is valid. It is
     /// wanted like a late one: another device may have been able to merge it.
-    pub(super) fn group_judge_unreadable(&mut self, conv: &[u8], c: &Claim<'_>) -> R<bool> {
+    pub(super) fn group_judge_unreadable(
+        &mut self,
+        conv: &[u8],
+        c: &Claim<'_>,
+        now_ms: u64,
+    ) -> R<bool> {
         let head = self.group_state(conv)?;
         let body = cg::envelope_body(c.signed_binding)?;
         let bd = Binding::decode(&body)?;
@@ -196,24 +462,8 @@ impl AppState {
             return Ok(false);
         }
         let rank = Rank::of(&bd, &body, &head);
-        let key = hex(conv);
-        if self
-            .group_past
-            .get(&key)
-            .and_then(|p| p.wanted.as_ref())
-            .is_some_and(|w| w.parent_epoch < head.mls_epoch_ref || w.rank <= rank)
-        {
-            return Ok(true);
-        }
         let devices = self.group_dir(conv);
-        let result = self.group_claim_result(&head, &devices, c)?;
-        self.group_past.entry(key).or_default().wanted = Some(Wanted {
-            parent_epoch: head.mls_epoch_ref,
-            rank,
-            commit: hex(&mls_commit_hash(c.commit)),
-            result: GroupRec::of(&result),
-            devices,
-        });
+        self.group_want(&head, devices, rank, c, now_ms)?;
         Ok(true)
     }
 
@@ -269,8 +519,12 @@ impl AppState {
                     self.group_apply_at(parent, &intent, &who, parent.mls_epoch_ref + 1)?
                 }
             }
-            // The state is untouched; only the epoch it names moves (ADR-0330, ADR-0331).
-            KIND_KEY_UPDATE => {
+            // The state is untouched; only the epoch it names moves (ADR-0330, ADR-0331, ADR-0367).
+            KIND_KEY_UPDATE | KIND_RECOVERY => {
+                let again = readded(&cg::envelope_body(c.signed_binding)?)?;
+                if again.iter().any(|d| !devices.contains_key(&hex(d))) {
+                    return err("non_roster_sender");
+                }
                 return Ok(super::journal::reanchor(parent, parent.mls_epoch_ref + 1));
             }
             KIND_MIGRATION if parent.coordinator_succession.first() == Some(&committer) => {
@@ -282,5 +536,22 @@ impl AppState {
             return err("resulting_state_mismatch");
         }
         Ok(next)
+    }
+}
+
+fn is_zero(x: &u64) -> bool {
+    *x == 0
+}
+
+/// The devices a recovery binding names (key 13); none for any other binding.
+pub(super) fn readded(body: &[u8]) -> R<Vec<Vec<u8>>> {
+    let bad = |_| GroupError("malformed");
+    match cbor::decode(body).map_err(bad)?.opt(13) {
+        None => Ok(vec![]),
+        Some(V::A(v)) => v
+            .iter()
+            .map(|d| d.b().map(<[u8]>::to_vec).map_err(bad))
+            .collect(),
+        Some(_) => err("malformed"),
     }
 }

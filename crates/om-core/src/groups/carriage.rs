@@ -104,6 +104,10 @@ pub const TREE_MEDIA_TYPE: &str = "application/octet-stream";
 pub const FK_LARGE: u64 = 10;
 /// A device's refresh of its own leaf (ADR-0331): a kind-5 binding and a Commit with no proposals. Never large.
 pub const FK_KEY_UPDATE: u64 = 11;
+/// A device on a losing branch asks to be added again (ADR-0367). Never large.
+pub const FK_READD_REQUEST: u64 = 12;
+/// The Commit that adds such a device again (ADR-0367). Never large.
+pub const FK_RECOVERY: u64 = 13;
 /// The largest body a large frame carries (ADR-0336): 32 MiB in at most [`MAX_LARGE_PIECES`] pieces. Before ADR-0336
 /// this was the attachment scheme's one-piece bound, which still bounds each piece ([`MAX_PIECE_BODY`]).
 pub const MAX_LARGE_BODY: usize = 32 * 1024 * 1024;
@@ -420,6 +424,81 @@ impl RouteRecord {
     }
 }
 
+// ------------------------------------------------------------------------------------------------ re-add request
+
+/// `DS-SIG` label of a signed `GroupReaddRequest` (object type 70, role `device`, ADR-0367).
+pub const LBL_READD_SIG: &str = "OM-GROUP-READD-SIG-v1";
+
+/// One `GroupReaddRequest` (type 70, ADR-0367): a device on a losing branch asks to be added again on the winning one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReaddRequest {
+    pub conversation: [u8; 32],
+    pub request_id: [u8; 16],
+    /// The epoch of the parent the two branches share.
+    pub parent_epoch: u64,
+    /// `mls_commit_hash` of the Commit the signer wants to be on.
+    pub wanted: [u8; 32],
+    pub key_package: Vec<u8>,
+    /// `signed-GroupRouteRecord` (exact bytes) of the signer.
+    pub route: Vec<u8>,
+}
+
+impl ReaddRequest {
+    pub fn sign(&self, signer: &DeviceSigner, device_id: &[u8; 16], rnd: [u8; 32]) -> R<Vec<u8>> {
+        let body = cbor::encode(&V::M(vec![
+            (0, V::U(70)),
+            (1, V::U(1)),
+            (2, V::B(self.conversation.to_vec())),
+            (3, V::B(self.request_id.to_vec())),
+            (4, V::U(self.parent_epoch)),
+            (5, digest(&self.wanted)),
+            (6, V::B(self.key_package.clone())),
+            (7, V::B(self.route.clone())),
+        ]));
+        let s = signer.sign_with(
+            &ds_sig(LBL_READD_SIG, PROFILE_V1, ROLE_DEVICE, device_id, &body),
+            rnd,
+        );
+        let signed = envelope(
+            body,
+            vec![signature_entry(device_id, PROFILE_V1, ROLE_DEVICE, s)],
+        );
+        registry()
+            .check("GroupReaddRequest", &signed, false)
+            .map_err(|_| GroupError("malformed"))?;
+        Ok(signed)
+    }
+
+    /// Verify a signed request against the key the caller holds for its signer. Returns the signer and the request.
+    pub fn open(
+        signed: &[u8],
+        pk_of: impl Fn(&[u8; 16]) -> Option<Vec<u8>>,
+    ) -> R<([u8; 16], ReaddRequest)> {
+        if registry()
+            .check("GroupReaddRequest", signed, false)
+            .is_err()
+        {
+            return drop_("malformed");
+        }
+        let who = envelope_signer(signed).ok_or(GroupError("malformed"))?;
+        let pk = pk_of(&who).ok_or(GroupError("non_roster_sender"))?;
+        let body = open_envelope(signed, LBL_READD_SIG, PROFILE_V1, ROLE_DEVICE, &who, &pk)
+            .map_err(|_| GroupError("bad_signature"))?;
+        let v = c(cbor::decode(&body))?;
+        Ok((
+            who,
+            ReaddRequest {
+                conversation: c(c(v.get(2))?.b32())?,
+                request_id: bytes16(c(v.get(3))?)?,
+                parent_epoch: c(c(v.get(4))?.u())?,
+                wanted: c(c(c(v.get(5))?.get(1))?.b32())?,
+                key_package: c(c(v.get(6))?.b())?.to_vec(),
+                route: c(c(v.get(7))?.b())?.to_vec(),
+            },
+        ))
+    }
+}
+
 // ------------------------------------------------------------------------------------------------ frames
 
 /// `group-release`: one device's release for one Room (an Accept or an admit request carries up to 16).
@@ -538,6 +617,17 @@ pub enum FrameBody {
     KeyUpdate {
         binding: Vec<u8>,
         commit: Vec<u8>,
+    },
+    /// `frame-body-readd-request` (kind 12, ADR-0367): a `signed-GroupReaddRequest`.
+    ReaddRequest {
+        request: Vec<u8>,
+    },
+    /// `frame-body-recovery` (kind 13, ADR-0367): the signed kind-3 binding, the Commit that replaces one device's leaf,
+    /// and that device's own request.
+    Recovery {
+        binding: Vec<u8>,
+        commit: Vec<u8>,
+        request: Vec<u8>,
     },
 }
 
@@ -776,6 +866,8 @@ impl FrameBody {
             FrameBody::Migration { .. } => FK_MIGRATION,
             FrameBody::MigrationWelcome { .. } => FK_MIGRATION_WELCOME,
             FrameBody::KeyUpdate { .. } => FK_KEY_UPDATE,
+            FrameBody::ReaddRequest { .. } => FK_READD_REQUEST,
+            FrameBody::Recovery { .. } => FK_RECOVERY,
         }
     }
 
@@ -1021,6 +1113,18 @@ fn encode_body(body: &FrameBody) -> Vec<u8> {
             (0, V::B(binding.clone())),
             (1, V::B(commit.clone())),
         ])),
+        FrameBody::ReaddRequest { request } => {
+            cbor::encode(&V::M(vec![(0, V::B(request.clone()))]))
+        }
+        FrameBody::Recovery {
+            binding,
+            commit,
+            request,
+        } => cbor::encode(&V::M(vec![
+            (0, V::B(binding.clone())),
+            (1, V::B(commit.clone())),
+            (2, V::B(request.clone())),
+        ])),
         FrameBody::MigrationWelcome {
             migration_id,
             welcome,
@@ -1088,6 +1192,8 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
         FK_MIGRATION => "FrameBodyMigration",
         // A key update is never inside a blob: it fits one frame at every Room size (ADR-0331).
         FK_KEY_UPDATE if max == MAX_FRAME_BODY => "FrameBodyKeyUpdate",
+        FK_READD_REQUEST if max == MAX_FRAME_BODY => "FrameBodyReaddRequest",
+        FK_RECOVERY if max == MAX_FRAME_BODY => "FrameBodyRecovery",
         // A migration Welcome is never inside a blob: its tree goes as a blob of its own (ADR-0322).
         FK_MIGRATION_WELCOME if max == MAX_FRAME_BODY => "FrameBodyMigrationWelcome",
         _ => return drop_("frame_invalid"),
@@ -1204,6 +1310,14 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
         FK_KEY_UPDATE => FrameBody::KeyUpdate {
             binding: c(c(b.get(0))?.b())?.to_vec(),
             commit: nonempty(c(c(b.get(1))?.b())?)?,
+        },
+        FK_READD_REQUEST => FrameBody::ReaddRequest {
+            request: c(c(b.get(0))?.b())?.to_vec(),
+        },
+        FK_RECOVERY => FrameBody::Recovery {
+            binding: c(c(b.get(0))?.b())?.to_vec(),
+            commit: nonempty(c(c(b.get(1))?.b())?)?,
+            request: c(c(b.get(2))?.b())?.to_vec(),
         },
         FK_MIGRATION_WELCOME => {
             let migration_id = bytes16(c(b.get(0))?)?;

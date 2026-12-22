@@ -38,7 +38,7 @@ Two released clients, or a released one and a new one, can still order a race di
 
 ### 3. Noticing a losing branch
 
-1. **What is kept.** For each group, a device keeps the last parents it moved on from: the state, the devices as they were, and the rank of the Commit it merged. There are never more than the group's `past_epoch_window` (default 2, at most 8), and with them the hashes of its last 64 Commits. No old epoch secret is kept.
+1. **What is kept.** For each group, a device keeps the last parents it moved on from: the state, the devices as they were, and the rank of the Commit it merged. There are never more than the group's `past_epoch_window` (default 2, at most 8), and with them the hashes of its last 64 Commits and the changes it made itself. No old epoch secret is kept.
 2. **How a late Commit is judged.** Its parent is looked up among those. Its binding and intent must be signed by devices that were in the group at that parent and are still authorized now, and the state it claims must be what the intent produces there. If it then sorts before the Commit merged there, the device is on a losing branch. If it sorts after, it is ignored without an error. Arrival order, relay order and clocks play no part.
 3. **A Commit that is signed correctly but that the MLS engine cannot read** is treated the same way. Refusing it would leave the device behind for good if others could read it.
 4. **A removal that may turn out to have lost** (ADR-0173 rule 5): the removed device keeps this record after it closes the group, unless its person asked to leave.
@@ -46,7 +46,7 @@ Two released clients, or a released one and a new one, can still order a race di
 
 ### 4. A device on a losing branch keeps working (amends ADR-0173 rule 3)
 
-ADR-0173 rule 3 says such a device sends nothing. Checked against the model, that rule can leave a group in which nobody may act: the author of the winning Commit vanishes, everyone else saw the Commit, and all of them wait. The rule is therefore changed. The device **asks to be added again and keeps using its present branch, sending included**, until that has happened. If nobody answers, it carries on. A device that waits does not answer others. One that has given up may.
+ADR-0173 rule 3 says such a device sends nothing. Checked against the model, that rule can leave a group in which nobody may act: the author of the winning Commit vanishes, everyone else saw the Commit, and all of them wait. The rule is therefore changed. The device **asks to be added again and keeps using its present branch, sending included**, until that has happened. If nobody answers, it carries on. Section 5, rule 6, has the one exception. A device that waits does not answer others. One that has given up may.
 
 **Alternatives not taken:** stopping, as first written (the deadlock above); keeping old epoch secrets to follow the other branch (it weakens forward secrecy for every group to repair a rare race).
 
@@ -56,8 +56,41 @@ ADR-0173 rule 3 says such a device sends nothing. Checked against the model, tha
 
 **What remains.** Devices can stay on different branches for as long as no device on the winning branch answers. Each person then sees a group that works, but messages from people on the other branch do not arrive. A device whose split lies further back than the window is not brought back by itself (config `GroupConverge_risk_window` shows it). A person who may remove others can still remove everyone who works and then vanish; that needs no race.
 
+### 5. How a device is added again
+
+Two frame kinds are added, in the way ADR-0331 added its own. No existing frame, struct, label or rule changes meaning, and a released client drops an unknown kind without harm.
+
+1. **The request** (`readd_request`, kind 12) is a `GroupReaddRequest` (object type 70) signed by the device: the conversation, a random 16-byte request id, the epoch of the shared parent, the hash of the Commit it wants to be on, a fresh KeyPackage and its current route. It carries no credential and no account head: everyone in the group already holds both. It goes to one device at a time: first the one that made the wanted Commit, then the coordinator succession, then the rest.
+2. **Who answers.** Only a device that merged that Commit, does not wait itself, has no change of its own under way, and holds the requester **in its own roster**, still authorized. Nobody else can be added this way, so a removed person cannot use it. Anything else is dropped without an answer, and the requester tries the next device.
+3. **The answer** is a recovery Commit (`recovery`, kind 13: the frozen kind 3 binding, the MLS Commit and the request) to every device, and a Welcome to the requester. The Commit takes out exactly the old leaf of that device and adds exactly the KeyPackage in the signed request. Every receiver checks that. The group's state does not change.
+4. **The Welcome is the existing `welcome` frame, on the group's own route, with the request id in `invite_id`.** This breaks no rule for that field: an invitation's Welcome only ever arrives on the invitation's own route. The device accepts it only for a request of its own that is still open, only if the state is the wanted Commit's result or a later version, only if a device of a person who is in the group there signed it, and only if this person is in it as the same member. Until all of that holds, nothing changes and the old branch stays in use. Then the old branch is dropped, its secrets with it.
+5. **After that** the device sends again what it wrote since the branches parted, and the others send it what they wrote. These are the same events, so nobody sees one twice. A deleted or disappeared message is not sent again, nor one this person may no longer send. A minute later it asks again for the changes it had made: a removal if that person is still there, anything else if it is still allowed and still changes something. A change that cannot be made any more is dropped, and the person is told in one line in the group. The minute lets the others' messages arrive first: a device opens only messages of its current epoch.
+6. **A winning Commit that takes this person out** is the exception to section 4: the device closes the group at once. Nobody on that branch would answer it, and staying would keep it in a group that removed it. If that Commit loses in its turn, the device asks to be added again like any other.
+7. **A removal that was only on a losing branch is no removal.** The person removed there still has the record of section 3, asks, and is back. If the admin on the losing side still wants the removal, it is made again on the branch that counts.
+8. **A person added on the losing branch** gets the same invitation again (the same `invite_id`, ADR-0189 section 2). Their yes still stands, so their Core answers with a new KeyPackage without asking them. It does so only while their join is recent enough to be able to lose (`past_epoch_window` Commits).
+
+**Timings, chosen here:** requests after 0, 1, 3, 8, 23 and 83 minutes. Then the device no longer counts as waiting, asks about once a day, and stops after 14 days.
+
+**Bounds:** four wanted Commits per group; the last 100 own events, or 64 KiB of them, and none older than the oldest parent kept; three re-additions of one device per hour; an outbox kept half free while sending again.
+
+### 6. What a hostile member can do
+
+- **Knock devices off, one race at a time.** A member who may commit can publish a valid Commit at an old parent that sorts first, and so pull devices over to it. The order of ADR-0173 is not weakened to hide this. It is bounded by the window, by what that member may do anyway, and by nobody answering for a branch nobody is on: the others then stay where they are.
+- **Flood.** Many such Commits cost at most four entries. An entry whose branch did not answer gives way first, so a flood delays a repair and does not grow storage. The requests it causes follow the timings above.
+- **Withhold.** A member who sends a Commit to some devices only makes the rest fall behind, as before; those now ask to come back.
+- **Replay a request.** It is answered once.
+- **An inviter** can use rule 5.8 to put a person who has just joined on a branch of the inviter's own. That is no more than the invitation itself allowed.
+
+### 7. Who sequences ordinary changes: still open
+
+GROUP_COMMIT_AND_STATE_CONVERGENCE sections 3.1 and 3.2 (rule 1) and ADR-0189 section 2 give changes that remove nothing to one coordinator. Today any member who is allowed to make such a change commits it directly. **That departs from those rules** and is not changed here. It is acceptable for now because a race it causes is noticed, ordered in the same way by everyone, and repaired by section 5; the change that lost is asked for again. The cost is a repair where a coordinator would have had none. Sending such changes to the coordinator needs a route that does not exist yet.
+
+**Alternatives not taken for sections 5 to 7:** rolling back to the saved parent (MLS cannot, without keeping old secrets); an MLS external commit (a device could then add itself, with nobody checking the roster); a fresh invitation for everyone on the losing side (it asks people again for something they already agreed to); a new frame for the Welcome (it would carry the same fields).
+
 ## Consequences
 
-- **Build status:** sections 1 to 3 are built. Section 4 is not yet: a device notices that it is on a losing branch and keeps working, but does not ask to be added again.
+- **Not covered.** The model of section 4 does not include the exception of rule 5.6, more than three devices, or messages; those are covered by tests of the built code only. A device added on the losing branch by a returning member's own request (ADR-0284) is invited again if that request is still current; otherwise its owner asks again. A person who left on a losing branch stays listed for the others until an admin removes them.
+- **A group with a service or bridge in it:** a device cannot come back through a Welcome there, for the same reason nobody can join one (ADR-0309, interim rule). It keeps its present branch.
+- **A message can still be missed** if it arrives at a device that has just moved to the next epoch. This is older than this change and is not limited to a repair. One case is fixed here: a message still queued when its author changed the group was sent ahead of that change, and nobody could open it.
 - **A client that predates this change refuses `governance.set`** (`unsupported_operation`) and does not advance past it. It reads later changes as belonging to a state it does not know, so in that group it stops following until it is updated and added again. Only a handover causes this.
 - The creator's devices stay last in the coordinator succession after they leave. They are not members, so nothing is asked of them.

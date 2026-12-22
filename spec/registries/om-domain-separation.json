@@ -1158,6 +1158,14 @@
       "object": "GroupMigration hash (GroupCommitBinding.intent_hash of binding_kind 4, ADR-0286)",
       "wave": "W1",
       "status": "frozen"
+    },
+    {
+      "label": "OM-GROUP-READD-SIG-v1",
+      "use": "signature",
+      "construction": "DS-SIG",
+      "object": "GroupReaddRequest (ADR-0367)",
+      "wave": "W1",
+      "status": "frozen"
     }
   ]
 }

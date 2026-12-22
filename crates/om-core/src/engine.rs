@@ -562,7 +562,8 @@ impl<R: RngCore + CryptoRng> Core<R> {
                         | crate::groups::journal::JournalState::PublishedUnconfirmed
                 )
         });
-        if !open {
+        let now_ms = self.clock.now_ms();
+        if !open && !self.slot(ctx)?.state.app.group_converge_due(now_ms) {
             return Ok((Ok(vec![]), Step::default()));
         }
         self.group_step(ctx, |app, gctx| {

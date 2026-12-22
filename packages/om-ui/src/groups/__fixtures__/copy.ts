@@ -92,6 +92,7 @@ export const groupsTestCopy: GroupsCopy = {
     field: { name: "the group name", description: "the description", members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "new devices", _: "a setting" },
     value: (f, c) => (f === "name" ? c : f === "members_may_send" ? (c === "everyone" ? "everyone" : "only admins") : f === "members_may_invite" ? (c === "anyone" ? "anyone in the group" : "only admins") : f === "join_rule" ? (c === "admin_approval" ? "an admin approves" : "automatic") : f === "new_device_policy" ? c : null),
     inCharge: (who, whom) => `${who} put ${whom ?? "you"} in charge`,
+    notKept: "Your change was not kept, because the group changed at the same time",
     admin: (who, whom, added) => (added ? `${who} made ${whom ?? "you"} an admin` : `${who} removed ${whom ?? "you"} as admin`),
     youChanged: "You", someone: "Someone",
     timer: (who, s) => (s === null ? `${who} turned off disappearing messages` : `${who} set messages to disappear after ${String(s)} seconds`),

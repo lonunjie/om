@@ -432,6 +432,8 @@ describe("groups UI on the loopback harness", () => {
     expect(screen.queryByRole("textbox", { name: "Message the group" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Edit/ })).toBeNull();
     expect(screen.getByText("Ana changed who can send messages: now only admins.")).toBeTruthy();
+    h.groups.simulateNotKept(services.ctx, gid);
+    expect(await screen.findByText("Your change was not kept, because the group changed at the same time")).toBeTruthy();
     expect(screen.getByText("Not sent to everyone")).toBeTruthy();
     expect(screen.queryByText("Less strict")).toBeNull();
     expect(await runGroupAction(services, "group-send-text", { conversationId: gid, text: "no" })).toEqual({ ok: false, refused: "not_authorized" });

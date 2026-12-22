@@ -78,6 +78,8 @@ export interface GroupSim extends GroupApi {
   simulateMessage(ctx: ProfileExecutionContext, conversationId: GroupId, fromAccount: string, text: string): boolean;
   /** Another member changes a Room setting (everyone gets the notice). `false`: not a group or the setting is not reachable. */
   simulateSettingChange(ctx: ProfileExecutionContext, conversationId: GroupId, fromAccount: string, setting: GroupRoomSetting): boolean;
+  /** A change of ours lost against another one and could not be made again (Core's `change_not_kept` notice, ADR-0367). */
+  simulateNotKept(ctx: ProfileExecutionContext, conversationId: GroupId): boolean;
   /** A queued message of ours that this person may no longer send (Core's `notSent`). `false`: no such message. */
   simulateNotSent(ctx: ProfileExecutionContext, conversationId: GroupId, messageId: string): boolean;
   /** The Room needs more than one holder's agreement to loosen: a loosening is refused `quorum_not_supported` (Core deviation D39). */
@@ -399,6 +401,14 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
       inv.state = "done";
       m.status = "member";
       g.epoch += 1;
+      return true;
+    },
+    simulateNotKept(ctx, conversationId) {
+      const g = store(ctx).groups.get(conversationId);
+      if (!g) return false;
+      const changes = [{ field: "change_not_kept", from: "", to: "", loosened: false }];
+      g.notices.push({ atMs: opts.clock(), byAccount: SELF, changes });
+      emit(ctx, [{ kind: "caught_up", conversationId }, { kind: "policy_changed", conversationId, byAccount: SELF, changes }]);
       return true;
     },
     simulateSettingChange(ctx, conversationId, fromAccount, setting) {

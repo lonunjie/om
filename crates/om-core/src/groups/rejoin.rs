@@ -454,6 +454,90 @@ impl AppState {
             .any(|e| matches!(e, GroupEvent::CommitPrepared { .. }))
     }
 
+    /// The device this review invited was added on a branch that did not count (ADR-0367): the decision stands, so the
+    /// review is open again with the same invitation.
+    pub(super) fn group_rejoin_reopen(&mut self, inv: &GroupInviteRec) -> R<()> {
+        let Some(id) = &inv.rejoin else {
+            return Ok(());
+        };
+        let state = &mut self.group_carriage.rejoin;
+        if state.reviews.iter().any(|r| r.id == *id) {
+            return Ok(());
+        }
+        let i = (state.closed.iter())
+            .position(|r| r.id == *id)
+            .ok_or(GroupError("unknown_rejoin"))?;
+        let closed = state.closed.remove(i);
+        if self.closed_rejoin_current(&closed) != Some(true) {
+            return err("stale_rejoin");
+        }
+        let account = bytes(&inv.peer_account)?;
+        let incarnation = self
+            .group_state(&bytes(&closed.room)?)?
+            .member(&Principal::account(account.clone()))
+            .ok_or(GroupError("not_a_member"))?
+            .incarnation
+            .clone();
+        let head =
+            self.rejoin_peer_head(&closed.relationship, &account, &bytes(&closed.device)?)?;
+        self.group_carriage.rejoin.reviews.push(RejoinReview {
+            id: closed.id,
+            room: closed.room,
+            incarnation,
+            relationship: closed.relationship,
+            account: inv.peer_account.clone(),
+            device: closed.device,
+            head: hex(&head.hash()),
+            removal: None,
+            invite: Some(inv.id.clone()),
+            declined: false,
+        });
+        Ok(())
+    }
+
+    /// Take a revoked device out again, on a branch where it is still in the group (ADR-0367).
+    pub(super) fn group_remove_revoked_again(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        intent: &Intent,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let room = self.group_state(conv)?;
+        let (who, _) = target_of(&intent.args)?;
+        let old = b(req(&intent.args, 2)?)?;
+        let Some(member) = room.member(&who) else {
+            return Ok(());
+        };
+        if !self.group_devices_of(conv, &who.id).contains(&old) {
+            return Ok(());
+        }
+        let me = Principal::account(ctx.my_account.clone());
+        self.rejoin_coordinator(&room, ctx.engine.device_id(), &me)?;
+        let (acs, _) = self
+            .group_heads(&hex(conv))
+            .into_iter()
+            .find(|(head, _)| head.account_id[..] == who.id[..])
+            .ok_or(GroupError("stale_account_head"))?;
+        let body = device_intent_body(
+            &room,
+            ctx.rng,
+            op::DEVICE_REMOVE_REVOKED,
+            &who,
+            &member.incarnation,
+            &old,
+            &acs,
+        );
+        let my_dev = ctx.engine.device_id().to_vec();
+        let id =
+            self.group_prepare_intent(ctx, &body, &CommitPlan::Remove(vec![old]), &me.id, None)?;
+        rep.out
+            .extend(self.group_commit_wires(conv, &my_dev, &id, &my_dev, vec![])?);
+        rep.events
+            .push(GroupEvent::CommitPrepared { intent_id: id });
+        Ok(())
+    }
+
     pub(super) fn group_rejoin_add(
         &self,
         ctx: &mut GroupCtx<'_>,

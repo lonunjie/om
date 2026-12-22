@@ -988,6 +988,22 @@
       "max_bytes": 16384,
       "source": "ADR-0286 section 2 (CDDL: spec/cddl/group-migration.cddl); additive W1 object that ADR-0175 rule 5 left open; committed by GroupCommitBinding binding_kind 4",
       "logical_schema": null
+    },
+    {
+      "type_id": 70,
+      "name": "GroupReaddRequest",
+      "wave": "W1",
+      "scope": "groups",
+      "signed": {
+        "label": "OM-GROUP-READD-SIG-v1",
+        "roles": [
+          "device"
+        ]
+      },
+      "hash": null,
+      "max_bytes": 98304,
+      "source": "ADR-0367 section 5 (CDDL: spec/cddl/group-transport.cddl); additive W1 object, carried only by GroupTransportFrame kinds 12 and 13",
+      "logical_schema": null
     }
   ]
 }

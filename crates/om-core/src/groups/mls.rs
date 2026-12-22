@@ -206,6 +206,21 @@ pub trait GroupCrypto {
         group_id: &[u8],
     ) -> MlsResult<PreparedCommit>;
 
+    /// Create a pending Commit that replaces the leaf of `device` by the one in `key_package`, in one step (ADR-0367: the
+    /// roster stays as it is). Refused while another Commit is pending, for this client's own leaf, and for a
+    /// KeyPackage that names another device.
+    fn readd_commit(
+        &mut self,
+        env: &mut CryptoEnv<'_>,
+        group_id: &[u8],
+        device: &[u8],
+        key_package: &[u8],
+    ) -> MlsResult<PreparedCommit>;
+
+    /// Forget a group, its secrets and any pending Commit. Only for a branch this client is being moved off
+    /// (ADR-0367), right before the Welcome of the other one is processed. Unknown groups are no error.
+    fn forget_group(&mut self, group_id: &[u8]) -> MlsResult<()>;
+
     /// The group's GroupContext extensions as `(type, content)`, in the group's order.
     fn group_extensions(&self, group_id: &[u8]) -> MlsResult<Vec<(u16, Vec<u8>)>> {
         let _ = group_id;

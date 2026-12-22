@@ -141,10 +141,20 @@ BODY_LARGE_PIECES = M([0, 4], [1, B(det("large-piece-0-id", 32))], [2, 5 * LARGE
 GCB_KEY_ENV, _ = g.envelope("GroupCommitBinding", v4.BINDINGS["key-update"], ["device"])
 BODY_KEY_UPDATE = M([0, B(py_enc(GCB_KEY_ENV))], [1, B(det("mls-key-update-commit", 1100))])
 
+# ADR-0367: a request to be added again, and the recovery Commit that answers it
+READD = g.top("GroupReaddRequest", [2, B(v4.CONV)], [3, B(det("readd-request-id", 16))], [4, 41],
+              [5, v4.fd("wanted-commit")], [6, B(det("readd-key-package", 600))], [7, route_bytes(ROUTES["typical"])])
+READD_ENV, _ = g.envelope("GroupReaddRequest", READD, ["device"])
+READD_BYTES = B(py_enc(READD_ENV))
+GCB_RECOVERY_ENV, _ = g.envelope("GroupCommitBinding", v4.BINDINGS["recovery"], ["device"])
+BODY_READD = M([0, READD_BYTES])
+BODY_RECOVERY = M([0, B(py_enc(GCB_RECOVERY_ENV))], [1, B(det("mls-recovery-commit", 1600))], [2, READD_BYTES])
+
 KIND = {"commit": 1, "leave_request": 2, "app": 3, "welcome": 4, "admit_request": 5, "route_update": 6, "large": 10,
-        "key_update": 11}
+        "key_update": 11, "readd_request": 12, "recovery": 13}
 BODIES = {"commit": BODY_COMMIT, "leave_request": BODY_LEAVE, "app": BODY_APP, "welcome": BODY_WELCOME,
-          "admit_request": BODY_ADMIT, "route_update": BODY_ROUTE_UPDATE, "large": BODY_LARGE, "key_update": BODY_KEY_UPDATE}
+          "admit_request": BODY_ADMIT, "route_update": BODY_ROUTE_UPDATE, "large": BODY_LARGE, "key_update": BODY_KEY_UPDATE,
+          "readd_request": BODY_READD, "recovery": BODY_RECOVERY}
 
 
 def body_bytes(b):
@@ -209,6 +219,7 @@ SEMANTIC = {
 }
 
 POSITIVES = [("GroupRouteRecord", k, v, ["device"], k == "typical") for k, v in ROUTES.items()]
+POSITIVES += [("GroupReaddRequest", "typical", READD, ["device"], True)]
 POSITIVES += [("GroupTransportFrame", k, v, None, k == "commit") for k, v in FRAMES.items()]
 POSITIVES += [("ConversationEvent", "group-" + k, v, None, False) for k, v in EV.items()]
 MINIMALS = {"GroupRouteRecord": ROUTE_MIN, "GroupTransportFrame": FRAME_MIN}
@@ -318,10 +329,17 @@ def gen():
     neg(R, "relay-unknown-key-7", "unknown_field", mset(base, 4, [mset(rs[0], 7, 1)]))
     neg(R, "relay-transports-unsorted", "set_order", mset(base, 4, [mset(rs[0], 5, ["https", "wss"])]), "valid")
     neg(R, "unknown-key-5", "unknown_field", mset(base, 5, 1))
+    Q = "GroupReaddRequest"
+    for key, field in ((2, "conversation-id"), (3, "request-id"), (4, "parent-epoch"), (5, "wanted-commit"), (6, "key-package"), (7, "route")):
+        neg(Q, field + "-missing", "missing_field", mdel(READD, key))
+    neg(Q, "request-id-15-bytes", "value_range", mset(READD, 3, B(det("q", 15))))
+    neg(Q, "key-package-empty", "value_range", mset(READD, 6, B(b"")))
+    neg(Q, "route-is-another-object-type", "wrong_object_type", mset(READD, 7, cred_bytes(v4.DEV[3])))
+    neg(Q, "unknown-key-8", "unknown_field", mset(READD, 8, 1))
     F = "GroupTransportFrame"
     base = FRAMES["leave_request"]
     neg(F, "frame-kind-0", "value_range", mset(base, 2, 0))
-    neg(F, "frame-kind-12", "value_range", mset(base, 2, 12))
+    neg(F, "frame-kind-14", "value_range", mset(base, 2, 14))
     neg(F, "frame-kind-missing", "missing_field", mdel(base, 2))
     neg(F, "frame-kind-wrong-type", "wrong_type", mset(base, 2, "commit"))
     neg(F, "body-empty", "value_range", mset(base, 3, B(b"")))
@@ -389,7 +407,8 @@ def gen():
 # RecoveryDossierEntry: a "structs" array, replayed by crates/om-codec through `check_struct` and validated against the
 # CDDL rule by the two CDDL tools. The two prototype codecs do not read it.
 STRUCT_ROOT = {"FrameBodyCommit": "frame-body-commit", "FrameBodyWelcome": "frame-body-welcome",
-               "GroupAccountHead": "group-account-head"}
+               "GroupAccountHead": "group-account-head", "FrameBodyReaddRequest": "frame-body-readd-request",
+               "FrameBodyRecovery": "frame-body-recovery"}
 FRAME_BODY_MAX = 131000
 
 
@@ -408,6 +427,14 @@ def struct_vectors():
     add(K, "neg/commit-empty", "reject", "value_range", mset(BODY_KEY_UPDATE, 1, B(b"")), "invalid")
     add(K, "neg/binding-missing", "reject", "missing_field", mdel(BODY_KEY_UPDATE, 0), "invalid")
     add(K, "neg/unknown-key-2", "reject", "unknown_field", mset(BODY_KEY_UPDATE, 2, 1), "invalid")
+    Q, V = "FrameBodyReaddRequest", "FrameBodyRecovery"
+    add(Q, "typical", "accept", None, BODY_READD, "valid")
+    add(Q, "neg/request-missing", "reject", "missing_field", M(), "invalid")
+    add(Q, "neg/unknown-key-1", "reject", "unknown_field", mset(BODY_READD, 1, 1), "invalid")
+    add(V, "typical", "accept", None, BODY_RECOVERY, "valid")
+    add(V, "neg/commit-empty", "reject", "value_range", mset(BODY_RECOVERY, 1, B(b"")), "invalid")
+    add(V, "neg/request-missing", "reject", "missing_field", mdel(BODY_RECOVERY, 2), "invalid")
+    add(V, "neg/binding-missing", "reject", "missing_field", mdel(BODY_RECOVERY, 0), "invalid")
     add(C, "typical", "accept", None, BODY_COMMIT, "valid")
     add(C, "minimal", "accept", None, BODY_COMMIT_MIN, "valid")
     add(C, "with-account-heads", "accept", None, BODY_COMMIT_HEADS, "valid")

@@ -27,6 +27,8 @@ use crate::route::{DepositRevocation, QueueRetirement, RelayEntry, RoomRouteOffe
 use crate::state::{AppState, RelState};
 use std::collections::BTreeSet;
 
+mod readd;
+
 /// What a carriage step needs from the device and the host besides `AppState`.
 pub struct CarryEnv<'a, Rg: RngCore + CryptoRng> {
     pub signer: &'a DeviceSigner,
@@ -757,6 +759,41 @@ impl AppState {
                 })?;
                 self.carry_seal_to(env, conversation_id, device, &frame)
             }
+            (
+                Target::Device { device, .. },
+                wire @ GroupWire::ReaddRequest {
+                    conversation_id, ..
+                },
+            ) => {
+                let frame = cg::encode_frame(&self.carry_readd_request_out(env, wire)?)?;
+                self.carry_seal_to(env, conversation_id, device, &frame)
+            }
+            (
+                Target::Device { device, .. },
+                GroupWire::Recovery {
+                    conversation_id,
+                    signed_binding,
+                    commit,
+                    request,
+                },
+            ) => {
+                let frame = cg::encode_frame(&FrameBody::Recovery {
+                    binding: un(signed_binding)?,
+                    commit: un(commit)?,
+                    request: un(request)?,
+                })?;
+                self.carry_seal_to(env, conversation_id, device, &frame)
+            }
+            (
+                Target::Device { device, .. },
+                wire @ GroupWire::ReaddWelcome {
+                    conversation_id, ..
+                },
+            ) => {
+                let body = self.carry_readd_welcome_body(env, wire)?;
+                let frame = cg::encode_frame(&body).map_err(large)?;
+                self.carry_seal_to(env, conversation_id, device, &frame)
+            }
             _ => err("frame_kind_not_wired"),
         }
     }
@@ -1070,6 +1107,9 @@ impl AppState {
                 self.carry_commit_body(env, &out.wire)?
             }
             (Target::Device { .. }, GroupWire::Migration { .. }) => migration_body(&out.wire)?,
+            (Target::Device { .. }, GroupWire::ReaddWelcome { .. }) => {
+                self.carry_readd_welcome_body(env, &out.wire)?
+            }
             _ => return err("frame_kind_not_large"),
         };
         let sealed = cg::seal_large(&body, env.rng)?;
@@ -1226,6 +1266,9 @@ impl AppState {
                     conversation_id, ..
                 }
                 | GroupWire::Migration {
+                    conversation_id, ..
+                }
+                | GroupWire::ReaddWelcome {
                     conversation_id, ..
                 },
             ) => self.carry_seal_to(env, conversation_id, device, &frame),
@@ -1488,6 +1531,7 @@ impl AppState {
                 GroupWire::Commit { .. }
                     | GroupWire::Migration { .. }
                     | GroupWire::KeyUpdate { .. }
+                    | GroupWire::Recovery { .. }
             );
             if let (
                 Target::Relationship(rel),
@@ -1524,6 +1568,9 @@ impl AppState {
                 GroupWire::Commit { .. }
                     | GroupWire::Migration { .. }
                     | GroupWire::KeyUpdate { .. }
+                    | GroupWire::Recovery { .. }
+                    | GroupWire::ReaddRequest { .. }
+                    | GroupWire::ReaddWelcome { .. }
                     | GroupWire::LeaveRequest { .. }
                     | GroupWire::App { .. }
                     | GroupWire::Welcome { .. }
@@ -1788,7 +1835,7 @@ impl AppState {
             })
             .map(|e| e.intent_id.clone())
             .collect();
-        let mut all = vec![];
+        let mut all = self.group_converge(gctx)?;
         for id in open {
             let device_change = self
                 .group_journal
@@ -2110,15 +2157,40 @@ impl AppState {
                 state,
                 routes,
                 heads,
-            } => {
+            } if room.starts_with("invite:") => {
                 self.carry_welcome_in(gctx, &held, &room, invite_id, welcome, state, routes, heads)
             }
+            FrameBody::Welcome {
+                invite_id,
+                welcome,
+                state,
+                routes,
+                heads,
+            } => self.carry_readd_welcome_in(
+                gctx, &held, &room, invite_id, welcome, state, routes, heads,
+            ),
+            FrameBody::ReaddRequest { request } => {
+                self.carry_readd_request_in(gctx, &held, &room, request)
+            }
+            FrameBody::Recovery {
+                binding,
+                commit,
+                request,
+            } => self.carry_recovery_in(gctx, &held, &room, binding, commit, request),
             FrameBody::App(ct) => {
                 let wire = GroupWire::App {
-                    conversation_id: room,
+                    conversation_id: room.clone(),
                     ciphertext: hex(&ct),
                 };
-                self.group_receive(gctx, Sender::Device(vec![]), wire)
+                let coming_back = (self.group_past.get(held.room))
+                    .is_some_and(|p| p.wanted.iter().any(|w| !w.asked.is_empty()));
+                match self.group_receive(gctx, Sender::Device(vec![]), wire) {
+                    // It may be from the branch whose Welcome is still on its way.
+                    Err(GroupError("wrong_epoch")) if coming_back => {
+                        self.carry_hold(&held, "welcome_missing", vec![], vec![])
+                    }
+                    r => r,
+                }
             }
             FrameBody::Commit {
                 intent,
@@ -2174,8 +2246,8 @@ impl AppState {
             commit: &commit,
             signed_intent: None,
         };
-        if let Some(lost) = self.group_judge_late(&conv, &claim)? {
-            return Ok(late(&conv, lost));
+        if let Some(rep) = self.carry_judge(gctx, held, &conv, &claim)? {
+            return Ok(rep);
         }
         let signer = super::migration::migration_signer(&record).ok_or(GroupError("malformed"))?;
         let dir = self.group_devices.get(room).cloned().unwrap_or_default();
@@ -2225,8 +2297,8 @@ impl AppState {
             commit: &commit,
             signed_intent: None,
         };
-        if let Some(lost) = self.group_judge_late(&conv, &claim)? {
-            return Ok(late(&conv, lost));
+        if let Some(rep) = self.carry_judge(gctx, held, &conv, &claim)? {
+            return Ok(rep);
         }
         let signer = super::binding::claimed_signer(&binding).ok_or(GroupError("malformed"))?;
         let dir = self.group_devices.get(room).cloned().unwrap_or_default();
@@ -2449,8 +2521,8 @@ impl AppState {
             commit: &commit,
             signed_intent: Some(&intent),
         };
-        if let Some(lost) = self.group_judge_late(&conv, &claim)? {
-            return Ok(late(&conv, lost));
+        if let Some(rep) = self.carry_judge(gctx, held, &conv, &claim)? {
+            return Ok(rep);
         }
         let dir = self.group_devices.get(room).cloned().unwrap_or_default();
         let (actor, body) = cg::open_intent(&intent, |d| {
@@ -2491,9 +2563,9 @@ impl AppState {
                 .engine
                 .inspect_commit(&self.group_mls_id(&conv)?, &commit)
                 .is_err()
-            && self.group_judge_unreadable(&conv, &claim)?
+            && self.group_judge_unreadable(&conv, &claim, gctx.now_ms)?
         {
-            return Ok(late(&conv, true));
+            return self.group_judged(gctx, &conv, true);
         }
         // D93: signed heads the committer attached for the accounts the added devices belong to. Each one is verified
         // here exactly as a Welcome's (`carry_room_head`) and is used only for an account this device holds no head
@@ -2601,6 +2673,44 @@ impl AppState {
         Ok(rep)
     }
 
+    /// Pin the usable ones of the heads a Welcome carries; returns the keys of the accounts pinned for the first time.
+    fn carry_take_heads(
+        &mut self,
+        room: &str,
+        heads: &[cg::AccountHead],
+        routes: &[DeviceEvidence],
+    ) -> Vec<String> {
+        // Heads the Welcome carries for accounts this device holds no head for: each is verified here, and one that
+        // does not verify is simply not used (the Welcome then stays held for that account until it expires).
+        let named: BTreeSet<_> = routes
+            .iter()
+            .filter_map(|e| {
+                let body = cg::envelope_body(&e.credential).ok()?;
+                Some(Credential::from_body(&body).ok()?.account_id)
+            })
+            .collect();
+        let mut added_heads = vec![];
+        for h in heads.iter().filter(|h| named.contains(&h.account)) {
+            let k = cg::room_head_key(room, &hex(&h.account));
+            match self.carry_room_head(room, h) {
+                RoomHeadVerdict::Initial(rh) => {
+                    self.group_carriage.room_heads.insert(k.clone(), rh);
+                    added_heads.push(k);
+                }
+                RoomHeadVerdict::Advance(rh) => {
+                    self.group_carriage.room_heads.insert(k, rh);
+                }
+                RoomHeadVerdict::Conflict => {
+                    if let Some(rh) = self.group_carriage.room_heads.get_mut(&k) {
+                        rh.conflict = true;
+                    }
+                }
+                RoomHeadVerdict::Ignore => {}
+            }
+        }
+        added_heads
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn carry_welcome_in(
         &mut self,
@@ -2632,34 +2742,7 @@ impl AppState {
         if !rel_ok {
             return err("relationship_not_active");
         }
-        // Heads the Welcome carries for accounts this device holds no head for: each is verified here, and one that
-        // does not verify is simply not used (the Welcome then stays held for that account until it expires).
-        let named: BTreeSet<_> = routes
-            .iter()
-            .filter_map(|e| {
-                let body = cg::envelope_body(&e.credential).ok()?;
-                Some(Credential::from_body(&body).ok()?.account_id)
-            })
-            .collect();
-        let mut added_heads = vec![];
-        for h in heads.iter().filter(|h| named.contains(&h.account)) {
-            let k = cg::room_head_key(room, &hex(&h.account));
-            match self.carry_room_head(room, h) {
-                RoomHeadVerdict::Initial(rh) => {
-                    self.group_carriage.room_heads.insert(k.clone(), rh);
-                    added_heads.push(k);
-                }
-                RoomHeadVerdict::Advance(rh) => {
-                    self.group_carriage.room_heads.insert(k, rh);
-                }
-                RoomHeadVerdict::Conflict => {
-                    if let Some(rh) = self.group_carriage.room_heads.get_mut(&k) {
-                        rh.conflict = true;
-                    }
-                }
-                RoomHeadVerdict::Ignore => {}
-            }
-        }
+        let added_heads = self.carry_take_heads(room, &heads, &routes);
         let (mut verified, mut dir) = (vec![], vec![]);
         let (mut refresh, mut unanchored) = (vec![], vec![]);
         for e in &routes {
@@ -2740,17 +2823,6 @@ impl AppState {
         }
         Ok(rep)
     }
-}
-
-/// The answer to a Commit that was judged and not merged (ADR-0367).
-fn late(conv: &[u8], lost: bool) -> GroupReply {
-    let mut rep = GroupReply::default();
-    if lost {
-        rep.events.push(GroupEvent::Behind {
-            conversation_id: conv.to_vec(),
-        });
-    }
-    rep
 }
 
 /// The verdict of [`AppState::carry_room_head`].

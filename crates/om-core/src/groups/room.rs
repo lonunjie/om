@@ -160,6 +160,7 @@ pub fn custom(g: &GroupState) -> bool {
 pub struct Change {
     /// A stable code: `join_rule`, `new_device_policy`, `history_policy`, `members_may_invite`, `disappearing_timer`,
     /// `security_profile`, and for people `admin_added`, `admin_removed`, `in_charge_added`, `in_charge_removed`.
+    /// `change_not_kept`: a change of this person lost against one made at the same time (ADR-0367); told only here.
     pub field: String,
     pub from: String,
     pub to: String,
@@ -177,6 +178,7 @@ pub fn label(field: &str) -> &'static str {
         "admin_added" => "New admin",
         "admin_removed" => "No longer an admin",
         "in_charge_added" => "Now in charge",
+        "change_not_kept" => "A change that was not kept",
         "in_charge_removed" => "No longer in charge",
         "join_rule" => "Do new people need an admin's OK?",
         "history_policy" => "Earlier messages for new people",

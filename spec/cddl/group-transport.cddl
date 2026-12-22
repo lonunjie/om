@@ -1,5 +1,5 @@
 ; OM later-wave W1 `groups` carriage wire freeze (ADR-0189, 2026-11-14).
-; Object types 32 GroupRouteRecord and 33 GroupTransportFrame, and the ConversationEvent kinds 15 to 17 of the
+; Object types 32 GroupRouteRecord, 33 GroupTransportFrame and 70 GroupReaddRequest (ADR-0367), and the ConversationEvent kinds 15 to 17 of the
 ; relationship lane (group.invite, group.accept, group.decline), plus kind 18 (group.rejoin_request, ADR-0207) and kind 21
 ; (group.route_refresh, ADR-0351). Fields: spec/registries/om-numeric-fields.json
 ; (and om-w1-event-bodies.json for the kind-to-body table); label OM-GROUP-ROUTE-SIG-v1: om-domain-separation.json.
@@ -24,9 +24,10 @@ GroupRouteRecord = {
 
 GroupTransportFrame = {
   0: 33, 1: 1,
-  2: 1..11,                                 ; frame_kind: commit, leave_request, app, welcome, admit_request, route_update,
+  2: 1..13,                                 ; frame_kind: commit, leave_request, app, welcome, admit_request, route_update,
                                             ; migration, migration_welcome, profile_ready (7 to 9: ADR-0286, group-migration.cddl),
-                                            ; large (10: ADR-0317), key_update (11: ADR-0331)
+                                            ; large (10: ADR-0317), key_update (11: ADR-0331),
+                                            ; readd_request (12) and recovery (13: ADR-0367)
   3: bstr .size (1..131000),                ; body, per kind below
   ? 23: extensions,
 }
@@ -52,6 +53,25 @@ frame-body-route-update = { 0: [1*512 bstr .cbor signed-GroupRouteRecord] }
 frame-body-key-update = {
   0: bstr .cbor signed-GroupCommitBinding,  ; type 30 envelope, binding_kind 5
   1: bstr .size (1..131000),                ; MLS Commit: no proposals, an update path of the committer's own leaf
+}
+; ADR-0367: a device on a losing branch asks a device of the winning one to add it again, and the Commit that does so.
+; Neither goes inside a large frame. The answering Welcome is a frame-body-welcome whose invite_id is the request_id.
+signed-GroupReaddRequest = { 1: bstr .cbor GroupReaddRequest, 2: [1*16 signature] }
+GroupReaddRequest = {
+  0: 70, 1: 1,
+  2: conversation-id,
+  3: opaque-id16,                           ; request_id, random and new for every request
+  4: uint,                                  ; parent_epoch, the MLS epoch of the parent the two branches share
+  5: digest,                                ; wanted_commit, the mls_commit_hash of the Commit the signer wants to be on
+  6: bstr .size (1..65536),                 ; MLS KeyPackage of the signing device, released for this request only
+  7: bstr .cbor signed-GroupRouteRecord,    ; a live route of the signing device
+  ? 23: extensions,
+}
+frame-body-readd-request = { 0: bstr .cbor signed-GroupReaddRequest }
+frame-body-recovery = {
+  0: bstr .cbor signed-GroupCommitBinding,  ; type 30 envelope, binding_kind 3; readded_devices names the request's signer
+  1: bstr .size (1..131000),                ; MLS Commit: one Remove and one Add of that device
+  2: bstr .cbor signed-GroupReaddRequest,   ; the request it answers
 }
 ; ADR-0317: a commit or welcome body too large for one bucket. The body (the canonical frame-body-commit or
 ; frame-body-welcome) is encrypted once with the attachment scheme (ADR-0150) and stored once in a BlobStore; each

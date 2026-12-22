@@ -124,6 +124,28 @@ pub struct JournalEntry {
     /// Commit bound by a kind-5 binding.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub key_update: bool,
+    /// ADR-0367: the `signed-GroupReaddRequest` (hex) this Commit answers. Like a key update it carries no intent and
+    /// changes no ACS field; its candidate replaces one device's leaf and is bound by a kind-3 binding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readd: Option<String>,
+}
+
+/// A Commit that changes a leaf and nothing else: no intent, the same roster before and after.
+enum LeafChange<'a> {
+    /// This device's own leaf (ADR-0331).
+    Own,
+    /// Another device's, by its own signed request (ADR-0367).
+    Readd {
+        device: &'a [u8],
+        key_package: &'a [u8],
+        request: &'a [u8],
+    },
+}
+
+/// What a received leaf-only Commit must be.
+pub(super) enum LeafExpected<'a> {
+    Own,
+    Readd(&'a super::mls::Endpoint),
 }
 
 /// What Core must do to publish: the exact prepared bytes.
@@ -296,6 +318,7 @@ impl crate::state::AppState {
             queued: None,
             migration: None,
             key_update: false,
+            readd: None,
         };
         self.group_journal.insert(id, e.clone());
         Ok(e)
@@ -544,11 +567,13 @@ impl crate::state::AppState {
             _ => return err("candidate_unrecoverable"),
         }
         let head = self.group(&conv)?.ok_or(GroupError("unknown_group"))?;
-        if e.migration.is_some() || e.key_update {
+        if e.migration.is_some() || e.key_update || e.readd.is_some() {
             // ADR-0330, ADR-0331: an in-place move or a key update changes no ACS field; the head's epoch reference
             // follows the merged epoch.
             let kind = if e.key_update {
                 KIND_KEY_UPDATE
+            } else if e.readd.is_some() {
+                KIND_RECOVERY
             } else {
                 KIND_MIGRATION
             };
@@ -561,7 +586,7 @@ impl crate::state::AppState {
                 return err("epoch_integrity");
             }
             let next = reanchor(&head, info.epoch);
-            self.group_past_push(&head, &vb, &verify_own_body(&un(&c.signed_binding)?)?);
+            self.group_past_push(&head, &vb, &verify_own_body(&un(&c.signed_binding)?)?, None);
             self.groups
                 .insert(e.conversation_id.clone(), super::GroupRec::of(&next));
             self.group_accepted
@@ -586,7 +611,8 @@ impl crate::state::AppState {
             // The engine has merged; this cannot be undone here, so it is a hard integrity failure.
             return err("epoch_integrity");
         }
-        self.group_past_push(&head, &vb, &verify_own_body(&un(&c.signed_binding)?)?);
+        let mine = Some((e.intent_id.clone(), e.intent_body.clone()));
+        self.group_past_push(&head, &vb, &verify_own_body(&un(&c.signed_binding)?)?, mine);
         self.groups
             .insert(e.conversation_id.clone(), super::GroupRec::of(&next));
         self.group_accepted
@@ -726,7 +752,7 @@ impl crate::state::AppState {
             superseded = Some(id);
         }
         let info = mls(engine.process_commit(env, &gid, commit))?;
-        self.group_past_push(&head, bd, &vb.body);
+        self.group_past_push(&head, bd, &vb.body, None);
         self.groups
             .insert(conv_hex.clone(), super::GroupRec::of(&next));
         self.group_accepted.insert(conv_hex, h(&chash));
@@ -879,6 +905,7 @@ impl crate::state::AppState {
                 queued: None,
                 migration: Some(h(&mv.signed_record)),
                 key_update: false,
+                readd: None,
             },
         );
         self.group_crypto_save(engine);
@@ -958,7 +985,7 @@ impl crate::state::AppState {
             return err("epoch_integrity");
         }
         let next = reanchor(&head, info.epoch);
-        self.group_past_push(&head, &vb.binding, &vb.body);
+        self.group_past_push(&head, &vb.binding, &vb.body, None);
         self.groups
             .insert(conv_hex.clone(), super::GroupRec::of(&next));
         self.group_accepted.insert(conv_hex, h(&chash));
@@ -984,11 +1011,46 @@ impl crate::state::AppState {
         env: &mut CryptoEnv<'_>,
         signer: &DeviceSigner,
     ) -> R<(String, Publication)> {
+        let id = format!("keys-{}", h(&update_id));
+        self.prepare_leaf_change(conv, id, LeafChange::Own, engine, env, signer)
+    }
+
+    /// ADR-0367, a device of the winning branch: prepare the recovery Commit that answers `request`, the signed request
+    /// of `device`. The caller checked the request. Otherwise as [`Self::group_journal_prepare_key_update`].
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn group_journal_prepare_readd(
+        &mut self,
+        conv: &[u8],
+        request_id: &[u8; 16],
+        device: &[u8],
+        key_package: &[u8],
+        request: &[u8],
+        engine: &mut dyn GroupCrypto,
+        env: &mut CryptoEnv<'_>,
+        signer: &DeviceSigner,
+    ) -> R<(String, Publication)> {
+        let id = format!("readd-{}", h(request_id));
+        let change = LeafChange::Readd {
+            device,
+            key_package,
+            request,
+        };
+        self.prepare_leaf_change(conv, id, change, engine, env, signer)
+    }
+
+    fn prepare_leaf_change(
+        &mut self,
+        conv: &[u8],
+        id: String,
+        change: LeafChange<'_>,
+        engine: &mut dyn GroupCrypto,
+        env: &mut CryptoEnv<'_>,
+        signer: &DeviceSigner,
+    ) -> R<(String, Publication)> {
         let conv_hex = h(conv);
         if self.open_entry_for(&conv_hex).is_some() {
             return err("journal_busy");
         }
-        let id = format!("keys-{}", h(&update_id));
         if self.group_journal.contains_key(&id) {
             return err("intent_id_reused");
         }
@@ -997,14 +1059,33 @@ impl crate::state::AppState {
         if mls(engine.epoch(&gid))? != head.mls_epoch_ref {
             return err("epoch_mismatch");
         }
-        let prepared = mls(engine.update_commit(env, &gid))?;
+        let (prepared, kind, readded, readd) = match &change {
+            LeafChange::Own => (
+                mls(engine.update_commit(env, &gid))?,
+                KIND_KEY_UPDATE,
+                vec![],
+                None,
+            ),
+            LeafChange::Readd {
+                device,
+                key_package,
+                request,
+            } => (
+                mls(engine.readd_commit(env, &gid, device, key_package))?,
+                KIND_RECOVERY,
+                vec![device.to_vec()],
+                Some(h(request)),
+            ),
+        };
         let built = (|| -> R<Vec<u8>> {
-            if prepared.resulting_epoch != head.mls_epoch_ref + 1 || prepared.welcome.is_some() {
+            if prepared.resulting_epoch != head.mls_epoch_ref + 1
+                || prepared.welcome.is_some() != readd.is_some()
+            {
                 return err("epoch_step");
             }
             let body = binding_body(&BindingParams {
                 conversation_id: conv.to_vec(),
-                binding_kind: KIND_KEY_UPDATE,
+                binding_kind: kind,
                 reducing: false,
                 previous_state_hash: head.hash(),
                 previous_state_version: head.state_version,
@@ -1014,7 +1095,7 @@ impl crate::state::AppState {
                 mls_commit_hash: mls_commit_hash(&prepared.commit),
                 resulting_state_hash: head.hash(),
                 committer_device: engine.device_id().to_vec(),
-                readded_devices: Vec::new(),
+                readded_devices: readded.clone(),
             })?;
             let rnd = crate::crypto::rng::arr32(env.rng);
             Ok(sign_binding(signer, engine.device_id(), &body, rnd))
@@ -1038,7 +1119,7 @@ impl crate::state::AppState {
                 parent_epoch: head.mls_epoch_ref,
                 candidate: Some(Candidate {
                     commit: h(&prepared.commit),
-                    welcome: None,
+                    welcome: prepared.welcome.as_ref().map(|w| h(w)),
                     signed_binding: h(&signed),
                     commit_hash: h(&mls_commit_hash(&prepared.commit)),
                     resulting_epoch: prepared.resulting_epoch,
@@ -1048,7 +1129,8 @@ impl crate::state::AppState {
                 signed_intent: None,
                 queued: None,
                 migration: None,
-                key_update: true,
+                key_update: readd.is_none(),
+                readd,
             },
         );
         self.group_crypto_save(engine);
@@ -1056,7 +1138,7 @@ impl crate::state::AppState {
             id,
             Publication {
                 commit: prepared.commit,
-                welcome: None,
+                welcome: prepared.welcome,
                 signed_binding: signed,
             },
         ))
@@ -1075,9 +1157,34 @@ impl crate::state::AppState {
         engine: &mut dyn GroupCrypto,
         env: &mut CryptoEnv<'_>,
     ) -> R<ReceiveOutcome> {
+        self.receive_leaf_change(
+            signed_binding,
+            committer_pk,
+            commit,
+            LeafExpected::Own,
+            engine,
+            env,
+        )
+    }
+
+    /// A key update, or (ADR-0367) a recovery Commit that replaces exactly the leaf `expect` names by the one its device
+    /// asked for. The caller checked the request it answers.
+    pub(super) fn receive_leaf_change(
+        &mut self,
+        signed_binding: &[u8],
+        committer_pk: &[u8],
+        commit: &[u8],
+        expect: LeafExpected<'_>,
+        engine: &mut dyn GroupCrypto,
+        env: &mut CryptoEnv<'_>,
+    ) -> R<ReceiveOutcome> {
         let vb = verify_binding(signed_binding, committer_pk)?;
         let bd = &vb.binding;
-        if bd.binding_kind != KIND_KEY_UPDATE {
+        let kind = match expect {
+            LeafExpected::Own => KIND_KEY_UPDATE,
+            LeafExpected::Readd(_) => KIND_RECOVERY,
+        };
+        if bd.binding_kind != kind {
             return err("binding_kind_mismatch");
         }
         let chash = mls_commit_hash(commit);
@@ -1120,8 +1227,18 @@ impl crate::state::AppState {
         {
             return err("commit_binding_mismatch");
         }
-        if !ci.added.is_empty() || !ci.removed.is_empty() {
-            return err("key_update_changes_membership");
+        match expect {
+            LeafExpected::Own if !ci.added.is_empty() || !ci.removed.is_empty() => {
+                return err("key_update_changes_membership");
+            }
+            LeafExpected::Readd(leaf)
+                if ci.added.len() != 1
+                    || ci.added[0] != *leaf
+                    || ci.removed != [leaf.device.clone()] =>
+            {
+                return err("recovery_changes_membership");
+            }
+            _ => {}
         }
         let mut superseded = None;
         if let Some((own, ours_wins)) = race {
@@ -1136,7 +1253,7 @@ impl crate::state::AppState {
             return err("epoch_integrity");
         }
         let next = reanchor(&head, info.epoch);
-        self.group_past_push(&head, bd, &vb.body);
+        self.group_past_push(&head, bd, &vb.body, None);
         self.groups
             .insert(conv_hex.clone(), super::GroupRec::of(&next));
         self.group_accepted.insert(conv_hex, h(&chash));

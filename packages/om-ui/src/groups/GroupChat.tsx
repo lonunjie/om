@@ -338,6 +338,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
 function noticeText(n: GroupsCopy["notices"], who: string, whom: (account: string) => string | null, ch: GroupNoticeView["changes"][number]): string {
   if (ch.field === "admin_added" || ch.field === "admin_removed") return n.admin(who, whom(ch.field === "admin_added" ? ch.to : ch.from), ch.field === "admin_added");
   if (ch.field === "in_charge_added") return n.inCharge(who, whom(ch.to));
+  if (ch.field === "change_not_kept") return n.notKept;
   if (ch.field === "disappearing_timer" && (ch.to === "off" || /^[1-9]\d*$/.test(ch.to))) return n.timer(who, ch.to === "off" ? null : Number(ch.to));
   return n.line(who, n.field[ch.field] ?? n.field["_"] ?? "", n.value(ch.field, ch.to));
 }

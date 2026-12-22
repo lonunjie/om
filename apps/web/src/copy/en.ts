@@ -1130,6 +1130,7 @@ export const groupsCopy: GroupsCopy = {
       }
     },
     inCharge: (who, whom) => `${who} put ${whom ?? "you"} in charge`,
+    notKept: "Your change was not kept, because the group changed at the same time",
     admin: (who, whom, added) => (added ? `${who} made ${whom ?? "you"} an admin` : `${who} removed ${whom ?? "you"} as admin`),
     youChanged: "You", someone: "Someone",
     timer: (who, s) => (s === null ? `${who} turned off disappearing messages` : `${who} set messages to disappear after ${DISAPPEAR_NAMES[s] ?? duration(s)}`),

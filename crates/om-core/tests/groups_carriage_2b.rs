@@ -3117,7 +3117,9 @@ fn past(p: &P, conv: &[u8]) -> serde_json::Value {
 }
 
 fn behind(p: &P, conv: &[u8]) -> bool {
-    !past(p, conv)["wanted"].is_null()
+    // asked for in vain six times, a Commit is not waited for any more
+    (past(p, conv)["wanted"].as_array())
+        .is_some_and(|w| w.iter().any(|w| w["tries"].as_u64().unwrap() < 6))
 }
 
 fn person_out(conv: &[u8], account: &str) -> GroupIntent {
@@ -3251,4 +3253,474 @@ fn an_altered_late_change_is_refused_and_leaves_no_trace() {
     let good = pack(&mut ps, 0);
     deliver(&mut ps, &good, 1);
     assert!(behind(&ps[1], &conv));
+}
+
+/// Everything every `online` device has to send reaches every online device, in rounds, until nothing moves. What a
+/// device refuses is returned as `(destination, reason)`.
+fn talk_it_out(ps: &mut [P], online: &[usize]) -> Vec<(usize, String)> {
+    let mut refused = vec![];
+    let mut later = false;
+    for _ in 0..30 {
+        let mut moved = false;
+        for from in online.iter().copied() {
+            let _ = ps[from].settle_commits();
+            ps[from].renew_routes();
+            moved |= ps[from].flush_lane() > 0;
+            for (to, w) in pack(ps, from) {
+                moved = true;
+                if online.contains(&to)
+                    && let Err(e) = ps[to].open(&w)
+                {
+                    refused.push((to, e.0.to_string()));
+                }
+            }
+        }
+        settle_every(ps);
+        for i in online.iter().copied() {
+            moved |= !ps[i].pump_lane().is_empty();
+            let _ = ps[i].pending_retry();
+        }
+        if !moved && online.iter().all(|i| ps[*i].outbox().is_empty()) {
+            if later {
+                return refused;
+            }
+            // A device that came back waits a minute before it asks again for its lost changes.
+            later = true;
+            tick_all(ps, 61_000);
+        } else {
+            later = false;
+        }
+    }
+    panic!("still talking after 30 rounds: {refused:?}");
+}
+
+fn head(p: &P, conv: &[u8]) -> serde_json::Value {
+    p.rt.core.debug_app_state(&p.ctx).unwrap()["groups"][hex(conv)].clone()
+}
+
+/// One group again: the same state, nobody waiting, and everyone hears everyone.
+fn one_group(ps: &mut [P], conv: &[u8], members: &[usize], tag: &str) {
+    for i in members {
+        assert!(!behind(&ps[*i], conv), "{tag}: member {i} still waits");
+        assert_eq!(
+            head(&ps[*i], conv),
+            head(&ps[members[0]], conv),
+            "{tag}: member {i}"
+        );
+    }
+    for i in members {
+        let text = format!("{tag} from {i}");
+        say(&mut ps[*i], conv, &text).unwrap();
+        let refused = talk_it_out(ps, members);
+        assert!(refused.is_empty(), "{tag}: {refused:?}");
+        for j in members {
+            assert_eq!(count(&ps[*j], conv, &text), 1, "{tag}: {j} has {text:?}");
+        }
+    }
+}
+
+fn rename(conv: &[u8], name: &str) -> GroupIntent {
+    GroupIntent::RoomSetting {
+        conversation_id: conv.to_vec(),
+        setting: Setting::Profile {
+            name: name.into(),
+            description: String::new(),
+        },
+        confirmed: false,
+    }
+}
+
+fn admins_invite(conv: &[u8]) -> GroupIntent {
+    GroupIntent::RoomSetting {
+        conversation_id: conv.to_vec(),
+        setting: Setting::MembersMayInvite(false),
+        confirmed: false,
+    }
+}
+
+#[test]
+fn a_group_that_split_is_one_group_again_and_nothing_written_is_lost() {
+    for alice_first in [true, false] {
+        let (mut ps, conv, _) = two_admins();
+        ps[0].dob(admins_invite(&conv)).unwrap();
+        ps[1].dob(rename(&conv, "Reading circle")).unwrap();
+        let from_alice = pack(&mut ps, 0);
+        let from_bob = pack(&mut ps, 1);
+        // Both sides write before they know of each other; Carol only ever receives.
+        say(&mut ps[0], &conv, "alice, meanwhile").unwrap();
+        say(&mut ps[1], &conv, "bob, meanwhile").unwrap();
+        let (a2, b2) = (pack(&mut ps, 0), pack(&mut ps, 1));
+        let (first, second) = if alice_first {
+            ([&from_alice, &a2], [&from_bob, &b2])
+        } else {
+            ([&from_bob, &b2], [&from_alice, &a2])
+        };
+        for f in first.into_iter().chain(second) {
+            for (to, w) in f.iter().filter(|(t, _)| *t == 2) {
+                let _ = ps[*to].open(w);
+            }
+        }
+        for (to, w) in from_alice.iter().chain(&a2).filter(|(t, _)| *t == 1) {
+            let _ = ps[*to].open(w);
+        }
+        for (to, w) in from_bob.iter().chain(&b2).filter(|(t, _)| *t == 0) {
+            let _ = ps[*to].open(w);
+        }
+        assert!(behind(&ps[1], &conv));
+        // A stop between noticing and repairing loses nothing.
+        ps[1].restart();
+        ps[2].restart();
+        say(&mut ps[1], &conv, "bob, after noticing").unwrap();
+        talk_it_out(&mut ps, &[0, 1, 2]);
+        one_group(&mut ps, &conv, &[0, 1, 2], "after the split");
+        for (i, p) in ps.iter().enumerate() {
+            for t in ["alice, meanwhile", "bob, meanwhile", "bob, after noticing"] {
+                assert_eq!(count(p, &conv, t), 1, "{i} {t:?} {alice_first}");
+            }
+            assert_eq!(
+                p.detail(&conv).summary.name,
+                "Reading circle",
+                "asked again"
+            );
+        }
+    }
+}
+
+/// Four people, Alice and Bob admins.
+fn four(invited: &[usize]) -> (Vec<P>, Vec<u8>) {
+    let net = LoopbackNetwork::default();
+    let mut ps: Vec<P> = ["Alice", "Bob", "Carol", "Dave"]
+        .iter()
+        .map(|n| mk(&net, &format!("{}-split", n.to_lowercase()), n))
+        .collect();
+    for i in 0..4 {
+        for j in i + 1..4 {
+            connect(&mut ps, i, j);
+        }
+    }
+    let conv = join_all(&mut ps, 0, invited, room::RECOMMENDED);
+    let bob = account_of(&ps[1]);
+    ps[0].dob(admin(&conv, &bob, true)).unwrap();
+    drain(&mut ps, 0);
+    (ps, conv)
+}
+
+/// The account of `p` (hex), as its own directory of the group has it.
+fn account_of(p: &P) -> String {
+    p.rt.core.debug_app_state(&p.ctx).unwrap()["groupDevices"][hex(&p.conv())][p.device_hex()]
+        ["account"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn two_removals_at_once_both_hold_in_the_end() {
+    for order in [[0usize, 1], [1, 0]] {
+        let (mut ps, conv) = four(&[1, 2, 3]);
+        let (carol, dave) = (account_of(&ps[2]), account_of(&ps[3]));
+        ps[0].dob(person_out(&conv, &carol)).unwrap();
+        ps[1].dob(person_out(&conv, &dave)).unwrap();
+        let f = [pack(&mut ps, 0), pack(&mut ps, 1)];
+        for i in order {
+            for (to, w) in &f[i] {
+                let _ = ps[*to].open(w);
+            }
+        }
+        talk_it_out(&mut ps, &[0, 1, 2, 3]);
+        for i in [0, 1] {
+            assert_eq!(ps[i].detail(&conv).summary.members, 2, "{order:?} {i}");
+        }
+        assert_eq!((ps[2].groups(), ps[3].groups()), (0, 0), "{order:?}");
+        one_group(&mut ps, &conv, &[0, 1], "both removed");
+    }
+}
+
+#[test]
+fn a_person_added_on_the_losing_branch_is_added_again_by_the_same_invitation() {
+    for order in [[0usize, 1], [1, 0]] {
+        let (mut ps, conv) = four(&[1, 2]);
+        let carol = account_of(&ps[2]);
+        let rel = ps[0].rels[&3].clone();
+        let rep = ps[0]
+            .dob(GroupIntent::Invite {
+                conversation_id: conv.clone(),
+                relationship_id: rel,
+            })
+            .unwrap();
+        ps[0].send_lane(&rep);
+        settle_every(&mut ps);
+        accept_room_invite(&mut ps[3]);
+        settle_every(&mut ps);
+        // Alice adds Dave while Bob removes Carol: the removal counts.
+        ps[0].pump_lane();
+        ps[1].dob(person_out(&conv, &carol)).unwrap();
+        let f = [pack(&mut ps, 0), pack(&mut ps, 1)];
+        for i in order {
+            for (to, w) in &f[i] {
+                let _ = ps[*to].open(w);
+            }
+        }
+        assert_eq!(ps[3].groups(), 1, "Dave is in, on Alice's branch");
+        say(&mut ps[3], &conv, "hello from Dave").unwrap();
+        talk_it_out(&mut ps, &[0, 1, 2, 3]);
+        assert_eq!(ps[2].groups(), 0, "{order:?}");
+        assert_eq!(ps[1].detail(&conv).summary.members, 3, "{order:?}");
+        one_group(&mut ps, &conv, &[0, 1, 3], "added again");
+    }
+}
+
+#[test]
+fn a_removal_that_lost_is_no_removal_and_the_removed_admin_stays_out() {
+    let (mut ps, conv) = four(&[1, 2, 3]);
+    let (bob, carol) = (account_of(&ps[1]), account_of(&ps[2]));
+    ps[0].dob(person_out(&conv, &bob)).unwrap();
+    ps[1].dob(person_out(&conv, &carol)).unwrap();
+    let (a, b) = (pack(&mut ps, 0), pack(&mut ps, 1));
+    deliver(&mut ps, &b, 2);
+    deliver(&mut ps, &b, 3);
+    assert_eq!(ps[2].groups(), 0, "Bob's removal came first");
+    for (to, w) in &a {
+        let _ = ps[*to].open(w);
+    }
+    for (to, w) in &b {
+        if *to == 0 {
+            let _ = ps[0].open(w);
+        }
+    }
+    talk_it_out(&mut ps, &[0, 1, 2, 3]);
+    assert_eq!(
+        ps[2].groups(),
+        1,
+        "Carol is back: that removal never counted"
+    );
+    assert_eq!(ps[0].detail(&conv).summary.members, 3);
+    one_group(&mut ps, &conv, &[0, 2, 3], "without Bob");
+    // Bob is out, and asking does not bring him in.
+    assert!(
+        past(&ps[1], &conv)["wanted"]
+            .as_array()
+            .is_none_or(|w| { w.iter().all(|w| w["asked"].as_array().unwrap().is_empty()) })
+    );
+    let before = head(&ps[0], &conv);
+    let wanted = past(&ps[0], &conv)["trail"].as_array().unwrap().clone();
+    let last = wanted.last().unwrap();
+    let alice = ps[0].device_hex();
+    let ask = Outbound {
+        to: Target::Device {
+            account: om_codec::cbor::unhex(&account_of(&ps[0])),
+            device: om_codec::cbor::unhex(&alice),
+        },
+        wire: GroupWire::ReaddRequest {
+            conversation_id: hex(&conv),
+            request_id: "11".repeat(16),
+            parent_epoch: last["parent_epoch"].as_u64().unwrap(),
+            wanted: last["commit"].as_str().unwrap().into(),
+            key_package: "00".into(),
+        },
+    };
+    for s in ps[1].seal(&ask).unwrap() {
+        assert_eq!(
+            ps[0].open(&s.wrapper).map(|_| ()),
+            Err(GroupError("non_roster_sender"))
+        );
+    }
+    assert_eq!(head(&ps[0], &conv), before);
+}
+
+#[test]
+fn a_device_nobody_answers_asks_a_few_times_and_goes_on() {
+    let (mut ps, conv, _) = two_admins();
+    ps[0].dob(sending(&conv, false)).unwrap();
+    ps[1].dob(rename(&conv, "Elsewhere")).unwrap();
+    let from_alice = pack(&mut ps, 0);
+    pack(&mut ps, 1);
+    deliver(&mut ps, &from_alice, 1);
+    assert!(behind(&ps[1], &conv));
+    let mut asked = 0;
+    // two hours, a look every minute
+    for _ in 0..120 {
+        ps[1].settle_commits();
+        asked += pack(&mut ps, 1).len();
+        tick_all(&mut ps, 60_000);
+    }
+    assert_eq!(asked, 6, "six requests, then it stops waiting");
+    assert!(!behind(&ps[1], &conv));
+    say(&mut ps[1], &conv, "still here").unwrap();
+    pack(&mut ps, 1);
+    for _ in 0..20 {
+        ps[1].settle_commits();
+        asked += pack(&mut ps, 1).len();
+        tick_all(&mut ps, DAY_MS);
+    }
+    assert!((15..=21).contains(&asked), "about one a day, {asked}");
+    assert!(past(&ps[1], &conv)["wanted"].is_null(), "and then none");
+}
+
+#[test]
+fn a_request_is_answered_once_and_a_device_only_so_often() {
+    let (mut ps, conv, _) = two_admins();
+    ps[0].dob(sending(&conv, false)).unwrap();
+    ps[1].dob(sending(&conv, false)).unwrap();
+    let from_alice = pack(&mut ps, 0);
+    pack(&mut ps, 1);
+    deliver(&mut ps, &from_alice, 1);
+    let ask = ps[1].outbox()[0].to_outbound().unwrap();
+    let mut answered = 0;
+    for i in 0..6 {
+        let mut again = ask.clone();
+        if let GroupWire::ReaddRequest { request_id, .. } = &mut again.wire
+            && i > 1
+        {
+            *request_id = format!("{i:032x}");
+        }
+        for s in ps[1].seal(&again).unwrap() {
+            let r = ps[0].open(&s.wrapper).unwrap();
+            answered += usize::from(
+                r.events
+                    .iter()
+                    .any(|e| matches!(e, GroupEvent::CommitPrepared { .. })),
+            );
+        }
+        pack(&mut ps, 0);
+    }
+    assert_eq!(
+        answered, 3,
+        "the repeat is dropped, and three an hour is the most"
+    );
+}
+
+#[test]
+fn a_better_change_that_arrives_two_changes_later_brings_everyone_over() {
+    let (mut ps, conv) = four(&[1, 2, 3]);
+    let dave = account_of(&ps[3]);
+    ps[1].dob(person_out(&conv, &dave)).unwrap();
+    let late = pack(&mut ps, 1);
+    say(&mut ps[1], &conv, "from the other side").unwrap();
+    let late2 = pack(&mut ps, 1);
+    for name in ["One", "Two"] {
+        ps[0].dob(rename(&conv, name)).unwrap();
+        let f = pack(&mut ps, 0);
+        deliver(&mut ps, &f, 2);
+        deliver(&mut ps, &f, 3);
+    }
+    say(&mut ps[2], &conv, "from Carol").unwrap();
+    let c = pack(&mut ps, 2);
+    deliver(&mut ps, &c, 0);
+    deliver(&mut ps, &c, 3);
+    for (to, w) in late.iter().chain(&late2) {
+        let _ = ps[*to].open(w);
+    }
+    talk_it_out(&mut ps, &[0, 1, 2, 3]);
+    assert_eq!(ps[3].groups(), 0, "Dave is out");
+    one_group(&mut ps, &conv, &[0, 1, 2], "late");
+    for i in [0, 1, 2] {
+        assert_eq!(ps[i].detail(&conv).summary.name, "Two");
+        assert_eq!(count(&ps[i], &conv, "from the other side"), 1, "{i}");
+        assert_eq!(count(&ps[i], &conv, "from Carol"), 1, "{i}");
+    }
+}
+
+#[test]
+fn a_member_that_floods_the_past_with_better_changes_costs_a_bounded_amount() {
+    let (mut ps, conv) = four(&[1, 2, 3]);
+    let dave = account_of(&ps[3]);
+    ps[0].dob(rename(&conv, "Ours")).unwrap();
+    pack(&mut ps, 0);
+    let profile = ps[1].ctx.profile_id.clone();
+    let before = ps[1].rt.store.records(&profile);
+    let mut size = 0;
+    for i in 0..12 {
+        // Bob changes his own past: the same parent, another valid Commit each time.
+        ps[1].dob(person_out(&conv, &dave)).unwrap();
+        let f = pack(&mut ps, 1);
+        for (_, w) in f.iter().filter(|(to, _)| *to == 0) {
+            let _ = ps[0].open(w);
+        }
+        for r in &before {
+            ps[1]
+                .rt
+                .store
+                .replace_record(&profile, &r.key, r.value.clone());
+        }
+        ps[1].restart();
+        let kept = past(&ps[0], &conv);
+        assert!(kept["wanted"].as_array().unwrap().len() <= 4);
+        let now = kept.to_string().len();
+        if i == 4 {
+            size = now;
+        }
+        assert!(i <= 4 || now <= size + 64, "{now} after {i}, was {size}");
+    }
+    pack(&mut ps, 0);
+    say(&mut ps[0], &conv, "still working").unwrap();
+    // Nobody is on those branches: a device stops waiting for all of them within a day.
+    let mut asked = 0;
+    for _ in 0..24 * 4 {
+        ps[0].settle_commits();
+        asked += pack(&mut ps, 0).len();
+        tick_all(&mut ps, 15 * 60_000);
+    }
+    assert!(!behind(&ps[0], &conv));
+    assert!(asked <= 4 * 7 + 4, "{asked}");
+}
+
+#[test]
+fn a_welcome_nobody_asked_for_does_not_move_a_group() {
+    let (mut ps, conv, _) = two_admins();
+    ps[0].dob(sending(&conv, false)).unwrap();
+    ps[1].dob(sending(&conv, false)).unwrap();
+    let from_alice = pack(&mut ps, 0);
+    pack(&mut ps, 1);
+    deliver(&mut ps, &from_alice, 1);
+    let ask = pack(&mut ps, 1);
+    for (_, w) in &ask {
+        ps[0].open(w).unwrap();
+    }
+    // Alice's answer, but for another request than the one Bob made.
+    let real = (ps[0].outbox().iter())
+        .map(|o| o.to_outbound().unwrap())
+        .find(|o| matches!(o.wire, GroupWire::ReaddWelcome { .. }))
+        .unwrap();
+    let before = head(&ps[1], &conv);
+    let mut other = real.clone();
+    if let GroupWire::ReaddWelcome { request_id, .. } = &mut other.wire {
+        *request_id = "22".repeat(16);
+    }
+    for s in ps[0].seal(&other).unwrap() {
+        assert_eq!(
+            ps[1].open(&s.wrapper).map(|_| ()),
+            Err(GroupError("welcome_without_request"))
+        );
+    }
+    // The right request, but a state that is not the wanted one (Carol's, who has not seen Alice's change).
+    let mut other = real.clone();
+    if let GroupWire::ReaddWelcome { state, .. } = &mut other.wire {
+        *state = "00".into();
+    }
+    for s in ps[0].seal(&other).unwrap_or_default() {
+        assert!(ps[1].open(&s.wrapper).is_err());
+    }
+    assert_eq!(head(&ps[1], &conv), before);
+    assert!(behind(&ps[1], &conv));
+    for s in ps[0].seal(&real).unwrap() {
+        ps[1].open(&s.wrapper).unwrap();
+    }
+    assert!(!behind(&ps[1], &conv), "the real one does");
+}
+
+#[test]
+fn a_message_deleted_after_a_split_is_not_sent_again() {
+    let (mut ps, conv, _) = two_admins();
+    say(&mut ps[1], &conv, "a slip").unwrap();
+    let id = message(&ps[1], &conv, "a slip").id;
+    assert!(past(&ps[1], &conv)["sent"].to_string().contains(&id));
+    ps[1]
+        .dob(GroupIntent::DeleteMessage {
+            conversation_id: conv.clone(),
+            message_id: id.clone(),
+        })
+        .unwrap();
+    let sent = past(&ps[1], &conv)["sent"].clone();
+    assert!((sent.as_array().unwrap().iter()).all(|s| s["id"] != id.as_str()));
 }

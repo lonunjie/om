@@ -430,7 +430,9 @@
       "8": "migration_welcome",
       "9": "profile_ready",
       "10": "large",
-      "11": "key_update"
+      "11": "key_update",
+      "12": "readd_request",
+      "13": "recovery"
     },
     "call_signal_kind": {
       "1": "offer",
@@ -6999,7 +7001,77 @@
             ]
           },
           "req": true,
-          "note": "per frame_kind: commit/leave_request/welcome/admit_request/route_update/migration/migration_welcome/profile_ready/large/key_update carry the canonical encoding of the FrameBody* struct below; app carries one MLS PrivateMessage; the typed body is checked by a semantic pass (the codec schema has no cbor-in-bstr type)"
+          "note": "per frame_kind: commit/leave_request/welcome/admit_request/route_update/migration/migration_welcome/profile_ready/large/key_update/readd_request/recovery carry the canonical encoding of the FrameBody* struct below; app carries one MLS PrivateMessage; the typed body is checked by a semantic pass (the codec schema has no cbor-in-bstr type)"
+        }
+      ]
+    },
+    "GroupReaddRequest": {
+      "top_level": true,
+      "fields": [
+        {
+          "key": 2,
+          "name": "conversation_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 3,
+          "name": "request_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true,
+          "note": "random and new for every request; the answering Welcome names it as its invite_id (ADR-0367)"
+        },
+        {
+          "key": 4,
+          "name": "parent_epoch",
+          "type": {
+            "uint": [
+              0,
+              null
+            ]
+          },
+          "req": true,
+          "note": "the MLS epoch of the parent the two branches share"
+        },
+        {
+          "key": 5,
+          "name": "wanted_commit",
+          "type": {
+            "ref": "Digest"
+          },
+          "req": true,
+          "note": "mls_commit_hash of the Commit the signer wants to be on"
+        },
+        {
+          "key": 6,
+          "name": "key_package",
+          "type": {
+            "bstr": [
+              1,
+              65536
+            ]
+          },
+          "req": true,
+          "note": "MLS KeyPackage of the signing device, released for this request only"
+        },
+        {
+          "key": 7,
+          "name": "route",
+          "type": {
+            "signed": "GroupRouteRecord"
+          },
+          "req": true,
+          "note": "a live route of the signing device for this Room"
         }
       ]
     },
@@ -13536,6 +13608,52 @@
           },
           "req": true,
           "note": "a Commit with no proposals and an update path of the committer's own leaf; never inside a large frame"
+        }
+      ]
+    },
+    "FrameBodyReaddRequest": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "request",
+          "type": {
+            "signed": "GroupReaddRequest"
+          },
+          "req": true
+        }
+      ]
+    },
+    "FrameBodyRecovery": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "binding",
+          "type": {
+            "signed": "GroupCommitBinding"
+          },
+          "req": true,
+          "note": "binding_kind 3; readded_devices names exactly the device that signed the request"
+        },
+        {
+          "key": 1,
+          "name": "mls_commit",
+          "type": {
+            "bstr": [
+              1,
+              131000
+            ]
+          },
+          "req": true,
+          "note": "one Remove and one Add of the same device; never inside a large frame"
+        },
+        {
+          "key": 2,
+          "name": "request",
+          "type": {
+            "signed": "GroupReaddRequest"
+          },
+          "req": true,
+          "note": "the request this Commit answers"
         }
       ]
     },
