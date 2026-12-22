@@ -16,6 +16,8 @@ test("onboarding with a passphrase, QR code, Settings > Devices and Recovery", a
   await page.getByRole("button", { name: "Devices" }).click();
   await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
   await expect(page.getByText("No other devices are linked.")).toBeVisible();
+  const back = page.getByRole("button", { name: "Back to settings" });
+  if (await back.isVisible()) await back.click(); // a narrow screen shows the Devices page on its own
   await page.getByRole("button", { name: /Privacy and safety/ }).click();
   await expect(page.getByRole("heading", { name: "Recovery", exact: true })).toBeVisible();
 });

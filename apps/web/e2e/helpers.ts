@@ -119,17 +119,21 @@ export async function pressMessageAction(button: Locator): Promise<void> {
   if (action !== "React") await page.getByRole("dialog", { name: "Message options" }).getByRole("button", { name: action, exact: true }).click();
 }
 
-/** The app proper is on screen: its Settings button, or on a phone the chat that is open. */
-export const appUp = (page: Page) => settingsButton(page).or(page.getByRole("button", { name: "Back to chats" })).filter({ visible: true }).first();
+// What a narrow screen shows at the top of a chat, a Settings sub-page and the Settings menu.
+const backButton = (page: Page) => page.getByRole("button", { name: /^(Back to chats|Back to settings|Chats)$/ });
+
+/** The app proper is on screen: its Settings button, or on a narrow screen the way back from the pane that is open. */
+export const appUp = (page: Page) => settingsButton(page).or(backButton(page)).filter({ visible: true }).first();
 
 /** A phone shows one pane at a time: from a chat or a Settings page, step back to the list, where the Settings button and the profiles are. */
 export async function toList(page: Page): Promise<void> {
   const settings = settingsButton(page);
-  const back = page.getByRole("button", { name: /^(Back to chats|Back to settings|Chats)$/ }).filter({ visible: true });
-  for (let step = 0; step < 2; step++) { // at most: a Settings sub-page, then Settings itself
+  const back = backButton(page).filter({ visible: true });
+  // Two steps at most (a Settings sub-page, then Settings); the rest are for when the app steps back by itself, as when a group is gone.
+  for (let step = 0; step < 4; step++) {
     await expect(settings.or(back).filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
     if (await settings.isVisible()) return;
-    await back.first().click();
+    await back.first().click({ timeout: 3_000 }).catch(() => undefined);
   }
   await settings.waitFor();
 }
