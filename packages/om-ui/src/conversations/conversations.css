@@ -257,3 +257,12 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 @media (forced-colors: active) { .om-undo__face { border: 1px solid ButtonText; } }
 
 .om-conv-view__joined { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: var(--om-space-2); padding: 0 var(--om-space-4); }
+
+/* The photo viewer: the whole screen, the picture in the middle, its controls in thumb reach. */
+.om-photo .om-sheet__panel { block-size: 100dvh; max-block-size: 100dvh; inline-size: 100%; max-inline-size: none; border-radius: 0; }
+.om-photo .om-sheet__body { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--om-space-2); }
+.om-photo__stage { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; touch-action: none; }
+.om-photo__image { grid-area: 1 / 1; max-inline-size: 100%; max-block-size: 100%; min-block-size: 0; object-fit: contain; -webkit-user-select: none; user-select: none; }
+.om-photo__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--om-space-2); }
+.om-photo__note { margin: 0; text-align: center; font-size: var(--om-text-sm-size); }
+.om-photo__note:empty { display: none; }

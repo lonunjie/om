@@ -363,6 +363,17 @@ export interface AttachmentCopy {
   readonly keptUntil: (when: string) => string;
   readonly download: (name: string) => string;
   readonly downloading: string;
+  /** The photo viewer. `view` names the control on one picture. */
+  readonly photo: {
+    readonly open: string;
+    readonly view: (name: string) => string;
+    readonly title: (n: number, total: number) => string;
+    readonly previous: string;
+    readonly next: string;
+    readonly zoom: string;
+    readonly save: string;
+    readonly close: string;
+  };
   readonly downloaded: string;
   readonly formatDay: (epochMs: number) => string;
   /**

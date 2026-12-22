@@ -29,6 +29,10 @@ export function saveBytes(bytes: Uint8Array, name: string): boolean {
   return true;
 }
 
+/** Raster types the browser only paints. Never SVG: it is a document that can carry script and remote references. */
+const PHOTO_TYPES: ReadonlySet<string> = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
+export const isPhoto = (mediaType: string): boolean => PHOTO_TYPES.has(mediaType);
+
 type Fetch = { readonly status: "idle" | "busy" | "done" } | { readonly status: "failed"; readonly refusal: AttachmentRefusal };
 
 /** Fetching tells the sender's delivery service when and from where you looked, so it only ever happens when the person asks. */
@@ -86,7 +90,7 @@ function useWithdraw(services: ConversationServices, messageId: MessageId): { re
   return { busy, run };
 }
 
-function FileChip({ services, messageId, a, copy }: { readonly services: ConversationServices; readonly messageId: MessageId; readonly a: AttachmentView; readonly copy: AttachmentCopy }) {
+function FileChip({ services, messageId, a, copy, onView }: { readonly services: ConversationServices; readonly messageId: MessageId; readonly a: AttachmentView; readonly copy: AttachmentCopy; readonly onView?: (() => void) | undefined }) {
   const { state, run, available } = useOpen(services, messageId, a.index);
   const name = safeFileName(a.filename, copy.file);
   const status = storedText(a, copy, services.directChannel === true);
@@ -102,6 +106,9 @@ function FileChip({ services, messageId, a, copy }: { readonly services: Convers
         <bdi className="om-file__name">{name}</bdi>
         <span className="om-file__detail">{copy.size(a.size)}{status === null ? "" : ` · ${status}`}</span>
       </span>
+      {a.state === "remote" && available && onView !== undefined ? (
+        <Button variant="quiet" className="om-file__action" aria-haspopup="dialog" aria-label={copy.photo.view(name)} onClick={onView}>{copy.photo.open}</Button>
+      ) : null}
       {a.state === "remote" && available ? (
         <Button variant="quiet" className="om-file__action" aria-label={copy.download(name)} disabled={state.status === "busy"} onClick={() => { void download(); }}>
           <Icon name="download" size={18} /> {state.status === "busy" ? copy.downloading : copy.download("").trim()}
@@ -182,10 +189,12 @@ export function LinkPreviewCard({ card, copy }: { readonly card: LinkPreviewView
 }
 
 /** Everything a message carries besides its text. The text is always shown too (a card never replaces it). */
-export function MessageAttachments({ services, item, copy, renderWebp, reviewPack }: {
+export function MessageAttachments({ services, item, copy, renderWebp, reviewPack, onViewPhoto }: {
   readonly services: ConversationServices; readonly item: Pick<ConversationTimelineItem, "attachments" | "messageId" | "presentation">; readonly copy: AttachmentCopy;
   readonly reviewPack?: { readonly label: string; readonly open: (index: number) => void } | undefined;
   readonly renderWebp?: ((index: number, fallback: ReactNode) => ReactNode) | undefined;
+  /** Opens the photo viewer on one of this message's pictures. */
+  readonly onViewPhoto?: ((messageId: MessageId, index: number) => void) | undefined;
 }) {
   const files = item.attachments ?? [];
   const voice = item.presentation?.voiceNote;
@@ -196,7 +205,7 @@ export function MessageAttachments({ services, item, copy, renderWebp, reviewPac
     <div className="om-attachments">
       {files.map((a) => {
         if (voice?.attachmentIndex === a.index) return <VoiceNote key={a.index} services={services} messageId={item.messageId} a={a} waveform={voice.waveform} copy={copy} />;
-        const file = <FileChip key={a.index} services={services} messageId={item.messageId} a={a} copy={copy} />;
+        const file = <FileChip key={a.index} services={services} messageId={item.messageId} a={a} copy={copy} onView={onViewPhoto === undefined || !isPhoto(a.mediaType) ? undefined : () => { onViewPhoto(item.messageId, a.index); }} />;
         if (a.mediaType === "image/webp" && renderWebp !== undefined) {
           return <Fragment key={a.blobId}>{renderWebp(a.index, file)}</Fragment>;
         }

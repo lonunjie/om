@@ -333,6 +333,7 @@ export const conversationCopy: ConversationCopy = {
     keptUntil: (when) => `Kept for them until ${when}`,
     download: (name) => `Download ${name}`,
     downloading: "Downloading",
+    photo: { open: "View", view: (name) => `View ${name}`, title: (n, total) => `Photo ${String(n)} of ${String(total)}`, previous: "Previous", next: "Next", zoom: "Zoom", save: "Save", close: "Close" },
     downloaded: "Download started",
     formatDay: (ms) => shortDay.format(new Date(ms)),
     direct: {

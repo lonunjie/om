@@ -25,6 +25,7 @@ import { DeliveryIndicator, RETRYABLE_REASONS, deliveryOf } from "./delivery";
 import { useConversationView } from "./hooks";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, gistOf } from "./chatContext";
 import { ForwardPicker, forwardable } from "./Forward";
+import { PhotoViewer, photosOf } from "./PhotoViewer";
 import { PeerRecovery } from "./PeerRecovery";
 import { MessageActionsSheet, TouchBubble, useTouchScreen, type MessageAction } from "./touchActions";
 import { useToast } from "../shell/layout/Toast";
@@ -114,6 +115,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   const touch = useTouchScreen();
   const toast = useToast();
   const [actionsFor, setActionsFor] = useState<MessageId | null>(null);
+  const [viewing, setViewing] = useState<{ readonly messageId: MessageId; readonly index: number } | null>(null);
   // Forward: the message whose chat list is open, and the one line said after (sent, copied, or not).
   const [forwarding, setForwarding] = useState<MessageId | null>(null);
   const [forwardSaid, setForwardSaid] = useState<string | null>(null);
@@ -314,7 +316,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                     ) : <RichText doc={richTextFor?.(item) ?? (item.mentions === undefined || item.mentions.length === 0 ? plainTextToRichText(item.text) : textWithMentions(item.text, item.mentions))} copy={copy.richText}
                       emoji={expressive === undefined ? undefined : (index, fallback, interactive) => <ExpressiveAsset interactive={interactive} key={`${item.text}:${String(index)}`} services={services} surface={expressive} messageId={item.messageId} source={{ kind: "inline", index }} size="inline" fallback={<bdi>{fallback}</bdi>} />}
                     />}
-                    <MessageAttachments services={services} item={item} copy={copy.attachments}
+                    <MessageAttachments services={services} item={item} copy={copy.attachments} onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }}
                       reviewPack={expressive === undefined || outgoing || services.client.attachments === undefined ? undefined : {
                         label: expressive.copy.review, open: (index) => {
                           setReceivedPack({ messageId: item.messageId, index, sender: shownName(view.summary) });
@@ -380,6 +382,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       {services.typing === undefined ? null : <TypingIndicator service={services.typing} conversationId={conversationId} name={shownName(view.summary)} words={copy.typingNow} />}
       {footer}
       {menuItem === undefined ? null : menu(menuItem)}
+      {viewing === null ? null : <PhotoViewer services={services} photos={photosOf(view.timeline, copy.attachments.file)} start={viewing} copy={copy.attachments} onClose={() => { setViewing(null); }} />}
       {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} /> : null}
       {expressive !== undefined && receivedPack !== null && view.timeline.some((item) => item.messageId === receivedPack.messageId && item.direction === "incoming")
         ? <ExpressivePickerSheet services={services} surface={expressive} conversationId={conversationId} receivedPack={receivedPack}
