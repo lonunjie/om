@@ -451,6 +451,28 @@ describe("groups UI on the loopback harness", () => {
     expect(registry.resolve({ actionId: "group-create", params: { name: "News", relationshipIds: ["c-ana"], adminsOnly: "yes" }, ctx: services.ctx, origin: "direct" })).toMatchObject({ status: "rejected" });
   });
 
+  it("admins: make one and take it away, each asked first, with a line naming who", { timeout: 15000 }, async () => {
+    const { h, services } = setup();
+    h.groups.simulateInvite(services.ctx, ANA, "Family");
+    const view = render(<Screen services={services} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
+    const gid = h.groups.list(services.ctx)[0]?.conversationId ?? asGroupId("");
+    await userEvent.click(await screen.findByRole("button", { name: "People in Family" }));
+    const sheet = await screen.findByRole("dialog");
+    // the person who invited is an admin already, as is this one in the simulation
+    await userEvent.click(within(sheet).getByRole("button", { name: "Remove Ana as admin" }));
+    await userEvent.click(within(within(sheet).getByRole("group", { name: "Remove Ana as admin?" })).getByRole("button", { name: "Yes, remove" }));
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Make Ana an admin" }));
+    expect(await axeViolations(view.container)).toEqual([]);
+    await userEvent.click(within(within(sheet).getByRole("group", { name: "Make Ana an admin?" })).getByRole("button", { name: "Yes, make admin" }));
+    await waitFor(() => { expect(h.groups.get(services.ctx, gid)?.people.find((p) => p.account === "acct-c-ana")?.roles).toEqual(["admin"]); });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    expect(await screen.findByText("You removed Ana as admin")).toBeTruthy();
+    expect(screen.getByText("You made Ana an admin")).toBeTruthy();
+    expect(await runGroupAction(services, "group-room-setting", { conversationId: gid, setting: { admin: { account: "acct-self", admin: false } } })).toEqual({ ok: false, refused: "last_admin" });
+  });
+
   it("states: held, undeliverable, blocked and an unfinished add are said honestly; a superseded Commit is silent", async () => {
     const { h, services } = setup();
     const { container } = render(<Screen services={services} />);

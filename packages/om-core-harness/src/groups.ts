@@ -11,7 +11,7 @@ import type {
 const SELF = "acct-self";
 const hex = (n: number): string => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
 
-interface Member { account: string; status: "member" | "invited"; invite?: string }
+interface Member { account: string; status: "member" | "invited"; invite?: string; admin?: boolean }
 /** The Room fields of ADR-0189 section 3 (codes as Core's `GroupProtectionView`). */
 interface Policy { profile: number; joinRule: number; newDevicePolicy: number; historyPolicy: number; membersMayInvite: boolean; membersMaySend: boolean; timer: number | null }
 interface Group { id: GroupId; name: string; members: Member[]; messages: GroupMessageView[]; epoch: number; policy: Policy; notices: GroupNoticeView[]; quorum: boolean; canManage: boolean; votes?: Map<string, Map<string, readonly number[]>> }
@@ -47,7 +47,7 @@ function applySetting(p: Policy, s: GroupRoomSetting): Policy | null {
   if ("new_device_policy" in s) return s.new_device_policy === 1 || s.new_device_policy === 2 ? { ...p, newDevicePolicy: s.new_device_policy } : null;
   if ("history_policy" in s) return s.history_policy === 1 || s.history_policy === 2 || s.history_policy === 3 ? { ...p, historyPolicy: s.history_policy } : null;
   if ("members_may_invite" in s) return { ...p, membersMayInvite: s.members_may_invite };
-  return { ...p, timer: s.disappearing_timer };
+  return "disappearing_timer" in s ? { ...p, timer: s.disappearing_timer } : null;
 }
 /** Content sent while the Room's timer is on disappears that long after it was sent (EVENT_MODEL "Expiry", groups). */
 const expiringAt = (g: Group, now: number): { expiresAt?: number } => (g.policy.timer === null ? {} : { expiresAt: now + g.policy.timer * 1000 });
@@ -118,6 +118,8 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
     s.invites.set(inv.id, inv);
     return inv;
   };
+  // The person here, and whoever made the group, are admins until a step says otherwise.
+  const isAdmin = (g: Group, m: Member): boolean => m.admin ?? (m.account === SELF || m === g.members[0]);
   // The simulation has one kind of authority: whoever may change the settings is an admin.
   const mayPost = (g: Group): boolean => g.policy.membersMaySend || g.canManage;
   let loaded = true;
@@ -258,6 +260,18 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
         case "room_setting": {
           if (!g || !selfIn(g)) return Promise.resolve(refuse("not_a_member"));
           if (!g.canManage) return Promise.resolve(refuse("not_authorized"));
+          if ("admin" in intent.setting) {
+            const { account, admin } = intent.setting.admin;
+            const m = g.members.find((x) => x.account === account && x.status === "member");
+            if (m === undefined) return Promise.resolve(refuse("not_a_member"));
+            if (account === SELF && !admin) return Promise.resolve(refuse("last_admin"));
+            if (isAdmin(g, m) === admin) return Promise.resolve(done([]));
+            m.admin = admin;
+            g.epoch += 1;
+            const changes: GroupSettingChange[] = [admin ? { field: "admin_added", from: "", to: account, loosened: false } : { field: "admin_removed", from: account, to: "", loosened: false }];
+            g.notices.push({ atMs: opts.clock(), byAccount: SELF, changes });
+            return Promise.resolve(done([{ kind: "policy_changed", conversationId: g.id, byAccount: SELF, changes }]));
+          }
           if ("disappearing_timer" in intent.setting && intent.setting.disappearing_timer !== null && ![300, 3_600, 28_800, 86_400, 604_800, 2_419_200].includes(intent.setting.disappearing_timer)) return Promise.resolve(refuse("bad_timer"));
           const next = applySetting(g.policy, intent.setting);
           if (next === null) return Promise.resolve(refuse("setting_not_reachable"));
@@ -280,7 +294,9 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
     get(ctx, id): GroupDetailView | null {
       const g = loaded ? store(ctx).groups.get(id) : undefined;
       if (!g) return null;
-      const people: GroupMemberView[] = g.members.map((m) => ({ account: m.account, roles: m.account === SELF || m === g.members[0] ? ["admin"] : ["member"], status: m.status, display: displayOf(ctx, m.account), you: m.account === SELF }));
+      const people: GroupMemberView[] = g.members.map((m) => ({ account: m.account, roles: isAdmin(g, m) ? ["admin"] : ["member"], status: m.status, display: displayOf(ctx, m.account), you: m.account === SELF,
+        canMakeAdmin: g.canManage && m.status === "member" && !isAdmin(g, m), canRemoveAdmin: g.canManage && m.status === "member" && m.account !== SELF && isAdmin(g, m),
+      }));
       const seen = [...g.messages.map((m) => m.senderAccount), ...g.notices.map((n) => n.byAccount)];
       const former = [...new Set(seen)].filter((a) => !g.members.some((m) => m.account === a)).map((a) => ({ account: a, display: displayOf(ctx, a), you: a === SELF }));
       return { summary: summary(g), people, former, canSend: selfIn(g), canPost: mayPost(g), protection: protectionOf(g.policy) };

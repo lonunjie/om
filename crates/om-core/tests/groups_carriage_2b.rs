@@ -2704,3 +2704,97 @@ fn a_room_created_for_admins_only_starts_that_way() {
     assert!(d.can_post);
     assert!(!d.protection.members_may_send);
 }
+
+fn admin(conv: &[u8], account: &str, admin: bool) -> GroupIntent {
+    GroupIntent::RoomSetting {
+        conversation_id: conv.to_vec(),
+        setting: Setting::Admin {
+            account: account.into(),
+            admin,
+        },
+        confirmed: false,
+    }
+}
+
+/// Each person's account, learnt from a message they send into the Room.
+fn accounts(ps: &mut [P], conv: &[u8]) -> Vec<String> {
+    (0..ps.len())
+        .map(|i| {
+            let text = format!("hello from {i}");
+            say(&mut ps[i], conv, &text).unwrap();
+            drain(ps, i);
+            message(&ps[i], conv, &text).sender_account
+        })
+        .collect()
+}
+
+fn person(p: &P, conv: &[u8], account: &str) -> MemberView {
+    p.rt
+        .core
+        .group_query(
+            &p.ctx,
+            GroupQuery::Group {
+                conversation_id: conv.to_vec(),
+            },
+        )
+        .unwrap()
+        .map(|v| match v {
+            GroupView::Group(d) => d.people.into_iter().find(|x| x.account == account),
+            _ => unreachable!(),
+        })
+        .unwrap()
+        .unwrap()
+}
+
+#[test]
+fn the_creator_makes_and_removes_admins_within_the_ceiling_and_one_always_remains() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let a = accounts(&mut ps, &conv);
+    assert_eq!(person(&ps[0], &conv, &a[0]).roles, ["Admin"]);
+    assert!(person(&ps[0], &conv, &a[1]).can_make_admin);
+    assert!(!person(&ps[1], &conv, &a[2]).can_make_admin);
+    assert_eq!(
+        ps[1].dob(admin(&conv, &a[2], true)).unwrap_err().0,
+        "not_authorized"
+    );
+    // the only admin cannot stop being one
+    assert_eq!(
+        ps[0].dob(admin(&conv, &a[0], false)).unwrap_err().0,
+        "last_admin"
+    );
+    ps[0].dob(admin(&conv, &a[1], true)).unwrap();
+    drain(&mut ps, 0);
+    for i in [0usize, 1, 2] {
+        assert_eq!(person(&ps[i], &conv, &a[1]).roles, ["Admin"], "member {i}");
+        assert!(ps[i].notices(&conv).iter().any(|n| {
+            n.changes
+                .iter()
+                .any(|c| c.field == "admin_added" && c.to == a[1])
+        }));
+    }
+    // an appointed admin holds less than the creator: it can neither appoint nor unseat
+    assert_eq!(
+        ps[1].dob(admin(&conv, &a[2], true)).unwrap_err().0,
+        "role_exceeds_ceiling"
+    );
+    assert_eq!(
+        ps[1].dob(admin(&conv, &a[0], false)).unwrap_err().0,
+        "role_exceeds_ceiling"
+    );
+    assert!(!person(&ps[1], &conv, &a[0]).can_remove_admin);
+    assert!(person(&ps[0], &conv, &a[1]).can_remove_admin);
+
+    // the second admin's change reaches everyone (in turn: two Commits from one head split the Room, ADR-0366)
+    ps[1].dob(sending(&conv, false)).unwrap();
+    drain(&mut ps, 1);
+    for i in [0usize, 2] {
+        assert!(!ps[i].detail(&conv).protection.members_may_send);
+    }
+
+    ps[0].dob(admin(&conv, &a[1], false)).unwrap();
+    drain(&mut ps, 0);
+    for i in [0usize, 1, 2] {
+        assert_eq!(person(&ps[i], &conv, &a[1]).roles, ["Member"], "member {i}");
+    }
+}

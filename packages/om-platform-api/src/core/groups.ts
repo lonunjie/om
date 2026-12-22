@@ -132,6 +132,8 @@ export type GroupRoomSetting =
   | { readonly members_may_invite: boolean }
   /** Whether everyone can send messages; `false` is only admins. Never a loosening. */
   | { readonly members_may_send: boolean }
+  /** Give the member `account` (hex) the admin role, or take it away. */
+  | { readonly admin: { readonly account: string; readonly admin: boolean } }
   | { readonly disappearing_timer: number | null };
 
 export type GroupIntentKind = GroupIntent["kind"];
@@ -271,6 +273,9 @@ export interface GroupMemberView {
   readonly display: string | null;
   /** This account is the person using this device (`display` is then `null`; the client says "You"). */
   readonly you: boolean;
+  /** Core's answer for the person using this device: they may make this member an admin, or take that away. */
+  readonly canMakeAdmin?: boolean;
+  readonly canRemoveAdmin?: boolean;
 }
 /** An account named in the Room's messages or notices that is no longer on its member list (removed or left), so older lines keep their name. */
 export interface GroupFormerView { readonly account: string; readonly display: string | null; readonly you: boolean }

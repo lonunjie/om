@@ -826,6 +826,10 @@ pub struct MemberView {
     pub display: Option<String>,
     /// This account is the person using this device.
     pub you: bool,
+    /// The person using this device may make this member an admin now.
+    pub can_make_admin: bool,
+    /// The person using this device may take this member's admin role away now.
+    pub can_remove_admin: bool,
 }
 
 /// An account that appears in a Room's messages or notices but is not on its member list any more (removed or left), so
@@ -2485,6 +2489,29 @@ impl AppState {
             Setting::MembersMaySend(x) => (room::members_may_send(g) != *x)
                 .then(|| sending(*x))
                 .transpose()?,
+            Setting::Admin { account, admin } => {
+                // A member who left meanwhile has nothing left to change.
+                let Some(member) = g
+                    .membership
+                    .iter()
+                    .find(|x| h(&x.principal.id) == *account)
+                else {
+                    return Ok(None);
+                };
+                if room::admins(g).contains(account) == *admin {
+                    return Ok(None);
+                }
+                let role = if *admin {
+                    room::admin_role(g)
+                } else {
+                    room::member_role(g)
+                }
+                .ok_or(GroupError("no_member_role"))?;
+                let mut args = vec![(0, p_val(&member.principal))];
+                args.push((1, Value::Bytes(member.incarnation.clone())));
+                args.push((2, Value::Array(vec![Value::Bytes(role.id.clone())])));
+                Some((op::ROLE_ASSIGN, m(args)))
+            }
             Setting::DisappearingTimer(t) => (p.disappearing_timer != *t).then(|| {
                 (
                     op::DISAPPEARING_TIMER_SET,
@@ -2492,6 +2519,25 @@ impl AppState {
                 )
             }),
         })
+    }
+
+    /// Whether `me` (account, hex) could make `who` an admin (or stop them being one) from the state `g`: what the
+    /// reducer itself would answer, so a screen never guesses from a role name.
+    fn group_admin_allowed(&self, g: &GroupState, me: &str, who: &Principal, admin: bool) -> bool {
+        let Ok(me) = unhex(me).map(Principal::account) else {
+            return false;
+        };
+        let setting = Setting::Admin {
+            account: h(&who.id),
+            admin,
+        };
+        let Ok(Some((operation, args))) = Self::room_next_op(g, &setting) else {
+            return false;
+        };
+        let body = intent_body(g, &[0u8; 16], operation, 1, args);
+        Intent::decode(&body)
+            .and_then(|i| apply(g, &i, &me, g.mls_epoch_ref + 1))
+            .is_ok()
     }
 
     /// Change a Room setting (see [`GroupIntent::RoomSetting`]). The whole sequence is simulated against the state
@@ -2514,6 +2560,11 @@ impl AppState {
         let g = self.group_state(conv)?;
         let me = Principal::account(ctx.my_account.clone());
         if g.member(&me).is_none() {
+            return err("not_a_member");
+        }
+        if let Setting::Admin { account, .. } = &setting
+            && !g.membership.iter().any(|x| h(&x.principal.id) == *account)
+        {
             return err("not_a_member");
         }
         let mut cur = g.clone();
@@ -4526,6 +4577,8 @@ impl AppState {
                         status: "member",
                         display: None,
                         you: false,
+                        can_make_admin: self.group_admin_allowed(&g, &me, &mem.principal, true),
+                        can_remove_admin: self.group_admin_allowed(&g, &me, &mem.principal, false),
                     })
                     .collect();
                 people.extend(
@@ -4537,6 +4590,8 @@ impl AppState {
                             status: "invited",
                             display: None,
                             you: false,
+                            can_make_admin: false,
+                            can_remove_admin: false,
                         }),
                 );
                 for p in &mut people {

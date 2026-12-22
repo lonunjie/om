@@ -893,6 +893,8 @@ const GROUP_REFUSED: Readonly<Record<string, string>> = {
   unknown_invite: "That invitation is not here anymore.",
   unknown_relationship: "You can only add people you are already chatting with.",
   not_a_member: "That person is not in this group.",
+  last_admin: "A group needs at least one admin.",
+  role_exceeds_ceiling: "Only the person who made the group can do that.",
   invalid_name: "Give the group a different name.",
   empty_message: "Write something to send.",
   commit_in_flight: "The group is being updated. Try again in a moment.",
@@ -1016,6 +1018,10 @@ export const groupsCopy: GroupsCopy = {
     removeNote: "They will stop getting new messages. They keep the messages they already received.",
     historyNote: "People who join later see only what is said after they join.",
     proofNote: "Anyone in a group can show its messages to others as proof of who wrote them.",
+    makeAdminShort: "Make admin", makeAdmin: (n) => `Make ${n} an admin`, makeAdminAsk: (n) => `Make ${n} an admin?`,
+    makeAdminNote: "Admins can change the group’s settings and add or remove people. They can’t make or remove admins.", makeAdminConfirm: "Make admin",
+    removeAdminShort: "Remove as admin", removeAdmin: (n) => `Remove ${n} as admin`, removeAdminAsk: (n) => `Remove ${n} as admin?`, removeAdminConfirm: "Remove as admin",
+    cancel: "Cancel",
     settings: "Group settings",
     membersSeeNote: "Everyone in the group can see who is in it.",
     mute: {
@@ -1107,6 +1113,7 @@ export const groupsCopy: GroupsCopy = {
         default: return null;
       }
     },
+    admin: (who, whom, added) => (added ? `${who} made ${whom ?? "you"} an admin` : `${who} removed ${whom ?? "you"} as admin`),
     youChanged: "You", someone: "Someone",
     timer: (who, s) => (s === null ? `${who} turned off disappearing messages` : `${who} set messages to disappear after ${DISAPPEAR_NAMES[s] ?? duration(s)}`),
   },

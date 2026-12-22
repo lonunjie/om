@@ -197,6 +197,17 @@ export interface GroupsCopy {
     readonly historyNote: string;
     /** Messages in a group can be shown to others as proof of who wrote them (ADR-0138: no deniability). */
     readonly proofNote: string;
+    readonly makeAdminShort: string;
+    readonly makeAdmin: (name: string) => string;
+    readonly makeAdminAsk: (name: string) => string;
+    /** What an admin can and cannot do. */
+    readonly makeAdminNote: string;
+    readonly makeAdminConfirm: string;
+    readonly removeAdminShort: string;
+    readonly removeAdmin: (name: string) => string;
+    readonly removeAdminAsk: (name: string) => string;
+    readonly removeAdminConfirm: string;
+    readonly cancel: string;
     /** The button that opens Room settings. */
     readonly settings: string;
     /** Said once in the details: membership is known to everyone in the group (ADR-0189 "Hide the member list" is not offered). */
@@ -254,6 +265,8 @@ export interface GroupsCopy {
     readonly field: Readonly<Record<string, string>>;
     /** The words for the new value of a field; `null` when the code is not known here. */
     readonly value: (field: string, code: string) => string | null;
+    /** "Alice made Ben an admin"; `whom` is null for the person using this device. */
+    readonly admin: (who: string, whom: string | null, added: boolean) => string;
     readonly youChanged: string;
     readonly someone: string;
     /** The line for a change of the disappearing timer, naming who changed it; `seconds` is null when it was turned off. One line, no full stop. */

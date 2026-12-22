@@ -1245,6 +1245,17 @@ fn roles_within_ceiling(parent: &GroupState, actor: &Principal, role_ids: &[Vec<
     Ok(())
 }
 
+/// Whether some member can still hand out everything the `Admin` role holds, so that admins can still be made.
+fn has_full_admin(g: &GroupState) -> bool {
+    let Some(admin) = room::admin_role(g) else {
+        return false;
+    };
+    g.membership.iter().any(|m| {
+        let ceiling = g.ceiling_of(&m.principal);
+        admin.grants.iter().all(|c| ceiling.contains(c))
+    })
+}
+
 /// Remove a member and everything that hangs on its incarnation: its invites (ADR-0128 rule 6), and its seat in
 /// governance. Refuses what would leave the group without members or without a governance principal.
 fn drop_member(next: &mut GroupState, who: &Principal) -> R<()> {
@@ -1417,10 +1428,21 @@ fn apply_with_device_evidence(
             if parent.member(&who).map(|m| &m.incarnation) != Some(&inc) {
                 return err("target_not_member");
             }
-            // assigning needs the whole role inside the assigner's ceiling
+            // assigning needs the whole role inside the assigner's ceiling, and so does taking one away: nobody
+            // strips authority they could not have given (ADR-0366 point 2)
             roles_within_ceiling(parent, actor, &roles)?;
+            let before = parent.member(&who).map(|m| m.role_ids.clone());
+            let removed: Vec<_> = before
+                .into_iter()
+                .flatten()
+                .filter(|r| !roles.contains(r))
+                .collect();
+            roles_within_ceiling(parent, actor, &removed)?;
             if let Some(m) = next.membership.iter_mut().find(|m| m.principal == who) {
                 m.role_ids = roles;
+            }
+            if has_full_admin(parent) && !has_full_admin(&next) {
+                return err("last_admin");
             }
         }
         op::ADMISSION_SET => {

@@ -137,6 +137,10 @@ function parseRoomSetting(v: unknown): GroupRoomSetting | null {
     case "join_rule": return x === 1 || x === 2 ? { join_rule: x } : null;
     case "new_device_policy": return x === 1 || x === 2 ? { new_device_policy: x } : null;
     case "members_may_invite": return typeof x === "boolean" ? { members_may_invite: x } : null;
+    case "admin": {
+      const a = x as { readonly account?: unknown; readonly admin?: unknown } | null;
+      return a !== null && typeof a === "object" && Object.keys(a).length === 2 && typeof a.account === "string" && a.account !== "" && typeof a.admin === "boolean" ? { admin: { account: a.account, admin: a.admin } } : null;
+    }
     case "members_may_send": return typeof x === "boolean" ? { members_may_send: x } : null;
     // Off, or one of the timers a 1:1 chat offers (Core refuses any other from this device).
     case "disappearing_timer": return x === null || (typeof x === "number" && DISAPPEAR_TIMERS_S.includes(x)) ? { disappearing_timer: x } : null;

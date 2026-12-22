@@ -70,6 +70,8 @@ pub enum Setting {
     MembersMayInvite(bool),
     /// Whether everyone can send messages (`false`: only admins). Not a protection field: no profile sets it.
     MembersMaySend(bool),
+    /// Give the member `account` (hex) the `Admin` role, or return them to `Member`.
+    Admin { account: String, admin: bool },
     /// Seconds; `None` turns it off.
     DisappearingTimer(Option<u64>),
 }
@@ -79,6 +81,23 @@ pub fn member_role(g: &GroupState) -> Option<&RoleDef> {
     g.role_definitions
         .iter()
         .find(|r| r.display_name == "Member")
+}
+
+/// The Room's `Admin` role, by its display name (as the flow creates it).
+pub fn admin_role(g: &GroupState) -> Option<&RoleDef> {
+    g.role_definitions.iter().find(|r| r.display_name == "Admin")
+}
+
+/// The accounts (hex) holding the `Admin` role.
+pub fn admins(g: &GroupState) -> Vec<String> {
+    let Some(admin) = admin_role(g) else {
+        return vec![];
+    };
+    g.membership
+        .iter()
+        .filter(|m| m.role_ids.contains(&admin.id))
+        .map(|m| crate::crypto::hex(&m.principal.id))
+        .collect()
 }
 
 /// Whether anyone in the group can add people (the `Member` role holds `room.invite`).
@@ -125,6 +144,8 @@ pub fn label(field: &str) -> &'static str {
     match field {
         "members_may_invite" => "Who can add people",
         "members_may_send" => "Who can send messages",
+        "admin_added" => "New admin",
+        "admin_removed" => "No longer an admin",
         "join_rule" => "Do new people need an admin's OK?",
         "history_policy" => "Earlier messages for new people",
         "disappearing_timer" => "Disappearing messages",
@@ -204,6 +225,22 @@ pub fn diff(before: &GroupState, after: &GroupState) -> Vec<Change> {
     if sb != sa {
         let w = |x: bool| if x { "everyone" } else { "admins_only" };
         ch("members_may_send", w(sb).into(), w(sa).into(), false);
+    }
+    // Admins: one change per person who stayed a member; `to` is the account, which the client names.
+    let (was, is) = (admins(before), admins(after));
+    let stayed = |x: &String| {
+        let of = |g: &GroupState| {
+            g.membership
+                .iter()
+                .any(|m| crate::crypto::hex(&m.principal.id) == *x)
+        };
+        of(before) && of(after)
+    };
+    for x in is.iter().filter(|x| !was.contains(x) && stayed(x)) {
+        ch("admin_added", String::new(), x.clone(), false);
+    }
+    for x in was.iter().filter(|x| !is.contains(x) && stayed(x)) {
+        ch("admin_removed", x.clone(), String::new(), false);
     }
     if b.disappearing_timer != a.disappearing_timer {
         let w = |x: Option<u64>| x.map_or("off".to_string(), |n| n.to_string());

@@ -24,7 +24,7 @@ export interface GroupMembersProps {
   readonly invites: readonly GroupInviteView[];
   readonly chats: readonly ConversationSummary[];
   /** A step went through (the caller refreshes and may say it aloud). */
-  readonly onChanged: (what: "invited" | "removed") => void;
+  readonly onChanged: (what: "invited" | "removed" | "admin") => void;
   readonly onLeft: () => void;
   /** Opens Room settings (a sheet of its own, so Back returns to this one). */
   readonly onOpenSettings?: () => void;
@@ -34,7 +34,7 @@ export interface GroupMembersProps {
   readonly archive?: ArchiveControl | undefined;
 }
 
-type Pending = { readonly kind: "remove"; readonly account: string; readonly name: string } | { readonly kind: "leave" };
+type Pending = { readonly kind: "remove"; readonly account: string; readonly name: string } | { readonly kind: "admin"; readonly account: string; readonly name: string; readonly admin: boolean } | { readonly kind: "leave" };
 
 /**
  * Who is in a group, and what a person can do about it: add, remove, leave. Whether the person is allowed is Core's call and its refusal
@@ -82,6 +82,12 @@ export function GroupMembers({ services, copy, detail, names, invites, chats, on
                 {p.status === "invited" ? c.invited : p.roles.map((r) => c.roles[r] ?? r).join(", ")}
               </span>
             </span>
+            {p.canMakeAdmin === true ? (
+              <Button variant="quiet" disabled={busy} aria-label={c.makeAdmin(text)} onClick={() => { setPending({ kind: "admin", account: p.account, name: text, admin: true }); }}>{c.makeAdminShort}</Button>
+            ) : null}
+            {p.canRemoveAdmin === true ? (
+              <Button variant="quiet" disabled={busy} aria-label={c.removeAdmin(text)} onClick={() => { setPending({ kind: "admin", account: p.account, name: text, admin: false }); }}>{c.removeAdminShort}</Button>
+            ) : null}
             {p.status === "member" && !names.isYou(p.account) ? (
               <Button variant="quiet" disabled={busy} aria-label={c.remove(text)} onClick={() => { setPending({ kind: "remove", account: p.account, name: text }); }}>{c.removeShort}</Button>
             ) : null}
@@ -95,6 +101,15 @@ export function GroupMembers({ services, copy, detail, names, invites, chats, on
           <Text as="p" size="sm" tone="secondary">{c.removeNote}</Text>
           <Button variant="primary" onClick={() => { setPending(null); }}>{c.removeKeep}</Button>
           <Button variant="danger" disabled={busy} onClick={() => { void run("group-remove-member", { conversationId: detail.summary.conversationId, account: pending.account }, () => { onChanged("removed"); }); }}>{c.removeConfirm}</Button>
+        </div>
+      ) : null}
+
+      {pending?.kind === "admin" ? (
+        <div role="group" aria-label={(pending.admin ? c.makeAdminAsk : c.removeAdminAsk)(pending.name)} className="om-request__confirm">
+          <Text as="p">{(pending.admin ? c.makeAdminAsk : c.removeAdminAsk)(pending.name)}</Text>
+          {pending.admin ? <Text as="p" size="sm" tone="secondary">{c.makeAdminNote}</Text> : null}
+          <Button variant="secondary" onClick={() => { setPending(null); }}>{c.cancel}</Button>
+          <Button variant="primary" disabled={busy} onClick={() => { void run("group-room-setting", { conversationId: detail.summary.conversationId, setting: { admin: { account: pending.account, admin: pending.admin } } }, () => { onChanged("admin"); }); }}>{pending.admin ? c.makeAdminConfirm : c.removeAdminConfirm}</Button>
         </div>
       ) : null}
 

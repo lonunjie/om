@@ -16,8 +16,15 @@ A group had no way to say who may write in it, to share the admin's work, to cha
    - **It is not a loosening in either direction** (judgment call). "Less strict" in ADR-0189 section 3 means a weaker protection: who can join, what a new person or device can see, how long content stays. Who speaks changes none of these, so it asks no confirmation and no profile sets it.
    - **What a member sees** comes from the capability Core reports (`canPost`), never from a role name: the composer gives way to "Only admins can send messages".
    - **A message still queued** when the person loses the capability is dropped from the outbox at the next epoch and marked "Not sent to everyone". Every receiver would refuse it, so sending it again would only fail again.
+2. **Make admin and Remove as admin** are `control.role.assign`: the person gets the `Admin` role, or goes back to `Member`, and every member is told who did it.
+   - **What the creator holds today:** the `Admin` role and the whole of a 1-of-1 governance set. `Admin` includes protected capabilities, which are only inside a governance principal's ceiling (ADR-0122, ADR-0128 rule 10). So **only the creator can appoint**; an appointed admin cannot.
+   - **Taking a role away is held to the same ceiling as giving it** (judgment call; the design states the ceiling for assigning and is silent on removal). Without it an appointed admin could strip the creator and nobody could ever appoint again. This only narrows what Core accepts.
+   - **At least one admin remains:** a change that would leave no member able to hand out the whole `Admin` role is refused `last_admin`.
+   - The member list offers each action only where Core's own reducer would accept it, never from a role name.
 
 ## Consequences
 
 - A client that predates this change applies the role edit (an existing operation), refuses its own user's send as `not_authorized`, and words the notice as a change of "a group setting".
+- **The creator cannot leave their group** (unchanged, and short of the design): Core refuses the leave of the last governance principal, and `control.governance.set`, which "transfer ownership" needs, is not built. SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION ("Orphaned governance") says self-leave continues. Open.
+- **Two changes from one state split the group** (existing behaviour, now reachable by two admins): a device accepts its own Commit at once and the one that is not the CommitCoordinator is not pulled back onto the coordinator's branch; each side then refuses the other's Commit as `stale_parent`. ADR-0189 section 2 expects non-reducing changes to be sequenced by the one coordinator, and there is no route today that carries another admin's settings intent to it. Open.
 - The beta still says "not independently audited; no security claims".

@@ -145,7 +145,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     setMarked(target);
     setTimeout(() => { setMarked((m) => (m === target ? null : m)); }, 2400);
   };
-  const changed = (what: "invited" | "removed"): void => { setBump((n) => n + 1); setSaid(what === "invited" ? copy.done.invited : copy.done.removed); onChanged?.(); };
+  const changed = (what: "invited" | "removed" | "admin"): void => { setBump((n) => n + 1); if (what !== "admin") setSaid(what === "invited" ? copy.done.invited : copy.done.removed); onChanged?.(); };
   return (
     <section className="om-conv-view" aria-label={group}>
       <header className="om-conv-view__header">
@@ -168,7 +168,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
         {entries.length === 0 ? <p className="om-conv-view__empty">{c.empty}</p> : (
           <ol className="om-conv-view__timeline">
             {entries.map((e, i) => {
-              if (e.kind === "notice") return <NoticeLine key={`n-${String(e.n.atMs)}-${String(i)}`} copy={copy} notice={e.n} who={whoLabel(e.n.byAccount)} />;
+              if (e.kind === "notice") return <NoticeLine key={`n-${String(e.n.atMs)}-${String(i)}`} copy={copy} notice={e.n} who={whoLabel(e.n.byAccount)} whom={(a) => (names.isYou(a) ? null : shown(a, names.nameOf(a) ?? copy.notices.someone))} />;
               const m = e.m;
               const prev = entries[i - 1];
               const next = entries[i + 1];
@@ -265,20 +265,21 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
 }
 
 /** The words of one change: the disappearing timer has its own line naming who set it; any other field says what it is now. */
-function noticeText(n: GroupsCopy["notices"], who: string, ch: GroupNoticeView["changes"][number]): string {
+function noticeText(n: GroupsCopy["notices"], who: string, whom: (account: string) => string | null, ch: GroupNoticeView["changes"][number]): string {
+  if (ch.field === "admin_added" || ch.field === "admin_removed") return n.admin(who, whom(ch.field === "admin_added" ? ch.to : ch.from), ch.field === "admin_added");
   if (ch.field === "disappearing_timer" && (ch.to === "off" || /^[1-9]\d*$/.test(ch.to))) return n.timer(who, ch.to === "off" ? null : Number(ch.to));
   return n.line(who, n.field[ch.field] ?? n.field["_"] ?? "", n.value(ch.field, ch.to));
 }
 
 /** A change of the group's settings, said as a system line. A loosening is marked in words (never colour alone). */
-function NoticeLine({ copy, notice, who }: { readonly copy: GroupsCopy; readonly notice: GroupNoticeView; readonly who: string }) {
+function NoticeLine({ copy, notice, who, whom }: { readonly copy: GroupsCopy; readonly notice: GroupNoticeView; readonly who: string; readonly whom: (account: string) => string | null }) {
   const n = copy.notices;
   return (
     <li className="om-group-notice" aria-label={n.label}>
       {notice.changes.map((ch) => (
-        <p key={ch.field} className="om-group-notice__line" data-loosened={ch.loosened ? "true" : undefined}>
+        <p key={`${ch.field}-${ch.from}-${ch.to}`} className="om-group-notice__line" data-loosened={ch.loosened ? "true" : undefined}>
           {ch.loosened ? <strong className="om-group-notice__mark">{n.loosened}</strong> : null}
-          {ch.loosened ? " " : null}<bdi>{noticeText(n, who, ch)}</bdi>
+          {ch.loosened ? " " : null}<bdi>{noticeText(n, who, whom, ch)}</bdi>
         </p>
       ))}
     </li>
