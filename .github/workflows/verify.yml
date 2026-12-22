@@ -1,10 +1,12 @@
-# ADR-0116 (amended 2026-09-25): runs on checkpoint/* tags and on manual dispatch only; local
-# `make verify` is the per-commit check. The same targets as `make verify`, split over three machines
-# (design + evidence + TLC, Rust Core, web). Public repository: logs are public; no secrets are used.
+# ADR-0116 (amended 2026-09-25 and 2026-12-22): runs nightly on main, on checkpoint/* tags and on manual dispatch.
+# The same targets as `make verify`, split over three machines (design + evidence + TLC, Rust Core, web).
+# Public repository: logs are public; no secrets are used.
 name: verify
 on:
   push:
     tags: ["checkpoint/*"]
+  schedule:
+    - cron: "23 17 * * *"   # nightly on main (ADR-0116, amended 2026-12-22)
   workflow_dispatch:
     inputs:
       prototypes:

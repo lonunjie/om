@@ -19,3 +19,24 @@ Decided by operator ("restrict CI"). CI no longer runs on every push and pull re
 against the free plan's 2,000 private-repo Actions minutes per month, and one day of design commits consumed about 600.
 The workflow now runs only on `checkpoint/*` tag pushes and on manual dispatch. Local `make verify` is the per-commit
 check; the pinned tools, the checks run and the evidence-drift rule are unchanged.
+
+## Amendment (2026-12-22)
+
+Decided by the agent under the operator's delegation ("decide what's worth for the full check ... amend adr if needed").
+
+**Decision.** The workflow also runs once a night on `main`, as well as on `checkpoint/*` tags and manual dispatch. It
+runs the targets of `make verify` on three machines. A failure is fixed or recorded the next working session; it does not
+block commits. While working, run the targeted checks for what changed; running all of `make verify` locally after every
+commit is no longer asked.
+
+**Why.**
+- The 2026-09-25 limit was private-repository minutes. The repository has been public since 2026-10-29, and standard
+  runners are free for public repositories.
+- "Local `make verify` is the per-commit check" did not hold. It takes hours on the shared build host, and on 2026-12-22
+  it found a lint error, committed evidence that no longer matched its producer, and a CI workflow that could not run at
+  all. A nightly run bounds that drift to about a day.
+- Not on every push: `main` gets 13 to 38 commits a day and a run takes about 50 minutes, so most runs would be
+  superseded or report the same fault many times.
+- It asks nothing of the person and gates nothing, so it fits the construction phase (ADR-0340). The batched full check
+  before the first real release is unchanged.
+
