@@ -68,7 +68,12 @@ in [`docs/README.md`](docs/README.md).
 ```sh
 make verify      # validator + docs check + phase-1 evidence + TLC
 make check       # fast subset: validator + docs link check
+make web-e2e     # browser suite, on GitHub by default (commit and push first)
 ```
+
+The browser suite runs on GitHub ([`browser-tests.yml`](.github/workflows/browser-tests.yml), manual start, about 18 parallel
+machines) by default (operator, 2026-12-22). Use `make web-e2e-local` only when GitHub cannot be used, or to rerun one spec
+while debugging.
 
 ### Design gate (read the design before you build; operator rule, 2026-11-03)
 

@@ -5,7 +5,7 @@ ifneq ($(wildcard /opt/homebrew/opt/rustup/bin),)
 export PATH := /opt/homebrew/opt/rustup/bin:$(PATH)
 endif
 
-.PHONY: help constitution tests hooks design-gate core-check core-wasm core-guard web-guard web-check web-release-check web-e2e check verify verify-drop validate docs docs-check file-registry evidence evidence-drop tlc export import reuse registries manifest bundle preflight preflight-drop preflight-full
+.PHONY: help constitution tests hooks design-gate core-check core-wasm core-guard web-guard web-check web-release-check web-e2e web-e2e-local check verify verify-drop validate docs docs-check file-registry evidence evidence-drop tlc export import reuse registries manifest bundle preflight preflight-drop preflight-full
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -57,7 +57,10 @@ core-wasm: ## core_kernel: build packages/om-core-wasm/dist/om_wasm.wasm (releas
 web-guard: ## web workspace guard: no remote subresources, inline scripts, or harness import in app code (no Node needed)
 	$(PY) tools/web_guard.py
 
-web-e2e: ## web workspace: real-browser e2e (Chromium/Firefox/WebKit from the shared Playwright cache; no downloads)
+web-e2e: ## browser suite on GitHub, the default (pushed commit, 18 machines); waits for the result
+	sh tools/e2e_cloud.sh
+
+web-e2e-local: ## the same suite on this machine, when GitHub cannot be used (Playwright cache; no downloads)
 	pnpm e2e
 
 web-check: ## web workspace: typecheck, lint, tests, production build (needs pnpm install)

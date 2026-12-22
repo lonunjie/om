@@ -24,6 +24,9 @@ const firefoxMediaPrefs = {
   "media.navigator.permission.disabled": true,
   "media.peerconnection.ice.obfuscate_host_addresses": false,
   "media.peerconnection.ice.loopback": true,
+  // Offer every local address, not only the default route's (Firefox calls found no direct path on GitHub's runners).
+  "media.peerconnection.ice.default_address_only": false,
+  "media.peerconnection.ice.no_host": false,
 };
 const OTHER_ENGINE_IGNORE = /(chromium|live-relay|live-invite)\.spec\.ts/;
 

@@ -19737,6 +19737,13 @@
       "authority": "executable_guardrail"
     },
     {
+      "path": "tools/e2e_cloud.sh",
+      "class": "architecture_tool",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "executable_guardrail"
+    },
+    {
       "path": "tools/hooks/commit-msg",
       "class": "architecture_tool",
       "domain": "architecture_process",
