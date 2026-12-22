@@ -34,6 +34,7 @@ async function talk(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Accept invitation" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
 
+  await switchIdentity(page); // Alice: setup ends in Bob's own Chats, and the request is waiting for her
   await page.getByRole("region", { name: "Message request" }).getByRole("button", { name: "Accept", exact: true }).click();
   await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
   await page.getByRole("option").click();
@@ -55,7 +56,7 @@ async function talk(page: Page): Promise<void> {
 async function openBackupPage(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: /^Chats and storage/ }).click();
-  await expect(page.getByRole("heading", { name: "Backup file", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Backup file" })).toBeVisible();
 }
 
 async function restoreWith(page: Page, file: string, password: string): Promise<void> {

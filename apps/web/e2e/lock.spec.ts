@@ -11,7 +11,7 @@ test("a password can be added, locks the app on demand and after a reload, and c
   await onboard(page, { name: "Lena" });
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: /^Privacy and safety/ }).click();
-  await expect(page.getByRole("heading", { name: "Lock", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Privacy and safety", level: 1 })).toBeVisible();
   await expect(page.getByText("Not locked on this device")).toBeVisible();
   await expect(page.getByText("Anyone who can use this browser can read your chats.")).toBeVisible();
 
@@ -27,7 +27,8 @@ test("a password can be added, locks the app on demand and after a reload, and c
   await expect(page.getByText("Locked by your password")).toBeVisible({ timeout: 60_000 });
 
   // Choosing when to lock is remembered on this device (a Tier 2 setting: in the page's folded "More", ADR-UIUX-0019).
-  await page.locator("details[data-settings-pass=more] > summary").click();
+  const more = page.locator("details[data-settings-pass=more]");
+  if (await more.getAttribute("open") === null) await more.locator("> summary").click();
   await page.getByRole("radio", { name: "After 1 minute" }).check();
   expect(await page.evaluate(() => globalThis.localStorage.getItem("om.lock.idle-minutes"))).toBe("1");
 
@@ -40,7 +41,7 @@ test("a password can be added, locks the app on demand and after a reload, and c
   await expect(page.getByRole("alert")).toContainText("not right", { timeout: 60_000 });
   await page.getByLabel("Password").fill(PASSWORD);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Lock", level: 1 })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Privacy and safety", level: 1 })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Locked by your password")).toBeVisible();
 
   // A reload asks again (it no longer opens by itself).
@@ -48,7 +49,7 @@ test("a password can be added, locks the app on demand and after a reload, and c
   await expect(page.getByRole("heading", { name: "Welcome back!" })).toBeVisible({ timeout: 30_000 });
   await page.getByLabel("Password").fill(PASSWORD);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Lock", level: 1 })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Privacy and safety", level: 1 })).toBeVisible({ timeout: 60_000 });
 
   // Stopping every lock says what it means first, needs the password, and then the app opens by itself again.
   await page.getByRole("button", { name: /Stop locking on this device/ }).click();

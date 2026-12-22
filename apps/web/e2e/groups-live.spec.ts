@@ -36,7 +36,9 @@ test("groups on the real Core: invite over the 1:1, join, a message each way bet
   await page.getByLabel("Invitation link").fill(link);
   await page.getByRole("button", { name: "Accept invitation" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
-  const me = { who: "alice" as Who };
+  // Setup ends in the new identity's own Chats; the request is waiting for Alice.
+  const me = { who: "bob" as Who };
+  await asIdentity(page, me, "alice");
   await page.getByRole("region", { name: "Message request" }).getByRole("button", { name: "Accept", exact: true }).click();
   await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
 

@@ -149,8 +149,8 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
           kind: "ok",
           view: {
             percent: freeUsePercent(u), state: u.state, resetsAt: u.window.resetsAt,
-            // Only the two metrics the screen has words for; any other name the Beacon reports is left out of the details, never guessed.
-            metrics: u.metrics.flatMap((m): FreeUseMetric[] => (m.name === "worker_requests" ? [{ name: "requests" as const, used: m.used, ceiling: m.ceiling }] : m.name === "durable_object_requests" ? [{ name: "storage" as const, used: m.used, ceiling: m.ceiling }] : [])),
+            // The parser accepts only these two metric names, so anything else never reaches the screen.
+            metrics: u.metrics.map((m): FreeUseMetric => ({ name: m.name === "worker_requests" ? "requests" : "storage", used: m.used, ceiling: m.ceiling })),
           },
         };
       } catch { return { kind: "failed" }; }
@@ -173,9 +173,9 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
     async list() {
       try {
         const admission = await readAdmission(secrets, main);
-        if (admission === undefined) return null;
+        if (admission === undefined) return "unavailable";
         const r = await (env.fetch ?? globalThis.fetch.bind(globalThis))(`${main}/v1/sponsorship/guests`, { headers: { "om-admission": toBase64Url(admission) } });
-        if (r.status !== 200) return null;
+        if (r.status !== 200) return r.status === 404 ? "unavailable" : null;
         const rows = (await r.json()) as { guest_id: string; redeemed_at: number; expires_at: number; state: GuestItem["state"] }[];
         return rows.map((g) => ({ id: g.guest_id, joinedAt: g.redeemed_at * 1000, expiresAt: g.expires_at * 1000, state: g.state }));
       } catch { return null; }

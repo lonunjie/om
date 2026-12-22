@@ -11,7 +11,7 @@ afterEach(cleanup);
 
 describe("Settings > Help and about: Get help", () => {
   it("offers a problem report, an idea (in Discussions), the list and a private security route, all on GitHub and opened in a new tab", async () => {
-    const { container } = render(<HelpScreen version="9.9.9" platform="Firefox on Linux" />);
+    const { container } = render(<HelpScreen version="9.9.9" build="dev" platform="Firefox on Linux" />);
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(4);
     for (const a of links) {

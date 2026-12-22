@@ -43,6 +43,8 @@ async function contacts(page: Page): Promise<void> {
   await page.getByLabel("Invitation link").fill(link);
   await page.getByRole("button", { name: "Accept invitation" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
+  // Setup ends in the new identity's own Chats; the request is waiting for the first identity.
+  await page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator(":not([aria-current])")).click();
   await page.getByRole("region", { name: "Message request" }).getByRole("button", { name: "Accept", exact: true }).click();
   await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
 }

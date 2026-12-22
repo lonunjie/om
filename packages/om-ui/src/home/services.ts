@@ -95,7 +95,7 @@ export interface HomeSettingsServices {
 /** One person chatting first on this Beacon. The Beacon knows no names: only when they came and whether the place is still open. */
 export interface GuestItem { readonly id: string; readonly joinedAt: number; readonly expiresAt: number; readonly state: "live" | "removed" | "expired" }
 export interface GuestsServices {
-  /** `null`: the Beacon could not be asked. */
-  readonly list: () => Promise<readonly GuestItem[] | null>;
+  /** `null`: the Beacon could not be asked. `unavailable`: not this device's to ask, or the Beacon takes no guests; the section then shows nothing. */
+  readonly list: () => Promise<readonly GuestItem[] | null | "unavailable">;
   readonly remove: (id: string) => Promise<boolean>;
 }

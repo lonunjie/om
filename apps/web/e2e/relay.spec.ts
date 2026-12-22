@@ -39,7 +39,9 @@ test("two identities talk through the configured reference Home; the Home sees o
   await page.getByRole("button", { name: "Accept invitation" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
 
-  const me = { who: "alice" as Who };
+  // Setup ends in the new identity's own Chats; the request is waiting for Alice.
+  const me = { who: "bob" as Who };
+  await asIdentity(page, me, "alice");
   await page.getByRole("region", { name: "Message request" }).getByRole("button", { name: "Accept", exact: true }).click();
   await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
   // A real network is slower than a loopback: the first message can only be queued once the introduction has reached the
@@ -103,11 +105,11 @@ test("Settings shows the Home in use with what it says about itself, and refuses
   await expect(page.getByText(`Address: ${RELAY}`)).toBeHidden(); // raw address stays behind a disclosure
   await page.getByRole("button", { name: "Show address" }).click();
   await expect(page.getByText(`Address: ${RELAY}`)).toBeVisible();
-  await expect(page.getByText("Moving your delivery service is not available yet.").or(page.getByText("You can move your delivery service to a different host later."))).toBeVisible();
+  await expect(page.getByText("Moving your delivery service is not available yet.").or(page.getByText("You can move your delivery service to a different host later.")).first()).toBeVisible();
   await expect(page.getByText("This address answered and calls itself")).toBeVisible();
   await expect(page.getByText("It reports that it is working normally.")).toBeVisible();
-  await page.getByLabel("Delivery service address").fill("http://home.example");
-  await page.getByRole("button", { name: "Check this delivery service" }).click();
+  await page.getByLabel("Beacon address").fill("http://home.example");
+  await page.getByRole("button", { name: "Check this Beacon" }).click();
   await expect(page.getByRole("alert")).toContainText("must start with https://");
-  await expect(page.getByRole("button", { name: /Use this delivery service|Use it anyway/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Use this Beacon|Use it anyway/ })).toHaveCount(0);
 });

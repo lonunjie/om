@@ -83,11 +83,11 @@ test("add a backup delivery service, see both, then move away from the first", a
   await expect(row(page, "Main")).toHaveCount(1);
   await expect(row(page, "Main").getByText(/It reports that it is working normally/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Move away from this one" })).toHaveCount(0);
-  await expect(page.getByText("You need a second delivery service to move to. Add a backup first.")).toBeVisible();
+  await expect(page.getByText("You need a second Beacon to move to. Add a backup first.")).toBeVisible();
 
   // Add the second one with the same steps: its own setup value, the typed address, the probe.
   await seedPending(page, hex(E2E_ADMISSION_SECRET_2));
-  await page.getByRole("button", { name: "Add a backup delivery service" }).click();
+  await page.getByRole("button", { name: "Add a backup Beacon" }).click();
   const shown = (await page.getByText(/^[0-9a-f]{64}$/).textContent()) ?? "";
   expect(shown).not.toBe("");
   await page.getByLabel("Address of your delivery service").fill("http://127.0.0.1:1");
@@ -110,7 +110,7 @@ test("add a backup delivery service, see both, then move away from the first", a
   await expect(row(page, "Main")).toHaveCount(1);
   await expect(row(page, "Backup")).toHaveCount(1);
   await expect(row(page, "Backup").getByText(/It reports that it is working normally/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Use a different delivery service" })).toHaveCount(0); // would replace more than the person sees
+  await expect(page.getByRole("heading", { name: "Use a different Beacon" })).toHaveCount(0); // would replace more than the person sees
   await row(page, "Backup").getByRole("button", { name: "Show address" }).click();
   await expect(row(page, "Backup").getByText(`Address: ${LOCKED_RELAY_2}`)).toBeVisible();
   expect(seen.second).toBeGreaterThan(0); // the second Home is really being talked to
@@ -125,9 +125,9 @@ test("add a backup delivery service, see both, then move away from the first", a
   // Move away from the first: asked first, then done; the backup becomes the main service after the next connection.
   await openAdvanced(page);
   await row(page, "Main").getByRole("button", { name: "Move away from this one" }).click();
-  await expect(page.getByRole("group", { name: "Move away from this delivery service?" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Move away from this Beacon?" })).toBeVisible();
   await page.getByRole("button", { name: "Move away", exact: true }).click();
-  await expect(page.getByText("OM is moving your chats to your other delivery service. Connect again to finish.")).toBeVisible();
+  await expect(page.getByText("OM is moving your chats to your other Beacon. Connect again to finish.")).toBeVisible();
   await expect(row(page, "Moving away")).toHaveCount(1);
   await expect(row(page, "Backup").getByRole("button", { name: "Move away from this one" })).toHaveCount(0); // the only service left
   expect(await read(page, "om-app-config", "config", "homes-v1")).toEqual([{ url: LOCKED_RELAY_2 }, { url: LOCKED_RELAY, draining: true }]);

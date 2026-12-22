@@ -22,7 +22,7 @@ test.describe("passkey wrapping", () => {
   const openLock = async (page: Page): Promise<void> => {
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: /^Privacy and safety/ }).click();
-    await expect(page.getByRole("heading", { name: "Lock", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Privacy and safety", level: 1 })).toBeVisible();
   };
 
   test("a device-bound PRF passkey wraps the vault with no reduced-protection notice", async ({ page }) => {
@@ -69,10 +69,9 @@ test("the camera scanner decodes a QR code from a real video stream and accepts 
     new MutationObserver(look).observe(document.documentElement, { childList: true, subtree: true });
   });
   await page.getByRole("button", { name: "Scan QR code" }).click();
-  // The dialog closes by itself once a frame decodes; the accepted link finishes setup and opens the app.
-  await expect(page.getByRole("button", { name: "Settings" })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(await page.evaluate(() => (window as unknown as { __scannerShown: boolean }).__scannerShown)).toBe(true);
+  // Setup already ended on the empty Chats list, so wait for the scanner itself: it opens, then closes by itself once a frame decodes, and the accepted link is a chat.
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __scannerShown: boolean }).__scannerShown)).toBe(true);
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 30_000 });
 });
 
 test.describe("service worker on the dev-signed production bundle", () => {

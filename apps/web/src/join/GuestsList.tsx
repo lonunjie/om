@@ -6,10 +6,11 @@ import { guestsListCopy as c } from "../copy/en";
 const day = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
 export function GuestsList({ services }: { readonly services: GuestsServices }) {
-  const [items, setItems] = useState<readonly GuestItem[] | null | undefined>(undefined);
+  const [items, setItems] = useState<readonly GuestItem[] | null | "unavailable" | undefined>(undefined);
   const [problem, setProblem] = useState(false);
   const load = useCallback((): void => { services.list().then(setItems, () => { setItems(null); }); }, [services]);
   useEffect(() => { load(); }, [load]);
+  if (items === "unavailable") return null;
   const shown = items?.filter((g) => g.state !== "expired") ?? [];
   return (
     <section className="om-settings__group" aria-labelledby="om-guests-h">

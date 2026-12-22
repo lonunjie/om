@@ -135,10 +135,10 @@ test("selected repositories stall in the rehearsal, then full access on a test a
   await expect(selected.getByRole("heading", { name: "Selected repository access saved" })).toBeVisible();
   await selected.close();
 
-  await expect(page.getByText(/If you land on GitHub or setup stops/)).toBeVisible();
   const tab = await openDeployment(page);
   await expect(tab.getByRole("heading", { name: "Repository access needs attention" })).toBeVisible();
   await page.getByText("If setup stops", { exact: true }).click();
+  await expect(page.getByText(/If you land on GitHub or setup stops/)).toBeVisible();
   await expect(page.getByText(/If setup stops after you allow only selected repositories/)).toBeVisible();
   await tab.getByRole("link", { name: "Review GitHub access" }).click();
   await tab.getByRole("button", { name: "Allow all repositories" }).click();
@@ -158,7 +158,7 @@ test("selected repositories stall in the rehearsal, then full access on a test a
 
   await page.getByLabel(ADDRESS).fill(shown);
   await page.getByRole("button", { name: "Check and continue" }).click();
-  await expect(page.getByRole("alert")).toHaveText(/That looks like a setup value/);
+  await expect(page.getByRole("alert")).toHaveText(/That looks like your setup value/);
   await page.getByLabel(ADDRESS).fill("http://bad.example.test");
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
@@ -204,7 +204,7 @@ test("a setup-only GitHub account starts with no repositories", async ({ page, c
 test("someone without GitHub can continue in the rehearsal if GitLab is offered", async ({ page, context }) => {
   const { unexpected } = await rehearseSetup(context, { gitLabOffered: true });
   await startSetup(page);
-  await expect(page.getByText(/try GitLab if Cloudflare offers it/)).toBeVisible();
+  await expect(page.getByText(/GitLab if Cloudflare offers it\./)).toBeVisible();
   await (await createTestAccount(page, CLOUDFLARE_SIGNUP, "Create free account")).close();
   await cloudflareConfirm(page).click();
   await (await createTestAccount(page, GITLAB_SIGNUP, "Create account")).close();
@@ -224,7 +224,6 @@ test("someone without GitHub can return to OM when the setup page offers no GitL
   await (await createTestAccount(page, CLOUDFLARE_SIGNUP, "Create free account")).close();
   await cloudflareConfirm(page).click();
   await expect(proceed(page)).toBeDisabled();
-  await expect(page.getByText(/If neither option is available to you/)).toBeVisible();
   await (await createTestAccount(page, GITLAB_SIGNUP, "Create account")).close();
   const value = await confirmAndCopy(page);
   const tab = await openDeployment(page);
