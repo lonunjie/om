@@ -183,6 +183,49 @@ describe.skipIf(!existsSync(WITH_GROUPS))("groups through two real wasm Cores wi
     expect(await bob.rt.groups.do(bob.ctx, { kind: "send_text", conversationId: conv, text: "late" })).toMatchObject({ ok: false });
   });
 
+  it("who can send, admins, name and description, pins and removal cross the real engine (ADR-0366)", async () => {
+    const [alice, bob] = await connect(WITH_GROUPS);
+    const p: [Party, Party] = [alice, bob];
+    await pump(p, ["", ""], 0, must(await alice.rt.groups.do(alice.ctx, { kind: "create_with_protection", name: "Lunch", relationshipIds: [alice.rel], protection: 1, adminsOnly: true })));
+    const conv: GroupId = asGroupId(alice.rt.groups.list(alice.ctx)[0]?.conversationId ?? "");
+    const acc = must(await bob.rt.groups.do(bob.ctx, { kind: "accept", inviteId: bob.rt.groups.invites(bob.ctx)[0]?.id ?? "" }));
+    const bobDev = String((acc.out[0]?.wire["releases"] as { device: string }[])[0]?.device);
+    await pump(p, ["", ""], 1, acc);
+    const welcome = must(await alice.rt.groups.settle(alice.ctx));
+    const aliceDev = (welcome.out[0]?.wire["directory"] as [string, string, string][]).map((d) => d[0]).find((d) => d !== bobDev) ?? "";
+    const devs: readonly [string, string] = [aliceDev, bobDev];
+    await pump(p, devs, 0, welcome);
+    const bobAccount = bob.rt.groups.get(bob.ctx, conv)?.people.find((x) => x.you)?.account ?? "";
+    const commit = async (setting: Extract<Parameters<typeof alice.rt.groups.do>[1], { kind: "room_setting" }>["setting"]): Promise<void> => {
+      await pump(p, devs, 0, must(await alice.rt.groups.do(alice.ctx, { kind: "room_setting", conversationId: conv, setting })));
+      await pump(p, devs, 0, must(await alice.rt.groups.settle(alice.ctx)));
+    };
+
+    // only admins were chosen at creation: Core says so as a capability and refuses the send
+    expect(bob.rt.groups.get(bob.ctx, conv)).toMatchObject({ canPost: false, canPin: true, canRedact: false, canManageProfile: false });
+    expect(await bob.rt.groups.do(bob.ctx, { kind: "send_text", conversationId: conv, text: "no" })).toMatchObject({ ok: false });
+    await commit({ members_may_send: true });
+    expect(bob.rt.groups.get(bob.ctx, conv)?.canPost).toBe(true);
+
+    await commit({ profile: { name: "Dinner", description: "Fridays" } });
+    expect(bob.rt.groups.get(bob.ctx, conv)).toMatchObject({ description: "Fridays", summary: { name: "Dinner" } });
+
+    await pump(p, devs, 1, must(await bob.rt.groups.do(bob.ctx, { kind: "send_text", conversationId: conv, text: "soup" })));
+    const id = bob.rt.groups.messages(bob.ctx, conv)[0]?.id ?? "";
+    await pump(p, devs, 1, must(await bob.rt.groups.do(bob.ctx, { kind: "set_pin", conversationId: conv, messageId: id, present: true })));
+    for (const party of p) expect(party.rt.groups.messages(party.ctx, conv)[0]?.pinnedAt).toBeGreaterThan(0);
+    expect(await bob.rt.groups.do(bob.ctx, { kind: "redact", conversationId: conv, messageId: id })).toMatchObject({ ok: false });
+    await pump(p, devs, 0, must(await alice.rt.groups.do(alice.ctx, { kind: "redact", conversationId: conv, messageId: id })));
+    for (const party of p) {
+      const [m] = party.rt.groups.messages(party.ctx, conv);
+      expect(m).toMatchObject({ redacted: true, text: "" });
+      expect(m?.pinnedAt).toBeUndefined();
+    }
+
+    await commit({ admin: { account: bobAccount, admin: true } });
+    expect(bob.rt.groups.get(bob.ctx, conv)).toMatchObject({ canManageProfile: true, canRedact: true });
+  });
+
   it("the Room's disappearing timer reaches both members: who changed it is kept, and new messages carry an expiry (ADR-0318 \"Rooms\")", async () => {
     const [alice, bob] = await connect(WITH_GROUPS);
     const p: [Party, Party] = [alice, bob];
