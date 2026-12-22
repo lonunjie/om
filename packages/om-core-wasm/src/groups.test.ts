@@ -182,6 +182,35 @@ describe.skipIf(!existsSync(WITH_GROUPS))("groups through two real wasm Cores wi
     expect(has(await pump(p, devs, 1, leave), 0, "commit_prepared")).toBe(true);
     expect(await bob.rt.groups.do(bob.ctx, { kind: "send_text", conversationId: conv, text: "late" })).toMatchObject({ ok: false });
   });
+
+  it("the Room's disappearing timer reaches both members: who changed it is kept, and new messages carry an expiry (ADR-0318 \"Rooms\")", async () => {
+    const [alice, bob] = await connect(WITH_GROUPS);
+    const p: [Party, Party] = [alice, bob];
+    await pump(p, ["", ""], 0, must(await alice.rt.groups.do(alice.ctx, { kind: "create", name: "Lunch", relationshipIds: [alice.rel] })));
+    const conv: GroupId = asGroupId(alice.rt.groups.list(alice.ctx)[0]?.conversationId ?? "");
+    const acc = must(await bob.rt.groups.do(bob.ctx, { kind: "accept", inviteId: bob.rt.groups.invites(bob.ctx)[0]?.id ?? "" }));
+    const bobDev = String((acc.out[0]?.wire["releases"] as { device: string }[])[0]?.device);
+    await pump(p, ["", ""], 1, acc);
+    const welcome = must(await alice.rt.groups.settle(alice.ctx));
+    const aliceDev = (welcome.out[0]?.wire["directory"] as [string, string, string][]).map((d) => d[0]).find((d) => d !== bobDev) ?? "";
+    const devs: readonly [string, string] = [aliceDev, bobDev];
+    await pump(p, devs, 0, welcome);
+    const aliceAccount = alice.rt.groups.get(alice.ctx, conv)?.people.find((x) => x.you)?.account ?? "";
+
+    await pump(p, devs, 0, must(await alice.rt.groups.do(alice.ctx, { kind: "send_text", conversationId: conv, text: "before" })));
+    await pump(p, devs, 0, must(await alice.rt.groups.do(alice.ctx, { kind: "room_setting", conversationId: conv, setting: { disappearing_timer: 3600 } })));
+    await pump(p, devs, 0, must(await alice.rt.groups.settle(alice.ctx)));
+    await pump(p, devs, 1, must(await bob.rt.groups.do(bob.ctx, { kind: "send_text", conversationId: conv, text: "after" })));
+
+    for (const party of p) {
+      const notice = party.rt.groups.notices(party.ctx, conv).at(-1);
+      expect(notice?.byAccount).toBe(aliceAccount);
+      expect(notice?.changes).toMatchObject([{ field: "disappearing_timer", to: "3600" }]);
+      const [before, after] = party.rt.groups.messages(party.ctx, conv);
+      expect(before?.expiresAt).toBeUndefined();
+      expect(after?.expiresAt).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe.skipIf(!existsSync(SHIPPED) || !existsSync(WITH_GROUPS))("an invitation reaches a device that has not loaded the groups module (D70)", () => {
