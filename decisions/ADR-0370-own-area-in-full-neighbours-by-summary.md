@@ -28,3 +28,15 @@ A job read 76,000 to 120,000 tokens of design before its first edit, much of it 
 ## Consequences
 
 A job reads less for areas it does not change. The trailers remain an attestation: rule 1 for a domain the map does not mark `full` rests on the agent. A summary can be wrong, which is why the original wins and the always-full areas never use one.
+
+## Measured reading lists (2026-12-23)
+
+What `design_gate.py needs --brief` lists for one file, before this decision (at `41256db8`) and after it with all summaries written. Words of the listed documents and ADRs, each counted once.
+
+| File | Before | After |
+| --- | --- | --- |
+| `crates/om-core/src/groups.rs` | 77 files, 61558 words | 45 files, 39949 words |
+| `packages/om-ui/src/groups/GroupChat.tsx` | 57 files, 39104 words | 18 files, 18592 words |
+| `crates/om-core/src/channel.rs` | 77 files, 61558 words | 63 files, 54349 words |
+| `apps/web/src/core/Shell.tsx` | 63 files, 41961 words | 4 files, 3272 words |
+| `infra/cloudflare-home/src/index.ts` | 71 files, 49422 words | 38 files, 29174 words |
