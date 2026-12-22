@@ -101,12 +101,15 @@ public final class MainActivity extends Activity {
       web.restoreState(savedInstanceState);
     } else {
       web.loadUrl(startAddress(getIntent()));
+      // A share that started the app; not one replayed from the recent apps list. The page asks for it once it is up.
+      if ((getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) shares.receive(getIntent());
     }
   }
 
   @Override
   protected void onNewIntent(Intent intent) {
     super.onNewIntent(intent);
+    if (shares.receive(intent)) return;
     Uri data = intent.getData();
     // An invite or chat link opened while OM is running (an App Link to om.lonunjie.org).
     if (data != null && isOwnOrigin(data)) web.loadUrl(data.toString());
