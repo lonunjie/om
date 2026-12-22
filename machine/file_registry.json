@@ -9069,6 +9069,13 @@
       "authority": "derived_non_normative"
     },
     {
+      "path": "docs/design-digests/discovery_first_contact.md",
+      "class": "design_summary",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "derived_non_normative"
+    },
+    {
       "path": "docs/design-digests/groups.md",
       "class": "design_summary",
       "domain": "architecture_process",
