@@ -66,6 +66,8 @@ def classify(path: str) -> dict:
         return e("adr", "architecture_decisions", "decision_record" if name.startswith("ADR-") else "decision_index")
     if p.startswith("docs/checkpoints/"):
         return e("checkpoint", "architecture_process", "historical_checkpoint_record" if name.startswith("CHECKPOINT_") else "historical_index")
+    if p.startswith("docs/design-digests/"):
+        return e("design_summary", "architecture_process", "derived_non_normative")
     if p.startswith("docs/reports/"):
         return e("report", "architecture_process", "working_record_non_normative")
     if p.startswith("docs/research/"):

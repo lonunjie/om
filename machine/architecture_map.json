@@ -900,6 +900,11 @@
         "discovery_first_contact",
         "relay_reachability",
         "metadata_privacy"
+      ],
+      "full": [
+        "crypto_1to1",
+        "identity_control_recovery",
+        "metadata_privacy"
       ]
     },
     {
@@ -910,6 +915,11 @@
         "time_ordering_events",
         "discovery_first_contact",
         "relay_reachability",
+        "metadata_privacy"
+      ],
+      "full": [
+        "crypto_1to1",
+        "identity_control_recovery",
         "metadata_privacy"
       ]
     },
@@ -922,6 +932,11 @@
         "discovery_first_contact",
         "relay_reachability",
         "metadata_privacy"
+      ],
+      "full": [
+        "crypto_1to1",
+        "identity_control_recovery",
+        "metadata_privacy"
       ]
     },
     {
@@ -932,6 +947,11 @@
         "time_ordering_events",
         "discovery_first_contact",
         "relay_reachability",
+        "metadata_privacy"
+      ],
+      "full": [
+        "crypto_1to1",
+        "identity_control_recovery",
         "metadata_privacy"
       ]
     },
@@ -944,11 +964,25 @@
         "discovery_first_contact",
         "relay_reachability",
         "metadata_privacy"
+      ],
+      "full": [
+        "crypto_1to1",
+        "identity_control_recovery",
+        "metadata_privacy"
       ]
     },
     {
       "glob": "spec/cddl/**",
       "domains": [
+        "crypto_1to1",
+        "identity_control_recovery",
+        "time_ordering_events",
+        "discovery_first_contact",
+        "relay_reachability",
+        "metadata_privacy",
+        "provider_deployment_supply_chain"
+      ],
+      "full": [
         "crypto_1to1",
         "identity_control_recovery",
         "time_ordering_events",
@@ -966,6 +1000,9 @@
         "provider_deployment_supply_chain",
         "metadata_privacy",
         "constitution_governance"
+      ],
+      "full": [
+        "metadata_privacy"
       ]
     },
     {
@@ -976,6 +1013,9 @@
         "provider_deployment_supply_chain",
         "metadata_privacy",
         "constitution_governance"
+      ],
+      "full": [
+        "metadata_privacy"
       ]
     },
     {
@@ -986,6 +1026,9 @@
         "provider_deployment_supply_chain",
         "metadata_privacy",
         "constitution_governance"
+      ],
+      "full": [
+        "metadata_privacy"
       ]
     },
     {
@@ -996,6 +1039,9 @@
         "provider_deployment_supply_chain",
         "metadata_privacy",
         "constitution_governance"
+      ],
+      "full": [
+        "metadata_privacy"
       ]
     },
     {
@@ -1027,6 +1073,190 @@
       "glob": "packages/om-design/**",
       "domains": [
         "ux_accessibility_personalization"
+      ]
+    },
+    {
+      "glob": "crates/om-codec/src/**",
+      "domains": [
+        "crypto_1to1",
+        "identity_control_recovery",
+        "time_ordering_events",
+        "discovery_first_contact",
+        "relay_reachability",
+        "metadata_privacy"
+      ],
+      "full": [
+        "crypto_1to1",
+        "identity_control_recovery",
+        "time_ordering_events",
+        "discovery_first_contact",
+        "relay_reachability",
+        "metadata_privacy"
+      ]
+    },
+    {
+      "glob": "crates/om-core/src/groups/**",
+      "domains": [
+        "groups"
+      ],
+      "full": [
+        "groups"
+      ]
+    },
+    {
+      "glob": "crates/om-core/src/groups.rs",
+      "domains": [
+        "groups"
+      ],
+      "full": [
+        "groups"
+      ]
+    },
+    {
+      "glob": "crates/om-core/src/flows/group_lane.rs",
+      "domains": [
+        "groups"
+      ],
+      "full": [
+        "groups"
+      ]
+    },
+    {
+      "glob": "packages/om-ui/src/groups/**",
+      "domains": [
+        "groups"
+      ],
+      "full": [
+        "groups"
+      ]
+    },
+    {
+      "glob": "crates/om-core/tests/groups*.rs",
+      "domains": [
+        "groups"
+      ]
+    },
+    {
+      "glob": "crates/om-core/tests/group_heads/**",
+      "domains": [
+        "groups"
+      ]
+    },
+    {
+      "glob": "crates/om-wasm/tests/groups*.rs",
+      "domains": [
+        "groups"
+      ]
+    },
+    {
+      "glob": "crates/om-core/src/channel.rs",
+      "domains": [
+        "communities_broadcast_topics"
+      ],
+      "full": [
+        "communities_broadcast_topics"
+      ]
+    },
+    {
+      "glob": "crates/om-core/src/publication*",
+      "domains": [
+        "communities_broadcast_topics"
+      ],
+      "full": [
+        "communities_broadcast_topics"
+      ]
+    },
+    {
+      "glob": "crates/om-wasm/src/channels.rs",
+      "domains": [
+        "communities_broadcast_topics"
+      ],
+      "full": [
+        "communities_broadcast_topics"
+      ]
+    },
+    {
+      "glob": "crates/om-wasm/src/publications.rs",
+      "domains": [
+        "communities_broadcast_topics"
+      ],
+      "full": [
+        "communities_broadcast_topics"
+      ]
+    },
+    {
+      "glob": "packages/om-home-wire/src/publication*",
+      "domains": [
+        "communities_broadcast_topics"
+      ],
+      "full": [
+        "communities_broadcast_topics"
+      ]
+    },
+    {
+      "glob": "packages/om-provider-http/src/publication*",
+      "domains": [
+        "communities_broadcast_topics"
+      ],
+      "full": [
+        "communities_broadcast_topics"
+      ]
+    },
+    {
+      "glob": "crates/om-core/src/channel_tests.rs",
+      "domains": [
+        "communities_broadcast_topics"
+      ]
+    },
+    {
+      "glob": "crates/om-core/src/backup.rs",
+      "domains": [
+        "storage_retention",
+        "identity_control_recovery"
+      ],
+      "full": [
+        "storage_retention",
+        "identity_control_recovery"
+      ]
+    },
+    {
+      "glob": "packages/om-web-platform/src/backup*",
+      "domains": [
+        "storage_retention",
+        "identity_control_recovery"
+      ],
+      "full": [
+        "storage_retention",
+        "identity_control_recovery"
+      ]
+    },
+    {
+      "glob": "apps/web/src/core/BackupScreen*",
+      "domains": [
+        "storage_retention",
+        "identity_control_recovery"
+      ],
+      "full": [
+        "storage_retention",
+        "identity_control_recovery"
+      ]
+    },
+    {
+      "glob": "apps/web/src/core/backupServices*",
+      "domains": [
+        "storage_retention",
+        "identity_control_recovery"
+      ],
+      "full": [
+        "storage_retention",
+        "identity_control_recovery"
+      ]
+    },
+    {
+      "glob": "crates/om-core/tests/backup.rs",
+      "domains": [
+        "storage_retention",
+        "identity_control_recovery"
       ]
     }
   ],

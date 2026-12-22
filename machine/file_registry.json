@@ -7865,6 +7865,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0370-own-area-in-full-neighbours-by-summary.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -9039,6 +9046,41 @@
       "domain": "protocol_longevity_0m",
       "license": "CC-BY-SA-4.0",
       "authority": "normative_architecture"
+    },
+    {
+      "path": "docs/design-digests/communities_broadcast_topics.md",
+      "class": "design_summary",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "derived_non_normative"
+    },
+    {
+      "path": "docs/design-digests/content_abuse_evidence.md",
+      "class": "design_summary",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "derived_non_normative"
+    },
+    {
+      "path": "docs/design-digests/groups.md",
+      "class": "design_summary",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "derived_non_normative"
+    },
+    {
+      "path": "docs/design-digests/messenger_baseline.md",
+      "class": "design_summary",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "derived_non_normative"
+    },
+    {
+      "path": "docs/design-digests/storage_retention.md",
+      "class": "design_summary",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "derived_non_normative"
     },
     {
       "path": "docs/design/ui-direction.md",
@@ -19828,6 +19870,20 @@
       "authority": "executable_guardrail"
     },
     {
+      "path": "tests/test_design_digest.py",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "tests/test_design_gate.py",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "third_party/openmls-wasm-shims/README.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
@@ -20200,6 +20256,13 @@
     },
     {
       "path": "tools/core_guard.py",
+      "class": "architecture_tool",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "executable_guardrail"
+    },
+    {
+      "path": "tools/design_digest.py",
       "class": "architecture_tool",
       "domain": "architecture_process",
       "license": "Apache-2.0",

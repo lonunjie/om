@@ -4113,6 +4113,15 @@
       ],
       "index_title": "What people expect of groups",
       "amended_by": []
+    },
+    {
+      "id": "ADR-0370",
+      "title": "Design gate: own area in full, neighbouring areas by summary",
+      "status": "Accepted by operator delegation (2026-12-23). A standing rule about how agents read; it amends no audited design text.",
+      "date": "2026-12-23",
+      "path": "decisions/ADR-0370-own-area-in-full-neighbours-by-summary.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

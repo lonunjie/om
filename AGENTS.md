@@ -2,8 +2,10 @@
 
 > **STOP. Read the design before you plan, write or change anything here (operator rule, 2026-11-03).** The design and the
 > constitution are complete and were audited several times; your job is to implement them, not to improve or extend them.
-> 1. Run `python3 tools/design_gate.py needs <the paths you will touch>` and read every document and ADR it lists, in full.
->    Exception for the constitution only (operator acceptance, 2026-11-19): run it with `--brief`, read [`CONSTITUTION_DIGEST.md`](docs/constitution/CONSTITUTION_DIGEST.md) first and use `python3 tools/constitution.py find <topic>` for detail; read an original constitution document in full only when a digest rule is cited as ambiguous, when the digest and an original seem to disagree (the original wins; report the digest error), or when the task edits constitutional text. Every other domain's documents and ADRs are still read in full.
+> 1. Run `python3 tools/design_gate.py needs <the paths you will touch>`. **Read your own area in full** (every document and
+>    ADR of each domain whose behaviour your change alters) and **neighbouring areas by summary**
+>    (`docs/design-digests/<domain>.md`, ADR-0370; the five rules are in "Design gate" point 1).
+>    Exception for the constitution only (operator acceptance, 2026-11-19): run it with `--brief`, read [`CONSTITUTION_DIGEST.md`](docs/constitution/CONSTITUTION_DIGEST.md) first and use `python3 tools/constitution.py find <topic>` for detail; read an original constitution document in full only when a digest rule is cited as ambiguous, when the digest and an original seem to disagree (the original wins; report the digest error), or when the task edits constitutional text.
 > 2. Do not invent product, architecture, naming, UI patterns, tiers, defaults or spending. If the design is silent or looks
 >    wrong, write the question in a report and stop. Invent only when it is critical or clearly improves the system, say so
 >    plainly, and get the operator's yes first. An ADR "by delegation" never amends audited text.
@@ -82,9 +84,23 @@ On 2026-11-03 a delivery plan was written from the tiers document alone and miss
 invite carry the inviter's introduction service. That cost a day of rework. The rules that stop it:
 
 1. **Code in `crates/`, `infra/`, `packages/`, `apps/`, `spec/cddl/`, `deploy/` is design-bound.** Before you plan or change it, run
-   `python3 tools/design_gate.py needs <paths>` and read the docs and ADRs it prints for those paths' domains (the map is
-   [`machine/architecture_map.json`](machine/architecture_map.json), `code_paths` over `domains`). Read them; a grep is not reading. (For the constitution, the digest-first rule in the box above applies.) Then also read any ADR
-   that amends them ([`decisions/INDEX.md`](decisions/INDEX.md), newest first).
+   `python3 tools/design_gate.py needs <paths>`; it prints the domains of those paths (the map is
+   [`machine/architecture_map.json`](machine/architecture_map.json), `code_paths` over `domains` and `full`). How much to read
+   (ADR-0370):
+   1. **Own area in full:** every document and ADR of the domains whose behaviour the change alters.
+   2. **Neighbouring areas by summary:** `docs/design-digests/<domain>.md`. When a summary line touches your change, read its
+      source section. If a summary and an original disagree, the original wins; report the error.
+   3. **Always in full, never by summary:** crypto, identity and device control, frozen wire objects, and anything that changes
+      what a Beacon or another person can learn. The tool enforces this from the map (`full`).
+   4. A change without a behaviour change (formatting, tests, copy) may use summaries for every area. The tool can only see
+      this for test, fixture and copy files; elsewhere it still asks for the `full` domains.
+   5. The trailer says which: `Design-Read: groups, crypto_1to1 (summary)`. Never claim more than was read.
+
+   Every summary line ends with its source; `python3 tools/design_digest.py check` (in `make check`) fails when a source
+   changes, until you compare the summary with it and run `design_digest.py seen <domain>`.
+
+   A domain without a summary is read in full. Read them; a grep is not reading. (For the constitution, the digest-first rule
+   in the box above applies.) Then also read any ADR that amends them ([`decisions/INDEX.md`](decisions/INDEX.md), newest first).
 2. **Every code commit carries two trailers**, enforced by the `commit-msg` hook (`make hooks` installs it once per clone;
    `--no-verify` is a violation of this rule):
    `Design-Read: <domain ids>` and `Design-Departures: none | <ADR/waiver/requirement ids>`. A departure is anything that
