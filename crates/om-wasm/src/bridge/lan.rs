@@ -732,8 +732,6 @@ pub fn typing_do(
     })
 }
 
-/// `service` or `bridge`.
-
 #[cfg(test)]
 mod typing_tests {
     use super::*;
