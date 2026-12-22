@@ -53,6 +53,8 @@ jobs:
             [ -e "$lock" ] || continue
             (cd "$(dirname "$lock")" && cargo fetch --locked) || echo "::warning::$lock is out of date; its crates were not fetched"
           done
+      - name: Python packages the evidence scripts import
+        run: python3 -m pip install --disable-pip-version-check cryptography==46.0.5 hypothesis==6.151.5
       - name: Design, evidence and TLC
         run: make preflight-full evidence tlc check manifest registries
       - name: Continuity bundle builds and verifies offline
