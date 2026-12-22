@@ -110,8 +110,16 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: api35-swangle, api: 35, gpu: swangle_indirect }
+          - { name: api35-guest, api: 35, gpu: guest }
+          - { name: api34-swiftshader, api: 34, gpu: swiftshader_indirect }
     env:
-      IMAGE: system-images;android-35;google_apis;x86_64
+      IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
+      GPU: ${{ matrix.gpu }}
       # avdmanager and the emulator otherwise disagree about where the AVD lives on this runner.
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
@@ -136,7 +144,7 @@ jobs:
           echo no | "$tools/avdmanager" create avd -n ci -k "$IMAGE" -d pixel_6
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           mkdir -p "$RUNNER_TEMP/emulator"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu swiftshader_indirect -feature -Vulkan > "$RUNNER_TEMP/emulator/emulator.log" 2>&1 &
+          { st=0; nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -camera-back none -gpu "$GPU" || st=$?; echo "emulator exited $st"; } > "$RUNNER_TEMP/emulator/emulator.log" 2>&1 &
           timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { cat "$RUNNER_TEMP/emulator/emulator.log"; exit 1; }
           timeout 600 bash -c 'until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 5; done' || { tail -50 "$RUNNER_TEMP/emulator/emulator.log"; exit 1; }
       - name: Check the app
@@ -146,6 +154,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
-          name: om-android-emulator-${{ github.sha }}
+          name: om-android-emulator-${{ matrix.name }}-${{ github.sha }}
           path: ${{ runner.temp }}/emulator/
           retention-days: 14
