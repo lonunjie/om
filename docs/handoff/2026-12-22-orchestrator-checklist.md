@@ -8,11 +8,11 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 ## 1. Phone first
 | Item | State | Note |
 |---|---|---|
-| Phone profiles in the browser tests | building | first phone slice, a session already at work |
-| Press and hold for a message's actions, swipe to reply | building | same slice |
-| Two tests that forced a desktop window | building | same slice |
-| Phone chat screen and composer to the UX design (thumb reach, 44 px targets) | next | after that slice lands, same files |
-| Firefox: group rooms page stays on "loading" | next | seen once in run 51055831786 |
+| Phone profiles in the browser tests | building | on main; the first run's failures are fixed, waiting for a green run |
+| Press and hold for a message's actions, swipe to reply | done | ADR-UIUX-0021 |
+| Two tests that forced a desktop window | done | |
+| Phone chat screen and composer to the UX design (thumb reach, 44 px targets) | done | one-row composer behind a plus, ADR-UIUX-0021 amendment; not yet tried on a real phone |
+| Firefox: a page never finishes loading in a new context | open | also outside group rooms; cause not known, seen once in run 51055831786 |
 
 ## 2. Guests (ADR-0354)
 | Item | State | Note |
@@ -20,7 +20,7 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Owner's Guests list | done | `apps/web/src/join/GuestsList.tsx`, wired in Settings; the roadmap row was out of date |
 | "Already using OM on another device?" | done | join screen, `RealApp.tsx` |
 | Guest bar waits for the first reply | done | `replyAt` in `apps/web/src/join/guest.ts` |
-| "Already set up in Safari?" rescue on the iPhone home screen | next | |
+| "Already set up in Safari?" rescue on the iPhone home screen | waiting for a person | needs a ruling: ADR-UIUX-0020 decision 4 leaves the choice to the operator |
 | Close a guest's key pools, descriptors and introduction inboxes after 30 days | done | mailboxes already close (R-266) |
 
 ## 3. Free-use ring
@@ -46,9 +46,12 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 ## 6. What people expect from other apps
 | Item | State | Note |
 |---|---|---|
-| Announcement-only groups, make admin, rename a group, admin removal, pins | building | Core has the operations; settings and screens were missing |
+| Announcement-only groups, make admin, rename a group, admin removal, pins | done | [ADR-0366](../../decisions/ADR-0366-what-people-expect-of-groups.md) |
+| Two people changing a group at the same moment can split it for good | next | must be fixed before the release; the repair is designed in ADR-0173 and was never built |
+| The creator of a group can leave it | next | with the split repair |
+| Photos, files, voice notes, forwarding and link previews in groups | next | groups accept only a sticker or a pack file today; the baseline lists files as core |
 | Channels (Publications) | next | decided in [ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md); build after the relay and groups jobs land |
-| Copy text, photo viewer, voice notes and forwarding in groups | next | with the phone chat screen |
+| Copy text, photo viewer | done | the viewer is in one-to-one chats; groups get it with photos |
 | Not planned before the first release: presence, chat folders, starred messages, notes to self, group invite links, topics on screen | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
 | Read receipts | open | optional in the baseline; would start off |
 
