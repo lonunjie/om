@@ -1,0 +1,119 @@
+# The browser end-to-end suite (apps/web/e2e) on GitHub's runners. Manual dispatch only; `pnpm e2e` on the build host is the same suite.
+# Parallel on purpose: the two Core modules build side by side, the web bundles are built once, and each browser is split over 4 machines
+# (each with its own local test Beacons and ports, so they cannot collide). Public repository: logs and artifacts are public; the tests use
+# made-up identities, and traces are off and not uploaded.
+name: browser-tests
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: browser-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core:
+    name: core ${{ matrix.module }}
+    strategy:
+      matrix:
+        include:
+          - { module: base, script: "build:wasm", file: om_wasm.wasm }
+          - { module: groups, script: "build:wasm:groups", file: om_wasm_groups.wasm }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: wasm-${{ matrix.module }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+          restore-keys: wasm-${{ matrix.module }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+      - name: Build the Core module
+        run: |
+          set -eu
+          corepack enable
+          pnpm install --frozen-lockfile
+          rustup toolchain install
+          pnpm --filter @om/core-wasm ${{ matrix.script }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: core-${{ matrix.module }}
+          path: packages/om-core-wasm/dist/${{ matrix.file }}
+          retention-days: 3
+      - name: Machine use
+        if: always()
+        run: nproc; free -h; df -h .; du -sh target node_modules 2>/dev/null || true
+
+  bundles:
+    needs: core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: core-*
+          path: packages/om-core-wasm/dist
+          merge-multiple: true
+      - name: Build the web bundles
+        run: |
+          set -eu
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter @om/web e2e:build
+          tar -cf "$RUNNER_TEMP/bundles.tar" apps/web/dist apps/web/dist-harness apps/web/dist-e2e apps/web/dist-core-e2e apps/web/dist-groups-e2e apps/web/dist-relay-e2e apps/web/dist-setup-e2e packages/*/dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundles
+          path: ${{ runner.temp }}/bundles.tar
+          retention-days: 3
+
+  test:
+    needs: bundles
+    name: ${{ matrix.project }} ${{ matrix.shard }}/4
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox, webkit]
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundles
+          path: ${{ runner.temp }}
+      - name: Install
+        run: |
+          set -eu
+          corepack enable
+          pnpm install --frozen-lockfile
+          tar -xf "$RUNNER_TEMP/bundles.tar"
+          pnpm exec playwright install --with-deps ${{ matrix.project }}
+      - name: Browser tests
+        working-directory: apps/web
+        run: |
+          set -u
+          vmstat -n 5 > "$RUNNER_TEMP/vmstat.log" &
+          code=0
+          pnpm exec playwright test -c e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/4 --trace off || code=$?
+          kill %1
+          # CPU busy = 100 - idle - waiting on disk, averaged over the run; memory is the lowest free-plus-cache seen.
+          awk 'NR>3 { n++; busy += 100 - $15 - $16; if (min == "" || $4 + $6 < min) min = $4 + $6 } END { if (n) printf "cpu busy average %d%%, lowest free+cache memory %d MB\n", busy / n, min / 1024 }' "$RUNNER_TEMP/vmstat.log"
+          df -h .
+          exit $code

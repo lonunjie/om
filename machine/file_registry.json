@@ -32,6 +32,13 @@
       "authority": "executable_guardrail"
     },
     {
+      "path": ".github/workflows/browser-tests.yml",
+      "class": "repo_plumbing",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "executable_guardrail"
+    },
+    {
       "path": ".github/workflows/release-monitor.yml",
       "class": "repo_plumbing",
       "domain": "architecture_process",
