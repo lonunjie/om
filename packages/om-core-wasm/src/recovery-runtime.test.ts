@@ -131,3 +131,34 @@ describe("the in-memory store's owner recovery calls", () => {
     expect(await p.perform({ call: "recovery_veto_read", host: at.host, requestDigest: "00".repeat(32) })).toEqual({ result: "many", items: ["aa"] });
   });
 });
+
+describe.skipIf(!existsSync(WASM))("retrying what the Home refused (real Core)", () => {
+  it("keeps one retry pending per profile, however many drains were asked for while it failed", async () => {
+    const memory = createMemoryProvider();
+    memory.setRecoveryPlace({ host: "home.example", scope: "ab".repeat(32) });
+    let refused = 0;
+    const provider: typeof memory = { ...memory, perform: () => { refused += 1; return Promise.resolve({ result: "err", error: { kind: "unavailable" } }); } };
+    const core = await instantiateCore(readFileSync(WASM));
+    const kv = createMemoryKv();
+    const rt = await createCoreRuntime({ core, provider, storage: () => kv, home: HOME, retryMs: 50, recoveryTick: false });
+    const pid = asProfileId("refused");
+    const ctx = await rt.openProfile(pid);
+    const op = asOperationId("c");
+    await rt.dispatch({ kind: "CreateIdentityProfile", ctx, operationId: op, label: "Refused" });
+    const key = await rt.query({ kind: "GetRecoveryKey", ctx, keyOperationId: op });
+    expect(key?.sheet).toMatch(/\S/);
+    await rt.dispatch({ kind: "ConfirmRecoveryKeyStored", ctx, operationId: asOperationId("k"), keyOperationId: op });
+    await rt.flush(pid);
+    refused = 0;
+    await rt.flush(pid);
+    const perDrain = refused; // how many refused calls one drain makes
+    expect(perDrain).toBeGreaterThan(0);
+    // What a foreground poll or a wake does: ask again and again while the Home still refuses.
+    for (let i = 0; i < 20; i++) await rt.flush(pid);
+    refused = 0;
+    await new Promise((r) => setTimeout(r, 500));
+    rt.dispose();
+    // One timer every 50 ms is at most 10 drains in 500 ms. A timer per finished drain made it over 20 times that.
+    expect(refused).toBeLessThanOrEqual(12 * perDrain);
+  }, 60_000);
+});

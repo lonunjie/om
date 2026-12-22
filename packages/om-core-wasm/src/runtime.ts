@@ -270,6 +270,8 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
   const subscribers = new Set<{ readonly selector: CoreQuery; readonly listener: (r: never) => void; last: string }>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const draining = new Map<string, Promise<void>>();
+  const following = new Map<string, Promise<void>>(); // the one further drain waiting behind a running one
+  const retrying = new Set<string>(); // profiles with a retry timer already set
   const inflight = new Set<string>();
   const callTimers = new Map<ProfileId, ReturnType<typeof setTimeout>>();
   let disposed = false;
@@ -433,8 +435,10 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
   // ---------------------------------------------------------------------------------------------- network
 
   function scheduleRetry(profileId: ProfileId): void {
-    if (disposed || !autoDrain || retryMs <= 0) return;
-    const t = setTimeout(() => { timers.delete(t); void flush(profileId); }, retryMs);
+    // One retry per profile: a second timer would be a second chain of retries, and polling would add one more each time.
+    if (disposed || !autoDrain || retryMs <= 0 || retrying.has(profileId)) return;
+    retrying.add(profileId);
+    const t = setTimeout(() => { timers.delete(t); retrying.delete(profileId); void flush(profileId); }, retryMs);
     timers.add(t);
   }
 
@@ -500,8 +504,15 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
   }
 
   function flush(profileId: ProfileId): Promise<void> {
+    const waiting = following.get(profileId);
+    if (waiting) return waiting;
     const running = draining.get(profileId);
-    if (running) return running.then(() => flush(profileId)); // run once more so late work is not missed
+    if (running) {
+      // Run once more so late work is not missed. Everyone who asks during this drain shares that one further drain.
+      const next = running.then(() => { following.delete(profileId); return flush(profileId); });
+      following.set(profileId, next);
+      return next;
+    }
     const p = drainLoop(profileId).catch(() => undefined).finally(() => { draining.delete(profileId); });
     draining.set(profileId, p);
     return p;
