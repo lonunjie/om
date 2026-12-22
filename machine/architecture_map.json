@@ -1032,6 +1032,19 @@
   ],
   "design_gate_since": "7e07724",
   "design_gate_late_trailers": {
+    "6083736f": {
+      "read": [
+        "client_endpoint_distribution",
+        "constitution_governance",
+        "discovery_first_contact",
+        "metadata_privacy",
+        "provider_deployment_supply_chain",
+        "relay_reachability",
+        "ux_accessibility_personalization"
+      ],
+      "departures": "ADR-0183",
+      "note": "Sigstore public-log receipts and digest-log expiry fix; five domains left out of Design-Read at commit time; recorded 2026-12-22 with the operator's yes. For those five, read in full afterwards every document and ADR the gate lists (for constitution_governance and the constitutional documents of other domains, CONSTITUTION_DIGEST.md instead of the originals, as the AGENTS rule allows); for client_endpoint_distribution and provider_deployment_supply_chain only what the commit message names, not re-read. No conflict found: what is published is release digests, existing signatures and the release public key, no user data, and no wire, delivery or UI behaviour changes; the Rekor v1 entry kind differs from ADR-0133 as deploy/release-log/README.md states, under the ADR-0183 waiver."
+    },
     "7e24ef1b": {
       "read": [
         "provider_deployment_supply_chain"
