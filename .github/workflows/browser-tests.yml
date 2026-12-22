@@ -26,7 +26,14 @@ jobs:
         with:
           node-version: "24"
           package-manager-cache: false
+      # A finished module is reused as long as nothing it is made from has changed: the crates, the registries they embed, the toolchain.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: module
+        with:
+          path: packages/om-core-wasm/dist/${{ matrix.file }}
+          key: core-module-${{ matrix.module }}-${{ hashFiles('crates/**', 'spec/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/om-core-wasm/build.mjs') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.module.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.cargo/registry
@@ -35,6 +42,7 @@ jobs:
           key: wasm-${{ matrix.module }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
           restore-keys: wasm-${{ matrix.module }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
       - name: Build the Core module
+        if: steps.module.outputs.cache-hit != 'true'
         run: |
           set -eu
           corepack enable
