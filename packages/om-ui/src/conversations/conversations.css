@@ -224,13 +224,19 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-link-draft__title { flex: 1 1 auto; min-inline-size: 0; font: inherit; color: var(--om-color-text-primary); }
 .om-link-draft__offer { flex-basis: 100%; justify-content: flex-start; }
 
-/* The undo countdown (ADR-0361): the fill is the time left. It drains toward the start of the line. */
+/* The undo countdown (ADR-0361): quieter and smaller than the other buttons. The gray is the part still pressable-looking; the disabled look
+   beneath it shows from the start of the line as the time runs out. The touch target stays full size; only the painted shape is smaller. */
 .om-undo { display: inline-flex; }
-.om-undo > button { position: relative; overflow: hidden; isolation: isolate; min-width: 7rem; }
-.om-undo__fill { position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--om-color-accent) 30%, transparent); transform-origin: left center; animation: om-undo-drain linear both; pointer-events: none; }
-:dir(rtl) .om-undo__fill { transform-origin: right center; }
-.om-undo:not([data-choice="accept"]) .om-undo__fill { background: color-mix(in srgb, var(--om-color-danger-fg) 30%, transparent); }
-.om-undo__left { margin-inline-start: var(--om-space-2); font-variant-numeric: tabular-nums; }
-@keyframes om-undo-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.om-undo:not([data-calm]) { animation: om-undo-gone linear forwards; }
+.om-undo > .om-button, .om-undo > .om-button:not(:disabled):hover { position: relative; padding: 0; border: 0; background: transparent; font-size: var(--om-text-sm-size); }
+.om-undo__face { display: flex; align-items: center; justify-content: center; gap: var(--om-space-2); box-sizing: border-box; min-inline-size: 5.5rem; block-size: calc(var(--om-target-min) - 10px); padding-inline: var(--om-space-4); border-radius: var(--om-radius-md); background: color-mix(in srgb, var(--om-color-text-primary) 6%, var(--om-color-bg-surface)); color: var(--om-color-text-muted); }
+.om-undo__fill, .om-undo[data-calm] .om-undo__face { background: color-mix(in srgb, var(--om-color-text-primary) 16%, var(--om-color-bg-surface)); color: var(--om-color-text-primary); }
+.om-undo__fill { position: absolute; inset: 5px 0; pointer-events: none; animation: om-undo-sweep linear both; }
+:dir(rtl) .om-undo__fill { animation-name: om-undo-sweep-rtl; }
+.om-undo__left { font-variant-numeric: tabular-nums; }
+@keyframes om-undo-sweep { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
+@keyframes om-undo-sweep-rtl { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 100% 0 0); } }
+@keyframes om-undo-gone { from { opacity: 1; } to { opacity: 0; } }
+@media (forced-colors: active) { .om-undo__face { border: 1px solid ButtonText; } }
 
 .om-conv-view__joined { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: var(--om-space-2); padding: 0 var(--om-space-4); }

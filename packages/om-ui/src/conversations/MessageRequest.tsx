@@ -34,12 +34,12 @@ export interface MessageRequestProps {
 type Phase = "idle" | "confirm_block" | "confirm_report" | "held" | "busy" | "done";
 
 /**
- * Undo, with the time left drawn as its own fill draining away (ADR-0361): full when just chosen, empty when it is sent, coloured by
- * what is about to happen. With motion reduced the fill gives way to the seconds left.
+ * Undo, with its time drawn on the button (ADR-0361): a muted gray button whose disabled look sweeps in from the start of the line, so it
+ * looks fully disabled when the choice is sent, then fades. With motion reduced it stays still and shows the seconds left.
  */
 function UndoButton({ held, label, onUndo }: { readonly held: Held; readonly label: string; readonly onUndo: () => void }) {
   const calm = useReducedMotion();
-  // Fixed when shown: a card that comes back halfway through starts its fill halfway.
+  // Fixed when shown: a card that comes back halfway through starts its sweep halfway.
   const [elapsed] = useState(() => Math.max(0, held.ms - (held.dueAt - Date.now())));
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -47,12 +47,16 @@ function UndoButton({ held, label, onUndo }: { readonly held: Held; readonly lab
     const t = setInterval(() => { setNow(Date.now()); }, 250);
     return () => { clearInterval(t); };
   }, [calm]);
+  // The sweep ends a moment early, so the fully disabled button can fade before it goes.
+  const fade = Math.min(300, held.ms);
   return (
-    <span className="om-undo" data-choice={held.choice} data-calm={calm ? "" : undefined}>
+    <span className="om-undo" data-choice={held.choice} data-calm={calm ? "" : undefined} style={calm ? undefined : { animationDuration: `${String(fade)}ms`, animationDelay: `${String(held.ms - fade - elapsed)}ms` }}>
       <Button onClick={onUndo}>
-        {calm ? null : <span className="om-undo__fill" aria-hidden="true" style={{ animationDuration: `${String(held.ms)}ms`, animationDelay: `-${String(elapsed)}ms` }} />}
-        <span className="om-undo__label">{label}</span>
-        {calm ? <span className="om-undo__left" aria-hidden="true">{Math.max(1, Math.ceil((held.dueAt - now) / 1000))}</span> : null}
+        <span className="om-undo__face">
+          {label}
+          {calm ? <span className="om-undo__left" aria-hidden="true">{Math.max(1, Math.ceil((held.dueAt - now) / 1000))}</span> : null}
+        </span>
+        {calm ? null : <span className="om-undo__face om-undo__fill" aria-hidden="true" style={{ animationDuration: `${String(held.ms - fade)}ms`, animationDelay: `-${String(elapsed)}ms` }}>{label}</span>}
       </Button>
     </span>
   );
