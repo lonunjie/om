@@ -35,8 +35,9 @@ constitution: ## constitution digest: sources resolve, ids unique, within word b
 tests: ## unit tests for tools (tests/)
 	$(PY) -m unittest discover -s tests -v
 
-hooks: ## install the design-gate commit-msg hook for this clone (shared by its worktrees)
-	git config core.hooksPath tools/hooks
+hooks: ## install the design-gate commit-msg hook for this clone (shared by its worktrees; global hooks keep running)
+	@if [ "$$(git config --local core.hooksPath)" = tools/hooks ]; then git config --local --unset core.hooksPath; fi
+	install -m 755 tools/hooks/commit-msg "$$(git rev-parse --git-common-dir)/hooks/commit-msg"
 
 core-guard: ## Rust Core guard: no test-only provider reachable from production, no stray unsafe (no toolchain needed)
 	$(PY) tools/core_guard.py
