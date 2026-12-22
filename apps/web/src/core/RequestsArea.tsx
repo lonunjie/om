@@ -1,9 +1,9 @@
 // Message requests, by how the person reached you (ADR-0360). Someone who used an invite link you made is expected, so their request
 // sits at the top of the chat list. Anyone can use a public address, so those wait together behind one row and open their own page.
 // The page also keeps what was ignored, so a wrong tap can be taken back.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { IntroductionLoad, IntroductionRequest } from "@om/platform-api";
-import { Button, Icon, IconButton, MessageRequest, StrangerPressure, Text, introductionCollisions, type ConversationServices } from "@om/ui";
+import { Button, Icon, IconButton, MessageRequest, StrangerPressure, Text, introductionCollisions, resumeHeld, type ConversationServices, type HoldStore } from "@om/ui";
 import { conversationCopy, groupsCopy, requestsCopy as c } from "../copy/en";
 
 /** How long Accept and Block can be undone before anything is sent (ADR-0360). */
@@ -18,7 +18,15 @@ const readIgnored = (profile: string): ReadonlySet<string> => {
   } catch { return new Set(); }
 };
 
+const HELD_KEY = "om.requests-held-v1.";
+/** Accept or Block chosen and not yet sent, so that closing OM does not lose it. */
+const holdStore = (profile: string): HoldStore => ({
+  read: () => { try { return globalThis.localStorage.getItem(HELD_KEY + profile); } catch { return null; } },
+  write: (value) => { try { globalThis.localStorage.setItem(HELD_KEY + profile, value); } catch { /* it still sends while OM is open */ } },
+});
+
 export interface Requests {
+  readonly holds: HoldStore;
   /** Waiting and not ignored: from an invite link, then from the public address. */
   readonly invited: readonly IntroductionRequest[];
   readonly others: readonly IntroductionRequest[];
@@ -51,8 +59,12 @@ export function useRequests(services: ConversationServices): Requests {
     setMarks({ profile, ids: next });
     try { globalThis.localStorage.setItem(KEY + profile, JSON.stringify([...next].slice(-KEEP))); } catch { /* ignored until OM closes, at least */ }
   };
+  const holds = useMemo(() => holdStore(profile), [profile]);
+  // What was chosen before OM closed goes out now, wherever the person happens to be.
+  useEffect(() => { resumeHeld(services, items, REQUEST_HOLD_MS, holds); }, [services, items, holds]);
   const shown = items.filter((r) => !ids.has(r.id));
   return {
+    holds,
     invited: shown.filter((r) => r.viaAddress !== true),
     others: shown.filter((r) => r.viaAddress === true),
     ignored: items.filter((r) => ids.has(r.id)),
@@ -64,7 +76,8 @@ export function useRequests(services: ConversationServices): Requests {
 
 interface Named { readonly id: string; readonly name: string }
 
-function Cards({ services, requests, among, contacts, ignore }: {
+function Cards({ services, requests, among, contacts, ignore, holds }: {
+  readonly holds: HoldStore;
   readonly services: ConversationServices;
   readonly requests: readonly IntroductionRequest[];
   /** Every waiting request, so two with one name are told apart wherever each is shown. */
@@ -75,7 +88,7 @@ function Cards({ services, requests, among, contacts, ignore }: {
   const collisionOf = introductionCollisions(contacts, among);
   return requests.map((r) => (
     <div key={r.id} className="om-card">
-      <MessageRequest services={services} request={r} copy={conversationCopy} sameName={collisionOf(r.id)} sameNameCopy={groupsCopy.sameName} onIgnore={ignore} holdMs={REQUEST_HOLD_MS} />
+      <MessageRequest services={services} request={r} copy={conversationCopy} sameName={collisionOf(r.id)} sameNameCopy={groupsCopy.sameName} onIgnore={ignore} holdMs={REQUEST_HOLD_MS} holdStore={holds} />
     </div>
   ));
 }
@@ -89,7 +102,7 @@ export function RequestsOnTop({ services, requests, contacts, heading, onOpen }:
   if (invited.length === 0 && !row) return null;
   return (
     <section className="om-page om-stack" aria-label={heading}>
-      <Cards services={services} requests={invited} among={[...invited, ...others]} contacts={contacts} ignore={ignore} />
+      <Cards services={services} requests={invited} among={[...invited, ...others]} contacts={contacts} ignore={ignore} holds={requests.holds} />
       {row ? (
         <button type="button" className="om-requests-row" onClick={onOpen}>
           <span className="om-requests-row__text">
@@ -115,7 +128,7 @@ export function RequestsPage({ services, requests, contacts, backLabel, onBack }
       </header>
       <div className="om-page om-stack">
         <StrangerPressure services={services} copy={conversationCopy.pressure} />
-        <Cards services={services} requests={others} among={[...invited, ...others]} contacts={contacts} ignore={ignore} />
+        <Cards services={services} requests={others} among={[...invited, ...others]} contacts={contacts} ignore={ignore} holds={requests.holds} />
         {others.length === 0 ? <Text as="p" tone="secondary">{c.none}</Text> : null}
         {ignored.length === 0 ? null : (
           <details className="om-requests-ignored">

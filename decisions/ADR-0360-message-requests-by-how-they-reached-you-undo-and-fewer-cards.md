@@ -1,6 +1,6 @@
 # ADR-0360 — Message requests by how they reached you, a short undo, and fewer cards on the chat list
 
-- **Status:** Accepted by operator direction (Majal, 2026-12-22: "yes build and improve on all of them", "include an undo thing in case the user pressed the wrong button"). It amends no audited text. It changes [`ADR-0359`](ADR-0359-one-alerts-area-at-the-top-of-the-chat-list.md) (the 80% alert, the notifications card) and the ADR-UIUX-0019 amendment that showed What's new once on the chat list. Nothing here is released.
+- **Status:** Accepted by operator direction (Majal, 2026-12-22: "yes build and improve on all of them", "include an undo thing in case the user pressed the wrong button"). It amends no audited text. Point 4 is changed by [`ADR-0361`](ADR-0361-own-invites-add-their-first-user-and-the-undo-shows-its-time.md): leaving OM now sends the choice instead of dropping it. It changes [`ADR-0359`](ADR-0359-one-alerts-area-at-the-top-of-the-chat-list.md) (the 80% alert, the notifications card) and the ADR-UIUX-0019 amendment that showed What's new once on the chat list. Nothing here is released.
 - **Date:** 2026-12-22
 - **Decided by:** operator (that an alert is something actionable; no What's new card; requests split; an undo); the agent (the wording of the rule, the 10 seconds, where ignored requests go).
 - **Builds on:** ADR-0181 (one aggregated stranger notice), ADR-0290 (public address), ADR-0295 and ADR-0319 (blocking), ADR-0359.

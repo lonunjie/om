@@ -28,6 +28,7 @@ test("two identities on the real Core: invite, introduction, messages both ways,
   // Alice: first run, then show her invite link.
   await onboard(page, { stopAt: "invite" });
   await expect(page.getByText("E2E LOOPBACK PROVIDER, NOT PRODUCTION")).toBeVisible();
+  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+(?:~[A-Za-z0-9_-]+){0,2}$/);

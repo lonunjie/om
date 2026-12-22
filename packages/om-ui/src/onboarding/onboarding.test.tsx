@@ -407,6 +407,22 @@ describe("invite_first", () => {
     expect(tp.shared[0]).toMatchObject({ title: "Join me", url: expect.stringMatching(/^om:invite\//) as string });
   });
 
+  it("a new invite adds its first user unless the switch is off (ADR-0361)", async () => {
+    for (const off of [false, true]) {
+      const r = rig();
+      const tp = makePlatform({ share: "shared" });
+      const view = await toInviteFirst(r, tp);
+      const toggle = screen.getByRole("switch", { name: /Add them automatically/ });
+      expect((toggle as HTMLInputElement).checked).toBe(true);
+      if (off) await userEvent.click(toggle);
+      await click("Share invite link");
+      await waitFor(() => { expect(tp.shared).toHaveLength(1); });
+      const asked = (await r.h.pendingOperations(r.ctx)).filter((o) => o.intentKind === "SetInviteAutoAccept");
+      expect(asked).toHaveLength(off ? 0 : 1);
+      view.view.unmount();
+    }
+  });
+
   it("QR and scan show when their slots exist; camera permission is requested only on click", async () => {
     const r = rig();
     const tp = makePlatform({ camera: "granted", share: "unavailable" });

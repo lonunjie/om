@@ -53,6 +53,7 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 });
 
   await walkSetup(page, { stopAt: "invite", name: "Alice" });
+  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+(?:~[A-Za-z0-9_-]+){0,2}$/);

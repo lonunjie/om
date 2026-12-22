@@ -41,6 +41,7 @@ test("someone already set up opens a link, can say not now, and an unusable link
   await alice.goto("/");
   await alice.getByRole("button", { name: "Say hi" }).first().click();
   await walkSetup(alice, { stopAt: "invite", name: "Alice" });
+  await alice.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await alice.getByRole("button", { name: "Copy link" }).click();
   const link = (await alice.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   await expect(alice.getByRole("button", { name: "Settings" })).toBeVisible();

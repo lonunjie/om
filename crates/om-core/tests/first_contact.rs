@@ -680,3 +680,95 @@ fn a_v2_profile_loads_and_drops_what_cannot_finish_under_the_new_flow() {
             .all(|i| i["revoked"] == true || i["used"] == true)
     );
 }
+
+/// Bob uses Alice's invite after Alice chose what to do with it and, optionally, after some time.
+fn invited(d: &mut Duo, auto: bool, later_ms: u64) {
+    let link = link_of(&mut d.alice, &d.a, "inv");
+    if auto {
+        d.alice.dispatch(
+            &d.a,
+            "auto",
+            IntentBody::SetInviteAutoAccept {
+                invite_operation_id: "inv".into(),
+                enabled: true,
+            },
+        );
+    }
+    let now = d.alice.clock.get();
+    d.alice.clock.set(now + later_ms);
+    d.bob
+        .dispatch(&d.b, "acc", IntentBody::AcceptInvitation { link });
+    d.bob.flush_net(&d.b);
+    d.bob.flush_net(&d.b);
+    d.alice.poll(&d.a);
+}
+
+fn requests(d: &Duo) -> Vec<IntroductionRequest> {
+    d.alice.query(Query::GetIntroductions { ctx: d.a.clone() })
+}
+
+#[test]
+fn an_invite_set_to_add_its_first_user_needs_no_second_yes() {
+    let mut d = duo();
+    invited(&mut d, true, 0);
+    assert!(requests(&d).is_empty(), "nothing is left to accept");
+    settle_all(&mut [(&mut d.alice, &d.a), (&mut d.bob, &d.b)]);
+    let l: Vec<ConversationSummary> = d
+        .alice
+        .query(Query::GetConversationList { ctx: d.a.clone() });
+    assert_eq!(l[0].relationship, RelationshipStateCode::Active);
+    assert!(l[0].joined_by_invite, "and Alice is told how Bob got there");
+}
+
+#[test]
+fn without_that_choice_or_after_a_day_the_request_still_waits() {
+    for (auto, later_ms) in [(false, 0), (true, 25 * 60 * 60 * 1000)] {
+        let mut d = duo();
+        invited(&mut d, auto, later_ms);
+        assert_eq!(requests(&d).len(), 1, "auto {auto}, later {later_ms}");
+    }
+}
+
+#[test]
+fn someone_accepted_can_be_blocked_before_they_have_been_online_again() {
+    let mut d = duo();
+    requested(&mut d);
+    let req = first_intro(&d);
+    d.alice.dispatch(
+        &d.a,
+        "ok",
+        IntentBody::AcceptIntroduction { request_id: req.id },
+    );
+    d.alice.flush_net(&d.a);
+    assert_eq!(rel_state(&d.alice, &d.a), "accepted_unbound");
+    let person = d
+        .alice
+        .query::<Vec<ConversationSummary>>(Query::GetConversationList { ctx: d.a.clone() })[0]
+        .person_id
+        .clone();
+    let confirmation = common::confirmation(&mut d.alice, &d.a, "BlockPerson", &person);
+    d.alice.dispatch(
+        &d.a,
+        "block",
+        IntentBody::BlockPerson {
+            person_id: person,
+            scope: BlockScope::Local,
+            confirmation,
+        },
+    );
+    let deposits_before = d.net.deposit_count();
+    d.bob.poll(&d.b); // Bob sees the accept and answers with his half
+    d.bob.flush_net(&d.b);
+    let bobs = d.net.deposit_count() - deposits_before;
+    d.alice.poll(&d.a);
+    d.alice.flush_net(&d.a);
+    assert_eq!(
+        d.net.deposit_count() - deposits_before,
+        bobs,
+        "Alice sends nothing back to someone she blocked"
+    );
+    let l: Vec<ConversationSummary> = d
+        .alice
+        .query(Query::GetConversationList { ctx: d.a.clone() });
+    assert!(l[0].blocked);
+}

@@ -938,6 +938,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             IntentBody::AcceptIntroduction { request_id } => {
                 self.accept_introduction(op, request_id)
             }
+            IntentBody::SetInviteAutoAccept {
+                invite_operation_id,
+                enabled,
+            } => self.set_invite_auto_accept(invite_operation_id, *enabled),
             IntentBody::SendMessage {
                 conversation_id,
                 draft,
@@ -1527,6 +1531,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.st.app.invites.insert(
             op.clone(),
             InviteRec {
+                auto_accept_until_ms: 0,
                 operation_id: op.clone(),
                 invite_id: hex(&invite_id),
                 link,
@@ -1747,6 +1752,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 peer_keys: vec![],
                 route_health: Default::default(),
                 disappear: Default::default(),
+                joined_by_invite: false,
                 blocked: false,
                 integrity_failures: 0,
                 created_at: self.now_ms,
@@ -4032,6 +4038,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 peer_keys: vec![],
                 route_health: Default::default(),
                 disappear: Default::default(),
+                joined_by_invite: false,
                 blocked: false,
                 integrity_failures: 0,
                 created_at: self.now_ms,
@@ -4416,10 +4423,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let label = sanitize_label(&desc.label);
         let request_id = self.rand_id("req");
         let person_id = self.rand_id("person");
+        let auto = inv.address.is_none() && inv.auto_accept_until_ms > self.now_ms;
         self.st.app.intros.insert(
             request_id.clone(),
             IntroRec {
-                request_id,
+                request_id: request_id.clone(),
                 invite_operation_id: invite_op.to_string(),
                 person_id,
                 display_name: if label.is_empty() {
@@ -4433,6 +4441,60 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 request_digest: Some(request_digest),
             },
         );
+        if auto {
+            self.accept_by_invite(&request_id);
+        }
+    }
+
+    /// The invite said to add its first user (ADR-0361). When that cannot be done now (no spare mailbox yet), the
+    /// request simply stays, to be accepted by hand.
+    fn accept_by_invite(&mut self, request_id: &str) {
+        let Some(person) = self
+            .st
+            .app
+            .intros
+            .get(request_id)
+            .map(|i| i.person_id.clone())
+        else {
+            return;
+        };
+        let op = OperationId::from(self.rand_id("op"));
+        if matches!(
+            self.accept_introduction(&op, request_id),
+            OutcomeClass::PendingNetwork
+        ) && let Some(r) = self
+            .st
+            .app
+            .relationships
+            .values_mut()
+            .find(|r| r.person_id == person)
+        {
+            r.joined_by_invite = true;
+        }
+    }
+
+    fn set_invite_auto_accept(
+        &mut self,
+        operation_id: &OperationId,
+        enabled: bool,
+    ) -> OutcomeClass {
+        let Some(i) = self.st.app.invites.get_mut(operation_id) else {
+            return OutcomeClass::Rejected {
+                reason: RejectReason::NotFound,
+            };
+        };
+        if i.address.is_some() || i.revoked {
+            return OutcomeClass::Rejected {
+                reason: RejectReason::Invalid,
+            };
+        }
+        let made = i.expires_at.saturating_sub(INVITE_TTL_MS);
+        i.auto_accept_until_ms = if enabled {
+            (made + DAY_MS).min(i.expires_at)
+        } else {
+            0
+        };
+        OutcomeClass::Committed
     }
 
     fn count_failure(&mut self, conv: &str) {

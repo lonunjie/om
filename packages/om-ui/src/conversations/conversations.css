@@ -223,3 +223,14 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-link-draft__host { flex: none; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); color: var(--om-color-text-secondary); }
 .om-link-draft__title { flex: 1 1 auto; min-inline-size: 0; font: inherit; color: var(--om-color-text-primary); }
 .om-link-draft__offer { flex-basis: 100%; justify-content: flex-start; }
+
+/* The undo countdown (ADR-0361): the fill is the time left. It drains toward the start of the line. */
+.om-undo { display: inline-flex; }
+.om-undo > button { position: relative; overflow: hidden; isolation: isolate; min-width: 7rem; }
+.om-undo__fill { position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--om-color-accent) 30%, transparent); transform-origin: left center; animation: om-undo-drain linear both; pointer-events: none; }
+:dir(rtl) .om-undo__fill { transform-origin: right center; }
+.om-undo:not([data-choice="accept"]) .om-undo__fill { background: color-mix(in srgb, var(--om-color-danger-fg) 30%, transparent); }
+.om-undo__left { margin-inline-start: var(--om-space-2); font-variant-numeric: tabular-nums; }
+@keyframes om-undo-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+.om-conv-view__joined { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: var(--om-space-2); padding: 0 var(--om-space-4); }

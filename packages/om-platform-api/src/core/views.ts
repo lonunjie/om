@@ -62,6 +62,8 @@ export interface ConversationSummary {
   readonly closed?: boolean;
   /** This profile blocked the contact (ADR-0319): their messages are dropped and nothing can be sent until UnblockPerson. Absent when false. */
   readonly blocked?: boolean;
+  /** Added without asking, through an invite set to do that (ADR-0361). Absent when false. */
+  readonly joinedByInvite?: boolean;
   /** Changes whenever the contact's profile photo changes (ADR-0357); absent when there is none. Read it with GetPhoto. */
   readonly photoTag?: string;
 }

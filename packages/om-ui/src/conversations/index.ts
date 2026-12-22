@@ -9,6 +9,7 @@ export * from "./ConversationView";
 export * from "./Composer";
 export * from "./PeerRecovery";
 export * from "./MessageRequest";
+export * from "./heldChoices";
 export * from "./StrangerPressure";
 export * from "./Avatar";
 export * from "./Attachments";

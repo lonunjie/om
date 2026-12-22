@@ -34,6 +34,7 @@ interface Outcome { readonly ok: boolean; readonly reason?: string; readonly equ
 async function contacts(page: Page): Promise<void> {
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite" });
+  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/\/#invite\//);

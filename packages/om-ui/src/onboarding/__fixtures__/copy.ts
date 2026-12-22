@@ -59,7 +59,7 @@ export const testCopy: OnboardingCopy = {
   },
   invite: {
     heading: "Add your first contact", body: "Invite someone you know.", share: "Share invite link", shareTitle: "Join me", shareText: "Open this link in OM.",
-    shareFailed: "Sharing failed", copyLink: "Copy link", copied: "Copied", copyFailed: "Copy failed", sharedByCopy: "Link copied", linkLabel: "Your invite link", expires: (ms) => `Expires at ${String(ms)}`,
+    shareFailed: "Sharing failed", copyLink: "Copy link", copied: "Copied", copyFailed: "Copy failed", sharedByCopy: "Link copied", linkLabel: "Your invite link", autoAdd: "Add them automatically", autoAddHint: "For the first person, within a day", expires: (ms) => `Expires at ${String(ms)}`,
     showQr: "Show my QR", qrLabel: "Your invite QR code", scan: "Scan QR", scanDenied: "Camera not allowed", scanNothing: "Nothing scanned",
     acceptHeading: "Accept an invitation", acceptLabel: "Invitation link", haveInvite: "Have an invite?", accept: "Accept invitation",
     parseError: { empty: "Enter a link", too_long: "That link is too long", malformed: "That is not an OM invitation" },

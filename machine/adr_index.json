@@ -4032,6 +4032,19 @@
       "date": "2026-12-22",
       "path": "decisions/ADR-0360-message-requests-by-how-they-reached-you-undo-and-fewer-cards.md",
       "amends": [],
+      "amended_by": [
+        "ADR-0361"
+      ]
+    },
+    {
+      "id": "ADR-0361",
+      "title": "An invite can add its first user by itself; Undo shows its time and is not lost; block before the other side connects",
+      "status": "Accepted by operator direction (Majal, 2026-12-22: \"yes, make all four changes and push them to main\"; \"i think we should allow blocking eve",
+      "date": "2026-12-22",
+      "path": "decisions/ADR-0361-own-invites-add-their-first-user-and-the-undo-shows-its-time.md",
+      "amends": [
+        "ADR-0360"
+      ],
       "amended_by": []
     }
   ]

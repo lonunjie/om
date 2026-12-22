@@ -75,6 +75,7 @@ export async function startLockedPerson(browser: Browser, name: string): Promise
 
 /** The person's own invite link, from the first-run invite screen (and leaves that screen). */
 export async function firstLink(p: Person): Promise<string> {
+  await p.page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await p.page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await p.page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/\/#invite\//);
@@ -86,6 +87,7 @@ export async function firstLink(p: Person): Promise<string> {
 export async function nextLink(p: Person): Promise<string> {
   await p.page.getByRole("button", { name: "New conversation" }).click();
   const sheet = p.page.getByRole("dialog", { name: "New conversation" });
+  await sheet.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await sheet.getByRole("button", { name: "Show my QR" }).click();
   await expect(sheet.getByRole("figure", { name: "QR code for your invite" })).toBeVisible();
   const link = (await sheet.locator("code[translate=no]").first().textContent())?.trim() ?? "";

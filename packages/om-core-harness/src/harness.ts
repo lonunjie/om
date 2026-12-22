@@ -733,6 +733,8 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         });
         return record(intent, { kind: "Committed" });
       }
+      case "SetInviteAutoAccept":
+        return st.invites.has(intent.inviteOperationId) ? record(intent, { kind: "Committed" }) : rejected("not_found");
       case "AcceptInvitation": {
         const parsed = parseInviteLink(intent.link);
         if (!parsed.ok) return rejected("invalid");

@@ -691,6 +691,12 @@ const SPECS: Readonly<Record<string, Spec>> = {
     },
   },
   "create-invite": { destructive: false, parse: () => ({ intent: (ctx, op) => ({ kind: "CreateInvite", ctx, operationId: op }) }) },
+  "set-invite-auto-accept": { destructive: false, parse: (p) => {
+    const invite = id(p["inviteOperationId"]);
+    const enabled = p["enabled"];
+    if (invite === null || typeof enabled !== "boolean") return null;
+    return { intent: (ctx, op) => ({ kind: "SetInviteAutoAccept", ctx, operationId: op, inviteOperationId: asOperationId(invite), enabled }) };
+  } },
   "accept-invitation": { destructive: false, parse: (p) => {
     const link = p["link"];
     const parsed = typeof link === "string" ? parseInviteLink(link) : null;

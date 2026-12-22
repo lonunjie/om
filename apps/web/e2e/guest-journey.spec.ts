@@ -31,6 +31,7 @@ export async function ownerWithInvite(page: Page): Promise<string> {
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 });
   await walkSetup(page, { name: "Lena" });
+  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = ((await page.locator("code[translate=no]").first().textContent()) ?? "").trim();
   expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+~[A-Za-z0-9_-]{32}/); // a guest pass rides in the link

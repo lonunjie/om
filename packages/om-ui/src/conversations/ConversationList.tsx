@@ -95,7 +95,7 @@ export function ConversationList({ conversations, selectedId, onSelect, copy, un
               </span>
               <span className="om-conv-list__bottom">
                 <span className="om-conv-list__preview" data-empty={preview === null ? "true" : undefined}>
-                  {preview === null ? copy.list.noActivity : <>{preview.lead === "" ? null : <span className="om-conv-list__lead">{preview.lead} </span>}{preview.text}</>}
+                  {preview === null ? (c.joinedByInvite === true ? copy.list.joinedByInvite : copy.list.noActivity) : <>{preview.lead === "" ? null : <span className="om-conv-list__lead">{preview.lead} </span>}{preview.text}</>}
                 </span>
                 {unsettled ? <DeliveryIndicator delivery={unsettled} copy={copy.delivery} /> : null}
                 {count > 0 ? <span className="om-conv-list__unread"><span aria-hidden="true">{count > 99 ? "99+" : count}</span><VisuallyHidden>{copy.list.unread(count)}</VisuallyHidden></span> : null}

@@ -23,6 +23,7 @@ fn private_seeds_are_redacted_in_debug_output_of_every_record_that_holds_one() {
         seed: SecretHex::from(SEED.to_string()),
     };
     let inv = InviteRec {
+        auto_accept_until_ms: 0,
         operation_id: "op".into(),
         invite_id: "ab".repeat(16),
         link: "om:invite/x".into(),

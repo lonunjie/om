@@ -24,6 +24,7 @@ async function switchIdentity(page: Page): Promise<void> {
 async function talk(page: Page): Promise<void> {
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite", name: "Alice" });
+  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();

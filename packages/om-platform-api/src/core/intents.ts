@@ -103,6 +103,8 @@ export interface ConfirmRecoveryKeyStored extends IntentBase { readonly kind: "C
 /** Asks Core for a confirmation nonce bound to a destructive intent `intentKind` and its `target` (see `confirmationTarget`). */
 export interface IssueConfirmation extends IntentBase { readonly kind: "IssueConfirmation"; readonly intentKind: DestructiveIntentKind; readonly target: string }
 export interface CreateInvite extends IntentBase { readonly kind: "CreateInvite" }
+/** Add whoever uses that invite first without asking again, for 24 hours from its making (ADR-0361). */
+export interface SetInviteAutoAccept extends IntentBase { readonly kind: "SetInviteAutoAccept"; readonly inviteOperationId: OperationId; readonly enabled: boolean }
 export interface ReconnectContact extends IntentBase { readonly kind: "ReconnectContact"; readonly accountId: string }
 export interface AcceptInvitation extends IntentBase { readonly kind: "AcceptInvitation"; readonly link: string }
 /** Publish `name@domain` (ADR-0290); `domain` defaults to the Home's own host. Take it down with RevokeInvite on this operation. */
@@ -188,7 +190,7 @@ export type CoreIntent =
   | SendExpressive | SendMessage | SendMessageMentioning | SendMessageWithLinkPreview | ForwardMessage | SendAttachments | SendAttachmentsDirect | WithdrawDirectOffer | SendLocation | SetReaction | EditMessage | DeleteMessage | RetryDelivery | SwitchIdentityProfile | AcceptIntroduction | BlockPerson | UnblockPerson | ShareContact
   | SuspendDevice | ChangePrivacyPolicy | ClearAdaptiveNavigation | OpenOmnibarResult | ShareStaticLocation
   | RevokeInvite | StartCall | AcceptCall | DeclineCall | EndCall | UpdateCallIce | SetCallMedia | SetContactAllowCalls | SetDisappearingTimer | PinNavigationTarget | RestoreHistory
-  | CreateIdentityProfile | ConfirmRecoveryKeyStored | IssueConfirmation | CreateInvite | ReconnectContact | AcceptInvitation
+  | CreateIdentityProfile | ConfirmRecoveryKeyStored | IssueConfirmation | CreateInvite | SetInviteAutoAccept | ReconnectContact | AcceptInvitation
   | PublishAddress | FindAddress | RequestContactByAddress
   | OfferDeviceLink | RequestDeviceLink | ApproveDeviceLink | RejectDeviceLink | RetryDeviceNotice | SetStrictDeviceNotice | SetContactNickname | SetProfilePhoto | RevokeDevice | StartRecovery | VetoRecovery | ConfirmRecovery | DeclinePeerRecovery | ConfirmPeerRecovery | BeginRecovery | RequestRecovery | CancelRecovery | ForgetRecoveryAttempt | CloseIdentity | CheckRecoveryAgain | ResendRecoveryRequest | OfferRecoveryApproval | JoinRecoveryApproval | ReplaceRecoveryKey;
 
@@ -199,7 +201,7 @@ export const INTENT_KINDS: readonly CoreIntentKind[] = [
   "SendExpressive", "SendMessage", "SendMessageMentioning", "SendMessageWithLinkPreview", "ForwardMessage", "SendAttachments", "SendAttachmentsDirect", "WithdrawDirectOffer", "SendLocation", "SetReaction", "EditMessage", "DeleteMessage", "RetryDelivery", "SwitchIdentityProfile", "AcceptIntroduction", "BlockPerson", "UnblockPerson", "ShareContact",
   "SuspendDevice", "ChangePrivacyPolicy", "ClearAdaptiveNavigation", "OpenOmnibarResult", "ShareStaticLocation",
   "RevokeInvite", "StartCall", "AcceptCall", "DeclineCall", "EndCall", "UpdateCallIce", "SetCallMedia", "SetContactAllowCalls", "SetDisappearingTimer", "PinNavigationTarget", "RestoreHistory",
-  "CreateIdentityProfile", "ConfirmRecoveryKeyStored", "IssueConfirmation", "CreateInvite", "ReconnectContact", "AcceptInvitation",
+  "CreateIdentityProfile", "ConfirmRecoveryKeyStored", "IssueConfirmation", "CreateInvite", "SetInviteAutoAccept", "ReconnectContact", "AcceptInvitation",
   "PublishAddress", "FindAddress", "RequestContactByAddress",
   "OfferDeviceLink", "RequestDeviceLink", "ApproveDeviceLink", "RejectDeviceLink", "RetryDeviceNotice", "SetStrictDeviceNotice", "SetContactNickname", "SetProfilePhoto", "RevokeDevice", "StartRecovery", "VetoRecovery", "ConfirmRecovery", "DeclinePeerRecovery", "ConfirmPeerRecovery", "BeginRecovery", "RequestRecovery", "CancelRecovery", "ForgetRecoveryAttempt", "CloseIdentity", "CheckRecoveryAgain", "ResendRecoveryRequest", "OfferRecoveryApproval", "JoinRecoveryApproval", "ReplaceRecoveryKey",
 ];

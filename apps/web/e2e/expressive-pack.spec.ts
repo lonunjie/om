@@ -47,6 +47,7 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible();
   await walkSetup(page, { stopAt: "invite", name: "Alice" });
+  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/#invite\/[A-Za-z0-9_-]+$/);

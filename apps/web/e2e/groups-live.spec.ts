@@ -28,6 +28,7 @@ test("groups on the real Core: invite over the 1:1, join, a message each way bet
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite" });
   await expect(page.getByText("E2E LOCAL RELAY, NOT PRODUCTION")).toBeVisible();
+  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   await addIdentity(page);

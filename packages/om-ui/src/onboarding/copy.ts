@@ -127,6 +127,9 @@ export interface OnboardingCopy {
     /** Sharing is not available here, so the link was copied instead. */
     readonly sharedByCopy: string;
     readonly linkLabel: string;
+    /** The switch on an invite (ADR-0361). */
+    readonly autoAdd: string;
+    readonly autoAddHint: string;
     readonly expires: (epochMs: number) => string;
     readonly showQr: string;
     readonly qrLabel: string;

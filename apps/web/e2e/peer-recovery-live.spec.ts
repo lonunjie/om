@@ -25,6 +25,7 @@ test("a text written while a contact is recovering is held on the real Core, nev
   const fresh = async (): Promise<BrowserContext> => { const c = await browser.newContext({ baseURL: APP, viewport: { width: 1280, height: 800 } }); contexts.push(c); return c; };
   try {
     const alice = await start(await fresh(), "Alice");
+    await alice.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
     await alice.getByRole("button", { name: "Show my QR" }).click();
     const link = ((await alice.locator("code[translate=no]").first().textContent()) ?? "").trim();
     expect(link).toMatch(/\/#invite\//);

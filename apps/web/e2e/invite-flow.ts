@@ -32,6 +32,7 @@ export async function inviteAndChat(browser: Browser, base: string): Promise<{ r
 
   // Alice copies her link with one tap and gets told what to do with it.
   await shot(alice, "01-alice-ready");
+  await alice.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await alice.getByRole("button", { name: "Copy link" }).click();
   await expect(alice.getByText(/Link copied/)).toBeAttached(); // a green tick for the eye, the words for a screen reader
   await alice.getByRole("button", { name: "Show my QR" }).click();

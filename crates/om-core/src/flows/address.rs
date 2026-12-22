@@ -97,6 +97,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let seed = zeroize::Zeroizing::new(seed);
         zeroize::Zeroize::zeroize(&mut ikm);
         let mut rec = InviteRec {
+            auto_accept_until_ms: 0,
             operation_id: op.clone(),
             invite_id: hex(&alias),
             link: String::new(),

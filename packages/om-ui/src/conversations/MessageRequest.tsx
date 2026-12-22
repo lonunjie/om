@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { IntroductionRequest, OutcomeClass } from "@om/platform-api";
-import { confirmWithCore } from "../actions/confirm";
-import { heldFor, hold, type Choice, type Held, type Settled } from "./heldChoices";
+import { heldFor, hold, type Choice, type Held, type HoldStore } from "./heldChoices";
+import { useReducedMotion } from "../shell/theme/useReducedMotion";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import { PatternAvatar } from "../groups/PatternAvatar";
 import type { Named, SameName } from "../groups/sameName";
 import { requestCollision, requestLine, type SameNameCopy } from "./nameCues";
 import type { ConversationCopy } from "./copy";
-import { firstOutcome, resolveIntent, type ConversationServices } from "./services";
+import type { ConversationServices } from "./services";
 import "./conversations.css";
 import "../groups/groups.css";
 
@@ -27,27 +27,38 @@ export interface MessageRequestProps {
   readonly onResolved?: (action: "accept" | "block", outcome: OutcomeClass) => void;
   /** How long Accept and Block wait before anything is sent, with an Undo button meanwhile (ADR-0360). 0 sends at once. */
   readonly holdMs?: number;
+  /** Where a choice not yet sent is kept, so that closing OM does not lose it. */
+  readonly holdStore?: HoldStore;
 }
 
 type Phase = "idle" | "confirm_block" | "confirm_report" | "held" | "busy" | "done";
 
-/** Sends the choice to Core. The block confirmation is issued here, at the moment it is sent, not when the button was pressed. */
-async function send(services: ConversationServices, request: IntroductionRequest, choice: Choice): Promise<Settled> {
-  let r;
-  if (choice === "accept") {
-    r = resolveIntent(services, "accept-introduction", { requestId: request.id });
-  } else {
-    const params = { personId: request.from, scope: "local" } as const;
-    const issued = await confirmWithCore(services, "block-person", params);
-    if (issued.status !== "issued") return { kind: "failed" };
-    r = resolveIntent(services, "block-person", params, issued.token);
-  }
-  if (r.status !== "intent") return { kind: "failed" };
-  const handle = await services.client.dispatch(r.intent);
-  return { kind: "outcome", outcome: await firstOutcome(services, handle.operationId) };
+/**
+ * Undo, with the time left drawn as its own fill draining away (ADR-0361): full when just chosen, empty when it is sent, coloured by
+ * what is about to happen. With motion reduced the fill gives way to the seconds left.
+ */
+function UndoButton({ held, label, onUndo }: { readonly held: Held; readonly label: string; readonly onUndo: () => void }) {
+  const calm = useReducedMotion();
+  // Fixed when shown: a card that comes back halfway through starts its fill halfway.
+  const [elapsed] = useState(() => Math.max(0, held.ms - (held.dueAt - Date.now())));
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!calm) return;
+    const t = setInterval(() => { setNow(Date.now()); }, 250);
+    return () => { clearInterval(t); };
+  }, [calm]);
+  return (
+    <span className="om-undo" data-choice={held.choice} data-calm={calm ? "" : undefined}>
+      <Button onClick={onUndo}>
+        {calm ? null : <span className="om-undo__fill" aria-hidden="true" style={{ animationDuration: `${String(held.ms)}ms`, animationDelay: `-${String(elapsed)}ms` }} />}
+        <span className="om-undo__label">{label}</span>
+        {calm ? <span className="om-undo__left" aria-hidden="true">{Math.max(1, Math.ceil((held.dueAt - now) / 1000))}</span> : null}
+      </Button>
+    </span>
+  );
 }
 
-export function MessageRequest({ services, request, copy, contacts, sameName, sameNameCopy, onIgnore, onResolved, holdMs = 0 }: MessageRequestProps) {
+export function MessageRequest({ services, request, copy, contacts, sameName, sameNameCopy, onIgnore, onResolved, holdMs = 0, holdStore }: MessageRequestProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [status, setStatus] = useState<string | null>(null);
   const [reported, setReported] = useState(false);
@@ -58,13 +69,13 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
 
   const report = services.reportForm;
   const undoRef = useRef<HTMLDivElement>(null);
-  const [choice, setChoice] = useState<Choice | null>(null);
+  const [held, setHeld] = useState<Held | null>(null);
   const resolved = useRef(onResolved);
   resolved.current = onResolved;
 
   /** Shows a held choice until it is sent and answered; also picks one up again after moving around OM. */
   const follow = (h: Held): void => {
-    setChoice(h.choice);
+    setHeld(h);
     setStatus(null);
     setPhase(h.sent() ? "busy" : "held");
     void h.started.then(() => { if (mounted.current) setPhase("busy"); });
@@ -88,8 +99,8 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
   // The button just pressed is gone: put the keyboard and screen reader on what replaced it.
   useEffect(() => { if (phase === "held") undoRef.current?.querySelector("button")?.focus(); }, [phase]);
 
-  const choose = (next: Choice): void => { follow(hold(services.client, request.id, next, holdMs, () => send(services, request, next))); };
-  const undo = (): void => { if (heldFor(services.client, request.id)?.undo() === true) { setChoice(null); setPhase("idle"); } };
+  const choose = (next: Choice): void => { follow(hold(services, request, next, holdMs, holdStore)); };
+  const undo = (): void => { if (heldFor(services.client, request.id)?.undo() === true) { setHeld(null); setPhase("idle"); } };
 
   const idle = phase === "idle";
   return (
@@ -99,10 +110,10 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
       <Text as="p" className="om-request__sender"><bdi>{same === null || sameNameCopy === undefined ? request.displayName : sameNameCopy.of(request.displayName, same.index, same.of)}</bdi> <span className="om-request__unknown">{c.unknownSender}</span>{request.verification === "unverified" ? <> <span className="om-request__unverified" data-verification="unverified">{c.unverified}</span></> : null}</Text>
       {same === null || sameNameCopy === undefined ? null : <Text as="p" size="sm" tone="secondary" className="om-group-samename" data-samename={same.kind}><bdi>{requestLine(sameNameCopy, same)}</bdi></Text>}
       <Text as="p" size="sm" tone="secondary">{request.viaAddress === true ? c.addressHint : c.hint}</Text>
-      {phase === "held" && choice !== null ? (
+      {phase === "held" && held !== null ? (
         <div ref={undoRef} className="om-request__held">
-          <p className="om-request__holding" role="status">{c.holding[choice]}</p>
-          <Button onClick={undo}>{c.undo}</Button>
+          <p className="om-request__holding" role="status">{c.holding[held.choice]}</p>
+          <UndoButton held={held} label={c.undo} onUndo={undo} />
         </div>
       ) : phase === "confirm_report" && report !== undefined ? (
         <div role="group" aria-label={c.reportPrompt} className="om-request__confirm">

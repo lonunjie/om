@@ -173,6 +173,7 @@ test("selected repositories stall in the rehearsal, then full access on a test a
   await walkSetup(page, { stopAt: "invite" });
   await expect(page.getByText("Not connected yet")).toHaveCount(0);
   // Making an invite creates a mailbox at the locked Home: it only works with the admission secret kept for this address.
+  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   await expect(page.locator("code[translate=no]").first()).toContainText("/#invite/");
   expect(refused).toEqual([]);

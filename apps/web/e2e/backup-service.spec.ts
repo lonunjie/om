@@ -118,6 +118,7 @@ test("add a backup delivery service, see both, then move away from the first", a
   // Both services work for the thing that needs a mailbox: an invite (a fresh load, so Core starts against both).
   await page.goto("/");
   await reopen(page);
+  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   await expect(page.locator("code[translate=no]").first()).toContainText("/#invite/");
   expect(refused).toEqual([]);

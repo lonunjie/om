@@ -115,6 +115,9 @@ pub struct InviteRec {
     pub intro_service: Option<String>,
     pub revoked: bool,
     pub used: bool,
+    /// Until when (ms) the first request on this invite is accepted without asking (ADR-0361); 0 when it is not.
+    #[serde(default)]
+    pub auto_accept_until_ms: u64,
     /// A published address (ADR-0290): `name@domain`. The record is then reusable: `invite_id` and `mailbox` are the
     /// address's descriptor id (which names the introduction service) and requests arrive on rotating tickets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -634,6 +637,9 @@ pub struct Relationship {
     /// "Expiry", W0): it sets `expiry` on our messages and follows the newest message either side writes.
     #[serde(default)]
     pub disappear: DisappearRec,
+    /// Added without asking, through an invite set to do that (ADR-0361).
+    #[serde(default)]
+    pub joined_by_invite: bool,
     pub blocked: bool,
     pub integrity_failures: u32,
     pub created_at: u64,

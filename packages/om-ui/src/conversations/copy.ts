@@ -8,6 +8,8 @@ export interface ConversationCopy {
     readonly label: string;
     readonly empty: string;
     readonly noActivity: string;
+    /** Preview of a chat with someone added through an invite, before anything is said (ADR-0361). */
+    readonly joinedByInvite: string;
     readonly unread: (count: number) => string;
     /** Marks a preview that is the last thing you sent: "You:". */
     readonly you: string;
@@ -97,6 +99,8 @@ export interface ConversationCopy {
     readonly failed: string;
   };
   /** The contact detail sheet and the nickname (ADR-0196). */
+  /** Said in the chat of someone added without asking (ADR-0361). The name is the one they typed. */
+  readonly joinedByInvite: (name: string) => string;
   readonly contact: {
     /** Opens the private report form; nothing from the chat goes with it. */
     readonly report: string;

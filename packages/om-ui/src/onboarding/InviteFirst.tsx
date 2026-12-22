@@ -42,6 +42,9 @@ export function InviteFirst({ services, platform, copy, renderQr, scanQr, shareL
   const [showQr, setShowQr] = useState(false);
   const [status, setStatus] = useState<{ readonly kind: "status" | "alert" | "done"; readonly text: string } | null>(null);
   const [pasted, setPasted] = useState(initialLink ?? "");
+  // On for each new invite: the person inviting has already chosen who to send it to (ADR-0361).
+  const [autoAdd, setAutoAdd] = useState(true);
+  const autoAddRef = useRef(true);
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
   const inviteRef = useRef<InviteView | null>(null);
@@ -78,9 +81,21 @@ export function InviteFirst({ services, platform, copy, renderQr, scanQr, shareL
       if (!view || have()) return;
       inviteRef.current = view;
       pendingInvite.current = null;
+      if (autoAddRef.current) await setAutoAccept(view, true);
       setInvite(view);
       setStatus(null);
     }, () => undefined);
+  }
+
+  /** Tells Core what this invite does with its first user. Failing to turn it on only means OM asks, as before. */
+  async function setAutoAccept(view: InviteView, enabled: boolean): Promise<void> {
+    try {
+      const r = resolveIntent(services, "set-invite-auto-accept", { inviteOperationId: view.operationId, enabled });
+      if (r.status !== "intent") throw new Error("blocked");
+      await services.client.dispatch(r.intent);
+    } catch {
+      if (!enabled) say("alert", copy.failed);
+    }
   }
 
   async function ensureInvite(): Promise<InviteView | null> {
@@ -106,6 +121,7 @@ export function InviteFirst({ services, platform, copy, renderQr, scanQr, shareL
       const view = await services.client.query({ kind: "GetInvite", ctx: services.ctx, operationId });
       if (!view) throw new Error("missing");
       inviteRef.current = view;
+      if (autoAddRef.current) await setAutoAccept(view, true);
       if (mounted.current) setInvite(view);
       return view;
     } catch {
@@ -207,6 +223,15 @@ export function InviteFirst({ services, platform, copy, renderQr, scanQr, shareL
         {renderQr ? <Button disabled={busy} data-sheet-initial={focusChoice === "qr" ? "" : undefined} onClick={run(qr)}><Icon name="qr" size={20} />{copy.showQr}</Button> : null}
         <Button variant="quiet" disabled={busy} onClick={run(copyClick)}><Icon name="link" size={20} />{copy.copyLink}</Button>
       </div>
+      <label className="om-onb__auto">
+        <input type="checkbox" role="switch" checked={autoAdd} onChange={(e) => {
+          const on = e.target.checked;
+          setAutoAdd(on);
+          autoAddRef.current = on;
+          if (inviteRef.current !== null) void setAutoAccept(inviteRef.current, on);
+        }} />
+        <span><span className="om-onb__auto-label">{copy.autoAdd}</span><span className="om-onb__auto-hint">{copy.autoAddHint}</span></span>
+      </label>
       {status?.kind === "done" ? (
         <p className="om-onb__done" role="status"><span className="om-onb__done-mark" aria-hidden="true"><Icon name="check" size={20} /></span><VisuallyHidden>{status.text}</VisuallyHidden></p>
       ) : status ? <p className="om-onb__status" role={status.kind === "alert" ? "alert" : "status"}>{status.text}</p> : null}

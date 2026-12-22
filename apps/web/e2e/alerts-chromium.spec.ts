@@ -83,6 +83,7 @@ test("the alerts switch: off until turned on, registers at the Home, renews on r
   if (other === undefined) throw new Error("no second browser profile");
   await noPasskeys(other);
   await firstRun(other);
+  await other.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await other.getByRole("button", { name: "Show my QR" }).click();
   const link = ((await other.locator("code[translate=no]").first().textContent()) ?? "").trim();
   expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+(?:~[A-Za-z0-9_-]+){0,2}$/);

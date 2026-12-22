@@ -138,3 +138,10 @@
 .om-onb__a2hs-step::before { content: counter(om-a2hs); display: inline-grid; place-items: center; flex: none; inline-size: 2rem; block-size: 2rem; border-radius: 50%; background: var(--om-color-accent-soft); color: var(--om-color-accent); font-size: 1rem; }
 .om-onb__a2hs-icon { display: inline-grid; place-items: center; flex: none; color: var(--om-color-accent); }
 .om-onb__a2hs-icon svg { inline-size: 1.5rem; block-size: 1.5rem; }
+
+/* "Add them automatically" on an invite (ADR-0361). */
+.om-onb__auto { display: flex; align-items: flex-start; gap: var(--om-space-3); min-height: 44px; cursor: pointer; }
+.om-onb__auto input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0.15rem 0 0; accent-color: var(--om-color-accent); }
+.om-onb__auto span span { display: block; }
+.om-onb__auto-label { font-weight: var(--om-weight-bold); }
+.om-onb__auto-hint { font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }

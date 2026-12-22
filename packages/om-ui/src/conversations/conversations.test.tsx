@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { resumeHeld } from "./heldChoices";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -313,6 +314,27 @@ describe("MessageRequest", () => {
     render(card());
     expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
     await waitFor(async () => { expect(await sent()).toEqual(["AcceptIntroduction"]); });
+  });
+
+  it("sends at once when OM is left, and finishes at the next open what never went (ADR-0361)", async () => {
+    const { h, services } = setup(["op-acc", "op-acc-2"]);
+    const req = { id: "req-1", from: asPersonId("stranger"), displayName: "Stranger", verification: "unverified" as const };
+    const sent = async () => (await h.pendingOperations(services.ctx)).map((o: PendingOperationView) => o.intentKind);
+    let kept: string | null = null;
+    const store = { read: () => kept, write: (v: string) => { kept = v; } };
+    render(<MessageRequest services={services} request={req} copy={testCopy} onIgnore={() => undefined} holdMs={60_000} holdStore={store} />);
+    await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+    expect(kept).toContain("req-1");
+    expect(document.querySelector(".om-undo__fill")).not.toBeNull();
+    window.dispatchEvent(new Event("pagehide"));
+    await waitFor(async () => { expect(await sent()).toEqual(["AcceptIntroduction"]); });
+    await waitFor(() => { expect(kept).toBe("[]"); });
+    cleanup();
+    // OM was closed before this one went out: nothing of it is left but what was kept.
+    const second = setup(["op-later"]);
+    kept = JSON.stringify([{ id: "req-1", choice: "accept", dueAt: Date.now() - 1 }]);
+    resumeHeld(second.services, [req], 60_000, store);
+    await waitFor(async () => { expect((await second.h.pendingOperations(second.services.ctx)).map((o: PendingOperationView) => o.intentKind)).toEqual(["AcceptIntroduction"]); });
   });
 });
 

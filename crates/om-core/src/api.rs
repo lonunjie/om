@@ -345,6 +345,12 @@ pub enum IntentBody {
     AcceptIntroduction {
         request_id: String,
     },
+    /// Add whoever uses this invite first without asking again (ADR-0361). Holds for 24 hours from the invite's making;
+    /// after that, and for a published address always, the request waits to be accepted.
+    SetInviteAutoAccept {
+        invite_operation_id: OperationId,
+        enabled: bool,
+    },
     BlockPerson {
         person_id: PersonId,
         scope: BlockScope,
@@ -626,6 +632,7 @@ impl IntentBody {
             IntentBody::SendLocation { .. } => "SendLocation",
             IntentBody::SwitchIdentityProfile { .. } => "SwitchIdentityProfile",
             IntentBody::AcceptIntroduction { .. } => "AcceptIntroduction",
+            IntentBody::SetInviteAutoAccept { .. } => "SetInviteAutoAccept",
             IntentBody::BlockPerson { .. } => "BlockPerson",
             IntentBody::UnblockPerson { .. } => "UnblockPerson",
             IntentBody::ShareContact { .. } => "ShareContact",
@@ -996,6 +1003,9 @@ pub struct ConversationSummary {
     /// The contact closed their identity (ADR-0294, verified): nothing more can be sent. Omitted when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub closed: bool,
+    /// This person was added without asking because they used an invite set to do that (ADR-0361). Omitted when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub joined_by_invite: bool,
     /// Changes whenever the contact's profile photo changes (ADR-0357); omitted when there is none. Read the photo
     /// with `GetPhoto`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

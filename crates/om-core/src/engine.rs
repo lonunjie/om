@@ -5008,6 +5008,7 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
         relinked_from: r.relinked_from.clone(),
         closed: r.peer_closed_at.is_some(),
         blocked: r.blocked,
+        joined_by_invite: r.joined_by_invite,
         photo_tag: app
             .peer_photos
             .get(&r.id)
@@ -5194,6 +5195,7 @@ fn restored_summary(r: &RestoredChat) -> ConversationSummary {
         relinked_from: None,
         closed: false,
         blocked: false,
+        joined_by_invite: false,
         photo_tag: None,
         relationship: RelationshipStateCode::Restored,
     }

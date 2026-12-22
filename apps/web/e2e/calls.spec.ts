@@ -99,6 +99,7 @@ async function pressButton(page: Page, name: string): Promise<void> {
 async function establishContact(alice: Page, bob: Page): Promise<void> {
   await Promise.all([probe(alice), probe(bob), noPasskeys(alice), noPasskeys(bob)]);
   await onboard(alice, { stopAt: "invite", name: "Alice" });
+  await alice.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await alice.getByRole("button", { name: "Show my QR" }).click();
   const link = (await alice.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   await onboard(bob, { stopAt: "invite", name: "Bob" });

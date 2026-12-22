@@ -9,7 +9,7 @@ import { Text } from "../shell/primitives/Text";
 import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import type { ConversationCopy } from "./copy";
 import { Avatar, usePhotoSource } from "./Avatar";
-import { ContactDetail } from "./ContactDetail";
+import { BlockRow, ContactDetail } from "./ContactDetail";
 import type { MuteControl } from "./mute";
 import type { ArchiveControl } from "./archive";
 import { shownName } from "./shownName";
@@ -212,6 +212,12 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
         {callActions?.(view.summary)}
         <IconButton className="om-conv-view__contact" label={copy.contact.open(shownName(view.summary))} icon={<Icon name="user" />} onClick={() => { setContactOpen(true); }} />
       </header>
+      {view.summary.joinedByInvite !== true || view.summary.blocked === true || view.timeline.some((i) => i.direction === "outgoing") ? null : (
+        <div className="om-conv-view__joined">
+          <p className="om-conv-view__relationship" role="status">{copy.joinedByInvite(shownName(view.summary))}</p>
+          <BlockRow services={services} summary={view.summary} copy={copy.contact.block} bare />
+        </div>
+      )}
       {view.summary.relationship === "active" && view.summary.blocked !== true && view.summary.notices.length === 0 && (view.summary.peerRecovery === undefined || recoveryCopy === undefined) ? null : (
         <div className="om-conv-view__notes">
           {view.summary.peerRecovery !== undefined && recoveryCopy !== undefined

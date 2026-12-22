@@ -183,7 +183,7 @@ After acceptance, peers exchange fresh private relationship capabilities. These 
 ## 10. Failure and privacy rules
 
 - Reusing an expired/revoked ticket MUST fail closed.
-- A sender MUST NOT be silently promoted from MessageRequest privileges to normal relationship privileges.
+- A sender MUST NOT be silently promoted from MessageRequest privileges to normal relationship privileges. (ADR-0361: the inviter may choose it in advance for one invite, its first user, within 24 hours, and is told when it happens.)
 - An IntroGate MUST NOT require plaintext conversation access after acceptance.
 - Abuse controls MUST be enforceable server-side because hostile clients can remove local limits.
 

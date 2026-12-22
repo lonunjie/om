@@ -82,7 +82,7 @@ export function ContactDetail({ services, summary, ownAccount, copy, onClose, mu
             <Text as="p" size="sm" tone="secondary">{copy.reportHint}</Text>
           </div>
         )}
-        {summary.relationship === "active" || summary.blocked === true ? <BlockRow key={String(summary.blocked === true)} services={services} summary={summary} copy={copy.block} /> : null}
+        {summary.relationship !== "restored" || summary.blocked === true ? <BlockRow key={String(summary.blocked === true)} services={services} summary={summary} copy={copy.block} /> : null}
         {canVerify ? <AccountCheck key={`${ownAccount}:${peer}`} own={ownAccount} peer={peer} copy={copy.verification} /> : null}
       </div>
     </Sheet>
@@ -90,7 +90,9 @@ export function ContactDetail({ services, summary, ownAccount, copy, onClose, mu
 }
 
 /** Block or unblock an established contact (ADR-0319). Blocking asks once and Core issues the confirmation; unblocking is reversible, so it does not ask. */
-function BlockRow({ services, summary, copy }: {
+export function BlockRow({ services, summary, copy, bare = false }: {
+  /** Only the button and its question, where the words around it already say why. */
+  readonly bare?: boolean;
   readonly services: ConversationServices;
   readonly summary: ConversationSummary;
   readonly copy: ConversationCopy["contact"]["block"];
@@ -100,10 +102,14 @@ function BlockRow({ services, summary, copy }: {
   const blocked = summary.blocked === true;
   const failed = op.state.phase === "failed" || (op.state.phase === "observing" && op.state.outcome?.kind === "Rejected");
   return (
-    <section className="om-contact__block" aria-labelledby="om-contact-block-h">
-      <Text as="h3" size="md" weight="bold" id="om-contact-block-h">{copy.heading}</Text>
-      {blocked ? <Text as="p" role="status">{copy.blockedNow}</Text> : null}
-      <Text as="p" size="sm" tone="secondary">{blocked ? copy.unblockHint : copy.hint}</Text>
+    <section className="om-contact__block" aria-labelledby={bare ? undefined : "om-contact-block-h"}>
+      {bare ? null : (
+        <>
+          <Text as="h3" size="md" weight="bold" id="om-contact-block-h">{copy.heading}</Text>
+          {blocked ? <Text as="p" role="status">{copy.blockedNow}</Text> : null}
+          <Text as="p" size="sm" tone="secondary">{blocked ? copy.unblockHint : copy.hint}</Text>
+        </>
+      )}
       {asking && !blocked ? (
         <div role="group" aria-label={copy.prompt} className="om-contact__actions">
           <Text as="p">{copy.prompt}</Text>
