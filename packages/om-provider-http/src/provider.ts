@@ -290,15 +290,21 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     if (!config.ok) return undefined;
     return { client: createRecoveryStoreClient({ config: config.config, fetch: http.fetch, timeoutMs: http.timeoutMs, ...(t.own && opts.admission ? { admission: opts.admission } : {}) }), t };
   }
-  const fromFailure = async (f: RecoveryFailure, t: Target, mutating: boolean): Promise<NetResult> => {
-    if (f.kind === "home") return mapError({ name: f.name, code: 0, retryable: f.retryable, ...(f.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: f.retryAfterSeconds }) });
+  /** What a `quota` or `rate_limited` answer holds back: the same kind of call, to the same Home, about the same record, inbox or request. */
+  const recoveryKey = (c: NetCall): string | undefined => {
+    if (!c.call.startsWith("recovery_") || !("host" in c)) return undefined;
+    const about = "accountId" in c ? c.accountId : "locator" in c ? c.locator : "requestDigest" in c ? c.requestDigest : "bytes" in c ? c.bytes : "";
+    return `${c.call} ${c.host}:${String(c.port ?? "")} ${about}`;
+  };
+  const fromFailure = async (f: RecoveryFailure, t: Target, mutating: boolean, key: string | undefined): Promise<NetResult> => {
+    if (f.kind === "home") return mapError({ name: f.name, code: 0, retryable: f.retryable, ...(f.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: f.retryAfterSeconds }) }, key);
     return mutating ? unknownOutcome(t) : UNAVAILABLE; // an unknown outcome of a write is retried with the same id and bytes
   };
   async function recoveryPut(c: Extract<NetCall, { call: "recovery_put" }>): Promise<NetResult> {
     const r = recoveryClient(c.host, c.port);
     if (r === undefined) return rejected("invalid");
     const res = await r.client.putRecord({ locator: fromHex(c.locator), writeCap: fromHex(c.writeCap), envelope: fromHex(c.bytes), requestId: fromHex(c.requestId), ...(c.ifMatch === undefined ? {} : { ifMatch: fromBase64Url(c.ifMatch) }) });
-    if (!res.ok) { if (res.failure.kind === "home" && res.failure.name === "admission_denied" && r.t.own) admissionDenied = true; return fromFailure(res.failure, r.t, true); }
+    if (!res.ok) { if (res.failure.kind === "home" && res.failure.name === "admission_denied" && r.t.own) admissionDenied = true; return fromFailure(res.failure, r.t, true, recoveryKey(c)); }
     return { result: "bytes", bytes: toHex(new TextEncoder().encode(toBase64Url(res.value))) };
   }
   async function recoveryGet(c: Extract<NetCall, { call: "recovery_get" }>): Promise<NetResult> {
@@ -308,30 +314,30 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     const res = await r.client.getRecord(fromHex(c.readCap), fromHex(c.scope));
     if (!res.ok) {
       if (res.failure.kind === "home" && res.failure.name === "moved") return { result: "err", error: { kind: "not_found" } };
-      return fromFailure(res.failure, r.t, false);
+      return fromFailure(res.failure, r.t, false, recoveryKey(c));
     }
     return { result: "many", items: [toHex(new TextEncoder().encode(toBase64Url(res.value.etag))), toHex(res.value.envelope)] };
   }
   /** A recovery call to one Home with no result bytes: `ok`, or the typed failure (a write of unknown outcome is retried as is). */
-  async function recoveryOk(host: string, port: number | undefined, mutating: boolean, run: (c: RecoveryStoreClient) => Promise<{ readonly ok: true } | { readonly ok: false; readonly failure: RecoveryFailure }>): Promise<NetResult> {
-    const r = recoveryClient(host, port);
+  async function recoveryOk(call: Extract<NetCall, { call: `recovery_${string}`; host: string }>, mutating: boolean, run: (c: RecoveryStoreClient) => Promise<{ readonly ok: true } | { readonly ok: false; readonly failure: RecoveryFailure }>): Promise<NetResult> {
+    const r = recoveryClient(call.host, call.port);
     if (r === undefined) return rejected("invalid");
     const res = await run(r.client);
-    if (!res.ok) { if (res.failure.kind === "home" && res.failure.name === "admission_denied" && r.t.own) admissionDenied = true; return fromFailure(res.failure, r.t, mutating); }
+    if (!res.ok) { if (res.failure.kind === "home" && res.failure.name === "admission_denied" && r.t.own) admissionDenied = true; return fromFailure(res.failure, r.t, mutating, recoveryKey(call)); }
     return { result: "ok" };
   }
   async function recoveryVetoRead(c: Extract<NetCall, { call: "recovery_veto_read" }>): Promise<NetResult> {
     const r = recoveryClient(c.host, c.port);
     if (r === undefined) return rejected("invalid");
     const res = await r.client.readVetoes(fromHex(c.requestDigest));
-    if (!res.ok) return fromFailure(res.failure, r.t, false);
+    if (!res.ok) return fromFailure(res.failure, r.t, false, recoveryKey(c));
     return { result: "many", items: res.value.map(toHex) };
   }
   async function recoveryInboxDrain(c: Extract<NetCall, { call: "recovery_inbox_drain" }>): Promise<NetResult> {
     const r = recoveryClient(c.host, c.port);
     if (r === undefined) return rejected("invalid");
     const res = await r.client.drainInbox({ accountId: fromHex(c.accountId), cap: fromHex(c.cap), recoveryEpoch: c.recoveryEpoch ?? 0 });
-    if (!res.ok) return fromFailure(res.failure, r.t, false);
+    if (!res.ok) return fromFailure(res.failure, r.t, false, recoveryKey(c));
     return { result: "many", items: res.value.items.map((i) => toHex(encode(map([[0, i.id], [1, i.kind], [2, i.bytes]])))) };
   }
   async function recoveryPlace(): Promise<RecoveryPlace | null> {
@@ -837,6 +843,49 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
 
   // ------------------------------------------------------------------------------------------ Provider
 
+  /** One call to the Home, sent now. */
+  async function send(call: NetCall, extra: PerformExtra | undefined): Promise<NetResult> {
+    try {
+      switch (call.call) {
+        case "deposit": return await deposit(call.mailbox, call.bytes, call.relayUri);
+        case "ack": return await ack(call.mailbox, call.seq, call.kind, call.relayUri, call.capability);
+        case "open_queue": return await openQueue(call);
+        case "publish_key_material": return await publishKeys(call);
+        case "revoke_key_generation": return await revokeKeyGeneration(call);
+        case "grant_key_fetch": return await grantKeyFetch(call);
+        case "fetch_key_material": return await fetchKeys(call);
+        case "submit_intro": return await submitIntro(call);
+        case "put_invite": return await putInvite(call);
+        case "get_invite": return await getInvite(call);
+        case "fetch_well_known": return await fetchWellKnown(call);
+        case "revoke_invite": return await revokeInvite(call);
+        case "put_blob": return await putBlob(call, extra?.ciphertext);
+        case "get_blob": return await getBlob(call);
+        case "delete_blob": return await deleteBlob(call);
+        case "recovery_put": return await recoveryPut(call);
+        case "recovery_get": return await recoveryGet(call);
+        case "recovery_delete": return await recoveryOk(call, true, async (c) => {
+          const info = await c.info();
+          if (info === undefined || toHex(info.scopeId) !== call.scope) {
+            return { ok: false, failure: { kind: "home", name: "stale_generation", retryable: true } };
+          }
+          return await c.deleteRecord(fromHex(call.locator), fromHex(call.writeCap));
+        });
+        case "recovery_request_post": return await recoveryOk(call, true, (c) => c.fanOut(fromHex(call.bytes), call.requestId === undefined ? undefined : fromHex(call.requestId)));
+        case "recovery_veto_post": return await recoveryOk(call, true, (c) => c.postVeto(fromHex(call.bytes), call.cap === undefined ? undefined : fromHex(call.cap)));
+        case "recovery_veto_read": return await recoveryVetoRead(call);
+        case "recovery_inbox_register": return await recoveryOk(call, true, (c) => c.registerInbox({ accountId: fromHex(call.accountId), cap: fromHex(call.cap), recoveryEpoch: call.recoveryEpoch ?? 0, ...(call.requestId === undefined ? {} : { requestId: fromHex(call.requestId) }) }));
+        case "recovery_inbox_drain": return await recoveryInboxDrain(call);
+        case "recovery_inbox_ack": return await recoveryOk(call, true, (c) => c.ackInbox({ accountId: fromHex(call.accountId), cap: fromHex(call.cap), recoveryEpoch: call.recoveryEpoch ?? 0 }, call.itemIds.map(fromHex)));
+        // No Home endpoint exists for recovery fan-out yet (stub): refused, Core drops it.
+        case "recovery_request_fanout":
+        case "recovery_veto_fanout": return rejected("unsupported");
+      }
+    } catch {
+      return UNAVAILABLE; // a local failure (secret store, bad hex): nothing was sent
+    }
+  }
+
   return {
     baseUrl: base,
     reachability: () => reach,
@@ -902,45 +951,11 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     blobLimits,
     recoveryPlace,
     async perform(call: NetCall, extra?: PerformExtra): Promise<NetResult> {
-      try {
-        switch (call.call) {
-          case "deposit": return await deposit(call.mailbox, call.bytes, call.relayUri);
-          case "ack": return await ack(call.mailbox, call.seq, call.kind, call.relayUri, call.capability);
-          case "open_queue": return await openQueue(call);
-          case "publish_key_material": return await publishKeys(call);
-          case "revoke_key_generation": return await revokeKeyGeneration(call);
-          case "grant_key_fetch": return await grantKeyFetch(call);
-          case "fetch_key_material": return await fetchKeys(call);
-          case "submit_intro": return await submitIntro(call);
-          case "put_invite": return await putInvite(call);
-          case "get_invite": return await getInvite(call);
-          case "fetch_well_known": return await fetchWellKnown(call);
-          case "revoke_invite": return await revokeInvite(call);
-          case "put_blob": return await putBlob(call, extra?.ciphertext);
-          case "get_blob": return await getBlob(call);
-          case "delete_blob": return await deleteBlob(call);
-          case "recovery_put": return await recoveryPut(call);
-          case "recovery_get": return await recoveryGet(call);
-          case "recovery_delete": return await recoveryOk(call.host, call.port, true, async (c) => {
-            const info = await c.info();
-            if (info === undefined || toHex(info.scopeId) !== call.scope) {
-              return { ok: false, failure: { kind: "home", name: "stale_generation", retryable: true } };
-            }
-            return await c.deleteRecord(fromHex(call.locator), fromHex(call.writeCap));
-          });
-          case "recovery_request_post": return await recoveryOk(call.host, call.port, true, (c) => c.fanOut(fromHex(call.bytes), call.requestId === undefined ? undefined : fromHex(call.requestId)));
-          case "recovery_veto_post": return await recoveryOk(call.host, call.port, true, (c) => c.postVeto(fromHex(call.bytes), call.cap === undefined ? undefined : fromHex(call.cap)));
-          case "recovery_veto_read": return await recoveryVetoRead(call);
-          case "recovery_inbox_register": return await recoveryOk(call.host, call.port, true, (c) => c.registerInbox({ accountId: fromHex(call.accountId), cap: fromHex(call.cap), recoveryEpoch: call.recoveryEpoch ?? 0, ...(call.requestId === undefined ? {} : { requestId: fromHex(call.requestId) }) }));
-          case "recovery_inbox_drain": return await recoveryInboxDrain(call);
-          case "recovery_inbox_ack": return await recoveryOk(call.host, call.port, true, (c) => c.ackInbox({ accountId: fromHex(call.accountId), cap: fromHex(call.cap), recoveryEpoch: call.recoveryEpoch ?? 0 }, call.itemIds.map(fromHex)));
-          // No Home endpoint exists for recovery fan-out yet (stub): refused, Core drops it.
-          case "recovery_request_fanout":
-          case "recovery_veto_fanout": return rejected("unsupported");
-        }
-      } catch {
-        return UNAVAILABLE; // a local failure (secret store, bad hex): nothing was sent
-      }
+      const held = recoveryKey(call);
+      if (held !== undefined && blocked(held)) return UNAVAILABLE; // the Home said to wait; Core asks again later
+      const result = await send(call, extra);
+      if (held !== undefined && result.result !== "err") clear(held);
+      return result;
     },
     poll: (mailbox, after, kind, relayUri, capability) => poll(mailbox, after, kind, relayUri, capability).catch(() => []),
   };

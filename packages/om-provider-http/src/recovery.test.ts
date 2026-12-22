@@ -5,7 +5,7 @@
 import {
   HomeError, FEATURES, decode, decodeFanout, decodeInboxAck, decodeInboxDrain, decodeInboxRegister, decodeRecordPut, decodeVetoPost, encodeHomeError, encodeInboxDrainResponse, encodeRecordGetResponse, encodeVetoList, fromBase64Url, recoveryEtag, recoveryInboxId, recoveryLocator, toBase64Url, toHex, ADMISSION_HEADER,
 } from "@om/home-wire";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { NetCall } from "@om/core-wasm";
 import { createHttpProvider, createMemorySecretStore, createRecoveryStoreClient, type HttpProvider, fanOutToAll, parseProviderUrl, recordLocator, recoveryStoreFor, type RecoveryStoreClient } from "./index";
 
@@ -351,3 +351,69 @@ describe("the Core transport adapter for the owner flow (request, veto, board, i
 function fromHexLocal(h: string): Uint8Array {
   return new Uint8Array((h.match(/../g) ?? []).map((b) => parseInt(b, 16)));
 }
+
+describe("a Home that refuses a recovery call is not asked again at once", () => {
+  const refusing = (name: "quota" | "rate_limited", retryAfterSeconds?: number) => {
+    let asked = 0;
+    let refuse = true;
+    const p = createHttpProvider({ config: cfg(), secrets: createMemorySecretStore(), timeoutMs: 1000, fetch: () => {
+      asked += 1;
+      if (!refuse) return Promise.resolve(new Response(null, { status: 204 }));
+      const body = encodeHomeError(new HomeError(name, retryAfterSeconds === undefined ? {} : { retryAfterSeconds }));
+      return Promise.resolve(new Response(body as BodyInit, { status: 429, headers: { "content-type": "application/cbor" } }));
+    } });
+    return { p, asked: () => asked, accept: () => { refuse = false; } };
+  };
+  const register = (accountId: string): NetCall => ({ call: "recovery_inbox_register", host: "home.example", accountId, cap: toHex(rand(32)) });
+  const unavailable = { result: "err", error: { kind: "unavailable" } };
+
+  it("waits longer after each quota answer, and starts over once it succeeds", async () => {
+    vi.useFakeTimers();
+    try {
+      const home = refusing("quota");
+      const mine = register(toHex(rand(32)));
+      expect(await home.p.perform(mine)).toEqual(unavailable);
+      expect(await home.p.perform(mine)).toEqual(unavailable);
+      expect(home.asked()).toBe(1); // the second try did not reach the network
+      await home.p.perform(register(toHex(rand(32))));
+      expect(home.asked()).toBe(2); // another account's inbox is its own question
+      vi.advanceTimersByTime(2_000);
+      await home.p.perform(mine);
+      expect(home.asked()).toBe(3);
+      vi.advanceTimersByTime(2_000);
+      await home.p.perform(mine);
+      expect(home.asked()).toBe(3); // the second wait is twice as long
+      vi.advanceTimersByTime(2_000);
+      home.accept();
+      expect(await home.p.perform(mine)).toEqual({ result: "ok" });
+      expect(await home.p.perform(mine)).toEqual({ result: "ok" });
+      expect(home.asked()).toBe(5);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("holds back only the refused veto, not another one to the same Home", async () => {
+    const home = refusing("quota");
+    const veto = (): NetCall => ({ call: "recovery_veto_post", host: "home.example", bytes: toHex(rand(64)) });
+    const first = veto();
+    await home.p.perform(first);
+    await home.p.perform(first);
+    expect(home.asked()).toBe(1);
+    await home.p.perform(veto());
+    expect(home.asked()).toBe(2);
+  });
+
+  it("waits as long as the Home says", async () => {
+    vi.useFakeTimers();
+    try {
+      const home = refusing("rate_limited", 600);
+      const mine = register(toHex(rand(32)));
+      await home.p.perform(mine);
+      vi.advanceTimersByTime(599_000);
+      await home.p.perform(mine);
+      expect(home.asked()).toBe(1);
+      vi.advanceTimersByTime(1_000);
+      await home.p.perform(mine);
+      expect(home.asked()).toBe(2);
+    } finally { vi.useRealTimers(); }
+  });
+});
