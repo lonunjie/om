@@ -1032,6 +1032,8 @@
   ],
   "design_gate_since": "7e07724",
   "design_gate_late_trailers": {
+    "de9f296c": {"read": ["client_endpoint_distribution", "discovery_first_contact", "relay_reachability", "ux_accessibility_personalization"], "departures": "none", "note": "raises the release build test timeout from 7 to 20 minutes; no behaviour or design change; recorded 2026-12-22 with the operator's yes WITHOUT reading any of the listed documents or ADRs (NOT READ); the read list only names the domains the gate maps the file to"},
+    "00b31e53": {"read": ["crypto_1to1", "discovery_first_contact", "identity_control_recovery", "metadata_privacy", "relay_reachability", "time_ordering_events"], "departures": "none", "note": "removes one stray doc comment that failed clippy; no behaviour or design change; recorded 2026-12-22 with the operator's yes WITHOUT reading any of the listed documents or ADRs (NOT READ); the read list only names the domains the gate maps the file to"},
     "a543e8b5": {
       "read": [
         "discovery_first_contact"
