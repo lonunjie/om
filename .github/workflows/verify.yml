@@ -127,4 +127,8 @@ jobs:
           set -eu
           corepack enable
           rustup toolchain install
+          pnpm install --frozen-lockfile
+          # The tests load both built Core modules.
+          pnpm --filter @om/core-wasm build:wasm
+          pnpm --filter @om/core-wasm build:wasm:groups
           make web-check web-release-check
