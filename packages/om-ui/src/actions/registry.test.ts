@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DESTRUCTIVE_INTENT_KINDS, INTENT_KINDS, asOperationId, asProfileGeneration, asProfileId, captureProfileContext } from "@om/platform-api";
 import type { ConfirmationToken, CoreIntent } from "@om/platform-api";
 import type { ActionResult } from "./registry";
-import { createActionRegistry } from "./registry";
+import { createActionRegistry, MAX_NEW_GROUP_INVITEES } from "./registry";
 
 const ctx = captureProfileContext(asProfileId("p1"), asProfileGeneration("g1"));
 let n = 0;
@@ -301,7 +302,7 @@ describe("Action Registry", () => {
     expect(registry.resolve({ actionId: "group-leave", params: { conversationId: "g1" }, ctx, origin: "direct" })).toMatchObject({ status: "group", intent: { kind: "leave", conversationId: "g1" } });
     expect(registry.resolve({ actionId: "group-remove-member", params: { conversationId: "g1", account: "ab" }, ctx, origin: "direct" })).toMatchObject({ status: "group", intent: { kind: "remove", account: "ab" } });
     expect(registry.resolve({ actionId: "group-leave", params: { conversationId: "g1" }, ctx, origin: "suggestion" })).toEqual({ status: "rejected", code: "suggestion_cannot_confirm" });
-    for (const params of [{}, { name: "x", relationshipIds: [] }, { name: "x", relationshipIds: ["c1", "c1"] }, { name: "x".repeat(65), relationshipIds: ["c1"] }, { name: "x", relationshipIds: Array.from({ length: 32 }, (_, i) => `c${String(i)}`) }]) {
+    for (const params of [{}, { name: "x", relationshipIds: [] }, { name: "x", relationshipIds: ["c1", "c1"] }, { name: "x".repeat(65), relationshipIds: ["c1"] }, { name: "x", relationshipIds: Array.from({ length: 128 }, (_, i) => `c${String(i)}`) }]) {
       expect(registry.resolve({ actionId: "group-create", params, ctx, origin: "direct" }).status).toBe("rejected");
     }
   });
@@ -352,3 +353,10 @@ describe("Core-issued confirmation, step 1 (UI-11, ADR-0181 section 8)", () => {
   });
 });
 
+
+describe("how many people a new group takes", () => {
+  it("is Core's device cap less the creator's", () => {
+    const core = readFileSync(new URL("../../../../crates/om-core/src/groups.rs", import.meta.url), "utf8");
+    expect(MAX_NEW_GROUP_INVITEES).toBe(Number(/PRODUCT_LEAF_CAP_LARGE: u64 = (\d+);/.exec(core)?.[1]) - 1);
+  });
+});

@@ -30,6 +30,7 @@ export const SYSTEM_ALERTS = [
   { id: "guest.closing", hideFor: null, adr: "ADR-0354" },
   { id: "beacon.uploadsWait", hideFor: 4 * HOUR, adr: "ADR-0356" },
   { id: "beacon.storageLow", hideFor: 4 * HOUR, adr: "ADR-0356" },
+  { id: "group.join", hideFor: 4 * HOUR, adr: "ADR-0369" },
   { id: "beacon.update", hideFor: 3 * DAY, adr: "ADR-0358" },
   { id: "guest.finish", hideFor: "launch", adr: "ADR-0354" },
 ] as const satisfies readonly SystemAlertEntry[];

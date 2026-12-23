@@ -20,6 +20,15 @@ const update = (answer: () => boolean): BeaconUpdateServices => ({
 const passes = async (el: Element) => (await axe.run(el, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } })).violations;
 
 describe("the alerts area", () => {
+  it("says who is waiting to join a group, as one entry with a way there", async () => {
+    let opened = 0;
+    const { container } = render(<SystemAlerts onUpdate={() => undefined} joins={{ count: 2, group: "Family", occurrence: "a,b", open: () => { opened += 1; } }} />);
+    expect(screen.getByText(c.joinLine(2, "Family"))).toBeTruthy();
+    screen.getByRole("button", { name: c.joinAction }).click();
+    expect(opened).toBe(1);
+    expect(await passes(container)).toEqual([]);
+  });
+
   it("says nothing when nothing is true", async () => {
     const { container } = render(<SystemAlerts onUpdate={() => undefined} freeUse={use(view(10, "healthy"))} update={update(() => false)} />);
     await new Promise((r) => setTimeout(r, 20));

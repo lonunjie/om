@@ -4,7 +4,7 @@ import {
   asConversationId, asDeviceId, asGroupId, asMessageId, canonicalInviteLink, confirmationTarget, parseDeviceLink, parseInviteLink, asOperationId, asPersonId, asProfileId, isProfileExecutionContext,
 } from "@om/platform-api";
 import type {
-  ConfirmationToken, CoreIntent, CoreQuery, ExpressivePackIntent, GroupIntent, GroupRoomSetting, MessageId, OperationId, PrivacyPolicyLevel, ProfileExecutionContext, RecoveryCustodianCode, RecoveryScope,
+  ConfirmationToken, CoreIntent, CoreQuery, ExpressivePackIntent, GroupAdminRight, GroupIntent, GroupMemberRight, GroupRoomSetting, MessageId, OperationId, PrivacyPolicyLevel, ProfileExecutionContext, RecoveryCustodianCode, RecoveryScope,
 } from "@om/platform-api";
 import { carries, cleanTitle, previewableUrl } from "../conversations/linkPreviewDraft";
 import { DISAPPEAR_TIMERS_S } from "../conversations/disappearing";
@@ -75,8 +75,8 @@ const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 const MAX_TEXT = 65536;
 /** Core's bound on a Room topic title (UTF-8 bytes). */
 export const MAX_TOPIC_TITLE_BYTES = 256;
-/** The reference client's Room cap allows 31 invitees and the creator. */
-export const MAX_NEW_GROUP_INVITEES = 31;
+/** Core's cap on a group's devices (PRODUCT_LEAF_CAP_LARGE), less the creator's; a test keeps the two in step. */
+export const MAX_NEW_GROUP_INVITEES = 128 - 1;
 /** The recovery approval link (ADR-0203): its own prefix, never an enrollment link. */
 export const RECOVERY_APPROVAL_LINK = /^om:recover-approve\/[A-Za-z0-9_-]{16,200}$/;
 const id = (v: unknown): string | null => (typeof v === "string" && ID.test(v) ? v : null);
@@ -126,6 +126,8 @@ const validReactionKey = (k: string): boolean =>
 const exactly = (p: Rec, allowed: readonly string[]): boolean => Object.keys(p).every((k) => allowed.includes(k));
 
 /** One Room setting with exactly one field of the expected type. Only what a screen offers is accepted: not `open` joining, not wider history, not a timer (ADR-0189 gives no durations or widening choices). */
+const MEMBER_RIGHTS: readonly GroupMemberRight[] = ["upload", "react", "pin", "change_info"];
+const ADMIN_RIGHTS: readonly GroupAdminRight[] = ["change_info", "delete_messages", "remove_people", "add_people", "pin", "disappearing_messages", "topics", "add_admins"];
 function parseRoomSetting(v: unknown): GroupRoomSetting | null {
   if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
   const keys = Object.keys(v);
@@ -151,6 +153,22 @@ function parseRoomSetting(v: unknown): GroupRoomSetting | null {
       return a !== null && typeof a === "object" && Object.keys(a).length === 1 && typeof a.account === "string" && a.account !== "" ? { successor: { account: a.account } } : null;
     }
     case "members_may_send": return typeof x === "boolean" ? { members_may_send: x } : null;
+    case "members_may": {
+      const m = x as { readonly right?: unknown; readonly allowed?: unknown } | null;
+      const right = MEMBER_RIGHTS.find((r) => r === m?.right);
+      return m !== null && typeof m === "object" && Object.keys(m).length === 2 && right !== undefined && typeof m.allowed === "boolean" ? { members_may: { right, allowed: m.allowed } } : null;
+    }
+    case "admin_rights": {
+      const a = x as { readonly account?: unknown; readonly rights?: unknown; readonly title?: unknown } | null;
+      if (a === null || typeof a !== "object" || Object.keys(a).length !== 3 || typeof a.account !== "string" || a.account === "" || typeof a.title !== "string" || a.title.length > 32 || !Array.isArray(a.rights)) return null;
+      const given = a.rights as readonly unknown[];
+      const rights = ADMIN_RIGHTS.filter((r) => given.includes(r));
+      return rights.length === given.length && rights.length > 0 ? { admin_rights: { account: a.account, rights, title: a.title } } : null;
+    }
+    case "remove_owner": {
+      const a = x as { readonly account?: unknown } | null;
+      return a !== null && typeof a === "object" && Object.keys(a).length === 1 && typeof a.account === "string" && a.account !== "" ? { remove_owner: { account: a.account } } : null;
+    }
     // Off, or one of the timers a 1:1 chat offers (Core refuses any other from this device).
     case "disappearing_timer": return x === null || (typeof x === "number" && DISAPPEAR_TIMERS_S.includes(x)) ? { disappearing_timer: x } : null;
     default: return null;
@@ -346,6 +364,19 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const g = id(p["conversationId"]);
     if (!exactly(p, ["conversationId"]) || g === null) return null;
     return { group: { kind: "leave", conversationId: asGroupId(g) } };
+  } },
+  "group-remove-recent": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const a = id(p["account"]); const since = p["sinceMs"];
+    if (!exactly(p, ["conversationId", "account", "sinceMs"]) || g === null || a === null || typeof since !== "number" || !Number.isSafeInteger(since) || since < 0) return null;
+    return { group: { kind: "remove_recent_messages", conversationId: asGroupId(g), account: a, sinceMs: since } };
+  } },
+  "group-approve-join": { destructive: false, parse: (p) => {
+    const i = id(p["inviteId"]);
+    return !exactly(p, ["inviteId"]) || i === null ? null : { group: { kind: "approve_join", inviteId: i } };
+  } },
+  "group-decline-join": { destructive: false, parse: (p) => {
+    const i = id(p["inviteId"]);
+    return !exactly(p, ["inviteId"]) || i === null ? null : { group: { kind: "decline_join", inviteId: i } };
   } },
   "group-remove-member": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]); const a = id(p["account"]);

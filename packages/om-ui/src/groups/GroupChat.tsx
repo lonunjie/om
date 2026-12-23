@@ -1,5 +1,4 @@
 import { PollCard, PollForm } from "./Polls";
-import { GroupProfile } from "./GroupProfile";
 import { RemoveConfirm } from "./RemoveConfirm";
 import { PinnedBar } from "./PinnedBar";
 import { RichText } from "../conversations/richtext";
@@ -33,11 +32,10 @@ import { MessageActionsSheet, TouchBubble, useTouchScreen, type MessageAction } 
 import { useToast } from "../shell/layout/Toast";
 import type { GroupsCopy } from "./copy";
 import { useUnexpired } from "../conversations/disappearing";
-import { GroupMembers } from "./GroupMembers";
+import { GroupDetails } from "./GroupDetails";
+import { NoticeLine } from "./notices";
 import { GroupRejoinReview } from "./GroupRejoin";
 import { GroupStatus } from "./GroupStatus";
-import { RoomScope } from "./RoomScope";
-import { RoomSettings } from "./RoomSettings";
 import { useGroupChat, usePeopleNames, type GroupEventsState } from "./hooks";
 import { groupApiOf, runGroupAction } from "./services";
 import "../conversations/conversations.css";
@@ -74,10 +72,12 @@ export interface GroupChatProps {
   readonly onCopyText?: ((text: string) => Promise<boolean>) | undefined;
   readonly expressive?: ExpressiveSurface | undefined;
   readonly attachmentCopy?: AttachmentCopy;
-  /** Mute this group on this device (ADR-0311 amendment), offered in the people sheet; without it no mute is offered. */
+  /** Mute this group on this device (ADR-0311 amendment), offered on the group's page; without it no mute is offered. */
   readonly mute?: MuteControl | undefined;
-  /** Archive this group on this device (ADR-0316 amendment), offered in the people sheet; without it no archive is offered. */
+  /** Archive this group on this device (ADR-0316 amendment), offered on the group's page; without it no archive is offered. */
   readonly archive?: ArchiveControl | undefined;
+  /** Raising this opens the group's page (an alert about someone waiting to join leads there). */
+  readonly pageRequest?: number | undefined;
 }
 
 type Entry = { readonly kind: "message"; readonly m: GroupMessageView } | { readonly kind: "notice"; readonly n: GroupNoticeView };
@@ -90,7 +90,7 @@ function timeline(messages: readonly GroupMessageView[], notices: readonly Group
 }
 
 /** A group is an ordinary conversation with more people: the same header, bubbles and rhythm as a chat, plus who said it and a people sheet. */
-export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive }: GroupChatProps) {
+export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, pageRequest = 0 }: GroupChatProps) {
   const c = copy.chat;
   const api = groupApiOf(services);
   const [bump, setBump] = useState(0);
@@ -99,7 +99,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const messages = useUnexpired(held);
   const invites = api === null ? [] : safeInvites(services);
   const names = usePeopleNames(detail);
-  const [sheet, setSheet] = useState<"people" | "settings" | null>(null);
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => { if (pageRequest > 0) setSheet(true); }, [pageRequest]);
   const [said, setSaid] = useState("");
   const [picking, setPicking] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ readonly id: string; readonly text: string } | null>(null);
@@ -211,7 +212,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
         <div className="om-conv-view__who">
           <Text as="h2" size="lg" weight="bold">{group}</Text>
         </div>
-        <Button variant="quiet" className="om-group-people" aria-label={c.openPeople(group)} onClick={() => { setSheet("people"); }}>
+        <Button variant="quiet" className="om-group-people" aria-label={c.openPeople(group)} onClick={() => { setSheet(true); }}>
           <Icon name="users" size={20} />{c.people(detail.summary.members)}
         </Button>
       </header>
@@ -317,44 +318,11 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       {expressive !== undefined && receivedPack !== null && messages.some((m) => m.attachmentMessageId === receivedPack.messageId && !m.outgoing)
         ? <ExpressivePickerSheet services={services} surface={expressive} receivedPack={receivedPack} onClose={() => { setReceivedPack(null); }} /> : null}
       <p className="om-visually-hidden" role="status">{said}</p>
-      {sheet === "people" ? (
-        <Sheet title={copy.members.title(group)} closeLabel={copy.members.close} onClose={() => { setSheet(null); }}>
-          <GroupMembers services={services} copy={copy} detail={detail} names={names} invites={invites} chats={chats} onChanged={changed} onLeft={() => { setSheet(null); setSaid(copy.done.left); onLeft(); }} onOpenSettings={() => { setSheet("settings"); }} mute={mute} archive={archive} />
-        </Sheet>
-      ) : null}
-      {sheet === "settings" ? (
-        <Sheet title={copy.settings.title(group)} closeLabel={copy.settings.close} onClose={() => { setSheet(null); }}>
-          <Button variant="quiet" onClick={() => { setSheet("people"); }}>{copy.settings.back}</Button>
-          <GroupProfile services={services} copy={copy} detail={detail} onChanged={() => { setBump((n) => n + 1); onChanged?.(); }} />
-          <RoomSettings services={services} copy={copy} detail={detail} onChanged={() => { setBump((n) => n + 1); onChanged?.(); }} />
-          <RoomScope services={services} copy={copy} detail={detail} />
-        </Sheet>
+      {sheet ? (
+        <GroupDetails services={services} copy={copy} detail={detail} names={names} invites={invites} notices={notices} chats={chats} onChanged={changed}
+          onClose={() => { setSheet(false); }} onLeft={() => { setSheet(false); setSaid(copy.done.left); onLeft(); }} mute={mute} archive={archive} />
       ) : null}
     </section>
-  );
-}
-
-/** The words of one change: the disappearing timer has its own line naming who set it; any other field says what it is now. */
-function noticeText(n: GroupsCopy["notices"], who: string, whom: (account: string) => string | null, ch: GroupNoticeView["changes"][number]): string {
-  if (ch.field === "admin_added" || ch.field === "admin_removed") return n.admin(who, whom(ch.field === "admin_added" ? ch.to : ch.from), ch.field === "admin_added");
-  if (ch.field === "in_charge_added") return n.inCharge(who, whom(ch.to));
-  if (ch.field === "change_not_kept") return n.notKept;
-  if (ch.field === "disappearing_timer" && (ch.to === "off" || /^[1-9]\d*$/.test(ch.to))) return n.timer(who, ch.to === "off" ? null : Number(ch.to));
-  return n.line(who, n.field[ch.field] ?? n.field["_"] ?? "", n.value(ch.field, ch.to));
-}
-
-/** A change of the group's settings, said as a system line. A loosening is marked in words (never colour alone). */
-function NoticeLine({ copy, notice, who, whom }: { readonly copy: GroupsCopy; readonly notice: GroupNoticeView; readonly who: string; readonly whom: (account: string) => string | null }) {
-  const n = copy.notices;
-  return (
-    <li className="om-group-notice" aria-label={n.label}>
-      {notice.changes.map((ch) => (
-        <p key={`${ch.field}-${ch.from}-${ch.to}`} className="om-group-notice__line" data-loosened={ch.loosened ? "true" : undefined}>
-          {ch.loosened ? <strong className="om-group-notice__mark">{n.loosened}</strong> : null}
-          {ch.loosened ? " " : null}<bdi>{noticeText(n, who, whom, ch)}</bdi>
-        </p>
-      ))}
-    </li>
   );
 }
 

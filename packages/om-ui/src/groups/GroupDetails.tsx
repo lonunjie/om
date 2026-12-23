@@ -1,0 +1,197 @@
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import type { ConversationSummary, GroupDetailView, GroupInviteView, GroupNoticeView } from "@om/platform-api";
+import { Button } from "../shell/primitives/Button";
+import { Icon } from "../shell/primitives/icons";
+import { Text } from "../shell/primitives/Text";
+import { Sheet } from "../shell/layout/Sheet";
+import { MuteRow } from "../conversations/MuteRow";
+import { ArchiveRow } from "../conversations/ArchiveRow";
+import type { MuteControl } from "../conversations/mute";
+import type { ArchiveControl } from "../conversations/archive";
+import type { ConversationServices } from "../conversations/services";
+import type { GroupsCopy } from "./copy";
+import type { PeopleNames } from "./hooks";
+import { GroupLeave } from "./GroupLeave";
+import { GroupMembers, peopleRows, personLine } from "./GroupMembers";
+import { GroupPerson, hasPersonActions } from "./GroupPerson";
+import { GroupProfile } from "./GroupProfile";
+import { NoticeLine } from "./notices";
+import { RoomScope } from "./RoomScope";
+import { RoomSettings, type SettingRow } from "./RoomSettings";
+import { groupApiOf, runGroupAction } from "./services";
+import "./groups.css";
+
+type View =
+  | { readonly k: "top" | "people" | "send" | "add" | "more" | "admins" | "can" | "joining" | "safety" | "recent" | "profile" }
+  | { readonly k: "person"; readonly account: string };
+
+export interface GroupDetailsProps {
+  readonly services: ConversationServices;
+  readonly copy: GroupsCopy;
+  readonly detail: GroupDetailView;
+  readonly names: PeopleNames;
+  readonly invites: readonly GroupInviteView[];
+  readonly notices: readonly GroupNoticeView[];
+  readonly chats: readonly ConversationSummary[];
+  readonly onChanged: (what: "invited" | "removed" | "admin") => void;
+  readonly onClose: () => void;
+  readonly onLeft: () => void;
+  readonly mute?: MuteControl | undefined;
+  readonly archive?: ArchiveControl | undefined;
+}
+
+/** What the person using this device may decide, as Core answers it. An older Core says only whether they manage the group. */
+export function mayOf(detail: GroupDetailView) {
+  const you = detail.people.find((p) => p.you);
+  const full = detail.canManageRoles ?? detail.canManageProfile === true;
+  const has = (right: "add_people" | "disappearing_messages"): boolean => full || you?.rights?.includes(right) === true;
+  const setting = (row: SettingRow): boolean => row === "join" ? has("add_people") : row === "timer" ? has("disappearing_messages") : row === "history" ? false : full;
+  return { you, full, addPeople: detail.protection.membersMayInvite || has("add_people"), setting };
+}
+
+/**
+ * The group's page (ADR-0369): at most five rows, the rest under "More controls" in plain groups. A control the person may not use is
+ * not shown. One sheet; each row opens a page inside it with a way back.
+ */
+export function GroupDetails({ services, copy, detail, names, invites, notices, chats, onChanged, onClose, onLeft, mute, archive }: GroupDetailsProps) {
+  const c = copy.page;
+  const rows = copy.settings.rows;
+  const [path, setPath] = useState<readonly View[]>([{ k: "top" }]);
+  const view = path[path.length - 1] ?? { k: "top" };
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const moved = useRef(false);
+  // The control that was pressed is gone with its page: keep focus in the sheet, at the top of the new one.
+  useEffect(() => { if (moved.current) body.current?.focus({ preventScroll: true }); }, [view]);
+  const open = (next: View): void => { moved.current = true; setProblem(null); setPath([...path, next]); };
+  const back = (): void => { moved.current = true; setProblem(null); setPath(path.slice(0, -1)); };
+
+  const group = detail.summary.name;
+  const may = mayOf(detail);
+  const p = detail.protection;
+  const list = peopleRows(copy, detail, names, invites, chats);
+  const person = view.k === "person" ? list.rows.find((r) => r.p.account === view.account) : undefined;
+  const owners = detail.people.filter((x) => x.status === "member" && x.owner === true).length;
+  const members = detail.people.filter((x) => x.status === "member").length;
+
+  const nav = (label: string, next: View["k"], value?: string): ReactNode => (
+    <li key={next}>
+      <button type="button" className="om-group-nav" onClick={() => { open({ k: next } as View); }}>
+        <span className="om-group-nav__text"><span>{label}</span>{value === undefined ? null : <span className="om-group-nav__value">{value}</span>}</span>
+        <Icon name="chevron" size={16} />
+      </button>
+    </li>
+  );
+  const answer = async (actionId: "group-approve-join" | "group-decline-join", inviteId: string): Promise<void> => {
+    setBusy(true);
+    setProblem(null);
+    const r = await runGroupAction(services, actionId, { inviteId });
+    setBusy(false);
+    if (r.ok) onChanged("admin"); else setProblem(copy.refused(r.refused));
+  };
+  const settings = (show: readonly SettingRow[]): ReactNode => (
+    <RoomSettings services={services} copy={copy} detail={detail} show={show} may={may.setting} onChanged={() => { onChanged("admin"); }} />
+  );
+
+  const title: Readonly<Record<View["k"], string>> = {
+    top: copy.members.title(group), people: c.people, person: person?.text ?? c.people, send: rows.send.title, add: rows.add.title, more: c.more,
+    admins: c.admins, can: c.membersCan, joining: c.joining, safety: c.safety, recent: c.recent, profile: c.nameAndDescription,
+  };
+  // Where the host keeps the list of changes separately from the timeline, ask it; newest first.
+  const recent = (): readonly GroupNoticeView[] => {
+    try { return [...(groupApiOf(services)?.recentChanges?.(services.ctx, detail.summary.conversationId) ?? notices)].sort((a, b) => b.atMs - a.atMs); } catch { return []; }
+  };
+  const label = (account: string): string => list.rows.find((r) => r.p.account === account)?.text ?? names.nameOf(account) ?? copy.members.someone(names.unnamedNumber(account));
+
+  return (
+    <Sheet title={title[view.k]} closeLabel={copy.members.close} onClose={onClose}>
+      <div ref={body} tabIndex={-1} className="om-group-page">
+        {path.length === 1 ? null : <Button variant="quiet" onClick={back}>{c.back}</Button>}
+
+        {view.k === "top" ? (
+          <>
+            {(detail.joinRequests?.length ?? 0) === 0 ? null : (
+              <section className="om-group-requests" aria-label={c.requests}>
+                <Text as="h3" size="md" weight="bold">{c.requests}</Text>
+                <ul className="om-group-members__list">
+                  {detail.joinRequests?.map((r) => {
+                    const name = r.display ?? label(r.account);
+                    return (
+                      <li key={r.inviteId} className="om-group-members__row">
+                        <span className="om-group-members__who"><bdi className="om-group-members__name">{name}</bdi></span>
+                        <Button variant="quiet" disabled={busy} aria-label={c.dontLetIn(name)} onClick={() => { void answer("group-decline-join", r.inviteId); }}>{c.dontLetInShort}</Button>
+                        <Button variant="secondary" disabled={busy} aria-label={c.letIn(name)} onClick={() => { void answer("group-approve-join", r.inviteId); }}>{c.letInShort}</Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+            {detail.canManageProfile === true || !detail.description ? null : <Text as="p"><bdi>{detail.description}</bdi></Text>}
+            {may.you?.owner === true && owners === 1 && members > 1 ? <Text as="p" size="sm" tone="secondary">{c.secondOwner}</Text> : null}
+            <ul className="om-group-navs">
+              {nav(c.people, "people", copy.chat.people(detail.summary.members))}
+              {may.full ? nav(rows.send.title, "send", p.membersMaySend !== false ? rows.send.everyone : rows.send.admins) : null}
+              {may.full ? nav(rows.add.title, "add", p.membersMayInvite ? rows.add.anyone : rows.add.admins) : null}
+            </ul>
+            {mute === undefined ? null : <MuteRow mute={mute} copy={copy.members.mute} />}
+            <ul className="om-group-navs">{nav(c.more, "more")}</ul>
+          </>
+        ) : null}
+
+        {view.k === "people" ? <GroupMembers services={services} copy={copy} detail={detail} names={names} invites={invites} chats={chats} mayAdd={may.addPeople} onChanged={onChanged} onOpenPerson={(account) => { open({ k: "person", account }); }} /> : null}
+        {person === undefined ? null : <GroupPerson key={person.p.account} services={services} copy={copy} detail={detail} person={person.p} name={person.text} onChanged={onChanged} onGone={back} />}
+        {view.k === "send" ? settings(["send"]) : null}
+        {view.k === "add" ? settings(["add"]) : null}
+
+        {view.k === "more" ? (
+          <>
+            <ul className="om-group-navs">
+              {nav(c.admins, "admins")}
+              {may.full ? nav(c.membersCan, "can") : null}
+              {may.setting("join") ? nav(c.joining, "joining") : null}
+              {nav(c.safety, "safety")}
+              {nav(c.recent, "recent")}
+              {detail.canManageProfile === true ? nav(c.nameAndDescription, "profile") : null}
+            </ul>
+            {archive === undefined ? null : <ArchiveRow archive={archive} copy={copy.members.archive} />}
+            <GroupLeave services={services} copy={copy} detail={detail} rows={list.rows} onChanged={() => { onChanged("admin"); }} onLeft={onLeft} />
+            <RoomScope services={services} copy={copy} detail={detail} />
+          </>
+        ) : null}
+
+        {view.k === "admins" ? (
+          <ul className="om-group-navs">
+            {list.rows.filter(({ p: x }) => x.status === "member" && (x.owner === true || x.admin === true || x.roles.some((r) => r.toLowerCase() === "admin"))).map(({ p: x, text }) => {
+              const inner = <span className="om-group-nav__text"><bdi>{text}</bdi><span className="om-group-nav__value">{personLine(copy, detail, invites, x)}</span></span>;
+              return (
+                <li key={x.account}>
+                  {hasPersonActions(detail, x)
+                    ? <button type="button" className="om-group-nav" onClick={() => { open({ k: "person", account: x.account }); }}>{inner}<Icon name="chevron" size={16} /></button>
+                    : <div className="om-group-nav">{inner}</div>}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+        {view.k === "can" ? settings(["send", "add", "upload", "react", "pin", "change_info"]) : null}
+        {view.k === "joining" ? settings(may.full ? ["join", "device"] : ["join"]) : null}
+        {view.k === "safety" ? settings(["level", "history", "timer"]) : null}
+        {view.k === "recent" ? (() => {
+          const all = recent();
+          return all.length === 0 ? <Text as="p" size="sm" tone="secondary">{c.noRecent}</Text> : (
+            <ul className="om-group-recent">
+              {all.map((n) => <NoticeLine key={`${String(n.atMs)}-${n.byAccount}-${n.changes.map((x) => `${x.field}:${x.to}:${x.from}`).join()}`} copy={copy} notice={n} when={copy.chat.formatTime(n.atMs)}
+                who={names.isYou(n.byAccount) ? copy.notices.youChanged : names.nameOf(n.byAccount) === null ? copy.notices.someone : label(n.byAccount)} whom={(a) => (names.isYou(a) ? null : label(a))} />)}
+            </ul>
+          );
+        })() : null}
+        {view.k === "profile" ? <GroupProfile services={services} copy={copy} detail={detail} onChanged={() => { onChanged("admin"); }} /> : null}
+
+        {problem === null ? null : <p role="alert" className="om-group-form__problem">{problem}</p>}
+      </div>
+    </Sheet>
+  );
+}
