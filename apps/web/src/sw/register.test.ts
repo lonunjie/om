@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addBusyProbe, sessionBusy } from "./busy";
-import { applyWhenIdle } from "./register";
+import { applyWhenIdle, reloadOnTakeover } from "./register";
 
 const setVisibility = (state: "visible" | "hidden"): void => {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
@@ -56,5 +56,35 @@ describe("staged update activation", () => {
     const off = addBusyProbe(() => { throw new Error("broken"); });
     expect(sessionBusy()).toBe(true);
     off();
+  });
+});
+
+describe("a new worker taking over", () => {
+  const takeOver = (reload: () => void): void => {
+    const worker = Object.assign(new EventTarget(), { controller: {} });
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: worker });
+    sessionStorage.clear();
+    reloadOnTakeover(reload);
+    worker.dispatchEvent(new Event("controllerchange"));
+  };
+  afterEach(() => { document.body.replaceChildren(); Reflect.deleteProperty(navigator, "serviceWorker"); });
+
+  it("reloads at once when nothing would be lost", () => {
+    const reload = vi.fn();
+    takeOver(reload);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not reload over typed words, and reloads once they are gone", () => {
+    const box = document.body.appendChild(document.createElement("textarea"));
+    box.value = "half a sentence";
+    const reload = vi.fn();
+    takeOver(reload);
+    vi.advanceTimersByTime(60_000);
+    setVisibility("hidden");
+    expect(reload).not.toHaveBeenCalled();
+    box.value = "";
+    vi.advanceTimersByTime(2_000);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
