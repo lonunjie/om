@@ -709,9 +709,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             self.read_recovery_record(&kit, Purpose::RecoveryReconcile { generation });
         }
         if reason == RejectReason::TooLarge {
-            // An exact retry cannot succeed.
+            // An exact retry cannot succeed. An answer about an earlier head says nothing about the record of this one;
+            // the read of that record was discarded with the write, so it is due again.
+            let current = self
+                .acs_head()
+                .is_some_and(|(head, ..)| head.generation == rr::generation_acs(generation));
             self.discard_recovery_puts();
-            self.st.app.recovery_writer.too_large = true;
+            let w = &mut self.st.app.recovery_writer;
+            w.too_large = current;
+            w.checked_ms = None;
         }
         // Any other refusal leaves the staged write for the status to surface. It is not resent blindly:
         // `resend_refused_recovery_put` sends it once a day, or when the person asks.

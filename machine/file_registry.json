@@ -24875,6 +24875,13 @@
       "authority": "verification_evidence_non_normative"
     },
     {
+      "path": "verification/reviews/2026-12-24-claude-opus-5-6-recovery-linking-review.md",
+      "class": "verification_doc",
+      "domain": "architecture_verification",
+      "license": "CC-BY-SA-4.0",
+      "authority": "verification_evidence_non_normative"
+    },
+    {
       "path": "verification/reviews/BRIEF-2026-09-24-codex-v-series.md",
       "class": "verification_doc",
       "domain": "architecture_verification",

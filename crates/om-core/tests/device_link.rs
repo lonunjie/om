@@ -1566,6 +1566,68 @@ mod controller_probes {
         assert_eq!(record_code(&rt, &ctx), Some(RecoveryRecordCode::Ready));
     }
 
+    /// The Home's "too large" answers a write for an earlier account state. Another controller has written the record of
+    /// the current one by then, so the answer says nothing about it.
+    #[test]
+    fn a_late_too_large_answer_about_an_earlier_state_is_not_a_fault_of_the_current_one() {
+        let (w, _) = controllers();
+        let World {
+            alice, phone, a, n, ..
+        } = w;
+        let id = |rt: &Runtime, p: &str| get(rt, p).device.unwrap().device_id;
+        let (mut author, ctx, mine, mut steward, steward_ctx, theirs) =
+            if id(&alice, "p-a") > id(&phone, "p-n") {
+                (alice, a, "p-a", phone, n, "p-n")
+            } else {
+                (phone, n, "p-n", alice, a, "p-a")
+            };
+        // `to` learns the account state that `from` signed.
+        let learn = |to: &mut Runtime, p: &str, from: &Runtime, q: &str| {
+            let (mut st, other) = (get(to, p), get(from, q));
+            st.app.acs_chain = other.app.acs_chain;
+            st.app.acs_credentials = other.app.acs_credentials;
+            put(to, p, st)
+        };
+        // The controller that is not the steward signs a change, and its write is still on the way.
+        let (_, step) = author.core.debug_link_messaging_device(&ctx).unwrap();
+        author.settle(&step);
+        // The steward signs the next change and writes its record.
+        let steward_ctx = {
+            let _ = steward_ctx;
+            learn(&mut steward, theirs, &author, mine)
+        };
+        let (_, step) = steward
+            .core
+            .debug_link_messaging_device(&steward_ctx)
+            .unwrap();
+        steward.settle(&step);
+        for _ in 0..3 {
+            steward.flush_net(&steward_ctx);
+        }
+        let ctx = learn(&mut author, mine, &steward, theirs);
+        turn(&mut author, &ctx);
+        let late = author
+            .core
+            .net_ops(&ctx)
+            .unwrap()
+            .into_iter()
+            .find(|o| matches!(o.call, om_core::host::NetCall::RecoveryPut { .. }))
+            .expect("the earlier write is still owed");
+        let refused = om_core::host::NetResult::Err {
+            error: om_core::host::NetError::Rejected {
+                reason: RejectReason::TooLarge,
+            },
+        };
+        let step = author.core.net_result(&ctx, late.id, refused).unwrap();
+        author.settle(&step);
+        assert_eq!(
+            record_code(&author, &ctx),
+            Some(RecoveryRecordCode::FinishingSetup)
+        );
+        author.flush_net(&ctx);
+        assert_eq!(record_code(&author, &ctx), Some(RecoveryRecordCode::Ready));
+    }
+
     #[test]
     fn the_second_controller_can_approve_recovery_while_record_writes_are_paused() {
         let (mut w, sheet) = controllers();
