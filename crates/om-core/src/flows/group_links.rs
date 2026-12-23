@@ -33,7 +33,7 @@ enum Turn {
 }
 
 /// The operation id under which the record of a link is kept.
-fn link_op(join_ref: &str) -> String {
+pub(crate) fn link_op(join_ref: &str) -> String {
     format!("group-link:{join_ref}")
 }
 
@@ -60,6 +60,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             // The requests that still wait there are nobody's any more: the record and its keys go at once.
             let revoke = self.rand_id("group-link-end");
             let _ = self.revoke_invite(&revoke, &op);
+            // What was not published yet never is.
+            (self.st.app.outbox).retain(
+                |e| !matches!(&e.purpose, Purpose::PutInvite { operation_id } if *operation_id == op),
+            );
             if let Some(i) = self.st.app.invites.remove(&op) {
                 self.st.app.cursors.remove(&i.mailbox);
             }
@@ -178,6 +182,16 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     fn ask_through_links(&mut self) {
         let now = self.now_ms;
+        // A request that was withdrawn or is over does not leave any more.
+        let invites = &self.st.app.group_invites;
+        let open = |id: &String| {
+            (invites.get(id)).is_some_and(|i| i.link.is_some() && i.state == InviteState::Accepted)
+        };
+        self.st.app.outbox.retain(|e| match &e.purpose {
+            Purpose::ResolveGroupLink { invite_id, .. }
+            | Purpose::DepositGroupLink { invite_id } => open(invite_id),
+            _ => true,
+        });
         let due: Vec<GroupInviteRec> = (self.st.app.group_invites.values())
             .filter(|i| {
                 i.state == InviteState::Accepted
@@ -220,6 +234,18 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         );
     }
 
+    /// The service `at` gave no usable answer. If it is only the maker's that is out of reach, the service whose turn it
+    /// is is asked all the same: the admins who help are there for that.
+    fn group_link_missed(&mut self, id: &str, at: u32) {
+        let next = (self.st.app.group_invites.get(id))
+            .filter(|i| i.state == InviteState::Accepted)
+            .and_then(|i| Some((i.clone(), i.link.as_ref()?.next_service())));
+        match next {
+            Some((inv, turn)) if at == 0 && turn != 0 => self.ask_link_service(&inv, turn),
+            _ => self.group_link_turn(id, Turn::Missed),
+        }
+    }
+
     fn group_link_turn(&mut self, id: &str, how: Turn) {
         let now = self.now_ms;
         let Some(l) = (self.st.app.group_invites.get_mut(id)).and_then(|i| i.link.as_mut()) else {
@@ -247,30 +273,34 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let Some(e) = self.st.app.outbox.get(pos) else {
             return false;
         };
-        let (id, how) = match &e.purpose {
-            Purpose::ResolveGroupLink { invite_id, .. } => (invite_id.clone(), Turn::Missed),
-            // It may have arrived.
-            Purpose::DepositGroupLink { invite_id } => (invite_id.clone(), Turn::Asked),
+        let (id, resolving) = match &e.purpose {
+            Purpose::ResolveGroupLink { invite_id, at } => (invite_id.clone(), Some(*at)),
+            Purpose::DepositGroupLink { invite_id } => (invite_id.clone(), None),
             _ => return false,
         };
         if e.fails < GIVE_UP_AFTER {
             return false;
         }
         self.st.app.outbox.remove(pos);
-        self.group_link_turn(&id, how);
+        match resolving {
+            Some(at) => self.group_link_missed(&id, at),
+            // It may have arrived.
+            None => self.group_link_turn(&id, Turn::Asked),
+        }
         true
     }
 
     pub(super) fn group_link_refused(&mut self, purpose: &Purpose, reason: RejectReason) -> bool {
-        let (id, how) = match purpose {
+        match purpose {
             Purpose::ResolveGroupLink { invite_id, at: 0 } if reason == RejectReason::NotFound => {
-                (invite_id, Turn::Ended)
+                self.group_link_turn(invite_id, Turn::Ended);
             }
-            Purpose::ResolveGroupLink { invite_id, .. }
-            | Purpose::DepositGroupLink { invite_id } => (invite_id, Turn::Missed),
+            Purpose::ResolveGroupLink { invite_id, at } => self.group_link_missed(invite_id, *at),
+            Purpose::DepositGroupLink { invite_id } => {
+                self.group_link_turn(invite_id, Turn::Missed);
+            }
             _ => return false,
-        };
-        self.group_link_turn(id, how);
+        }
         true
     }
 
@@ -286,7 +316,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return; // withdrawn, or let in meanwhile
         };
         let Some(l) = &inv.link else { return };
-        let turn = l.turn as usize % l.services.len().max(1);
+        let turn = l.next_service();
         let sent = self.read_link_record(&inv, at as usize, record);
         match sent {
             Ok(_) if at == 0 && turn != 0 => self.ask_link_service(&inv, turn),
@@ -301,7 +331,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 }
                 None => self.group_link_turn(id, Turn::Missed),
             },
-            Err(_) => self.group_link_turn(id, Turn::Missed),
+            Err(_) => self.group_link_missed(id, at),
         }
     }
 

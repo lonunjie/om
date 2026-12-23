@@ -123,6 +123,13 @@ pub struct LinkJoin {
     pub ended: bool,
 }
 
+impl LinkJoin {
+    /// The place of the service whose turn it is.
+    pub(crate) fn next_service(&self) -> usize {
+        self.turn as usize % self.services.len().max(1)
+    }
+}
+
 /// On an admin's device: the link somebody asked through, and what they call themselves.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -144,7 +151,7 @@ pub struct LinkView {
     pub expires_at: u64,
     pub max_uses: Option<u64>,
     pub uses: u64,
-    /// What to share, on a device that answers the link.
+    /// What to share, on a device that answers the link, once its Beacon has the link and whoever opens it is answered.
     pub text: Option<String>,
     /// Not in the group's state yet.
     pub pending: bool,
@@ -989,6 +996,18 @@ impl AppState {
 
     // ---- views -----------------------------------------------------------------------------------------------------
 
+    /// Whether the introduction service knows the link: a person who opens it before that is told that it has ended.
+    fn group_link_opened(&self, join_ref: &str) -> bool {
+        use crate::state::Purpose;
+        let op = crate::flows::link_op(join_ref);
+        (self.invites.get(&op)).is_some_and(|i| {
+            i.previous_ticket.is_some()
+                || !(self.outbox.iter()).any(
+                    |e| matches!(&e.purpose, Purpose::PutInvite { operation_id } if *operation_id == op),
+                )
+        })
+    }
+
     pub(super) fn group_link_views(&self, g: &GroupState, me: &str) -> Vec<LinkView> {
         let admin = admits(g, me);
         let view = |l: &Invite, pending: bool| {
@@ -1001,7 +1020,8 @@ impl AppState {
                 expires_at: l.expiry,
                 max_uses: l.max_uses,
                 uses: l.uses,
-                text: (rec.filter(|r| r.live && admin)).and_then(GroupLinkRec::text),
+                text: (rec.filter(|r| r.live && admin && self.group_link_opened(&join_ref)))
+                    .and_then(GroupLinkRec::text),
                 pending,
                 can_end: mine || admin,
                 can_help: admin && !mine && rec.is_none(),

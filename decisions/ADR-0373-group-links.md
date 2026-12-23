@@ -39,7 +39,7 @@ It never becomes a contact request, and nobody becomes anybody's contact. The in
 
 The issuer's device makes a random seed, from which the link's signing identity is derived. As for an invitation (ADR-0181), it is a composite key derived with HKDF from the seed and the first 16 bytes of the `join_ref`. That identity signs the descriptor at each introduction service, whose id is `OM-GROUP-LINK-SERVICE-HASH-v1` over the key's digest, the service and its place in the link's list; so two admins on one Beacon can both answer. The key that *reads* requests is another one: every answering device makes its own and replaces it with each ticket (ADR-0308), so nobody who knows the seed can read what waits at another admin's Beacon.
 
-Another admin can **help answer** a link, at most two for each link. They choose it themselves, because their Beacon's address then goes into the link. Their device asks the issuer's with a `GroupLinkShare` (type 73, frame kind 15) and gets the seed in the same object. From then on both show the link with both services. Text shared earlier names only the first.
+Another admin can **help answer** a link, at most two for each link. They choose it themselves, because their Beacon's address then goes into the link. Their device asks the issuer's with a `GroupLinkShare` (type 73, frame kind 15) and gets the seed in the same object. From then on both show the link with both services. Text shared earlier names only the first. A device shows the text once its own Beacon has the link, because whoever opened it before that would be told it has ended.
 
 When someone who holds the seed is removed, leaves, or loses `room.manage_admission`, **the link is ended**, not renewed: the issuer's device revokes it at once, another answering device a minute later if the issuer's did not. If it was the issuer, the reducer has removed it already. Admins who never helped can go without any effect. An admin makes a new link when one is wanted.
 
@@ -47,7 +47,7 @@ Whoever opens an ended link asks the issuer's service first. "Not found" there m
 
 ### 5. How a request is made and answered
 
-The requester's device asks one service at a time: the next one an hour later, then one a day, for 14 days from the yes. It shows "Waiting for an admin" until then. If a service is out of tickets, it tries again after 15 minutes.
+The requester's device leaves its request at one service at a time: the next one an hour later, then one a day, for 14 days from the yes. Each time it first asks the issuer's service whether the link still exists; if that gives no answer, the helper whose turn it is is asked all the same. A request that is withdrawn is not sent any more. It shows "Waiting for an admin" until then. If a service is out of tickets, it tries again after 15 minutes.
 
 An answering device checks everything before anything changes:
 

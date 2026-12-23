@@ -213,7 +213,7 @@ export interface GroupLinkView {
   /** How many people may join by it; `null`: any number. */
   readonly maxUses: number | null;
   readonly uses: number;
-  /** What to share. Only on a device that answers the link; `null` elsewhere. It changes when somebody starts to help. */
+  /** What to share. Only on a device that answers the link, once its Beacon has it; `null` until then and elsewhere. It changes when somebody starts to help. */
   readonly text: string | null;
   /** Being made: the group does not have it yet. */
   readonly pending: boolean;

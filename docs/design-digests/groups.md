@@ -1,6 +1,6 @@
 # Design summary: groups
 
-<!-- sources: 802c8950ff43574aaca44179706e1c25b23f3cbb88d6f9ec31b68fad3896f9d5 -->
+<!-- sources: bd3a153771a1ebe70f5b40a6bf89dc46917ea412c2e50309f99882534047f0b8 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Group code itself needs the originals in full.

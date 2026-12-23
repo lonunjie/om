@@ -31,6 +31,7 @@ pub(crate) mod controller_change;
 mod expressive;
 mod group_links;
 pub use expressive::RoomUpload;
+pub(crate) use group_links::link_op;
 mod group_lane;
 #[cfg(feature = "local-delivery")]
 pub(crate) mod lan_delivery;

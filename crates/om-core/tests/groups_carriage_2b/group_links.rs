@@ -527,6 +527,69 @@ fn a_no_lasts_however_old_the_request_says_it_is() {
 }
 
 #[test]
+fn an_admin_who_helps_answers_while_the_makers_home_is_out_of_reach() {
+    let (mut ps, conv, _) = links(true);
+    make(&mut ps, 0, &conv, None);
+    let link = dan_helps(&mut ps, &conv);
+    let net = ps[0].rt.net.clone();
+    net.block_home(&om_core::runtime::loopback_home_uri(10));
+    ask(&mut ps[2], &link).unwrap();
+    for _ in 0..3 {
+        run(&mut ps, &[1, 2, 3], 5);
+        tick_all(&mut ps, HOUR);
+    }
+    assert_eq!(ps[3].detail(&conv).join_requests.len(), 1);
+}
+
+#[test]
+fn a_request_withdrawn_before_it_left_is_never_sent() {
+    let (mut ps, conv, _) = links(false);
+    let link = make(&mut ps, 0, &conv, None);
+    let home = om_core::runtime::loopback_home_uri(10);
+    let net = ps[0].rt.net.clone();
+    net.block_home(&home);
+    let id = ask(&mut ps[2], &link).unwrap();
+    let waits = |p: &P| {
+        let s = state(p)["outbox"].to_string();
+        s.contains("resolve_group_link")
+    };
+    assert!(waits(&ps[2]), "{}", state(&ps[2])["outbox"]);
+    ps[2]
+        .dob(GroupIntent::LinkCancel { invite_id: id })
+        .unwrap();
+    assert!(!waits(&ps[2]));
+    net.unblock_home(&home);
+    run(&mut ps, &ALL, 3);
+    assert!(ps[0].detail(&conv).join_requests.is_empty());
+}
+
+#[test]
+fn a_link_is_shown_only_when_it_can_be_opened_and_an_ended_one_is_not_published_late() {
+    let (mut ps, conv, _) = links(false);
+    let net = ps[0].rt.net.clone();
+    let home = om_core::runtime::loopback_home_uri(10);
+    net.block_home(&home);
+    let made = GroupIntent::LinkCreate {
+        conversation_id: conv.clone(),
+        name: "x".into(),
+        expires: now_s(&ps[0]) + 3600,
+        max_uses: None,
+    };
+    ps[0].dob(made).unwrap();
+    let puts = |p: &P| state(p)["outbox"].to_string().contains("put_invite");
+    assert!(puts(&ps[0]), "{}", state(&ps[0])["outbox"]);
+    let l = ps[0].detail(&conv).links[0].clone();
+    assert!(!l.pending && l.text.is_none(), "nobody could open it yet");
+    ps[0]
+        .dob(GroupIntent::LinkEnd {
+            conversation_id: conv.clone(),
+            join_ref: l.join_ref,
+        })
+        .unwrap();
+    assert!(!puts(&ps[0]), "{}", state(&ps[0])["outbox"]);
+}
+
+#[test]
 fn an_older_request_that_comes_late_does_not_replace_the_newer_one() {
     let (mut ps, conv, _) = links(false);
     let link = make(&mut ps, 0, &conv, None);
