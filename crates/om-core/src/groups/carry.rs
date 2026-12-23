@@ -672,16 +672,55 @@ impl AppState {
         env: &mut CarryEnv<'_, Rg>,
         out: &Outbound,
     ) -> R<Vec<Sealed>> {
+        match &*out.wire {
+            GroupWire::Welcome {
+                invite_id,
+                welcome,
+                state,
+                directory,
+            } => self.carry_welcome_out(env, invite_id, welcome, state, directory),
+            // these two may mint this device's route for the Room
+            GroupWire::ReaddRequest {
+                conversation_id, ..
+            } => {
+                let Target::Device { device, .. } = &out.to else {
+                    return err("frame_kind_not_wired");
+                };
+                let frame = cg::encode_frame(&self.carry_readd_request_out(env, &out.wire)?)?;
+                self.carry_seal_to(env, conversation_id, device, &frame)
+            }
+            GroupWire::ReaddWelcome {
+                conversation_id, ..
+            } => {
+                let Target::Device { device, .. } = &out.to else {
+                    return err("frame_kind_not_wired");
+                };
+                let body = self.carry_readd_welcome_body(env, &out.wire)?;
+                let frame = cg::encode_frame(&body).map_err(large)?;
+                self.carry_seal_to(env, conversation_id, device, &frame)
+            }
+            _ => self.carry_device_frame_out(env, out),
+        }
+    }
+
+    /// Whether sealing `wire` for one device changes nothing in the profile, so [`Self::carry_device_frame_out`] does it.
+    pub(crate) fn carry_frame_changes_nothing(wire: &GroupWire) -> bool {
+        !matches!(
+            wire,
+            GroupWire::Welcome { .. }
+                | GroupWire::ReaddRequest { .. }
+                | GroupWire::ReaddWelcome { .. }
+        )
+    }
+
+    /// [`Self::carry_frame_out`] for the frames that change nothing in the profile (one device's copy of anything but a
+    /// Welcome or a re-adding frame), so Core seals them without a transaction (ADR-0369 "Size").
+    pub(crate) fn carry_device_frame_out<Rg: RngCore + CryptoRng>(
+        &self,
+        env: &mut CarryEnv<'_, Rg>,
+        out: &Outbound,
+    ) -> R<Vec<Sealed>> {
         match (&out.to, &*out.wire) {
-            (
-                _,
-                GroupWire::Welcome {
-                    invite_id,
-                    welcome,
-                    state,
-                    directory,
-                },
-            ) => self.carry_welcome_out(env, invite_id, welcome, state, directory),
             (
                 Target::Device { device, .. },
                 GroupWire::App {
@@ -794,30 +833,11 @@ impl AppState {
             }
             (
                 Target::Device { device, .. },
-                wire @ GroupWire::ReaddRequest {
-                    conversation_id, ..
-                },
-            ) => {
-                let frame = cg::encode_frame(&self.carry_readd_request_out(env, wire)?)?;
-                self.carry_seal_to(env, conversation_id, device, &frame)
-            }
-            (
-                Target::Device { device, .. },
                 wire @ GroupWire::Recovery {
                     conversation_id, ..
                 },
             ) => {
                 let frame = cg::encode_frame(&recovery_body(wire)?).map_err(large)?;
-                self.carry_seal_to(env, conversation_id, device, &frame)
-            }
-            (
-                Target::Device { device, .. },
-                wire @ GroupWire::ReaddWelcome {
-                    conversation_id, ..
-                },
-            ) => {
-                let body = self.carry_readd_welcome_body(env, wire)?;
-                let frame = cg::encode_frame(&body).map_err(large)?;
                 self.carry_seal_to(env, conversation_id, device, &frame)
             }
             _ => err("frame_kind_not_wired"),
@@ -1240,13 +1260,26 @@ impl AppState {
         Ok(())
     }
 
-    /// Seal the pointer to an uploaded large body to `out`'s destinations: every released invitee device for a Welcome,
-    /// the one device for a Commit. Each gets its own sealed frame on its own route, as for any frame.
-    pub fn carry_large_send<Rg: RngCore + CryptoRng>(
-        &mut self,
-        env: &mut CarryEnv<'_, Rg>,
-        out: &Outbound,
-    ) -> R<Vec<Sealed>> {
+    /// The BlobID of this body if it is already sealed and uploaded, which [`Self::carry_large_prepare`] would answer
+    /// again without a change to the profile.
+    pub(crate) fn carry_large_uploaded(&self, now_s: u64, out: &Outbound) -> R<Option<[u8; 32]>> {
+        let key = large_wire_key(&out.wire)?;
+        let found = self.group_carriage.large_out.iter().find(|l| {
+            l.wire == key
+                && l.uploaded()
+                && l.since_s.saturating_add(cg::FRAME_WRAPPER_TTL_S) > now_s
+        });
+        found
+            .map(|l| {
+                un(&l.blob_id)?
+                    .try_into()
+                    .map_err(|_| GroupError("record_corrupt"))
+            })
+            .transpose()
+    }
+
+    /// The pointer frame to the uploaded body of `out`.
+    fn carry_large_pointer(&self, out: &Outbound) -> R<Vec<u8>> {
         let key = large_wire_key(&out.wire)?;
         let l = self
             .group_carriage
@@ -1258,7 +1291,7 @@ impl AppState {
         let b32 = |x: &str| -> R<[u8; 32]> {
             un(x)?.try_into().map_err(|_| GroupError("record_corrupt"))
         };
-        let frame = cg::encode_frame(&FrameBody::Large(cg::LargeRef {
+        cg::encode_frame(&FrameBody::Large(cg::LargeRef {
             inner_kind: l.inner_kind,
             blob_id: b32(&l.blob_id)?,
             size: l.size,
@@ -1280,17 +1313,18 @@ impl AppState {
                     })
                 })
                 .collect::<R<_>>()?,
-        }))?;
+        }))
+    }
+
+    /// [`Self::carry_large_send`] for every body but a Welcome: the pointer to one device, which changes nothing in the
+    /// profile.
+    pub(crate) fn carry_device_large_send<Rg: RngCore + CryptoRng>(
+        &self,
+        env: &mut CarryEnv<'_, Rg>,
+        out: &Outbound,
+    ) -> R<Vec<Sealed>> {
+        let frame = self.carry_large_pointer(out)?;
         match (&out.to, &*out.wire) {
-            (
-                _,
-                GroupWire::Welcome {
-                    invite_id, state, ..
-                },
-            ) => {
-                let st = GroupState::decode(&un(state)?)?;
-                self.carry_welcome_deliver(env, invite_id, &hex(&st.conversation_id), &frame)
-            }
             (
                 Target::Device { device, .. },
                 GroupWire::Commit {
@@ -1307,6 +1341,25 @@ impl AppState {
                 },
             ) => self.carry_seal_to(env, conversation_id, device, &frame),
             _ => err("frame_kind_not_large"),
+        }
+    }
+
+    /// Seal the pointer to an uploaded large body to `out`'s destinations: every released invitee device for a Welcome,
+    /// the one device for a Commit. Each gets its own sealed frame on its own route, as for any frame.
+    pub fn carry_large_send<Rg: RngCore + CryptoRng>(
+        &mut self,
+        env: &mut CarryEnv<'_, Rg>,
+        out: &Outbound,
+    ) -> R<Vec<Sealed>> {
+        match &*out.wire {
+            GroupWire::Welcome {
+                invite_id, state, ..
+            } => {
+                let frame = self.carry_large_pointer(out)?;
+                let st = GroupState::decode(&un(state)?)?;
+                self.carry_welcome_deliver(env, invite_id, &hex(&st.conversation_id), &frame)
+            }
+            _ => self.carry_device_large_send(env, out),
         }
     }
 

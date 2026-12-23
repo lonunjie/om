@@ -109,3 +109,35 @@ For one message in a group of `n` devices: the sender makes `n - 1` deposits (25
 
 - The third kind needs wire work and an operator decision, and is cheapest before the first real release.
 - Titles and rights travel as role definitions that every client already understands.
+
+## Amendment 2026-12-24: several deposits in one write, and 512 devices
+
+The device cap with larger Rooms on rises from 256 to **512**. With them off it stays 256, which is also profile 3's registry limit. No wire object is added or changed, and receivers still read only the registry limit.
+
+### What changed
+
+- The host reports up to 64 deposits done in one call, so Core writes its state once for all of them. It starts at one and doubles with each report that was stored, and starts again at one after a report that was not: a page that closes early keeps most of its progress, and a full disk does not make every try repeat 64 deposits. That is about six more writes per session than the figures below. A report lost to a crash or an error means those deposits (at most 64) are made again, and receivers drop the repeats.
+- Sealing a queued frame to a device no longer runs a transaction, because it changes nothing in the state. Welcome and re-add frames, which can create a route, still do. Batching the reports alone was not enough: the same transaction for each destination cost as much as the report (21 s for a message and 52 s for a change at 500 devices).
+
+### Measured
+
+Profile 4, release build, native x86-64 (Intel Core i7-11800H, 13 GB of memory, with other builds running at times), real Core calls on a group of that size with one other device per person. **No phone and no browser running WebAssembly was measured.** Disk, network, the wasm boundary and the journal's finished changes are not included. "Written" is what Core handed the host to store; the memory figure is the rise of peak resident size over the start of the send. Command: `OM_SIZE=500 OM_BATCH=64 cargo test -p om-core --release --features groups-openmls --lib drain_of -- --ignored --nocapture` (`OM_BATCH=1` for the old reporting).
+
+| Devices | Send | Before: time / written | After: time / written | State with the queue | Memory rise after |
+|---|---|---|---|---|---|
+| 256 | message | 11.2 s / 2.3 GB | 0.3 s / 37 MB | 9.2 MB | not recorded |
+| 256 | change | 19.8 s / 2.5 GB | 2.0 s / 58 MB | 9.8 MB | not recorded |
+| 500 | message | 39 s / 8.9 GB | 0.9 s / 142 MB | 17.9 MB | 43 MiB |
+| 500 | change | 73 s / 9.5 GB | 7.3 s / 189 MB | 19.0 MB | 2 MiB |
+| 512 | message | not run | 0.9 s / 146 MB | 18.3 MB | 67 MiB |
+| 512 | change | not run | 7.8 s / 193 MB | 19.5 MB | 17 MiB |
+
+So a send at 512 now costs less than a send at 256 did when 256 was chosen. The joining times and the Commit size of the table under "Size" still apply.
+
+### What stays limited
+
+- The queue bound is still 2048 frames: four events at 512 devices (eight at 256).
+- The finished changes the journal keeps add to the state on a device that made them (about 10 MB at 256, so about 20 MB at 512).
+- Each message is still one deposit per other device, 511 at the cap. A guest mailbox's limits under "Requests" are unchanged.
+- Routes and the engine record are still inside the one state record.
+

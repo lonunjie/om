@@ -76,7 +76,7 @@ const MAX_TEXT = 65536;
 /** Core's bound on a Room topic title (UTF-8 bytes). */
 export const MAX_TOPIC_TITLE_BYTES = 256;
 /** Core's cap on a group's devices (PRODUCT_LEAF_CAP_LARGE), less the creator's; a test keeps the two in step. */
-export const MAX_NEW_GROUP_INVITEES = 256 - 1;
+export const MAX_NEW_GROUP_INVITEES = 512 - 1;
 /** The recovery approval link (ADR-0203): its own prefix, never an enrollment link. */
 export const RECOVERY_APPROVAL_LINK = /^om:recover-approve\/[A-Za-z0-9_-]{16,200}$/;
 const id = (v: unknown): string | null => (typeof v === "string" && ID.test(v) ? v : null);

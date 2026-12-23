@@ -156,6 +156,47 @@ describe("group driver (scripted Core)", () => {
     expect(core.box).toEqual([]);
   });
 
+  it("reports many deposits in one call, and what went before a failure", async () => {
+    const core = scripted();
+    const r = relay();
+    core.box = Array.from({ length: 70 }, (_, i) => item(i + 1, dev(i)));
+    const d = mk(core, r, createMemoryKv());
+    r.fail.add(68);
+    await d.flush(ctx);
+    const reports = (): number[] => core.calls.filter((c) => c.startsWith("done:")).map((c) => c.slice(5).split(",").length);
+    expect(reports()).toEqual([1, 2, 4, 8, 16, 32, 4]);
+    expect(core.box.map((i) => i.id)).toEqual([68, 69, 70]);
+    await d.flush(ctx);
+    expect(reports()).toEqual([1, 2, 4, 8, 16, 32, 4, 3]);
+    expect(core.box).toEqual([]);
+  });
+
+  it("a report that cannot be stored does not repeat a whole batch of deposits on every try", async () => {
+    const core = scripted();
+    const r = relay();
+    core.box = Array.from({ length: 70 }, (_, i) => item(i + 1, dev(i)));
+    const d = mk(core, r, createMemoryKv());
+    const done = core.outboxDone.bind(core);
+    core.outboxDone = () => Promise.reject(new Error("could not persist"));
+    for (let i = 0; i < 3; i++) await d.flush(ctx);
+    expect(r.deposits).toEqual(["w1", "w1", "w1"]);
+    expect(core.box).toHaveLength(70);
+    core.outboxDone = done;
+    await d.flush(ctx);
+    expect(core.box).toEqual([]);
+  });
+
+  it("a page that closes after a few deposits has reported most of them", async () => {
+    const core = scripted();
+    const r = relay();
+    core.box = Array.from({ length: 70 }, (_, i) => item(i + 1, dev(i)));
+    const perform = r.perform.bind(r);
+    r.perform = (call) => (r.deposits.length >= 10 ? new Promise<NetResult>(() => undefined) : perform(call)); // the page is gone
+    void mk(core, r, createMemoryKv()).flush(ctx);
+    await vi.waitFor(() => { expect(r.deposits).toHaveLength(10); });
+    expect(core.box[0]?.id).toBe(8); // 1, 2 and 4 were reported; only 8 to 10 go again
+  });
+
   it("a destination without a usable route waits; the others go ahead", async () => {
     const core = scripted({ seal: (i) => ("device" in i.to && i.to.device === "d1" ? { ok: false, refused: "route_missing" } : { ok: true, sealed: [{ device: "d2", wrapper: `w${String(i.id)}`, entry }] }) });
     core.box = [item(1, dev(1)), item(2, dev(1)), item(3, dev(2))];

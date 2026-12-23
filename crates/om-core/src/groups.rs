@@ -28,12 +28,12 @@ pub const LBL_BINDING_HASH: &str = "OM-GROUP-COMMIT-BINDING-HASH-v1";
 /// Product cap on members: the wire's own 512 (ADR-0176 F-27). The device cap below is what decides (ADR-0369 "Size").
 pub const PRODUCT_MEMBER_CAP: usize = 512;
 /// Product cap on leaves (devices, services and bridges) this device admits into a Room (ADR-0324 rule 3). A policy
-/// constant, not wire: receivers read only the profile's registry limit. Set by what one device can send without a
-/// Home that fans out: a change is sent once per other device, and the whole state is rewritten after each (ADR-0369
-/// "Size").
+/// constant, not wire: receivers read only the profile's registry limit. This one is for larger Rooms turned off,
+/// where new Rooms are profile 3 and its registry stops there too.
 pub const PRODUCT_LEAF_CAP: u64 = 256;
-/// The same cap with larger Rooms turned on. Both are bounded by the same sender, so they are the same.
-pub const PRODUCT_LEAF_CAP_LARGE: u64 = 256;
+/// The cap with larger Rooms turned on. Set by what one device can send without a Home that fans out: a change is sent
+/// once per other device, and the state is rewritten once per batch of those (ADR-0369 "Size" and its amendment).
+pub const PRODUCT_LEAF_CAP_LARGE: u64 = 512;
 const WIRE_MEMBER_CAP: usize = 512;
 
 pub const PRINCIPAL_ACCOUNT: u64 = 1;

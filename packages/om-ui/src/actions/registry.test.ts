@@ -302,7 +302,7 @@ describe("Action Registry", () => {
     expect(registry.resolve({ actionId: "group-leave", params: { conversationId: "g1" }, ctx, origin: "direct" })).toMatchObject({ status: "group", intent: { kind: "leave", conversationId: "g1" } });
     expect(registry.resolve({ actionId: "group-remove-member", params: { conversationId: "g1", account: "ab" }, ctx, origin: "direct" })).toMatchObject({ status: "group", intent: { kind: "remove", account: "ab" } });
     expect(registry.resolve({ actionId: "group-leave", params: { conversationId: "g1" }, ctx, origin: "suggestion" })).toEqual({ status: "rejected", code: "suggestion_cannot_confirm" });
-    for (const params of [{}, { name: "x", relationshipIds: [] }, { name: "x", relationshipIds: ["c1", "c1"] }, { name: "x".repeat(65), relationshipIds: ["c1"] }, { name: "x", relationshipIds: Array.from({ length: 256 }, (_, i) => `c${String(i)}`) }]) {
+    for (const params of [{}, { name: "x", relationshipIds: [] }, { name: "x", relationshipIds: ["c1", "c1"] }, { name: "x".repeat(65), relationshipIds: ["c1"] }, { name: "x", relationshipIds: Array.from({ length: 512 }, (_, i) => `c${String(i)}`) }]) {
       expect(registry.resolve({ actionId: "group-create", params, ctx, origin: "direct" }).status).toBe("rejected");
     }
   });

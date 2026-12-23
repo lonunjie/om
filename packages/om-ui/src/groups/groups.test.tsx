@@ -92,7 +92,7 @@ describe("groups UI on the loopback harness", () => {
   });
 
   it("shows when a new group is full and keeps the selection so one person can be unchecked", async () => {
-    const { services } = setup(Array.from({ length: 256 }, (_, i) => ({
+    const { services } = setup(Array.from({ length: 512 }, (_, i) => ({
       id: asConversationId(`c-limit-${String(i)}`), personId: asPersonId(`p-limit-${String(i)}`), displayName: `Contact ${String(i)}`, messages: [],
     })));
     const user = userEvent.setup();
@@ -103,11 +103,11 @@ describe("groups UI on the loopback harness", () => {
     await user.click(screen.getByRole("button", { name: /Create group/ }));
     expect(screen.getByRole("alert").textContent).toBe("Refused: group_full");
     expect(screen.queryByRole("button", { name: /At the limit/ })).toBeNull();
-    expect(people.filter((person) => person.checked)).toHaveLength(256);
+    expect(people.filter((person) => person.checked)).toHaveLength(512);
 
-    await user.click(screen.getByRole("checkbox", { name: /Contact 255$/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Contact 511$/ }));
     await user.click(screen.getByRole("button", { name: /Create group/ }));
-    expect(await screen.findByRole("button", { name: "At the limit (1+255)" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "At the limit (1+511)" })).toBeTruthy();
   }, 60_000);
 
   it("accept an invitation, then send and receive", async () => {
