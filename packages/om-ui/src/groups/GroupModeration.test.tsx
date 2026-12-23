@@ -11,6 +11,7 @@ import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import type { ConversationServices } from "../conversations/services";
 import { groupsTestCopy as copy } from "./__fixtures__/copy";
+import { testCopy } from "../conversations/__fixtures__/copy";
 import { GroupChat, GroupComposer } from "./GroupChat";
 import { useState } from "react";
 
@@ -167,7 +168,7 @@ describe("group moderation", () => {
     await s.base.do(s.services.ctx, { kind: "accept", inviteId: s.base.invites(s.services.ctx)[0]?.id ?? "" });
     const gid = s.base.list(s.services.ctx)[0]?.conversationId;
     if (gid === undefined) throw new Error("no group");
-    const composer = () => <GroupComposer services={s.services} copy={copy} groupId={gid} draft="hello" onDraftChange={() => undefined} trailing={<button type="button">more places</button>} />;
+    const composer = () => <GroupComposer attachmentCopy={testCopy.attachments} services={s.services} copy={copy} groupId={gid} draft="hello" onDraftChange={() => undefined} trailing={<button type="button">more places</button>} />;
     const view = render(composer());
     expect(screen.getByRole("textbox", { name: "Message the group" })).toBeTruthy();
     pausedUntil = SOON;
@@ -185,7 +186,7 @@ describe("group moderation", () => {
     if (gid === undefined) throw new Error("no group");
     function Host() {
       const [draft, setDraft] = useState("hello");
-      return <GroupComposer services={s.services} copy={copy} groupId={gid ?? ("" as never)} draft={draft} onDraftChange={setDraft} />;
+      return <GroupComposer attachmentCopy={testCopy.attachments} services={s.services} copy={copy} groupId={gid ?? ("" as never)} draft={draft} onDraftChange={setDraft} />;
     }
     render(<Host />);
     expect(screen.getByText(/^People wait 30 seconds between messages · You can send again in \d+ s$/)).toBeTruthy();

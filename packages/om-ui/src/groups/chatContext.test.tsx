@@ -10,6 +10,7 @@ import { createActionRegistry } from "../actions/registry";
 import type { ConversationServices, ReplyTarget } from "../conversations/index";
 import { GroupChat, GroupComposer, useGroupEvents, useGroups } from "./index";
 import { groupsTestCopy as copy } from "./__fixtures__/copy";
+import { testCopy } from "../conversations/__fixtures__/copy";
 
 afterEach(cleanup);
 const axeViolations = async (el: Element): Promise<string[]> => {
@@ -40,7 +41,7 @@ function Room({ services, gid }: { readonly services: ConversationServices; read
     <GroupChat
       services={services} copy={copy} groupId={gid} chats={[]} refreshKey={key} events={events} onChanged={() => { setKey((k) => k + 1); }} onLeft={() => undefined}
       onReply={setReply} replyingTo={reply?.messageId ?? null}
-      footer={<GroupComposer services={services} copy={copy} groupId={gid} draft={draft} onDraftChange={setDraft} onSent={() => { setKey((k) => k + 1); }} replyTo={reply} onCancelReply={() => { setReply(null); }} />}
+      footer={<GroupComposer attachmentCopy={testCopy.attachments} services={services} copy={copy} groupId={gid} draft={draft} onDraftChange={setDraft} onSent={() => { setKey((k) => k + 1); }} replyTo={reply} onCancelReply={() => { setReply(null); }} />}
     />
   );
 }

@@ -313,6 +313,7 @@ export const conversationCopy: ConversationCopy = {
     shareLocation: "Share your location",
     removeStaged: (name) => `Remove ${name}`,
     tray: "Ready to send",
+    waiting: "Waiting to send the files",
     size: fileSize,
     tooBig: (max) => (max === null ? "This file is too big to send right now." : `This file is too big to send right now. Files up to ${fileSize(max)} can be sent.`),
     refusal: (r) => {
@@ -2856,8 +2857,6 @@ export const expressiveCopy: ExpressiveCopy = {
   needsAction: NEEDS_ACTION,
   sent: "Sticker sent.",
   roomFallback: "Sent as an image with text.",
-  roomWaiting: "Waiting to send the pack file.",
-  attachPack: "Attach a pack file",
   reacted: "Reaction added.",
   details: (pack) => `About ${pack}`,
   back: "Back",
