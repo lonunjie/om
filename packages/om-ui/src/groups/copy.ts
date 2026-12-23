@@ -104,7 +104,11 @@ export interface GroupsCopy {
     readonly declined: string;
     readonly joined: string;
     /** An accepted invitation whose add is not done yet. */
-    readonly waiting: { readonly title: (group: string) => string; readonly body: string };
+    readonly waiting: {
+      readonly title: (group: string) => string; readonly body: string;
+      /** The quiet button that puts the card away on this device; its accessible name holds the visible word. */
+      readonly remove: string; readonly removeLabel: (group: string) => string; readonly removeAsk: string; readonly removeNote: string; readonly keep: string;
+    };
   };
   /**
    * Invitations a device holds before it has the group files (D70): a calm entry, never an acceptance. Tapping it gets the groups

@@ -32,7 +32,7 @@ export const groupsTestCopy: GroupsCopy = {
   invites: {
     heading: "Group invitations", from: (who, group) => `${who} invited you to ${group}`, hint: "You will see only what is said after you join.",
     join: "Join", decline: "No thanks", joining: "Joining", declined: "Declined", joined: "Joined",
-    waiting: { title: (g) => `Waiting to join ${g}`, body: "You said yes." },
+    waiting: { title: (g) => `Waiting to join ${g}`, body: "You said yes.", remove: "Remove", removeLabel: (g) => `Remove the card for ${g}`, removeAsk: "Remove this card?", removeNote: "This device only; the group still appears if you are let in.", keep: "Keep" },
   },
   held: {
     heading: "Group invitations waiting", title: (n) => (n === 1 ? "You have a group invitation" : `You have ${String(n)} group invitations`),
@@ -60,7 +60,7 @@ export const groupsTestCopy: GroupsCopy = {
     remove: (n) => `Remove ${n}`, removeAsk: (n, g) => `Remove ${n} from ${g}?`, removeConfirm: "Yes, remove", removeKeep: "Keep",
     add: "Add someone", addNobody: "Everyone is here", addLabel: (n) => `Invite ${n}`, adding: "Inviting",
     leave: "Leave group", leaveAsk: (g) => `Leave ${g}?`, leaveConfirm: "Yes, leave", leaveStay: "Stay", leaveNote: "Others keep what they have.",
-    takeOver: "Choose who takes over", takeOverNote: "Only you are in charge.", takeOverAsk: (n) => `Put ${n} in charge?`, takeOverAskNote: "They can do all you can.", takeOverConfirm: "Yes, put in charge", removeNote: "They keep what they have.",
+    takeOver: "Choose who takes over", takeOverNote: "Only you are an owner.", takeOverAsk: (n) => `Make ${n} an owner?`, takeOverAskNote: "They can do all you can.", takeOverConfirm: "Yes, make owner", removeNote: "They keep what they have.",
     historyNote: "Later joiners see only later messages.", proofNote: "Messages can be shown as proof.", makeAdminAsk: (n) => `Make ${n} an admin?`, makeAdminNote: "Admins can change settings.", makeAdminConfirm: "Yes, make admin",
     removeAdminShort: "Remove as admin", removeAdminAsk: (n) => `Remove ${n} as admin?`, removeAdminConfirm: "Yes, remove", cancel: "Cancel",
     membersSeeNote: "Everyone can see who is in it.",
@@ -75,7 +75,7 @@ export const groupsTestCopy: GroupsCopy = {
   },
   person: {
     owner: "Owner", admin: "Admin", member: "Member",
-    right: { change_info: "Change the name", delete_messages: "Remove messages", remove_people: "Remove people", add_people: "Add people", pin: "Pin messages", disappearing_messages: "Set disappearing messages", topics: "Manage topics", add_admins: "Make admins" },
+    right: { change_info: "Change the name", delete_messages: "Remove messages", remove_people: "Remove, block and pause people", add_people: "Add people", pin: "Pin messages", disappearing_messages: "Set disappearing messages", topics: "Manage topics", add_admins: "Make admins" },
     canList: (r) => `Can: ${r.join(", ")}`, choose: "Choose what they can do", titleLabel: "Title", changeRights: "Change what they can do", changeAsk: (n) => `What can ${n} do?`, makeAdmin: "Make admin", save: "Save",
     makeOwner: "Make owner", makeOwnerAsk: (n) => `Make ${n} an owner?`, makeOwnerNote: "An owner can remove any owner.",
     removeOwner: "Remove as owner", removeOwnerAsk: (n) => (n === null ? "Stop being an owner?" : `Remove ${n} as owner?`), removeOwnerNote: "Everyone will see this.",

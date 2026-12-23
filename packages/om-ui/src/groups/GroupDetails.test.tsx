@@ -94,11 +94,11 @@ describe("the group's page on a phone", () => {
     const { sheet, asked, view } = await open(manager([owner, ana]));
     await go("People", "Ana", "Make admin");
     const form = within(sheet).getByRole("group", { name: "Make Ana an admin?" });
-    expect(within(form).getByText("Can: Change the name, Remove messages, Remove people, Add people, Pin messages")).toBeTruthy();
+    expect(within(form).getByText("Can: Change the name, Remove messages, Remove, block and pause people, Add people, Pin messages")).toBeTruthy();
     await userEvent.click(within(form).getByRole("button", { name: "Choose what they can do" }));
     expect(within(form).getByRole<HTMLInputElement>("checkbox", { name: "Manage topics" }).checked).toBe(false);
     expect(within(form).queryByRole("checkbox", { name: "Make admins" })).toBeNull();
-    await userEvent.click(within(form).getByRole("checkbox", { name: "Remove people" }));
+    await userEvent.click(within(form).getByRole("checkbox", { name: "Remove, block and pause people" }));
     await userEvent.type(within(form).getByRole("textbox", { name: "Title" }), "Host");
     expect(await axeViolations(view.container)).toEqual([]);
     await userEvent.click(within(form).getByRole("button", { name: "Yes, make admin" }));
