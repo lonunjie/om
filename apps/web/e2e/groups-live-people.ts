@@ -1,7 +1,7 @@
 // Shared steps of the real-Core groups specs: each person is a browser context of their own (their own storage, vault, Core and groups
 // module), all over the real carriage on the local reference Home (the Worker bundle in workerd). Nothing here reads Core's state: a person
 // does only what a person can do on screen. The only thing passed between contexts is the invite link a person would send in any chat app.
-import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
 import { chooseOwnRelay, noPasskeys, reopen, toList, walkSetup } from "./helpers.ts";
 
@@ -18,16 +18,29 @@ export interface Person {
   readonly wire: { readonly url: string; readonly method: string; readonly body: Buffer | null; readonly at: number }[];
   /** URLs of every `.wasm` this page fetched. */
   readonly wasm: string[];
+  /** What a failed test records: the page's console, loads, and when it talked to the Home or its wake socket (times only, no bodies). */
+  readonly trail: string[];
 }
 
 function watch(name: string, page: Page, context: BrowserContext): Person {
   const wire: Person["wire"][number][] = [];
   const wasm: string[] = [];
+  const trail: string[] = [];
+  const note = (line: string): void => { trail.push(`${new Date().toISOString().slice(11, 23)} ${line}`); };
+  page.on("console", (m) => { note(`console ${m.type()}: ${m.text()}`); });
+  page.on("pageerror", (e) => { note(`page error: ${e.message}`); });
+  page.on("load", () => { note("load"); });
+  page.on("websocket", (ws) => {
+    note("socket open");
+    ws.on("framereceived", () => { note("socket frame in"); });
+    ws.on("close", () => { note("socket close"); });
+  });
   page.on("request", (r) => {
+    if (r.url().startsWith(RELAY) || r.url().startsWith(LOCKED_RELAY)) note(`${r.method()} ${new URL(r.url()).pathname}`);
     if (r.url().startsWith(RELAY) || r.url().startsWith(LOCKED_RELAY)) wire.push({ url: r.url(), method: r.method(), body: r.postDataBuffer(), at: Date.now() });
     if (r.url().endsWith(".wasm")) wasm.push(r.url());
   });
-  return { name, page, context, wire, wasm };
+  return { name, page, context, wire, wasm, trail };
 }
 
 async function newPage(browser: Browser, baseURL = GROUPS_APP): Promise<{ page: Page; context: BrowserContext }> {
@@ -223,6 +236,15 @@ export function expectSealedOnly(p: Person, plaintexts: readonly RegExp[]): void
   }
 }
 
+/** Closes everyone; a test that failed first keeps each person's screen and trail with its results. */
 export async function closeAll(people: readonly Person[]): Promise<void> {
+  const info = test.info();
+  if (info.status !== info.expectedStatus) {
+    for (const p of people) {
+      const shot = await p.page.screenshot({ timeout: 10_000 }).catch(() => undefined);
+      if (shot !== undefined) await info.attach(`${p.name}-screen`, { body: shot, contentType: "image/png" });
+      await info.attach(`${p.name}-trail`, { body: p.trail.join("\n"), contentType: "text/plain" });
+    }
+  }
   for (const p of people) await p.context.close().catch(() => undefined);
 }
