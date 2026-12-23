@@ -174,6 +174,28 @@ impl Moderation {
         self.timeouts.iter().find(|t| t.who == *p)
     }
 
+    /// Everything that ends by itself: the operation that ends it, for whom, and about when (seconds).
+    pub(super) fn ends(&self) -> Vec<(u64, Principal, u64)> {
+        let bans =
+            (self.bans.iter()).filter_map(|b| Some((op::MEMBER_UNBAN, b.who.clone(), b.until?)));
+        let timeouts =
+            (self.timeouts.iter()).map(|t| (op::RESTRICTION_UNTIMEOUT, t.who.clone(), t.until));
+        let limits = (self.restrictions.iter())
+            .filter_map(|x| Some((op::RESTRICTION_LIFT, x.who.clone(), x.until?)));
+        bans.chain(timeouts).chain(limits).collect()
+    }
+
+    /// The arguments that end `operation` for `who` completely.
+    pub(super) fn end_args(&self, operation: u64, who: &Principal) -> Value {
+        let mut a = vec![(0, who.value())];
+        if operation == op::RESTRICTION_LIFT
+            && let Some(x) = self.restriction(who)
+        {
+            a.push((1, limits_value(&x.limits)));
+        }
+        map(a)
+    }
+
     pub fn restriction(&self, p: &Principal) -> Option<&Restriction> {
         self.restrictions.iter().find(|x| x.who == *p)
     }
@@ -262,6 +284,32 @@ pub(super) fn validate(s: &GroupState) -> R<()> {
         return err("governance_all_timed_out");
     }
     Ok(())
+}
+
+/// The id of the intent with which `device` ends something whose time has come. It names itself, so that such an intent
+/// that did not count is never made again as if a person had asked: by then somebody may have set it anew.
+pub(super) fn end_id(
+    parent_hash: &[u8],
+    operation: u64,
+    who: &Principal,
+    device: &[u8],
+) -> Vec<u8> {
+    crate::crypto::sha256(&[
+        b"om-core/moderation-end/v1",
+        parent_hash,
+        &operation.to_be_bytes(),
+        &who.id,
+        device,
+    ])[..16]
+        .to_vec()
+}
+
+pub(super) fn is_end(i: &super::Intent, device: &[u8]) -> bool {
+    matches!(
+        i.operation,
+        op::MEMBER_UNBAN | op::RESTRICTION_UNTIMEOUT | op::RESTRICTION_LIFT
+    ) && target(&i.args)
+        .is_ok_and(|w| end_id(&i.previous_state_hash, i.operation, &w, device) == i.intent_id)
 }
 
 pub(super) fn is_operation(o: u64) -> bool {
@@ -393,4 +441,31 @@ pub(super) fn apply(
     }
     next.set_moderation(&x);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_end_this_device_made_by_itself_is_told_from_one_a_person_asked_for() {
+        let who = Principal::account(vec![3; 32]);
+        let mut i = super::super::Intent {
+            conversation_id: vec![9; 32],
+            previous_state_hash: vec![1; 32],
+            previous_state_version: 4,
+            intent_id: end_id(&[1; 32], op::RESTRICTION_UNTIMEOUT, &who, &[7; 16]),
+            operation: op::RESTRICTION_UNTIMEOUT,
+            reducing: false,
+            args: map(vec![(0, who.value())]),
+            authorization_kind: 1,
+            acs_head_hash: None,
+            has_space_intent: false,
+            join_ref: None,
+        };
+        assert!(is_end(&i, &[7; 16]));
+        assert!(!is_end(&i, &[8; 16]), "another device's");
+        i.intent_id = vec![5; 16];
+        assert!(!is_end(&i, &[7; 16]), "a person's");
+    }
 }

@@ -1684,6 +1684,10 @@ pub struct GroupRec {
     pub head: String,
     /// The head's state hash (hex), kept beside it so a corrupted record is noticed on load.
     pub head_hash: String,
+    /// When the first block, pause or limit of the head is due to be lifted (seconds; ADR-0371): so that nothing has to
+    /// be opened to know that none is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_end_s: Option<u64>,
 }
 
 impl GroupRec {
@@ -1691,6 +1695,7 @@ impl GroupRec {
         GroupRec {
             head: crate::crypto::hex(&s.encode()),
             head_hash: crate::crypto::hex(&s.hash()),
+            next_end_s: s.moderation().ends().into_iter().map(|e| e.2).min(),
         }
     }
 

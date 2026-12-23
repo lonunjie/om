@@ -108,6 +108,11 @@ pub enum Setting {
         #[serde(default)]
         until: Option<u64>,
     },
+    /// Pause the member `account` (hex) until about `until` (seconds), or lift the pause with `None` (ADR-0371).
+    Timeout {
+        account: String,
+        until: Option<u64>,
+    },
     /// The group's name and description (`control.profile.set`); an empty description removes it.
     Profile {
         name: String,
@@ -360,6 +365,8 @@ pub fn label(field: &str) -> &'static str {
         "change_not_kept" => "A change that was not kept",
         "person_blocked" => "Blocked from the group",
         "person_unblocked" => "No longer blocked",
+        "person_paused" => "Paused",
+        "person_unpaused" => "No longer paused",
         "in_charge_removed" => "No longer in charge",
         "join_rule" => "Do new people need an admin's OK?",
         "history_policy" => "Earlier messages for new people",
@@ -525,6 +532,12 @@ fn moderation_diff(
     }
     for x in b.bans.iter().filter(|x| !a.banned(&x.who)) {
         person("person_unblocked", &x.who);
+    }
+    for x in a.timeouts.iter().filter(|x| b.timeout(&x.who) != Some(*x)) {
+        person("person_paused", &x.who);
+    }
+    for x in (b.timeouts.iter()).filter(|x| a.timeout(&x.who).is_none()) {
+        person("person_unpaused", &x.who);
     }
 }
 

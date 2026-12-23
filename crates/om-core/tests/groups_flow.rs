@@ -5262,3 +5262,100 @@ fn someone_who_is_not_here_can_be_blocked_and_an_open_invitation_ends() {
     );
     assert!(devs[1].app.groups.is_empty());
 }
+
+fn pause(account: &str, until: Option<u64>) -> Setting {
+    Setting::Timeout {
+        account: account.into(),
+        until,
+    }
+}
+
+/// What device `i` commits by itself at `later_s` seconds, delivered everywhere.
+fn by_itself(devs: &mut [Dev], i: usize, later_s: u64) -> bool {
+    let d = &mut devs[i];
+    let mut reps = d.app.group_converge(ctx_at!(d, later_s)).unwrap();
+    let Some(rep) = reps.pop() else {
+        return false;
+    };
+    let ev = pump(devs, i, rep);
+    for (at, e) in ev {
+        if let (true, GroupEvent::CommitPrepared { intent_id }) = (at == i, e) {
+            let d = &mut devs[i];
+            let step = GroupIntent::CommitAccepted { intent_id };
+            let rep = d.app.group_do(ctx_at!(d, later_s), step).unwrap();
+            pump(devs, i, rep);
+        }
+    }
+    true
+}
+
+#[test]
+fn a_paused_member_can_do_nothing_but_read_and_take_back_until_an_admins_device_lifts_it() {
+    let (mut devs, conv) = room();
+    let [a, b, c] = hexes();
+    let admin = Setting::Admin {
+        account: b.clone(),
+        admin: true,
+    };
+    run(&mut devs, 0, room_set(&conv, admin)).unwrap();
+    let mine = say(&mut devs, 3, &conv, "before", None);
+    let until = NOW / 1000 + 100;
+    assert!(run(&mut devs, 3, room_set(&conv, pause(&b, Some(until)))).is_err());
+    assert_eq!(
+        run(&mut devs, 1, room_set(&conv, pause(&a, Some(until)))),
+        Err("target_in_charge")
+    );
+    run(&mut devs, 0, room_set(&conv, pause(&c, Some(until)))).unwrap();
+    for (i, d) in devs.iter().enumerate() {
+        let p = person(d, &conv, &c);
+        assert_eq!(p.paused_until, Some(until), "device {i}");
+        assert_eq!(p.can_pause, i != 3);
+        assert!(fields(d, &conv).contains(&("person_paused".into(), c.clone())));
+    }
+    assert!(!seen(&devs[3], &conv).can_post);
+
+    // their own app refuses, and everybody else's does whatever their app sends
+    let text = GroupIntent::SendText {
+        conversation_id: conv.clone(),
+        text: "still here".into(),
+    };
+    assert_eq!(run(&mut devs, 3, text), Err("not_authorized"));
+    let body = events::message_create_body("still here");
+    let wire = craft(&mut devs, 3, &conv, 3, (NOW, 9), events::K_CREATE, body);
+    for (i, r) in deliver(&mut devs, 3, &wire) {
+        assert!(dropped(&r, "sender_not_authorized"), "device {i}");
+    }
+    let delete = GroupIntent::DeleteMessage {
+        conversation_id: conv.clone(),
+        message_id: mine,
+    };
+    run(&mut devs, 3, delete).unwrap();
+
+    // Nothing ends early, a member's device never ends it, and admins' devices take turns.
+    assert!(!by_itself(&mut devs, 0, 99));
+    assert!(!by_itself(&mut devs, 3, 500));
+    assert!(!by_itself(&mut devs, 1, 100), "A's device goes first");
+    assert!(person(&devs[1], &conv, &c).paused_until.is_some());
+    assert!(by_itself(&mut devs, 1, 161), "A's did not");
+    for d in &devs {
+        assert_eq!(person(d, &conv, &c).paused_until, None);
+    }
+    assert!(!by_itself(&mut devs, 0, 900), "nothing is left to do");
+    say(&mut devs, 3, &conv, "back", None);
+    assert_eq!(texts(&devs[0], &conv).last().unwrap(), "back");
+}
+
+#[test]
+fn a_block_with_an_end_is_lifted_and_a_pause_can_be_changed_or_ended_by_hand() {
+    let (mut devs, conv) = room();
+    let [_, b, c] = hexes();
+    let t = NOW / 1000;
+    run(&mut devs, 0, room_set(&conv, pause(&c, Some(t + 50)))).unwrap();
+    run(&mut devs, 0, room_set(&conv, pause(&c, Some(t + 500)))).unwrap();
+    assert!(!by_itself(&mut devs, 0, 60), "the later end counts");
+    run(&mut devs, 0, room_set(&conv, pause(&c, None))).unwrap();
+    assert_eq!(person(&devs[3], &conv, &c).paused_until, None);
+    run(&mut devs, 0, room_set(&conv, ban(&b, true, Some(t + 50)))).unwrap();
+    assert!(by_itself(&mut devs, 0, 120));
+    assert!(seen(&devs[3], &conv).blocked.is_empty());
+}

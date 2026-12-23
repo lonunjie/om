@@ -151,6 +151,8 @@ export type GroupRoomSetting =
   | { readonly admin_rights: { readonly account: string; readonly rights: readonly GroupAdminRight[]; readonly title: string } }
   /** Take `account` out of charge; they keep their role. The last person in charge cannot be taken out. */
   | { readonly remove_owner: { readonly account: string } }
+  /** Pause the member `account` (hex) until about `until` (seconds, at most 366 days ahead), or end it with `null` (ADR-0371). */
+  | { readonly timeout: { readonly account: string; readonly until: number | null } }
   /**
    * Block `account` (hex) from the group, which takes a member out, or lift it (ADR-0371). `until` (seconds) is when an
    * admin's device lifts it, at most 366 days ahead; without it somebody does.
@@ -348,6 +350,10 @@ export interface GroupMemberView {
   readonly canRemoveOwner?: boolean;
   /** This person may block this member now (setting `ban`), which takes them out (ADR-0371). */
   readonly canBlock?: boolean;
+  /** Paused until about then (seconds): an admin's device ends it after that time, not the clock. `null`: not paused. */
+  readonly pausedUntil?: number | null;
+  /** This person may pause this member, or end their pause (setting `timeout`). */
+  readonly canPause?: boolean;
 }
 /** Someone who cannot be let into the group until the block is lifted (ADR-0371). Every member may see it. */
 export interface GroupBlockedView {

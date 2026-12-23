@@ -928,6 +928,10 @@ pub struct MemberView {
     pub can_remove_owner: bool,
     /// The person using this device may block this member now, which takes them out.
     pub can_block: bool,
+    /// Paused until about then (seconds; ADR-0371). It ends when an admin's device lifts it, not by the clock.
+    pub paused_until: Option<u64>,
+    /// The person using this device may pause this member, or end their pause.
+    pub can_pause: bool,
 }
 
 /// An account that appears in a Room's messages or notices but is not on its member list any more (removed or left), so
@@ -3048,6 +3052,20 @@ impl AppState {
                     (false, None) => None,
                 }
             }
+            Setting::Timeout { account, until } => {
+                let who = Principal::account(un(account)?);
+                let now = g.moderation().timeout(&who).map(|t| t.until);
+                match until {
+                    _ if now == *until => None,
+                    // Somebody who left meanwhile is not paused.
+                    Some(_) if g.member(&who).is_none() => None,
+                    Some(t) => Some((
+                        op::RESTRICTION_TIMEOUT,
+                        m(vec![(0, p_val(&who)), (1, Value::Uint(*t))]),
+                    )),
+                    None => Some((op::RESTRICTION_UNTIMEOUT, m(vec![(0, p_val(&who))]))),
+                }
+            }
             Setting::DisappearingTimer(t) => (p.disappearing_timer != *t).then(|| {
                 (
                     op::DISAPPEARING_TIMER_SET,
@@ -3128,11 +3146,20 @@ impl AppState {
         {
             return err("not_a_member");
         }
-        if let Setting::Ban { account, until, .. } = &setting {
+        if let Setting::Ban { account, until, .. } | Setting::Timeout { account, until } = &setting
+        {
             if un(account)?.len() != 32 {
                 return err("bad_account");
             }
             end_ok(*until, ctx.now_ms)?;
+        }
+        if let Setting::Timeout {
+            account,
+            until: Some(_),
+        } = &setting
+            && g.member(&Principal::account(un(account)?)).is_none()
+        {
+            return err("not_a_member");
         }
         let mut cur = g.clone();
         for _ in 0..6 {
@@ -5444,6 +5471,7 @@ impl AppState {
             }
             GroupQuery::Group { conversation_id } => {
                 let g = self.group_state(&conversation_id)?;
+                let moderation = g.moderation();
                 let mut people: Vec<MemberView> = g
                     .membership
                     .iter()
@@ -5485,6 +5513,11 @@ impl AppState {
                                 banned: true,
                                 until: None,
                             }),
+                            paused_until: moderation.timeout(&mem.principal).map(|t| t.until),
+                            can_pause: allowed(Setting::Timeout {
+                                account: account.clone(),
+                                until: Some(1),
+                            }),
                             account,
                             roles: mem
                                 .role_ids
@@ -5517,6 +5550,8 @@ impl AppState {
                             can_make_owner: false,
                             can_remove_owner: false,
                             can_block: false,
+                            paused_until: None,
+                            can_pause: false,
                         }),
                 );
                 for p in &mut people {
@@ -5619,7 +5654,7 @@ impl AppState {
                     can_block: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(super::moderation::BAN),
-                    blocked: (g.moderation().bans.iter())
+                    blocked: (moderation.bans.iter())
                         .map(|b| {
                             let account = h(&b.who.id);
                             BlockedView {
