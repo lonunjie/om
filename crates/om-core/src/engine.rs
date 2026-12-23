@@ -4624,7 +4624,13 @@ impl<R: RngCore + CryptoRng> Core<R> {
         let mut nonce = [0u8; backup::NONCE_LEN];
         self.rng.fill_bytes(&mut nonce);
         let out = (|| {
-            let archive = backup::collect(&self.slot(ctx)?.state.app, self.clock.now_ms())?;
+            let state = &self.slot(ctx)?.state;
+            let mut archive = backup::collect(&state.app, self.clock.now_ms())?;
+            archive.photo = state
+                .device
+                .as_ref()
+                .zip(state.app.my_photo.clone())
+                .map(|(d, photo)| (d.account_id, photo));
             let mut body = backup::encode_body(&archive);
             let file = backup::seal(&body, plan.kdf, &salt, &nonce, &master);
             body.zeroize();
@@ -4660,8 +4666,9 @@ impl<R: RngCore + CryptoRng> Core<R> {
         let now = self.clock.now_ms();
         self.txn(&ctx.profile_id, |tx| {
             let had = tx.st.app.my_photo.as_ref().map(|p| p.seq);
-            let summary =
-                backup::apply_import(&mut tx.st.app, archive, now).map_err(CoreError::Backup)?;
+            let account = tx.st.device.as_ref().map(|d| d.account_id);
+            let summary = backup::apply_import(&mut tx.st.app, archive, account.as_ref(), now)
+                .map_err(CoreError::Backup)?;
             let only_device = tx.st.device.as_ref().is_none_or(|d| {
                 !d.peer_devices
                     .iter()

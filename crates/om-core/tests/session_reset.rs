@@ -299,7 +299,7 @@ fn a_restored_floor_holds_and_a_live_chat_only_gains_its_floor() {
         chats: vec![chat(&p.b_conv), chat("an-older-chat")],
     };
     let mut app = before.clone();
-    let s = backup::apply_import(&mut app, archive, 5).unwrap();
+    let s = backup::apply_import(&mut app, archive, None, 5).unwrap();
     assert_eq!((s.chats_skipped, s.chats_added), (1, 1));
     let mut live = app.relationships[&p.b_conv].clone();
     assert_eq!(live.reset.floor[&dev], 2, "the live floor rose");
@@ -322,6 +322,7 @@ fn a_restored_floor_holds_and_a_live_chat_only_gains_its_floor() {
             photo: None,
             chats: vec![low],
         },
+        None,
         6,
     )
     .unwrap();

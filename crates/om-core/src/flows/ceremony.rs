@@ -2546,7 +2546,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 ..archive
             };
             let mut staged = self.st.app.clone();
-            if let Ok(s) = crate::backup::apply_import(&mut staged, probe, self.now_ms) {
+            if let Ok(s) = crate::backup::apply_import(&mut staged, probe, None, self.now_ms) {
                 added += s.messages_added;
                 self.st.app = staged;
             }

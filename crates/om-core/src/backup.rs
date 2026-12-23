@@ -423,8 +423,9 @@ pub struct HistoryArchive {
     pub chats: Vec<ArchivedChat>,
     /// The channels this device writes, as [`AppState::channels`] holds them. Secret.
     pub channels: BTreeMap<Hex, SecretHex>,
-    /// The person's own profile photo, or its removal (ADR-0357).
-    pub photo: Option<ProfilePhoto>,
+    /// The person's own profile photo, or its removal, with the AccountID it belongs to (ADR-0357). A file is not tied
+    /// to an account, so a photo is restored only into its own.
+    pub photo: Option<([u8; 32], ProfilePhoto)>,
 }
 
 fn delivery_code(d: &DeliveryState) -> u8 {
@@ -528,7 +529,8 @@ pub fn collect(app: &AppState, exported_at_ms: u64) -> Result<HistoryArchive, Ba
         owner_label: app.label.clone(),
         chats,
         channels: app.channels.clone(),
-        photo: app.my_photo.clone(),
+        // Added by the caller, which knows the AccountID.
+        photo: None,
     })
 }
 
@@ -624,8 +626,9 @@ pub fn encode_body(a: &HistoryArchive) -> Vec<u8> {
             V::M(vec![(0, V::T(CHANNEL_KEYS_TYPE.into())), (1, V::A(pairs))]),
         ));
     }
-    // Body key 6: `{0: seq, ? 1: media_type, ? 2: bytes}`; 1 and 2 together, both absent for a removed photo.
-    if let Some(p) = &a.photo {
+    // Body key 6: `{0: seq, ? 1: media_type, ? 2: bytes, 3: account_id}`; 1 and 2 together, both absent for a removed
+    // photo.
+    if let Some((account, p)) = &a.photo {
         let mut fields = vec![(0, V::U(p.seq))];
         if let (Some(t), Some(d)) = (&p.media_type, &p.data)
             && let Ok(bytes) = crate::crypto::unhex(d)
@@ -633,6 +636,7 @@ pub fn encode_body(a: &HistoryArchive) -> Vec<u8> {
             fields.push((1, V::T(t.clone())));
             fields.push((2, V::B(bytes)));
         }
+        fields.push((3, V::B(account.to_vec())));
         body.push((6, V::M(fields)));
     }
     cbor::encode(&V::M(body))
@@ -711,26 +715,26 @@ fn decode_floor(pairs: &[V]) -> Result<BTreeMap<Hex, u64>, BackupError> {
     Ok(out)
 }
 
-fn decode_photo(v: &V) -> Result<ProfilePhoto, BackupError> {
+fn decode_photo(v: &V) -> Result<([u8; 32], ProfilePhoto), BackupError> {
     let bad = |_| BackupError::InvalidContent;
     let seq = v.get(0).and_then(|x| x.u()).map_err(bad)?;
     if seq == 0 {
         return Err(BackupError::InvalidContent);
     }
-    match (v.opt(1), v.opt(2)) {
-        (None, None) => Ok(ProfilePhoto {
+    let account = v.get(3).and_then(|x| x.b32()).map_err(bad)?;
+    let photo = match (v.opt(1), v.opt(2)) {
+        (None, None) => ProfilePhoto {
             seq,
             ..Default::default()
-        }),
-        (Some(V::T(t)), Some(V::B(d))) if crate::flows::photo::valid_photo(t, d) => {
-            Ok(ProfilePhoto {
-                seq,
-                media_type: Some(t.clone()),
-                data: Some(crate::crypto::hex(d)),
-            })
-        }
-        _ => Err(BackupError::InvalidContent),
-    }
+        },
+        (Some(V::T(t)), Some(V::B(d))) if crate::flows::photo::valid_photo(t, d) => ProfilePhoto {
+            seq,
+            media_type: Some(t.clone()),
+            data: Some(crate::crypto::hex(d)),
+        },
+        _ => return Err(BackupError::InvalidContent),
+    };
+    Ok((account, photo))
 }
 
 /// Strict decode with every limit checked: unknown body versions, wrong types, duplicate ids, oversize text and
@@ -864,6 +868,7 @@ pub struct ImportSummary {
 pub fn apply_import(
     app: &mut AppState,
     archive: HistoryArchive,
+    account: Option<&[u8; 32]>,
     now_ms: u64,
 ) -> Result<ImportSummary, BackupError> {
     let mut s = ImportSummary::default();
@@ -874,8 +879,10 @@ pub fn apply_import(
     if app.channels.len() > MAX_OWN_CHANNELS {
         return Err(BackupError::TooLarge);
     }
+    // Only this account's own photo: another account's would go out to this one's contacts and link the two.
     // Newer wins here too: an old file never brings back an old photo.
-    if let Some(p) = archive.photo
+    if let Some((owner, p)) = archive.photo
+        && account == Some(&owner)
         && app.my_photo.as_ref().is_none_or(|mine| p.seq > mine.seq)
     {
         app.my_photo = Some(p);

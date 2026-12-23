@@ -1116,48 +1116,65 @@ fn a_channel_already_here_is_not_replaced_and_a_broken_section_is_refused() {
 }
 
 #[test]
-fn a_backup_carries_the_photo_and_an_older_file_never_brings_back_an_old_one() {
-    let mut a = backup::decode_body(&sample_body()).unwrap();
-    a.photo = Some(om_core::state::ProfilePhoto {
+fn a_backup_carries_the_photo_with_its_account_and_an_older_file_never_brings_back_an_old_one() {
+    let mine = [7; 32];
+    let photo = om_core::state::ProfilePhoto {
         seq: 3,
         media_type: Some("image/jpeg".into()),
         data: Some(format!("ffd8ff{}", "00".repeat(30))),
-    });
+    };
+    let mut a = backup::decode_body(&sample_body()).unwrap();
+    a.photo = Some((mine, photo.clone()));
     let back = backup::decode_body(&backup::encode_body(&a)).unwrap();
     assert_eq!(back.photo, a.photo);
     let mut app = om_core::state::AppState::default();
-    backup::apply_import(&mut app, back.clone(), 5).unwrap();
-    assert_eq!(app.my_photo, a.photo);
+    // Another account, or none known: the chats come back, the photo does not.
+    for account in [Some(&[8; 32]), None] {
+        backup::apply_import(&mut app, back.clone(), account, 5).unwrap();
+        assert_eq!(app.my_photo, None);
+        assert!(!app.restored.is_empty());
+    }
+    backup::apply_import(&mut app, back.clone(), Some(&mine), 5).unwrap();
+    assert_eq!(app.my_photo, Some(photo));
     let newer = om_core::state::ProfilePhoto {
         seq: 4,
         ..Default::default()
     };
     app.my_photo = Some(newer.clone());
-    backup::apply_import(&mut app, back, 5).unwrap();
+    backup::apply_import(&mut app, back, Some(&mine), 5).unwrap();
     assert_eq!(app.my_photo, Some(newer));
     // A removal is carried too, and a photo that is not a picture fails the body.
-    a.photo = Some(om_core::state::ProfilePhoto {
-        seq: 9,
-        ..Default::default()
-    });
+    a.photo = Some((
+        mine,
+        om_core::state::ProfilePhoto {
+            seq: 9,
+            ..Default::default()
+        },
+    ));
     assert_eq!(
         backup::decode_body(&backup::encode_body(&a)).unwrap().photo,
         a.photo
     );
-    a.photo.as_mut().unwrap().media_type = Some("image/jpeg".into());
-    a.photo.as_mut().unwrap().data = Some("00".repeat(30));
+    let p = &mut a.photo.as_mut().unwrap().1;
+    p.media_type = Some("image/jpeg".into());
+    p.data = Some("00".repeat(30));
     assert_eq!(
         backup::decode_body(&backup::encode_body(&a)),
         Err(backup::BackupError::InvalidContent)
     );
 }
 
-#[test]
-fn a_restore_onto_the_accounts_only_device_moves_the_photo_past_later_changes() {
-    let mut p = pair();
-    let a = p.a.clone();
+fn own_photo(rt: &Runtime, ctx: &ProfileExecutionContext) -> Option<String> {
+    rt.query(Query::GetPhoto {
+        ctx: ctx.clone(),
+        conversation_id: None,
+    })
+}
+
+fn set_alices_photo(p: &mut Pair) {
     let mut picture = b"RIFF\0\0\0\0WEBPVP8 ".to_vec();
     picture.resize(64, 7);
+    let a = p.a.clone();
     p.alice.dispatch(
         &a,
         "photo",
@@ -1166,23 +1183,48 @@ fn a_restore_onto_the_accounts_only_device_moves_the_photo_past_later_changes() 
             data: Some(picture.iter().map(|b| format!("{b:02x}")).collect()),
         },
     );
+}
+
+#[test]
+fn another_accounts_file_never_gives_this_one_its_photo() {
+    let mut p = pair();
+    let (a, b) = (p.a.clone(), p.b.clone());
+    set_alices_photo(&mut p);
+    // Exported before Bob could receive the photo from Alice, so only the file could give it to him.
     let file = export(&mut p.alice, &a, &[9; 32]);
-    let fresh_net = LoopbackNetwork::default();
-    let mut fresh = Runtime::new("fresh", &fresh_net);
-    let f = common::create_profile(&mut fresh, "pf", "Alice");
-    import(&mut fresh, &f, &file, &[9; 32]).unwrap();
-    let own = |rt: &Runtime, c: &ProfileExecutionContext| {
-        rt.query::<Option<String>>(Query::GetPhoto {
-            ctx: c.clone(),
-            conversation_id: None,
-        })
-    };
-    assert_eq!(own(&fresh, &f), own(&p.alice, &a));
-    let again = export(&mut fresh, &f, &[9; 32]);
-    let mut key = [9; 32];
-    let seq = |file: &[u8], key: &mut [u8; 32]| {
-        let body = backup::open(file, key).unwrap();
-        backup::decode_body(&body).unwrap().photo.unwrap().seq
-    };
-    assert_eq!(seq(&again, &mut key), seq(&file, &mut key) + (1 << 16));
+    import(&mut p.bob, &b, &file, &[9; 32]).unwrap();
+    assert_eq!(own_photo(&p.bob, &b), None);
+    settle_all(&mut [(&mut p.alice, &p.a), (&mut p.bob, &p.b)]);
+    let id = conv_id(&p.alice, &a);
+    let from_bob: Option<String> = p.alice.query(Query::GetPhoto {
+        ctx: a.clone(),
+        conversation_id: Some(id),
+    });
+    assert_eq!(from_bob, None, "nothing was sent in Bob's name");
+}
+
+#[test]
+fn a_restore_into_the_same_account_on_its_only_device_moves_the_photo_past_later_changes() {
+    let mut p = pair();
+    let a = p.a.clone();
+    set_alices_photo(&mut p);
+    let shown = own_photo(&p.alice, &a);
+    // The same file with a later sequence, as one kept from before the device lost its state would have.
+    let file = export(&mut p.alice, &a, &[9; 32]);
+    let mut archive = backup::decode_body(&backup::open(&file, &[9; 32]).unwrap()).unwrap();
+    archive.photo.as_mut().unwrap().1.seq = 5;
+    let later = backup::seal(
+        &backup::encode_body(&archive),
+        backup::default_kdf(),
+        &[1; backup::SALT_LEN],
+        &[2; backup::NONCE_LEN],
+        &[9; 32],
+    )
+    .unwrap();
+    import(&mut p.alice, &a, &later, &[9; 32]).unwrap();
+    assert_eq!(own_photo(&p.alice, &a), shown);
+    let again = export(&mut p.alice, &a, &[9; 32]);
+    let body = backup::open(&again, &[9; 32]).unwrap();
+    let (_, photo) = backup::decode_body(&body).unwrap().photo.unwrap();
+    assert_eq!(photo.seq, 5 + (1 << 16));
 }
