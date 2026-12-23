@@ -112,12 +112,67 @@
   },
   "file": "verification/vectors/v004-group-wire-semantic.json.gz"
  },
- "cddl_check": "not_run",
+ "cddl_check": {
+  "disagreements": [],
+  "generated_examples": {
+   "ConversationEventW1": {
+    "accepted": 5,
+    "generated": 12,
+    "rejected_classes": [
+     "size_limit",
+     "unknown_critical_extension"
+    ]
+   },
+   "signed-GroupCommitBinding": {
+    "accepted": 6,
+    "generated": 12,
+    "rejected_classes": [
+     "size_limit",
+     "unknown_critical_extension"
+    ]
+   },
+   "signed-GroupControlIntent": {
+    "accepted": 5,
+    "generated": 12,
+    "rejected_classes": [
+     "size_limit",
+     "unknown_critical_extension"
+    ]
+   },
+   "signed-GroupControlState": {
+    "accepted": 7,
+    "generated": 12,
+    "rejected_classes": [
+     "unknown_critical_extension"
+    ]
+   },
+   "signed-GroupHistoryBundle": {
+    "accepted": 8,
+    "generated": 12,
+    "rejected_classes": [
+     "unknown_critical_extension"
+    ]
+   }
+  },
+  "generated_unexpected_rejection_count": 0,
+  "generated_unexpected_rejections": [],
+  "rust_tool_spec_workarounds": [
+   {
+    "from": "{ 1* ext-id => ext-entry }",
+    "to": "{ 1* tstr => ext-entry }"
+   }
+  ],
+  "tools": [
+   "cddl (Rust crate) 0.10.7",
+   "cddl (Ruby gem) 0.12.14"
+  ],
+  "vector_checks": 556
+ },
  "toolchain": {
   "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
-  "node": "v24.15.0",
-  "ruby": null,
-  "python": "3.14.4"
+  "node": "v24.22.3",
+  "ruby": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
+  "python": "3.12.3"
  },
  "all_checks_pass": true,
  "limits": [
