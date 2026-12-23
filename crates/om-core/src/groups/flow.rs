@@ -236,8 +236,35 @@ pub struct GroupDeviceRec {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoomAttachment {
-    pub attachment: AttachRec,
+    /// The first file. `None` for a text message that only carries a presentation extension (a link preview).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachment: Option<AttachRec>,
+    /// The files after the first (an older record has only the first).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more: Vec<AttachRec>,
     pub extension: Option<String>,
+    /// Sent from here as ordinary files, so a WebP without an expressive extension is not a fallback.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plain: bool,
+}
+
+impl RoomAttachment {
+    pub(crate) fn files(&self) -> impl Iterator<Item = &AttachRec> {
+        self.attachment.iter().chain(&self.more)
+    }
+}
+
+/// A group message being sent: text, files, or both.
+pub(crate) struct RoomMessage<'a> {
+    pub text: &'a str,
+    /// Uploaded files, in order.
+    pub files: Vec<AttachRec>,
+    pub reply_to: Option<&'a str>,
+    pub mentions: &'a [GroupMention],
+    /// The key-23 map: a voice-note hint or a link preview.
+    pub extension: Option<V>,
+    /// An expressive send; it takes the place of `extension` when every recipient can render it.
+    pub presentation: Option<&'a crate::expressive::Presentation>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -267,9 +294,12 @@ pub struct GroupMsg {
     /// The poll as the person using this device sees it; filled when messages are read, never stored.
     #[serde(skip)]
     pub poll_view: Option<GroupPollView>,
-    /// Safe attachment metadata filled when messages are read.
+    /// Safe attachment metadata filled when messages are read: the id the attachment API takes, and the files.
     #[serde(skip)]
-    pub attachment_view: Option<(String, crate::api::AttachmentView)>,
+    pub attachment_view: Option<(String, Vec<crate::api::AttachmentView>)>,
+    /// Voice note or link preview, filled when messages are read (ADR-0368).
+    #[serde(skip)]
+    pub presentation: Option<crate::api::PresentationView>,
     /// A locally sent sticker or loop committed without expressive presentation.
     #[serde(skip)]
     pub expressive_fallback: bool,
@@ -3731,23 +3761,7 @@ impl AppState {
         if text.is_empty() || text.len() > MAX_TEXT_BYTES {
             return err("bad_text");
         }
-        let members = self.group_member_accounts(conv)?;
-        let mut spans = vec![];
-        for m in mentions {
-            let account: [u8; 32] = unhex(&m.account)
-                .ok()
-                .and_then(|b| b.try_into().ok())
-                .filter(|_| members.contains(&m.account))
-                .ok_or(GroupError("bad_mention"))?;
-            spans.push(events::MentionSpan {
-                start: m.start,
-                end: m.end,
-                account,
-            });
-        }
-        if !events::mention_spans_valid(text, &spans) {
-            return err("bad_mention");
-        }
+        let spans = self.group_mention_spans(conv, text, mentions)?;
         let reply = match reply_to {
             None => None,
             Some(r) => {
@@ -3899,11 +3913,7 @@ impl AppState {
             (1, events::rich_text(text)),
         ]);
         let needs = self.group_post_cap(conv, message_id);
-        if self
-            .group_attachments
-            .get(&h(conv))
-            .is_some_and(|a| a.contains_key(message_id))
-        {
+        if self.group_has_files(conv, message_id) {
             self.group_post_check(conv, &ctx.my_account, &[CAP_UPLOAD])?;
         }
         self.group_emit(ctx, conv, events::K_EDIT, body, Some(needs), rep)
@@ -4067,24 +4077,114 @@ impl AppState {
         self.group_post_check(conv, account, &[CAP_POST, CAP_UPLOAD])
     }
 
-    pub(crate) fn group_send_attachment(
+    pub(crate) fn group_has_timer(&self, conv: &[u8]) -> bool {
+        self.group_state(conv)
+            .is_ok_and(|g| g.policy.disappearing_timer.is_some_and(|t| t > 0))
+    }
+
+    /// The text of a group message that may be forwarded (ADR-0315): shown, not disappearing, and text alone.
+    pub(crate) fn group_forwardable_text(&self, room: &str, id: &str) -> Option<Result<&str, ()>> {
+        let m = self
+            .group_msgs
+            .get(room)?
+            .iter()
+            .find(|m| m.id == id && !m.deleted)?;
+        let plain = m.poll.is_none()
+            && m.expires_at_s == 0
+            && !m.text.trim().is_empty()
+            && !self
+                .group_attachments
+                .get(room)
+                .is_some_and(|a| a.contains_key(id));
+        Some(if plain { Ok(m.text.as_str()) } else { Err(()) })
+    }
+
+    pub(crate) fn group_has_message(&self, conv: &[u8], id: &str) -> bool {
+        self.group_shown(conv, id).is_some()
+    }
+
+    fn group_has_files(&self, conv: &[u8], id: &str) -> bool {
+        self.group_attachments
+            .get(&h(conv))
+            .and_then(|a| a.get(id))
+            .is_some_and(|a| a.attachment.is_some())
+    }
+
+    /// The mention set of `text`: every account must be a current member and the ranges must be valid (ADR-0199).
+    fn group_mention_spans(
+        &self,
+        conv: &[u8],
+        text: &str,
+        mentions: &[GroupMention],
+    ) -> R<Vec<events::MentionSpan>> {
+        let members = self.group_member_accounts(conv)?;
+        let mut spans = vec![];
+        for m in mentions {
+            let account: [u8; 32] = unhex(&m.account)
+                .ok()
+                .and_then(|b| b.try_into().ok())
+                .filter(|_| members.contains(&m.account))
+                .ok_or(GroupError("bad_mention"))?;
+            spans.push(events::MentionSpan {
+                start: m.start,
+                end: m.end,
+                account,
+            });
+        }
+        if !events::mention_spans_valid(text, &spans) {
+            return err("bad_mention");
+        }
+        Ok(spans)
+    }
+
+    /// Send one message from Core's own group engine (files already uploaded, forward, link preview) and queue its
+    /// fan-out. Returns the message id.
+    pub(crate) fn group_send_message(
         &mut self,
         ctx: &mut GroupCtx<'_>,
         conv: &[u8],
-        text: &str,
-        attachment: AttachRec,
-        presentation: Option<&crate::expressive::Presentation>,
+        msg: RoomMessage<'_>,
     ) -> R<String> {
-        let group = self.group_upload_check(conv, &ctx.my_account)?;
-        let reference = crate::flows::rec_ref(&attachment).ok_or(GroupError("bad_event"))?;
-        let group_id = self.group_mls_id(conv)?;
-        let leaves = mls(ctx.engine.members(&group_id))?;
-        let extension = presentation
-            .filter(|_| self.group_expressive_recipients(&group, &leaves, ctx.engine.device_id()))
-            .map(|p| p.extension(0));
-        let body = events::message_create_body_with(
-            (!text.is_empty()).then_some(text),
-            vec![reference.to_v()],
+        if msg.text.len() > MAX_TEXT_BYTES || (msg.text.is_empty() && msg.files.is_empty()) {
+            return err("bad_text");
+        }
+        let reply = match msg.reply_to {
+            None => None,
+            Some(r) => {
+                if self.group_shown(conv, r).is_none() {
+                    return err("not_found");
+                }
+                Some(id16(r)?)
+            }
+        };
+        let spans = self.group_mention_spans(conv, msg.text, msg.mentions)?;
+        let mut needs = vec![if reply.is_some() { CAP_REPLY } else { CAP_POST }];
+        if !msg.files.is_empty() {
+            needs.push(CAP_UPLOAD);
+        }
+        let group = self.group_post_check(conv, &ctx.my_account, &needs)?;
+        let mut references = vec![];
+        for a in &msg.files {
+            references.push(
+                crate::flows::rec_ref(a)
+                    .ok_or(GroupError("bad_event"))?
+                    .to_v(),
+            );
+        }
+        let extension = match msg.presentation {
+            None => msg.extension,
+            Some(p) => {
+                let group_id = self.group_mls_id(conv)?;
+                let leaves = mls(ctx.engine.members(&group_id))?;
+                self.group_expressive_recipients(&group, &leaves, ctx.engine.device_id())
+                    .then(|| p.extension(0))
+            }
+        };
+        let body = events::message_create_body_mentions(
+            (!msg.text.is_empty()).then_some(msg.text),
+            references,
+            reply,
+            &spans,
         );
         let mut reply = GroupReply::default();
         self.group_emit_with_extensions(
@@ -4100,11 +4200,18 @@ impl AppState {
             return err("bad_event");
         };
         self.carry_outbox_add(&reply, ctx.now_ms / 1000)?;
-        self.group_attachments
-            .get_mut(&h(conv))
-            .and_then(|attachments| attachments.get_mut(id))
-            .ok_or(GroupError("bad_event"))?
-            .attachment = attachment;
+        let mut files = msg.files.into_iter();
+        if let Some(first) = files.next() {
+            // This device keeps what only the uploader has: the owner capability and where it is stored.
+            let record = self
+                .group_attachments
+                .get_mut(&h(conv))
+                .and_then(|attachments| attachments.get_mut(id))
+                .ok_or(GroupError("bad_event"))?;
+            record.attachment = Some(first);
+            record.more = files.collect();
+            record.plain = msg.presentation.is_none();
+        }
         Ok(id.clone())
     }
 
@@ -4350,11 +4457,6 @@ impl AppState {
             return true;
         };
         let target = events::mutation_target(ev).map(|t| h(&t));
-        let has_file = |id: &str| {
-            self.group_attachments
-                .get(&h(conv))
-                .is_some_and(|a| a.contains_key(id))
-        };
         let mut needs = vec![];
         match ev.kind {
             events::K_CREATE => {
@@ -4363,7 +4465,12 @@ impl AppState {
                 } else {
                     CAP_POST
                 });
-                if has_file(&h(&ev.event_id)) {
+                if ev
+                    .body
+                    .opt(1)
+                    .and_then(|a| a.a().ok())
+                    .is_some_and(|a| !a.is_empty())
+                {
                     needs.push(CAP_UPLOAD);
                 }
             }
@@ -4371,7 +4478,7 @@ impl AppState {
             events::K_EDIT => {
                 if let Some(t) = &target {
                     needs.push(self.group_post_cap(conv, t));
-                    if has_file(t) {
+                    if self.group_has_files(conv, t) {
                         needs.push(CAP_UPLOAD);
                     }
                 }
@@ -4512,40 +4619,33 @@ impl AppState {
                     #[cfg(not(feature = "scope-engines"))]
                     Some(_) => return Applied::Refused("unsupported_event"),
                 };
-                let Ok(attachments) = ev.body.get(1).and_then(|a| a.a()) else {
+                // The 1:1 checks, and one more: a group has no direct transfer, so every file names where it is stored
+                // and how to read it.
+                let Some(files) = crate::flows::read_attachments(ev).filter(|files| {
+                    files.iter().all(|a| {
+                        crate::flows::rec_ref(a)
+                            .is_some_and(|r| !r.locations.is_empty() && r.read_cap.is_some())
+                    })
+                }) else {
                     return Applied::Refused("unsupported_event");
                 };
-                let attachment = match attachments {
-                    [] => None,
-                    [value] => {
-                        let Some(reference) =
-                            crate::attach::AttachmentRef::from_v(value).filter(|r| {
-                                matches!(
-                                    r.media_type.as_str(),
-                                    "image/webp" | crate::expressive::PACK_MEDIA_TYPE
-                                ) && !r.locations.is_empty()
-                                    && r.read_cap.is_some()
-                            })
-                        else {
-                            return Applied::Refused("unsupported_event");
-                        };
-                        Some(RoomAttachment {
-                            attachment: AttachRec {
-                                blob_id: hex(&reference.blob_id),
-                                reference: hex(&cbor::encode(value)).into(),
-                                owner_cap: None,
-                                request_id: None,
-                                stored: false,
-                                location: None,
-                                expires_ms: 0,
-                                ciphertext_len: 0,
-                                direct: false,
-                            },
-                            extension: ev.extensions.as_ref().map(|ext| hex(&cbor::encode(ext))),
-                        })
-                    }
-                    _ => return Applied::Refused("unsupported_event"),
-                };
+                let has_files = !files.is_empty();
+                let extension = ev
+                    .extensions
+                    .as_ref()
+                    .filter(|x| {
+                        has_files
+                            || crate::present::parse_extensions(Some(x))
+                                .is_some_and(|x| x.link.is_some())
+                    })
+                    .map(|x| hex(&cbor::encode(x)));
+                let mut files = files.into_iter();
+                let attachment = (has_files || extension.is_some()).then(|| RoomAttachment {
+                    attachment: files.next(),
+                    more: files.collect(),
+                    extension,
+                    plain: false,
+                });
                 let text = match ev.body.opt(0) {
                     Some(rt) => match events::plain_text(rt)
                         .filter(|t| !t.is_empty() && t.len() <= MAX_TEXT_BYTES)
@@ -4553,7 +4653,7 @@ impl AppState {
                         Some(text) => text,
                         None => return Applied::Refused("unsupported_event"),
                     },
-                    None if attachment.is_some() => String::new(),
+                    None if has_files => String::new(),
                     None => return Applied::Refused("unsupported_event"),
                 };
                 let reply_to = match ev.body.opt(2) {
@@ -4579,7 +4679,7 @@ impl AppState {
                 if mentions.iter().any(|m| !members.contains(&m.account)) {
                     mentions.clear();
                 }
-                if (attachment.is_some() && !author.caps.contains(CAP_UPLOAD))
+                if (has_files && !author.caps.contains(CAP_UPLOAD))
                     || !author.caps.contains(if reply_to.is_some() {
                         CAP_REPLY
                     } else {
@@ -4775,7 +4875,8 @@ impl AppState {
                         || (self
                             .group_attachments
                             .get(&h(conv))
-                            .is_some_and(|a| a.contains_key(&id))
+                            .and_then(|a| a.get(&id))
+                            .is_some_and(|a| a.attachment.is_some())
                             && !author.caps.contains(CAP_UPLOAD)))
                 {
                     return Applied::Refused("sender_not_authorized");
@@ -4785,6 +4886,10 @@ impl AppState {
                     m.poll = None;
                     m.text.clear();
                     m.reactions.clear();
+                    // the references hold the content keys: a deleted message keeps none
+                    if let Some(a) = self.group_attachments.get_mut(&h(conv)) {
+                        a.remove(&id);
+                    }
                     return Applied::Changed(id);
                 }
                 if order <= (m.ord_epoch, m.clock_ms, m.clock_logical) {
@@ -6045,13 +6150,24 @@ impl AppState {
                     })
                     .unwrap_or_default();
                 for m in &mut out {
-                    if let Some(a) = attachments.and_then(|attachments| attachments.get(&m.id))
-                        && let Some(view) = crate::flows::attachment_view(0, &a.attachment, None)
-                    {
-                        // Only the expressive send intent can emit a Room WebP from this device.
-                        m.expressive_fallback =
-                            m.outgoing && view.media_type == "image/webp" && a.extension.is_none();
-                        m.attachment_view = Some((format!("room/{room}/{}", m.id), view));
+                    if let Some(a) = attachments.and_then(|attachments| attachments.get(&m.id)) {
+                        let files: Vec<AttachRec> = a.files().cloned().collect();
+                        m.presentation = a.extension.as_deref().and_then(|x| {
+                            crate::flows::presentation_of(x, &files, &m.text, m.deleted)
+                        });
+                        let views: Vec<_> = files
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(i, f)| crate::flows::attachment_view(i as u32, f, None))
+                            .collect();
+                        // A WebP the expressive send intent sent without its extension shows as a plain image.
+                        m.expressive_fallback = m.outgoing
+                            && !a.plain
+                            && a.extension.is_none()
+                            && views.first().is_some_and(|v| v.media_type == "image/webp");
+                        if !views.is_empty() {
+                            m.attachment_view = Some((format!("room/{room}/{}", m.id), views));
+                        }
                     }
                     if let Some(p) = &m.poll {
                         m.poll_view =

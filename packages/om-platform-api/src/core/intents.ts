@@ -34,10 +34,10 @@ export interface SendMessageMentioning extends IntentBase { readonly kind: "Send
 /**
  * Forward a shown message into another chat (MESSENGER_BASELINE_V1 "Forwarding and provenance"): Core sends a new message of
  * ours there with the source's text alone (no reply link, no mention set, nothing naming the source chat or author).
- * A message with files, a place or a sticker is refused for now (`invalid`).
+ * A message with files, a place or a sticker is refused for now (`invalid`). Either conversation may be a group.
  */
 export interface ForwardMessage extends IntentBase { readonly kind: "ForwardMessage"; readonly sourceConversationId: ConversationId; readonly messageId: MessageId; readonly conversationId: ConversationId }
-/** Files the host prepared with `AttachmentApi.prepare` (optionally with text). Each is uploaded first; the message goes out once every one is stored. */
+/** Files the host prepared with `AttachmentApi.prepare` (optionally with text). Each is uploaded first; the message goes out once every one is stored. `conversationId` may be a group (ADR-0368). */
 export interface SendAttachments extends IntentBase {
   readonly kind: "SendAttachments";
   readonly conversationId: ConversationId;

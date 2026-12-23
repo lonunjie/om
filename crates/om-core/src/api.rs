@@ -271,7 +271,7 @@ pub enum IntentBody {
     /// `message.create` authored by us in `conversation_id`, carrying only the message's text. Nothing of the source
     /// travels: no ConversationID, EventID, author, reply link or mention set (a mention's label stays as plain text).
     /// A message with files, a place or a sticker is refused for now (`Invalid`): its media would have to be fetched
-    /// and sealed again for the destination.
+    /// and sealed again for the destination. Either conversation may be a group (ADR-0368).
     ForwardMessage {
         source_conversation_id: ConversationId,
         message_id: MessageId,

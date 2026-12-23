@@ -4132,6 +4132,15 @@
       "amended_by": []
     },
     {
+      "id": "ADR-0368",
+      "title": "Files, voice notes, forwarding and link previews in groups",
+      "status": "Accepted for engineering (delegated product completion; no new wire object and none changed).",
+      "date": "2026-12-23",
+      "path": "decisions/ADR-0368-group-files.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
       "id": "ADR-0369",
       "title": "Group controls people expect",
       "status": "Accepted for engineering (delegated product completion; no new wire object and none changed).",

@@ -1125,7 +1125,8 @@ fn room_attachment_uses_the_committed_membership_when_the_upload_finishes() {
             panic!("Room messages");
         };
         let message = messages.last().unwrap();
-        let (attachment_id, attachment) = message.attachment_view.as_ref().unwrap();
+        let (attachment_id, files) = message.attachment_view.as_ref().unwrap();
+        let attachment = &files[0];
         assert_eq!(message.text, "Wave");
         assert_eq!(attachment.media_type, "image/webp");
         assert_eq!(message.expressive_fallback, message.outgoing && !expressive);
@@ -4058,3 +4059,6 @@ mod member_invite;
 
 #[path = "groups_carriage_2b/moderation.rs"]
 mod moderation;
+
+#[path = "groups_carriage_2b/files.rs"]
+mod files;

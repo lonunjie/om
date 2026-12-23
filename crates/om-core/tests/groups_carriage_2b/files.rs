@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: MPL-2.0
+//! ADR-0368 over the relay: files and voice notes in a group, forwarding and link previews. Alice (0) made the group,
+//! Bob (1) is in it.
+
+use super::*;
+use om_core::attach::{AttachError, Meta};
+use om_core::host::{NetError, NetResult};
+
+fn pair() -> (Vec<P>, Vec<u8>) {
+    let net = LoopbackNetwork::default();
+    let mut ps = vec![
+        mk(&net, "files-alice", "Alice"),
+        mk(&net, "files-bob", "Bob"),
+    ];
+    connect(&mut ps, 0, 1);
+    let conv = join_all(&mut ps, 0, &[1], room::RECOMMENDED);
+    (ps, conv)
+}
+
+fn prepare(p: &mut P, media_type: &str, bytes: &[u8]) -> String {
+    let meta = Meta {
+        media_type: media_type.into(),
+        filename: Some("file".into()),
+        width: None,
+        height: None,
+        duration_ms: media_type.starts_with("audio/").then_some(1_000),
+    };
+    p.rt.prepare_attachment(&p.ctx, bytes, meta)
+        .unwrap()
+        .blob_id
+}
+
+fn file(blob_id: String) -> AttachmentInput {
+    AttachmentInput {
+        blob_id,
+        voice_note: None,
+    }
+}
+
+fn send(p: &mut P, op: &str, conv: &[u8], text: &str, attachments: Vec<AttachmentInput>) {
+    p.rt.dispatch(
+        &p.ctx,
+        op,
+        IntentBody::SendAttachments {
+            conversation_id: hex(conv),
+            draft: Draft {
+                text: text.into(),
+                reply_to: None,
+            },
+            attachments,
+        },
+    );
+}
+
+fn messages(p: &P, conv: &[u8]) -> Vec<GroupMsg> {
+    match p.view(GroupQuery::Messages {
+        conversation_id: conv.to_vec(),
+    }) {
+        GroupView::Messages(m) => m,
+        _ => unreachable!(),
+    }
+}
+
+fn flush_net(p: &mut P) {
+    p.rt.flush_net(&p.ctx);
+}
+
+fn outcome(p: &P, op: &str) -> Option<OutcomeClass> {
+    p.rt.outcome(&p.ctx, op)
+}
+
+fn rejected(reason: RejectReason) -> Option<OutcomeClass> {
+    Some(OutcomeClass::Rejected { reason })
+}
+
+#[test]
+fn several_files_and_a_voice_note_arrive_and_a_delete_drops_them_all() {
+    let (mut ps, conv) = pair();
+    let photo = prepare(&mut ps[0], "image/webp", b"a photo");
+    let voice = prepare(&mut ps[0], "audio/ogg", b"a voice note");
+    let inputs = vec![
+        file(photo),
+        AttachmentInput {
+            blob_id: voice,
+            voice_note: Some(VoiceNoteInput {
+                waveform: Some("07".repeat(16)),
+            }),
+        },
+    ];
+    send(&mut ps[0], "files", &conv, "both", inputs);
+    assert_eq!(outcome(&ps[0], "files"), Some(OutcomeClass::PendingNetwork));
+    flush_net(&mut ps[0]);
+    assert_eq!(outcome(&ps[0], "files"), Some(OutcomeClass::Committed));
+    drain(&mut ps, 0);
+
+    let mut reference = String::new();
+    for p in &mut ps {
+        let shown = messages(p, &conv);
+        let m = shown.last().unwrap();
+        let (id, files) = m.attachment_view.as_ref().unwrap();
+        assert_eq!(m.text, "both");
+        assert!(!m.expressive_fallback, "an ordinary WebP is not a sticker");
+        assert_eq!(files.len(), 2);
+        let voice_note = m.presentation.as_ref().unwrap().voice_note.as_ref();
+        assert_eq!(voice_note.unwrap().attachment_index, 1);
+        for (i, bytes) in [&b"a photo"[..], b"a voice note"].into_iter().enumerate() {
+            let opened = p.rt.fetch_attachment(&p.ctx, id, i).unwrap();
+            assert_eq!(opened.plaintext, bytes);
+        }
+        reference = id.clone();
+    }
+
+    let message_id = messages(&ps[0], &conv).last().unwrap().id.clone();
+    ps[0]
+        .dob(GroupIntent::DeleteMessage {
+            conversation_id: conv.clone(),
+            message_id,
+        })
+        .unwrap();
+    drain(&mut ps, 0);
+    for p in &mut ps {
+        assert!(messages(p, &conv).iter().all(|m| m.text != "both"));
+        for i in 0..2 {
+            assert_eq!(
+                p.rt.fetch_attachment(&p.ctx, &reference, i).unwrap_err(),
+                AttachError::NotFound
+            );
+        }
+        let state = p.rt.core.debug_app_state(&p.ctx).unwrap();
+        let kept = state["groupAttachments"][hex(&conv)].as_object();
+        assert!(kept.is_none_or(|k| k.is_empty()), "no key is kept");
+    }
+}
+
+#[test]
+fn too_many_files_and_a_member_who_may_not_upload_are_refused() {
+    let (mut ps, conv) = pair();
+    let many: Vec<_> = (0..=om_core::attach::MAX_ATTACHMENTS)
+        .map(|i| file(prepare(&mut ps[0], "text/plain", &[i as u8 + 1])))
+        .collect();
+    send(&mut ps[0], "many", &conv, "", many);
+    assert_eq!(outcome(&ps[0], "many"), rejected(RejectReason::Invalid));
+
+    ps[0]
+        .dob(GroupIntent::RoomSetting {
+            conversation_id: conv.clone(),
+            setting: Setting::MembersMay {
+                right: room::MemberRight::Upload,
+                allowed: false,
+            },
+            confirmed: false,
+        })
+        .unwrap();
+    drain(&mut ps, 0);
+    let doc = prepare(&mut ps[1], "text/plain", b"doc");
+    send(&mut ps[1], "no-upload", &conv, "", vec![file(doc)]);
+    assert_eq!(
+        outcome(&ps[1], "no-upload"),
+        rejected(RejectReason::Unavailable)
+    );
+    assert!(messages(&ps[1], &conv).is_empty());
+}
+
+#[test]
+fn one_refused_upload_sends_nothing_and_leaves_no_blob_behind() {
+    let (mut ps, conv) = pair();
+    let one = prepare(&mut ps[0], "text/plain", b"one");
+    let two = prepare(&mut ps[0], "text/plain", b"two");
+    send(&mut ps[0], "half", &conv, "", vec![file(one), file(two)]);
+    let p = &mut ps[0];
+    let ops = p.rt.core.net_ops(&p.ctx).unwrap();
+    let puts: Vec<_> = ops
+        .into_iter()
+        .filter(|op| matches!(op.call, om_core::host::NetCall::PutBlob { .. }))
+        .collect();
+    assert_eq!(puts.len(), 2);
+    let stored = p.rt.net.perform(&puts[0].call);
+    let step = p.rt.core.net_result(&p.ctx, puts[0].id, stored).unwrap();
+    assert!(p.rt.settle(&step));
+    let refused = NetResult::Err {
+        error: NetError::Rejected {
+            reason: RejectReason::PolicyDenied,
+        },
+    };
+    let step = p.rt.core.net_result(&p.ctx, puts[1].id, refused).unwrap();
+    assert!(p.rt.settle(&step));
+    assert!(matches!(
+        outcome(p, "half"),
+        Some(OutcomeClass::Rejected { .. })
+    ));
+    flush_net(p);
+    assert_eq!(p.rt.net.blob_count(), 0);
+    assert!(messages(p, &conv).is_empty());
+}
+
+#[test]
+fn text_is_forwarded_into_and_out_of_a_group_and_a_link_preview_goes_with_its_message() {
+    let (mut ps, conv) = pair();
+    let url = "https://example.org/page";
+    let alice = &mut ps[0];
+    alice.rt.dispatch(
+        &alice.ctx,
+        "link",
+        IntentBody::SendMessageWithLinkPreview {
+            conversation_id: hex(&conv),
+            draft: Draft {
+                text: format!("see {url}"),
+                reply_to: None,
+            },
+            mentions: vec![],
+            link_preview: LinkPreviewInput {
+                url: url.into(),
+                title: "A page".into(),
+                description: None,
+            },
+        },
+    );
+    assert_eq!(outcome(&ps[0], "link"), Some(OutcomeClass::Committed));
+    drain(&mut ps, 0);
+    let got = messages(&ps[1], &conv).pop().unwrap();
+    assert!(got.attachment_view.is_none());
+    let card = got.presentation.unwrap().link_preview.unwrap();
+    assert_eq!(
+        (card.title.as_str(), card.host.as_str()),
+        ("A page", "example.org")
+    );
+
+    // Out of the group: text alone, but a message with a card is not text alone.
+    let direct = ps[1].rels[&0].clone();
+    let forward = |p: &mut P, op, from: &str, message_id: &str, to: &str| {
+        p.rt.dispatch(
+            &p.ctx,
+            op,
+            IntentBody::ForwardMessage {
+                source_conversation_id: from.into(),
+                message_id: message_id.into(),
+                conversation_id: to.into(),
+            },
+        );
+    };
+    forward(&mut ps[1], "card", &hex(&conv), &got.id, &direct);
+    assert_eq!(outcome(&ps[1], "card"), rejected(RejectReason::Invalid));
+    ps[0]
+        .dob(GroupIntent::SendText {
+            conversation_id: conv.clone(),
+            text: "plain".into(),
+        })
+        .unwrap();
+    drain(&mut ps, 0);
+    let plain = messages(&ps[1], &conv).pop().unwrap().id;
+    forward(&mut ps[1], "out", &hex(&conv), &plain, &direct);
+    assert!(!matches!(
+        outcome(&ps[1], "out"),
+        Some(OutcomeClass::Rejected { .. })
+    ));
+    // Into the group, from a group.
+    forward(&mut ps[1], "in", &hex(&conv), &plain, &hex(&conv));
+    assert_eq!(outcome(&ps[1], "in"), Some(OutcomeClass::Committed));
+    drain(&mut ps, 1);
+    assert_eq!(messages(&ps[0], &conv).last().unwrap().text, "plain");
+}

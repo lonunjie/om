@@ -53,25 +53,7 @@ pub(super) fn read_create(ev: &events::Event) -> Option<CreateParts> {
             Some(events::message_text(rt).filter(|t| t.chars().count() <= MAX_MESSAGE_CHARS)?)
         }
     };
-    let mut attachments: Vec<AttachRec> = vec![];
-    for a in ev.body.get(1).ok()?.a().ok()? {
-        let r = AttachmentRef::from_v(a)?;
-        let id = hex(&r.blob_id);
-        if attachments.iter().any(|x| x.blob_id == id) {
-            return None;
-        }
-        attachments.push(AttachRec {
-            blob_id: id,
-            reference: hex(&cbor::encode(&r.to_v())).into(),
-            owner_cap: None,
-            request_id: None,
-            stored: false,
-            location: None,
-            expires_ms: 0,
-            ciphertext_len: 0,
-            direct: false,
-        });
-    }
+    let attachments = read_attachments(ev)?;
     if content.is_none() && attachments.is_empty() {
         return None;
     }
@@ -97,6 +79,39 @@ pub(super) fn read_create(ev: &events::Event) -> Option<CreateParts> {
     })
 }
 
+/// The attachment references of a received `message.create`, for a 1:1 chat or a group. `None` refuses the event: a
+/// reference Core cannot use, a repeated BlobID, or more than one message may carry.
+pub(crate) fn read_attachments(ev: &events::Event) -> Option<Vec<AttachRec>> {
+    let list = ev.body.get(1).ok()?.a().ok()?;
+    if list.len() > attach::MAX_ATTACHMENTS {
+        return None;
+    }
+    let mut attachments: Vec<AttachRec> = vec![];
+    for a in list {
+        let r = AttachmentRef::from_v(a)?;
+        let id = hex(&r.blob_id);
+        if attachments.iter().any(|x| x.blob_id == id) {
+            return None;
+        }
+        attachments.push(AttachRec {
+            blob_id: id,
+            reference: hex(&cbor::encode(&r.to_v())).into(),
+            owner_cap: None,
+            request_id: None,
+            stored: false,
+            location: None,
+            expires_ms: 0,
+            ciphertext_len: 0,
+            direct: false,
+        });
+    }
+    Some(attachments)
+}
+
+fn upload_stored(upload: &super::expressive::RoomUpload) -> bool {
+    upload.files().all(|a| a.stored)
+}
+
 /// The decoded reference of a stored attachment.
 pub(crate) fn rec_ref(rec: &AttachRec) -> Option<AttachmentRef> {
     AttachmentRef::from_v(&cbor::decode(&unhex(&rec.reference).ok()?).ok()?)
@@ -105,12 +120,22 @@ pub(crate) fn rec_ref(rec: &AttachRec) -> Option<AttachmentRef> {
 /// The presentation extensions of a message as they currently stand: schema-valid (re-read from the authenticated
 /// bytes), bound to the immutable attachments, and for a location card to the message's current text (ADR-0155).
 pub(crate) fn presentation(m: &Msg) -> Option<PresentationView> {
-    let ext = unhex(m.ext.as_deref()?).ok()?;
+    presentation_of(m.ext.as_deref()?, &m.attachments, &m.text, m.deleted)
+}
+
+/// [`presentation`] from its parts, shared with group messages.
+pub(crate) fn presentation_of(
+    ext: &str,
+    attachments: &[AttachRec],
+    text: &str,
+    deleted: bool,
+) -> Option<PresentationView> {
+    let ext = unhex(ext).ok()?;
     let parsed = present::parse_extensions(cbor::decode(&ext).ok().as_ref())?;
-    let refs: Vec<AttachmentRef> = m.attachments.iter().filter_map(rec_ref).collect();
+    let refs: Vec<AttachmentRef> = attachments.iter().filter_map(rec_ref).collect();
     let mut out = PresentationView::default();
     if let Some(v) = parsed.voice
-        && refs.len() == m.attachments.len()
+        && refs.len() == attachments.len()
         && present::voice_binds(&v, &refs)
     {
         out.voice_note = Some(VoiceNoteView {
@@ -119,8 +144,8 @@ pub(crate) fn presentation(m: &Msg) -> Option<PresentationView> {
         });
     }
     if let Some(l) = parsed.location
-        && !m.deleted
-        && present::fallback_names_exactly(&m.text, l.lat_e7, l.lon_e7)
+        && !deleted
+        && present::fallback_names_exactly(text, l.lat_e7, l.lon_e7)
     {
         out.location_card = Some(LocationCardView {
             lat_e7: l.lat_e7,
@@ -133,8 +158,8 @@ pub(crate) fn presentation(m: &Msg) -> Option<PresentationView> {
     // A link card (ADR-0320) is shown only while the message's current text carries its URL as a word, and never for a
     // deleted message. Its fields are sender text; the host comes from the URL itself, never from the title.
     if let Some(l) = parsed.link
-        && !m.deleted
-        && present::text_carries_url(&m.text, &l.url)
+        && !deleted
+        && present::text_carries_url(text, &l.url)
         && let Some(host) = present::link_host(&l.url)
     {
         out.link_preview = Some(LinkPreviewView {
@@ -145,7 +170,7 @@ pub(crate) fn presentation(m: &Msg) -> Option<PresentationView> {
             image_attachment_index: l
                 .image_index
                 .filter(|i| {
-                    refs.len() == m.attachments.len()
+                    refs.len() == attachments.len()
                         && refs
                             .get(*i as usize)
                             .is_some_and(|a| a.media_type.starts_with("image/"))
@@ -245,13 +270,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .app
             .room_uploads
             .values()
-            .map(|u| &u.attachment)
+            .flat_map(|u| u.files())
             .chain(
                 self.st
                     .app
                     .group_attachments
                     .values()
-                    .flat_map(|m| m.values().map(|a| &a.attachment)),
+                    .flat_map(|m| m.values().flat_map(|a| a.files())),
             )
         {
             if a.owner_cap.is_some() && (!a.stored || a.expires_ms > now) {
@@ -585,32 +610,6 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             reject(self, RejectReason::Invalid);
             return Ok(());
         }
-        if self.st.app.groups.contains_key(conv) {
-            let [input] = inputs else {
-                reject(self, RejectReason::Unsupported);
-                return Ok(());
-            };
-            let Some(prepared) = self.st.app.prepared.get(&input.blob_id) else {
-                reject(self, RejectReason::NotFound);
-                return Ok(());
-            };
-            if input.voice_note.is_some()
-                || reply_to.is_some()
-                || !rec_ref(&prepared.rec)
-                    .is_some_and(|r| r.media_type == crate::expressive::PACK_MEDIA_TYPE)
-            {
-                reject(self, RejectReason::Unsupported);
-                return Ok(());
-            }
-            return self.start_room_upload(
-                op,
-                kind,
-                conv,
-                text.trim().into(),
-                prepared.rec.clone(),
-                None,
-            );
-        }
         let mut recs: Vec<AttachRec> = vec![];
         let mut voice: Option<Voice> = None;
         for (i, input) in inputs.iter().enumerate() {
@@ -673,6 +672,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             voice,
             ..Default::default()
         };
+        if self.st.app.groups.contains_key(conv) {
+            return self.start_room_upload(
+                op,
+                kind,
+                conv,
+                super::expressive::RoomSend {
+                    text: text.into(),
+                    files: recs,
+                    reply_to: reply_to.map(str::to_owned),
+                    extension: present::extensions_value(&ext).map(|v| hex(&cbor::encode(&v))),
+                    presentation: None,
+                },
+            );
+        }
         self.compose(
             op,
             kind,
@@ -854,6 +867,22 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
     }
 
+    /// Give up a group message's uploads: nothing more is uploaded and what reached the store is removed. `false`
+    /// when `op` uploads for no group.
+    pub(super) fn drop_room_upload(&mut self, op: &OperationId) -> bool {
+        let Some(upload) = self.st.app.room_uploads.remove(op) else {
+            return false;
+        };
+        let mid = super::expressive::room_upload_mid(op);
+        self.st.app.outbox.retain(
+            |e| !matches!(&e.purpose, Purpose::PutBlob { message_id, .. } if *message_id == mid),
+        );
+        for a in upload.files().filter(|a| a.stored) {
+            self.delete_stored_blob(a);
+        }
+        true
+    }
+
     pub(super) fn delete_stored_blob(&mut self, a: &AttachRec) {
         if let (Ok(blob_id), Some(owner_cap), Some(location)) = (
             unhex(&a.blob_id),
@@ -918,11 +947,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     ) -> Result<(), CoreError> {
         let now = self.now_ms;
         if let Some(upload) = self.st.app.room_uploads.get_mut(op) {
-            if upload.room != conv || upload.attachment.blob_id != blob_id {
+            let room = upload.room.clone();
+            let Some(rec) = upload.files_mut().find(|a| a.blob_id == blob_id) else {
+                return Err(CoreError::CorruptState("room attachment receipt"));
+            };
+            if room != conv {
                 return Err(CoreError::CorruptState("room attachment receipt"));
             }
-            if apply_blob_receipt(&mut upload.attachment, receipt.as_deref(), now).is_none() {
-                self.st.app.room_uploads.remove(op);
+            if apply_blob_receipt(rec, receipt.as_deref(), now).is_none() {
+                self.drop_room_upload(op);
                 self.set_outcome(
                     op,
                     OutcomeClass::Rejected {
@@ -931,7 +964,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 );
                 return Ok(());
             }
-            return self.finish_room_upload(op);
+            // The message goes out once, when the last of its files is stored.
+            if upload_stored(&self.st.app.room_uploads[op]) {
+                return self.finish_room_upload(op);
+            }
+            return Ok(());
         }
         let rec = self
             .st
