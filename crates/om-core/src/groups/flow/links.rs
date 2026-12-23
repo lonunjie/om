@@ -620,7 +620,13 @@ impl AppState {
             .map(|i| i.id.clone())
             .collect();
         for id in joins {
-            self.group_link_join_step(ctx, &id)?;
+            let done = self.group_tried(ctx, |s, ctx, _| s.group_link_join_step(ctx, &id))?;
+            if done.is_err()
+                && let Some(l) = (self.group_invites.get_mut(&id)).and_then(|i| i.link.as_mut())
+            {
+                // tried again in a minute
+                l.released_ms = (ctx.now_ms + MINUTE_MS).saturating_sub(RELEASE_MS);
+            }
         }
         Ok(all)
     }

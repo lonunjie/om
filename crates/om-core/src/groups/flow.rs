@@ -1297,7 +1297,6 @@ pub enum GroupWire {
         join_ref: String,
         share: String,
     },
-
     /// ADR-0372, to one device of an admin: complete this accepted invitation. Carried as the `member_invite` frame
     /// (kind 14).
     MemberInvite {

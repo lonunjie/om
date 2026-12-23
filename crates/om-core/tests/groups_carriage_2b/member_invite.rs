@@ -75,6 +75,17 @@ pub(super) fn members(p: &P, conv: &[u8]) -> usize {
 }
 
 /// The frames Bob's device sent to ask an admin, as they arrive at `to`.
+/// What a device keeps of the people it was asked about: account pins, released routes and invitations.
+fn kept_of_people(p: &P) -> [serde_json::Value; 3] {
+    let s = p.rt.core.debug_app_state(&p.ctx).unwrap();
+    let c = &s["groupCarriage"];
+    [
+        c["roomHeads"].clone(),
+        c["peers"].clone(),
+        s["groupInvites"].clone(),
+    ]
+}
+
 fn ask_frames(ps: &mut [P], conv: &[u8], to: usize) -> Vec<Vec<u8>> {
     talk_it_out(ps, &[1, 2]);
     assert_eq!(waiting(&ps[1], conv), [InvitationState::WaitingForAdmin]);
@@ -259,7 +270,9 @@ fn a_replayed_request_does_not_bring_a_removed_person_back() {
     assert_eq!(members(&ps[0], &conv), 4);
     ps[0].dob(person_out(&conv, &a[2])).unwrap();
     talk_it_out(&mut ps, &ALL);
+    let before = kept_of_people(&ps[0]);
     assert_eq!(ps[0].open(&kept[0]).unwrap_err().0, "removed_since_consent");
+    assert_eq!(kept_of_people(&ps[0]), before, "nothing of Carol is left");
     assert_eq!(members(&ps[0], &conv), 3);
 }
 
@@ -299,8 +312,10 @@ fn a_member_who_lost_the_right_to_invite_or_an_answer_without_proof_gets_nobody_
     bob_invites_carol(&mut ps, &conv);
     let kept = ask_frames(&mut ps, &conv, 0);
     ps[0].dob(admins_invite(&conv)).unwrap();
+    let before = kept_of_people(&ps[0]);
     let r = ps[0].open(&kept[0]).map(|r| r.events);
     assert_eq!(r.unwrap_err().0, "inviter_not_authorized");
+    assert_eq!(kept_of_people(&ps[0]), before, "nothing of Carol is left");
 }
 
 #[test]

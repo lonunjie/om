@@ -3273,6 +3273,15 @@ fn an_altered_late_change_is_refused_and_leaves_no_trace() {
 /// Everything every `online` device has to send reaches every online device, in rounds, until nothing moves. What a
 /// device refuses is returned as `(destination, reason)`.
 fn talk_it_out(ps: &mut [P], online: &[usize]) -> Vec<(usize, String)> {
+    talk_it_out_keeping(ps, online, &mut vec![])
+}
+
+/// [`talk_it_out`]; what goes to a device that is not online is added to `kept`, as its Home would keep it.
+fn talk_it_out_keeping(
+    ps: &mut [P],
+    online: &[usize],
+    kept: &mut Vec<(usize, Vec<u8>)>,
+) -> Vec<(usize, String)> {
     let mut refused = vec![];
     let mut later = false;
     for _ in 0..30 {
@@ -3283,9 +3292,9 @@ fn talk_it_out(ps: &mut [P], online: &[usize]) -> Vec<(usize, String)> {
             moved |= ps[from].flush_lane() > 0;
             for (to, w) in pack(ps, from) {
                 moved = true;
-                if online.contains(&to)
-                    && let Err(e) = ps[to].open(&w)
-                {
+                if !online.contains(&to) {
+                    kept.push((to, w));
+                } else if let Err(e) = ps[to].open(&w) {
                     refused.push((to, e.0.to_string()));
                 }
             }

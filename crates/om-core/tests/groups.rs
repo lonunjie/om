@@ -120,6 +120,9 @@ fn world() -> GroupState {
 /// Build, encode and decode an intent through the product decoder (so the codec and section 3 run too).
 fn intent(parent: &GroupState, op: u64, kind: u64, args: Value) -> Result<Intent, GroupError> {
     let reducing = matches!(op, 2 | 3 | 5 | 11 | 16 | 17 | 19 | 21);
+    let mut auth = vec![(0, Value::Uint(kind))];
+    // the open-link case names the link
+    auth.extend((args.get(0).filter(|_| kind == 5)).map(|r| (3, r.clone())));
     let body = encode(&m(vec![
         (0, Value::Uint(29)),
         (1, Value::Uint(1)),
@@ -130,7 +133,7 @@ fn intent(parent: &GroupState, op: u64, kind: u64, args: Value) -> Result<Intent
         (6, Value::Uint(op)),
         (7, Value::Bool(reducing)),
         (8, args),
-        (9, m(vec![(0, Value::Uint(kind))])),
+        (9, m(auth)),
     ]));
     Intent::decode(&body)
 }
@@ -627,11 +630,19 @@ fn unsupported_operations_and_evidence_kinds_are_refused_not_approximated() {
     let i = intent(
         &g,
         op::INVITE_LINK_REDEEM,
-        1,
-        m(vec![(0, bytes(id16(0x55)))]),
+        5,
+        m(vec![
+            (0, bytes(id16(0x55))),
+            (1, p_val(&acct(9))),
+            (2, bytes(id16(0x99))),
+            (3, Value::Uint(1)),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(
+        apply(&g, &i, &acct(CREATOR), 1).unwrap_err().0,
+        "unsupported_operation"
     );
-    let refused = i.and_then(|i| apply(&g, &i, &acct(CREATOR), 1));
-    assert_eq!(refused.unwrap_err().0, "unsupported_operation");
 }
 
 /// `control.invite_link.issue` by `who`, whose incarnation is `inc`.

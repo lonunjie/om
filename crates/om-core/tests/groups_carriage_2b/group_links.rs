@@ -23,6 +23,12 @@ fn now_s(p: &P) -> u64 {
 
 /// Everybody online talks, collects and asks, a minute at a time.
 fn run(ps: &mut [P], online: &[usize], minutes: usize) {
+    run_keeping(ps, online, minutes);
+}
+
+/// [`run`]; what was sent to whoever is offline is returned, as their Home keeps it for them.
+fn run_keeping(ps: &mut [P], online: &[usize], minutes: usize) -> Vec<(usize, Vec<u8>)> {
+    let mut kept = vec![];
     for _ in 0..minutes {
         for i in online {
             let ctx = ps[*i].ctx.clone();
@@ -30,10 +36,11 @@ fn run(ps: &mut [P], online: &[usize], minutes: usize) {
             ps[*i].rt.pump(&ctx);
             ps[*i].rt.pump(&ctx);
         }
-        let refused = talk_it_out(ps, online);
+        let refused = talk_it_out_keeping(ps, online, &mut kept);
         assert!(refused.is_empty(), "{refused:?}");
         tick_all(ps, 61_000);
     }
+    kept
 }
 
 fn make(ps: &mut [P], i: usize, conv: &[u8], max_uses: Option<u64>) -> String {
@@ -101,10 +108,16 @@ fn state(p: &P) -> serde_json::Value {
 fn nothing_left(p: &P, account: &str) {
     let s = state(p);
     let c = &s["groupCarriage"];
+    // The routes of an ordinary invitation stay with it; each of the others belongs to nobody.
+    let of_others: Vec<String> = (s["groupInvites"].as_object().unwrap())
+        .iter()
+        .filter(|(_, i)| i["peerAccount"] != account)
+        .map(|(id, _)| format!("invite:{id}"))
+        .collect();
     for map in [&c["peers"], &c["roomHeads"]] {
-        let keys = map.as_object().unwrap().keys();
-        for k in keys {
-            assert!(!k.starts_with("invite:") && !k.ends_with(account), "{k}");
+        for k in map.as_object().unwrap().keys() {
+            assert!(!k.ends_with(account), "{k}");
+            assert!(!k.starts_with("invite:") || of_others.contains(k), "{k}");
         }
     }
     assert!(s["groupLinkIn"].as_array().is_none_or(Vec::is_empty));
@@ -335,8 +348,9 @@ fn an_admin_who_helps_answers_while_the_maker_is_away() {
         invite_id: r[0].invite_id.clone(),
     };
     ps[3].dob(yes).unwrap();
-    run(&mut ps, &[1, 2, 3], 2);
+    let kept = run_keeping(&mut ps, &[1, 2, 3], 2);
     assert_eq!(members(&ps[2], &conv), 4);
+    deliver(&mut ps, &kept, 0);
     run(&mut ps, &ALL, 3);
     for i in ALL {
         assert_eq!(members(&ps[i], &conv), 4, "member {i}");

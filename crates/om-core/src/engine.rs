@@ -4169,11 +4169,6 @@ impl<R: RngCore + CryptoRng> Core<R> {
             .invites
             .values()
             .filter(|i| !i.revoked && !i.used && i.expires_at > now)
-            // A link's requests wait for minutes, not for the second (ADR-0373): that keeps it cheap for the Home.
-            .filter(|i| {
-                i.group_link.is_none()
-                    || self.link_polls.borrow_mut().due(&i.mailbox, now, LINK_POLL_MS)
-            })
             // An introduction service belongs to whoever first issues a ticket on it, so until the first publication
             // is answered there is nothing to drain and the Home answers 401. A renewal has its own operation id.
             .filter(|i| {
@@ -4181,6 +4176,12 @@ impl<R: RngCore + CryptoRng> Core<R> {
                     || !st.app.outbox.iter().any(|e| {
                         matches!(&e.purpose, Purpose::PutInvite { operation_id } if *operation_id == i.operation_id)
                     })
+            })
+            // A link's requests wait for minutes, not for the second (ADR-0373): that keeps it cheap for the Home. Last, because
+            // asking counts as reading.
+            .filter(|i| {
+                i.group_link.is_none()
+                    || self.link_polls.borrow_mut().due(&i.mailbox, now, LINK_POLL_MS)
             })
             .map(|i| {
                 // An invite's requests wait at its introduction service; one made before they existed, in a mailbox.

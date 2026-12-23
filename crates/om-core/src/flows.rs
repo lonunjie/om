@@ -3971,8 +3971,6 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         )
     }
 
-    /// Seal and send the MessageRequest for a verified descriptor and ticket (an invite's or a looked-up address's), and
-    /// start the relationship in `AwaitingAcceptance`. Everything passed in was checked by the caller.
     /// The W0 `MessageRequest` object (spec/cddl/discovery.cddl) on ticket `ticket`, sealed to its request key; it carries
     /// no sender identity in the clear.
     fn seal_request(&mut self, ticket: &[u8; 16], pk: &[u8], payload: &[u8]) -> Option<Vec<u8>> {
@@ -3995,6 +3993,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         ])))
     }
 
+    /// Seal and send the MessageRequest for a verified descriptor and ticket (an invite's or a looked-up address's), and
+    /// start the relationship in `AwaitingAcceptance`. Everything passed in was checked by the caller.
     fn send_message_request(&mut self, op: &OperationId, req: OutgoingRequest) -> OutcomeClass {
         use RejectReason::*;
         let rej = |reason| OutcomeClass::Rejected { reason };
