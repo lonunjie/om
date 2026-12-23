@@ -1,4 +1,4 @@
-import type { GroupAdminRight, GroupMemberRight } from "@om/platform-api";
+import type { GroupAdminRight, GroupLimit, GroupMemberRight } from "@om/platform-api";
 import type { ConversationCopy } from "../conversations/copy";
 import type { MentionsCopy } from "../conversations/MentionPicker";
 
@@ -104,7 +104,11 @@ export interface GroupsCopy {
     readonly declined: string;
     readonly joined: string;
     /** An accepted invitation whose add is not done yet. */
-    readonly waiting: { readonly title: (group: string) => string; readonly body: string };
+    readonly waiting: {
+      readonly title: (group: string) => string; readonly body: string;
+      /** The quiet button that puts the card away on this device; its accessible name holds the visible word. */
+      readonly remove: string; readonly removeLabel: (group: string) => string; readonly removeAsk: string; readonly removeNote: string; readonly keep: string;
+    };
   };
   /**
    * Invitations a device holds before it has the group files (D70): a calm entry, never an acceptance. Tapping it gets the groups
@@ -197,6 +201,8 @@ export interface GroupsCopy {
     readonly invited: string;
     /** An invited person who said yes where an admin approves each new person. */
     readonly waiting: string;
+    /** Where an invitation this person sent stands, when it is neither unanswered nor being done (ADR-0372). */
+    readonly invitation: Readonly<Record<"waiting_for_admin" | "needs_admin_invite" | "expired", string>>;
     /** The full accessible name of the button that removes someone. */
     readonly remove: (name: string) => string;
     readonly removeAsk: (name: string, group: string) => string;
@@ -250,6 +256,9 @@ export interface GroupsCopy {
     readonly letInShort: string;
     readonly dontLetIn: (name: string) => string;
     readonly dontLetInShort: string;
+    /** Someone another member invited, whom this person has never met. */
+    readonly newPerson: string;
+    readonly invitedBy: (name: string) => string;
     /** With one owner only, a quiet line suggests a second. */
     readonly secondOwner: string;
     readonly admins: string;
@@ -290,6 +299,51 @@ export interface GroupsCopy {
     readonly removeMessagesNote: string;
     readonly messagesRemoved: string;
     readonly remove: string;
+  };
+  /** Pause, limits, block and slow mode (ADR-0371). Ends are said as "about": an admin's device ends them, not the clock. */
+  readonly moderation: {
+    /** "about 6 PM", with the day when it is not today. */
+    readonly about: (epochMs: number) => string;
+    readonly until: (about: string) => string;
+    readonly pausedUntil: (about: string) => string;
+    /** "Cannot react until about 6 PM"; `about` is null until somebody lifts it. */
+    readonly limited: (what: readonly string[], about: string | null) => string;
+    /** The same, said to the limited person where they would write. */
+    readonly youLimited: (what: readonly string[], about: string | null) => string;
+    readonly youPaused: (about: string) => string;
+    /** What a limit stops, inside a sentence. */
+    readonly limit: Readonly<Record<GroupLimit, string>>;
+    /** The same as a tick. */
+    readonly cannot: Readonly<Record<GroupLimit, string>>;
+    readonly pause: string;
+    readonly endPause: string;
+    readonly pauseAsk: (name: string) => string;
+    readonly pauseNote: string;
+    readonly length: string;
+    /** "1 hour", "30 seconds". */
+    readonly span: (seconds: number) => string;
+    readonly custom: string;
+    readonly customLabel: string;
+    readonly untilLifted: string;
+    readonly addLimits: string;
+    readonly changeLimits: string;
+    readonly limitsAsk: (name: string) => string;
+    readonly limitsLegend: string;
+    readonly linksNote: string;
+    readonly saveLimits: string;
+    readonly block: string;
+    readonly blockAsk: (name: string, group: string) => string;
+    readonly blockNote: string;
+    readonly everyoneSees: string;
+    readonly blockedHeading: string;
+    readonly unblock: string;
+    readonly unblockLabel: (name: string) => string;
+    readonly slowTitle: string;
+    readonly slowOff: string;
+    readonly slowOn: (seconds: number) => string;
+    readonly slowLabel: string;
+    readonly off: string;
+    readonly slowLeft: (seconds: number) => string;
   };
   /** The group's name and description, in its settings. */
   readonly profile: {
@@ -351,6 +405,9 @@ export interface GroupsCopy {
     readonly memberAdded: (who: string, whom: string | null) => string;
     readonly memberRemoved: (who: string, whom: string | null) => string;
     readonly adminRights: (who: string, whom: string | null) => string;
+    /** What an admin did to one person; `whom` is null for the person reading. */
+    readonly person: Readonly<Record<"person_blocked" | "person_unblocked" | "person_paused" | "person_unpaused" | "person_limits", (who: string, whom: string | null) => string>>;
+    readonly slowMode: (who: string, seconds: number | null) => string;
     /** `whom` is null for the person reading. */
     readonly ownerRemoved: (who: string, whom: string | null) => string;
     /** `whom` is null for the person reading. */

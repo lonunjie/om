@@ -11,6 +11,8 @@ function noticeText(n: GroupsCopy["notices"], who: string, whom: (account: strin
   if (ch.field === "member_removed") return n.memberRemoved(who, whom(ch.from));
   if (ch.field === "admin_rights") return n.adminRights(who, whom(ch.to));
   if (ch.field === "change_not_kept") return n.notKept;
+  if (ch.field === "person_blocked" || ch.field === "person_unblocked" || ch.field === "person_paused" || ch.field === "person_unpaused" || ch.field === "person_limits") return n.person[ch.field](who, whom(ch.to));
+  if (ch.field === "slow_mode" && (ch.to === "off" || /^[1-9]\d*$/.test(ch.to))) return n.slowMode(who, ch.to === "off" ? null : Number(ch.to));
   if (ch.field === "disappearing_timer" && (ch.to === "off" || /^[1-9]\d*$/.test(ch.to))) return n.timer(who, ch.to === "off" ? null : Number(ch.to));
   return n.line(who, n.field[ch.field] ?? n.field["_"] ?? "", n.value(ch.field, ch.to));
 }

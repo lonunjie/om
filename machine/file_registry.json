@@ -1026,6 +1026,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/groups-live-moderation.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/groups-live-people.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -17918,6 +17925,20 @@
     },
     {
       "path": "packages/om-ui/src/groups/GroupMembers.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/groups/GroupModeration.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/groups/GroupModeration.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

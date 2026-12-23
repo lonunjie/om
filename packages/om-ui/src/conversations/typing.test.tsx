@@ -50,7 +50,7 @@ function fake(opts: { maximum?: boolean } = {}) {
     done: (id) => { events.push(`done ${id}`); },
     watch: (id, cb) => { watchers.set(id, cb); return () => { watchers.delete(id); }; },
   };
-  return { service, events, show: (id: string, v: boolean) => { act(() => { watchers.get(id)?.(v); }); } };
+  return { service, events, watched: (id: string) => watchers.has(id), show: (id: string, v: boolean) => { act(() => { watchers.get(id)?.(v); }); } };
 }
 
 async function openSheet(services: ConversationServices) {
@@ -98,6 +98,8 @@ describe("typing hints", () => {
     render(<ConversationView services={setup(f.service)} conversationId={A} copy={testCopy} />);
     await screen.findByRole("button", { name: "About Alex Doe" });
     expect(screen.queryByText("Alex Doe is typing")).toBeNull();
+    // A signal before the view listens is reported to nobody.
+    await waitFor(() => { expect(f.watched(A)).toBe(true); });
     f.show(A, true);
     expect(screen.getByText("Alex Doe is typing")).toBeTruthy();
     f.show(A, false);

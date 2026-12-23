@@ -481,7 +481,7 @@ describe("groups UI on the loopback harness", () => {
     expect(await runGroupAction(services, "group-room-setting", { conversationId: gid, setting: { admin: { account: "acct-self", admin: false } } })).toEqual({ ok: false, refused: "last_admin" });
   });
 
-  it("the only person in charge chooses who takes over, and is then asked about leaving", { timeout: 15000 }, async () => {
+  it("the only owner chooses who takes over, and is then asked about leaving", { timeout: 15000 }, async () => {
     const { h, services } = setup();
     const made = await runGroupAction(services, "group-create", { name: "Family", relationshipIds: [ANA] });
     expect(made.ok).toBe(true);
@@ -498,7 +498,7 @@ describe("groups UI on the loopback harness", () => {
     // the person leaving is not offered, and staying changes nothing
     expect(within(choose).getAllByRole("button").map((b) => b.textContent)).toEqual(["Ana", "Stay"]);
     await userEvent.click(within(choose).getByRole("button", { name: "Ana" }));
-    await userEvent.click(within(within(sheet).getByRole("group", { name: "Put Ana in charge?" })).getByRole("button", { name: "Yes, put in charge" }));
+    await userEvent.click(within(within(sheet).getByRole("group", { name: "Make Ana an owner?" })).getByRole("button", { name: "Yes, make owner" }));
     await userEvent.click(await within(sheet).findByRole("button", { name: "Yes, leave" }));
     await waitFor(() => { expect(h.groups.list(services.ctx)).toEqual([]); });
   });

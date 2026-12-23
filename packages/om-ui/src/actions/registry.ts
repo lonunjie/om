@@ -4,7 +4,7 @@ import {
   asConversationId, asDeviceId, asGroupId, asMessageId, canonicalInviteLink, confirmationTarget, parseDeviceLink, parseInviteLink, asOperationId, asPersonId, asProfileId, isProfileExecutionContext,
 } from "@om/platform-api";
 import type {
-  ConfirmationToken, CoreIntent, CoreQuery, ExpressivePackIntent, GroupAdminRight, GroupIntent, GroupMemberRight, GroupRoomSetting, MessageId, OperationId, PrivacyPolicyLevel, ProfileExecutionContext, RecoveryCustodianCode, RecoveryScope,
+  ConfirmationToken, CoreIntent, CoreQuery, ExpressivePackIntent, GroupAdminRight, GroupLimit, GroupIntent, GroupMemberRight, GroupRoomSetting, MessageId, OperationId, PrivacyPolicyLevel, ProfileExecutionContext, RecoveryCustodianCode, RecoveryScope,
 } from "@om/platform-api";
 import { carries, cleanTitle, previewableUrl } from "../conversations/linkPreviewDraft";
 import { DISAPPEAR_TIMERS_S } from "../conversations/disappearing";
@@ -128,6 +128,8 @@ const exactly = (p: Rec, allowed: readonly string[]): boolean => Object.keys(p).
 /** One Room setting with exactly one field of the expected type. Only what a screen offers is accepted: not `open` joining, not wider history, not a timer (ADR-0189 gives no durations or widening choices). */
 const MEMBER_RIGHTS: readonly GroupMemberRight[] = ["upload", "react", "pin", "change_info"];
 const ADMIN_RIGHTS: readonly GroupAdminRight[] = ["change_info", "delete_messages", "remove_people", "add_people", "pin", "disappearing_messages", "topics", "add_admins"];
+const GROUP_LIMIT_KINDS: readonly GroupLimit[] = ["post", "upload", "react", "links"];
+const isSeconds = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 function parseRoomSetting(v: unknown): GroupRoomSetting | null {
   if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
   const keys = Object.keys(v);
@@ -168,6 +170,26 @@ function parseRoomSetting(v: unknown): GroupRoomSetting | null {
     case "remove_owner": {
       const a = x as { readonly account?: unknown } | null;
       return a !== null && typeof a === "object" && Object.keys(a).length === 1 && typeof a.account === "string" && a.account !== "" ? { remove_owner: { account: a.account } } : null;
+    }
+    // Block, pause, limits and slow mode (ADR-0371): the shapes Core takes; Core decides who may.
+    case "timeout": {
+      const a = x as { readonly account?: unknown; readonly until?: unknown } | null;
+      return a !== null && typeof a === "object" && Object.keys(a).length === 2 && typeof a.account === "string" && a.account !== "" && (a.until === null || isSeconds(a.until)) ? { timeout: { account: a.account, until: a.until } } : null;
+    }
+    case "slow_mode": return x === null || (isSeconds(x) && x <= 86_400) ? { slow_mode: x } : null;
+    case "limits": {
+      const a = x as { readonly account?: unknown; readonly limits?: unknown; readonly until?: unknown } | null;
+      if (a === null || typeof a !== "object" || !exactly(a, ["account", "limits", "until"]) || typeof a.account !== "string" || a.account === "" || !Array.isArray(a.limits)) return null;
+      const given = a.limits as readonly unknown[];
+      const limits = GROUP_LIMIT_KINDS.filter((l) => given.includes(l));
+      if (limits.length !== given.length || !(a.until === undefined || a.until === null || isSeconds(a.until))) return null;
+      return { limits: { account: a.account, limits, ...(a.until === undefined ? {} : { until: a.until }) } };
+    }
+    case "ban": {
+      const a = x as { readonly account?: unknown; readonly banned?: unknown; readonly until?: unknown } | null;
+      if (a === null || typeof a !== "object" || !exactly(a, ["account", "banned", "until"]) || typeof a.account !== "string" || a.account === "" || typeof a.banned !== "boolean") return null;
+      if (!(a.until === undefined || a.until === null || isSeconds(a.until))) return null;
+      return { ban: { account: a.account, banned: a.banned, ...(a.until === undefined ? {} : { until: a.until }) } };
     }
     // Off, or one of the timers a 1:1 chat offers (Core refuses any other from this device).
     case "disappearing_timer": return x === null || (typeof x === "number" && DISAPPEAR_TIMERS_S.includes(x)) ? { disappearing_timer: x } : null;

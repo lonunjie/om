@@ -16,6 +16,7 @@ import { GroupLeave } from "./GroupLeave";
 import { GroupMembers, peopleRows, personLine } from "./GroupMembers";
 import { GroupPerson, hasPersonActions } from "./GroupPerson";
 import { GroupProfile } from "./GroupProfile";
+import { ModerationSettings } from "./GroupModeration";
 import { NoticeLine } from "./notices";
 import { RoomScope } from "./RoomScope";
 import { RoomSettings, type SettingRow } from "./RoomSettings";
@@ -117,12 +118,15 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
                 <Text as="h3" size="md" weight="bold">{c.requests}</Text>
                 <ul className="om-group-members__list">
                   {detail.joinRequests?.map((r) => {
-                    const name = r.display ?? label(r.account);
+                    // Someone another member invited is usually nobody this person has met (ADR-0372): a neutral word, and who invited.
+                    const by = r.invitedBy == null ? null : r.invitedByDisplay ?? label(r.invitedBy);
+                    const name = r.display ?? (by === null ? label(r.account) : c.newPerson);
+                    const spoken = r.display === null && by !== null ? `${name}, ${c.invitedBy(by)}` : name;
                     return (
                       <li key={r.inviteId} className="om-group-members__row">
-                        <span className="om-group-members__who"><bdi className="om-group-members__name">{name}</bdi></span>
-                        <Button variant="quiet" disabled={busy} aria-label={c.dontLetIn(name)} onClick={() => { void answer("group-decline-join", r.inviteId); }}>{c.dontLetInShort}</Button>
-                        <Button variant="secondary" disabled={busy} aria-label={c.letIn(name)} onClick={() => { void answer("group-approve-join", r.inviteId); }}>{c.letInShort}</Button>
+                        <span className="om-group-members__who"><bdi className="om-group-members__name">{name}</bdi>{by === null ? null : <span className="om-group-members__sub"><bdi>{c.invitedBy(by)}</bdi></span>}</span>
+                        <Button variant="quiet" disabled={busy} aria-label={c.dontLetIn(spoken)} onClick={() => { void answer("group-decline-join", r.inviteId); }}>{c.dontLetInShort}</Button>
+                        <Button variant="secondary" disabled={busy} aria-label={c.letIn(spoken)} onClick={() => { void answer("group-approve-join", r.inviteId); }}>{c.letInShort}</Button>
                       </li>
                     );
                   })}
@@ -178,7 +182,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
         ) : null}
         {view.k === "can" ? settings(["send", "add", "upload", "react", "pin", "change_info"]) : null}
         {view.k === "joining" ? settings(may.full ? ["join", "device"] : ["join"]) : null}
-        {view.k === "safety" ? settings(["level", "history", "timer"]) : null}
+        {view.k === "safety" ? <>{settings(["level", "history", "timer"])}<ModerationSettings services={services} copy={copy} detail={detail} label={label} onChanged={() => { onChanged("admin"); }} /></> : null}
         {view.k === "recent" ? (() => {
           const all = recent();
           return all.length === 0 ? <Text as="p" size="sm" tone="secondary">{c.noRecent}</Text> : (

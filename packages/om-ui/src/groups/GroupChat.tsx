@@ -33,6 +33,7 @@ import { useToast } from "../shell/layout/Toast";
 import type { GroupsCopy } from "./copy";
 import { useUnexpired } from "../conversations/disappearing";
 import { GroupDetails } from "./GroupDetails";
+import { useSecondsLeft } from "./GroupModeration";
 import { NoticeLine } from "./notices";
 import { GroupRejoinReview } from "./GroupRejoin";
 import { GroupStatus } from "./GroupStatus";
@@ -143,6 +144,13 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const entries = timeline(messages, notices);
   // Core's answer, never a role label: replies, edits and the composer need it; reactions do not.
   const mayPost = detail.canPost !== false;
+  // A paused or limited person reads why they cannot write, and until about when (ADR-0371).
+  const you = detail.people.find((p) => p.you);
+  const paused = you?.pausedUntil ?? null;
+  const limits = you?.limits ?? [];
+  const limitsEnd = you?.limitsUntil == null ? null : copy.moderation.about(you.limitsUntil * 1000);
+  const limitedLine = limits.length === 0 ? null : copy.moderation.youLimited(limits.map((l) => copy.moderation.limit[l]), limitsEnd);
+  const why = paused !== null ? copy.moderation.youPaused(copy.moderation.about(paused * 1000)) : limits.includes("post") && limitedLine !== null ? limitedLine : c.adminsOnly;
   const whoLabel = (a: string): string => (names.isYou(a) ? copy.notices.youChanged : shown(a, names.nameOf(a) ?? copy.notices.someone));
   /** One typed step on a message (react, edit, delete). A refusal is said once, plainly; the message stays as it was. */
   const act = (actionId: string, params: Readonly<Record<string, unknown>>, fail: string, done?: () => void): void => {
@@ -175,7 +183,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     const open = detail.canSend && m.redacted !== true;
     const canChange = open && mine;
     return {
-      canReact: open,
+      canReact: open && paused === null && !limits.includes("react"),
       canReply: onReply !== undefined && open && mayPost,
       canEdit: canChange && mayPost,
       canDelete: canChange,
@@ -313,7 +321,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
         <GroupStatus copy={copy} states={events.states} scope={{ groupId, groupName: group }} onDismissUndeliverable={events.dismissUndeliverable} onDismissSettingBlocked={events.dismissSettingBlocked} onDismissAdmitBlocked={events.dismissAdmitBlocked} />
       )}
       {detail.canSend ? null : <p className="om-group-paused" role="status">{c.paused}</p>}
-      {mayPost ? footer : <p className="om-group-paused" role="status">{c.adminsOnly}</p>}
+      {mayPost && paused === null && limitedLine !== null ? <p className="om-group-paused" role="status">{limitedLine}</p> : null}
+      {mayPost && paused === null ? footer : <p className="om-group-paused" role="status">{why}</p>}
       {menuMessage === undefined ? null : menu(menuMessage)}
       {expressive !== undefined && receivedPack !== null && messages.some((m) => m.attachmentMessageId === receivedPack.messageId && !m.outgoing)
         ? <ExpressivePickerSheet services={services} surface={expressive} receivedPack={receivedPack} onClose={() => { setReceivedPack(null); }} /> : null}
@@ -358,7 +367,13 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   draftRef.current = draft;
   const input = useRef<HTMLTextAreaElement>(null);
   // Who can be mentioned: the people in the Room now, other than the person using this device, by the names the people list shows (ADR-0222).
-  const { detail } = useGroupChat(services, groupId, 0);
+  // Read again after a send, so that the wait of slow mode starts at once.
+  const [sent, setSent] = useState(0);
+  const { detail } = useGroupChat(services, groupId, sent);
+  const slow = detail?.slowMode ?? null;
+  // Null for whoever may remove others' messages: they do not wait (ADR-0371). Each person's own app keeps it.
+  const next = detail?.nextMessageMs;
+  const wait = useSecondsLeft(slow === null ? null : next);
   const conversationId = asConversationId(groupId);
   const media = detail?.canUpload === true && services.client.expressive?.available() === true ? expressive : undefined;
   const files = media?.files;
@@ -438,7 +453,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   };
   const submit = async (): Promise<void> => {
     const text = draftRef.current;
-    if (busy || pickingPack) return;
+    if (busy || pickingPack || wait > 0) return;
     if (pack !== null) { await sendPack(pack, text); return; }
     if (text.trim() === "") return;
     setBusy(true);
@@ -450,6 +465,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
         ? await runGroupAction(services, "group-send-reply", { conversationId: groupId, text, replyTo: replyTo.messageId })
         : await runGroupAction(services, "group-send-text", { conversationId: groupId, text });
     setBusy(false);
+    setSent((n) => n + 1);
     if (r.ok) { if (draftRef.current === text) { onDraftChange(""); mentions.reset(); } onCancelReply?.(); onSent?.(); } else setNotice(r.refused === "invalid" ? c.sendFailed : copy.refused(r.refused));
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
@@ -465,6 +481,10 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     ...(media === undefined ? [] : [{ label: media.copy.picker, icon: "smile" as const, disabled: busy, onSelect: () => { setStickersOpen(true); } }]),
   ];
   const packName = pack === null || attachmentCopy === undefined ? null : safeFileName(pack.name, attachmentCopy.file);
+  // Whoever may not write gets no box; GroupChat says why. A host may place this apart from GroupChat, so it asks Core itself.
+  if (detail !== null && (detail.canPost === false || detail.people.some((p) => p.you && p.pausedUntil != null))) {
+    return trailing === undefined ? null : <div className="om-composer">{trailing}</div>;
+  }
   return (
     <>
     <form className="om-composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
@@ -485,7 +505,8 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
         spellCheck={false} autoComplete="off" autoCorrect="off" readOnly={packPending} onChange={mentions.onChange} onSelect={mentions.onSelect} onKeyDown={onKeyDown} {...mentions.inputProps}
       />
       {trailing}
-      <IconButton type="submit" className="om-composer__send" data-variant="primary" label={c.send} icon={<Icon name="send" />} disabled={busy || pickingPack || (pack === null ? draft.trim() === "" : media === undefined || !!replyTo)} />
+      <IconButton type="submit" className="om-composer__send" data-variant="primary" label={c.send} icon={<Icon name="send" />} disabled={busy || pickingPack || wait > 0 || (pack === null ? draft.trim() === "" : media === undefined || !!replyTo)} />
+      {slow === null || next == null ? null : <p className="om-composer__notice">{wait > 0 ? `${copy.moderation.slowOn(slow)} · ${copy.moderation.slowLeft(wait)}` : copy.moderation.slowOn(slow)}</p>}
       {notice === null ? null : <p className="om-composer__notice" role="status">{notice}</p>}
     </form>
         {media !== undefined && stickersOpen ? <ExpressivePickerSheet services={services} surface={media} conversationId={conversationId} {...(onSent === undefined ? {} : { onSent })} onClose={() => { setStickersOpen(false); }} /> : null}

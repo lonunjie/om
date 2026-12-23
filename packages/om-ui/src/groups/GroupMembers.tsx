@@ -12,6 +12,7 @@ import type { GroupsCopy } from "./copy";
 import type { PeopleNames } from "./hooks";
 import { runGroupAction } from "./services";
 import { hasPersonActions } from "./GroupPerson";
+import { moderationLines } from "./GroupModeration";
 import "./groups.css";
 
 /** A person of the group as the lists show them: the name as told apart from others, and the pattern seed when two share it. */
@@ -21,8 +22,12 @@ export interface PersonRow { readonly p: GroupMemberView; readonly text: string;
 export function peopleRows(copy: GroupsCopy, detail: GroupDetailView, names: PeopleNames, invites: readonly GroupInviteView[], chats: readonly ConversationSummary[]) {
   const c = copy.members;
   const label = (account: string): string => (names.isYou(account) ? c.you : names.nameOf(account) ?? c.someone(names.unnamedNumber(account)));
-  const inGroup = new Set(invites.filter((i) => i.conversationId === detail.summary.conversationId && i.state !== "declined").map((i) => i.relationshipId as string));
-  const addable = chats.filter((x) => x.relationship === "active" && !inGroup.has(x.id));
+  // An invitation that ran out leaves the person free to be invited again.
+  const ranOut = new Set((detail.invitations ?? []).filter((i) => i.state === "expired").map((i) => i.account));
+  const inGroup = new Set(invites.filter((i) => i.conversationId === detail.summary.conversationId && i.state !== "declined" && i.state !== "expired" && !ranOut.has(i.peerAccount)).map((i) => i.relationshipId as string));
+  // A member who is also a contact is not offered again, whoever invited them.
+  const members = new Set(detail.people.filter((p) => p.status === "member").map((p) => p.account));
+  const addable = chats.filter((x) => x.relationship === "active" && !inGroup.has(x.id) && (x.peerAccount === undefined || !members.has(x.peerAccount)));
   // The rule counts distinct ACCOUNTS: a member who is also a contact is one person, so both entries share the account's key.
   const keyOfMember = (account: string): string => `a:${account}`;
   const keyOfContact = (x: ConversationSummary): string => (x.peerAccount === undefined ? `c:${x.id}` : keyOfMember(x.peerAccount));
@@ -38,12 +43,16 @@ export function peopleRows(copy: GroupsCopy, detail: GroupDetailView, names: Peo
 /** "Owner" and the admin's title (or "Admin") under a name; an invited person says what is awaited. */
 export function personLine(copy: GroupsCopy, detail: GroupDetailView, invites: readonly GroupInviteView[], p: GroupMemberView): string {
   if (p.status === "invited") {
+    // Core's own account of an invitation this person sent (ADR-0372); it names no request that was never sent.
+    const mine = detail.invitations?.find((i) => i.account === p.account);
+    if (mine !== undefined && mine.state !== "invited" && mine.state !== "accepted") return copy.members.invitation[mine.state];
     const accepted = invites.some((i) => i.conversationId === detail.summary.conversationId && i.peerAccount === p.account && i.state === "accepted");
     return accepted && detail.protection.joinRule === 2 ? copy.members.waiting : copy.members.invited;
   }
   const admin = p.admin === true || p.roles.some((r) => r.toLowerCase() === "admin");
   const role = p.title ?? (admin ? copy.person.admin : copy.person.member);
-  return p.owner === true ? (admin || p.title != null ? `${copy.person.owner}, ${role}` : copy.person.owner) : role;
+  const held = p.owner === true ? (admin || p.title != null ? `${copy.person.owner}, ${role}` : copy.person.owner) : role;
+  return [held, ...moderationLines(copy, p)].join(" · ");
 }
 
 export interface GroupMembersProps {
@@ -99,6 +108,10 @@ export function GroupMembers({ services, copy, detail, names, invites, chats, ma
           );
         })}
       </ul>
+      {/* Invitations this person sent that the member list does not hold (ADR-0372). */}
+      {(detail.invitations ?? []).filter((i) => !detail.people.some((x) => x.account === i.account)).map((i) => (
+        <Text key={i.inviteId} as="p" size="sm" tone="secondary"><bdi>{i.display ?? c.invited}</bdi>{`: ${i.state === "invited" || i.state === "accepted" ? c.invited : c.invitation[i.state]}`}</Text>
+      ))}
 
       {!mayAdd ? null : <section className="om-group-members__add" aria-label={c.add}>
         <Text as="h3" size="md" weight="bold">{c.add}</Text>

@@ -289,7 +289,7 @@ test("an owner makes a member an admin with chosen rights, the new admin removes
   await sheet.getByRole("button", { name: "Make admin" }).click();
   const form = sheet.getByRole("group", { name: "Make Bob an admin?" });
   await form.getByRole("button", { name: "Choose what they can do" }).click();
-  for (const right of ["Change the name", "Remove people", "Add people", "Pin messages"]) await form.getByRole("checkbox", { name: right }).uncheck();
+  for (const right of ["Change the name", "Remove, block and pause people", "Add people", "Pin messages"]) await form.getByRole("checkbox", { name: right }).uncheck();
   await expect(form.getByRole("checkbox", { name: "Remove messages" })).toBeChecked();
   await form.getByRole("button", { name: "Make admin" }).click();
   await expect(sheet.getByText("Can remove messages", { exact: true })).toBeVisible();
