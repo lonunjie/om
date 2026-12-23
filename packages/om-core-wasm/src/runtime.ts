@@ -4,7 +4,7 @@
 import { captureProfileContext, isTerminalOutcome, PACK_FILE_MAX_BYTES } from "@om/platform-api";
 import type {
   CallRoute, CallView, AttachmentApi, AttachmentLimits, AttachmentMeta, AttachmentOpenResult, AttachmentPrepareResult, AttachmentRefusal,
-  CoreClient, CoreIntent, CoreQuery, DecodedExpressive, ExpressiveApi, ExpressivePackInput, ExpressivePackIntent, ExpressivePackQuery, ExpressiveQueryResult, ExpressiveSource, OpenedExpressive, ValidatedExpressiveAsset, EncryptedKv, GroupApi, GroupCallKeyChange, GroupCallView, GroupDetailView, GroupId, GroupEvent, GroupOutbound, GroupInviteView, GroupMessageView, GroupNoticeView, GroupRejoinView, GroupScopeView, GroupTopicView, GroupStep, GroupSummaryView, HomeSummary, OperationHandle, OperationId, OutcomeClass, PendingOperationView,
+  CoreClient, CoreIntent, CoreQuery, DecodedExpressive, ExpressiveApi, ExpressivePackInput, ExpressivePackIntent, ExpressivePackQuery, ExpressiveQueryResult, ExpressiveSource, OpenedExpressive, ValidatedExpressiveAsset, EncryptedKv, GroupApi, GroupCallKeyChange, GroupCallView, GroupDetailView, GroupId, GroupEvent, GroupOutbound, GroupInviteView, GroupLinkPreview, GroupMessageView, GroupNoticeView, GroupRejoinView, GroupScopeView, GroupTopicView, GroupStep, GroupSummaryView, HomeSummary, OperationHandle, OperationId, OutcomeClass, PendingOperationView,
   ProfileExecutionContext, ProfileId, QueryResult, RecoveryStatusView, Unsubscribe,
 } from "@om/platform-api";
 import { asConversationId, asProfileGeneration, asProfileId } from "@om/platform-api";
@@ -571,8 +571,16 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
         delete rest.intentId;
         delete rest.rejoin;
         delete rest.approved;
+        if (inv.link !== undefined) {
+          const l = inv.link as unknown as { joinRef: string; expiresS: number; asks: number; ended?: boolean };
+          rest.link = { joinRef: l.joinRef, expiresAt: l.expiresS, reached: l.asks > 0, ended: l.ended === true };
+        }
         return rest as unknown as GroupInviteView;
       }),
+    // No link, and a module without the query, read as `null`.
+    linkPreview: (ctx, text) => {
+      try { return (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "link_preview", text } }) as { link?: GroupLinkPreview }).link ?? null; } catch { return null; }
+    },
     messages: (ctx, conversationId) => (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "messages", conversationId } }) as { messages?: GroupMessageView[] }).messages ?? [],
     notices: (ctx, conversationId) => (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "notices", conversationId } }) as { notices?: GroupNoticeView[] }).notices ?? [],
     // A module without the query reads as empty rather than failing the screen.

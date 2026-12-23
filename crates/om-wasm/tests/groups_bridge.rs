@@ -428,3 +428,59 @@ fn group_call_commands_are_off_by_default_and_answer_typed_shapes_when_on() {
     let r = carol.query(json!({ "kind": "calls", "conversationId": conv }));
     assert_eq!(r["ok"]["calls"], json!([]), "{r}");
 }
+
+/// ADR-0373: the link intents and the preview in the shapes the TypeScript types name, and typed refusals.
+#[test]
+fn group_link_commands_answer_typed_shapes() {
+    let mut s = connected();
+    let rel = s[0].rel.clone();
+    let rep =
+        s[0].intent(json!({ "kind": "create", "name": "Book club", "relationshipIds": [rel] }));
+    assert!(rep.get("refused").is_none(), "{rep}");
+    let conv = s[0].query(json!({ "kind": "groups" }))["ok"]["groups"][0]["conversationId"].clone();
+    let g = s[0].query(json!({ "kind": "group", "conversationId": conv }))["ok"]["group"].clone();
+    assert_eq!(g["links"], json!([]), "{g}");
+    assert!(g["canMakeLink"].is_boolean(), "{g}");
+    let r = "00".repeat(16);
+    let soon = 1_000;
+    for (intent, refused) in [
+        (
+            json!({ "kind": "link_create", "conversationId": conv, "name": "Book club", "expires": soon }),
+            "bad_time",
+        ),
+        (
+            json!({ "kind": "link_end", "conversationId": conv, "joinRef": r }),
+            "link_unknown",
+        ),
+        (
+            json!({ "kind": "link_help", "conversationId": conv, "joinRef": r }),
+            "link_unknown",
+        ),
+        (json!({ "kind": "link_join", "text": "hello" }), "bad_link"),
+        (
+            json!({ "kind": "link_cancel", "inviteId": r }),
+            "unknown_invite",
+        ),
+    ] {
+        let rep = s[0].intent(intent.clone());
+        assert_eq!(rep["refused"], refused, "{intent}: {rep}");
+    }
+    let none = s[0].query(json!({ "kind": "link_preview", "text": "hello" }));
+    assert_eq!(none["ok"]["refused"], "bad_link", "{none}");
+    // a well-formed link that this profile knows nothing about: read here, nothing sent
+    let text = om_core::groups::link::LinkText {
+        join_ref: vec![7; 16],
+        key_digest: [8; 32],
+        profile: 3,
+        expires_s: 4_000_000_000,
+        services: vec!["https://home.example/".into()],
+        name: "Book club".into(),
+    }
+    .to_text();
+    let l = s[0].query(json!({ "kind": "link_preview", "text": text }));
+    assert_eq!(
+        l["ok"],
+        json!({ "kind": "link_preview", "link": { "name": "Book club", "expiresAt": 4_000_000_000_u64,
+            "state": "open", "conversationId": null, "inviteId": null } })
+    );
+}

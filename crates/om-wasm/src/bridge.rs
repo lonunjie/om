@@ -913,6 +913,28 @@ enum GroupIntentJson {
     DeclineJoin {
         invite_id: String,
     },
+    /// ADR-0373: a link by which people ask to join; `expires` in seconds.
+    LinkCreate {
+        conversation_id: String,
+        name: String,
+        expires: u64,
+        #[serde(default)]
+        max_uses: Option<u64>,
+    },
+    LinkEnd {
+        conversation_id: String,
+        join_ref: String,
+    },
+    LinkHelp {
+        conversation_id: String,
+        join_ref: String,
+    },
+    LinkJoin {
+        text: String,
+    },
+    LinkCancel {
+        invite_id: String,
+    },
     /// ADR-0330: raise the Room's limit in place (profile 3 to 4); refused `large_rooms_off` unless `init` had
     /// `largeRooms`.
     RaiseLimit {
@@ -1137,6 +1159,33 @@ impl GroupIntentJson {
             },
             Self::ApproveJoin { invite_id } => GroupIntent::ApproveJoin { invite_id },
             Self::DeclineJoin { invite_id } => GroupIntent::DeclineJoin { invite_id },
+            Self::LinkCreate {
+                conversation_id,
+                name,
+                expires,
+                max_uses,
+            } => GroupIntent::LinkCreate {
+                conversation_id: unhex(&conversation_id)?,
+                name,
+                expires,
+                max_uses,
+            },
+            Self::LinkEnd {
+                conversation_id,
+                join_ref,
+            } => GroupIntent::LinkEnd {
+                conversation_id: unhex(&conversation_id)?,
+                join_ref,
+            },
+            Self::LinkHelp {
+                conversation_id,
+                join_ref,
+            } => GroupIntent::LinkHelp {
+                conversation_id: unhex(&conversation_id)?,
+                join_ref,
+            },
+            Self::LinkJoin { text } => GroupIntent::LinkJoin { text },
+            Self::LinkCancel { invite_id } => GroupIntent::LinkCancel { invite_id },
             Self::AskToRejoin {
                 relationship_id,
                 room_hint,
@@ -1498,6 +1547,10 @@ enum GroupQueryJson {
         conversation_id: String,
     },
     Invites,
+    /// What a group link says, read on this device alone (ADR-0373).
+    LinkPreview {
+        text: String,
+    },
     Messages {
         conversation_id: String,
     },
@@ -1566,6 +1619,15 @@ fn group_event_json(e: &GroupEvent) -> Value {
         }
         GroupEvent::InviteDeclined { invite_id } => {
             json!({ "kind": "invite_declined", "inviteId": invite_id })
+        }
+        GroupEvent::LinkMade {
+            conversation_id,
+            join_ref,
+        } => {
+            json!({ "kind": "link_made", "conversationId": hex(conversation_id), "joinRef": join_ref })
+        }
+        GroupEvent::LinkAsked { invite_id } => {
+            json!({ "kind": "link_asked", "inviteId": invite_id })
         }
         GroupEvent::CommitPrepared { intent_id } => {
             json!({ "kind": "commit_prepared", "intentId": intent_id })
@@ -1786,6 +1848,7 @@ fn group_view_json(v: &GroupView) -> Value {
         GroupView::Groups(g) => json!({ "kind": "groups", "groups": g }),
         GroupView::Group(d) => json!({ "kind": "group", "group": d }),
         GroupView::Invites(i) => json!({ "kind": "invites", "invites": i }),
+        GroupView::LinkPreview(l) => json!({ "kind": "link_preview", "link": l }),
         GroupView::Messages(m) => {
             json!({ "kind": "messages", "messages": m.iter().map(group_message_json).collect::<Vec<_>>() })
         }
@@ -3427,6 +3490,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                     GroupQueryJson::Groups => GroupQuery::Groups,
                     GroupQueryJson::Rejoin => GroupQuery::Rejoin,
                     GroupQueryJson::Invites => GroupQuery::Invites,
+                    GroupQueryJson::LinkPreview { text } => GroupQuery::LinkPreview { text },
                     GroupQueryJson::Group { conversation_id } => GroupQuery::Group {
                         conversation_id: unhex(&conversation_id)?,
                     },
