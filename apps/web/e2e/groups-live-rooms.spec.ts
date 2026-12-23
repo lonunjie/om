@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 import {
   closeAll, createGroup, expectSealedOnly, firstLink, hears, joinByLink, joinGroup, meet, nextLink, openGroup, readyGroups, roomLog, say, startPerson, type Person,
 } from "./groups-live-people.ts";
-import { reopen, toList } from "./helpers.ts";
+import { pressMessageAction, reopen, toList } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4180" });
 test.setTimeout(240_000);
@@ -63,10 +63,14 @@ test("a Hardened Room: created with the level, tightened at once, loosened only 
 
   // Created Hardened: only admins can add people, and an admin approves each new person. Maximum Privacy is the stricter level.
   await alice.page.getByRole("button", { name: /^People in Planning/ }).click();
-  await alice.page.getByRole("dialog").getByRole("button", { name: "Group settings" }).click();
-  const sheet = alice.page.getByRole("dialog", { name: "Settings for Planning" });
-  await expect(sheet.getByText("Only admins can add people.")).toBeVisible();
-  await expect(sheet.getByText("Yes. An admin approves each new person.")).toBeVisible();
+  const page = alice.page.getByRole("dialog");
+  await expect(page.getByText("Only admins can add people.")).toBeVisible();
+  await page.getByRole("button", { name: /^More controls/ }).click();
+  await page.getByRole("button", { name: /^Joining/ }).click();
+  await expect(page.getByText("Yes. An admin approves each new person.")).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: /^Safety/ }).click();
+  const sheet = alice.page.getByRole("dialog", { name: "Safety" });
   await expect(sheet.locator("[data-current=true]")).toContainText("Hardened");
 
   // Tighten: applies at once, no question.
@@ -124,6 +128,7 @@ test("three people who have never all met: the newcomer joins on the heads the W
 
   // Alice adds Carol to the running Room: the Welcome names Bob's account, whose head Carol cannot get from a chat of her own.
   await alice.page.getByRole("button", { name: /^People in Trio/ }).click();
+  await alice.page.getByRole("dialog").getByRole("button", { name: /^People/ }).click();
   await alice.page.getByRole("dialog").getByRole("button", { name: "Invite Carol" }).click();
   await expect(alice.page.getByRole("dialog").getByText("Invited")).toBeVisible();
   await alice.page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
@@ -134,6 +139,7 @@ test("three people who have never all met: the newcomer joins on the heads the W
 
   // Carol knows Alice and has no name for Bob; the Room gives nobody a name.
   await carol.page.getByRole("button", { name: /^People in Trio/ }).click();
+  await carol.page.getByRole("dialog").getByRole("button", { name: /^People/ }).click();
   const people = carol.page.getByRole("dialog").getByRole("list", { name: "People in this group" });
   await expect(people.locator(".om-group-members__name")).toHaveCount(3);
   expect((await people.locator(".om-group-members__name").allTextContents()).map((t) => t.trim()).sort()).toEqual(["Alice", "Someone 1", "You"]); // the list order is Core's, not alphabetical
@@ -173,6 +179,7 @@ test("three people who all know each other: join, names from each device's conta
   await say(alice, "hello bob");
   await hears(bob, "hello bob");
   await alice.page.getByRole("button", { name: /^People in Trio/ }).click();
+  await alice.page.getByRole("dialog").getByRole("button", { name: /^People/ }).click();
   await alice.page.getByRole("dialog").getByRole("button", { name: "Invite Carol" }).click();
   await expect(alice.page.getByRole("dialog").getByText("Invited")).toBeVisible();
   await alice.page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
@@ -199,7 +206,9 @@ test("three people who all know each other: join, names from each device's conta
   const minted = (p: Person): number => p.wire.filter((w) => w.method === "POST" && w.url.endsWith("/v1/relay/queues")).length;
   const before = { alice: minted(alice), bob: minted(bob) };
   await alice.page.getByRole("button", { name: /^People in Trio/ }).click();
+  await alice.page.getByRole("dialog").getByRole("button", { name: /^People/ }).click();
   const sheet = alice.page.getByRole("dialog");
+  await sheet.getByRole("list", { name: "People in this group" }).getByRole("button", { name: /Carol/ }).click();
   await sheet.getByRole("button", { name: "Remove Carol" }).click();
   await expect(sheet.getByRole("group", { name: "Remove Carol from Trio?" })).toBeVisible();
   await sheet.getByRole("group", { name: "Remove Carol from Trio?" }).getByRole("button", { name: "Remove", exact: true }).click();
@@ -259,4 +268,42 @@ test("a held invitation: the device has no groups module yet, the reload keeps t
   await say(alice, "welcome");
   await hears(bob, "welcome");
   expectSealedOnly(bob, [/joined after a reload|welcome|Chess club/]);
+});
+
+test("an owner makes a member an admin with chosen rights, the new admin removes a message, and the change is listed in Recent changes", async ({ browser }) => {
+  const alice = await startPerson(browser, "Alice");
+  everyone.push(alice);
+  const bob = await joinByLink(browser, "Bob", await firstLink(alice), alice);
+  everyone.push(bob);
+  await readyGroups(bob);
+  await createGroup(alice, "Allotment", ["Bob"]);
+  await joinGroup(bob, "Allotment", "Alice");
+  await openGroup(alice, "Allotment");
+  await say(alice, "take this down please");
+  await hears(bob, "take this down please");
+
+  await alice.page.getByRole("button", { name: /^People in Allotment/ }).click();
+  const sheet = alice.page.getByRole("dialog");
+  await sheet.getByRole("button", { name: /^People/ }).click();
+  await sheet.getByRole("list", { name: "People in this group" }).getByRole("button", { name: /Bob/ }).click();
+  await sheet.getByRole("button", { name: "Make admin" }).click();
+  const form = sheet.getByRole("group", { name: "Make Bob an admin?" });
+  await form.getByRole("button", { name: "Choose what they can do" }).click();
+  for (const right of ["Change the name", "Remove people", "Add people", "Pin messages"]) await form.getByRole("checkbox", { name: right }).uncheck();
+  await expect(form.getByRole("checkbox", { name: "Remove messages" })).toBeChecked();
+  await form.getByRole("button", { name: "Make admin" }).click();
+  await expect(sheet.getByText("Can remove messages", { exact: true })).toBeVisible();
+  await sheet.getByRole("button", { name: "Close", exact: true }).click();
+
+  await openGroup(bob, "Allotment");
+  await expect(roomLog(bob).getByText("Alice made you an admin")).toBeVisible({ timeout: 60_000 });
+  await pressMessageAction(bob.page.getByRole("button", { name: "Remove for everyone: take this down please" }));
+  await bob.page.getByRole("group", { name: "Remove this message for everyone?" }).getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(roomLog(alice).getByText("Removed by an admin")).toBeVisible({ timeout: 60_000 });
+
+  await alice.page.getByRole("button", { name: /^People in Allotment/ }).click();
+  await sheet.getByRole("button", { name: /^More controls/ }).click();
+  await sheet.getByRole("button", { name: /^Recent changes/ }).click();
+  await expect(sheet.getByText("You made Bob an admin")).toBeVisible();
+  expectSealedOnly(alice, [/take this down please|Allotment/]);
 });

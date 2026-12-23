@@ -32,6 +32,7 @@ test("in a Room of three: reply, reactions, edit and delete work for everyone, o
   await say(alice, "dinner at eight?");
   await hears(bob, "dinner at eight?");
   await alice.page.getByRole("button", { name: /^People in Trio/ }).click();
+  await alice.page.getByRole("dialog").getByRole("button", { name: /^People/ }).click();
   await alice.page.getByRole("dialog").getByRole("button", { name: "Invite Carol" }).click();
   await expect(alice.page.getByRole("dialog").getByText("Invited")).toBeVisible();
   await alice.page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
@@ -88,7 +89,9 @@ test("in a Room of three: reply, reactions, edit and delete work for everyone, o
 
   // A removed member can no longer take part: Carol's Room goes away, Alice and Bob go on, and nothing she does reaches them.
   await alice.page.getByRole("button", { name: /^People in Trio/ }).click();
+  await alice.page.getByRole("dialog").getByRole("button", { name: /^People/ }).click();
   const sheet = alice.page.getByRole("dialog");
+  await sheet.getByRole("list", { name: "People in this group" }).getByRole("button", { name: /Carol/ }).click();
   await sheet.getByRole("button", { name: "Remove Carol" }).click();
   await sheet.getByRole("group", { name: "Remove Carol from Trio?" }).getByRole("button", { name: "Remove", exact: true }).click();
   await expect(sheet.getByRole("list", { name: "People in this group" }).getByRole("listitem").filter({ hasText: "Carol" })).toHaveCount(0);

@@ -28,6 +28,7 @@ test("groups: people who share a name are told apart without a modal", async ({ 
   await page.getByRole("option", { name: /Book club/ }).click();
   await page.getByRole("button", { name: /^People in Book club/ }).click();
   const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: /^People/ }).click();
   await expect(sheet.getByRole("button", { name: /^Invite .* \(\d of 2\)$/ })).toBeVisible();
 });
 
