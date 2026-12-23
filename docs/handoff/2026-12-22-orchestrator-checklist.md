@@ -63,7 +63,7 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Not planned before the first release: presence, chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
 | Read receipts | open | optional in the baseline; would start off |
 
-| Text typed into a group box lost after a reload (seen twice in iPhone-size WebKit) | open | not reproduced since; a related draft-save race is fixed and failed browser tests now record every person's screen |
+| Text typed into a group box lost after a reload (seen twice in iPhone-size WebKit) | open | not reproduced in 12 repeats of the whole group test file, which found two other faults instead (both fixed); a related draft-save race is fixed and failed tests record every screen |
 | Android check on a real phone | waiting for a person | the emulator run passes; the phone must be unlocked and the test app downloaded |
 | iPhone check on a real phone | waiting for a person | no iPhone was connected |
 | Recovery record: the optional `anchor_segment` of ADR-0225 | waiting for a person | not built: [ADR-0230](../../decisions/ADR-0230-second-written-code-anchored-record-evidence-and-restricted-restore.md) gates it on two-codec vectors and a specialist sign-off; the first release fails closed without it ([ADR-0225](../../decisions/ADR-0225-owner-recovery-checkpoint-evidence-lineage-floors-and-relationship-key-custody.md) amendment) |
@@ -77,7 +77,8 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Item | State | Note |
 |---|---|---|
 | Relay 0.5.0, then web 0.4.0, staged | waiting for a person | versions and [release notes](../releases/om-web-0.4.0.md) are on main; signing and staging is one command on the vault machine |
-| Screen-reader pass | done | focus, names and announcements; only a person with VoiceOver or TalkBack can confirm what is spoken |
+| Screen-reader pass | done | focus, names and announcements, first run and channels included; only a person with VoiceOver or TalkBack can confirm what is spoken |
+| A tap lost when the screen moved under it (chat list reordering, a sheet resizing) | done | the list and the sheet header hold still while pressed; a held invitation and a three-person group repeated on the iPhone-size browser |
 | Size limit of the groups module | done | built for size, inside the unchanged ADR-0187 limit; no phone speed measurement |
 | Signing and going live | waiting for a person | |
 | Two real phones | waiting for a person | |

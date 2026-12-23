@@ -46,6 +46,11 @@ These notes are written ahead of the release. Nothing has been built, signed or 
 
 - Each signed release is now also recorded on Sigstore's public log. Nobody independent monitors it yet.
 
+## Known limits after recovering with a safety code
+
+- If you recovered with the safety code alone, linking another device is refused for now (ADR-0374). Recovery that another of your devices also approved is not affected.
+- People in a group who never met you as a contact may wait for a group update until you are each other's contacts.
+
 ## Not in this release
 
 Plugins and bridges are not built enough to ship and stay out (ADR-0345). Channels hold text only and give no alerts while OM is closed.
