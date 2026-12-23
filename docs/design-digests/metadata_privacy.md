@@ -1,6 +1,6 @@
 # Design summary: metadata_privacy
 
-<!-- sources: 72c37f056a67086613f4af75af9c3f0f34f5e05227b82c91cbfadb5535cbd1f9 -->
+<!-- sources: 3339490e19f9fd0db3bf933cd862e08c537ee5ac0a6998e7e16884cbee6cd2ea -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > This area is read in full by the code that changes what a Beacon or another person learns. These lines are what neighbouring work must not break.

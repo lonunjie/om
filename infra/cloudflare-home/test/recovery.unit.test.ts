@@ -8,6 +8,7 @@ import { decodeInboxDrainResponse, decodeRecordGetResponse, decodeVetoList, equa
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DAY, LIMITS, PERSONAL_LIMITS } from "../src/limits";
 import type { Reply } from "../src/util";
+import boardPacing from "../../../verification/vectors/board-read-pacing-adr0234.json" with { type: "json" };
 import { envelope, maxEnvelope, rand, recordCaps, requestDigestOf, signedRequest, signedVeto, type Req } from "./recovery-kit";
 
 vi.mock("cloudflare:workers", () => ({
@@ -539,6 +540,48 @@ describe("the veto board", () => {
     for (let n = 0; n < 512; n++) await store.vetoes(rand(32));
     expect(count(db, "veto_read_buckets")).toBeLessThanOrEqual(256);
     expect([count(db, "reqs"), count(db, "vetoes"), count(db, "ops")]).toEqual(before);
+  });
+
+  it("paces reads by the frozen ADR-0234 BOARD-03 vector: keyed bucket, schedule, present and absent digests, collision, restart", async () => {
+    const v = boardPacing;
+    const hex = (h: string) => Uint8Array.from(Buffer.from(h, "hex"));
+    const [first, second] = v.digests as [(typeof v.digests)[number], (typeof v.digests)[number]];
+    const key = await crypto.subtle.importKey("raw", hex(v.key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    for (const d of [first, second, v.collision]) {
+      const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, hex(d.digest)));
+      expect([toHex(mac), mac[0]]).toEqual([d.hmac, d.bucket]);
+    }
+    const keyed = async () => {
+      const h = await mk();
+      h.db.prepare("UPDATE meta SET v = ? WHERE k = 'veto_read_key'").run(hex(v.key));
+      return h;
+    };
+    const buckets = (db: DatabaseSync) => db.prepare("SELECT bucket FROM veto_read_buckets ORDER BY bucket").all().map((r) => r.bucket);
+    // The same schedule whichever digest is read, and whether or not the board holds something for it.
+    for (const d of [first, second]) for (const present of [false, true]) {
+      vi.setSystemTime(new Date(T0 * 1000));
+      const { db, store } = await keyed();
+      if (present) db.prepare("INSERT INTO vetoes (inbox_id, digest, hash, bytes, expires_at) VALUES (?, ?, ?, ?, ?)").run(rand(32), hex(d.digest), rand(32), rand(64), T0 + DAY);
+      const seen: { at: number; allowed: boolean }[] = [];
+      for (const { at } of v.schedule) {
+        vi.setSystemTime(new Date((T0 + at) * 1000));
+        const r = await store.vetoes(hex(d.digest));
+        if (r.ok) expect(decodeVetoList(r.body)).toHaveLength(present ? 1 : 0);
+        else expect(r.error).toBe("rate_limited");
+        seen.push({ at, allowed: r.ok });
+      }
+      expect(seen).toEqual(v.schedule);
+      expect(buckets(db)).toEqual([d.bucket]);
+    }
+    // Two digests of one bucket share it; a restart keeps the key and the counters; other buckets are untouched.
+    vi.setSystemTime(new Date(T0 * 1000));
+    const h = await keyed();
+    for (let n = 0; n < v.burst; n++) expectOk(await h.store.vetoes(hex(first.digest)));
+    const store = await h.restart();
+    expect(errName(await store.vetoes(hex(v.collision.digest)))).toBe("rate_limited");
+    expect(errName(await store.vetoes(hex(first.digest)))).toBe("rate_limited");
+    expectOk(await store.vetoes(hex(second.digest)));
+    expect(buckets(h.db)).toEqual([first.bucket, second.bucket]);
   });
 
   it("keeps a reserved controller class and places the controller veto first", async () => {
