@@ -78,3 +78,6 @@ Before any code ships or is enabled: the two labels are registered in [`om-domai
 - **Labels checked.** `OM-RECOVERY-KIT-TRANSFER-HASH-v1` and `OM-RECOVERY-KIT-ACK-BIND-v1` are absent from [`om-domain-separation.json`](../spec/registries/om-domain-separation.json): no collision. They are reserved by this ADR text and not registered until the gate opens. `RecoveryKit` key 11 (anchor) is ADR-0230's reserved field.
 - **Relation to ADR-0227.** Section 3 of ADR-0227 decides the debt, receiver checks and lifecycle; this ADR gives the bytes. Where they differ, ADR-0227 wins.
 - **Edit.** Provisional-number sentence removed; numbers and gate text rewritten.
+
+## Amendment 2026-12-23: in-session kind numbers
+In-session kind 19 is in use: the Core sends the reset answer of ADR-0285 as kind 19. That stays. The two kinds this ADR reserves (`RECOVERY_KIT`, `RECOVERY_KIT_ACK`) take the next unused in-session kind numbers when they are built, chosen then and written into the CDDL and vectors. Nothing under this ADR has been emitted, so no device is affected. Where ADR-0237 and ADR-0241 speak of "kind 19" for the kit, read the kit's number.

@@ -1,6 +1,6 @@
 # Design summary: relay_reachability
 
-<!-- sources: 922e3a2a2a9bf34822298bb1c9519b8dc3748c3ee4db01233d7a5de5ba457bfb -->
+<!-- sources: 95b25f4cab96657b59d105298747b26a1498655f4400d8a7a327175690ccfa9d -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Route, mailbox and Beacon delivery code needs the originals in full.
@@ -36,3 +36,4 @@
 
 ## Portability
 - Cloudflare is one implementation; wire semantics are identical elsewhere and losing a relay never destroys history. [MULTI_RELAY_AND_DELIVERY_RESILIENCE §8; RELAY_AND_DELIVERY_ARCHITECTURE §Required conformance tests]
+- A dedicated group queue is retired with its admin capability after the overlap ends and grant revocations are done: irreversible, storage released, only an address tombstone kept; a Home also retires long-idle ones. [ADR-0229 §Decision]

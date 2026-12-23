@@ -1,6 +1,6 @@
 # Design summary: identity_control_recovery
 
-<!-- sources: b3e6a1f6d39785c1c48ef4d0d4911359639d230ec058d0be725224ebe1406809 -->
+<!-- sources: ac724495c17dcb55c16313e85f92dd384fad11278082b6f1721d7e895405b1b7 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Code that authorizes account changes or recovery reads the originals in full. These lines are what neighbouring work must not break.
@@ -28,3 +28,14 @@
 - Passkey-only recovery on the web is bound to that app site; keep offering a portable method. [RECOVERY_AND_BACKUP_POLICY §Distribution-bound passkey recovery]
 - Contacts verify a recovery against their own pinned state; time is never carried in messages. [ADR-0190 §Decision]
 - Changing a safety code is staged against one parent and needs the votes that parent requires; an old record's deletion does not prove the old code dead. [ADR-0227 §Decision]
+
+## Recovery record, kit and Home (ADR-0199 to ADR-0234)
+- The record carries the signed head (and at most 8 earlier states), so there is no Home read of account state; it authorizes nothing. It is padded to one of four sizes, up to about 1 MiB. [ADR-0199 §Decision]
+- `record_generation` is `(acs_generation << 20) | refresh`: slot 0 only for the device that authored the change, later slots only for the steward (lowest DeviceID among live controllers). A new ACS head stages its sealed record in the same transaction; retries send identical bytes, never re-sealed. [ADR-0199 §Decision]
+- The RecoveryKit can write the record but never recover: DeviceVault only, never in a backup, log or Home. Status is not "on" until the newest head has an acknowledged record. [ADR-0199 §Decision]
+- A version 2 sheet verifies forward from its saved checkpoint, not from genesis; a chain crossing a later recovery link leaves a fresh device restricted. Record floors are per scope and record locator, so one lineage never lowers another. [ADR-0225 §Decision]
+- Maximum Privacy: the relationship key is independent of the RecoveryRoot, shown as a second code; until it exists the snapshot is written empty. The `anchor_segment` of the same decision is not in Core's record code; check before relying on it. [ADR-0225 §Decision]
+- The recovery inbox belongs to a recovery epoch. Refreshing an open request never changes the signed request or any verifier's timer. [ADR-0226 §Decision]
+- A veto board returning 8 or more entries is incomplete evidence, never "no veto"; controller-capability and public posts have separate capacity and hourly limits. [ADR-0226 §Decision; ADR-0234 §Ruling]
+- Kit re-delivery between controllers is gated: emit nothing until its vectors, registries and specialist sign-off exist; only eligible controllers receive it, ACK only after the vault write, debt durable. [ADR-0232 §Decision; ADR-0232 §Gate]
+- The kit takes the next unused in-session kind numbers when built: kind 19 is the session reset answer. [ADR-0232 §Amendment 2026-12-23; ADR-0285 §Decision]

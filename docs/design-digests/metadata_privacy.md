@@ -1,6 +1,6 @@
 # Design summary: metadata_privacy
 
-<!-- sources: 871ea437a6856a500e038aa51b200f2554b63642a9e4d60cec602c5287e808b6 -->
+<!-- sources: 72c37f056a67086613f4af75af9c3f0f34f5e05227b82c91cbfadb5535cbd1f9 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > This area is read in full by the code that changes what a Beacon or another person learns. These lines are what neighbouring work must not break.
@@ -39,3 +39,5 @@
 ## When you add a wire field, route or provider call
 - Ask what each actor can now observe, deny, change or correlate, and update the MetadataExposureDescriptor and observer matrix with it. [PRIVACY_GOVERNANCE_AUTHORITY §Design review question; METADATA_THREAT_MODEL §17]
 - Authority stays scoped, replaceable and non-composable. [PRIVACY_GOVERNANCE_AUTHORITY §Core authority rule]
+- A Home sees only the recovery record's size bucket (one of four) and write times, never the contact count. [ADR-0199 §Decision]
+- Never claim the veto board hides a poster's class, or proves there is no objection, against a hostile Home; never log request digests, capabilities or class. [ADR-0234 §Ruling]
