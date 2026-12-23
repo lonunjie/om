@@ -179,7 +179,13 @@ export async function joinGroup(p: Person, group: string, inviter: string, admin
   await held.getByRole("button", { name: "Open invitation" }).click({ timeout: 20_000 }).catch(() => undefined);
   await expect(card.getByText(`${inviter} invited you to ${group}`)).toBeVisible({ timeout: 60_000 });
   await card.getByRole("button", { name: "Join" }).click();
-  if (admin !== undefined) await letIn(admin, p, group);
+  if (admin !== undefined) {
+    const waiting = p.page.getByText(`Waiting to join ${group}`);
+    await expect(waiting).toBeVisible();
+    await expect(p.page.getByText("You joined the group.")).toHaveCount(0);
+    await letIn(admin, p, group);
+    await expect(waiting).toBeHidden({ timeout: 60_000 });
+  }
   await openGroup(p, group);
   await expect(p.page.getByRole("textbox", { name: "Message the group" })).toBeEnabled({ timeout: 60_000 });
 }

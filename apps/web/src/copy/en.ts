@@ -987,7 +987,7 @@ export const groupsCopy: GroupsCopy = {
     from: (who, group) => (who === "" ? `You are invited to ${group}` : `${who} invited you to ${group}`),
     hint: "If you join, everyone in the group can see that you are in it. You will see only what is said after you join.",
     join: "Join", decline: "No thanks", joining: "Joining…", declined: "Invitation declined. Nobody in the group was told.", joined: "You joined the group.",
-    waiting: { title: (g) => `Waiting to join ${g}`, body: "You said yes. You will be in the group once someone there finishes adding you." },
+    waiting: { title: (g) => `Waiting to join ${g}`, body: "The group appears here once you are let in." },
   },
   held: {
     heading: "Group invitations waiting",

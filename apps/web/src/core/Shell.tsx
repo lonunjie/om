@@ -966,7 +966,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               <GroupRejoinRequests services={services} copy={groupsCopy} rejoin={groups.rejoin} invites={groups.invites} chats={list.status === "ready" ? list.value : []}
                 onChanged={groups.refresh} {...(groups.available ? {} : { onEnable: () => { setGroupsGateOpen("rejoin"); } })} />
             ) : null}
-            {ROOMS_OFFERED && groups.available ? <GroupInvites services={services} copy={groupsCopy} invites={groups.invites} chats={list.status === "ready" ? list.value : []} onAnswered={groups.refresh} /> : null}
+            {ROOMS_OFFERED && groups.available ? <GroupInvites key={services.ctx.profileId} services={services} copy={groupsCopy} invites={groups.invites} groupIds={groups.groups.map((g) => g.conversationId)} chats={list.status === "ready" ? list.value : []} onAnswered={groups.refresh} /> : null}
             {ROOMS_OFFERED && groups.available ? (
               <GroupStatus
                 copy={groupsCopy} states={groupEvents.states} scope="all"

@@ -51,7 +51,7 @@ function Screen({ services, open, mute, archive }: { readonly services: Conversa
   const chats = list.status === "ready" ? list.value : [];
   return (
     <div>
-      <GroupInvites services={services} copy={copy} invites={groups.invites} chats={chats} onAnswered={groups.refresh} />
+      <GroupInvites services={services} copy={copy} invites={groups.invites} chats={chats} groupIds={groups.groups.map((g) => g.conversationId)} onAnswered={groups.refresh} />
       <GroupStatus copy={copy} states={events.states} scope="all" onDismissUndeliverable={events.dismissUndeliverable} onDismissSettingBlocked={events.dismissSettingBlocked} onDismissAdmitBlocked={events.dismissAdmitBlocked} />
       <NewGroup services={services} copy={copy} chats={chats} onCreated={groups.refresh} />
       <ul aria-label="groups">{groups.groups.map((g) => <li key={g.conversationId}><button type="button" onClick={() => { setSelected(g.conversationId); }}>{g.name} ({g.members}+{g.invited})</button></li>)}</ul>
@@ -629,7 +629,7 @@ function HeldScreen({ services, onOpen }: { readonly services: ConversationServi
   return (
     <div>
       <HeldGroupInvites copy={copy} chats={chats} held={held.held} groupsReady={groups.available} onOpen={onOpen} onAcknowledge={held.acknowledge} />
-      <GroupInvites services={services} copy={copy} invites={groups.invites} chats={chats} onAnswered={groups.refresh} />
+      <GroupInvites services={services} copy={copy} invites={groups.invites} chats={chats} groupIds={groups.groups.map((g) => g.conversationId)} onAnswered={groups.refresh} />
     </div>
   );
 }

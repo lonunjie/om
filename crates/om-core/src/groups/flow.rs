@@ -5411,10 +5411,14 @@ impl AppState {
                 };
                 Ok(GroupView::Scope(scope))
             }
+            // An accepted one stays listed until the group is here, so the client can say it is still waiting (ADR-0189).
             GroupQuery::Invites => Ok(GroupView::Invites(
                 self.group_invites
                     .values()
-                    .filter(|i| i.dir == InviteDir::Incoming && i.state == InviteState::Offered)
+                    .filter(|i| {
+                        i.dir == InviteDir::Incoming
+                            && matches!(i.state, InviteState::Offered | InviteState::Accepted)
+                    })
                     .cloned()
                     .collect(),
             )),
