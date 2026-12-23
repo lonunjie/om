@@ -51,10 +51,10 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Announcement-only groups, make admin, rename a group, admin removal, pins | done | [ADR-0366](../../decisions/ADR-0366-what-people-expect-of-groups.md) |
 | Two people changing a group at the same moment can split it for good | done | repaired by ADR-0367; its limits are listed there |
 | The creator of a group can leave it | done | hands the group over first, ADR-0367 |
-| Photos, files, voice notes, forwarding and link previews in groups | building | Core first, then the screens. Groups accept only a sticker or a pack file until this lands |
+| Photos, files, voice notes, forwarding and link previews in groups | done | [ADR-0368](../../decisions/ADR-0368-group-files.md); scheduled send in groups is left out (no safe retry); not yet tried on a real phone |
 | Group controls: rights and title of each admin, more than one owner, what members may do, approval of new people, remove a person's recent messages, recent changes | done | [ADR-0369](../../decisions/ADR-0369-group-controls-people-expect.md) |
-| Group controls that needed new messages: pause, block, limits for one person, slow mode, group links | built | Core and screens; group links reviewed separately and repaired ([ADR-0373](../../decisions/ADR-0373-group-links.md), known limits listed there); in the full runs |
-| An invitation by an ordinary member never completed | built | Core and screens; in the full runs |
+| Group controls that needed new messages: pause, block, limits for one person, slow mode, group links | done | group links reviewed separately and repaired ([ADR-0373](../../decisions/ADR-0373-group-links.md), known limits listed there) |
+| An invitation by an ordinary member never completed | done | signed proof for the admin's device (ADR-0372) |
 | The screen says "Waiting to join" until the group is really there | done | the card can be removed and ends by itself after 14 days |
 | A change to a group could be missed until the next one | done | the screen read before it listened |
 | Groups larger than 32 people | done | 256 devices, by measurement on a desktop, not on a phone; 512 needs delivery confirmations in batches, planned with group files |
@@ -64,13 +64,16 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Read receipts | open | optional in the baseline; would start off |
 
 | Text typed into a group box lost after a reload (seen twice in iPhone-size WebKit) | open | not reproduced since; a related draft-save race is fixed and failed browser tests now record every person's screen |
+| Android check on a real phone | waiting for a person | the emulator run passes; the phone must be unlocked and the test app downloaded |
+| iPhone check on a real phone | waiting for a person | no iPhone was connected |
+| A Core test can fail by chance | open | it searches encrypted bytes for the three letters of a name |
 | Someone new who opens a group link does the normal setup, which names Cloudflare | waiting for a person | a link that many may use cannot carry a single-use guest pass (ADR-0354); needs a ruling |
 
 ## 7. Release preparation
 | Item | State | Note |
 |---|---|---|
-| Relay 0.5.0, then web 0.4.0, staged | next | after groups 1 to 6 |
-| Screen-reader pass | next | |
-| Size limit of the groups module | next | over the ADR-0187 limit by about 2% since before channels; settle it with the release check |
+| Relay 0.5.0, then web 0.4.0, staged | waiting for a person | versions and [release notes](../releases/om-web-0.4.0.md) are on main; signing and staging is one command on the vault machine |
+| Screen-reader pass | done | focus, names and announcements; only a person with VoiceOver or TalkBack can confirm what is spoken |
+| Size limit of the groups module | done | built for size, inside the unchanged ADR-0187 limit; no phone speed measurement |
 | Signing and going live | waiting for a person | |
 | Two real phones | waiting for a person | |
