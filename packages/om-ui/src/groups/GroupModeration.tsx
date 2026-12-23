@@ -70,7 +70,7 @@ export function PauseForm({ copy, account, name, busy, onCancel, onSave, now = D
   const [custom, setCustom] = useState("");
   const until = endOf(value, custom, now());
   return (
-    <div role="group" aria-label={m.pauseAsk(name)} className="om-request__confirm">
+    <div role="group" aria-label={m.pauseAsk(name)} tabIndex={-1} className="om-request__confirm">
       <Text as="p">{m.pauseAsk(name)}</Text>
       <UntilPicker copy={copy} lifted={false} value={value} custom={custom} onValue={setValue} onCustom={setCustom} now={now} />
       <Text as="p" size="sm" tone="secondary">{m.pauseNote}</Text>
@@ -92,7 +92,7 @@ export function LimitsForm({ copy, person, name, busy, onCancel, onSave, now = D
   const [custom, setCustom] = useState("");
   const until = limits.length === 0 ? null : endOf(value, custom, now());
   return (
-    <div role="group" aria-label={m.limitsAsk(name)} className="om-request__confirm">
+    <div role="group" aria-label={m.limitsAsk(name)} tabIndex={-1} className="om-request__confirm">
       <Text as="p">{m.limitsAsk(name)}</Text>
       <fieldset className="om-group-form__people">
         <legend>{m.limitsLegend}</legend>

@@ -206,3 +206,16 @@ describe("group moderation", () => {
     expect(within(sheet).getByText("You set slow mode: people wait 30 seconds between messages")).toBeTruthy();
   });
 });
+
+describe("focus on a person's page", () => {
+  it("goes to the question, and back to the same button when it is called off", async () => {
+    const { sheet } = await open((d) => ({ ...d, people: [owner, { ...ana, canBlock: true }], canBlock: true }));
+    await userEvent.click(within(sheet).getByRole("button", { name: /People/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: /Ana/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: copy.person.makeOwner }));
+    const question = within(sheet).getByRole("group", { name: copy.person.makeOwnerAsk("Ana") });
+    expect(document.activeElement).toBe(question);
+    await userEvent.click(within(question).getByRole("button", { name: copy.members.cancel }));
+    expect(document.activeElement).toBe(within(sheet).getByRole("button", { name: copy.person.makeOwner }));
+  });
+});
