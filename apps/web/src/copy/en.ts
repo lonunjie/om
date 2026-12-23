@@ -2166,6 +2166,7 @@ export const recoveryCopy: RecoveryCopy = {
   recordNeedsNewKey: "Recovery needs a new safety code.",
   recordFinishing: "OM is finishing your recovery setup. You do not need to do anything.",
   recordNeedsAttention: "Recovery is not up to date. OM could not confirm that your latest changes are saved.",
+  recordRetry: { action: "Try again", done: "OM is trying again" },
   review: "Review it",
   requestsHeading: "Recoveries",
   direction: { incoming: "On another device", outgoing: "Started on this device" },

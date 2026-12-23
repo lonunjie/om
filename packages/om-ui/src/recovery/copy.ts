@@ -60,6 +60,7 @@ export interface RecoveryCopy {
   /** No saved record is confirmed yet, and nothing is wrong: the person owes no action. */
   readonly recordFinishing: string;
   readonly recordNeedsAttention: string;
+  readonly recordRetry: { readonly action: string; readonly done: string };
   readonly review: string;
   readonly requestsHeading: string;
   readonly direction: Readonly<Record<"incoming" | "outgoing", string>>;

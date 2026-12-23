@@ -70,6 +70,15 @@ describe("Recovery screen", () => {
     }
   });
 
+  it("offers to try again when the record needs attention, and only then", async () => {
+    const { h, services } = setup({ ...ACCOUNT, recovery: { record: "needs_attention" } });
+    render(<RecoveryScreen services={services} copy={testRecoveryCopy} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Recovery is on")).toBeTruthy();
+    expect(await kinds(h, services)).toEqual(["RetryRecoveryRecord"]);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
   it("a saved code with no record is not called on, and an unsaved code keeps its own line", async () => {
     const { h, services } = setup();
     const query = h.query.bind(h);

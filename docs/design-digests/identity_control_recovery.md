@@ -1,6 +1,6 @@
 # Design summary: identity_control_recovery
 
-<!-- sources: ee0567d06b62b3b5817a3572f5a5eee45d71a37b0b2012369c7852b45fc5e946 -->
+<!-- sources: 62e6ec0055fa42db3b9af26b70b168c253998fe221d60ace665de95e8e1aa912 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Code that authorizes account changes or recovery reads the originals in full. These lines are what neighbouring work must not break.
@@ -32,7 +32,7 @@
 ## Recovery record, kit and Home (ADR-0199 to ADR-0234)
 - The record carries the signed head (and at most 8 earlier states), so there is no Home read of account state; it authorizes nothing. It is padded to one of four sizes, up to about 1 MiB. [ADR-0199 §Decision]
 - `record_generation` is `(acs_generation << 20) | refresh`: slot 0 only for the device that authored the change, later slots only for the steward (lowest DeviceID among live controllers). A new ACS head stages its sealed record in the same transaction; retries send identical bytes, never re-sealed. [ADR-0199 §Decision]
-- The RecoveryKit can write the record but never recover: DeviceVault only, never in a backup, log or Home. Status is not "on" until the newest head has an acknowledged record. [ADR-0199 §Decision]
+- The RecoveryKit can write the record but never recover: DeviceVault only, never in a backup, log or Home. Status is not "on" until the newest head has an acknowledged record; a main device that does not write reads and verifies it first. [ADR-0199 §Decision; ADR-0375 §Decision]
 - A version 2 sheet verifies forward from its saved checkpoint, not from genesis; a chain crossing a later recovery link leaves a fresh device restricted. Record floors are per scope and record locator, so one lineage never lowers another. [ADR-0225 §Decision]
 - Maximum Privacy: the relationship key is independent of the RecoveryRoot, shown as a second code (not built); until it exists the snapshot is written empty. The `anchor_segment` of the same decision is not built and is gated by ADR-0230, so a saved code stops working alone after 9 account changes and the status asks for a new one. [ADR-0225 §Decision; ADR-0225 §Amendment 2026-12-24]
 - A new device joins an account with a past recovery only if a surviving controller co-signed that recovery; after a recovery with the code alone, linking is refused before anything changes (open question in ADR-0374). [ADR-0225 §Amendment 2026-12-24]

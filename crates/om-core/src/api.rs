@@ -494,6 +494,8 @@ pub enum IntentBody {
     /// Make a new recovery key for this account (ADR-0205): a controller device stages a new root and its policy and shows the new
     /// key once (`GetRecoveryKey` under this operation id). Nothing changes until `ConfirmRecoveryKeyStored` names this operation.
     ReplaceRecoveryKey,
+    /// Try again now to save the recovery record, or to read it on a device that does not write it (ADR-0375).
+    RetryRecoveryRecord,
     /// Close this device's own recovery attempt.
     CancelRecovery,
     /// Forget the locally saved floors of this exact cancelled attempt (ADR-0225 §3).
@@ -667,6 +669,7 @@ impl IntentBody {
             IntentBody::OfferRecoveryApproval => "OfferRecoveryApproval",
             IntentBody::JoinRecoveryApproval { .. } => "JoinRecoveryApproval",
             IntentBody::ReplaceRecoveryKey => "ReplaceRecoveryKey",
+            IntentBody::RetryRecoveryRecord => "RetryRecoveryRecord",
             IntentBody::CancelRecovery => "CancelRecovery",
             IntentBody::ForgetRecoveryAttempt { .. } => "ForgetRecoveryAttempt",
             IntentBody::CheckRecoveryAgain => "CheckRecoveryAgain",

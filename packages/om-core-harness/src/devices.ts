@@ -303,6 +303,7 @@ export function createDeviceSim(clock: () => number) {
         if (!d || d.notice === "told") return rejected("not_found");
         return effect({ kind: "Committed" }, () => { d.lastAttemptAt = clock(); });
       }
+      case "RetryRecoveryRecord": return effect({ kind: "Committed" }, () => { a.record = "ready"; });
       case "SetStrictDeviceNotice": return effect({ kind: "Committed" }, () => { a.strict = intent.enabled; });
       case "RejectDeviceLink": {
         const r = a.requests.get(intent.requestId);

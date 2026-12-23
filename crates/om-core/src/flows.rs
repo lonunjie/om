@@ -956,6 +956,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let outcome = match &intent.body {
             IntentBody::CreateIdentityProfile { label } => self.create_identity(op, label),
             IntentBody::ReplaceRecoveryKey => self.replace_recovery_key(op),
+            IntentBody::RetryRecoveryRecord => self.retry_recovery_record(),
             IntentBody::ConfirmRecoveryKeyStored { key_operation_id } => {
                 match &self.st.app.recovery_key {
                     Some(k)

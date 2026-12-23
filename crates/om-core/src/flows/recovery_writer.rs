@@ -243,6 +243,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             if_match: if_match.clone(),
             staged_at_ms: self.now_ms,
         });
+        self.st.app.recovery_writer.tried_ms = Some(self.now_ms);
         self.enqueue(
             NetCall::RecoveryPut {
                 host: kit.host.clone(),
@@ -435,6 +436,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 .as_ref()
                 .is_none_or(|s| rr::generation_acs(s.generation) < head.generation);
         let Some(refresh) = slot else {
+            self.resend_refused_recovery_put(&kit);
             self.watch_recovery_record(&kit);
             return;
         };
@@ -453,6 +455,60 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         w.last_write_ms = now;
         w.last_content = Some(content);
         self.stage_recovery_put(&kit, generation, envelope);
+    }
+
+    /// `RetryRecoveryRecord`: the maintenance at the end of this same transaction sends a refused write again, or reads
+    /// the record again on a device that does not write it.
+    pub(super) fn retry_recovery_record(&mut self) -> OutcomeClass {
+        if self.st.app.recovery_kit.is_none() || !self.st.app.recovery_writer.enabled {
+            return OutcomeClass::Rejected {
+                reason: RejectReason::NotFound,
+            };
+        }
+        self.st.app.recovery_writer.tried_ms = None;
+        self.st.app.recovery_writer.checked_ms = None;
+        OutcomeClass::Committed
+    }
+
+    /// A staged write the Home refused for good is out of the outbox. It goes again, the same bytes under the same
+    /// request id, once a day or when the person asks.
+    fn resend_refused_recovery_put(&mut self, kit: &RecoveryKit) {
+        let now = self.now_ms;
+        let w = &self.st.app.recovery_writer;
+        let Some(staged) = w.staged.clone() else {
+            return;
+        };
+        if w.watching
+            || w.tried_ms
+                .is_some_and(|at| now.saturating_sub(at) < ATTENTION_MS)
+            || self.st.app.outbox.iter().any(|e| {
+                matches!(
+                    e.purpose,
+                    Purpose::RecoveryPut { .. } | Purpose::RecoveryReconcile { .. }
+                )
+            })
+        {
+            return;
+        }
+        let (Ok(request_id), Ok(bytes)) = (unhex(&staged.request_id), unhex(&staged.envelope))
+        else {
+            return;
+        };
+        self.st.app.recovery_writer.tried_ms = Some(now);
+        self.enqueue(
+            NetCall::RecoveryPut {
+                host: kit.host.clone(),
+                port: kit.port,
+                locator: kit.locator().to_vec(),
+                write_cap: kit.write_cap.to_vec(),
+                request_id,
+                if_match: staged.if_match,
+                bytes,
+            },
+            Purpose::RecoveryPut {
+                generation: staged.generation,
+            },
+        );
     }
 
     /// A controller that does not write for this head reads the record, at most once an hour, until it has seen one that
@@ -567,7 +623,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if reason == RejectReason::StaleState {
             self.read_recovery_record(&kit, Purpose::RecoveryReconcile { generation });
         }
-        // any other refusal leaves the staged write for the status to surface; it is not resent blindly
+        // Any other refusal leaves the staged write for the status to surface. It is not resent blindly:
+        // `resend_refused_recovery_put` sends it once a day, or when the person asks.
     }
 
     /// The reconcile read came back (`items` = [etag, envelope]) or the record is gone (`None`).

@@ -26,3 +26,9 @@ A main device that does not write for the current head reads the record from the
 - **Needs attention** is shown only when the change is at least a day old and the last finished read found no usable record for it. A device that cannot reach the Home is not alarmed: it has seen nothing wrong.
 
 The read never writes, and it gives the device no writing role. Its cost is one more request about the same locator from another device of the account. The Home already sees each main device register the account's recovery inbox.
+
+### 2. A refused write is tried again, and the person can ask
+
+A Home can refuse a write for good, for example by its own policy. ADR-0199 section 6.6 asks for "needs attention" after 24 hours "with a retry", and neither a retry nor an action existed: the write stayed refused until the account changed.
+
+The refused write now goes again once a day: the same bytes, request id and precondition. When the status is "needs attention" the recovery screen offers "Try again" (the local intent `RetryRecoveryRecord`). It sends the refused write at once. On a device that does not write, it reads the record at once. A write that is still waiting for the network is not doubled.

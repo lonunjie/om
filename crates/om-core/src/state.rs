@@ -1192,6 +1192,9 @@ pub struct RecoveryWriter {
     /// The last finished read found no usable record for the current head.
     #[serde(default)]
     pub evidence_missing: bool,
+    /// When the staged write last went into the outbox (a refused one goes again after a day, or when asked).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tried_ms: Option<u64>,
 }
 
 /// A retired record's provider-scoped deletion, held until the replacement is acknowledged.

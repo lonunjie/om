@@ -299,6 +299,91 @@ fn a_retry_after_a_restart_sends_the_same_bytes_and_request_id_and_stores_once()
     assert_eq!(w.rt.net.recovery_puts().len(), 1, "stored once");
 }
 
+fn turn(w: &mut W) {
+    let step = w.rt.core.notice_tick(&w.ctx).unwrap();
+    w.rt.settle(&step);
+}
+
+fn record_code(w: &W) -> Option<RecoveryRecordCode> {
+    w.rt.query::<RecoveryStatusView>(Query::GetRecoveryStatus { ctx: w.ctx.clone() })
+        .record
+}
+
+fn owed_put(w: &W) -> Option<NetCall> {
+    w.rt.core
+        .net_ops(&w.ctx)
+        .unwrap()
+        .into_iter()
+        .map(|o| o.call)
+        .find(|c| matches!(c, NetCall::RecoveryPut { .. }))
+}
+
+/// A first write the Home refused for good: out of the outbox, still staged.
+fn refused() -> (W, NetCall) {
+    let mut w = world(true);
+    confirm(&mut w);
+    let put = owed_put(&w).expect("staged");
+    w.rt.net.recovery_refuse(Some(RejectReason::PolicyDenied));
+    w.rt.flush_net(&w.ctx);
+    turn(&mut w);
+    assert_eq!(
+        owed_put(&w),
+        None,
+        "a refused write is not sent again at once"
+    );
+    (w, put)
+}
+
+#[test]
+fn a_write_refused_for_good_goes_again_after_a_day_with_the_same_bytes() {
+    let (mut w, put) = refused();
+    w.rt.tick(DAY - 1);
+    turn(&mut w);
+    assert_eq!(owed_put(&w), None);
+    w.rt.tick(1);
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::NeedsAttention));
+    turn(&mut w);
+    assert_eq!(owed_put(&w), Some(put), "identical bytes and request id");
+    // Refused again: still only once a day.
+    w.rt.flush_net(&w.ctx);
+    turn(&mut w);
+    assert_eq!(owed_put(&w), None);
+    w.rt.tick(DAY);
+    turn(&mut w);
+    w.rt.net.recovery_refuse(None);
+    w.rt.flush_net(&w.ctx);
+    assert_eq!(puts(&w).len(), 1);
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::Ready));
+}
+
+#[test]
+fn the_person_can_try_a_refused_write_again() {
+    let (mut w, put) = refused();
+    w.rt.net.recovery_refuse(None);
+    w.rt.dispatch(&w.ctx, "retry", IntentBody::RetryRecoveryRecord);
+    assert_eq!(w.rt.outcome(&w.ctx, "retry"), Some(OutcomeClass::Committed));
+    assert_eq!(owed_put(&w), Some(put));
+    w.rt.flush_net(&w.ctx);
+    assert_eq!(puts(&w).len(), 1);
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::Ready));
+    // Nothing is owed: asking again sends nothing.
+    w.rt.dispatch(&w.ctx, "again", IntentBody::RetryRecoveryRecord);
+    assert_eq!(owed_put(&w), None);
+}
+
+#[test]
+fn trying_again_without_a_kept_record_is_refused() {
+    let mut w = world(false);
+    confirm(&mut w);
+    w.rt.dispatch(&w.ctx, "retry", IntentBody::RetryRecoveryRecord);
+    assert_eq!(
+        w.rt.outcome(&w.ctx, "retry"),
+        Some(OutcomeClass::Rejected {
+            reason: RejectReason::NotFound
+        })
+    );
+}
+
 #[test]
 fn the_kit_is_not_in_a_backup() {
     let mut w = world(true);
