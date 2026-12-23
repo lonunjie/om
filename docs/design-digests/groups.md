@@ -1,6 +1,6 @@
 # Design summary: groups
 
-<!-- sources: 02a26a53d19ce7f198c74293311c127d14cffefbfc27c16526b9531f98733cfc -->
+<!-- sources: 8e5f37ce9d7d2eaefb9b735b10f2be40728f584be1212770b1572dbad8914243 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Group code itself needs the originals in full.
@@ -73,7 +73,7 @@
 - Migration is a signed RFC 9420 ReInit keeping ConversationID, roster and authority; profile in GroupContext `om.group_profile`; floors only rise; unready devices are set aside. [ADR-0175 §Decision; ADR-0286 §Decision]
 
 ## Not built, or off (as the sources state)
-- Groups run on profile 4 where larger groups are on (ADR-0340), else profile 3; the product cap is 512 people and 256 devices, set by what one device can send without a Home that fans out. [ADR-0340 §Decision; ADR-0369 §Size]
+- Groups run on profile 4 where larger groups are on (ADR-0340), else profile 3; the product cap is 512 people and devices (else 256 devices), a one-sender limit. [ADR-0340 §Decision; ADR-0369 §Size]
 - Ordinary changes are not yet sent to one coordinator; a race is repaired afterwards. A split older than `past_epoch_window`, or in a group with a service or bridge, is not repaired. [ADR-0367 §Decision; ADR-0367 §Consequences]
 - Buffering of early state events, past-epoch window, expiry, attachments, mentions and threads were not built for group events when ADR-0198 landed; check code before relying on either. [ADR-0198 §Evidence and what is not covered]
 - ReInit migration is not sent or applied; only the in-place limit move is wired. [ADR-0286 §Consequences; ADR-0331 §Decision]
