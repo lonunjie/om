@@ -54,8 +54,8 @@ function typingProbe(): void {
     let id = ids.get(t);
     if (id === undefined) { id = ++next; ids.set(t, id); }
     const label = t.getAttribute("aria-label");
-    const value = t instanceof HTMLTextAreaElement || t instanceof HTMLInputElement ? ` length=${t.value.length}` : "";
-    return `${t.tagName.toLowerCase()}#${id}${label === null ? "" : ` "${label}"`}${value}`;
+    const value = t instanceof HTMLTextAreaElement || t instanceof HTMLInputElement ? ` length=${String(t.value.length)}` : "";
+    return `${t.tagName.toLowerCase()}#${String(id)}${label === null ? "" : ` "${label}"`}${value}`;
   };
   for (const type of ["focusin", "focusout", "beforeinput", "input"]) {
     document.addEventListener(type, (e) => { console.debug(`probe ${type} ${describe(e.target)}`); }, true);
