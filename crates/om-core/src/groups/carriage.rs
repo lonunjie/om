@@ -110,6 +110,8 @@ pub const FK_READD_REQUEST: u64 = 12;
 pub const FK_RECOVERY: u64 = 13;
 /// An accepted invitation of a member who cannot admit, handed to an admin's device (ADR-0372). Never large.
 pub const FK_MEMBER_INVITE: u64 = 14;
+/// An admin's device asks to help answer a group link, or is given its key (ADR-0373). Never large.
+pub const FK_LINK_SHARE: u64 = 15;
 /// Non-critical extensions of the lane events (ADR-0372): the signed offer of an Invite, the signed consent of an Accept.
 pub const EXT_INVITE_OFFER: &str = "om.group.invite-offer.v1";
 pub const EXT_INVITE_CONSENT: &str = "om.group.invite-consent.v1";
@@ -540,7 +542,7 @@ pub struct AccountHead {
     pub chain: Vec<Vec<u8>>,
 }
 
-fn head_v(h: &AccountHead) -> V {
+pub(super) fn head_v(h: &AccountHead) -> V {
     let mut fields = vec![
         (0, V::B(h.account.to_vec())),
         (1, V::B(h.head.clone())),
@@ -553,7 +555,7 @@ fn head_v(h: &AccountHead) -> V {
     V::M(fields)
 }
 
-fn account_head(v: &V) -> R<AccountHead> {
+pub(super) fn account_head(v: &V) -> R<AccountHead> {
     Ok(AccountHead {
         account: c(c(v.get(0))?.b32())?,
         head: c(c(v.get(1))?.b())?.to_vec(),
@@ -641,6 +643,10 @@ pub enum FrameBody {
         consent: Vec<u8>,
         releases: Vec<Release>,
         head: AccountHead,
+    },
+    /// `frame-body-link-share` (kind 15, ADR-0373): a `signed-GroupLinkShare`.
+    LinkShare {
+        share: Vec<u8>,
     },
 }
 
@@ -881,6 +887,7 @@ impl FrameBody {
             FrameBody::KeyUpdate { .. } => FK_KEY_UPDATE,
             FrameBody::ReaddRequest { .. } => FK_READD_REQUEST,
             FrameBody::MemberInvite { .. } => FK_MEMBER_INVITE,
+            FrameBody::LinkShare { .. } => FK_LINK_SHARE,
             FrameBody::Recovery { .. } => FK_RECOVERY,
         }
     }
@@ -985,7 +992,7 @@ fn ev_v(e: &DeviceEvidence) -> V {
     ])
 }
 
-fn release_v(r: &Release) -> V {
+pub(super) fn release_v(r: &Release) -> V {
     V::M(vec![
         (0, V::B(r.device.to_vec())),
         (1, V::B(r.key_package.clone())),
@@ -1138,6 +1145,7 @@ fn encode_body(body: &FrameBody) -> Vec<u8> {
             (2, V::A(releases.iter().map(release_v).collect())),
             (3, head_v(head)),
         ])),
+        FrameBody::LinkShare { share } => cbor::encode(&V::M(vec![(0, V::B(share.clone()))])),
         FrameBody::ReaddRequest { request } => {
             cbor::encode(&V::M(vec![(0, V::B(request.clone()))]))
         }
@@ -1220,6 +1228,7 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
         FK_READD_REQUEST if max == MAX_FRAME_BODY => "FrameBodyReaddRequest",
         FK_RECOVERY => "FrameBodyRecovery",
         FK_MEMBER_INVITE if max == MAX_FRAME_BODY => "FrameBodyMemberInvite",
+        FK_LINK_SHARE if max == MAX_FRAME_BODY => "FrameBodyLinkShare",
         // A migration Welcome is never inside a blob: its tree goes as a blob of its own (ADR-0322).
         FK_MIGRATION_WELCOME if max == MAX_FRAME_BODY => "FrameBodyMigrationWelcome",
         _ => return drop_("frame_invalid"),
@@ -1343,6 +1352,9 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
             releases: arr(2)?.iter().map(release).collect::<R<_>>()?,
             head: account_head(c(b.get(3))?)?,
         },
+        FK_LINK_SHARE => FrameBody::LinkShare {
+            share: c(c(b.get(0))?.b())?.to_vec(),
+        },
         FK_READD_REQUEST => FrameBody::ReaddRequest {
             request: c(c(b.get(0))?.b())?.to_vec(),
         },
@@ -1388,7 +1400,7 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
     })
 }
 
-fn release(v: &V) -> R<Release> {
+pub(super) fn release(v: &V) -> R<Release> {
     Ok(Release {
         device: bytes16(c(v.get(0))?)?,
         key_package: nonempty(c(c(v.get(1))?.b())?)?,

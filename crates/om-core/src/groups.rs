@@ -114,6 +114,7 @@ pub mod converge;
 pub mod endpoint;
 pub mod flow;
 pub mod journal;
+pub mod link;
 pub mod member_invite;
 pub mod migration;
 pub mod mls;
@@ -1421,8 +1422,8 @@ fn target_of(args: &Value) -> R<(Principal, Vec<u8>)> {
 /// state whose `previous_state_hash` is the parent's hash, or an error and no change.
 ///
 /// Authorization is evaluated at the parent state (ADR-0121 rule 1, ADR-0173 rule 1). Operations outside this
-/// slice, and authorization kinds that need evidence this slice does not hold (Space delegation, ACS evidence,
-/// invite links), are refused, never approximated.
+/// slice, and authorization kinds that need evidence this slice does not hold (Space delegation, ACS evidence), are
+/// refused, never approximated. So is `invite_link.redeem`: an admin's device lets people in (ADR-0373 section 1).
 pub fn apply(
     parent: &GroupState,
     intent: &Intent,
@@ -1466,9 +1467,16 @@ fn apply_with_device_evidence(
             if !capability || !authorized_by_capability(parent, actor, name) {
                 return err("not_authorized");
             }
-            // A join_ref names an invite link; counting its use is undecided (plan, slice 3): refused for now.
-            if args.get(4).is_some() {
-                return err("unsupported_operation");
+            // Let in through a link (ADR-0373): the link is in this state, and this use is counted in the next.
+            if let Some(r) = args.get(4) {
+                let join_ref = b(r)?;
+                let link = (next.invites.iter_mut())
+                    .find(|i| i.join_ref == join_ref)
+                    .ok_or(GroupError("link_unknown"))?;
+                if link.max_uses.is_some_and(|m| link.uses >= m) {
+                    return err("link_spent");
+                }
+                link.uses += 1;
             }
             let (who, inc) = target_of(args)?;
             let roles = args.get(2).map(bytes_set).transpose()?.unwrap_or_default();
@@ -1647,6 +1655,36 @@ fn apply_with_device_evidence(
             }
             governance_set(parent, &mut next, args)?;
         }
+        op::INVITE_LINK_ISSUE => {
+            if !capability || !authorized_by_capability(parent, actor, name) {
+                return err("not_authorized");
+            }
+            let link = Invite::parse(req(args, 0)?)?;
+            if &link.issuer != actor
+                || parent.member(actor).map(|m| &m.incarnation) != Some(&link.issuer_incarnation)
+                || link.authorization_basis != 1
+            {
+                return err("invite_issuer_mismatch");
+            }
+            if parent.policy.join_rule == 1 {
+                return err("links_off");
+            }
+            if parent.invites.len() >= MAX_LINKS {
+                return err("too_many_links");
+            }
+            next.invites.push(link);
+        }
+        op::INVITE_LINK_REVOKE => {
+            let join_ref = b(req(args, 0)?)?;
+            let link = (parent.invites.iter())
+                .find(|i| i.join_ref == join_ref)
+                .ok_or(GroupError("link_unknown"))?;
+            let own = intent.authorization_kind == 3 && &link.issuer == actor;
+            if !own && !(capability && authorized_by_capability(parent, actor, name)) {
+                return err("not_authorized");
+            }
+            next.invites.retain(|i| i.join_ref != join_ref);
+        }
         o if moderation::is_operation(o) => {
             if !capability {
                 return err("not_authorized");
@@ -1669,9 +1707,27 @@ fn apply_with_device_evidence(
     {
         return err("reducing_flag_mismatch");
     }
+    prune_links(&mut next);
     next.normalize();
     validate_state(&next)?;
     Ok(next)
+}
+
+/// The CDDL bound of `GroupControlState.invites`.
+const MAX_LINKS: usize = 256;
+
+/// ADR-0373 section 1: a link lives as long as its issuer may invite, and only while the group has links at all.
+fn prune_links(next: &mut GroupState) {
+    if next.invites.is_empty() {
+        return;
+    }
+    if next.policy.join_rule == 1 {
+        next.invites.clear();
+        return;
+    }
+    let mut links = std::mem::take(&mut next.invites);
+    links.retain(|i| next.capabilities_of(&i.issuer).contains("room.invite"));
+    next.invites = links;
 }
 
 // ------------------------------------------------------------------ persistence

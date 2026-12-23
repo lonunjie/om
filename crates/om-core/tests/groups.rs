@@ -623,19 +623,108 @@ fn unsupported_operations_and_evidence_kinds_are_refused_not_approximated() {
         apply(&g, &i, &acct(CREATOR), 1).unwrap_err().0,
         "unsupported_operation"
     );
-    // an admit carrying a join_ref is the invite-link path (slice 3)
-    let mut e = vec![
-        (0, p_val(&acct(2))),
-        (1, bytes(id16(0x22))),
+    // an admin's device lets people in through a link; nobody redeems one alone (ADR-0373)
+    let i = intent(
+        &g,
+        op::INVITE_LINK_REDEEM,
+        1,
+        m(vec![(0, bytes(id16(0x55)))]),
+    );
+    let refused = i.and_then(|i| apply(&g, &i, &acct(CREATOR), 1));
+    assert_eq!(refused.unwrap_err().0, "unsupported_operation");
+}
+
+/// `control.invite_link.issue` by `who`, whose incarnation is `inc`.
+fn link(s: &GroupState, who: &Principal, inc: &[u8], id: u8, uses: Option<u64>) -> Intent {
+    let mut l = vec![
+        (0, bytes(id16(id))),
+        (1, p_val(who)),
+        (2, bytes(inc.to_vec())),
         (3, Value::Uint(1)),
-        (4, bytes(id16(0x55))),
+        (4, Value::Uint(1_900_000_000)),
+    ];
+    l.extend(uses.map(|n| (5, Value::Uint(n))));
+    l.push((6, Value::Uint(0)));
+    intent(s, op::INVITE_LINK_ISSUE, 1, m(vec![(0, m(l))])).unwrap()
+}
+
+fn admit_by(s: &GroupState, who: u8, id: u8) -> Result<GroupState, GroupError> {
+    let mut e = vec![
+        (0, p_val(&acct(who))),
+        (1, bytes(id16(who))),
+        (3, Value::Uint(1)),
+        (4, bytes(id16(id))),
     ];
     e.sort_by_key(|(k, _)| *k);
-    let i = intent(&g, op::MEMBER_ADMIT, 1, m(e)).unwrap();
+    let i = intent(s, op::MEMBER_ADMIT, 1, m(e))?;
+    apply(s, &i, &acct(CREATOR), s.mls_epoch_ref + 1)
+}
+
+fn act(s: &GroupState, i: &Intent, by: u8) -> Result<GroupState, GroupError> {
+    apply(s, i, &acct(by), s.mls_epoch_ref + 1)
+}
+
+#[test]
+fn a_link_is_the_issuers_own_and_never_lets_in_more_than_its_uses() {
+    let g = world();
+    let me = acct(CREATOR);
+    let inc = g.member(&me).unwrap().incarnation.clone();
+    let i = link(&g, &me, &inc, 0x55, Some(2));
+    if g.policy.join_rule == 1 {
+        assert_eq!(act(&g, &i, CREATOR).unwrap_err().0, "links_off");
+    }
+    let rule = intent(&g, op::ADMISSION_SET, 1, m(vec![(0, Value::Uint(3))])).unwrap();
+    let g = act(&g, &rule, CREATOR).unwrap();
+    // in another's name, or for another membership of the issuer
+    let other = link(&g, &acct(9), &inc, 0x55, None);
     assert_eq!(
-        apply(&g, &i, &acct(CREATOR), 1).unwrap_err().0,
-        "unsupported_operation"
+        act(&g, &other, CREATOR).unwrap_err().0,
+        "invite_issuer_mismatch"
     );
+    let old = link(&g, &me, &id16(0x99), 0x55, None);
+    assert_eq!(
+        act(&g, &old, CREATOR).unwrap_err().0,
+        "invite_issuer_mismatch"
+    );
+    let g = act(&g, &link(&g, &me, &inc, 0x55, Some(2)), CREATOR).unwrap();
+    assert_eq!(admit_by(&g, 2, 0x56).unwrap_err().0, "link_unknown");
+    let g = admit_by(&g, 2, 0x55).unwrap();
+    assert_eq!(g.invites[0].uses, 1);
+    let g = admit_by(&g, 3, 0x55).unwrap();
+    assert_eq!(admit_by(&g, 4, 0x55).unwrap_err().0, "link_spent");
+    // whoever came in may not end it, whatever they claim; the issuer may, as its author alone
+    let end = |kind| {
+        intent(
+            &g,
+            op::INVITE_LINK_REVOKE,
+            kind,
+            m(vec![(0, bytes(id16(0x55)))]),
+        )
+        .unwrap()
+    };
+    for kind in [1, 3] {
+        assert_eq!(act(&g, &end(kind), 2).unwrap_err().0, "not_authorized");
+    }
+    assert!(act(&g, &end(3), CREATOR).unwrap().invites.is_empty());
+    let g = act(&g, &end(1), CREATOR).unwrap();
+    assert!(g.invites.is_empty());
+    assert_eq!(admit_by(&g, 4, 0x55).unwrap_err().0, "link_unknown");
+}
+
+#[test]
+fn links_end_when_the_group_goes_back_to_invitations_only() {
+    let g = world();
+    let me = acct(CREATOR);
+    let inc = g.member(&me).unwrap().incarnation.clone();
+    let rule = |g: &GroupState, r| {
+        let i = intent(g, op::ADMISSION_SET, 1, m(vec![(0, Value::Uint(r))])).unwrap();
+        act(g, &i, CREATOR).unwrap()
+    };
+    let g = rule(&g, 3);
+    let g = act(&g, &link(&g, &me, &inc, 0x55, None), CREATOR).unwrap();
+    let g = rule(&g, 2);
+    assert_eq!(g.invites.len(), 1);
+    assert!(rule(&g, 1).invites.is_empty());
 }
 
 /// `governance.set` naming `who` with this threshold, and this coordinator succession.

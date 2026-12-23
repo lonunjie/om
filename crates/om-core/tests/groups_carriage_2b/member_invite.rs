@@ -4,10 +4,10 @@
 
 use super::*;
 
-const ALL: [usize; 4] = [0, 1, 2, 3];
-const HOUR: u64 = 3_600_000;
+pub(super) const ALL: [usize; 4] = [0, 1, 2, 3];
+pub(super) const HOUR: u64 = 3_600_000;
 
-fn four(dan_admin: bool) -> (Vec<P>, Vec<u8>, Vec<String>) {
+pub(super) fn four(dan_admin: bool) -> (Vec<P>, Vec<u8>, Vec<String>) {
     let net = LoopbackNetwork::default();
     let mut ps: Vec<P> = [
         ("alice", "Alice"),
@@ -70,7 +70,7 @@ fn waiting(p: &P, conv: &[u8]) -> Vec<InvitationState> {
     p.detail(conv).invitations.iter().map(|i| i.state).collect()
 }
 
-fn members(p: &P, conv: &[u8]) -> usize {
+pub(super) fn members(p: &P, conv: &[u8]) -> usize {
     p.detail(conv).summary.members
 }
 

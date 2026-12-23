@@ -3924,6 +3924,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/flows/group_links.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/flows/lan_delivery.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4071,6 +4078,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/groups/carry/link.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/groups/carry/member_invite.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4120,6 +4134,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/groups/flow/links.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/groups/flow/member_invite.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4158,6 +4179,13 @@
       "path": "crates/om-core/src/groups/journal.rs",
       "class": "product_code",
       "domain": "groups",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/groups/link.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
@@ -4828,6 +4856,13 @@
     },
     {
       "path": "crates/om-core/tests/groups_carriage_2b.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/groups_carriage_2b/group_links.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",

@@ -1234,7 +1234,7 @@
     {
       "label": "OM-GROUP-LINK-SERVICE-HASH-v1",
       "use": "hash",
-      "construction": "DS-HASH over the canonical CBOR array [link key digest, introduction service URI]; first 16 bytes",
+      "construction": "DS-HASH over the canonical CBOR array [link key digest, introduction service URI, position in the link's list from 0]; first 16 bytes",
       "object": "ContactDescriptor.descriptor_id of a group link at one introduction service (ADR-0373)",
       "wave": "W1",
       "status": "frozen"

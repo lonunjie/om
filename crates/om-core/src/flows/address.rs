@@ -110,6 +110,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             revoked: false,
             used: false,
             address: Some(canonical),
+            group_link: None,
             ticket_id: None,
             previous_ticket: None,
             ticket_uses: 0,
@@ -136,9 +137,30 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// request key (ADR-0308); the old one stays only for the previous ticket, so a key taken from this device later
     /// opens at most the requests of the last two tickets.
     fn open_address_ticket(&mut self, rec: &mut InviteRec, addr: &Address) -> Option<NetCall> {
+        let signer = self.intro_signer(&h16(&rec.invite_id).ok()?).ok()?;
+        let label = self.st.app.label.clone();
+        self.open_rotating_ticket(
+            rec,
+            &signer,
+            &label,
+            Some((&addr.name, &addr.domain)),
+            intro::PAYLOAD_LIMIT_BYTES,
+            u64::MAX,
+        )
+    }
+
+    /// The same for anything reusable: `signer` is its intro identity, and no ticket outlives `end_ms`.
+    pub(super) fn open_rotating_ticket(
+        &mut self,
+        rec: &mut InviteRec,
+        signer: &crate::crypto::sig::DeviceSigner,
+        label: &str,
+        address: Option<(&str, &str)>,
+        payload_limit: u64,
+        end_ms: u64,
+    ) -> Option<NetCall> {
         let alias = h16(&rec.invite_id).ok()?;
         let home = rec.intro_service.clone()?;
-        let signer = self.intro_signer(&alias).ok()?;
         if rec.ticket_id.is_some() {
             let mut ikm = arr32(self.rng);
             let (seed, pk) = hpke::derive_key_pair(&ikm);
@@ -158,23 +180,23 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let mut ticket = [0u8; 16];
         ticket[..8].copy_from_slice(&alias[..8]);
         self.rng.fill_bytes(&mut ticket[8..]);
-        let expires_at = self.now_ms + ADDRESS_TICKET_TTL_MS;
+        let expires_at = (self.now_ms + ADDRESS_TICKET_TTL_MS).min(end_ms);
         let nonce = self.rand16();
         let descriptor = intro::sign_intro(
-            &signer,
+            signer,
             intro::LBL_DESCRIPTOR_SIG,
             intro::address_descriptor_body(
                 &alias,
-                &self.st.app.label.clone(),
+                label,
                 &home,
                 expires_at / 1000,
                 Some(&pk),
-                Some((&addr.name, &addr.domain)),
+                address,
             ),
             self.rng,
         );
         let ticket_signed = intro::sign_intro(
-            &signer,
+            signer,
             intro::LBL_TICKET_SIG,
             intro::uses_ticket_body(
                 &ticket,
@@ -183,6 +205,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 &nonce,
                 &pk,
                 u64::from(ADDRESS_TICKET_USES),
+                payload_limit,
             ),
             self.rng,
         );
@@ -200,7 +223,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             invite_id: alias.to_vec(),
             descriptor: record,
             expires_at,
-            payload_limit: intro::PAYLOAD_LIMIT_BYTES,
+            payload_limit,
             ticket_id: Some(ticket.to_vec()),
             max_uses: Some(ADDRESS_TICKET_USES),
         })

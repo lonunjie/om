@@ -113,6 +113,7 @@ macro_rules! ctx {
             my_account: $d.account.clone(),
             calls: $d.calls.as_mut(),
             large_rooms: $d.large_rooms,
+            home: Some("https://home.example".into()),
         }
     };
 }
@@ -4616,6 +4617,7 @@ macro_rules! ctx_at {
             my_account: $d.account.clone(),
             calls: $d.calls.as_mut(),
             large_rooms: $d.large_rooms,
+            home: Some("https://home.example".into()),
         }
     };
 }

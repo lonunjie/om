@@ -37,7 +37,7 @@ It never becomes a contact request, and nobody becomes anybody's contact. The in
 
 ### 4. Who holds the key, and what happens when they go
 
-The issuer's device makes a random seed, from which the link's signing identity is derived. That identity signs the descriptor at each introduction service. The key that *reads* requests is another one: every answering device makes its own and replaces it with each ticket (ADR-0308), so nobody who knows the seed can read what waits at another admin's Beacon.
+The issuer's device makes a random seed, from which the link's signing identity is derived. As for an invitation (ADR-0181), it is a composite key derived with HKDF from the seed and the first 16 bytes of the `join_ref`. That identity signs the descriptor at each introduction service, whose id is `OM-GROUP-LINK-SERVICE-HASH-v1` over the key's digest, the service and its place in the link's list; so two admins on one Beacon can both answer. The key that *reads* requests is another one: every answering device makes its own and replaces it with each ticket (ADR-0308), so nobody who knows the seed can read what waits at another admin's Beacon.
 
 Another admin can **help answer** a link, at most two for each link. They choose it themselves, because their Beacon's address then goes into the link. Their device asks the issuer's with a `GroupLinkShare` (type 73, frame kind 15) and gets the seed in the same object. From then on both show the link with both services. Text shared earlier names only the first.
 
@@ -67,7 +67,7 @@ Under `open` nobody new gains authority: the Commit is still authored by a holde
 
 ### 7. Counting
 
-`uses` is in the state, so two admins who let someone in at the same time make two Commits on one parent. ADR-0367 keeps one; the other is made again on the new state, where the reducer refuses it if the uses are spent. On the branch that counts the limit is never exceeded. A person let in only on the branch that lost is not in the group and can ask again. A use is not given back when the person leaves.
+`uses` is in the state, so two admins who let someone in at the same time make two Commits on one parent. ADR-0367 keeps one; the other is made again on the new state, where the reducer refuses it if the uses are spent. On the branch that counts the limit is never exceeded. A person let in only on the branch that lost is not in the group; they leave what they see of it and ask again. A use is not given back when the person leaves.
 
 ### 8. What a link can cost a Beacon
 
@@ -117,5 +117,6 @@ A person makes at most 16 asks for one link. Made-up accounts cost an attacker l
 
 - One device answers for its account; the issuer's other devices see the link, can end it, and cannot show its text.
 - A helper joining later is not in text shared before.
+- When a group moves to another crypto profile (ADR-0330), text shared before asks with a KeyPackage of the old one, which is refused; the link shows a new text.
 - A device that is not a control device needs the account head its control device gave it (ADR-0189); without it neither asks nor answers.
 - No model was made: the ordering is that of ADR-0367, and nothing here adds an ordering question.

@@ -86,10 +86,14 @@ pub const TYPE_BINDING: u64 = 21;
 
 /// Largest sealed request payload a Core-issued ticket allows (`payload_limit_bytes`).
 pub const PAYLOAD_LIMIT_BYTES: u64 = 32_768;
+/// The same for a group link's ticket (ADR-0373): a request to join carries a KeyPackage and an account's proof.
+pub const LINK_PAYLOAD_LIMIT_BYTES: u64 = 65_536;
 /// ChaCha20-Poly1305 tag appended to the HPKE ciphertext.
 pub const AEAD_TAG_BYTES: u64 = 16;
 /// Whole `MessageRequest` bytes accepted from the relay before any parsing.
 pub const MAX_REQUEST_BYTES: usize = 40_000;
+/// The same in a group link's mailbox (the `MessageRequest` bound of the registry).
+pub const MAX_LINK_REQUEST_BYTES: usize = 73_728;
 /// The descriptor `subject_hint` bound (bytes).
 const SUBJECT_HINT_MAX: usize = 64;
 
@@ -196,11 +200,12 @@ pub fn ticket_body(
         nonce,
         request_public_key,
         1,
+        PAYLOAD_LIMIT_BYTES,
     )
 }
 
 /// The same ticket with `max_uses` other than 1: a published address's rotating ticket (ADR-0290; 1..=16, the IntroGate's
-/// own limit).
+/// own limit), and for a group link its larger payload.
 pub fn uses_ticket_body(
     ticket_id: &[u8; 16],
     service_binding: &[u8; 32],
@@ -208,6 +213,7 @@ pub fn uses_ticket_body(
     nonce: &[u8; 16],
     request_public_key: &[u8],
     max_uses: u64,
+    payload_limit: u64,
 ) -> Vec<u8> {
     cbor::encode(&V::M(vec![
         (0, V::U(TYPE_TICKET)),
@@ -216,7 +222,7 @@ pub fn uses_ticket_body(
         (3, V::B(service_binding.to_vec())),
         (4, V::U(expires_at_s)),
         (5, V::U(max_uses.clamp(1, 16))),
-        (6, V::U(PAYLOAD_LIMIT_BYTES)),
+        (6, V::U(payload_limit)),
         (7, V::Bool(false)),
         (8, V::Bool(false)),
         (9, V::B(nonce.to_vec())),
@@ -239,7 +245,29 @@ pub fn payload_body(
     reply_route: &RouteEntry<'_>,
     reply_delivery_key: V,
 ) -> Vec<u8> {
-    cbor::encode(&V::M(vec![
+    extended_payload_body(
+        ticket_id,
+        request_key_digest,
+        sender_intro_identity,
+        sender_descriptor,
+        reply_route,
+        reply_delivery_key,
+        None,
+    )
+}
+
+/// The same with the one critical extension that makes it something else than a contact request (ADR-0373): its id and
+/// canonical value.
+pub fn extended_payload_body(
+    ticket_id: &[u8; 16],
+    request_key_digest: &[u8; 32],
+    sender_intro_identity: &[u8],
+    sender_descriptor: &[u8],
+    reply_route: &RouteEntry<'_>,
+    reply_delivery_key: V,
+    extension: Option<(&str, V)>,
+) -> Vec<u8> {
+    let mut m = vec![
         (0, V::U(TYPE_PAYLOAD)),
         (1, V::U(1)),
         (2, V::B(ticket_id.to_vec())),
@@ -256,7 +284,28 @@ pub fn payload_body(
             ]),
         ),
         (9, reply_delivery_key),
-    ]))
+    ];
+    if let Some((id, value)) = extension {
+        let entry = V::M(vec![(0, V::Bool(true)), (1, value)]);
+        m.push((23, V::TM(vec![(id.to_string(), entry)])));
+    }
+    cbor::encode(&V::M(m))
+}
+
+/// The value of the critical extension `id` of a payload's body; any other critical extension is an error.
+pub fn payload_extension<'a>(body: &'a V, id: &str) -> Result<Option<&'a V>, Error> {
+    let Some(all) = body.opt(23) else {
+        return Ok(None);
+    };
+    let mut found = None;
+    for (name, entry) in all.tm()? {
+        if name == id {
+            found = Some(entry.get(1)?);
+        } else if name.starts_with("om.critical.") || *entry.get(0)? == V::Bool(true) {
+            return Err(Error::Binding("unknown critical extension"));
+        }
+    }
+    Ok(found)
 }
 
 /// Sign `body` with an intro identity (role 4). The frozen `signature.signer` field is a 16..32 byte key id, so it

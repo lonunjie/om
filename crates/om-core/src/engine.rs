@@ -264,6 +264,27 @@ pub struct Core<R: RngCore + CryptoRng> {
     /// Service and bridge control heads each Room has observed (ADR-0269). Memory only for now: the host observes the
     /// signed states again after a restart, so a restart forgets rollback memory until it does.
     room_controls: BTreeMap<RoomControlKey, RoomControl>,
+    /// When each group link's mailbox was last read, by mailbox. Memory only: reading once more after a restart is cheap.
+    link_polls: std::cell::RefCell<LinkPolls>,
+}
+
+/// A link's requests are collected at most this often (ADR-0373).
+const LINK_POLL_MS: u64 = 60 * 1000;
+
+#[derive(Default)]
+struct LinkPolls(BTreeMap<String, u64>);
+
+impl LinkPolls {
+    /// Whether to read `mailbox` now; if so, this counts as reading it.
+    fn due(&mut self, mailbox: &str, now_ms: u64, every_ms: u64) -> bool {
+        self.0
+            .retain(|_, at| *at <= now_ms && now_ms - *at < every_ms);
+        let due = !self.0.contains_key(mailbox);
+        if due {
+            self.0.insert(mailbox.to_string(), now_ms);
+        }
+        due
+    }
 }
 
 /// (profile, Room, object kind, service or bridge id).
@@ -361,6 +382,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
             lan_signal_guards: BTreeMap::new(),
             lan_rendezvous: BTreeMap::new(),
             room_controls: BTreeMap::new(),
+            link_polls: Default::default(),
         }
     }
 
@@ -728,6 +750,9 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 .device
                 .as_ref()
                 .ok_or(CoreError::Invalid("no identity"))?;
+            let home = (tx.offers.iter())
+                .find(|o| o.is_valid())
+                .map(|o| o.relay_uri.clone());
             let mut gctx = GroupCtx {
                 engine: &mut *engine,
                 rng: &mut *tx.rng,
@@ -736,6 +761,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 my_account: dev.account_id.to_vec(),
                 calls: calls.as_mut(),
                 large_rooms,
+                home,
             };
             match f(&mut st.app, &mut gctx) {
                 Ok(r) => {
@@ -1417,6 +1443,10 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 device,
                 self.clock.now_ms(),
             ))));
+        }
+        if let GroupQuery::LinkPreview { text } = &q {
+            let now = self.clock.now_ms();
+            return Ok((slot.state.app.group_link_preview(text, now)).map(GroupView::LinkPreview));
         }
         Ok(slot.state.app.group_query_as(&me, q))
     }
@@ -4139,6 +4169,11 @@ impl<R: RngCore + CryptoRng> Core<R> {
             .invites
             .values()
             .filter(|i| !i.revoked && !i.used && i.expires_at > now)
+            // A link's requests wait for minutes, not for the second (ADR-0373): that keeps it cheap for the Home.
+            .filter(|i| {
+                i.group_link.is_none()
+                    || self.link_polls.borrow_mut().due(&i.mailbox, now, LINK_POLL_MS)
+            })
             // An introduction service belongs to whoever first issues a ticket on it, so until the first publication
             // is answered there is nothing to drain and the Home answers 401. A renewal has its own operation id.
             .filter(|i| {
@@ -4929,7 +4964,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                             .app
                             .invites
                             .get(operation_id)
-                            .filter(|i| !i.revoked && i.address.is_none())
+                            .filter(|i| !i.revoked && !i.reusable())
                             .map(|i| InviteView {
                                 operation_id: i.operation_id.clone(),
                                 link: i.link.clone(),
