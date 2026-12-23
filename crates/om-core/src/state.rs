@@ -122,6 +122,9 @@ pub struct InviteRec {
     /// address's descriptor id (which names the introduction service) and requests arrive on rotating tickets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
+    /// A group link this device answers (ADR-0373), by its `join_ref`. Reusable like an address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_link: Option<Hex>,
     /// The current ticket of a published address (same first 8 bytes as `invite_id`); absent for an invite.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ticket_id: Option<Hex>,
@@ -145,6 +148,11 @@ pub struct InviteRec {
 }
 
 impl InviteRec {
+    /// Many requests come through it, on rotating tickets: a published address or a group link.
+    pub fn reusable(&self) -> bool {
+        self.address.is_some() || self.group_link.is_some()
+    }
+
     /// The ticket ids a request may carry: the invite's own id, or a published address's current and previous ticket.
     pub fn accepts_ticket(&self, ticket: &str) -> bool {
         match &self.ticket_id {
@@ -939,6 +947,15 @@ pub enum Purpose {
     RevokeInvite {
         operation_id: OperationId,
     },
+    /// The descriptor of a group link at the service number `at` of its list (ADR-0373).
+    ResolveGroupLink {
+        invite_id: Hex,
+        at: u32,
+    },
+    /// This person's request to join, sent there.
+    DepositGroupLink {
+        invite_id: Hex,
+    },
     /// The well-known document of an address's domain (ADR-0290).
     ResolveAddressDomain {
         operation_id: OperationId,
@@ -1532,6 +1549,16 @@ pub struct AppState {
     /// ConversationID (hex) -> Room settings still to be carried out, one Commit at a time. Additive.
     #[serde(default)]
     pub group_room_queue: BTreeMap<Hex, Vec<crate::groups::room::Setting>>,
+    /// Group links this device answers or has asked to help answer, by `join_ref` (hex) (ADR-0373). Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_links: BTreeMap<Hex, crate::groups::flow::GroupLinkRec>,
+    /// Links whose key may be on a device that was taken out as revoked, by `join_ref` (hex): the group, and when (ms)
+    /// this device ends the link if nobody else has. Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_link_ends: BTreeMap<Hex, (Hex, u64)>,
+    /// Requests that came through them and are not decided yet. Additive.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub group_link_in: Vec<crate::groups::flow::LinkAsk>,
     /// When this device looks again at what is due to end in a group (ms; ADR-0371). Not kept: looking early is harmless.
     #[serde(skip)]
     pub group_ends_next: BTreeMap<Hex, u64>,

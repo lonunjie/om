@@ -22,7 +22,7 @@ pub(in crate::groups) struct MemberInvite {
 }
 
 /// Reasons that pass by themselves: the request stays and is tried again.
-fn passes(reason: &str) -> bool {
+pub(super) fn passes(reason: &str) -> bool {
     matches!(
         reason,
         "journal_busy" | "join_needs_approval" | "commit_in_flight" | "outbox_full"
@@ -312,6 +312,9 @@ impl AppState {
         if !(g.capabilities_of(&Principal::account(un(by)?))).contains("room.invite") {
             return err("inviter_not_authorized");
         }
+        if let Some(v) = &inv.via_link {
+            super::links::link_open(g, &v.join_ref, now_s)?;
+        }
         // Someone taken out after they said yes does not come back by the same yes.
         let removed = (self.group_member_log.get(&inv.conversation_id))
             .into_iter()
@@ -375,13 +378,14 @@ impl AppState {
         }
         if (self.group_invites.values())
             .filter(waiting)
-            .filter(|i| i.invited_by.as_ref() == Some(&by))
+            .filter(|i| i.invited_by.as_ref() == Some(&by) && i.via_link.is_none())
             .count()
             >= MAX_WAITING_PER_INVITER
         {
             return err("too_many_waiting");
         }
-        let approved = known.is_some_and(|i| i.approved);
+        // A yes lets a person in once: an invitation that was used up needs a new one.
+        let approved = known.is_some_and(|i| i.approved && i.state == InviteState::Accepted);
         let inv = GroupInviteRec {
             id: id.clone(),
             conversation_id: key,
@@ -401,6 +405,8 @@ impl AppState {
             given_at: Some(given_at),
             ask: None,
             invited_by: Some(by),
+            link: None,
+            via_link: None,
         };
         self.group_member_invite_current(&inv, &g, ctx.now_ms / 1000)?;
         self.group_invites.insert(id.clone(), inv);

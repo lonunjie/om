@@ -590,6 +590,16 @@ impl LoopbackNetwork {
                     },
                 }
             }
+            NetCall::GetInvite {
+                service: Some(u), ..
+            }
+            | NetCall::SubmitIntro { service: u, .. }
+                if s.blocked.contains(u) =>
+            {
+                NetResult::Err {
+                    error: NetError::Unavailable,
+                }
+            }
             NetCall::GetInvite { invite_id, .. } => match s.invites.get(invite_id) {
                 Some(d) => NetResult::Bytes { bytes: d.clone() },
                 None => NetResult::Err {

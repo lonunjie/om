@@ -41,7 +41,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod keys;
+mod links;
 mod member_invite;
+pub(crate) use links::MAX_ASKS as MAX_LINK_ASKS;
+pub use links::{
+    GroupLinkRec, LinkAsk, LinkJoin, LinkPreview, LinkServer, LinkState, LinkView, ViaLink,
+};
 pub(super) use member_invite::MemberInvite;
 #[cfg(feature = "scope-engines")]
 mod members;
@@ -163,6 +168,12 @@ pub struct GroupInviteRec {
     /// Outgoing, on an admin's device: the member (account, hex) whose invitation this device completes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invited_by: Option<String>,
+    /// Incoming: not an invitation but a request of this person through a group link (ADR-0373).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<LinkJoin>,
+    /// Outgoing, on an admin's device: the person asked through this link; `invited_by` is who made it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via_link: Option<ViaLink>,
 }
 
 /// Requests made so far, and when the next one is due.
@@ -639,6 +650,32 @@ pub enum GroupIntent {
         setting: Setting,
         confirmed: bool,
     },
+    /// Make a link by which people ask to join (ADR-0373): `name` is what it says to whoever opens it, `expires`
+    /// (seconds) is at most 366 days ahead.
+    LinkCreate {
+        conversation_id: Vec<u8>,
+        name: String,
+        expires: u64,
+        max_uses: Option<u64>,
+    },
+    /// End a link: its maker, or anyone who may let people in.
+    LinkEnd {
+        conversation_id: Vec<u8>,
+        join_ref: String,
+    },
+    /// Offer to help answer another admin's link, so that it works while that admin is away. Their device sends the key.
+    LinkHelp {
+        conversation_id: Vec<u8>,
+        join_ref: String,
+    },
+    /// Ask to join through a link this person opened.
+    LinkJoin {
+        text: String,
+    },
+    /// Withdraw such a request, or take one that is over from the list.
+    LinkCancel {
+        invite_id: String,
+    },
     Invite {
         conversation_id: Vec<u8>,
         relationship_id: String,
@@ -879,6 +916,10 @@ pub enum GroupQuery {
         conversation_id: Vec<u8>,
     },
     Invites,
+    /// What a link says, read on this device alone (ADR-0373).
+    LinkPreview {
+        text: String,
+    },
     Messages {
         conversation_id: Vec<u8>,
     },
@@ -992,6 +1033,9 @@ pub struct GroupDetail {
     pub join_requests: Vec<JoinRequestView>,
     /// This person's own invitations into the group that are not finished (ADR-0372).
     pub invitations: Vec<InvitationView>,
+    /// The group's links (ADR-0373), and whether this person may make one now.
+    pub links: Vec<LinkView>,
+    pub can_make_link: bool,
 }
 
 /// Someone who cannot be let into the group until the block is lifted (ADR-0371).
@@ -1039,6 +1083,9 @@ pub struct JoinRequestView {
     /// The member who invited them, when that was somebody else (ADR-0372).
     pub invited_by: Option<String>,
     pub invited_by_display: Option<String>,
+    /// They asked through this link (ADR-0373), and call themselves `claimed_name`: nobody has checked that.
+    pub link: Option<String>,
+    pub claimed_name: Option<String>,
 }
 
 /// A service or bridge member of a Room: it reads everything said in the Room.
@@ -1076,6 +1123,7 @@ pub enum GroupView {
     Notices(Vec<Notice>),
     Group(Box<GroupDetail>),
     Invites(Vec<GroupInviteRec>),
+    LinkPreview(LinkPreview),
     Messages(Vec<GroupMsg>),
     Topics(Vec<GroupTopicView>),
     Scope(Vec<GroupScopeView>),
@@ -1084,6 +1132,15 @@ pub enum GroupView {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GroupEvent {
     RejoinChanged,
+    /// This person made a link; it can be shared once the group has it.
+    LinkMade {
+        conversation_id: Vec<u8>,
+        join_ref: String,
+    },
+    /// This person asked to join through a link.
+    LinkAsked {
+        invite_id: String,
+    },
     /// This device's admit of a service (`object` 1) or bridge (2) was accepted: `welcome` (MLS Welcome) and `state`
     /// (the Room's control state after it) go to its endpoints. The host carries them until the endpoint route exists
     /// (ADR-0309 slice 3).
@@ -1233,6 +1290,13 @@ pub enum GroupWire {
         /// `signed-GroupInviteConsent` (ADR-0372).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         consent: Option<String>,
+    },
+    /// Between admins' devices (ADR-0373): the signed `GroupLinkShare`, sealed as every frame of this lane.
+    LinkShare {
+        conversation_id: String,
+        join_ref: String,
+        /// It may hold the link's key.
+        share: crate::state::SecretHex,
     },
     /// ADR-0372, to one device of an admin: complete this accepted invitation. Carried as the `member_invite` frame
     /// (kind 14).
@@ -1386,6 +1450,8 @@ pub struct GroupCtx<'a> {
     /// Larger Rooms (ADR-0324): new Rooms start on profile 4 and this device admits up to 512 leaves. Off by default
     /// and in every release until a phone has been measured at that size (ADR-0314); then 256 and profile 3.
     pub large_rooms: bool,
+    /// This device's own Home, whose introduction service a group link can name (ADR-0373).
+    pub home: Option<String>,
 }
 
 macro_rules! env {
@@ -1432,6 +1498,20 @@ fn end_ok(until: Option<u64>, now_ms: u64) -> R<()> {
     }
 }
 
+/// The `authorization_kind` of a setting's Commit: a capability, or for the end of a link by its maker who may not let
+/// people in any more, that it is theirs (ADR-0373).
+fn setting_auth(g: &GroupState, me: &Principal, s: &Setting) -> u64 {
+    match s {
+        Setting::LinkRevoke { join_ref }
+            if !g.capabilities_of(me).contains(CAP_ADMIT)
+                && links::find_link(g, join_ref).is_some_and(|l| l.issuer == *me) =>
+        {
+            3
+        }
+        _ => 1,
+    }
+}
+
 /// 366 days.
 const MAX_END_S: u64 = 366 * 24 * 60 * 60;
 
@@ -1446,7 +1526,8 @@ fn build_intent_body(
     let reducing = matches!(
         operation,
         op::MEMBER_REMOVE | op::MEMBER_LEAVE | op::DEVICE_REMOVE_REVOKED
-    ) || super::moderation::is_reduction(operation);
+    ) || super::moderation::is_reduction(operation)
+        || operation == op::INVITE_LINK_REVOKE;
     let mut auth = vec![(0, Value::Uint(auth_kind))];
     if let Some(hash) = acs_hash {
         auth.push((1, super::digest_value(&hash)));
@@ -1917,7 +1998,35 @@ impl AppState {
                 conversation_id,
                 setting,
                 confirmed,
-            } => self.group_room_setting(ctx, &conversation_id, setting, confirmed, &mut rep)?,
+            } => {
+                if matches!(
+                    setting,
+                    Setting::LinkIssue { .. } | Setting::LinkRevoke { .. }
+                ) {
+                    return err("bad_setting"); // a link comes with its key: the intents below
+                }
+                self.group_room_setting(ctx, &conversation_id, setting, confirmed, &mut rep)?
+            }
+            GroupIntent::LinkCreate {
+                conversation_id,
+                name,
+                expires,
+                max_uses,
+            } => {
+                self.group_link_create(ctx, &conversation_id, &name, expires, max_uses, &mut rep)?
+            }
+            GroupIntent::LinkEnd {
+                conversation_id,
+                join_ref,
+            } => self.group_link_end(ctx, &conversation_id, &join_ref, &mut rep)?,
+            GroupIntent::LinkHelp {
+                conversation_id,
+                join_ref,
+            } => self.group_link_help(ctx, &conversation_id, &join_ref, &mut rep)?,
+            GroupIntent::LinkJoin { text } => self.group_link_join(ctx, &text, &mut rep)?,
+            GroupIntent::LinkCancel { invite_id } => {
+                self.group_link_cancel(&invite_id, ctx.now_ms / 1000)?
+            }
             GroupIntent::Invite {
                 conversation_id,
                 relationship_id,
@@ -2257,6 +2366,8 @@ impl AppState {
                 given_at: None,
                 ask: None,
                 invited_by: None,
+                link: None,
+                via_link: None,
             },
         );
         rep.events.push(GroupEvent::InviteSent {
@@ -2365,7 +2476,7 @@ impl AppState {
         let g = self.group_state(&conv)?;
         self.group_member_invite_current(&inv, &g, ctx.now_ms / 1000)?;
         // Where an admin approves each new person, a person waits for that answer (a returning device does not).
-        if g.policy.join_rule == 2 && inv.rejoin.is_none() && !inv.approved {
+        if self.group_needs_yes(&inv, &g) {
             return err("join_needs_approval");
         }
         // A newcomer's Welcome would carry a service or bridge leaf it cannot prove yet (ADR-0309, interim rule).
@@ -2401,13 +2512,16 @@ impl AppState {
                 .map(|r| r.id.clone())
                 .ok_or(GroupError("no_member_role"))?;
             let who = Principal::account(invitee);
-            let args = m(vec![
+            let mut args = vec![
                 (0, p_val(&who)),
                 (1, Value::Bytes(rand16(ctx.rng))),
                 (2, Value::Array(vec![Value::Bytes(member_role)])),
                 (3, Value::Uint(1)),
-            ]);
-            intent_body(&g, &rand16(ctx.rng), op::MEMBER_ADMIT, 1, args)
+            ];
+            if let Some(v) = &inv.via_link {
+                args.push((4, Value::Bytes(un(&v.join_ref)?)));
+            }
+            intent_body(&g, &rand16(ctx.rng), op::MEMBER_ADMIT, 1, m(args))
         };
         let kps = inv
             .releases
@@ -2516,6 +2630,18 @@ impl AppState {
         self.group_leaving.remove(&key);
         self.group_room_queue.remove(&key);
         self.group_past.remove(&key);
+        self.group_links.retain(|_, l| l.conversation_id != key);
+        self.group_link_ends.retain(|_, (room, _)| *room != key);
+        let links = &self.group_links;
+        self.group_link_in
+            .retain(|a| links.contains_key(&a.join_ref));
+        let asked: Vec<String> = (self.group_invites.values())
+            .filter(|i| i.via_link.is_some() && i.conversation_id == key)
+            .map(|i| i.id.clone())
+            .collect();
+        for id in asked {
+            self.group_member_invite_forget(&id, false);
+        }
     }
 
     fn group_remove(
@@ -2659,6 +2785,7 @@ impl AppState {
                     rep.events.push(GroupEvent::CommitSuperseded { intent_id });
                 }
                 // ADR-0331: a member that was in the Room before the move keeps its leaf; it is not newly joined.
+                self.group_links_profile(ctx, conv)?;
                 self.group_key_known(conv, ctx.now_ms, &mut *ctx.rng);
             }
             ReceiveOutcome::OwnCandidate(id) => self.group_commit_accepted(ctx, &id, rep)?,
@@ -2682,6 +2809,7 @@ impl AppState {
             // ADR-0330, ADR-0331: an accepted in-place move or key update changes no roster, policy or invite; only
             // the epoch moves. Either refreshed this device's own leaf.
             self.group_journal_accept(intent_id, &mut *ctx.engine)?;
+            self.group_links_profile(ctx, &un(&e.conversation_id)?)?;
             self.group_key_refreshed(&un(&e.conversation_id)?, ctx.now_ms, &mut *ctx.rng);
             return Ok(());
         }
@@ -2747,7 +2875,12 @@ impl AppState {
             });
         }
         if intent.operation == op::DEVICE_REMOVE_REVOKED {
-            self.group_forget_removed_device(&conv, &super::b(super::req(&intent.args, 2)?)?, rep);
+            self.group_forget_removed_device(
+                ctx,
+                &conv,
+                &super::b(super::req(&intent.args, 2)?)?,
+                rep,
+            );
             if self.group_rejoin_after_removal(ctx, intent_id, rep) {
                 return Ok(());
             }
@@ -2774,9 +2907,9 @@ impl AppState {
         {
             return;
         }
-        let approves = self
-            .group_state(conv)
-            .is_ok_and(|g| g.policy.join_rule == 2);
+        let Ok(g) = self.group_state(conv) else {
+            return;
+        };
         let waiting = self
             .group_invites
             .values()
@@ -2785,7 +2918,7 @@ impl AppState {
                     && i.state == InviteState::Accepted
                     && i.conversation_id == key
                     && i.intent_id.is_none()
-                    && (i.rejoin.is_some() || i.approved || !approves)
+                    && !self.group_needs_yes(i, &g)
             })
             .map(|i| i.id.clone());
         if let Some(id) = waiting
@@ -3115,6 +3248,23 @@ impl AppState {
                     m(vec![(0, Value::Uint(t.unwrap_or(0)))]),
                 )
             }),
+            Setting::LinkIssue { join_ref, .. } => match links::issued(g, s)? {
+                Some(l) if links::find_link(g, join_ref).is_none() => {
+                    if p.join_rule == 1 {
+                        // Whoever comes by a link is a stranger to most: an admin says yes until they decide otherwise.
+                        Some((op::ADMISSION_SET, m(vec![(0, Value::Uint(2))])))
+                    } else {
+                        Some((op::INVITE_LINK_ISSUE, m(vec![(0, l.value())])))
+                    }
+                }
+                _ => None,
+            },
+            Setting::LinkRevoke { join_ref } => links::find_link(g, join_ref).map(|l| {
+                (
+                    op::INVITE_LINK_REVOKE,
+                    m(vec![(0, Value::Bytes(l.join_ref.clone()))]),
+                )
+            }),
         })
     }
 
@@ -3132,7 +3282,8 @@ impl AppState {
             let Some((operation, args)) = next else {
                 return step > 0;
             };
-            let body = intent_body(&cur, &[0u8; 16], operation, 1, args);
+            let kind = setting_auth(&cur, &me, setting);
+            let body = intent_body(&cur, &[0u8; 16], operation, kind, args);
             let Ok(after) =
                 Intent::decode(&body).and_then(|i| apply(&cur, &i, &me, cur.mls_epoch_ref + 1))
             else {
@@ -3223,7 +3374,8 @@ impl AppState {
             let Some((operation, args)) = self.room_next_op(&cur, &setting)? else {
                 break;
             };
-            let body = intent_body(&cur, &[0u8; 16], operation, 1, args);
+            let kind = setting_auth(&cur, &me, &setting);
+            let body = intent_body(&cur, &[0u8; 16], operation, kind, args);
             cur = apply(&cur, &Intent::decode(&body)?, &me, cur.mls_epoch_ref + 1)?;
         }
         if self.room_next_op(&cur, &setting)?.is_some() {
@@ -3268,8 +3420,9 @@ impl AppState {
         let mut next = None;
         for s in queue {
             match self.room_next_op(&g, &s)? {
-                Some(o) if next.is_none() => {
-                    next = Some(o);
+                Some((operation, args)) if next.is_none() => {
+                    let me = Principal::account(ctx.my_account.clone());
+                    next = Some((operation, args, setting_auth(&g, &me, &s)));
                     keep.push(s);
                 }
                 Some(_) => keep.push(s),
@@ -3281,10 +3434,10 @@ impl AppState {
         } else {
             self.group_room_queue.insert(key, keep);
         }
-        let Some((operation, args)) = next else {
+        let Some((operation, args, kind)) = next else {
             return Ok(());
         };
-        let body = intent_body(&g, &rand16(ctx.rng), operation, 1, args);
+        let body = intent_body(&g, &rand16(ctx.rng), operation, kind, args);
         let me = ctx.my_account.clone();
         let plan = self.group_change_plan(&g, &Intent::decode(&body)?)?;
         let id = self.group_prepare_intent(ctx, &body, &plan, &me, None)?;
@@ -3311,11 +3464,18 @@ impl AppState {
         Ok(CommitPlan::Update)
     }
 
-    fn group_forget_removed_device(&mut self, conv: &[u8], device: &[u8], rep: &mut GroupReply) {
+    fn group_forget_removed_device(
+        &mut self,
+        ctx: &GroupCtx<'_>,
+        conv: &[u8],
+        device: &[u8],
+        rep: &mut GroupReply,
+    ) {
         let room = h(conv);
         let device_id = h(device);
-        if let Some(roster) = self.group_devices.get_mut(&room) {
-            roster.remove(&device_id);
+        let roster = self.group_devices.get_mut(&room);
+        if let Some(gone) = roster.and_then(|r| r.remove(&device_id)) {
+            self.group_links_lose_device(ctx, conv, &gone.account);
         }
         // Keep the removed device's route long enough to deliver the removal Commit. No application frame targets
         // a device outside the current roster.
@@ -3361,6 +3521,7 @@ impl AppState {
         };
         let (b, a) = (acc(before), acc(after));
         self.group_member_invites_after(conv, after);
+        self.group_links_after(conv, after);
         let person = |field: &str, p: &Principal| {
             let (from, to) = match field {
                 "member_added" => (String::new(), h(&p.id)),
@@ -3839,6 +4000,10 @@ impl AppState {
         let inv = self.group_invites.get_mut(invite_id).expect("found above");
         if !let_in {
             inv.state = InviteState::Declined;
+            if inv.via_link.is_some() {
+                // A no is kept from now on, whatever day the request says it is from.
+                inv.given_at = Some(ctx.now_ms / 1000);
+            }
             return Ok(());
         }
         inv.approved = true;
@@ -4933,6 +5098,8 @@ impl AppState {
                         given_at: None,
                         ask: None,
                         invited_by: None,
+                        link: None,
+                        via_link: None,
                     },
                 );
                 rep.events.push(GroupEvent::InviteReceived { invite_id });
@@ -5122,11 +5289,14 @@ impl AppState {
             return err("wrong_conversation");
         }
         let me = Principal::account(ctx.my_account.clone());
-        if st.member(&me).is_none()
-            || st
+        // Whoever invited them is there; for a request, the link they opened is (ADR-0373).
+        let expected = match &inv.link {
+            Some(l) => links::find_link(&st, &l.join_ref).is_some(),
+            None => st
                 .member(&Principal::account(un(&inv.peer_account)?))
-                .is_none()
-        {
+                .is_some(),
+        };
+        if st.member(&me).is_none() || !expected {
             return err("welcome_state_mismatch");
         }
         // The group must be the one the inviter's signed offer named (ADR-0372).
@@ -5357,6 +5527,7 @@ impl AppState {
                 }
                 if intent_body.operation == op::DEVICE_REMOVE_REVOKED {
                     self.group_forget_removed_device(
+                        ctx,
                         conv,
                         &super::b(super::req(&intent_body.args, 2)?)?,
                         rep,
@@ -5716,25 +5887,31 @@ impl AppState {
                 let join_requests = (self.group_invites.values())
                     .filter(|i| {
                         admits
-                            && g.policy.join_rule == 2
                             && i.dir == InviteDir::Outgoing
                             && i.state == InviteState::Accepted
                             && i.conversation_id == conv
                             && i.intent_id.is_none()
-                            && i.rejoin.is_none()
-                            && !i.approved
+                            && self.group_needs_yes(i, &g)
                     })
                     .map(|i| JoinRequestView {
                         invite_id: i.id.clone(),
                         account: i.peer_account.clone(),
                         display: self.group_contact_name(&i.peer_account),
-                        invited_by: i.invited_by.clone(),
+                        invited_by: i.invited_by.clone().filter(|_| i.via_link.is_none()),
                         invited_by_display: (i.invited_by.as_deref())
+                            .filter(|_| i.via_link.is_none())
                             .and_then(|a| self.group_contact_name(a)),
+                        link: i.via_link.as_ref().map(|v| v.join_ref.clone()),
+                        claimed_name: i.via_link.as_ref().map(|v| v.name.clone()),
                     })
                     .collect();
                 Ok(GroupView::Group(Box::new(GroupDetail {
                     invitations: self.group_invitations(&g, admits),
+                    links: self.group_link_views(&g, &me),
+                    can_make_link: admits
+                        && g.capabilities_of(&Principal::account(un(&me)?))
+                            .contains("room.invite")
+                        && !has_automated(&g),
                     join_requests,
                     summary: summary(&g),
                     people,
@@ -5835,11 +6012,14 @@ impl AppState {
                     .values()
                     .filter(|i| {
                         i.dir == InviteDir::Incoming
-                            && matches!(i.state, InviteState::Offered | InviteState::Accepted)
+                            && (matches!(i.state, InviteState::Offered | InviteState::Accepted)
+                                || (i.link.is_some() && i.state == InviteState::Expired))
                     })
                     .cloned()
                     .collect(),
             )),
+            // Answered by the engine, which knows the time.
+            GroupQuery::LinkPreview { .. } => err("bad_query"),
             GroupQuery::Messages { conversation_id } => {
                 let moderator = self
                     .group_state(&conversation_id)

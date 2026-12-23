@@ -48,6 +48,7 @@ impl AppState {
             .iter()
             .any(|(conv, p)| self.group_past_due(conv, p, now_ms))
             || self.group_member_invites_due(now_ms)
+            || self.group_links_due(now_ms)
             || (self.groups.iter()).any(|(conv, g)| self.group_ends_due(conv, g, now_ms))
     }
 
@@ -205,6 +206,9 @@ impl AppState {
                 // The outbox is full: they stay due.
                 Err(_) => mls(ctx.engine.restore_snapshot(&snapshot))?,
             }
+        }
+        if self.group_links_due(ctx.now_ms) {
+            all.extend(self.group_links_step(ctx)?);
         }
         Ok(all)
     }
@@ -827,6 +831,7 @@ impl AppState {
                     vec![]
                 };
                 self.group_after_change(conv, &before, &st, &by, ctx.now_ms, rep);
+                self.group_links_profile(ctx, conv)?;
                 self.group_member_invites_lost(ctx, &before, &w.parent.open()?, &st, rep)?;
                 rep.events.push(GroupEvent::CaughtUp {
                     conversation_id: conv.to_vec(),

@@ -20,12 +20,13 @@ sys.path.insert(0, str(V5GEN))
 import cddl_check as cc  # noqa: E402  (the V-005 helpers; importing runs nothing)
 
 FILES = ["common", "account", "keys", "events", "discovery", "delivery", "group", "group-transport"]
-GROUP_TYPES = ["GroupRouteRecord", "GroupTransportFrame", "GroupReaddRequest", "GroupInviteOffer", "GroupInviteConsent"]
+GROUP_TYPES = ["GroupRouteRecord", "GroupTransportFrame", "GroupReaddRequest", "GroupInviteOffer", "GroupInviteConsent", "GroupLinkShare"]
 STRUCT_ROOT = {"FrameBodyCommit": "frame-body-commit", "FrameBodyWelcome": "frame-body-welcome", "FrameBodyKeyUpdate": "frame-body-key-update",
                "GroupAccountHead": "group-account-head", "FrameBodyReaddRequest": "frame-body-readd-request",
                "FrameBodyRecovery": "frame-body-recovery", "FrameBodyMemberInvite": "frame-body-member-invite",
                "GroupInviteOfferV1Extension": "ext-group-invite-offer",
-               "GroupInviteConsentV1Extension": "ext-group-invite-consent"}   # body structs: not top-level objects, no codec pass
+               "GroupInviteConsentV1Extension": "ext-group-invite-consent", "FrameBodyLinkShare": "frame-body-link-share",
+               "GroupLinkText": "group-link-text", "GroupLinkRequestV1Extension": "ext-group-link-request"}   # body structs: not top-level objects, no codec pass
 CHUNK = 4
 ROOT_OF = {"ConversationEvent": "ConversationEventGroupCarriage"}   # the W1 vectors validate against the W1 event rule
 

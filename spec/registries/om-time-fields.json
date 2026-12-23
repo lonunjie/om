@@ -344,6 +344,14 @@
       "skew_policy": "display and a reminder only (ADR-0371)",
       "bad_clock_behavior": "the lift is committed early or late by the device whose clock is wrong; every member follows the Commit, never the clock",
       "authority_effect": "none"
+    },
+    {
+      "object": "GroupLinkText",
+      "field": "expires_at",
+      "clock_class": "wall_clock_expiry",
+      "skew_policy": "none: the app that opens the link and the admin's device each refuse after it",
+      "bad_clock_behavior": "a wrong clock refuses a live link or asks with an ended one, which an admin's device refuses; the group's own entry decides",
+      "authority_effect": "none"
     }
   ]
 }

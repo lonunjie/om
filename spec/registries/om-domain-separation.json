@@ -1214,6 +1214,30 @@
       "object": "GroupInviteConsent.key_packages (ADR-0372)",
       "wave": "W1",
       "status": "frozen"
+    },
+    {
+      "label": "OM-GROUP-LINK-SHARE-SIG-v1",
+      "use": "signature",
+      "construction": "DS-SIG",
+      "object": "GroupLinkShare (ADR-0373)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-GROUP-LINK-HASH-v1",
+      "use": "hash",
+      "construction": "DS-HASH over the canonical CBOR array [join_ref, link key digest]",
+      "object": "GroupInviteConsent.offer_hash when the yes answers a group link (ADR-0373)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-GROUP-LINK-SERVICE-HASH-v1",
+      "use": "hash",
+      "construction": "DS-HASH over the canonical CBOR array [link key digest, introduction service URI, position in the link's list from 0]; first 16 bytes",
+      "object": "ContactDescriptor.descriptor_id of a group link at one introduction service (ADR-0373)",
+      "wave": "W1",
+      "status": "frozen"
     }
   ]
 }

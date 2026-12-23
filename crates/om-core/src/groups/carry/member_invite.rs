@@ -249,7 +249,7 @@ impl AppState {
 }
 
 /// The consent is signed by a released device of `account`, answers the offer and covers every released KeyPackage.
-fn check_consent(
+pub(super) fn check_consent(
     signed: &[u8],
     offer: &[u8; 32],
     account: &str,

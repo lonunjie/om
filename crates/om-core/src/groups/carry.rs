@@ -27,8 +27,10 @@ use crate::route::{DepositRevocation, QueueRetirement, RelayEntry, RoomRouteOffe
 use crate::state::{AppState, RelState};
 use std::collections::BTreeSet;
 
+mod link;
 mod member_invite;
 mod readd;
+pub(super) use link::{LinkAskDone, release_hashes};
 
 /// What a carriage step needs from the device and the host besides `AppState`.
 pub struct CarryEnv<'a, Rg: RngCore + CryptoRng> {
@@ -779,6 +781,17 @@ impl AppState {
                     ..
                 },
             ) => self.carry_seal_to(env, conversation_id, device, &un(frame)?),
+            (
+                Target::Device { device, .. },
+                GroupWire::LinkShare {
+                    conversation_id,
+                    share,
+                    ..
+                },
+            ) => {
+                let frame = cg::encode_frame(&FrameBody::LinkShare { share: un(share)? })?;
+                self.carry_seal_to(env, conversation_id, device, &frame)
+            }
             (
                 Target::Device { device, .. },
                 wire @ GroupWire::ReaddRequest {
@@ -1595,6 +1608,7 @@ impl AppState {
                     | GroupWire::ReaddRequest { .. }
                     | GroupWire::ReaddWelcome { .. }
                     | GroupWire::MemberInvite { .. }
+                    | GroupWire::LinkShare { .. }
                     | GroupWire::LeaveRequest { .. }
                     | GroupWire::App { .. }
                     | GroupWire::Welcome { .. }
@@ -1633,6 +1647,13 @@ impl AppState {
             if let GroupWire::MemberInvite { invite_id, .. } = &*o.wire {
                 self.group_carriage.outbox.retain(|q| {
                     !matches!(&*q.wire, GroupWire::MemberInvite { invite_id: i, .. } if i == invite_id)
+                });
+            }
+            // What one device is told about a link: only the latest is worth sending.
+            if let GroupWire::LinkShare { join_ref, .. } = &*o.wire {
+                self.group_carriage.outbox.retain(|q| {
+                    !(q.to == to
+                        && matches!(&*q.wire, GroupWire::LinkShare { join_ref: r, .. } if r == join_ref))
                 });
             }
             if self.group_carriage.outbox.len() >= cg::MAX_OUTBOX {
@@ -2060,6 +2081,7 @@ impl AppState {
                 })
                 .map(|r| r.id.clone()),
         );
+        v.extend(self.group_link_in.iter().flat_map(|a| a.wants.clone()));
         v.sort();
         v.dedup();
         v
@@ -2205,6 +2227,7 @@ impl AppState {
                 releases,
                 head,
             } => self.carry_member_invite_in(gctx, &held, offer, consent, releases, head),
+            FrameBody::LinkShare { share } => self.carry_link_share_in(gctx, &held, &share),
             FrameBody::ReaddRequest { request } => {
                 self.carry_readd_request_in(gctx, &held, &room, request)
             }
@@ -2519,6 +2542,10 @@ impl AppState {
                 .get(id)
                 .filter(|i| i.dir == InviteDir::Incoming && i.state == InviteState::Accepted)
                 .ok_or(GroupError("welcome_without_accepted_invite"))?;
+            // After a request through a link nobody there is known yet (ADR-0373): the Welcome decides.
+            if invite.link.is_some() {
+                return self.carry_hold(held, "welcome_missing", vec![], vec![]);
+            }
             let rel = self
                 .relationships
                 .get(&invite.relationship_id)
@@ -2771,11 +2798,12 @@ impl AppState {
             .cloned()
             .ok_or(GroupError("welcome_without_accepted_invite"))?;
         let rel = inv.relationship_id.clone();
+        // Whoever asked through a link has no relationship with the admin who lets them in (ADR-0373).
         let rel_ok = self
             .relationships
             .get(&rel)
             .is_some_and(|r| r.state == RelState::Active && !r.blocked);
-        if !rel_ok {
+        if !rel_ok && inv.link.is_none() {
             return err("relationship_not_active");
         }
         let added_heads = self.carry_take_heads(room, &heads, &routes);
@@ -2825,7 +2853,11 @@ impl AppState {
             .find(|(d, _, _)| *d == hex(&signer))
             .map(|(_, a, _)| a.clone())
             .unwrap_or_default();
-        if from != hex(&inviter) && !Self::carry_welcome_by_admin(&inv, &body, &from) {
+        let expected = match &inv.link {
+            Some(l) => Self::carry_welcome_by_link(l, &body, &from),
+            None => from == hex(&inviter) || Self::carry_welcome_by_admin(&inv, &body, &from),
+        };
+        if !expected {
             return err("state_signer_not_inviter");
         }
         let wire = GroupWire::Welcome {

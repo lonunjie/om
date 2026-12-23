@@ -4170,6 +4170,15 @@
       "path": "decisions/ADR-0372-a-members-invitation-completes-with-signed-proof.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0373",
+      "title": "Group links",
+      "status": "Accepted for engineering (delegated product completion; additive wire, no frozen object changed).",
+      "date": "2026-12-23",
+      "path": "decisions/ADR-0373-group-links.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

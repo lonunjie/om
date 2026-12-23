@@ -77,6 +77,20 @@ export type GroupIntent =
   /** Where an admin approves each new person: let in, or not, an invited person who accepted (`GroupDetailView.joinRequests`). */
   | { readonly kind: "approve_join" | "decline_join"; readonly inviteId: string }
   /**
+   * Make a link by which people ask to join (ADR-0373). `name` is what it says to whoever opens it; `expires` (seconds) is at
+   * most 366 days ahead; without `maxUses` any number of people may join. Answers `link_made`; the text to share is in
+   * `GroupDetailView.links` once the group has it. In a group without admin approval the first link turns approval on.
+   */
+  | { readonly kind: "link_create"; readonly conversationId: GroupId; readonly name: string; readonly expires: number; readonly maxUses?: number | null }
+  /** End a link (`GroupLinkView.canEnd`). */
+  | { readonly kind: "link_end"; readonly conversationId: GroupId; readonly joinRef: string }
+  /** Offer to answer another admin's link too, so that it works while they are away (`GroupLinkView.canHelp`). */
+  | { readonly kind: "link_help"; readonly conversationId: GroupId; readonly joinRef: string }
+  /** Ask to join through a link this person opened. Nothing is sent before this. Answers `link_asked`. */
+  | { readonly kind: "link_join"; readonly text: string }
+  /** Withdraw a request made through a link, or take one that is over from the list. */
+  | { readonly kind: "link_cancel"; readonly inviteId: string }
+  /**
    * Room services and bridges (ADR-0303 slice 3, wire ADR-0307), engineering builds only. `object` 1 is a service, 2 a
    * bridge; byte strings are hex. Core checks each exactly as every member will and refuses with a reason before sending.
    */
@@ -182,6 +196,46 @@ export interface GroupJoinRequestView {
   /** The member who invited them, when that was somebody else (ADR-0372). Missing on older Core builds. */
   readonly invitedBy?: string | null;
   readonly invitedByDisplay?: string | null;
+  /** They asked through this link of the group (its `joinRef`), and call themselves `claimedName`: nobody has checked that. */
+  readonly link?: string | null;
+  readonly claimedName?: string | null;
+}
+
+/** One link of the group (ADR-0373), as every member sees it. */
+export interface GroupLinkView {
+  readonly joinRef: string;
+  /** The admin who made it. */
+  readonly issuer: string;
+  readonly issuerDisplay: string | null;
+  readonly mine: boolean;
+  /** Seconds. */
+  readonly expiresAt: number;
+  /** How many people may join by it; `null`: any number. */
+  readonly maxUses: number | null;
+  readonly uses: number;
+  /** What to share. Only on a device that answers the link, once its Beacon has it; `null` until then and elsewhere. It changes when somebody starts to help. */
+  readonly text: string | null;
+  /** Being made: the group does not have it yet. */
+  readonly pending: boolean;
+  readonly canEnd: boolean;
+  readonly canHelp: boolean;
+  /** This person offered to help, and the maker's device has not answered. */
+  readonly helpAsked: boolean;
+  /** The accounts whose Beacons answer it, as far as this device knows. */
+  readonly answeredBy: readonly string[];
+}
+
+/** What a link says to whoever opens it, read on this device alone: nothing is sent (ADR-0373). */
+export interface GroupLinkPreview {
+  /** The maker's word: nobody has checked it. */
+  readonly name: string;
+  /** Seconds. */
+  readonly expiresAt: number;
+  readonly state: "open" | "expired" | "already_member" | "asked";
+  /** The group, for `already_member`. */
+  readonly conversationId: GroupId | null;
+  /** The request, for `asked`. */
+  readonly inviteId: string | null;
 }
 
 /**
@@ -213,6 +267,9 @@ export type GroupEvent =
   | { readonly kind: "admit_blocked"; readonly inviteId: string; readonly reason: string }
   /** The person accepted, and this device asks an admin's device to add them (ADR-0372). */
   | { readonly kind: "waiting_for_admin"; readonly inviteId: string }
+  /** This person made a link, or asked to join through one (ADR-0373). */
+  | { readonly kind: "link_made"; readonly conversationId: GroupId; readonly joinRef: string }
+  | { readonly kind: "link_asked"; readonly inviteId: string }
   | { readonly kind: "member_added" | "member_removed"; readonly conversationId: GroupId; readonly account: string }
   | { readonly kind: "joined" | "no_longer_member"; readonly conversationId: GroupId }
   | { readonly kind: "message_sent"; readonly conversationId: GroupId; readonly id: string }
@@ -303,7 +360,7 @@ export type GroupCallKeyChange =
 
 export type GroupCallDescriptionKind = "offer" | "answer" | "ice_update";
 
-/** One visible difference between two states of a Room (`field`: join_rule, new_device_policy, history_policy, members_may_invite, members_may_send, members_may_upload, members_may_react, members_may_pin, members_may_change_info, admin_rights, disappearing_timer, security_profile). */
+/** One visible difference between two states of a Room (`field`: join_rule, new_device_policy, history_policy, members_may_invite, members_may_send, members_may_upload, members_may_react, members_may_pin, members_may_change_info, admin_rights, disappearing_timer, security_profile, link_added, link_ended). */
 export interface GroupSettingChange { readonly field: string; readonly from: string; readonly to: string; readonly loosened: boolean }
 /** One announced change of a Room's settings, kept so it is never silent. */
 export interface GroupNoticeView { readonly atMs: number; readonly byAccount: string; readonly changes: readonly GroupSettingChange[] }
@@ -425,6 +482,9 @@ export interface GroupDetailView {
   readonly joinRequests?: readonly GroupJoinRequestView[];
   /** This person's own unfinished invitations into the group (ADR-0372). Missing on older Core builds. */
   readonly invitations?: readonly GroupInvitationView[];
+  /** The group's links, and whether this person may make one (ADR-0373). Missing on older Core builds. */
+  readonly links?: readonly GroupLinkView[];
+  readonly canMakeLink?: boolean;
   /** This person is the only one in charge, so they choose who takes over before they can leave (ADR-0367). Missing on older Core builds. */
   readonly leaveNeedsSuccessor?: boolean;
   readonly protection: GroupProtectionView;
@@ -446,6 +506,12 @@ export interface GroupInviteView {
   /** The other person's account (hex): the invitee on an outgoing invitation, the inviter on an incoming one. */
   readonly peerAccount: string;
   readonly createdMs: number;
+  /**
+   * This person asked to join through a link (ADR-0373): `relationshipId`, `peerAccount` and `conversationId` are then empty and
+   * `groupName` is what the link says. `accepted` waits for an admin; `expired` is over, because the link `ended` or because
+   * nobody answered in 14 days. `reached`: the request is at a Beacon.
+   */
+  readonly link?: { readonly joinRef: string; readonly expiresAt: number; readonly reached: boolean; readonly ended: boolean };
 }
 /**
  * A group invitation a device holds before it has the group module (ADR-0189 section 1.1; D70). Core verified it and keeps it durably;
@@ -575,6 +641,8 @@ export interface GroupApi {
   /** `null` when the group is unknown here. */
   get(ctx: ProfileExecutionContext, conversationId: GroupId): GroupDetailView | null;
   invites(ctx: ProfileExecutionContext): readonly GroupInviteView[];
+  /** Read a group link; `null` when the text is none, or on a module without links (ADR-0373). */
+  linkPreview?(ctx: ProfileExecutionContext, text: string): GroupLinkPreview | null;
   rejoin?(ctx: ProfileExecutionContext): GroupRejoinView;
   messages(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupMessageView[];
   /**

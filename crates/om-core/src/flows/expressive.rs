@@ -368,6 +368,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 my_account: device.account_id.to_vec(),
                 calls: None,
                 large_rooms: false,
+                home: None,
             };
             let id = app.group_send_attachment(
                 &mut ctx,

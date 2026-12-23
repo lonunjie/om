@@ -1968,6 +1968,81 @@ mod room_rejoin {
         }
     }
 
+    /// The device that made the link is lost and revoked: whoever holds it could read who asks to join (ADR-0373).
+    #[test]
+    fn a_link_ends_when_the_only_device_of_its_maker_is_revoked() {
+        let mut w = world();
+        let conv = room(&mut w.bob, &w.b, &mut w.alice, &w.a, "Book club");
+        let is_commit = |x: &GroupWire| matches!(x, GroupWire::Commit { .. });
+        let app = w.alice.core.debug_app_state(&w.a).unwrap();
+        let roster = &app["groupDevices"][hex(&conv)];
+        let devices: DevicesView = w.alice.query(Query::GetDevices { ctx: w.a.clone() });
+        let old = (devices.devices.iter().find(|d| d.is_current).unwrap().id).clone();
+        let account = roster[&old]["account"].as_str().unwrap().to_string();
+        let admin = GroupIntent::RoomSetting {
+            conversation_id: conv.clone(),
+            setting: om_core::groups::room::Setting::Admin {
+                account,
+                admin: true,
+            },
+            confirmed: false,
+        };
+        group_do(&mut w.bob, &w.b, admin).unwrap();
+        commits(&mut w.bob, &w.b);
+        deliver_frames(&mut w.bob, &w.b, &mut w.alice, &w.a, is_commit);
+        let made = GroupIntent::LinkCreate {
+            conversation_id: conv.clone(),
+            name: "Book club".into(),
+            expires: w.alice.clock.get() / 1000 + 30 * 24 * 3600,
+            max_uses: None,
+        };
+        group_do(&mut w.alice, &w.a, made).unwrap();
+        commits(&mut w.alice, &w.a);
+        deliver_frames(&mut w.alice, &w.a, &mut w.bob, &w.b, is_commit);
+        let links = |rt: &Runtime, ctx: &ProfileExecutionContext| {
+            let q = GroupQuery::Group {
+                conversation_id: conv.clone(),
+            };
+            match rt.core.group_query(ctx, q).unwrap().unwrap() {
+                GroupView::Group(d) => d.links.len(),
+                _ => unreachable!(),
+            }
+        };
+        assert_eq!(links(&w.bob, &w.b), 1);
+
+        let (mut w, mut f, _) = recover_with_contact(w, true);
+        let relationship = reconnect(&mut w, &mut f);
+        let ask = GroupIntent::AskToRejoin {
+            relationship_id: relationship,
+            room_hint: "Book club".into(),
+        };
+        group_do(&mut f.rt, &f.ctx, ask).unwrap();
+        send_lane(&mut f.rt, &f.ctx);
+        settle_all(&mut [(&mut f.rt, &f.ctx), (&mut w.bob, &w.b)]);
+        pump(&mut w.bob, &w.b);
+        let request_id = rejoin(&w.bob, &w.b).reviews[0].id.clone();
+        let agree = GroupIntent::ResolveRejoin {
+            request_id,
+            agree: true,
+        };
+        group_do(&mut w.bob, &w.b, agree).unwrap();
+        assert_eq!(links(&w.bob, &w.b), 1);
+        let events = commits(&mut w.bob, &w.b);
+        assert!(events.contains(&GroupEvent::DeviceRemoved {
+            conversation_id: conv.clone()
+        }));
+        for _ in 0..3 {
+            commits(&mut w.bob, &w.b);
+        }
+        assert_eq!(links(&w.bob, &w.b), 0, "nobody is left who may read it");
+        let app = w.bob.core.debug_app_state(&w.b).unwrap();
+        assert!(
+            app["groupLinkEnds"]
+                .as_object()
+                .is_none_or(|m| m.is_empty())
+        );
+    }
+
     #[test]
     fn recovered_owner_rejoins_only_through_an_ordinary_invitation() {
         let mut w = world();

@@ -316,6 +316,10 @@ GroupInvite
 - Admin approval is the default join policy for link invites (MUST). A Room may choose open links explicitly, through
   a policy change under `room.manage_admission`.
 - Invites can be rotated/revoked without changing the Room ConversationID.
+- How a link reaches the group (ADR-0373): the link carries the `join_ref`, a digest of the link's own key and the
+  introduction services of the admins who chose to answer it. A request to join is a sealed message request with the
+  requester's signed consent, KeyPackage and account proof. An answering admin's device commits the Add as itself, after
+  that admin's yes or at once in an open Room. A link whose key a departed admin held is ended.
 
 ## Communities / Spaces
 

@@ -131,6 +131,18 @@ pub enum Setting {
     },
     /// Seconds; `None` turns it off.
     DisappearingTimer(Option<u64>),
+    /// A link of the member `issuer` (hex) by which people ask to join (ADR-0373). Made by
+    /// [`GroupIntent::LinkCreate`](super::flow::GroupIntent) only, which also makes its key.
+    LinkIssue {
+        join_ref: String,
+        issuer: String,
+        expires: u64,
+        max_uses: Option<u64>,
+    },
+    /// The end of a link.
+    LinkRevoke {
+        join_ref: String,
+    },
 }
 
 /// What a member may do, one tick each. Sending is [`Setting::MembersMaySend`], adding people
@@ -539,6 +551,19 @@ pub fn diff(before: &GroupState, after: &GroupState) -> Vec<Change> {
         );
     }
     moderation_diff(&before.moderation(), &after.moderation(), &mut ch);
+    // Links (ADR-0373): the change names the link. Only `join_rule` says whether joining became easier.
+    let links = |g: &GroupState| -> std::collections::BTreeSet<String> {
+        (g.invites.iter())
+            .map(|i| crate::crypto::hex(&i.join_ref))
+            .collect()
+    };
+    let (was, is) = (links(before), links(after));
+    for x in is.difference(&was) {
+        ch("link_added", String::new(), x.clone(), false);
+    }
+    for x in was.difference(&is) {
+        ch("link_ended", x.clone(), String::new(), false);
+    }
     out
 }
 

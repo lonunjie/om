@@ -29,7 +29,9 @@ mod blobs;
 mod ceremony;
 pub(crate) mod controller_change;
 mod expressive;
+mod group_links;
 pub use expressive::RoomUpload;
+pub(crate) use group_links::link_op;
 mod group_lane;
 #[cfg(feature = "local-delivery")]
 pub(crate) mod lan_delivery;
@@ -65,6 +67,66 @@ use recovery_peer::KIND_RECOVERY_VETO;
 pub use recovery_peer::{MAX_NOTICE_BYTES, build_notice};
 pub(crate) use recovery_watch::request_views;
 pub(crate) use social::reaction_views;
+
+/// What an introduction service holds for an invite or a group link, verified.
+struct IntroRecord {
+    intro_pk: Vec<u8>,
+    desc: intro::DescriptorInfo,
+    ticket: intro::TicketInfo,
+    request_key: Vec<u8>,
+}
+
+/// Verify the record of descriptor `id` under the intro key a link committed to with `digest`: descriptor and ticket are
+/// signed by that key, belong together and have not ended. The caller checks the ticket's id.
+fn read_intro_record(
+    record: &[u8],
+    digest: &[u8; 32],
+    id: &[u8; 16],
+    now_s: u64,
+) -> Result<IntroRecord, RejectReason> {
+    use RejectReason::*;
+    let parsed = (|| -> Result<_, crypto::Error> {
+        if record.len() > 60_000 {
+            return Err(crypto::Error::Decode("introduction record too large"));
+        }
+        let v = cbor::decode(record)?;
+        // The link commits to the digest of the intro key: check that before verifying any signature.
+        let pk = v.get(3)?.b()?.to_vec();
+        if intro::key_digest(&pk) != *digest {
+            return Err(crypto::Error::Binding("intro key is not the linked one"));
+        }
+        let d = intro::open_intro(v.get(1)?.b()?, intro::LBL_DESCRIPTOR_SIG, &pk)?;
+        let t = intro::open_intro(v.get(2)?.b()?, intro::LBL_TICKET_SIG, &pk)?;
+        let desc = intro::read_descriptor(&d.body)?;
+        let ticket = intro::read_ticket(&t.body)?;
+        Ok((pk, d, t, desc, ticket))
+    })();
+    let (intro_pk, d, t, desc, ticket) = parsed.map_err(|_| IntegrityFailure)?;
+    let request_key = (desc.request_key.clone())
+        .filter(|k| k.len() == hpke::NPK)
+        .ok_or(IntegrityFailure)?;
+    if desc.descriptor_id != *id
+        || ticket.service_binding != *digest
+        || ticket.request_key.as_deref() != Some(request_key.as_slice())
+        || registry()
+            .check_body("ContactDescriptor", &d.body_bytes)
+            .is_err()
+        || registry()
+            .check_body("IntroductionTicket", &t.body_bytes)
+            .is_err()
+    {
+        return Err(IntegrityFailure);
+    }
+    if desc.expires_at_s <= now_s || ticket.expires_at_s <= now_s {
+        return Err(Expired);
+    }
+    Ok(IntroRecord {
+        intro_pk,
+        desc,
+        ticket,
+        request_key,
+    })
+}
 
 pub const INVITE_TTL_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 pub const BUNDLE_TTL_S: u64 = 90 * 24 * 60 * 60;
@@ -1337,7 +1399,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .app
             .invites
             .iter()
-            .filter(|(_, i)| !i.revoked && (!i.used || i.address.is_some()))
+            .filter(|(_, i)| !i.revoked && (!i.used || i.reusable()))
             .map(|(k, _)| k.clone())
             .collect();
         for invite in live {
@@ -1530,6 +1592,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 revoked: false,
                 used: false,
                 address: None,
+                group_link: None,
                 ticket_id: None,
                 previous_ticket: None,
                 ticket_uses: 0,
@@ -3079,6 +3142,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.retry_dirty_heads();
         self.drop_closed_routes();
         self.maintain_addresses();
+        self.maintain_group_links();
         self.refresh_wrappers();
         self.prune_ended_keys();
         self.sync_photos();
@@ -3519,6 +3583,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 | Purpose::DepositReset { .. }
                 | Purpose::GrantKeyFetch { .. }
                 | Purpose::RecoveryFanout
+                | Purpose::ResolveGroupLink { .. }
+                | Purpose::DepositGroupLink { .. }
                 | Purpose::DepositBind { .. } => None,
             }
         };
@@ -3528,6 +3594,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 self.note_no_progress(pos);
                 if self.delete_gave_up(pos) {
                     self.st.app.outbox.remove(pos);
+                    return Ok(());
+                }
+                if self.group_link_gave_up(pos) {
                     return Ok(());
                 }
                 if let Some((op, ..)) = &info {
@@ -3540,6 +3609,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             K::MaybeSent => {
                 self.note_no_progress(pos);
+                if self.group_link_gave_up(pos) {
+                    return Ok(());
+                }
                 // A timeout after the bytes may have left is never a rejection (UI-12): reconcile by exact retry.
                 if let Some((op, ..)) = &info {
                     self.set_outcome(op, OutcomeClass::PendingReconciliation);
@@ -3600,6 +3672,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         self.inbox_done(*kind, Err(reason), &entry.call);
                         return Ok(());
                     }
+                    Purpose::PutInvite { operation_id } => {
+                        self.group_link_put_refused(operation_id);
+                    }
+                    p if self.group_link_refused(p, reason) => return Ok(()),
                     _ => {}
                 }
                 if let Purpose::OpenCeremonyQueue { operation_id }
@@ -3831,6 +3907,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     self.on_address_resolved(&operation_id, &address, &bytes.unwrap_or_default());
                 self.set_outcome(&operation_id, out);
             }
+            Purpose::ResolveGroupLink { invite_id, at } => {
+                self.on_group_link_resolved(&invite_id, at, &bytes.unwrap_or_default());
+            }
+            Purpose::DepositGroupLink { invite_id } => self.group_link_deposited(&invite_id),
             Purpose::ResolveInvite {
                 operation_id,
                 invite_id,
@@ -3871,60 +3951,47 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return rej(IntegrityFailure);
         };
         let now_s = self.now_s();
-        let parsed = (|| -> Result<_, crypto::Error> {
-            if record.len() > 60_000 {
-                return Err(crypto::Error::Decode("introduction record too large"));
-            }
-            let v = cbor::decode(&record)?;
-            // The link commits to the digest of the intro key: check that before verifying any signature.
-            let pk = v.get(3)?.b()?.to_vec();
-            if intro::key_digest(&pk) != link_digest {
-                return Err(crypto::Error::Binding("intro key is not the linked one"));
-            }
-            let d = intro::open_intro(v.get(1)?.b()?, intro::LBL_DESCRIPTOR_SIG, &pk)?;
-            let t = intro::open_intro(v.get(2)?.b()?, intro::LBL_TICKET_SIG, &pk)?;
-            Ok((pk, d, t))
-        })();
-        let Ok((intro_pk, d, t)) = parsed else {
-            return rej(IntegrityFailure);
+        let found = match read_intro_record(&record, &link_digest, &invite16, now_s) {
+            Ok(x) if x.ticket.ticket_id == invite16 => x,
+            Ok(_) => return rej(IntegrityFailure),
+            Err(reason) => return rej(reason),
         };
-        let (Ok(desc), Ok(ticket)) = (intro::read_descriptor(&d.body), intro::read_ticket(&t.body))
-        else {
-            return rej(IntegrityFailure);
-        };
-        let Some(pk) = desc.request_key.clone().filter(|k| k.len() == hpke::NPK) else {
-            return rej(IntegrityFailure);
-        };
-        if desc.descriptor_id != invite16
-            || ticket.ticket_id != invite16
-            || ticket.service_binding != link_digest
-            || ticket.request_key.as_deref() != Some(pk.as_slice())
-            || registry()
-                .check_body("ContactDescriptor", &d.body_bytes)
-                .is_err()
-            || registry()
-                .check_body("IntroductionTicket", &t.body_bytes)
-                .is_err()
-        {
-            return rej(IntegrityFailure);
-        }
-        if desc.expires_at_s <= now_s || ticket.expires_at_s <= now_s {
-            return rej(Expired);
-        }
         // The inviter's introduction service is part of the signed descriptor, so whoever served the descriptor cannot
         // redirect the request; the adapter refuses a locator it will not contact.
         self.send_message_request(
             op,
             OutgoingRequest {
                 ticket16: invite16,
-                request_key: pk,
-                peer_intro_pk: intro_pk,
-                service: desc.intro_service.clone(),
-                label: sanitize_label(&desc.label),
-                payload_limit: ticket.payload_limit,
+                request_key: found.request_key,
+                peer_intro_pk: found.intro_pk,
+                service: found.desc.intro_service,
+                label: sanitize_label(&found.desc.label),
+                payload_limit: found.ticket.payload_limit,
                 accepted_invite: Some(invite_id.to_string()),
             },
         )
+    }
+
+    /// The W0 `MessageRequest` object (spec/cddl/discovery.cddl) on ticket `ticket`, sealed to its request key; it carries
+    /// no sender identity in the clear.
+    fn seal_request(&mut self, ticket: &[u8; 16], pk: &[u8], payload: &[u8]) -> Option<Vec<u8>> {
+        let rk = request_key_digest(pk);
+        let mut rnd = [0u8; 64];
+        self.rng.fill_bytes(&mut rnd);
+        let sealed = hpke::encaps_derand(pk, &rnd);
+        zeroize::Zeroize::zeroize(&mut rnd);
+        let (ss, enc) = sealed.ok()?;
+        let info = hpke::message_request_info(PROFILE_V1, ticket, &rk);
+        let ct = hpke::key_schedule(&ss, &info).seal(b"", payload);
+        Some(cbor::encode(&V::M(vec![
+            (0, V::U(19)),
+            (1, V::U(1)),
+            (2, V::B(ticket.to_vec())),
+            (3, digest(&rk)),
+            (4, V::U(PROFILE_V1)),
+            (5, V::B(enc)),
+            (6, V::B(ct)),
+        ])))
     }
 
     /// Seal and send the MessageRequest for a verified descriptor and ticket (an invite's or a looked-up address's), and
@@ -3990,24 +4057,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if payload.len() as u64 > payload_limit {
             return rej(Quota);
         }
-        let mut rnd = [0u8; 64];
-        self.rng.fill_bytes(&mut rnd);
-        let Ok((ss, enc)) = hpke::encaps_derand(&pk, &rnd) else {
+        let Some(request) = self.seal_request(&invite16, &pk, &payload) else {
             return rej(IntegrityFailure);
         };
-        let info = hpke::message_request_info(PROFILE_V1, &invite16, &rk);
-        let ct = hpke::key_schedule(&ss, &info).seal(b"", &payload);
-        zeroize::Zeroize::zeroize(&mut rnd);
-        // The W0 MessageRequest object (spec/cddl/discovery.cddl); it carries no sender identity in the clear.
-        let request = cbor::encode(&V::M(vec![
-            (0, V::U(19)),
-            (1, V::U(1)),
-            (2, V::B(invite16.to_vec())),
-            (3, digest(&rk)),
-            (4, V::U(PROFILE_V1)),
-            (5, V::B(enc)),
-            (6, V::B(ct)),
-        ]));
         let conv = self.rand_id("conv");
         let person = self.rand_id("person");
         let my_key = self.new_delivery_key(&my_route, DELIVERY_KEY_TTL_S);
@@ -4328,11 +4380,18 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let Some(inv) = self.st.app.invites.get(invite_op).cloned() else {
             return;
         };
+        let (max_bytes, max_payload) = match inv.group_link {
+            Some(_) => (
+                intro::MAX_LINK_REQUEST_BYTES,
+                intro::LINK_PAYLOAD_LIMIT_BYTES,
+            ),
+            None => (intro::MAX_REQUEST_BYTES, intro::PAYLOAD_LIMIT_BYTES),
+        };
         // 1. Single-use, unexpired, unrevoked invites only; 2. a bounded message.
         if inv.revoked
-            || (inv.used && inv.address.is_none())
+            || (inv.used && !inv.reusable())
             || inv.expires_at <= self.now_ms
-            || bytes.len() > intro::MAX_REQUEST_BYTES
+            || bytes.len() > max_bytes
         {
             return;
         }
@@ -4350,7 +4409,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return;
         };
         // The ticket's payload limit plus the AEAD tag bounds the ciphertext, before any other work.
-        if ct.len() as u64 > intro::PAYLOAD_LIMIT_BYTES + intro::AEAD_TAG_BYTES {
+        if ct.len() as u64 > max_payload + intro::AEAD_TAG_BYTES {
             return;
         }
         // 4. The ticket id is this invite's, and the request-key digest is that ticket's key (ADR-0308).
@@ -4362,7 +4421,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         let (seed, request_digest) = (seed.clone(), request_digest.clone());
         // 5. The limiter. A refused request is dropped silently (and counted for the one aggregated notice).
-        if !self.admit_first_contact() {
+        // A group link has its own bound, in the group part and in its tickets, and never crowds out a contact (ADR-0373).
+        if inv.group_link.is_none() && !self.admit_first_contact() {
             return;
         }
         let (Ok(seed), Ok(ticket16)) = (h32(&seed), <[u8; 16]>::try_from(ticket.as_slice())) else {
@@ -4394,9 +4454,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             let route = RelayEntry::from_v(b.get(8)?)
                 .ok_or(crypto::Error::Binding("reply route is not a relay entry"))?;
             let reply_key = KeyMaterial::from_v(b.get(9)?)?;
-            Ok((signer, desc, route, reply_key))
+            // A request to join is never taken for a contact request, nor the other way round.
+            let join = intro::payload_extension(b, crate::groups::link::EXT_REQUEST)?.cloned();
+            if join.is_some() != inv.group_link.is_some() {
+                return Err(crypto::Error::Binding("not what this ticket is for"));
+            }
+            Ok((signer, desc, route, reply_key, join))
         })();
-        let Ok((peer_intro_pk, desc, route, reply_key)) = parsed else {
+        let Ok((peer_intro_pk, desc, route, reply_key, join)) = parsed else {
             return;
         };
         let route_exp = route.expires_at;
@@ -4408,7 +4473,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         // the route (a bounded request deadline: min(route, key)).
         if reply_key.route_binding != route.binding()
             || reply_key.expires_at <= now_s
-            || reply_key.expires_at > now_s + BOOTSTRAP_TTL_S + BOOTSTRAP_CLOCK_SKEW_S
+            || (join.is_none() // a request to join is answered on its group route
+                && reply_key.expires_at > now_s + BOOTSTRAP_TTL_S + BOOTSTRAP_CLOCK_SKEW_S)
             || reply_key.expires_at > route_exp
         {
             return;
@@ -4431,16 +4497,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return;
         }
         if let Some(i) = self.st.app.invites.get_mut(invite_op) {
-            if i.address.is_none() {
+            if !i.reusable() {
                 i.used = true;
             } else if i.ticket_id.as_deref() == Some(hex(&ticket).as_str()) {
                 i.ticket_uses = i.ticket_uses.saturating_add(1);
             }
         }
+        if let (Some(join_ref), Some(request)) = (&inv.group_link, &join) {
+            self.group_link_asked(join_ref, request, &desc.label);
+            return;
+        }
         let label = sanitize_label(&desc.label);
         let request_id = self.rand_id("req");
         let person_id = self.rand_id("person");
-        let auto = inv.address.is_none() && inv.auto_accept_until_ms > self.now_ms;
+        let auto = !inv.reusable() && inv.auto_accept_until_ms > self.now_ms;
         self.st.app.intros.insert(
             request_id.clone(),
             IntroRec {
@@ -4501,7 +4571,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 reason: RejectReason::NotFound,
             };
         };
-        if i.address.is_some() || i.revoked {
+        if i.reusable() || i.revoked {
             return OutcomeClass::Rejected {
                 reason: RejectReason::Invalid,
             };

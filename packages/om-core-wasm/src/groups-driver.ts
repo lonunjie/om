@@ -432,6 +432,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     list: (ctx) => (available() ? core.list(ctx) : []),
     get: (ctx, id: GroupId) => (available() ? core.get(ctx, id) : null),
     invites: (ctx) => (available() ? core.invites(ctx) : []),
+    linkPreview: (ctx, text) => (available() ? (core.linkPreview?.(ctx, text) ?? null) : null),
     messages: (ctx, id) => (available() ? core.messages(ctx, id) : []),
     notices: (ctx, id) => (available() ? core.notices(ctx, id) : []),
     recentChanges: (ctx, id) => (available() ? (core.recentChanges?.(ctx, id) ?? []) : []),

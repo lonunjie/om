@@ -55,7 +55,7 @@ pub fn key_package_hash(key_package: &[u8]) -> [u8; 32] {
     ds_hash(LBL_KEY_PACKAGE_HASH, key_package)
 }
 
-fn sign(
+pub(super) fn sign(
     name: &str,
     label: &str,
     body: Vec<u8>,
@@ -75,7 +75,7 @@ fn sign(
 }
 
 /// The signer and the canonical body, once the signature verifies under the key the caller holds for that device.
-fn open(
+pub(super) fn open(
     name: &str,
     label: &str,
     signed: &[u8],
