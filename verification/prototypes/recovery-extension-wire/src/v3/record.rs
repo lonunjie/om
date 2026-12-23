@@ -365,6 +365,7 @@ impl Walk {
             account_id: ACCOUNT,
             signing_pk: signer(0x85).public(),
             ik: x25519_pub(&[0x95; 32]),
+            capabilities: Default::default(),
         };
         let target_hash = legacy_target.hash();
         let request = RecoveryRequest {

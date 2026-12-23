@@ -111,6 +111,7 @@ impl Fixture {
             account_id: ACCOUNT,
             signing_pk: key.public(),
             ik: x25519_pub(&[ik_seed; 32]),
+            capabilities: Default::default(),
         };
         let origin = credential(ORIGIN, &origin_key, 0x91);
         let selected = credential(SELECTED, &selected_key, 0x92);

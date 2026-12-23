@@ -16,7 +16,8 @@ use om_core::recovery_sheet::{LBL_SHEET_CHECK, OwnerCheckpoint, Sheet, line_chec
 use serde_json::{Value, json};
 
 pub(super) const BASE32: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+pub(super) const BASE64URL: &[u8; 64] =
+    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const KEY: [u8; 32] = sequence(0);
 const ROOT: [u8; 32] = sequence(0x40);
 const SCOPE: [u8; 32] = sequence(0xa0);
@@ -37,11 +38,11 @@ const fn sequence<const N: usize>(start: u8) -> [u8; N] {
     result
 }
 
-fn check(body: &[u8]) -> [u8; 4] {
+pub(super) fn check(body: &[u8]) -> [u8; 4] {
     ds_hash(LBL_SHEET_CHECK, body)[..4].try_into().unwrap()
 }
 
-fn relationship_sheet(root: &Sheet, key: &[u8; 32]) -> Vec<u8> {
+pub(super) fn relationship_sheet(root: &Sheet, key: &[u8; 32]) -> Vec<u8> {
     assert!(root.is_full() && root.checkpoint.is_some());
     let mut binary = root.to_bytes();
     binary[1] = 3;
@@ -54,7 +55,7 @@ fn relationship_sheet(root: &Sheet, key: &[u8; 32]) -> Vec<u8> {
 
 // A matched root sheet supplies the validated canonical scope, port, host and checkpoint.
 // Compare the entire public suffix exactly, including the checkpoint's original bytes.
-fn relationship_key<'a>(binary: &'a [u8], root: &Sheet) -> Option<&'a [u8; 32]> {
+pub(super) fn relationship_key<'a>(binary: &'a [u8], root: &Sheet) -> Option<&'a [u8; 32]> {
     if binary.get(..2)? != [2, 3] || !root.is_full() || root.checkpoint.is_none() {
         return None;
     }
@@ -109,7 +110,7 @@ fn decode_radix(text: &str, alphabet: &[u8], width: usize) -> Option<Vec<u8>> {
     (bits < width && buffer & ((1 << bits) - 1) == 0).then_some(output)
 }
 
-fn relationship_text(text: &str, root: &Sheet) -> Option<[u8; 32]> {
+pub(super) fn relationship_text(text: &str, root: &Sheet) -> Option<[u8; 32]> {
     let text = text.trim();
     let binary = if let Some(token) = text.strip_prefix("om:recover/") {
         decode_radix(token, BASE64URL, 6)?
@@ -140,7 +141,7 @@ fn relationship_text(text: &str, root: &Sheet) -> Option<[u8; 32]> {
     relationship_key(&binary, root).copied()
 }
 
-fn to_sheet_form(compact: &str) -> String {
+pub(super) fn to_sheet_form(compact: &str) -> String {
     compact
         .as_bytes()
         .chunks(24)
@@ -271,6 +272,7 @@ fn rk2_03_snapshot_layer() {
         account_id: CHECKPOINT.account_id,
         signing_pk: signer.public(),
         ik: [0x53; 32],
+        capabilities: Default::default(),
     };
     let policy = RecoveryPolicy::default_for(RecoveryRoot::from_bytes(ROOT).auth_public_key(7), 7);
     let head = Acs {
