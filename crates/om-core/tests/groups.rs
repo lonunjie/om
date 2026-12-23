@@ -477,12 +477,21 @@ fn governance_is_set_by_whoever_is_in_charge_and_only_to_members() {
 }
 
 #[test]
-fn the_product_cap_is_a_policy_constant_below_the_wire_cap() {
+fn the_product_cap_on_people_is_the_wire_cap() {
+    assert_eq!(PRODUCT_MEMBER_CAP, 512);
     let mut s = world();
-    for n in 2..=PRODUCT_MEMBER_CAP as u8 {
-        s = admit(&s, &acct(CREATOR), n, 0x40 + n, &[MEMBER]).unwrap();
+    let mut one = s.membership[0].clone();
+    one.role_ids.clear();
+    for n in s.membership.len()..PRODUCT_MEMBER_CAP {
+        let mut m = one.clone();
+        m.principal.id[..2].copy_from_slice(&(n as u16).to_be_bytes());
+        m.principal.id[2] = 0xee;
+        m.incarnation[..2].copy_from_slice(&(n as u16).to_be_bytes());
+        m.incarnation[2] = 0xee;
+        s.membership.push(m);
     }
-    assert_eq!(s.membership.len(), PRODUCT_MEMBER_CAP);
+    s.normalize();
+    validate_state(&s).unwrap();
     assert_eq!(
         admit(&s, &acct(CREATOR), 200, 0xf0, &[MEMBER])
             .unwrap_err()

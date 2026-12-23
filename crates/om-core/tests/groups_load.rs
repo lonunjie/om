@@ -536,3 +536,94 @@ fn load_report_32_members() {
         println!("{l}");
     }
 }
+
+/// ADR-0369 "Size": what the engine does at `n` device leaves on profile 4, the tree built by batch adds (so parents are
+/// as blank as they get): one more device joining, one message, one change.
+///   OM_SIZE=500 cargo test -p om-core --release --features groups-openmls --test groups_load size_of -- --ignored --nocapture
+#[test]
+#[ignore = "a measurement, not a check"]
+fn size_of_a_large_group() {
+    let n: u16 = std::env::var("OM_SIZE").map_or(200, |v| v.parse().unwrap());
+    let profile = om_core::groups::migration::HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE;
+    let mut rng = InsecureTestRng::from_label(b"size");
+    macro_rules! e {
+        () => {
+            &mut CryptoEnv {
+                rng: &mut rng,
+                now_ms: NOW,
+            }
+        };
+    }
+    let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
+    let mut devs: Vec<Eng> = (0..n)
+        .map(|i| {
+            let mut id = [7u8; 16];
+            id[..2].copy_from_slice(&i.to_be_bytes());
+            Eng::new(&id).unwrap()
+        })
+        .collect();
+    let kps: Vec<Vec<u8>> = (devs.iter_mut().skip(1))
+        .map(|d| d.key_package_for(e!(), profile).unwrap().bytes)
+        .collect();
+    devs[0]
+        .create_group_for(e!(), &GID, &CONV, profile)
+        .unwrap();
+    // device 1 watches: it joins with the first batch and applies every later Commit
+    let (last, rest) = kps.split_last().unwrap();
+    for (i, batch) in rest.chunks(50).enumerate() {
+        let p = devs[0].add_commit(e!(), &GID, batch).unwrap();
+        devs[0].merge_pending(&GID).unwrap();
+        if i == 0 {
+            devs[1].process_welcome(e!(), &p.welcome.unwrap()).unwrap();
+        } else {
+            devs[1].process_commit(e!(), &GID, &p.commit).unwrap();
+        }
+    }
+    let t = Instant::now();
+    let add = devs[0]
+        .add_commit(e!(), &GID, std::slice::from_ref(last))
+        .unwrap();
+    let t_add = ms(t);
+    devs[0].merge_pending(&GID).unwrap();
+    let welcome = add.welcome.unwrap();
+    let t = Instant::now();
+    devs[usize::from(n) - 1]
+        .process_welcome(e!(), &welcome)
+        .unwrap();
+    let t_join = ms(t);
+    let t = Instant::now();
+    devs[1].process_commit(e!(), &GID, &add.commit).unwrap();
+    let t_apply = ms(t);
+    println!(
+        "{n} devices, join: make {t_add:.0} ms, apply {t_apply:.0} ms, joiner {t_join:.0} ms; Commit {} B, Welcome {} B",
+        add.commit.len(),
+        welcome.len()
+    );
+    let t = Instant::now();
+    let ct = devs[0]
+        .encrypt_application(e!(), &GID, &[b'x'; 200])
+        .unwrap();
+    let t_enc = ms(t);
+    let t = Instant::now();
+    devs[1].decrypt_application(&GID, &ct).unwrap();
+    println!(
+        "{n} devices, message of 200 B: send {t_enc:.1} ms, open {:.1} ms; ciphertext {} B",
+        ms(t),
+        ct.len()
+    );
+    // the first change after a batch build touches the blankest tree, the second a path already filled
+    for round in ["first", "second"] {
+        let t = Instant::now();
+        let up = devs[0].update_commit(e!(), &GID).unwrap();
+        let t_make = ms(t);
+        devs[0].merge_pending(&GID).unwrap();
+        let t = Instant::now();
+        devs[1].process_commit(e!(), &GID, &up.commit).unwrap();
+        println!(
+            "{n} devices, {round} change: make {t_make:.0} ms, apply {:.0} ms; Commit {} B; engine snapshot {} B",
+            ms(t),
+            up.commit.len(),
+            devs[1].snapshot().len()
+        );
+    }
+}

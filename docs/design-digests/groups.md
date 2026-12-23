@@ -1,6 +1,6 @@
 # Design summary: groups
 
-<!-- sources: 2ae08f2010f80fe819f94f84d26e1f0202c3851d2c25c2d0a5d092e98361a6cc -->
+<!-- sources: 3dfa5c16a4df24d5f1b22e8ff76a13a4b533c71ae4b6b4c66e613d0faadb2758 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Group code itself needs the originals in full.
@@ -71,7 +71,7 @@
 - Group migration keeps ConversationID and authority through an OM-level signed transition. [ADR-0175 §Decision]
 
 ## Not built, or off (as the sources state)
-- Releases offer groups at profile 3 with a 32-member product cap and 256-device limit; large groups (profile 4), group calls, and service, bridge and community engines stay off. [ADR-0335 §Decision]
+- Groups run on profile 4 where larger groups are on (ADR-0340), else profile 3; the product cap is 512 people and 128 devices, set by what one device can send without a Home that fans out. [ADR-0340 §Decision; ADR-0369 §Size]
 - Ordinary changes are not yet sent to one coordinator; a race is repaired afterwards. A split older than `past_epoch_window`, or in a group with a service or bridge, is not repaired. [ADR-0367 §Decision; ADR-0367 §Consequences]
 - Buffering of early state events, past-epoch window, expiry, attachments, mentions and threads were not built for group events when ADR-0198 landed; check code before relying on either. [ADR-0198 §Evidence and what is not covered]
 - Migration sending and applying, and regular key updates, were not built at ADR-0324; ADR-0331 is a later record on updates, not read for this summary. [ADR-0324 §Decision]

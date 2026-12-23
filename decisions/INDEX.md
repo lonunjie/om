@@ -374,4 +374,5 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0365 — Channels: a Publication with its own account, kept on the owner's Beacon](ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md)
 - [ADR-0366 — What people expect of groups](ADR-0366-what-people-expect-of-groups.md)
 - [ADR-0367 — The creator can leave, and a group does not stay split](ADR-0367-the-creator-can-leave-and-a-group-does-not-stay-split.md)
+- [ADR-0369 — Group controls people expect](ADR-0369-group-controls-people-expect.md)
 - [ADR-0370 — Design gate: own area in full, neighbouring areas by summary](ADR-0370-own-area-in-full-neighbours-by-summary.md)

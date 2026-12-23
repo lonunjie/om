@@ -8026,6 +8026,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0369-group-controls-people-expect.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/ADR-0370-own-area-in-full-neighbours-by-summary.md",
       "class": "adr",
       "domain": "architecture_decisions",

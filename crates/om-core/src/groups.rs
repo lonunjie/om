@@ -25,14 +25,14 @@ pub const LBL_STATE_HASH: &str = "OM-GROUP-CONTROL-HASH-v1";
 pub const LBL_INTENT_HASH: &str = "OM-GROUP-INTENT-HASH-v1";
 pub const LBL_BINDING_HASH: &str = "OM-GROUP-COMMIT-BINDING-HASH-v1";
 
-/// Product cap on members for the reference client (G7, ruling 2026-11-13). A policy constant, not wire: the wire
-/// allows 512 (ADR-0176 F-27). Raising it needs no protocol change.
-pub const PRODUCT_MEMBER_CAP: usize = 32;
+/// Product cap on members: the wire's own 512 (ADR-0176 F-27). The device cap below is what decides (ADR-0369 "Size").
+pub const PRODUCT_MEMBER_CAP: usize = 512;
 /// Product cap on leaves (devices, services and bridges) this device admits into a Room (ADR-0324 rule 3). A policy
-/// constant, not wire: receivers read only the profile's registry limit. Profile 3 allows 256 itself.
-pub const PRODUCT_LEAF_CAP: u64 = 256;
-/// The same cap with larger Rooms turned on: ADR-0314 decision 3.5, until the Room's Home fans out (2.2).
-pub const PRODUCT_LEAF_CAP_LARGE: u64 = 512;
+/// constant, not wire: receivers read only the profile's registry limit. Set by what one device can send without a
+/// Home that fans out: a change is queued once per other device, the Commit in each copy (ADR-0369 "Size").
+pub const PRODUCT_LEAF_CAP: u64 = 128;
+/// The same cap with larger Rooms turned on. Both are bounded by the same queue, so they are the same.
+pub const PRODUCT_LEAF_CAP_LARGE: u64 = 128;
 const WIRE_MEMBER_CAP: usize = 512;
 
 pub const PRINCIPAL_ACCOUNT: u64 = 1;
@@ -1514,6 +1514,10 @@ fn apply_with_device_evidence(
             }
             // a role edit is a grant: every capability and grantable scope must lie inside the actor's ceiling
             let ceiling = parent.ceiling_of(actor);
+            // and nobody strips authority they could not have given: an existing role must lie inside it too (ADR-0369)
+            if parent.role_definitions.iter().any(|r| r.id == d.id) {
+                roles_within_ceiling(parent, actor, std::slice::from_ref(&d.id))?;
+            }
             if !d.grants.iter().all(|c| ceiling.contains(c))
                 || !d
                     .grantable_scope

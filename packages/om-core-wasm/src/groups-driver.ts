@@ -434,6 +434,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     invites: (ctx) => (available() ? core.invites(ctx) : []),
     messages: (ctx, id) => (available() ? core.messages(ctx, id) : []),
     notices: (ctx, id) => (available() ? core.notices(ctx, id) : []),
+    recentChanges: (ctx, id) => (available() ? (core.recentChanges?.(ctx, id) ?? []) : []),
     ...(core.topics === undefined ? {} : { topics: (ctx: ProfileExecutionContext, id: GroupId) => (available() ? core.topics?.(ctx, id) ?? [] : []) }),
     ...(core.scope === undefined ? {} : { scope: (ctx: ProfileExecutionContext, id: GroupId) => (available() ? core.scope?.(ctx, id) ?? [] : []) }),
     settle: (ctx) => (available() ? run(ctx, () => core.settle(ctx)) : Promise.resolve(refused("groups_unavailable"))),
