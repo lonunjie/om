@@ -1,6 +1,6 @@
 # Design summary: messenger baseline
 
-<!-- sources: 1680ea7074af61c8585d4719a7a1a25e6c524d186cf10a452c4df4c0c9d4fbb3 -->
+<!-- sources: c1c2ff23c99fdc7a3a07b6fce09a2bcfd0c072bacd585a186557036e3bc6df14 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 
@@ -51,3 +51,5 @@
 - Only accepted contacts can ring (at most a missed-call notice otherwise). Group ring needs `room.start_call`. Unknown peers, group co-members included, get relay-only candidates. [CALLS_AND_REALTIME_MEDIA §Who may ring; CALLS_AND_REALTIME_MEDIA §RoutePolicy]
 - Group media keys are per sender, given only to joined devices and rotated on every join or leave; MLS epoch alone gives none. [CALLS_AND_REALTIME_MEDIA §Participant-isolated group media keys]
 - Group calls stay off in releases. [ADR-0335 §Decision]
+- Reactions, in 1:1 and groups: keep 64 registers per member and message, show 16, evict by event order, never by arrival. [ADR-0229 §Decision]
+- A synced preference's causal vector is believed only up to what the receiver has itself received from that origin. [ADR-0229 §Decision]
