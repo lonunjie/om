@@ -63,19 +63,23 @@ export const applyWhenIdle = (apply: () => void): (() => void) => {
   return stop;
 };
 
-/** A new worker took over a page that was already controlled: reload once so the page runs the bundle it now serves. */
-const reloadOnTakeover = (): void => {
+/** A new worker took over a page that was already controlled: reload once so the page runs the bundle it now serves. The takeover can come from
+ *  another tab, or land after the person started typing here, so it waits like an update does (`applyWhenIdle`) while the reload would lose something. */
+export const reloadOnTakeover = (reload: () => void = () => { location.reload(); }): void => {
   if (!navigator.serviceWorker.controller) return;
   let done = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (done) return;
     done = true;
-    try {
-      const at = Number(sessionStorage.getItem(RELOAD_KEY) ?? "0");
-      if (Date.now() - at < RELOAD_GAP_MS) return;
-      sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-    } catch { /* no session storage: reload once, as before */ }
-    location.reload();
+    const once = (): void => {
+      try {
+        const at = Number(sessionStorage.getItem(RELOAD_KEY) ?? "0");
+        if (Date.now() - at < RELOAD_GAP_MS) return;
+        sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+      } catch { /* no session storage: reload once, as before */ }
+      reload();
+    };
+    if (hasUnsavedInput() || sessionBusy()) applyWhenIdle(once); else once();
   });
 };
 

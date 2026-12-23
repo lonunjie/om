@@ -15,7 +15,7 @@ import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type
 import {
   AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ExpressivePackImport, ConnectedProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions,
-  GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, digestOfGroup, groupApiOf, useGroupEvents, useGroups, useHeldGroupInvites,
+  GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupApiOf, useGroupEvents, useGroups, useHeldGroupInvites,
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type OnboardingPlatform,
 } from "@om/ui";
 import { OmMark, useScheduledSender } from "@om/ui";
@@ -404,6 +404,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // Omnibar (find or do) and the new-conversation sheet. Both are local: nothing typed in the Omnibar leaves this device.
   const [omniOpen, setOmniOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
+  // What was typed and picked there stays while the sheet is open, even if it is drawn again; closing or creating empties it.
+  const newGroupDraft = useRef<NewGroupDraft | null>(null);
+  const closeNewGroup = (): void => { newGroupDraft.current = null; setNewGroupOpen(false); };
   const [groupsGateOpen, setGroupsGateOpen] = useState<"new_group" | "invitation" | "rejoin" | null>(null);
   // Groups are offered when this device has them, or can get them on first use. Without the module the first tap fetches it; with it, it opens the sheet.
   // A signed release offers no way into Rooms until they are released (ADR-0301); the groups below are then never shown.
@@ -1115,8 +1118,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       {newChatSheet}
       {channelSurface.sheets}
       {newGroupOpen && list.status === "ready" ? (
-        <Sheet title={groupsCopy.newGroup.action} closeLabel={groupsCopy.newGroup.close} onClose={() => { setNewGroupOpen(false); }}>
-          <NewGroup services={services} copy={groupsCopy} chats={list.value} onCreated={() => { groups.refresh(); setNewGroupOpen(false); }} />
+        <Sheet title={groupsCopy.newGroup.action} closeLabel={groupsCopy.newGroup.close} onClose={closeNewGroup}>
+          <NewGroup services={services} copy={groupsCopy} chats={list.value} kept={newGroupDraft} onCreated={() => { groups.refresh(); closeNewGroup(); }} />
         </Sheet>
       ) : null}
       {groupLink === null || !ROOMS_OFFERED ? null : groups.available ? (

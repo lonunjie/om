@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversationId, EncryptedKv, ProfileId } from "@om/platform-api";
 import { MUTE_ALWAYS } from "@om/ui";
-import { createDraftStore, readArchived, readMuted, readScheduled } from "./draftStore";
+import { createDraftStore, flushOnLeave, readArchived, reloadKeepingDrafts, readMuted, readScheduled } from "./draftStore";
 
 const alice = "p-alice" as ProfileId;
 const bob = "p-bob" as ProfileId;
@@ -208,5 +208,40 @@ describe("seen markers", () => {
     expect(store.hasPending()).toBe(true);
     await store.flush();
     expect(store.hasPending()).toBe(false);
+  });
+});
+
+describe("leaving the page", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("writes what was just typed on pagehide even while the page still counts as visible", async () => {
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    const tab = new EventTarget();
+    vi.stubGlobal("document", page);
+    vi.stubGlobal("addEventListener", tab.addEventListener.bind(tab));
+    vi.stubGlobal("removeEventListener", tab.removeEventListener.bind(tab));
+    const { kv, data } = fakeKv();
+    const s = createDraftStore(() => kv);
+    const stop = flushOnLeave(s);
+    s.set(alice, chat("c1"), "half a sentence");
+    tab.dispatchEvent(new Event("pagehide"));
+    await vi.advanceTimersByTimeAsync(0); // well before the save delay
+    expect([...data.keys()]).toEqual(["ui/draft/c1"]);
+    stop();
+  });
+
+  it("a reload the app asks for comes only after the typed words are written", async () => {
+    const { kv, data } = fakeKv();
+    let finish = (): void => undefined;
+    const slow: EncryptedKv = { ...kv, put: (k, v) => new Promise((resolve) => { finish = () => { void kv.put(k, v).then(resolve); }; }) };
+    const s = createDraftStore(() => slow);
+    s.set(alice, chat("c1"), "see you");
+    const written: number[] = [];
+    const done = reloadKeepingDrafts(s, () => { written.push(data.size); });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(written).toEqual([]);
+    finish();
+    await done;
+    expect(written).toEqual([1]);
   });
 });

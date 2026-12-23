@@ -95,6 +95,21 @@ interface Entry { drafts: Map<ConversationId, string>; dirty: Set<ConversationId
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
+/** Writes drafts when the tab is hidden or the page goes away. `pagehide` can come while the page still counts as visible (a reload), so it
+ *  always writes. Best effort: a browser may end the page before the write is done. Returns a stop function. */
+export function flushOnLeave(drafts: Pick<DraftStore, "flush">): () => void {
+  const hidden = (): void => { if (document.visibilityState === "hidden") void drafts.flush(); };
+  const leaving = (): void => { void drafts.flush(); };
+  document.addEventListener("visibilitychange", hidden);
+  globalThis.addEventListener("pagehide", leaving);
+  return () => { document.removeEventListener("visibilitychange", hidden); globalThis.removeEventListener("pagehide", leaving); };
+}
+
+/** A reload the app itself asks for: what was typed is sealed first. */
+export function reloadKeepingDrafts(drafts: Pick<DraftStore, "flush">, reload: () => void = () => { globalThis.location.reload(); }): Promise<void> {
+  return drafts.flush().then(reload, reload);
+}
+
 export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): DraftStore {
   const entries = new Map<ProfileId, Entry>();
   let timer: ReturnType<typeof setTimeout> | undefined;

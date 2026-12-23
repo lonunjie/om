@@ -31,7 +31,7 @@ import { clearGuest, clearLinking, isLinking, markLinking, forgetJoin, guestStag
 import type { HomeHost } from "./homeSettings";
 import type { CallMediaProvider } from "@om/provider-http";
 import { pushQuieter, unavailableProvider, type ConfiguredProvider } from "./provider";
-import { createDraftStore, type DraftStore } from "./draftStore";
+import { createDraftStore, flushOnLeave, reloadKeepingDrafts, type DraftStore } from "./draftStore";
 import { browserPollPace } from "./pollPace";
 import { createProfileRegistry, type ProfileRegistry } from "./registry";
 import { clearPendingSafetyCode, readPendingSafetyCode, savePendingSafetyCode } from "./safetyCode";
@@ -260,12 +260,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
   const setIdle = useCallback((minutes: IdleMinutes): void => { writeIdleMinutes(minutes); setIdleState(minutes); }, []);
 
   // Closing or hiding the tab can end the page without a lock: write drafts while the vault is still open.
-  useEffect(() => {
-    const save = (): void => { if (document.visibilityState === "hidden") void drafts.flush(); };
-    document.addEventListener("visibilitychange", save);
-    globalThis.addEventListener("pagehide", save);
-    return () => { document.removeEventListener("visibilitychange", save); globalThis.removeEventListener("pagehide", save); };
-  }, [drafts]);
+  useEffect(() => flushOnLeave(drafts), [drafts]);
 
   // Coming back to the app (or the network) is the moment to ask at once, whatever pace OM was keeping.
   useEffect(() => {
@@ -283,7 +278,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
     const wiped = await vault.deleteProfileVault(id);
     await registryRef.current.remove(id);
     navigate(CHATS, { replace: true });
-    globalThis.location.reload(); // the remaining identities (or first-run setup) start fresh
+    await reloadKeepingDrafts(drafts); // the remaining identities (or first-run setup) start fresh
     if (!wiped.ok) throw new Error("vault not deleted");
   }, [rt, drafts, vault, boundAlerts]);
   const begin = useCallback((): void => {
@@ -380,10 +375,10 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
   const groupsSetup = useMemo<GroupsSetup | undefined>(() => (!ROOMS_OFFERED || rt.groups.available() || scopeFor !== undefined ? undefined : {
     enable: async ({ newGroup }) => {
       const r = await prepareGroups();
-      if (r.ok) { if (newGroup) rememberOpenNewGroup(); globalThis.location.reload(); }
+      if (r.ok) { if (newGroup) rememberOpenNewGroup(); await reloadKeepingDrafts(drafts); }
       return r;
     },
-  }), [rt, scopeFor]);
+  }), [rt, scopeFor, drafts]);
   const active = useActiveProfile();
   const capture = useCaptureContext();
   const activeId = active?.id ?? null;
