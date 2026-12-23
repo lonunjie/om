@@ -3,7 +3,7 @@
 // The page also keeps what was ignored, so a wrong tap can be taken back.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IntroductionLoad, IntroductionRequest } from "@om/platform-api";
-import { Button, Icon, IconButton, MessageRequest, QuietUndo, StrangerPressure, Text, introductionCollisions, resolveIntent, resumeHeld, type ConversationServices, type HoldStore } from "@om/ui";
+import { Button, Icon, IconButton, MessageRequest, QuietUndo, StrangerPressure, Text, introductionCollisions, resolveIntent, resumeHeld, focusLost, type ConversationServices, type HoldStore } from "@om/ui";
 import { conversationCopy, groupsCopy, requestsCopy as c } from "../copy/en";
 
 /** How long Accept can be undone before anything is sent (ADR-0360). Block acts at once and can be undone later (ADR-0362). */
@@ -90,6 +90,15 @@ export function useRequests(services: ConversationServices): Requests {
 
 interface Named { readonly id: string; readonly name: string }
 
+/** Ignore removes the card that had focus: land on where it went (the row that opens it, or the list of ignored ones). */
+function useLandAfterIgnore(count: number, selector: string): void {
+  const seen = useRef(count);
+  useEffect(() => {
+    if (count > seen.current && focusLost()) document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+    seen.current = count;
+  }, [count, selector]);
+}
+
 /** Where a card was blocked a moment ago: what happened, and the way back. */
 function BlockedRows({ services, state, list }: { readonly services: ConversationServices; readonly state: Requests; readonly list: readonly IntroductionRequest[] }) {
   const report = services.reportForm;
@@ -138,6 +147,7 @@ export function RequestsOnTop({ services, requests, contacts, heading, onOpen }:
   const { invited, others, ignored, blocked, throttled, ignore } = requests;
   const undoable = blocked.filter((r) => r.viaAddress !== true);
   const row = others.length > 0 || ignored.length > 0 || blocked.length > 0 || throttled;
+  useLandAfterIgnore(ignored.length, ".om-requests-row");
   if (invited.length === 0 && !row) return null;
   return (
     <section className="om-page om-stack" aria-label={heading}>
@@ -160,6 +170,7 @@ export function RequestsPage({ services, requests, contacts, backLabel, onBack }
   readonly services: ConversationServices; readonly requests: Requests; readonly contacts: readonly Named[]; readonly backLabel: string; readonly onBack: () => void;
 }) {
   const { invited, others, ignored, blocked, ignore, restore, unblock } = requests;
+  useLandAfterIgnore(ignored.length, ".om-requests-ignored > summary");
   return (
     <>
       <header className="om-page-head om-requests-head">

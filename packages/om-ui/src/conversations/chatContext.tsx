@@ -129,7 +129,12 @@ export function DeleteConfirm({ copy, onConfirm, onCancel }: { readonly copy: Co
     <div ref={panel} className="om-conv-view__confirm" role="group" aria-label={copy.deleteTitle}>
       <p>{copy.deleteBody}</p>
       <span className="om-edit__actions">
-        <Button variant="danger" onClick={onConfirm}>{copy.deleteConfirm}</Button>
+        <Button variant="danger" onClick={() => {
+          // The question, this button and the message's own Delete all go: stay on the message, which says it was deleted.
+          const row = panel.current?.closest("li");
+          if (row) { row.tabIndex = -1; row.focus({ preventScroll: true }); }
+          onConfirm();
+        }}>{copy.deleteConfirm}</Button>
         <Button variant="quiet" onClick={onCancel}>{copy.cancel}</Button>
       </span>
     </div>

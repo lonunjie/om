@@ -8,7 +8,7 @@ import { browserSignInStore, routeSignInReturn } from "./core/cloudflareSetup";
 import { applyWhenIdle, registerServiceWorker } from "./sw/register";
 import { startDiagLog, diagLog } from "./core/diagLog";
 import { appVersion } from "./core/HelpScreen";
-import { setFileSaver } from "@om/ui";
+import { announceMountedStatuses, setFileSaver } from "@om/ui";
 import { hostFileSaver } from "./core/hostSave";
 import { hostBridge } from "@om/web-platform";
 import { appReturnUrl } from "./core/appReturn";
@@ -20,6 +20,9 @@ if (!root) throw new Error("missing #root");
 
 // The local diagnostic log (Settings > Help and about): start-up, going on or off line, uncaught errors. Never sent.
 startDiagLog(diagLog, appVersion());
+
+// Status lines that appear with their words are said through a region that was there before them.
+announceMountedStatuses();
 
 // An invitation link opened in this tab: read the token from the address fragment before anything renders.
 watchInviteAddress();
