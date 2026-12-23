@@ -1,6 +1,7 @@
 // Shared steps of the real-Core groups specs: each person is a browser context of their own (their own storage, vault, Core and groups
 // module), all over the real carriage on the local reference Home (the Worker bundle in workerd). Nothing here reads Core's state: a person
 // does only what a person can do on screen. The only thing passed between contexts is the invite link a person would send in any chat app.
+import { writeFile } from "node:fs/promises";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
 import { chooseOwnRelay, noPasskeys, reopen, toList, walkSetup } from "./helpers.ts";
@@ -43,10 +44,35 @@ function watch(name: string, page: Page, context: BrowserContext): Person {
   return { name, page, context, wire, wasm, trail };
 }
 
+// Runs in the page, so that a failed run can tell lost typing apart: which text box was focused, typed into or taken off the screen, and
+// how long its text was. A box keeps its number for as long as it is the same element, so a replaced box shows as a new number.
+function typingProbe(): void {
+  const ids = new WeakMap<Element, number>();
+  let next = 0;
+  const describe = (t: unknown): string => {
+    if (!(t instanceof Element)) return "?";
+    let id = ids.get(t);
+    if (id === undefined) { id = ++next; ids.set(t, id); }
+    const label = t.getAttribute("aria-label");
+    const value = t instanceof HTMLTextAreaElement || t instanceof HTMLInputElement ? ` length=${t.value.length}` : "";
+    return `${t.tagName.toLowerCase()}#${id}${label === null ? "" : ` "${label}"`}${value}`;
+  };
+  for (const type of ["focusin", "focusout", "beforeinput", "input"]) {
+    document.addEventListener(type, (e) => { console.debug(`probe ${type} ${describe(e.target)}`); }, true);
+  }
+  new MutationObserver((records) => {
+    for (const node of records.flatMap((r) => [...r.removedNodes])) {
+      if (!(node instanceof Element)) continue;
+      for (const box of [node, ...node.querySelectorAll("textarea")]) if (box instanceof HTMLTextAreaElement) console.debug(`probe removed ${describe(box)}`);
+    }
+  }).observe(document, { childList: true, subtree: true });
+}
+
 async function newPage(browser: Browser, baseURL = GROUPS_APP): Promise<{ page: Page; context: BrowserContext }> {
   const context = await browser.newContext({ baseURL });
   const page = await context.newPage();
   await noPasskeys(page);
+  await page.addInitScript(typingProbe);
   return { page, context };
 }
 
@@ -236,14 +262,31 @@ export function expectSealedOnly(p: Person, plaintexts: readonly RegExp[]): void
   }
 }
 
-/** Closes everyone; a test that failed first keeps each person's screen and trail with its results. */
+/** What is on the screen now: where the focus is, what each text box holds and whether a dialog is open. */
+const screenState = (p: Person): Promise<string> => p.page.evaluate(() => {
+  const describe = (e: Element | null): string => (e === null ? "none" : `${e.tagName.toLowerCase()} ${e.getAttribute("aria-label") ?? e.id}`);
+  return JSON.stringify({
+    path: location.pathname,
+    focus: describe(document.activeElement),
+    boxes: [...document.querySelectorAll("textarea")].map((b) => ({ box: describe(b), value: b.value })),
+    dialogs: [...document.querySelectorAll("dialog[open], [role=dialog]")].map(describe),
+  }, null, 2);
+});
+
+/**
+ * Closes everyone; a test that failed first writes each person's screen, accessibility tree, text boxes and trail into its result folder,
+ * which the browser-tests run keeps (attachments given as a body leave no file there).
+ */
 export async function closeAll(people: readonly Person[]): Promise<void> {
   const info = test.info();
   if (info.status !== info.expectedStatus) {
     for (const p of people) {
-      const shot = await p.page.screenshot({ timeout: 10_000 }).catch(() => undefined);
-      if (shot !== undefined) await info.attach(`${p.name}-screen`, { body: shot, contentType: "image/png" });
-      await info.attach(`${p.name}-trail`, { body: p.trail.join("\n"), contentType: "text/plain" });
+      const file = (suffix: string): string => info.outputPath(`${p.name}-${suffix}`);
+      // Each part on its own: a page that hangs or has closed must not cost the others.
+      await writeFile(file("trail.txt"), p.trail.join("\n")).catch(() => undefined);
+      await p.page.screenshot({ path: file("screen.png"), timeout: 10_000 }).catch(() => undefined);
+      await p.page.locator("body").ariaSnapshot({ timeout: 10_000 }).then((tree) => writeFile(file("page.yml"), tree)).catch(() => undefined);
+      await screenState(p).then((state) => writeFile(file("state.json"), state)).catch(() => undefined);
     }
   }
   for (const p of people) await p.context.close().catch(() => undefined);

@@ -134,7 +134,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): 
         const id = key.slice(PREFIX.length) as ConversationId;
         if (e.dirty.has(id) || e.drafts.has(id)) continue; // what was typed since opening wins over what was saved
         const got = await kv.get(key);
-        if (!got.ok || got.value === undefined) continue;
+        if (!got.ok || got.value === undefined || e.dirty.has(id) || e.drafts.has(id)) continue; // typed or sent while this was being read
         try { e.drafts.set(id, decoder.decode(got.value)); } catch { /* not text: skip it */ }
       }
     } catch { /* storage unavailable: drafts live in memory for this visit */ }
