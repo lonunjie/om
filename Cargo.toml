@@ -16,13 +16,60 @@ repository = "https://github.com/lonunjie/om"
 unsafe_code = "forbid"
 unused_must_use = "deny"
 
+# Size first: the groups Core must fit the ADR-0187 budget (apps/web/build/size-budget.json). The cryptography crates below stay at 3.
 [profile.release]
-opt-level = 3
+opt-level = "s"
 lto = "thin"
 codegen-units = 1
 debug = false
 panic = "abort"
 strip = "symbols"
+
+# The primitives doing the heavy work keep full optimisation in release (speed, and the code generation they had before).
+[profile.release.package.libcrux-ml-kem]
+opt-level = 3
+[profile.release.package.libcrux-ml-dsa]
+opt-level = 3
+[profile.release.package.libcrux-sha3]
+opt-level = 3
+[profile.release.package.libcrux-intrinsics]
+opt-level = 3
+[profile.release.package.libcrux-secrets]
+opt-level = 3
+[profile.release.package.libcrux-traits]
+opt-level = 3
+[profile.release.package.curve25519-dalek]
+opt-level = 3
+[profile.release.package.ed25519-dalek]
+opt-level = 3
+[profile.release.package.x25519-dalek]
+opt-level = 3
+[profile.release.package.keccak]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.sha3]
+opt-level = 3
+[profile.release.package.shake]
+opt-level = 3
+[profile.release.package.sponge-cursor]
+opt-level = 3
+[profile.release.package.chacha20]
+opt-level = 3
+[profile.release.package.chacha20poly1305]
+opt-level = 3
+[profile.release.package.poly1305]
+opt-level = 3
+[profile.release.package.aes]
+opt-level = 3
+[profile.release.package.aes-gcm]
+opt-level = 3
+[profile.release.package.aes-gcm-siv]
+opt-level = 3
+[profile.release.package.ghash]
+opt-level = 3
+[profile.release.package.polyval]
+opt-level = 3
 
 # Crypto dependencies are slow unoptimised (ML-DSA/ML-KEM); keep tests quick without touching first-party debug info.
 [profile.dev.package."*"]
