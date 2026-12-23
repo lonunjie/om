@@ -90,6 +90,11 @@ thread_local! {
 pub static TEST_OMIT_NOTICE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// Test switch of the recovery evidence in a device-link approval: 1 left out, 2 altered request, 3 every entry twice;
+/// 4 the offer skips its early check, so the approval has to refuse by itself.
+/// Process-global: a test binary of its own.
+pub static TEST_LINK_DOSSIER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
 /// TEST ONLY: while set, an approving Core corrupts the approval binding (the new device must adopt nothing).
 /// Process-global: its test lives in a test binary of its own.
 /// Test switch of the recovery approval reply (a controller that misbehaves): 1 changed target, 2 other request digest,

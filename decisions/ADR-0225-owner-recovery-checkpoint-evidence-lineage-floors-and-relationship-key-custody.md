@@ -64,3 +64,31 @@ The new second code and the segment field are a custody and a plaintext shape. T
 ## Traces
 
 Related: ADR-0141, ADR-0195, ADR-0199, ADR-0200, ADR-0201, ADR-0202, ADR-0203, ADR-0205, ADR-0216.
+
+## Amendment 2026-12-24: the record segment is not built, and what the first release does without it
+
+Nothing in the decision changes. This records what the code does today, from reading it, with one Core test run for the last point under "Is the first release safe without it".
+
+### Not built
+
+- **`anchor_segment`.** It is absent from the CDDL, the field registry, both codecs, the writer and the reader. Its exact form is key 4 of `acs_evidence`, fixed by ADR-0230 section 5. ADR-0230 is gated: no code may ship before vectors `RK2-01` to `RK2-04` exist from two independent codecs and a specialist has signed off. Offline prototype vectors exist for `RK2-01` and `RK2-03`, but none named `RK2-02` or `RK2-04` (the one for the segment), and no sign-off is recorded in this repository. So the field was not added. ADR-0238 (key 5) and ADR-0242 (key 6) are gated in the same way.
+- **The `anchor` in the `RecoveryKit`** (key 11 in ADR-0230). The device that makes a replacement code keeps the anchor in its local state instead. A device that receives the kit does not get it and assumes the account's first state.
+
+### Built
+
+- Verification forward from the saved checkpoint (section 1), when the checkpoint is among the states the record carries: the head and at most 8 before it.
+- The recovery status compares the head with the anchor. At 9 or more account changes after the anchor the checkpoint is no longer carried, and the status is "needs a new safety code". A device that recovered with a code reports the same until the code is replaced.
+- Record floors by scope and locator, with the bound of 16, the 400-day rule and the migration (section 3).
+- The empty relationship snapshot in Maximum Privacy (part of section 4). The second written code, the independent key and the use of key 8 are not built.
+
+### Is the first release safe without it
+
+**It fails closed, with one limit.** A separate limit on linking after a recovery is recorded below. Records are written in normal use, and none carries the field. A saved code whose checkpoint is not in the record gives the evidence-needed state, and the device stays restricted. It never adopts an account state it could not verify.
+
+- **Limit.** After 9 account changes, a person who has lost every device cannot recover with the old code alone; another device must approve. A new safety code fixes this if it is made before the devices are lost. The warning appears on the recovery screen only.
+- **Status on a second controller.** The kit carries neither the anchor nor the fact of a recovery. A second controller still does not report a used code as "ready": the recovered device does not pass the kit on until the code is replaced (ADR-0374, with tests).
+- **Linking after a recovery.** Until ADR-0374, a device linked after a recovery ended in "failed" although the approval was committed. Now linking works after a recovery that a surviving controller also signed. After a recovery with the code alone it is refused before anything changes, and ADR-0374 section 4 holds the open question.
+
+### Adding the field later
+
+Readers refuse an unknown key. If a later version simply starts to write key 4, an older controller of the same account cannot read the record and stops updating it, and an older app cannot recover from it. So either the reader ships in a release before the writer, or the record gets a new version, as ADR-0242 requires where a field cannot safely be added to records already in use. Which one is to be decided when the gate opens.

@@ -502,7 +502,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         {
             return rej(Conflict);
         }
-        let (Some((head, ..)), Some(me)) = (
+        let (Some((head, chain, creds)), Some(me)) = (
             self.acs_head(),
             self.st.device.as_ref().map(|d| d.device_id),
         ) else {
@@ -510,6 +510,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         };
         if !head.control.contains(&me) || head.quarantined.contains(&me) {
             return rej(Unauthorized);
+        }
+        // ADR-0374: say it before a link is shown, not after a new device asked.
+        let refused = !new_device_accepts(&chain, &creds, &self.dossier_value(&chain));
+        #[cfg(feature = "test-loopback")]
+        let refused = refused
+            && crate::runtime::TEST_LINK_DOSSIER.load(std::sync::atomic::Ordering::SeqCst) != 4;
+        if refused {
+            return rej(Unsupported);
         }
         if self
             .st
@@ -1095,6 +1103,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         };
         let mut chain_all = chain.clone();
         chain_all.push(signed.clone());
+        // ADR-0374: the evidence for the chain's recovery links goes with the approval, and the new device's own check
+        // runs here first. A chain it would refuse is refused now, with the account unchanged.
+        let dossier = self.dossier_value(&chain_all);
+        if !new_device_accepts(&chain_all, &creds_all, &dossier) {
+            return Err(Unsupported);
+        }
         // ADR-0193: every other device the parent head lists is owed this notice, durably and in this same
         // transaction. A sibling with no path yet is `Waiting`; the approval does not depend on a path now unless the
         // person asked for the strict reading.
@@ -1157,7 +1171,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         };
         // ADR-0195: an approval that does not fit one message goes out in the continuation form: the same message
         // without the chain and credentials, carrying a manifest of them, followed by indexed chunks.
-        let use_cont = approval.len() > INLINE_APPROVAL_MAX;
+        let dossier = (!dossier.is_empty()).then(|| V::A(self.approval_dossier(dossier)));
+        let dossier_len = dossier.as_ref().map_or(0, |d| cbor::encode(d).len());
+        let use_cont = approval.len() + dossier_len > INLINE_APPROVAL_MAX;
         let (chunk_msgs, manifest) = if use_cont {
             let chunks = cont_chunks(&chain_all, &creds_all).ok_or(TooLarge)?;
             let digest = lc::manifest_digest(&chain_all, &creds_all);
@@ -1211,6 +1227,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         ]),
                     ));
                     m.push((13, V::B(cont_tag.to_vec())));
+                }
+                if let Some(d) = dossier {
+                    m.push((14, d));
                 }
             }
             cbor::encode(&v)
@@ -1295,6 +1314,31 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return Vec::new();
         }
         notice
+    }
+
+    /// TEST ONLY (`test-loopback`): an approver that sends recovery evidence its own check did not see.
+    fn approval_dossier(&self, dossier: Vec<V>) -> Vec<V> {
+        #[cfg(feature = "test-loopback")]
+        match crate::runtime::TEST_LINK_DOSSIER.load(std::sync::atomic::Ordering::SeqCst) {
+            1 => return vec![],
+            2 => {
+                return dossier
+                    .into_iter()
+                    .map(|mut e| {
+                        if let V::M(m) = &mut e
+                            && let Some((_, V::B(request))) = m.iter_mut().find(|(k, _)| *k == 3)
+                            && let Some(last) = request.last_mut()
+                        {
+                            *last ^= 1;
+                        }
+                        e
+                    })
+                    .collect();
+            }
+            3 => return dossier.iter().chain(&dossier).cloned().collect(),
+            _ => {}
+        }
+        dossier
     }
 
     /// A `DeviceEnrollmentNotice` for `device` at `child`, signed by the approving device. The notice's signer role is
@@ -1771,7 +1815,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let Ok(approver) = <[u8; 16]>::try_from(approver.as_slice()) else {
             return false;
         };
-        let Ok(head) = control::verify_chain(&chain, &creds) else {
+        let Some((head, links)) = verify_linked_chain(&chain, &creds, v.opt(14)) else {
             return false;
         };
         let (Some(dev), true) = (self.st.device.as_ref(), head.account_id == account) else {
@@ -1856,6 +1900,16 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let my_id = hex(&dev.device_id);
         self.st.app.acs_chain = acs_chain;
         self.st.app.acs_credentials = acs_creds;
+        self.st.app.recovery_links = links
+            .into_iter()
+            .map(|l| crate::state::RecoveryLinkRec {
+                child_hash: hex(&l.child_hash),
+                policy: hex(&l.policy),
+                next_policy: hex(&l.next_policy),
+                request: hex(&l.request),
+                elapsed_seconds: l.elapsed_seconds,
+            })
+            .collect();
         self.st.app.label = label;
         self.st.app.created_at = self.now_ms;
         self.st.app.device_meta.insert(
@@ -2236,6 +2290,41 @@ pub(super) fn stage_enrollment(
         creds: all_creds,
         extended,
     })
+}
+
+/// The chain of an approval, verified as a device that has seen none of its history (ADR-0374). `dossier` is key 14: the
+/// policy and request of each recovery link (ADR-0190 section 3.2). A new device observed no waiting interval, so it
+/// credits none: a recovery that a surviving controller co-signed verifies, and one by the recovery key alone does not.
+/// An entry that names no link of this chain, or a repeated one, refuses the whole.
+fn verify_linked_chain(
+    chain: &[Vec<u8>],
+    creds: &[Vec<u8>],
+    dossier: Option<&V>,
+) -> Option<(Acs, Vec<control::RecoveryLinkEvidence>)> {
+    let links: Vec<_> = recovery_peer::parse_dossier(dossier)?
+        .into_iter()
+        .map(|d| control::RecoveryLinkEvidence {
+            child_hash: d.child_hash,
+            policy: d.policy,
+            next_policy: d.next_policy,
+            request: d.request,
+            elapsed_seconds: 0,
+        })
+        .collect();
+    let head = control::verify_chain_with(chain, creds, &links).ok()?;
+    (control::dossier_of(chain, &links).len() == links.len()
+        && links
+            .iter()
+            .enumerate()
+            .all(|(i, l)| links[..i].iter().all(|p| p.child_hash != l.child_hash)))
+    .then_some((head, links))
+}
+
+/// Would a new device accept this chain with this evidence? A chain past the protocol's length is left to the size
+/// checks, which have their own answer.
+fn new_device_accepts(chain: &[Vec<u8>], creds: &[Vec<u8>], dossier: &[V]) -> bool {
+    chain.len() > MAX_STATES
+        || verify_linked_chain(chain, creds, Some(&V::A(dossier.to_vec()))).is_some()
 }
 
 /// ADR-0195: the chain states and then the credentials, in order, packed into chunks of about `CONT_CHUNK_BODY` bytes

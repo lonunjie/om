@@ -106,14 +106,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// A contact bound by an earlier build may have no retained genesis proof. An unknown starting digest asks
     /// for the whole chain using the existing refresh response, which still has to match the contact's pin.
     pub(crate) fn ask_room_head_proof(&mut self, conv: &str) {
-        if self.st.app.relationships.get(conv).is_some_and(|r| {
-            !self
-                .st
-                .app
-                .group_carriage
-                .peer_chains
-                .contains_key(&r.peer_account_id)
-        }) {
+        let app = &self.st.app;
+        if (app.relationships.get(conv)).is_some_and(|r| !app.carry_proof_current(r)) {
             self.ask_head_from(conv, true);
         }
     }

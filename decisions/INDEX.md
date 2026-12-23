@@ -380,3 +380,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0371 — Blocking, pausing, limits and slow mode in groups](ADR-0371-group-moderation-operations.md)
 - [ADR-0372 — A member's invitation completes with signed proof](ADR-0372-a-members-invitation-completes-with-signed-proof.md)
 - [ADR-0373 — Group links](ADR-0373-group-links.md)
+- [ADR-0374 — Linking a device after a recovery](ADR-0374-linking-a-device-after-a-recovery.md)

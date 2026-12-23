@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Linking a new device to an account whose chain crosses a recovery (ADR-0190 section 3.2).
+
+mod common;
+
+use common::confirmation as nonce;
+use common::recovery_world::{
+    DELAY_MS, Fresh, World, adopt_via_approval, fresh, mono, place, world,
+};
+use om_core::api::*;
+use om_core::crypto::binding::Acs;
+use om_core::runtime::{Runtime, settle_all};
+use om_core::state::{ProfileState, RecoveryRecordStatus};
+
+/// Alice lost her devices and recovered with the code alone, after the full wait.
+fn recovered_alone() -> (World, Fresh) {
+    let w = world();
+    let mut f = fresh(&w.net);
+    f.begin(&w.sheet);
+    assert_eq!(
+        f.go("req", IntentBody::RequestRecovery),
+        Some(OutcomeClass::Committed)
+    );
+    f.tick(&mono(1, 0));
+    f.tick(&mono(1, DELAY_MS + 5));
+    assert!(f.view().is_none(), "account recovery finished");
+    (w, f)
+}
+
+/// Alice's surviving controller approved the recovery, so nobody waited.
+fn recovered_with_approval() -> (World, Fresh) {
+    let mut w = world();
+    let mut f = fresh(&w.net);
+    f.begin(&w.sheet);
+    adopt_via_approval(&mut w, &mut f);
+    assert!(f.view().is_none(), "account recovery finished");
+    (w, f)
+}
+
+fn chain_len(rt: &Runtime, ctx: &ProfileExecutionContext) -> usize {
+    rt.core.debug_app_state(ctx).unwrap()["acsChain"]
+        .as_array()
+        .unwrap()
+        .len()
+}
+
+struct NewDevice {
+    rt: Runtime,
+    ctx: ProfileExecutionContext,
+}
+
+fn offer(f: &mut Fresh) -> Option<LinkOfferView> {
+    f.go("enr", IntentBody::OfferDeviceLink);
+    f.rt.query::<Option<LinkOfferView>>(Query::GetLinkOffer {
+        ctx: f.ctx.clone(),
+        operation_id: "enr".into(),
+    })
+}
+
+/// The new device opens the link and asks to join.
+fn ask(w: &World, f: &mut Fresh) -> NewDevice {
+    let link = offer(f).expect("an offer").link;
+    let mut rt = Runtime::new("phone", &w.net);
+    let ctx = rt.open("p-n");
+    rt.dispatch(&ctx, "ask", IntentBody::RequestDeviceLink { link });
+    settle_all(&mut [(&mut f.rt, &f.ctx), (&mut rt, &ctx)]);
+    NewDevice { rt, ctx }
+}
+
+fn approve(f: &mut Fresh, n: &mut NewDevice) -> Option<OutcomeClass> {
+    let pending: DevicesView = f.rt.query(Query::GetDevices { ctx: f.ctx.clone() });
+    let request_id = pending.link_requests[0].request_id.clone();
+    let confirmation = nonce(&mut f.rt, &f.ctx, "ApproveDeviceLink", &request_id);
+    let out = f.go(
+        "ok",
+        IntentBody::ApproveDeviceLink {
+            request_id,
+            confirmation,
+        },
+    );
+    settle_all(&mut [(&mut f.rt, &f.ctx), (&mut n.rt, &n.ctx)]);
+    out
+}
+
+fn asked(n: &NewDevice) -> LinkRequestState {
+    n.rt.query::<Option<LinkRequestView>>(Query::GetLinkRequest {
+        ctx: n.ctx.clone(),
+        operation_id: "ask".into(),
+    })
+    .unwrap()
+    .state
+}
+
+const REFUSED: Option<OutcomeClass> = Some(OutcomeClass::Rejected {
+    reason: RejectReason::Unsupported,
+});
+
+/// The surviving controller signed the recovery, so the new device can check it with no waiting time of its own.
+#[test]
+fn a_device_links_after_an_approved_recovery() {
+    let (w, mut f) = recovered_with_approval();
+    let mut n = ask(&w, &mut f);
+    assert_eq!(approve(&mut f, &mut n), Some(OutcomeClass::Committed));
+    assert_eq!(chain_len(&f.rt, &f.ctx), 3);
+    assert_eq!(chain_len(&n.rt, &n.ctx), 3, "the new device joined");
+    assert_eq!(asked(&n), LinkRequestState::Approved);
+    // It keeps the evidence, and records that it waited for nothing.
+    let links = n.rt.core.debug_app_state(&n.ctx).unwrap()["recoveryLinks"].clone();
+    assert_eq!(links.as_array().unwrap().len(), 1);
+    assert_eq!(links[0]["elapsedSeconds"], 0);
+}
+
+/// Nobody but the holder of the code vouched for this recovery. A new device did not see the wait and must not take the
+/// approver's word for it, so the person is told before a link is shown.
+#[test]
+fn a_recovery_with_the_code_alone_refuses_the_link_before_it_is_shown() {
+    let (_w, mut f) = recovered_alone();
+    assert!(offer(&mut f).is_none(), "no link is shown");
+    assert_eq!(f.rt.outcome(&f.ctx, "enr"), REFUSED);
+    assert_eq!(chain_len(&f.rt, &f.ctx), 2, "the account is unchanged");
+}
+
+fn intent(value: serde_json::Value) -> IntentBody {
+    serde_json::from_value(value).expect("controller ceremony intent")
+}
+
+fn controller_view(rt: &Runtime, ctx: &ProfileExecutionContext) -> serde_json::Value {
+    let view: serde_json::Value = rt.query(Query::GetDevices { ctx: ctx.clone() });
+    view["controllerChange"].clone()
+}
+
+fn confirm_change(rt: &mut Runtime, ctx: &ProfileExecutionContext, op: &str) {
+    let request_id = controller_view(rt, ctx)["requestId"]
+        .as_str()
+        .expect("controller change")
+        .to_owned();
+    let confirmation = nonce(rt, ctx, "ConfirmControllerChange", &request_id);
+    rt.dispatch(
+        ctx,
+        op,
+        IntentBody::ConfirmControllerChange {
+            request_id,
+            confirmation,
+        },
+    );
+    assert_eq!(rt.outcome(ctx, op), Some(OutcomeClass::Committed));
+}
+
+fn record_status(rt: &Runtime, profile: &str) -> RecoveryRecordStatus {
+    ProfileState::decode("probe".into(), &rt.store.records(profile))
+        .unwrap()
+        .app
+        .recovery_record_status(0)
+}
+
+/// Links the phone after an approved recovery and gives it control of the account.
+fn second_controller(replace_code: bool) -> (Fresh, NewDevice) {
+    let (w, mut f) = recovered_with_approval();
+    if replace_code {
+        f.rt.set_recovery_place(Some(place()));
+        assert_eq!(
+            f.go("replace", IntentBody::ReplaceRecoveryKey),
+            Some(OutcomeClass::Committed)
+        );
+        // The code is shown once, and saving it is what puts it in force.
+        let _ =
+            f.rt.query::<Option<RecoveryKeyView>>(Query::GetRecoveryKey {
+                ctx: f.ctx.clone(),
+                key_operation_id: "replace".into(),
+            });
+        assert_eq!(
+            f.go(
+                "saved",
+                IntentBody::ConfirmRecoveryKeyStored {
+                    key_operation_id: "replace".into(),
+                }
+            ),
+            Some(OutcomeClass::Committed)
+        );
+    }
+    let mut n = ask(&w, &mut f);
+    assert_eq!(approve(&mut f, &mut n), Some(OutcomeClass::Committed));
+    let st = ProfileState::decode("probe".into(), &n.rt.store.records("p-n")).unwrap();
+    let device = om_core::crypto::hex(&st.device.unwrap().device_id);
+    f.rt.dispatch(
+        &f.ctx,
+        "offer-control",
+        intent(serde_json::json!({
+            "kind": "OfferControllerChange", "deviceId": device, "remove": false,
+        })),
+    );
+    settle_all(&mut [(&mut f.rt, &f.ctx), (&mut n.rt, &n.ctx)]);
+    let offer = controller_view(&f.rt, &f.ctx);
+    n.rt.dispatch(
+        &n.ctx,
+        "join-control",
+        intent(serde_json::json!({ "kind": "JoinControllerChange", "link": offer["link"] })),
+    );
+    confirm_change(&mut n.rt, &n.ctx, "confirm-new");
+    settle_all(&mut [(&mut f.rt, &f.ctx), (&mut n.rt, &n.ctx)]);
+    confirm_change(&mut f.rt, &f.ctx, "confirm-old");
+    settle_all(&mut [(&mut f.rt, &f.ctx), (&mut n.rt, &n.ctx)]);
+    let st = ProfileState::decode("probe".into(), &n.rt.store.records("p-n")).unwrap();
+    let chain = st.app.acs_chain.last().expect("an account state");
+    let head = om_core::crypto::cbor::decode(&om_core::crypto::unhex(chain).unwrap()).unwrap();
+    let head = Acs::from_body(head.get(1).unwrap().b().unwrap()).unwrap();
+    assert_eq!(head.control.len(), 2, "the phone controls the account too");
+    (f, n)
+}
+
+/// The devices from before the recovery may still hold the code, so it is not passed on until it is replaced. The second
+/// controller holds no kit and never reports the record as ready (ADR-0225).
+#[test]
+fn a_second_controller_never_reports_ready_on_a_used_code() {
+    let (f, n) = second_controller(false);
+    assert_eq!(record_status(&f.rt, "q"), RecoveryRecordStatus::NeedsNewKey);
+    assert_eq!(record_status(&n.rt, "p-n"), RecoveryRecordStatus::Off);
+}
+
+/// Once the code was replaced, the second controller holds the new one and neither asks for another.
+#[test]
+fn a_second_controller_shares_the_code_that_replaced_a_used_one() {
+    let (f, n) = second_controller(true);
+    for (rt, profile) in [(&f.rt, "q"), (&n.rt, "p-n")] {
+        let status = record_status(rt, profile);
+        assert!(
+            !matches!(
+                status,
+                RecoveryRecordStatus::NeedsNewKey | RecoveryRecordStatus::Off
+            ),
+            "{profile}: {status:?}"
+        );
+    }
+}

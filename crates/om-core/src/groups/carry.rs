@@ -1497,6 +1497,16 @@ impl AppState {
         Ok(out)
     }
 
+    /// Whether the kept proof of a contact's account ends at the state pinned for it. It ends earlier after a recovery,
+    /// whose link no kept proof crosses (ADR-0374); every receiver ignores such a proof (`carry_room_head`).
+    pub(crate) fn carry_proof_current(&self, rel: &crate::state::Relationship) -> bool {
+        (self.group_carriage.peer_chains.get(&rel.peer_account_id))
+            .and_then(|p| p.states.last())
+            .and_then(|s| crate::crypto::cbor::decode(&unhex(s).ok()?).ok())
+            .and_then(|v| Some(hex(v.get(1).ok()?.b().ok()?)))
+            .is_some_and(|body| body == rel.peer_acs_body)
+    }
+
     /// The proof of a contact's account, as their device gave it to this one.
     fn carry_contact_head(&self, account: &str) -> Option<cg::AccountHead> {
         let rel = (self.relationships.values())
@@ -1504,6 +1514,9 @@ impl AppState {
         let head = unhex(self.group_carriage.peer_heads.get(account)?).ok()?;
         // only a head that still names the pinned state is evidence of it
         self.carry_check_peer_head(&rel.id, &head).ok()?;
+        if !self.carry_proof_current(rel) {
+            return None;
+        }
         let proof = self.group_carriage.peer_chains.get(account)?;
         Some(cg::AccountHead {
             account: unhex(account).ok()?.try_into().ok()?,

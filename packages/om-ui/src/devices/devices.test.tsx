@@ -275,6 +275,18 @@ describe("adding a device from the existing device (D24: this device shows the l
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", testDevicesCopy.notice.accountTooLarge);
   });
 
+  it("an account recovered with the code alone says so instead of showing a link", async () => {
+    const { h, services } = setup(TWO, ["op-offer"]);
+    const refusing: SettingsServices = {
+      ...services,
+      client: { ...h, dispatch: (intent) => Promise.resolve({ operationId: intent.operationId, profileId: intent.ctx.profileId }), observe: (_ctx, _op, listener) => (listener({ kind: "Rejected", reason: "unsupported" }), () => undefined) },
+    };
+    render(<DevicesScreen services={refusing} copy={testDevicesCopy} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add a device" }));
+    await userEvent.click(await screen.findByRole("button", { name: testDevicesCopy.link.show }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", testDevicesCopy.notice.recoveredAlone);
+  });
+
   it("a device that cannot manage the account is not offered the flow", async () => {
     const { services } = setup({ devices: [{ id: "d-this", label: "Tablet", role: "messaging", current: true }, { id: "d-phone", label: "Phone", role: "control" }] });
     render(<DevicesScreen services={services} copy={testDevicesCopy} />);
