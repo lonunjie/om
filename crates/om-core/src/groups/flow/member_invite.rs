@@ -491,6 +491,28 @@ impl AppState {
         }
     }
 
+    /// This person is in the group now: their other invitations into it are finished too, or it would be listed as one they
+    /// still wait for. Only a signed offer says which group an invitation is for (ADR-0189 section 1.1, ADR-0372), and only
+    /// to someone who knows the group; one without it stays.
+    pub(super) fn group_member_invites_joined(&mut self, conv: &[u8], now_s: u64) {
+        let names = |i: &GroupInviteRec| {
+            (i.offer.as_deref())
+                .and_then(|o| InviteOffer::read(&un(o).ok()?).ok())
+                .is_some_and(|(offer, _)| offer.names(conv))
+        };
+        for i in self.group_invites.values_mut() {
+            if i.dir == InviteDir::Incoming
+                && matches!(i.state, InviteState::Offered | InviteState::Accepted)
+                && names(i)
+            {
+                i.state = InviteState::Done;
+                i.conversation_id = h(conv);
+                self.group_carriage
+                    .retire_room(&crate::groups::carry::invite_room(&i.id), now_s);
+            }
+        }
+    }
+
     /// This device moved to another branch, on which people it knew as added after `parent` are not: nobody removed them,
     /// their Add did not count. Where this person had invited one, the same invitation asks for a new KeyPackage.
     pub(super) fn group_member_invites_lost(
