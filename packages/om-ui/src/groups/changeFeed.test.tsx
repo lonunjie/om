@@ -71,6 +71,20 @@ describe("group change feed", () => {
     expect(result.current.held.invitations).toHaveLength(1);
   });
 
+  it("shows what became durable between the first read and the start of listening", () => {
+    const { h, services } = setup();
+    const real = h.groups.onChange?.bind(h.groups);
+    let landed = false;
+    // Core's commit lands after the screen has read and just before it listens, so no change is reported for it.
+    h.groups.onChange = (l) => {
+      if (!landed) { landed = true; h.groups.simulateInvite(services.ctx, ANA, "Family"); }
+      return real?.(l) ?? (() => undefined);
+    };
+    const { result } = renderHook(() => useGroups(services));
+    expect(landed).toBe(true);
+    expect(result.current.invites).toHaveLength(1);
+  });
+
   it("stops listening when the screen goes away", () => {
     const { h, services } = setup();
     const off = vi.fn();

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Icon } from "../primitives/icons";
 import { IconButton } from "../primitives/IconButton";
@@ -31,7 +31,8 @@ export function Sheet({ title, closeLabel, onClose, children }: SheetProps) {
   // On the document, not the panel: a control that disables itself while it works drops focus to the page, and Escape and Tab must still be the sheet's.
   const close = useRef(onClose);
   close.current = onClose;
-  useEffect(() => {
+  // A layout effect: listening starts before the sheet can be seen, so an Escape pressed the moment it shows is never lost.
+  useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent): void => {
       if (e.key === "Escape") { e.preventDefault(); close.current(); return; }
       if (e.key !== "Tab" || panel.current === null) return;

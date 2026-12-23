@@ -12,7 +12,7 @@ import type { ConversationServices } from "../conversations/services";
 const POLL_MS = 2500;
 
 /**
- * Calls `reread` whenever the group state could read differently: on the feed's change for `profileId`, on the tab becoming visible, and,
+ * Calls `reread` whenever the group state could read differently: once as it starts listening, on the feed's change for `profileId`, on the tab becoming visible, and,
  * only where the host has no feed, on the fallback interval. The reads are local (Core's state in this page): no network request is
  * made or caused, and nothing about the feed leaves the device.
  */
@@ -26,7 +26,10 @@ export function useChangeFeed(api: { readonly onChange?: GroupApi["onChange"] } 
     let off: (() => void) | undefined;
     let id: ReturnType<typeof setInterval> | undefined;
     if (feed === undefined) id = setInterval(fire, POLL_MS);
-    else off = feed.call(api, (changed) => { if (changed === profileId) fire(); });
+    else {
+      off = feed.call(api, (changed) => { if (changed === profileId) fire(); });
+      fire(); // the screen read while rendering, before it listened: what became durable in between is reported to nobody
+    }
     const onVisible = (): void => { if (document.visibilityState === "visible") fire(); };
     if (visibility) document.addEventListener("visibilitychange", onVisible);
     return () => {
