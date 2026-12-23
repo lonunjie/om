@@ -118,11 +118,11 @@ impl AppState {
             ctx.signer,
         )?;
         let me = h(ctx.engine.device_id());
-        let wire = GroupWire::KeyUpdate {
+        let wire = std::sync::Arc::new(GroupWire::KeyUpdate {
             conversation_id: h(conv),
             signed_binding: h(&p.signed_binding),
             commit: h(&p.commit),
-        };
+        });
         rep.out.extend(
             self.group_dir(conv)
                 .iter()

@@ -183,12 +183,12 @@ impl AppState {
         }
         rep.out.push(Outbound {
             to: Target::Relationship(relationship.into()),
-            wire: GroupWire::RejoinRequest {
+            wire: std::sync::Arc::new(GroupWire::RejoinRequest {
                 account: hex(&ctx.my_account),
                 room_hint: request.room_hint.clone(),
                 device: hex(device),
                 head,
-            },
+            }),
         });
         pending.push(request);
         rep.events.push(GroupEvent::RejoinChanged);

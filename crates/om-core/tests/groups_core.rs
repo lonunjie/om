@@ -122,7 +122,7 @@ fn pump(p: &mut [Party; 2], from: usize, rep: GroupReply) -> Vec<(usize, GroupEv
             Target::Relationship(_) => Sender::Relationship(p[to].rel.clone()),
             Target::Device { device, .. } => {
                 // the receiving device is `device`; the sender is the other device of the 2-device directory
-                let conv = unhex(&match &o.wire {
+                let conv = unhex(&match &*o.wire {
                     GroupWire::Commit {
                         conversation_id, ..
                     }
@@ -138,7 +138,7 @@ fn pump(p: &mut [Party; 2], from: usize, rep: GroupReply) -> Vec<(usize, GroupEv
                 Sender::Device(p[from].device_in(&conv, device))
             }
         };
-        let r = p[to].recv(sender, o.wire).unwrap();
+        let r = p[to].recv(sender, (*o.wire).clone()).unwrap();
         ev.extend(pump(p, to, r));
     }
     ev

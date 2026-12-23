@@ -1658,10 +1658,102 @@ pub struct OutItem {
     /// The journal intent that produced it, if any.
     pub intent_id: Option<String>,
     pub to: OutTarget,
-    pub wire: super::flow::GroupWire,
+    pub wire: std::sync::Arc<super::flow::GroupWire>,
     /// When it was queued (seconds); 0 for an item stored before this field existed (never expired by age).
     #[serde(default)]
     pub since_s: u64,
+}
+
+/// For each wire, the index of the earliest equal one before it, if any. The stored outbox and the bridge write a body
+/// once and name it by that index (`same`) for every later destination.
+pub fn first_with_same_wire<'a>(
+    wires: impl Iterator<Item = &'a std::sync::Arc<super::flow::GroupWire>>,
+) -> Vec<Option<usize>> {
+    let mut bodies: Vec<(usize, &std::sync::Arc<super::flow::GroupWire>)> = vec![];
+    wires
+        .enumerate()
+        .map(|(i, w)| {
+            let found = bodies
+                .iter()
+                .find(|(_, b)| std::sync::Arc::ptr_eq(b, w) || *b == w)
+                .map(|(j, _)| *j);
+            if found.is_none() {
+                bodies.push((i, w));
+            }
+            found
+        })
+        .collect()
+}
+
+/// The stored form of the outbox: each item carries `wire`, or `same`, the index of the item that carries it. A record
+/// written before `same` existed has `wire` on every item and loads unchanged.
+mod shared_wires {
+    use super::super::flow::GroupWire;
+    use super::{OutItem, OutTarget, first_with_same_wire};
+    use serde::de::Error;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::sync::Arc;
+
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Out<'a> {
+        id: u64,
+        intent_id: &'a Option<String>,
+        to: &'a OutTarget,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        wire: Option<&'a GroupWire>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        same: Option<usize>,
+        since_s: u64,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct In {
+        id: u64,
+        intent_id: Option<String>,
+        to: OutTarget,
+        #[serde(default)]
+        wire: Option<GroupWire>,
+        #[serde(default)]
+        same: Option<usize>,
+        #[serde(default)]
+        since_s: u64,
+    }
+
+    pub fn serialize<S: Serializer>(items: &[OutItem], s: S) -> Result<S::Ok, S::Error> {
+        let same = first_with_same_wire(items.iter().map(|i| &i.wire));
+        s.collect_seq(items.iter().zip(same).map(|(i, same)| Out {
+            id: i.id,
+            intent_id: &i.intent_id,
+            to: &i.to,
+            wire: same.is_none().then_some(&*i.wire),
+            same,
+            since_s: i.since_s,
+        }))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<OutItem>, D::Error> {
+        let mut out: Vec<OutItem> = vec![];
+        for i in Vec::<In>::deserialize(d)? {
+            let wire = match (i.wire, i.same) {
+                (Some(w), None) => Arc::new(w),
+                (None, Some(j)) => out
+                    .get(j)
+                    .map(|o| o.wire.clone())
+                    .ok_or_else(|| D::Error::custom("outbox body missing"))?,
+                _ => return Err(D::Error::custom("outbox item needs one body")),
+            };
+            out.push(OutItem {
+                id: i.id,
+                intent_id: i.intent_id,
+                to: i.to,
+                wire,
+                since_s: i.since_s,
+            });
+        }
+        Ok(out)
+    }
 }
 
 /// An Invite, Accept or Decline the flow produced, kept durably (in the same commit as the step that made it) until the
@@ -1790,8 +1882,9 @@ pub struct GroupCarriageRec {
     /// [`FRAME_WRAPPER_TTL_S`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub large_out: Vec<LargeOut>,
-    /// Frames this Core owns until the host reports them deposited, oldest first.
-    #[serde(default)]
+    /// Frames this Core owns until the host reports them deposited, oldest first. A body that goes to several
+    /// destinations is stored once (see [`first_with_same_wire`]).
+    #[serde(default, with = "shared_wires")]
     pub outbox: Vec<OutItem>,
     /// The plaintext event of each application frame still in [`Self::outbox`], keyed by [`app_key`] of its current
     /// ciphertext, so a frame still queued when the Room's epoch moves (written offline, or held behind a missing
@@ -1843,7 +1936,7 @@ impl GroupCarriageRec {
         let live: std::collections::BTreeSet<String> = self
             .outbox
             .iter()
-            .filter_map(|o| match &o.wire {
+            .filter_map(|o| match &*o.wire {
                 super::flow::GroupWire::App { ciphertext, .. } => Some(app_key(ciphertext)),
                 _ => None,
             })
@@ -2377,6 +2470,65 @@ mod lane_bound_tests {
         assert_eq!(lane_has_room(&lane, "new"), err("lane_full"));
         lane.pop();
         assert!(lane_has_room(&lane, "new").is_ok());
+    }
+
+    #[test]
+    fn a_shared_body_is_stored_once_and_old_records_load() {
+        use super::super::flow::GroupWire;
+        let wire = std::sync::Arc::new(GroupWire::Commit {
+            conversation_id: "aa".into(),
+            committer_device: "bb".into(),
+            actor_device: "bb".into(),
+            signed_binding: "cc".into(),
+            commit: "dd".repeat(1000),
+            intent: "01".into(),
+            added: vec![],
+            signed_intent: None,
+        });
+        let item = |id: u64, wire: std::sync::Arc<GroupWire>| OutItem {
+            id,
+            intent_id: None,
+            to: OutTarget::Device {
+                account: "0a".into(),
+                device: format!("{id:02x}"),
+            },
+            wire,
+            since_s: id,
+        };
+        // The second copy is equal but not the same allocation, as after a re-encryption.
+        let mut rec = GroupCarriageRec {
+            outbox: vec![
+                item(1, wire.clone()),
+                item(2, std::sync::Arc::new((*wire).clone())),
+                item(3, wire.clone()),
+            ],
+            ..Default::default()
+        };
+        let text = serde_json::to_string(&rec).unwrap();
+        assert_eq!(text.matches(&"dd".repeat(1000)).count(), 1);
+        let back: GroupCarriageRec = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.outbox, rec.outbox);
+        assert!(std::sync::Arc::ptr_eq(
+            &back.outbox[0].wire,
+            &back.outbox[2].wire
+        ));
+        // The item that carried the body leaves first: the next one carries it, byte for byte.
+        rec.outbox.remove(0);
+        let back: GroupCarriageRec =
+            serde_json::from_str(&serde_json::to_string(&rec).unwrap()).unwrap();
+        assert_eq!(back.outbox, rec.outbox);
+        assert_eq!(*back.outbox[0].wire, *wire);
+        // A record written before bodies were shared has one on every item.
+        let mut old: serde_json::Value = serde_json::from_str(&text).unwrap();
+        for k in 1..3 {
+            let body = old["outbox"][0]["wire"].clone();
+            let e = old["outbox"][k].as_object_mut().unwrap();
+            e.remove("same");
+            e.insert("wire".into(), body);
+        }
+        let back: GroupCarriageRec = serde_json::from_value(old).unwrap();
+        assert_eq!(back.outbox.len(), 3);
+        assert_eq!(*back.outbox[2].wire, *wire);
     }
 
     #[test]

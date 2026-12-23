@@ -1881,12 +1881,12 @@ mod room_rejoin {
             .unwrap();
         send_lane(from, fc);
         settle_all(&mut [(from, fc), (to, tc)]);
-        let i = invitation(&pump(to, tc));
+        let invite_id = invitation(&pump(to, tc));
         group_do(
             to,
             tc,
             GroupIntent::Accept {
-                invite_id: i,
+                invite_id: invite_id.clone(),
                 siblings: vec![],
             },
         )
@@ -1894,6 +1894,8 @@ mod room_rejoin {
         send_lane(to, tc);
         settle_all(&mut [(from, fc), (to, tc)]);
         pump(from, fc);
+        // The default has an admin approve each new person (ADR-0369 section 5).
+        group_do(from, fc, GroupIntent::ApproveJoin { invite_id }).unwrap();
         commits(from, fc);
         let joined = deliver_frames(from, fc, to, tc, |w| matches!(w, GroupWire::Welcome { .. }));
         assert!(joined.contains(&GroupEvent::Joined {
@@ -2081,7 +2083,7 @@ mod room_rejoin {
             removal
                 .out
                 .iter()
-                .all(|o| matches!(o.wire, GroupWire::Commit { .. }))
+                .all(|o| matches!(*o.wire, GroupWire::Commit { .. }))
         );
         assert!(
             removal

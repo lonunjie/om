@@ -203,7 +203,7 @@ fn pump(devs: &mut [Dev], from: usize, rep: GroupReply) -> Vec<(usize, GroupEven
         };
         for (i, s) in targets {
             let d = &mut devs[i];
-            let r = d.app.group_receive(ctx!(d), s, o.wire.clone()).unwrap();
+            let r = d.app.group_receive(ctx!(d), s, (*o.wire).clone()).unwrap();
             ev.extend(pump(devs, i, r));
         }
     }
@@ -505,7 +505,7 @@ fn invite_accept_add_welcome_then_text_both_ways() {
         for d in devs.iter_mut().filter(|d| d.id() == *device) {
             assert!(
                 d.app
-                    .group_receive(ctx!(d), Sender::Device(from.clone()), o.wire.clone())
+                    .group_receive(ctx!(d), Sender::Device(from.clone()), (*o.wire).clone())
                     .is_err()
             );
         }
@@ -1239,14 +1239,18 @@ fn endpoint_binding_a_welcome_with_a_leaf_no_validated_head_proves_is_refused() 
     let welcome = rep
         .out
         .iter()
-        .find(|o| matches!(o.wire, GroupWire::Welcome { .. }))
+        .find(|o| matches!(*o.wire, GroupWire::Welcome { .. }))
         .unwrap()
         .wire
         .clone();
     let d = &mut devs[1];
     let e = d
         .app
-        .group_receive(ctx!(d), Sender::Relationship("rel-1".into()), welcome)
+        .group_receive(
+            ctx!(d),
+            Sender::Relationship("rel-1".into()),
+            (*welcome).clone(),
+        )
         .unwrap_err();
     assert_eq!(e.0, "endpoint_unbound");
     assert!(
@@ -2549,7 +2553,7 @@ fn pump_lossy(devs: &mut [Dev], from: usize, rep: GroupReply) -> Vec<(usize, Gro
         for i in targets {
             let sender = Sender::Device(devs[from].id());
             let d = &mut devs[i];
-            match d.app.group_receive(ctx!(d), sender, o.wire.clone()) {
+            match d.app.group_receive(ctx!(d), sender, (*o.wire).clone()) {
                 Ok(r) => ev.extend(pump_lossy(devs, i, r)),
                 Err(e) => ev.push((
                     i,
@@ -4408,7 +4412,7 @@ fn the_coordinator_raises_a_room_to_profile_4_in_place() {
     let wire = rep
         .out
         .iter()
-        .find(|o| matches!(o.wire, GroupWire::Migration { .. }))
+        .find(|o| matches!(*o.wire, GroupWire::Migration { .. }))
         .expect("a migration frame to each other device")
         .wire
         .clone();
@@ -4453,7 +4457,7 @@ fn the_coordinator_raises_a_room_to_profile_4_in_place() {
     let from = devs[0].id();
     let d = &mut devs[1];
     d.app
-        .group_receive(ctx!(d), Sender::Device(from), wire.clone())
+        .group_receive(ctx!(d), Sender::Device(from), (*wire).clone())
         .unwrap();
     assert_eq!(head(&devs[1], &conv).hash(), after.hash());
     // talking continues both ways, and a later Commit (a setting) still applies everywhere
@@ -4492,7 +4496,7 @@ fn a_member_refreshes_its_own_leaf_in_a_profile_4_room() {
     let wire = rep
         .out
         .iter()
-        .find(|o| matches!(o.wire, GroupWire::KeyUpdate { .. }))
+        .find(|o| matches!(*o.wire, GroupWire::KeyUpdate { .. }))
         .expect("a key update to each other device")
         .wire
         .clone();
@@ -4536,7 +4540,7 @@ fn a_member_refreshes_its_own_leaf_in_a_profile_4_room() {
     let from = devs[1].id();
     let d = &mut devs[0];
     d.app
-        .group_receive(ctx!(d), Sender::Device(from), wire)
+        .group_receive(ctx!(d), Sender::Device(from), (*wire).clone())
         .unwrap();
     assert_eq!(head(&devs[0], &conv).hash(), after.hash());
     say(&mut devs, 0, &conv, "after the update", None);

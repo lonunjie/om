@@ -241,6 +241,13 @@ interface GroupJson { readonly refused?: string; readonly reply?: { readonly eve
 interface StepJson { readonly commit: Commit | null; readonly handle: OperationHandle | null }
 interface ReleasedJson { readonly profileId: string; readonly changedOperations: readonly string[] }
 
+/** The bridge sends a body shared by several destinations once; the later entries name it by index (`same`). */
+function withWires<T extends { wire: unknown }>(list: readonly T[]): T[] {
+  return list.map((e) => {
+    const { same, ...rest } = e as T & { same?: number };
+    return same === undefined ? e : ({ ...rest, wire: list[same]?.wire } as unknown as T);
+  });
+}
 const ctxOf = (x: ProfileExecutionContext): ProfileExecutionContext => captureProfileContext(x.profileId, x.generation);
 
 export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreClient> {
@@ -530,7 +537,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
   async function groupStep(r: GroupJson, ctx: ProfileExecutionContext): Promise<GroupStep> {
     if (r.refused !== undefined || r.reply === undefined) return { ok: false, refused: r.refused ?? "invalid" };
     await commit(r.commit ?? null, ctx); // the step is durable before any outbound is handed to the host
-    return { ok: true, events: r.reply.events, out: r.reply.out };
+    return { ok: true, events: r.reply.events, out: withWires(r.reply.out) };
   }
   const groupView = (cmd: Record<string, unknown>): Record<string, unknown> => {
     const v = core.call(cmd) as Record<string, unknown>;
@@ -591,7 +598,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       };
     },
     ackHeldOverflow: (ctx) => exclusive(async () => { await kvCommit(core.call({ cmd: "group_lane_overflow_ack", ctx: ctxOf(ctx) }) as { commit?: Commit | null }, ctx); }),
-    outbox: (ctx) => (core.call({ cmd: "group_outbox", ctx: ctxOf(ctx) }) as { items: GroupOutItem[] }).items,
+    outbox: (ctx) => withWires((core.call({ cmd: "group_outbox", ctx: ctxOf(ctx) }) as { items: GroupOutItem[] }).items),
     status: (ctx) => core.call({ cmd: "group_carriage_status", ctx: ctxOf(ctx) }) as GroupCarriageStatus,
     frameSend: (ctx, to, wire) => exclusive(async () => frames(core.call({ cmd: "group_frame_send", ctx: ctxOf(ctx), to, wire }) as never, ctx)),
     outboxDone: (ctx, ids) => exclusive(async () => { await kvCommit(core.call({ cmd: "group_outbox_done", ctx: ctxOf(ctx), ids }) as { commit?: Commit | null }, ctx); }),

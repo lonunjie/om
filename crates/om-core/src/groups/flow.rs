@@ -1244,7 +1244,8 @@ pub enum Target {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outbound {
     pub to: Target,
-    pub wire: GroupWire,
+    /// Shared by every destination of one body, so a Commit for a large group is held once.
+    pub wire: std::sync::Arc<GroupWire>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1668,7 +1669,7 @@ impl AppState {
             .candidate
             .as_ref()
             .ok_or(GroupError("bad_journal_state"))?;
-        let wire = GroupWire::Commit {
+        let wire = std::sync::Arc::new(GroupWire::Commit {
             conversation_id: h(conv),
             committer_device: h(my_device),
             actor_device: h(actor_device),
@@ -1677,7 +1678,7 @@ impl AppState {
             intent: e.intent_body.clone(),
             added,
             signed_intent: e.signed_intent.clone(),
-        };
+        });
         Ok(self
             .group_dir(conv)
             .iter()
@@ -2115,12 +2116,12 @@ impl AppState {
         });
         rep.out.push(Outbound {
             to: Target::Relationship(rel.to_string()),
-            wire: GroupWire::Invite {
+            wire: std::sync::Arc::new(GroupWire::Invite {
                 invite_id: id.clone(),
                 conversation_id: h(conv),
                 name: g.profile.name,
                 profile,
-            },
+            }),
         });
         Ok(id)
     }
@@ -2160,10 +2161,10 @@ impl AppState {
         });
         rep.out.push(Outbound {
             to: Target::Relationship(inv.relationship_id),
-            wire: GroupWire::Accept {
+            wire: std::sync::Arc::new(GroupWire::Accept {
                 invite_id: invite_id.to_string(),
                 releases,
-            },
+            }),
         });
         Ok(())
     }
@@ -2183,9 +2184,9 @@ impl AppState {
         });
         rep.out.push(Outbound {
             to: Target::Relationship(rel),
-            wire: GroupWire::Decline {
+            wire: std::sync::Arc::new(GroupWire::Decline {
                 invite_id: invite_id.to_string(),
-            },
+            }),
         });
         Ok(())
     }
@@ -2328,7 +2329,7 @@ impl AppState {
                 account,
                 device: un(&to)?,
             },
-            wire: GroupWire::LeaveRequest {
+            wire: std::sync::Arc::new(GroupWire::LeaveRequest {
                 conversation_id: h(conv),
                 intent: h(&body),
                 signed: {
@@ -2342,7 +2343,7 @@ impl AppState {
                         ctx.signer, &dev, &body, rnd,
                     )))
                 },
-            },
+            }),
         });
         Ok(())
     }
@@ -2437,12 +2438,12 @@ impl AppState {
             env!(ctx),
             ctx.signer,
         )?;
-        let wire = GroupWire::Migration {
+        let wire = std::sync::Arc::new(GroupWire::Migration {
             conversation_id: h(conv),
             signed_record: h(&mv.signed_record),
             signed_binding: h(&mv.signed_binding),
             commit: h(&mv.commit),
-        };
+        });
         rep.out.extend(
             self.group_dir(conv)
                 .iter()
@@ -2570,12 +2571,12 @@ impl AppState {
             self.group_invites.get_mut(&inv.id).expect("found").state = InviteState::Done;
             rep.out.push(Outbound {
                 to: Target::Relationship(inv.relationship_id),
-                wire: GroupWire::Welcome {
+                wire: std::sync::Arc::new(GroupWire::Welcome {
                     invite_id: inv.id,
                     welcome,
                     state: h(&after.encode()),
                     directory,
-                },
+                }),
             });
         }
         if intent.operation == op::DEVICE_REMOVE_REVOKED {
@@ -3041,7 +3042,7 @@ impl AppState {
         // Keep the removed device's route long enough to deliver the removal Commit. No application frame targets
         // a device outside the current roster.
         self.group_carriage.outbox.retain(|item| {
-            !matches!((&item.to, &item.wire),
+            !matches!((&item.to, &*item.wire),
                 (super::carriage::OutTarget::Device { device, .. }, GroupWire::App { conversation_id, .. })
                     if device == &device_id && conversation_id == &room)
         });
@@ -3738,10 +3739,10 @@ impl AppState {
                 .then(|| events::mutation_target(&ev).map(|t| h(&t)))
                 .flatten(),
         );
-        let wire = GroupWire::App {
+        let wire = std::sync::Arc::new(GroupWire::App {
             conversation_id: h(conv),
             ciphertext: h(&ct),
-        };
+        });
         let queued = rep.out.len();
         for (d, r) in self.group_dir(conv) {
             if d != h(&my_dev) {
@@ -3830,7 +3831,7 @@ impl AppState {
             self.group_crypto_save(&*ctx.engine);
             let fresh = h(&ct);
             for o in &mut self.group_carriage.outbox {
-                if let GroupWire::App { ciphertext, .. } = &mut o.wire
+                if let GroupWire::App { ciphertext, .. } = std::sync::Arc::make_mut(&mut o.wire)
                     && super::carriage::app_key(ciphertext) == key
                 {
                     *ciphertext = fresh.clone();
@@ -3855,7 +3856,7 @@ impl AppState {
         let (mut first, last): (Vec<_>, Vec<_>) = std::mem::take(&mut self.group_carriage.outbox)
             .into_iter()
             .partition(|o| {
-                !matches!(&o.wire, GroupWire::App { ciphertext, .. }
+                !matches!(&*o.wire, GroupWire::App { ciphertext, .. }
                     if moved.contains(&super::carriage::app_key(ciphertext)))
             });
         first.extend(last);
@@ -3906,7 +3907,7 @@ impl AppState {
     /// Drop every queued frame of the application ciphertext `key`, and mark the message it made or changed.
     fn group_drop_queued(&mut self, conv: &[u8], key: &str, ev: &events::Event) {
         self.group_carriage.outbox.retain(|o| {
-            !matches!(&o.wire, GroupWire::App { ciphertext, .. } if super::carriage::app_key(ciphertext) == key)
+            !matches!(&*o.wire, GroupWire::App { ciphertext, .. } if super::carriage::app_key(ciphertext) == key)
         });
         self.group_carriage.app_resend.remove(key);
         let id = match ev.kind {
@@ -3932,7 +3933,7 @@ impl AppState {
         let GroupWire::App {
             conversation_id,
             ciphertext,
-        } = &out.wire
+        } = &*out.wire
         else {
             return out.clone();
         };
@@ -3953,7 +3954,7 @@ impl AppState {
             .group_carriage
             .outbox
             .iter()
-            .find_map(|o| match &o.wire {
+            .find_map(|o| match &*o.wire {
                 GroupWire::App { ciphertext, .. }
                     if super::carriage::app_key(ciphertext) == current =>
                 {
@@ -5531,10 +5532,10 @@ impl AppState {
         let ct = mls(ctx.engine.encrypt_application(env!(ctx), &gid, plain))?;
         self.group_crypto_save(&*ctx.engine);
         let my_dev = h(ctx.engine.device_id());
-        let wire = GroupWire::App {
+        let wire = std::sync::Arc::new(GroupWire::App {
             conversation_id: h(conv),
             ciphertext: h(&ct),
-        };
+        });
         for (d, r) in self.group_dir(conv) {
             if d != my_dev {
                 rep.out.push(Outbound {

@@ -1651,18 +1651,30 @@ fn group_event_json(e: &GroupEvent) -> Value {
     }
 }
 
+/// `wire`, or `same`: the index of the earlier entry of this list that carries the same body. A Commit for a large group
+/// crosses the bridge once, not once per device.
+fn shared_wires(wires: Vec<&std::sync::Arc<GroupWire>>, mut entries: Vec<Value>) -> Vec<Value> {
+    let same = om_core::groups::carriage::first_with_same_wire(wires.iter().copied());
+    for ((e, w), same) in entries.iter_mut().zip(wires).zip(same) {
+        match same {
+            Some(j) => e["same"] = json!(j),
+            None => e["wire"] = serde_json::to_value(&**w).unwrap_or(Value::Null),
+        }
+    }
+    entries
+}
+
 fn group_reply_json(r: &GroupReply) -> Value {
     use om_core::crypto::hex;
     json!({
         "events": r.events.iter().map(group_event_json).collect::<Vec<_>>(),
-        "out": r.out.iter().map(|o| json!({
+        "out": shared_wires(r.out.iter().map(|o| &o.wire).collect(), r.out.iter().map(|o| json!({
             "to": match &o.to {
                 Target::Relationship(id) => json!({ "relationship": id }),
                 Target::Device { account, device } =>
                     json!({ "device": hex(device), "account": hex(account) }),
             },
-            "wire": serde_json::to_value(&o.wire).unwrap_or(Value::Null),
-        })).collect::<Vec<_>>(),
+        })).collect()),
     })
 }
 
@@ -3113,7 +3125,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             }),
             Command::GroupOutbox { ctx } => {
                 let items = self.core()?.group_outbox(&ctx)?;
-                Ok(json!({ "items": items.iter().map(|i| json!({
+                let entries = items.iter().map(|i| json!({
                     "id": i.id,
                     "intentId": i.intent_id,
                     "to": match &i.to {
@@ -3121,8 +3133,10 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                         om_core::groups::carriage::OutTarget::Device { account, device } =>
                             json!({ "device": device, "account": account }),
                     },
-                    "wire": serde_json::to_value(&i.wire).unwrap_or(Value::Null),
-                })).collect::<Vec<_>>() }))
+                })).collect();
+                Ok(
+                    json!({ "items": shared_wires(items.iter().map(|i| &i.wire).collect(), entries) }),
+                )
             }
             Command::GroupOutboxDone { ctx, ids } => {
                 let step = self.core()?.group_outbox_done(&ctx, &ids)?;
@@ -3194,9 +3208,13 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             }
             Command::GroupFrameSend { ctx, to, wire } => {
                 let to = group_target(to)?;
-                let (r, step) = self
-                    .core()?
-                    .group_frame_send(&ctx, &Outbound { to, wire })?;
+                let (r, step) = self.core()?.group_frame_send(
+                    &ctx,
+                    &Outbound {
+                        to,
+                        wire: wire.into(),
+                    },
+                )?;
                 Ok(match r {
                     Ok(sealed) => {
                         json!({ "sealed": sealed_json(&sealed), "commit": serde_json::to_value(&step.commit).unwrap_or(Value::Null) })
@@ -3212,7 +3230,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 use om_core::crypto::hex;
                 let out = Outbound {
                     to: group_target(to)?,
-                    wire,
+                    wire: wire.into(),
                 };
                 let (r, step) = self.core()?.group_large_prepare(&ctx, &out)?;
                 let commit = serde_json::to_value(&step.commit).unwrap_or(Value::Null);
@@ -3262,7 +3280,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             Command::GroupLargeSend { ctx, to, wire } => {
                 let out = Outbound {
                     to: group_target(to)?,
-                    wire,
+                    wire: wire.into(),
                 };
                 let (r, step) = self.core()?.group_large_send(&ctx, &out)?;
                 Ok(match r {

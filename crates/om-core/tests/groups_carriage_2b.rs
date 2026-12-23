@@ -194,7 +194,7 @@ impl P {
         for o in &rep.out {
             if let Target::Relationship(rel) = &o.to
                 && matches!(
-                    o.wire,
+                    *o.wire,
                     GroupWire::Invite { .. } | GroupWire::Accept { .. } | GroupWire::Decline { .. }
                 )
             {
@@ -276,7 +276,7 @@ fn flush(ps: &mut [P], from: usize) -> Vec<(usize, Result<GroupReply, GroupError
         let o = it.to_outbound().unwrap();
         let sealed = match ps[from].seal(&o) {
             Ok(s) => s,
-            Err(e) => panic!("sealing {:?}: {e}", std::mem::discriminant(&it.wire)),
+            Err(e) => panic!("sealing {:?}: {e}", std::mem::discriminant(&*it.wire)),
         };
         for s in sealed {
             let to = (0..ps.len())
@@ -1157,7 +1157,7 @@ fn room_attachment_uses_the_committed_membership_when_the_upload_finishes() {
             !sender
                 .outbox()
                 .iter()
-                .any(|i| matches!(i.wire, GroupWire::App { .. }))
+                .any(|i| matches!(*i.wire, GroupWire::App { .. }))
         );
         sender.rt.flush_net(&sender.ctx);
         assert_eq!(
@@ -1167,7 +1167,7 @@ fn room_attachment_uses_the_committed_membership_when_the_upload_finishes() {
         let mut devices: Vec<_> = sender
             .outbox()
             .iter()
-            .filter(|item| matches!(item.wire, GroupWire::App { .. }))
+            .filter(|item| matches!(*item.wire, GroupWire::App { .. }))
             .map(|item| match item.to_outbound().unwrap().to {
                 Target::Device { device, .. } => hex(&device),
                 other => panic!("Unexpected Room destination {other:?}"),
@@ -1315,7 +1315,7 @@ fn a_commit_before_welcome_waits_across_restart() {
     let welcome = ps[0]
         .outbox()
         .into_iter()
-        .find(|it| matches!(it.wire, GroupWire::Welcome { .. }))
+        .find(|it| matches!(*it.wire, GroupWire::Welcome { .. }))
         .unwrap();
     let welcome = ps[0]
         .seal(&welcome.to_outbound().unwrap())
@@ -1333,12 +1333,13 @@ fn a_commit_before_welcome_waits_across_restart() {
     let mut commit = ps[0]
         .outbox()
         .into_iter()
-        .filter(|it| matches!(it.wire, GroupWire::Commit { .. }))
+        .filter(|it| matches!(*it.wire, GroupWire::Commit { .. }))
         .filter_map(|it| it.to_outbound())
         .find(|o| matches!(&o.to, Target::Device { device, .. } if *device == carol))
         .unwrap();
     let genuine = ps[0].seal(&commit).unwrap().remove(0);
-    let GroupWire::Commit { signed_binding, .. } = &mut commit.wire else {
+    let GroupWire::Commit { signed_binding, .. } = std::sync::Arc::make_mut(&mut commit.wire)
+    else {
         unreachable!()
     };
     let last = signed_binding.pop().unwrap();
@@ -1862,7 +1863,7 @@ fn a_route_update_is_queued_in_cores_outbox_survives_a_restart_and_is_retried_un
     let queued: Vec<OutItem> = ps[1]
         .outbox()
         .into_iter()
-        .filter(|o| matches!(o.wire, GroupWire::RouteUpdate { .. }))
+        .filter(|o| matches!(*o.wire, GroupWire::RouteUpdate { .. }))
         .collect();
     assert_eq!(queued.len(), 1);
     // a crash before the host touched it: nothing is lost
@@ -1870,7 +1871,7 @@ fn a_route_update_is_queued_in_cores_outbox_survives_a_restart_and_is_retried_un
     let queued2: Vec<OutItem> = ps[1]
         .outbox()
         .into_iter()
-        .filter(|o| matches!(o.wire, GroupWire::RouteUpdate { .. }))
+        .filter(|o| matches!(*o.wire, GroupWire::RouteUpdate { .. }))
         .collect();
     assert_eq!(queued2, queued);
     // the deposit failed (the host never reports done), so the item is sealed again on the next pass and still reaches Alice
@@ -1903,7 +1904,7 @@ fn a_route_update_is_queued_in_cores_outbox_survives_a_restart_and_is_retried_un
         ps[1]
             .outbox()
             .iter()
-            .all(|x| !matches!(x.wire, GroupWire::RouteUpdate { .. }))
+            .all(|x| !matches!(*x.wire, GroupWire::RouteUpdate { .. }))
     );
 }
 
@@ -1921,7 +1922,7 @@ fn a_newer_route_update_replaces_the_queued_one_and_a_stale_one_expires() {
     let updates: Vec<OutItem> = ps[1]
         .outbox()
         .into_iter()
-        .filter(|o| matches!(o.wire, GroupWire::RouteUpdate { .. }))
+        .filter(|o| matches!(*o.wire, GroupWire::RouteUpdate { .. }))
         .collect();
     assert_eq!(updates.len(), 1, "only the latest route is worth sending");
     assert!(!first.contains(&updates[0].id));
@@ -1933,7 +1934,7 @@ fn a_newer_route_update_replaces_the_queued_one_and_a_stale_one_expires() {
         ps[1]
             .outbox()
             .iter()
-            .filter(|x| matches!(x.wire, GroupWire::RouteUpdate { .. }))
+            .filter(|x| matches!(*x.wire, GroupWire::RouteUpdate { .. }))
             .count(),
         1
     );
@@ -1954,7 +1955,7 @@ fn a_route_update_that_cannot_be_minted_leaves_the_room_owed() {
             ps[1]
                 .outbox()
                 .iter()
-                .all(|x| !matches!(x.wire, GroupWire::RouteUpdate { .. }))
+                .all(|x| !matches!(*x.wire, GroupWire::RouteUpdate { .. }))
         );
     }
     ps[1].rt.supply_routes(4);
@@ -1974,7 +1975,7 @@ fn route_distribution_survives_offline_expiry_and_restart_with_two_survivors() {
     let queued = ps[1]
         .outbox()
         .into_iter()
-        .find(|o| matches!(o.wire, GroupWire::RouteUpdate { .. }))
+        .find(|o| matches!(*o.wire, GroupWire::RouteUpdate { .. }))
         .unwrap();
     ps[1].rt.tick((ROUTE_OVERLAP_S + 1) * 1000);
     ps[1].restart();
@@ -2016,7 +2017,7 @@ fn route_distribution_survives_offline_expiry_and_restart_with_two_survivors() {
     let retry = ps[1]
         .outbox()
         .into_iter()
-        .find(|o| matches!(o.wire, GroupWire::RouteUpdate { .. }))
+        .find(|o| matches!(*o.wire, GroupWire::RouteUpdate { .. }))
         .expect("current route still owed");
     assert_ne!(queued.id, retry.id);
     assert_eq!(queued.wire, retry.wire);
@@ -2037,7 +2038,7 @@ fn route_distribution_survives_offline_expiry_and_restart_with_two_survivors() {
     let update = ps[0]
         .outbox()
         .into_iter()
-        .find(|o| matches!(o.wire, GroupWire::RouteUpdate { .. }))
+        .find(|o| matches!(*o.wire, GroupWire::RouteUpdate { .. }))
         .unwrap();
     let sealed = ps[0].seal(&update.to_outbound().unwrap()).unwrap();
     ps[1].open(&sealed[0].wrapper).unwrap();
@@ -2185,7 +2186,7 @@ fn a_coordinator_raises_a_room_in_place_over_migration_frames() {
     let queued: Vec<_> = ps[0]
         .outbox()
         .into_iter()
-        .filter(|o| matches!(o.wire, GroupWire::Migration { .. }))
+        .filter(|o| matches!(*o.wire, GroupWire::Migration { .. }))
         .collect();
     assert_eq!(queued.len(), 2, "one frame per other device");
     drain(&mut ps, 0);
@@ -2233,7 +2234,7 @@ fn joined_devices_refresh_their_leaves_over_key_update_frames() {
         let queued = ps[i]
             .outbox()
             .into_iter()
-            .filter(|o| matches!(o.wire, GroupWire::KeyUpdate { .. }))
+            .filter(|o| matches!(*o.wire, GroupWire::KeyUpdate { .. }))
             .count();
         assert_eq!(queued, 2, "one frame per other device");
         drain(&mut ps, i);
@@ -2479,7 +2480,7 @@ fn a_device_away_across_the_others_renewals_comes_back_and_both_ways_deliver() {
             ps[i]
                 .outbox()
                 .iter()
-                .any(|o| matches!(o.wire, GroupWire::RouteUpdate { .. })),
+                .any(|o| matches!(*o.wire, GroupWire::RouteUpdate { .. })),
             "member {i} answers Bob"
         );
         drain(&mut ps, i);
@@ -2572,7 +2573,7 @@ fn a_device_away_from_day_10_to_day_60_comes_back_over_the_one_to_one_lane() {
             ps[i]
                 .outbox()
                 .iter()
-                .any(|o| matches!(o.wire, GroupWire::RouteUpdate { .. })),
+                .any(|o| matches!(*o.wire, GroupWire::RouteUpdate { .. })),
             "member {i} answers Bob"
         );
     }
@@ -2694,7 +2695,7 @@ fn a_message_still_queued_when_only_admins_may_send_is_marked_not_sent_and_dropp
         ps[1]
             .outbox()
             .iter()
-            .all(|o| !matches!(o.wire, GroupWire::App { .. })),
+            .all(|o| !matches!(*o.wire, GroupWire::App { .. })),
         "nothing left to retry"
     );
     assert!(message(&ps[1], &conv, "queued").not_sent);
@@ -3249,7 +3250,7 @@ fn an_altered_late_change_is_refused_and_leaves_no_trace() {
             commit,
             signed_intent,
             ..
-        } = &mut forged.wire
+        } = std::sync::Arc::make_mut(&mut forged.wire)
         {
             match field {
                 0 => *signed_binding = flip(signed_binding),
@@ -3531,7 +3532,8 @@ fn a_removal_that_lost_is_no_removal_and_the_removed_admin_stays_out() {
             parent_epoch: last["parent_epoch"].as_u64().unwrap(),
             wanted: last["commit"].as_str().unwrap().into(),
             key_package: "00".into(),
-        },
+        }
+        .into(),
     };
     for s in ps[1].seal(&ask).unwrap() {
         assert_eq!(
@@ -3583,7 +3585,8 @@ fn a_request_is_answered_once_and_a_device_only_so_often() {
     let mut answered = 0;
     for i in 0..6 {
         let mut again = ask.clone();
-        if let GroupWire::ReaddRequest { request_id, .. } = &mut again.wire
+        if let GroupWire::ReaddRequest { request_id, .. } =
+            std::sync::Arc::make_mut(&mut again.wire)
             && i > 1
         {
             *request_id = format!("{i:032x}");
@@ -3694,11 +3697,11 @@ fn a_welcome_nobody_asked_for_does_not_move_a_group() {
     // Alice's answer, but for another request than the one Bob made.
     let real = (ps[0].outbox().iter())
         .map(|o| o.to_outbound().unwrap())
-        .find(|o| matches!(o.wire, GroupWire::ReaddWelcome { .. }))
+        .find(|o| matches!(*o.wire, GroupWire::ReaddWelcome { .. }))
         .unwrap();
     let before = head(&ps[1], &conv);
     let mut other = real.clone();
-    if let GroupWire::ReaddWelcome { request_id, .. } = &mut other.wire {
+    if let GroupWire::ReaddWelcome { request_id, .. } = std::sync::Arc::make_mut(&mut other.wire) {
         *request_id = "22".repeat(16);
     }
     for s in ps[0].seal(&other).unwrap() {
@@ -3709,7 +3712,7 @@ fn a_welcome_nobody_asked_for_does_not_move_a_group() {
     }
     // The right request, but a state that is not the wanted one (Carol's, who has not seen Alice's change).
     let mut other = real.clone();
-    if let GroupWire::ReaddWelcome { state, .. } = &mut other.wire {
+    if let GroupWire::ReaddWelcome { state, .. } = std::sync::Arc::make_mut(&mut other.wire) {
         *state = "00".into();
     }
     for s in ps[0].seal(&other).unwrap_or_default() {
@@ -3755,7 +3758,7 @@ fn asks_an_ordinary_member(rename_too: bool) -> (Vec<P>, Vec<u8>, usize, usize) 
 fn readd_answer(p: &P) -> Outbound {
     (p.outbox().iter())
         .map(|o| o.to_outbound().unwrap())
-        .find(|o| matches!(o.wire, GroupWire::ReaddWelcome { .. }))
+        .find(|o| matches!(*o.wire, GroupWire::ReaddWelcome { .. }))
         .expect("an answer")
 }
 
@@ -3763,7 +3766,7 @@ fn readd_answer(p: &P) -> Outbound {
 fn forged_answer(ps: &mut [P], by: usize, f: impl Fn(&mut GroupState, &Principal)) -> Vec<u8> {
     let me = Principal::account(om_codec::cbor::unhex(&account_of(&ps[by])));
     let mut out = readd_answer(&ps[by]);
-    if let GroupWire::ReaddWelcome { state, .. } = &mut out.wire {
+    if let GroupWire::ReaddWelcome { state, .. } = std::sync::Arc::make_mut(&mut out.wire) {
         let mut st = GroupState::decode(&om_codec::cbor::unhex(state)).unwrap();
         st.previous_state_hash = Some(st.hash().to_vec());
         st.state_version += 1;
@@ -3956,7 +3959,7 @@ fn a_recovery_commit_too_large_for_one_frame_goes_through_a_blob() {
     let out = (ps[0].outbox().iter())
         .map(|o| o.to_outbound().unwrap())
         .find(|o| {
-            matches!(o.wire, GroupWire::Recovery { .. })
+            matches!(*o.wire, GroupWire::Recovery { .. })
                 && matches!(&o.to, Target::Device { device, .. } if *device == third)
         })
         .expect("the recovery Commit for the third member");

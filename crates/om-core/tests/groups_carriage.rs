@@ -582,7 +582,7 @@ impl Party {
         for o in &rep.out {
             if let Target::Relationship(rel) = &o.to
                 && matches!(
-                    o.wire,
+                    *o.wire,
                     GroupWire::Invite { .. } | GroupWire::Accept { .. } | GroupWire::Decline { .. }
                 )
             {
@@ -813,7 +813,7 @@ fn welcomed() -> ([Party; 2], String, Vec<Sealed>) {
         .group_outbox(&p[0].ctx)
         .unwrap()
         .into_iter()
-        .find(|o| matches!(o.wire, GroupWire::Welcome { .. }))
+        .find(|o| matches!(*o.wire, GroupWire::Welcome { .. }))
         .expect("a Welcome")
         .to_outbound()
         .unwrap();
@@ -905,7 +905,7 @@ fn easy_path_invite_accept_welcome_over_the_lane_and_a_per_room_route() {
     let app = rep
         .out
         .iter()
-        .find(|o| matches!(o.wire, GroupWire::App { .. }))
+        .find(|o| matches!(*o.wire, GroupWire::App { .. }))
         .unwrap()
         .clone();
     let sealed = a.seal(&app).unwrap();
@@ -1018,7 +1018,7 @@ fn an_accept_for_an_unknown_invite_id_is_dropped_with_no_state_change() {
     let releases = rep
         .out
         .iter()
-        .find_map(|o| match &o.wire {
+        .find_map(|o| match &*o.wire {
             GroupWire::Accept { releases, .. } => Some(releases.clone()),
             _ => None,
         })
@@ -1440,7 +1440,7 @@ fn a_large_welcome_joins_through_core_with_the_blob_the_host_fetched() {
         .group_outbox(&p[0].ctx)
         .unwrap()
         .into_iter()
-        .find(|o| matches!(o.wire, GroupWire::Welcome { .. }))
+        .find(|o| matches!(*o.wire, GroupWire::Welcome { .. }))
         .unwrap()
         .to_outbound()
         .unwrap();
@@ -1528,7 +1528,7 @@ fn a_large_welcome_in_several_pieces_joins_through_core() {
         .group_outbox(&p[0].ctx)
         .unwrap()
         .into_iter()
-        .find(|o| matches!(o.wire, GroupWire::Welcome { .. }))
+        .find(|o| matches!(*o.wire, GroupWire::Welcome { .. }))
         .unwrap()
         .to_outbound()
         .unwrap();

@@ -658,7 +658,7 @@ impl AppState {
         env: &mut CarryEnv<'_, Rg>,
         out: &Outbound,
     ) -> R<Vec<Sealed>> {
-        match (&out.to, &out.wire) {
+        match (&out.to, &*out.wire) {
             (
                 Target::Relationship(_),
                 GroupWire::Welcome {
@@ -901,10 +901,10 @@ impl AppState {
                                 account: unhex(&r.account).ok()?,
                                 device: unhex(dev).ok()?,
                             },
-                            wire: GroupWire::RouteUpdate {
+                            wire: std::sync::Arc::new(GroupWire::RouteUpdate {
                                 conversation_id: conv.to_string(),
                                 routes: vec![hex(&fresh)],
-                            },
+                            }),
                         })
                     })
                     .collect()
@@ -1083,7 +1083,7 @@ impl AppState {
                 vec![],
             ));
         }
-        let body = match (&out.to, &out.wire) {
+        let body = match (&out.to, &*out.wire) {
             (
                 Target::Relationship(_),
                 GroupWire::Welcome {
@@ -1244,7 +1244,7 @@ impl AppState {
                 })
                 .collect::<R<_>>()?,
         }))?;
-        match (&out.to, &out.wire) {
+        match (&out.to, &*out.wire) {
             (
                 Target::Relationship(_),
                 GroupWire::Welcome {
@@ -1524,7 +1524,7 @@ impl AppState {
         let mut n = 0u32;
         for o in &rep.out {
             let is_commit = matches!(
-                o.wire,
+                *o.wire,
                 GroupWire::Commit { .. }
                     | GroupWire::Migration { .. }
                     | GroupWire::KeyUpdate { .. }
@@ -1537,13 +1537,13 @@ impl AppState {
                 | GroupWire::Decline { .. }
                 | GroupWire::RejoinRequest { .. }
                 | GroupWire::RouteRefresh { .. },
-            ) = (&o.to, &o.wire)
+            ) = (&o.to, &*o.wire)
             {
                 // The relationship lane (ADR-0189 1.1): kept here, durably with the step, until the 1:1 queue takes it.
                 let c = &mut self.group_carriage;
                 if c.lane_out
                     .iter()
-                    .any(|l| &l.relationship == rel && l.wire == o.wire)
+                    .any(|l| &l.relationship == rel && l.wire == *o.wire)
                 {
                     continue; // the same step repeated: idempotent
                 }
@@ -1555,13 +1555,13 @@ impl AppState {
                 c.lane_out.push(cg::LaneOut {
                     id,
                     relationship: rel.clone(),
-                    wire: o.wire.clone(),
+                    wire: (*o.wire).clone(),
                     since_s: now_s,
                 });
                 continue;
             }
             if !matches!(
-                o.wire,
+                *o.wire,
                 GroupWire::Commit { .. }
                     | GroupWire::Migration { .. }
                     | GroupWire::KeyUpdate { .. }
@@ -1584,7 +1584,7 @@ impl AppState {
             };
             if let GroupWire::RouteUpdate {
                 conversation_id, ..
-            } = &o.wire
+            } = &*o.wire
             {
                 let debt = cg::RouteDebt {
                     room: conversation_id.clone(),
@@ -1599,7 +1599,7 @@ impl AppState {
                 // A newer route supersedes a queued older one for the same Room and device: only the latest is worth sending.
                 self.group_carriage.outbox.retain(|q| {
                     !(q.to == to
-                        && matches!(&q.wire, GroupWire::RouteUpdate { conversation_id: c, .. } if c == conversation_id))
+                        && matches!(&*q.wire, GroupWire::RouteUpdate { conversation_id: c, .. } if c == conversation_id))
                 });
             }
             if self.group_carriage.outbox.len() >= cg::MAX_OUTBOX {
@@ -1659,7 +1659,7 @@ impl AppState {
         room: &str,
         outs: &[Outbound],
     ) -> Vec<Outbound> {
-        let Some(GroupWire::RouteUpdate { routes, .. }) = outs.first().map(|o| &o.wire) else {
+        let Some(GroupWire::RouteUpdate { routes, .. }) = outs.first().map(|o| &*o.wire) else {
             return vec![];
         };
         let Some(record) = routes.first() else {
@@ -1701,10 +1701,10 @@ impl AppState {
             .take(cg::MAX_ROUTE_REFRESH_CONTACTS)
             .map(|(rel, _)| Outbound {
                 to: Target::Relationship(rel.clone()),
-                wire: GroupWire::RouteRefresh {
+                wire: std::sync::Arc::new(GroupWire::RouteRefresh {
                     conversation_id: room.to_string(),
                     record: record.clone(),
-                },
+                }),
             })
             .collect()
     }
@@ -1716,7 +1716,7 @@ impl AppState {
         for o in &self.group_carriage.outbox {
             if let GroupWire::RouteUpdate {
                 conversation_id, ..
-            } = &o.wire
+            } = &*o.wire
             {
                 let debt = cg::RouteDebt {
                     room: conversation_id.clone(),
@@ -1730,7 +1730,7 @@ impl AppState {
             }
         }
         self.group_carriage.outbox.retain(|o| {
-            !(matches!(o.wire, GroupWire::RouteUpdate { .. })
+            !(matches!(*o.wire, GroupWire::RouteUpdate { .. })
                 && now_s >= o.since_s.saturating_add(cg::ROUTE_UPDATE_TTL_S))
         });
         self.group_carriage.route_debt.retain(|d| match &d.to {
@@ -1743,7 +1743,7 @@ impl AppState {
         });
         for d in self.group_carriage.route_debt.clone() {
             if self.group_carriage.outbox.iter().any(|o| o.to == d.to
-                && matches!(&o.wire, GroupWire::RouteUpdate { conversation_id, .. } if conversation_id == &d.room))
+                && matches!(&*o.wire, GroupWire::RouteUpdate { conversation_id, .. } if conversation_id == &d.room))
             { continue; }
             let current = self.group_carriage.mine.get(&d.room).and_then(|v| {
                 v.iter()
@@ -1765,10 +1765,10 @@ impl AppState {
                 id,
                 intent_id: None,
                 to: d.to,
-                wire: GroupWire::RouteUpdate {
+                wire: std::sync::Arc::new(GroupWire::RouteUpdate {
                     conversation_id: d.room,
                     routes: vec![route.record.clone()],
-                },
+                }),
                 since_s: now_s,
             });
         }
@@ -1793,7 +1793,7 @@ impl AppState {
             .outbox
             .iter()
             .filter(|o| ids.contains(&o.id))
-            .filter_map(|o| match &o.wire {
+            .filter_map(|o| match &*o.wire {
                 GroupWire::RouteUpdate {
                     conversation_id, ..
                 } => Some(cg::RouteDebt {
@@ -2416,10 +2416,10 @@ impl AppState {
                 account,
                 device: dev.to_vec(),
             },
-            wire: GroupWire::RouteUpdate {
+            wire: std::sync::Arc::new(GroupWire::RouteUpdate {
                 conversation_id: room.to_string(),
                 routes: vec![cur.record.clone()],
-            },
+            }),
         })
     }
 
@@ -2450,10 +2450,10 @@ impl AppState {
                         account: unhex(&rec.account).ok()?,
                         device: unhex(d).ok()?,
                     },
-                    wire: GroupWire::RouteUpdate {
+                    wire: std::sync::Arc::new(GroupWire::RouteUpdate {
                         conversation_id: room.to_string(),
                         routes: vec![cur.record.clone(), hex(record)],
-                    },
+                    }),
                 })
             })
             .collect()

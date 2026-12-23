@@ -198,20 +198,20 @@ impl AppState {
         let (parent_epoch, wanted) = (w.parent_epoch, w.commit.clone());
         // an older request still waiting to leave is pointless now
         self.group_carriage.outbox.retain(|o| {
-            !matches!(&o.wire, GroupWire::ReaddRequest { conversation_id, .. } if conversation_id == conv)
+            !matches!(&*o.wire, GroupWire::ReaddRequest { conversation_id, .. } if conversation_id == conv)
         });
         rep.out.push(Outbound {
             to: Target::Device {
                 account: un(&to.1)?,
                 device: un(&to.0)?,
             },
-            wire: GroupWire::ReaddRequest {
+            wire: std::sync::Arc::new(GroupWire::ReaddRequest {
                 conversation_id: conv.to_string(),
                 request_id: id,
                 parent_epoch,
                 wanted,
                 key_package: key_package.0,
-            },
+            }),
         });
         Ok(())
     }
@@ -318,12 +318,12 @@ impl AppState {
                     account: un(&r.account)?,
                     device: un(&d)?,
                 },
-                wire: GroupWire::Recovery {
+                wire: std::sync::Arc::new(GroupWire::Recovery {
                     conversation_id: key.clone(),
                     signed_binding: h(&p.signed_binding),
                     commit: h(&p.commit),
                     request: h(signed),
-                },
+                }),
             });
         }
         rep.events.push(GroupEvent::CommitPrepared { intent_id });
@@ -374,13 +374,13 @@ impl AppState {
         };
         rep.out.push(Outbound {
             to: to.clone(),
-            wire: GroupWire::ReaddWelcome {
+            wire: std::sync::Arc::new(GroupWire::ReaddWelcome {
                 conversation_id: h(conv),
                 request_id: h(&req.request_id),
                 welcome: welcome.to_string(),
                 state: h(&self.group_state(conv)?.encode()),
                 directory: dir.into_iter().map(|(d, r)| (d, r.account, r.pk)).collect(),
-            },
+            }),
         });
         self.group_readd_done(ctx, conv, &device, &req);
         Ok(())
@@ -456,10 +456,10 @@ impl AppState {
                         account: un(&r.account)?,
                         device: un(d)?,
                     },
-                    wire: GroupWire::App {
+                    wire: std::sync::Arc::new(GroupWire::App {
                         conversation_id: key.clone(),
                         ciphertext: h(&ct),
-                    },
+                    }),
                 });
             }
         }
@@ -747,7 +747,7 @@ impl AppState {
                 .push((id, body));
         }
         self.group_carriage.outbox.retain(|o| {
-            !matches!(&o.wire,
+            !matches!(&*o.wire,
                 GroupWire::App { conversation_id, .. }
                 | GroupWire::Commit { conversation_id, .. }
                 | GroupWire::KeyUpdate { conversation_id, .. }
@@ -886,12 +886,12 @@ impl AppState {
                 self.group_rejoin_reopen(&inv)?;
                 rep.out.push(Outbound {
                     to: Target::Relationship(inv.relationship_id.clone()),
-                    wire: GroupWire::Invite {
+                    wire: std::sync::Arc::new(GroupWire::Invite {
                         invite_id: inv.id.clone(),
                         conversation_id: inv.conversation_id.clone(),
                         name: inv.group_name.clone(),
                         profile: inv.profile,
-                    },
+                    }),
                 });
                 Ok(())
             }

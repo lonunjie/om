@@ -46,7 +46,7 @@ aes-gcm-siv = { version = "0.12.1", default-features = false, features = ["aes",
 zeroize = "1.9"
 rand_core = { version = "0.9", features = ["os_rng"] }
 rand_chacha = { version = "0.9", optional = true }
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 # Discovery by address (ADR-0290): UTS #15 normalization and UTS #39 identifier checks at the discovery surface.
 unicode-normalization = { version = "0.1.26", default-features = false }
