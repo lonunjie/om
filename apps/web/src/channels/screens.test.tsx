@@ -79,6 +79,7 @@ describe("channels at phone size (ADR-0365)", () => {
     await user.click(within(screen.getByRole("dialog", { name: "Post" })).getByRole("button", { name: "Edit" }));
     const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "New post" });
     expect(box.value).toBe("Seeds are in");
+    expect(document.activeElement).toBe(box);
     await user.clear(box);
     await user.type(box, "Seeds are sown");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -90,7 +91,40 @@ describe("channels at phone size (ADR-0365)", () => {
     expect(await within(log).findByText("Taken back by the channel")).toBeTruthy();
     expect(within(log).getByText("Copies may remain")).toBeTruthy();
     expect(within(log).queryByText("Seeds are sown")).toBeNull();
+    // The button that asked is gone with the post's text: the post itself takes focus and says what happened.
+    await waitFor(() => { expect(document.activeElement?.textContent).toContain("Taken back by the channel"); });
+    expect(document.activeElement?.tagName).toBe("LI");
     expect((await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } })).violations).toEqual([]);
+  });
+
+  it("marks a missing channel name on the field and goes back to it", async () => {
+    const user = userEvent.setup();
+    mount(createFakeChannelStore());
+    await screen.findByRole("group", { name: onboardingCopy.invite.heading });
+    await newConversation(user, "New channel");
+    const sheet = screen.getByRole("dialog", { name: "New channel" });
+    await user.click(within(sheet).getByRole("button", { name: "Create channel" }));
+    const name = within(sheet).getByRole("textbox", { name: "Name" });
+    expect(document.activeElement).toBe(name);
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(within(sheet).getByRole("alert").textContent).toBe("Give the channel a name");
+  });
+
+  it("comes back to the writing box after posting and after an edit, where there is a keyboard", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const user = userEvent.setup();
+    mount(createFakeChannelStore([fakeChannel({ own: true, name: "Garden news" })]));
+    await user.click(await screen.findByRole("option", { name: /Garden news/ }));
+    const box = screen.getByRole("textbox", { name: "New post" });
+    await user.type(box, "Seeds are in");
+    await user.click(screen.getByRole("button", { name: "Post" }));
+    const log = screen.getByRole("log", { name: "Posts" });
+    await within(log).findByText("Seeds are in");
+    await waitFor(() => { expect(document.activeElement).toBe(box); });
+    await user.click(within(log).getByRole("button", { name: "Edit" }));
+    expect(document.activeElement).toBe(box);
+    await user.click(screen.getByRole("button", { name: "Cancel editing" }));
+    expect(document.activeElement).toBe(box);
   });
 
   it("keeps the typed text and says why when nothing could be posted", async () => {
@@ -157,6 +191,7 @@ describe("channels at phone size (ADR-0365)", () => {
     expect(previewed).toHaveBeenCalledWith(`om:channel/${token}`);
     expect(within(sheet).getByText(/sees your network address and the time of each check/)).toBeTruthy();
     expect(within(sheet).getByText(/no alerts for channels while OM is closed/)).toBeTruthy();
+    await waitFor(() => { expect(document.activeElement).toBe(within(sheet).getByRole("group", { name: "Town hall" })); });
     await user.click(within(sheet).getByRole("button", { name: "Follow" }));
     expect(await screen.findByRole("heading", { name: "Town hall", level: 2 })).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
