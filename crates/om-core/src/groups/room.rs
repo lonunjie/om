@@ -8,7 +8,7 @@
 //! explicit confirmation and to announce the change to every member. The cryptographic floor is not touched by any
 //! profile (SECURITY_PRIVACY_PROFILES section 1).
 
-use super::moderation::Moderation;
+use super::moderation::{Limit, Moderation};
 use super::{GroupError, GroupState, Principal, R, RoleDef, err};
 use serde::{Deserialize, Serialize};
 
@@ -105,6 +105,14 @@ pub enum Setting {
     Ban {
         account: String,
         banned: bool,
+        #[serde(default)]
+        until: Option<u64>,
+    },
+    /// What the member `account` (hex) may not do: exactly `limits`, none to lift them all (ADR-0371). `until` as for
+    /// [`Setting::Ban`].
+    Limits {
+        account: String,
+        limits: Vec<Limit>,
         #[serde(default)]
         until: Option<u64>,
     },
@@ -367,6 +375,7 @@ pub fn label(field: &str) -> &'static str {
         "person_unblocked" => "No longer blocked",
         "person_paused" => "Paused",
         "person_unpaused" => "No longer paused",
+        "person_limits" => "What a member may not do",
         "in_charge_removed" => "No longer in charge",
         "join_rule" => "Do new people need an admin's OK?",
         "history_policy" => "Earlier messages for new people",
@@ -538,6 +547,13 @@ fn moderation_diff(
     }
     for x in (b.timeouts.iter()).filter(|x| a.timeout(&x.who).is_none()) {
         person("person_unpaused", &x.who);
+    }
+    // Set, changed or lifted: the member list says what holds now.
+    for x in (a.restrictions.iter()).filter(|x| b.restriction(&x.who) != Some(*x)) {
+        person("person_limits", &x.who);
+    }
+    for x in (b.restrictions.iter()).filter(|x| a.restriction(&x.who).is_none()) {
+        person("person_limits", &x.who);
     }
 }
 

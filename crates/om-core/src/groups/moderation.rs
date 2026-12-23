@@ -90,7 +90,7 @@ fn limits(v: &Value) -> R<BTreeSet<Limit>> {
         .collect()
 }
 
-fn limits_value(l: &BTreeSet<Limit>) -> Value {
+pub(super) fn limits_value(l: &BTreeSet<Limit>) -> Value {
     Value::Array(l.iter().map(|l| Value::Uint(*l as u64)).collect())
 }
 

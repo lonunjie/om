@@ -5359,3 +5359,114 @@ fn a_block_with_an_end_is_lifted_and_a_pause_can_be_changed_or_ended_by_hand() {
     assert!(by_itself(&mut devs, 0, 120));
     assert!(seen(&devs[3], &conv).blocked.is_empty());
 }
+
+#[test]
+fn limits_are_kept_by_every_receiver_and_can_be_changed_and_lifted() {
+    use om_core::groups::moderation::Limit;
+    let (mut devs, conv) = room();
+    let [_, b, c] = hexes();
+    let limit = |account: &str, limits: &[Limit], until| {
+        let account = account.into();
+        let limits = limits.to_vec();
+        room_set(
+            &conv,
+            Setting::Limits {
+                account,
+                limits,
+                until,
+            },
+        )
+    };
+    let text = |t: &str| GroupIntent::SendText {
+        conversation_id: conv.clone(),
+        text: t.into(),
+    };
+    assert!(run(&mut devs, 1, limit(&c, &[Limit::Post], None)).is_err());
+    let first = say(&mut devs, 0, &conv, "hello", None);
+    let until = Some(NOW / 1000 + 100);
+    run(
+        &mut devs,
+        0,
+        limit(&c, &[Limit::React, Limit::Links], until),
+    )
+    .unwrap();
+    let p = person(&devs[1], &conv, &c);
+    assert_eq!(
+        (p.limits, p.limits_until, p.can_limit),
+        (vec![Limit::React, Limit::Links], until, false)
+    );
+    assert!(person(&devs[0], &conv, &c).can_limit);
+
+    // no reaction and no link, from their own app or any other; other text goes through
+    let reaction = GroupIntent::SetReaction {
+        conversation_id: conv.clone(),
+        message_id: first.clone(),
+        key: "\u{1f44d}".into(),
+        present: true,
+    };
+    assert_eq!(run(&mut devs, 3, reaction), Err("not_authorized"));
+    let link = "see HTTPS://example.org/x";
+    assert_eq!(run(&mut devs, 3, text(link)), Err("links_not_allowed"));
+    let own = say(&mut devs, 3, &conv, "see example.org", None);
+    let edit = GroupIntent::EditMessage {
+        conversation_id: conv.clone(),
+        message_id: own.clone(),
+        text: "www.example.org".into(),
+    };
+    assert_eq!(run(&mut devs, 3, edit), Err("links_not_allowed"));
+    let linked = V::M(vec![(
+        0,
+        V::M(vec![
+            (0, V::U(1)),
+            (
+                1,
+                V::A(vec![V::M(vec![
+                    (0, V::U(1)),
+                    (
+                        1,
+                        V::A(vec![V::M(vec![
+                            (0, V::U(2)),
+                            (3, V::T("https://example.org".into())),
+                            (
+                                4,
+                                V::A(vec![V::M(vec![(0, V::U(1)), (1, V::T("a gift".into()))])]),
+                            ),
+                        ])]),
+                    ),
+                ])]),
+            ),
+        ]),
+    )]);
+    let linked = {
+        let V::M(mut m) = linked else { unreachable!() };
+        m.push((1, V::A(vec![])));
+        V::M(m)
+    };
+    let edited = V::M(vec![(0, target(&own)), (1, events::rich_text(link))]);
+    for (kind, body) in [
+        (events::K_CREATE, events::message_create_body(link)),
+        (events::K_CREATE, linked),
+        (events::K_EDIT, edited),
+    ] {
+        let wire = craft(&mut devs, 3, &conv, 3, (NOW, 50), kind, body);
+        for (i, r) in deliver(&mut devs, 3, &wire) {
+            assert!(dropped(&r, "links_not_allowed"), "device {i}: {r:?}");
+        }
+    }
+    say(&mut devs, 1, &conv, link, None); // everybody else may
+
+    // changed: uploads and posting off, reactions on again
+    run(&mut devs, 0, limit(&c, &[Limit::Post, Limit::Upload], None)).unwrap();
+    assert_eq!(
+        person(&devs[3], &conv, &c).limits,
+        [Limit::Post, Limit::Upload]
+    );
+    assert_eq!(run(&mut devs, 3, text("hi")), Err("not_authorized"));
+    react(&mut devs, 3, &conv, &first, "\u{1f44d}", true);
+    run(&mut devs, 0, limit(&c, &[], None)).unwrap();
+    say(&mut devs, 3, &conv, link, None);
+    // one with an end is lifted by itself
+    run(&mut devs, 0, limit(&b, &[Limit::Links, Limit::Post], until)).unwrap();
+    assert!(by_itself(&mut devs, 0, 100));
+    assert!(person(&devs[1], &conv, &b).limits.is_empty());
+}

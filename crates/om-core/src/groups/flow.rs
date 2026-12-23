@@ -932,6 +932,11 @@ pub struct MemberView {
     pub paused_until: Option<u64>,
     /// The person using this device may pause this member, or end their pause.
     pub can_pause: bool,
+    /// What this member may not do (ADR-0371), and about until when (seconds; `None`: until somebody lifts it).
+    pub limits: Vec<super::moderation::Limit>,
+    pub limits_until: Option<u64>,
+    /// The person using this device may change that.
+    pub can_limit: bool,
 }
 
 /// An account that appears in a Room's messages or notices but is not on its member list any more (removed or left), so
@@ -3052,6 +3057,33 @@ impl AppState {
                     (false, None) => None,
                 }
             }
+            Setting::Limits {
+                account,
+                limits,
+                until,
+            } => {
+                let who = Principal::account(un(account)?);
+                let want: BTreeSet<_> = limits.iter().copied().collect();
+                let x = g.moderation();
+                let now = x.restriction(&who);
+                let have = now.map(|x| x.limits.clone()).unwrap_or_default();
+                let lift: BTreeSet<_> = have.difference(&want).copied().collect();
+                let args = |l: &BTreeSet<_>, t: Option<u64>| {
+                    let mut a = vec![(0, p_val(&who)), (1, super::moderation::limits_value(l))];
+                    a.extend(t.map(|t| (2, Value::Uint(t))));
+                    m(a)
+                };
+                if !lift.is_empty() {
+                    Some((op::RESTRICTION_LIFT, args(&lift, None)))
+                } else if want.is_empty()
+                    || g.member(&who).is_none()
+                    || (want == have && now.is_some_and(|x| x.until == *until))
+                {
+                    None
+                } else {
+                    Some((op::RESTRICTION_SET, args(&want, *until)))
+                }
+            }
             Setting::Timeout { account, until } => {
                 let who = Principal::account(un(account)?);
                 let now = g.moderation().timeout(&who).map(|t| t.until);
@@ -3146,17 +3178,26 @@ impl AppState {
         {
             return err("not_a_member");
         }
-        if let Setting::Ban { account, until, .. } | Setting::Timeout { account, until } = &setting
+        if let Setting::Ban { account, until, .. }
+        | Setting::Timeout { account, until }
+        | Setting::Limits { account, until, .. } = &setting
         {
             if un(account)?.len() != 32 {
                 return err("bad_account");
             }
             end_ok(*until, ctx.now_ms)?;
         }
-        if let Setting::Timeout {
-            account,
-            until: Some(_),
-        } = &setting
+        let sets = match &setting {
+            Setting::Timeout {
+                account,
+                until: Some(_),
+            } => Some(account),
+            Setting::Limits {
+                account, limits, ..
+            } if !limits.is_empty() => Some(account),
+            _ => None,
+        };
+        if let Some(account) = sets
             && g.member(&Principal::account(un(account)?)).is_none()
         {
             return err("not_a_member");
@@ -3946,6 +3987,9 @@ impl AppState {
             }
             events::parse(&plain).ok_or(GroupError("bad_event"))?
         };
+        if g.moderation().no_links(&me) && events::has_link(&ev) {
+            return err("links_not_allowed");
+        }
         let ct = mls(ctx.engine.encrypt_application(env!(ctx), &gid, &plain))?;
         let epoch = mls(ctx.engine.epoch(&gid))?;
         self.group_crypto_save(&*ctx.engine);
@@ -4132,8 +4176,10 @@ impl AppState {
             K_PIN => needs.push(CAP_PIN),
             _ => {}
         }
-        let caps = g.capabilities_of(&Principal::account(account.to_vec()));
+        let who = Principal::account(account.to_vec());
+        let caps = g.capabilities_of(&who);
         needs.iter().all(|c| caps.contains(*c))
+            && !(g.moderation().no_links(&who) && events::has_link(ev))
     }
 
     /// Drop every queued frame of the application ciphertext `key`, and mark the message it made or changed.
@@ -5305,6 +5351,7 @@ impl AppState {
         if crate::calls::group_call::is_call_signal(&d.plaintext) {
             return self.group_call_in(ctx, conv, &d.sender, d.epoch, &d.plaintext, &caps, rep);
         }
+        let no_links = (g.moderation()).no_links(&Principal::account(account.clone()));
         let typed = d.plaintext.first() != Some(&b'{');
         if !typed && !caps.contains(CAP_POST) {
             rep.events
@@ -5330,6 +5377,10 @@ impl AppState {
             {
                 rep.events
                     .push(GroupEvent::Dropped("event_author_mismatch"));
+                return Ok(());
+            }
+            if no_links && events::has_link(&ev) {
+                rep.events.push(GroupEvent::Dropped("links_not_allowed"));
                 return Ok(());
             }
             let author = Author {
@@ -5370,6 +5421,10 @@ impl AppState {
         ) else {
             return err("malformed_event");
         };
+        if no_links && events::text_has_link(&text) {
+            rep.events.push(GroupEvent::Dropped("links_not_allowed"));
+            return Ok(());
+        }
         let log = self.group_msgs.entry(h(conv)).or_default();
         if log.iter().any(|x| x.id == id) {
             return Ok(());
@@ -5514,6 +5569,16 @@ impl AppState {
                                 until: None,
                             }),
                             paused_until: moderation.timeout(&mem.principal).map(|t| t.until),
+                            limits: (moderation.restriction(&mem.principal))
+                                .map(|x| x.limits.iter().copied().collect())
+                                .unwrap_or_default(),
+                            limits_until: (moderation.restriction(&mem.principal))
+                                .and_then(|x| x.until),
+                            can_limit: allowed(Setting::Limits {
+                                account: account.clone(),
+                                limits: super::moderation::Limit::ALL.to_vec(),
+                                until: Some(1),
+                            }),
                             can_pause: allowed(Setting::Timeout {
                                 account: account.clone(),
                                 until: Some(1),
@@ -5552,6 +5617,9 @@ impl AppState {
                             can_block: false,
                             paused_until: None,
                             can_pause: false,
+                            limits: vec![],
+                            limits_until: None,
+                            can_limit: false,
                         }),
                 );
                 for p in &mut people {

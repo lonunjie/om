@@ -153,6 +153,8 @@ export type GroupRoomSetting =
   | { readonly remove_owner: { readonly account: string } }
   /** Pause the member `account` (hex) until about `until` (seconds, at most 366 days ahead), or end it with `null` (ADR-0371). */
   | { readonly timeout: { readonly account: string; readonly until: number | null } }
+  /** What the member `account` (hex) may not do: exactly these, none to lift them all (ADR-0371). `until` as for `ban`. */
+  | { readonly limits: { readonly account: string; readonly limits: readonly GroupLimit[]; readonly until?: number | null } }
   /**
    * Block `account` (hex) from the group, which takes a member out, or lift it (ADR-0371). `until` (seconds) is when an
    * admin's device lifts it, at most 366 days ahead; without it somebody does.
@@ -162,6 +164,11 @@ export type GroupRoomSetting =
 
 /** `upload` is photos, voice and files; `change_info` the group's name and description. */
 export type GroupMemberRight = "upload" | "react" | "pin" | "change_info";
+/**
+ * One thing a limited member may not do (ADR-0371). `post`: messages, replies, polls, starting calls; `upload`: photos, voice
+ * and files; `react`: reactions and votes; `links`: messages and polls with a link (`http://`, `https://`, `www.`).
+ */
+export type GroupLimit = "post" | "upload" | "react" | "links";
 /** `add_people` is invite and let in; `add_admins` makes others admins with no more than one's own rights. */
 export type GroupAdminRight =
   | "change_info" | "delete_messages" | "remove_people" | "add_people" | "pin" | "disappearing_messages" | "topics" | "add_admins";
@@ -354,6 +361,11 @@ export interface GroupMemberView {
   readonly pausedUntil?: number | null;
   /** This person may pause this member, or end their pause (setting `timeout`). */
   readonly canPause?: boolean;
+  /** What this member may not do, and until about when (seconds; `null`: until somebody lifts it). */
+  readonly limits?: readonly GroupLimit[];
+  readonly limitsUntil?: number | null;
+  /** This person may change that (setting `limits`). */
+  readonly canLimit?: boolean;
 }
 /** Someone who cannot be let into the group until the block is lifted (ADR-0371). Every member may see it. */
 export interface GroupBlockedView {
