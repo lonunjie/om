@@ -686,6 +686,7 @@ fn unsolicited_welcome_is_dropped_and_declining_changes_nothing() {
     let a = GroupWire::Accept {
         invite_id: inv.clone(),
         releases: vec![],
+        consent: None,
     };
     let d = &mut devs[0];
     let r = d
@@ -1055,6 +1056,7 @@ fn accept_arrives(devs: &mut [Dev], inv: &str, releases: Vec<DeviceRelease>) -> 
             GroupWire::Accept {
                 invite_id: inv.to_string(),
                 releases,
+                consent: None,
             },
         )
         .unwrap()
@@ -4160,7 +4162,7 @@ mod member_fx {
         let ct = rep
             .out
             .iter()
-            .find_map(|o| match &o.wire {
+            .find_map(|o| match &*o.wire {
                 GroupWire::App { ciphertext, .. } => {
                     Some(om_core::crypto::unhex(ciphertext).unwrap())
                 }

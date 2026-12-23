@@ -70,8 +70,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         });
         rel.hlc_ms = clock.physical_ms;
         rel.hlc_logical = clock.logical;
-        if matches!(body, LaneBody::Invite { .. }) {
+        if let LaneBody::Invite { invite_id, .. } = body {
             self.ask_room_head_proof(conv);
+            // The Welcome will have to prove every member, not only this person (ADR-0372).
+            let app = &self.st.app;
+            let room = (app.group_invites.get(&hex(invite_id))).map(|i| &i.conversation_id);
+            let members = room.and_then(|r| app.carry_proofs_missing(r, &device_id).ok());
+            for rel in members.unwrap_or_default() {
+                self.ask_room_head_proof(&rel);
+            }
         }
         self.release_queued(conv)?;
         Ok(Ok(()))

@@ -432,7 +432,8 @@
       "10": "large",
       "11": "key_update",
       "12": "readd_request",
-      "13": "recovery"
+      "13": "recovery",
+      "14": "member_invite"
     },
     "call_signal_kind": {
       "1": "offer",
@@ -7001,7 +7002,7 @@
             ]
           },
           "req": true,
-          "note": "per frame_kind: commit/leave_request/welcome/admit_request/route_update/migration/migration_welcome/profile_ready/large/key_update/readd_request/recovery carry the canonical encoding of the FrameBody* struct below; app carries one MLS PrivateMessage; the typed body is checked by a semantic pass (the codec schema has no cbor-in-bstr type)"
+          "note": "per frame_kind: commit/leave_request/welcome/admit_request/route_update/migration/migration_welcome/profile_ready/large/key_update/readd_request/recovery/member_invite carry the canonical encoding of the FrameBody* struct below; app carries one MLS PrivateMessage; the typed body is checked by a semantic pass (the codec schema has no cbor-in-bstr type)"
         }
       ]
     },
@@ -7072,6 +7073,111 @@
           },
           "req": true,
           "note": "a live route of the signing device for this Room"
+        }
+      ]
+    },
+    "GroupInviteOffer": {
+      "top_level": true,
+      "fields": [
+        {
+          "key": 2,
+          "name": "invite_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true,
+          "note": "the invite_id of the group.invite event that carries it"
+        },
+        {
+          "key": 3,
+          "name": "group_commitment",
+          "type": {
+            "ref": "Digest"
+          },
+          "req": true,
+          "note": "OM-GROUP-INVITE-TARGET-HASH-v1 over OM-CBOR [invite_id, conversation_id]: names the group to its members and to whoever later joins it, and not to the invited person before that (ADR-0372)"
+        },
+        {
+          "key": 4,
+          "name": "inviter_account_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "account of the signing device"
+        },
+        {
+          "key": 5,
+          "name": "invitee_account_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        }
+      ]
+    },
+    "GroupInviteConsent": {
+      "top_level": true,
+      "fields": [
+        {
+          "key": 2,
+          "name": "offer_hash",
+          "type": {
+            "ref": "Digest"
+          },
+          "req": true,
+          "note": "OM-GROUP-INVITE-OFFER-HASH-v1 over the canonical GroupInviteOffer body the person said yes to (ADR-0372)"
+        },
+        {
+          "key": 3,
+          "name": "account_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "account of the signing device, the invitee of the offer"
+        },
+        {
+          "key": 4,
+          "name": "key_packages",
+          "type": {
+            "set": {
+              "bstr": [
+                32,
+                32
+              ]
+            },
+            "n": [
+              1,
+              16
+            ]
+          },
+          "req": true,
+          "note": "OM-GROUP-INVITE-KEY-PACKAGE-HASH-v1 of every MLS KeyPackage released for this invitation; no other may be used"
+        },
+        {
+          "key": 5,
+          "name": "given_at",
+          "type": {
+            "uint": [
+              0,
+              null
+            ]
+          },
+          "req": true,
+          "note": "wall-clock seconds; the consent is not acted on later than 14 days after it (ADR-0372)"
         }
       ]
     },
@@ -13657,6 +13763,74 @@
         }
       ]
     },
+    "FrameBodyMemberInvite": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "offer",
+          "type": {
+            "signed": "GroupInviteOffer"
+          },
+          "req": true
+        },
+        {
+          "key": 1,
+          "name": "consent",
+          "type": {
+            "signed": "GroupInviteConsent"
+          },
+          "req": true
+        },
+        {
+          "key": 2,
+          "name": "releases",
+          "type": {
+            "array": {
+              "ref": "GroupRelease"
+            },
+            "n": [
+              1,
+              16
+            ]
+          },
+          "req": true,
+          "note": "as the group.accept event carried them"
+        },
+        {
+          "key": 3,
+          "name": "account_head",
+          "type": {
+            "ref": "GroupAccountHead"
+          },
+          "req": true,
+          "note": "the invited account, with its lineage: the receiver verifies it itself"
+        }
+      ]
+    },
+    "GroupInviteOfferV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "offer",
+          "type": {
+            "signed": "GroupInviteOffer"
+          },
+          "req": true
+        }
+      ]
+    },
+    "GroupInviteConsentV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "consent",
+          "type": {
+            "signed": "GroupInviteConsent"
+          },
+          "req": true
+        }
+      ]
+    },
     "FrameBodyMigration": {
       "fields": [
         {
@@ -13900,6 +14074,28 @@
       "wave": "W1",
       "adr": "ADR-0252",
       "note": "non-critical: marks one attachment of a message.create as an expressive asset (sticker, custom emoji or loop) beside a W0-valid body (ADR-0128 rule 18); a W0 receiver shows an ordinary image attachment; meaningful only on message.create; an index outside the attachment list, a non-image/webp attachment or a schema failure makes the extension unusable and it is ignored, never the event (ADR-0155)"
+    },
+    {
+      "name": "om.group.invite-offer.v1",
+      "object": "ConversationEvent",
+      "critical": false,
+      "value": {
+        "ref": "GroupInviteOfferV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0372",
+      "note": "the signed offer of a member who cannot add people alone; meaningful only on group.invite; a missing or invalid one leaves the event an ordinary invitation or answer (ADR-0155)"
+    },
+    {
+      "name": "om.group.invite-consent.v1",
+      "object": "ConversationEvent",
+      "critical": false,
+      "value": {
+        "ref": "GroupInviteConsentV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0372",
+      "note": "the signed yes to such an offer; meaningful only on group.accept; a missing or invalid one leaves the event an ordinary invitation or answer (ADR-0155)"
     }
   ]
 }

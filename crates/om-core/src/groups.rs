@@ -99,6 +99,7 @@ pub mod converge;
 pub mod endpoint;
 pub mod flow;
 pub mod journal;
+pub mod member_invite;
 pub mod migration;
 pub mod mls;
 pub mod rejoin;

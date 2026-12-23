@@ -17,7 +17,7 @@ use crate::groups::journal::{LeafExpected, reanchor};
 /// Waits between requests, in seconds; the last one repeats while the device waits.
 const RETRY_S: [u64; 5] = [60, 120, 300, 900, 3600];
 /// After that, about once a day.
-const SLOW_MS: u64 = 24 * 60 * 60 * 1000;
+pub(super) const SLOW_MS: u64 = 24 * 60 * 60 * 1000;
 /// How long after coming back this device asks again for its lost changes.
 const AGAIN_MS: u64 = 60 * 1000;
 /// Request ids that may still be answered.
@@ -30,12 +30,22 @@ const MAX_ANSWERED: usize = 64;
 /// Queued frames beyond which events wait to be sent again, so that a repair never fills the outbox.
 const SEND_AGAIN_ROOM: usize = cg::MAX_OUTBOX / 2;
 
+/// How long to wait after request number `tries` (from 0) before the next one.
+pub(super) fn wait_ms(tries: u32) -> u64 {
+    if tries + 1 < FAST_TRIES {
+        RETRY_S[(tries as usize).min(RETRY_S.len() - 1)] * 1000
+    } else {
+        SLOW_MS
+    }
+}
+
 impl AppState {
     /// Whether [`Self::group_converge`] has something to do.
     pub fn group_converge_due(&self, now_ms: u64) -> bool {
         self.group_past
             .iter()
             .any(|(conv, p)| self.group_past_due(conv, p, now_ms))
+            || self.group_member_invites_due(now_ms)
     }
 
     fn group_past_due(&self, conv: &str, p: &GroupPast, now_ms: u64) -> bool {
@@ -93,6 +103,21 @@ impl AppState {
                         w.next_ms = w.next_ms.max(later);
                     }
                 }
+            }
+        }
+        if self.group_member_invites_due(ctx.now_ms) {
+            let mut trial = self.clone();
+            let snapshot = zeroize::Zeroizing::new(ctx.engine.snapshot());
+            let mut rep = GroupReply::default();
+            let done = (trial.group_member_invites_step(ctx, &mut rep))
+                .and_then(|()| trial.carry_outbox_add(&rep, ctx.now_ms / 1000));
+            match done {
+                Ok(()) => {
+                    *self = trial;
+                    all.push(rep);
+                }
+                // The outbox is full: they stay due.
+                Err(_) => mls(ctx.engine.restore_snapshot(&snapshot))?,
             }
         }
         Ok(all)
@@ -185,11 +210,7 @@ impl AppState {
         };
         let id = h(&rand16(ctx.rng));
         let w = &mut self.group_past.get_mut(conv).expect("listed").wanted[i];
-        w.next_ms = ctx.now_ms.saturating_add(if w.tries + 1 < FAST_TRIES {
-            RETRY_S[(w.tries as usize).min(RETRY_S.len() - 1)] * 1000
-        } else {
-            SLOW_MS
-        });
+        w.next_ms = ctx.now_ms.saturating_add(wait_ms(w.tries));
         w.tries += 1;
         w.key_package = Some(key_package.clone());
         w.asked.push(id.clone());
@@ -720,6 +741,7 @@ impl AppState {
                     vec![]
                 };
                 self.group_after_change(conv, &before, &st, &by, ctx.now_ms, rep);
+                self.group_member_invites_lost(ctx, &before, &w.parent.open()?, &st, rep)?;
                 rep.events.push(GroupEvent::CaughtUp {
                     conversation_id: conv.to_vec(),
                 });
@@ -871,6 +893,12 @@ impl AppState {
                     return Ok(());
                 };
                 inv.intent_id = None;
+                // The member whose invitation it was asks again, with a new KeyPackage if it is needed (ADR-0372).
+                if inv.invited_by.is_some() {
+                    let id = inv.id.clone();
+                    self.group_member_invite_forget(&id, false);
+                    return Ok(());
+                }
                 let person = Principal::account(un(&inv.peer_account)?);
                 if inv.releases.iter().any(|r| there.contains_key(&r.device))
                     || (inv.rejoin.is_none() && g.member(&person).is_some())
@@ -891,6 +919,7 @@ impl AppState {
                         conversation_id: inv.conversation_id.clone(),
                         name: inv.group_name.clone(),
                         profile: inv.profile,
+                        offer: inv.offer.clone(),
                     }),
                 });
                 Ok(())

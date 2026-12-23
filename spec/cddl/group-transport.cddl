@@ -1,5 +1,5 @@
 ; OM later-wave W1 `groups` carriage wire freeze (ADR-0189, 2026-11-14).
-; Object types 32 GroupRouteRecord, 33 GroupTransportFrame and 70 GroupReaddRequest (ADR-0367), and the ConversationEvent kinds 15 to 17 of the
+; Object types 32 GroupRouteRecord, 33 GroupTransportFrame, 70 GroupReaddRequest (ADR-0367), 71 GroupInviteOffer and 72 GroupInviteConsent (ADR-0372), and the ConversationEvent kinds 15 to 17 of the
 ; relationship lane (group.invite, group.accept, group.decline), plus kind 18 (group.rejoin_request, ADR-0207) and kind 21
 ; (group.route_refresh, ADR-0351). Fields: spec/registries/om-numeric-fields.json
 ; (and om-w1-event-bodies.json for the kind-to-body table); label OM-GROUP-ROUTE-SIG-v1: om-domain-separation.json.
@@ -24,10 +24,11 @@ GroupRouteRecord = {
 
 GroupTransportFrame = {
   0: 33, 1: 1,
-  2: 1..13,                                 ; frame_kind: commit, leave_request, app, welcome, admit_request, route_update,
+  2: 1..14,                                 ; frame_kind: commit, leave_request, app, welcome, admit_request, route_update,
                                             ; migration, migration_welcome, profile_ready (7 to 9: ADR-0286, group-migration.cddl),
                                             ; large (10: ADR-0317), key_update (11: ADR-0331),
-                                            ; readd_request (12) and recovery (13: ADR-0367)
+                                            ; readd_request (12) and recovery (13: ADR-0367),
+                                            ; member_invite (14: ADR-0372)
   3: bstr .size (1..131000),                ; body, per kind below
   ? 23: extensions,
 }
@@ -72,6 +73,35 @@ frame-body-recovery = {
   0: bstr .cbor signed-GroupCommitBinding,  ; type 30 envelope, binding_kind 3; readded_devices names the request's signer
   1: bstr .size (1..16777200),              ; MLS Commit: one Remove and one Add of that device (above 131000 only in a blob)
   2: bstr .cbor signed-GroupReaddRequest,   ; the request it answers
+}
+; ADR-0372: a member who may invite and not admit hands an accepted invitation to a device of an admin. The offer travels to
+; the invited person as the non-critical extension "om.group.invite-offer.v1" of their group.invite event, the consent back
+; as "om.group.invite-consent.v1" of group.accept, and both to the admin in this frame. Never inside a large frame.
+signed-GroupInviteOffer = { 1: bstr .cbor GroupInviteOffer, 2: [1*16 signature] }
+GroupInviteOffer = {
+  0: 71, 1: 1,
+  2: opaque-id16,                           ; invite_id
+  3: digest,                                ; OM-GROUP-INVITE-TARGET-HASH-v1 over [invite_id, conversation-id]
+  4: account-id,                            ; the inviter, whose device signs
+  5: account-id,                            ; the invited person
+  ? 23: extensions,
+}
+signed-GroupInviteConsent = { 1: bstr .cbor GroupInviteConsent, 2: [1*16 signature] }
+GroupInviteConsent = {
+  0: 72, 1: 1,
+  2: digest,                                ; OM-GROUP-INVITE-OFFER-HASH-v1 of the offer's body
+  3: account-id,                            ; the invited person, whose device signs
+  4: [1*16 bstr .size 32],                  ; set: OM-GROUP-INVITE-KEY-PACKAGE-HASH-v1 of each released KeyPackage
+  5: uint,                                  ; given_at, seconds
+  ? 23: extensions,
+}
+ext-group-invite-offer = { 0: bstr .cbor signed-GroupInviteOffer }
+ext-group-invite-consent = { 0: bstr .cbor signed-GroupInviteConsent }
+frame-body-member-invite = {
+  0: bstr .cbor signed-GroupInviteOffer,
+  1: bstr .cbor signed-GroupInviteConsent,
+  2: [1*16 group-release],                  ; as group.accept carried them
+  3: group-account-head,                    ; the invited account, with its lineage (field 4)
 }
 ; ADR-0317: a body too large for one bucket. The body (the canonical struct of the kind field 0 names) is encrypted once with the attachment scheme (ADR-0150) and stored once in a BlobStore; each
 ; destination device gets this small frame, sealed to its route like any other.

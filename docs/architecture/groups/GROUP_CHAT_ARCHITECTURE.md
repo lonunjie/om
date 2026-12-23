@@ -148,6 +148,8 @@ member, so consent comes first:
 2. **Accept.** The invitee accepts, and releases KeyPackages for that Room (or requests the add) through a
    relationship-scoped capability. Declining or ignoring changes nothing in the Room.
 3. **Add.** Only after acceptance is the MLS Add committed. Adding an AccountID adds its eligible authorized devices.
+   A member who may invite but not admit signs an offer that goes with the invitation; the invitee signs a consent to
+   that offer; and an admin's device that is given both verifies them and commits the Add as itself (ADR-0372).
 
 KeyPackages are fetchable only through relationship-scoped capabilities, never by arbitrary principals. A client
 drops an MLS Welcome that no accepted invitation of its own precedes. Invite links (below) are the other path; there,

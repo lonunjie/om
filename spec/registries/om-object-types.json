@@ -1004,6 +1004,38 @@
       "max_bytes": 98304,
       "source": "ADR-0367 section 5 (CDDL: spec/cddl/group-transport.cddl); additive W1 object, carried only by GroupTransportFrame kinds 12 and 13",
       "logical_schema": null
+    },
+    {
+      "type_id": 71,
+      "name": "GroupInviteOffer",
+      "wave": "W1",
+      "scope": "groups",
+      "signed": {
+        "label": "OM-GROUP-INVITE-OFFER-SIG-v1",
+        "roles": [
+          "device"
+        ]
+      },
+      "hash": "OM-GROUP-INVITE-OFFER-HASH-v1",
+      "max_bytes": 8192,
+      "source": "ADR-0372 section 1 (CDDL: spec/cddl/group-transport.cddl); additive W1 object, carried only by a non-critical extension of the relationship lane and by GroupTransportFrame kind 14",
+      "logical_schema": null
+    },
+    {
+      "type_id": 72,
+      "name": "GroupInviteConsent",
+      "wave": "W1",
+      "scope": "groups",
+      "signed": {
+        "label": "OM-GROUP-INVITE-CONSENT-SIG-v1",
+        "roles": [
+          "device"
+        ]
+      },
+      "hash": null,
+      "max_bytes": 8192,
+      "source": "ADR-0372 section 1 (CDDL: spec/cddl/group-transport.cddl); additive W1 object, carried only by a non-critical extension of the relationship lane and by GroupTransportFrame kind 14",
+      "logical_schema": null
     }
   ]
 }

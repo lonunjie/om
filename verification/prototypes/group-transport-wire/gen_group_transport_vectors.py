@@ -150,11 +150,22 @@ GCB_RECOVERY_ENV, _ = g.envelope("GroupCommitBinding", v4.BINDINGS["recovery"], 
 BODY_READD = M([0, READD_BYTES])
 BODY_RECOVERY = M([0, B(py_enc(GCB_RECOVERY_ENV))], [1, B(det("mls-recovery-commit", 1600))], [2, READD_BYTES])
 
+# ADR-0372: a member's offer, the invited person's yes to it, and the frame that hands both to an admin's device
+OFFER = g.top("GroupInviteOffer", [2, INVITE_ID], [3, v4.fd("invite-target")], [4, B(v4.ACC_A)], [5, B(v4.ACC_B)])
+CONSENT = g.top("GroupInviteConsent", [2, v4.fd("invite-offer")], [3, B(v4.ACC_B)],
+                [4, setof([B(det("invite-kp-1", 32)), B(det("invite-kp-2", 32))])], [5, T0])
+OFFER_BYTES = B(py_enc(g.envelope("GroupInviteOffer", OFFER, ["device"])[0]))
+CONSENT_BYTES = B(py_enc(g.envelope("GroupInviteConsent", CONSENT, ["device"])[0]))
+# a group-account-head as the frame requires it
+INVITED_HEAD = M([0, B(v4.ACC_B)], [1, HEAD_BYTES], [2, B(det("account-state-body", 400))],
+                 [3, [B(det("credential-body-0", 300))]], [4, [B(det("signed-account-state", 400))]])
+BODY_MEMBER_INVITE = M([0, OFFER_BYTES], [1, CONSENT_BYTES], [2, [REL1]], [3, INVITED_HEAD])
+
 KIND = {"commit": 1, "leave_request": 2, "app": 3, "welcome": 4, "admit_request": 5, "route_update": 6, "large": 10,
-        "key_update": 11, "readd_request": 12, "recovery": 13}
+        "key_update": 11, "readd_request": 12, "recovery": 13, "member_invite": 14}
 BODIES = {"commit": BODY_COMMIT, "leave_request": BODY_LEAVE, "app": BODY_APP, "welcome": BODY_WELCOME,
           "admit_request": BODY_ADMIT, "route_update": BODY_ROUTE_UPDATE, "large": BODY_LARGE, "key_update": BODY_KEY_UPDATE,
-          "readd_request": BODY_READD, "recovery": BODY_RECOVERY}
+          "readd_request": BODY_READD, "recovery": BODY_RECOVERY, "member_invite": BODY_MEMBER_INVITE}
 
 
 def body_bytes(b):
@@ -196,6 +207,9 @@ EV = {
     "accept-two-devices": g.event("g-accept-2", 16, M([0, INVITE_ID], [1, [REL1, REL2]], [2, HEAD_BYTES]), k10=CAPS),
     "decline": g.event("g-decline", 17, M([0, INVITE_ID]), k10=CAPS),
 }
+# ADR-0372: the two non-critical extensions; an older decoder reads the same events without them
+EV["invite-with-offer"] = mset(EV["invite"], 23, M(["om.group.invite-offer.v1", M([0, False], [1, M([0, OFFER_BYTES])])]))
+EV["accept-with-consent"] = mset(EV["accept"], 23, M(["om.group.invite-consent.v1", M([0, False], [1, M([0, CONSENT_BYTES])])]))
 BODY = lambda ev: mget(ev, 11)
 
 # semantic fixtures: wire-valid objects whose rule lives in the semantic layer (ADR-0189 section 4 negatives).
@@ -222,6 +236,7 @@ SEMANTIC = {
 
 POSITIVES = [("GroupRouteRecord", k, v, ["device"], k == "typical") for k, v in ROUTES.items()]
 POSITIVES += [("GroupReaddRequest", "typical", READD, ["device"], True)]
+POSITIVES += [("GroupInviteOffer", "typical", OFFER, ["device"], True), ("GroupInviteConsent", "typical", CONSENT, ["device"], True)]
 POSITIVES += [("GroupTransportFrame", k, v, None, k == "commit") for k, v in FRAMES.items()]
 POSITIVES += [("ConversationEvent", "group-" + k, v, None, False) for k, v in EV.items()]
 MINIMALS = {"GroupRouteRecord": ROUTE_MIN, "GroupTransportFrame": FRAME_MIN}
@@ -338,10 +353,22 @@ def gen():
     neg(Q, "key-package-empty", "value_range", mset(READD, 6, B(b"")))
     neg(Q, "route-is-another-object-type", "wrong_object_type", mset(READD, 7, cred_bytes(v4.DEV[3])))
     neg(Q, "unknown-key-8", "unknown_field", mset(READD, 8, 1))
+    for name, obj, fields in (
+        ("GroupInviteOffer", OFFER, ((2, "invite-id"), (3, "group-commitment"), (4, "inviter"), (5, "invitee"))),
+        ("GroupInviteConsent", CONSENT, ((2, "offer-hash"), (3, "account"), (4, "key-packages"), (5, "given-at")))):
+        for key, field in fields:
+            neg(name, field + "-missing", "missing_field", mdel(obj, key))
+        neg(name, "unknown-key-6", "unknown_field", mset(obj, 6, 1))
+    neg("GroupInviteOffer", "invite-id-15-bytes", "value_range", mset(OFFER, 2, B(det("i", 15))))
+    neg("GroupInviteOffer", "invitee-31-bytes", "value_range", mset(OFFER, 5, B(det("a", 31))))
+    neg("GroupInviteConsent", "key-packages-empty", "value_range", mset(CONSENT, 4, []))
+    neg("GroupInviteConsent", "key-packages-17", "value_range", mset(CONSENT, 4, setof([B(det(f"kp-{i}", 32)) for i in range(17)])))
+    neg("GroupInviteConsent", "key-package-hash-31-bytes", "value_range", mset(CONSENT, 4, [B(det("kp", 31))]))
+    neg("GroupInviteConsent", "given-at-wrong-type", "wrong_type", mset(CONSENT, 5, "today"))
     F = "GroupTransportFrame"
     base = FRAMES["leave_request"]
     neg(F, "frame-kind-0", "value_range", mset(base, 2, 0))
-    neg(F, "frame-kind-14", "value_range", mset(base, 2, 14))
+    neg(F, "frame-kind-15", "value_range", mset(base, 2, 15))
     neg(F, "frame-kind-missing", "missing_field", mdel(base, 2))
     neg(F, "frame-kind-wrong-type", "wrong_type", mset(base, 2, "commit"))
     neg(F, "body-empty", "value_range", mset(base, 3, B(b"")))
@@ -410,7 +437,9 @@ def gen():
 # CDDL rule by the two CDDL tools. The two prototype codecs do not read it.
 STRUCT_ROOT = {"FrameBodyCommit": "frame-body-commit", "FrameBodyWelcome": "frame-body-welcome",
                "GroupAccountHead": "group-account-head", "FrameBodyReaddRequest": "frame-body-readd-request",
-               "FrameBodyRecovery": "frame-body-recovery"}
+               "FrameBodyRecovery": "frame-body-recovery", "FrameBodyMemberInvite": "frame-body-member-invite",
+               "GroupInviteOfferV1Extension": "ext-group-invite-offer",
+               "GroupInviteConsentV1Extension": "ext-group-invite-consent"}
 FRAME_BODY_MAX = 131000
 
 
@@ -439,6 +468,16 @@ def struct_vectors():
     add(V, "neg/binding-missing", "reject", "missing_field", mdel(BODY_RECOVERY, 0), "invalid")
     add(V, "commit-above-one-frame-in-a-blob", "reject", "size_limit", mset(BODY_RECOVERY, 1, B(b"\x00" * 131001)), "n/a",
         "as a direct frame body this is over 131,000 bytes")
+    I = "FrameBodyMemberInvite"
+    add(I, "typical", "accept", None, BODY_MEMBER_INVITE, "valid")
+    for key, field in ((0, "offer"), (1, "consent"), (2, "releases"), (3, "account-head")):
+        add(I, f"neg/{field}-missing", "reject", "missing_field", mdel(BODY_MEMBER_INVITE, key), "invalid")
+    add(I, "neg/releases-empty", "reject", "value_range", mset(BODY_MEMBER_INVITE, 2, []), "invalid")
+    add(I, "neg/offer-is-the-consent", "reject", "wrong_object_type", mset(BODY_MEMBER_INVITE, 0, CONSENT_BYTES), "invalid")
+    add(I, "neg/unknown-key-4", "reject", "unknown_field", mset(BODY_MEMBER_INVITE, 4, 1), "invalid")
+    for x, b in (("GroupInviteOfferV1Extension", OFFER_BYTES), ("GroupInviteConsentV1Extension", CONSENT_BYTES)):
+        add(x, "typical", "accept", None, M([0, b]), "valid")
+        add(x, "neg/empty", "reject", "missing_field", M(), "invalid")
     add(C, "typical", "accept", None, BODY_COMMIT, "valid")
     add(C, "minimal", "accept", None, BODY_COMMIT_MIN, "valid")
     add(C, "with-account-heads", "accept", None, BODY_COMMIT_HEADS, "valid")

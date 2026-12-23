@@ -41,6 +41,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod keys;
+mod member_invite;
+pub(super) use member_invite::MemberInvite;
 #[cfg(feature = "scope-engines")]
 mod members;
 #[cfg(feature = "scope-engines")]
@@ -56,6 +58,8 @@ const CAP_POST: &str = "room.post";
 const CAP_REPLY: &str = "room.reply";
 const CAP_REACT: &str = "room.react";
 const CAP_UPLOAD: &str = "room.upload";
+/// Letting an invited person in (registry operation `control.member.admit`).
+const CAP_ADMIT: &str = "room.manage_admission";
 const CAP_PIN: &str = "room.pin";
 const CAP_MODERATE: &str = "room.redact_others";
 /// `moderation.redact` (frozen W1 body `ModerationRedact`).
@@ -103,6 +107,9 @@ pub enum InviteState {
     Admitting,
     /// Outgoing: added. Incoming: joined.
     Done,
+    /// Outgoing: the person said yes and no admin's device answered in time (ADR-0372). Inviting them again is a new
+    /// invitation.
+    Expired,
 }
 
 /// One device's release for a group: its KeyPackage and the device public key its signatures verify under.
@@ -141,6 +148,30 @@ pub struct GroupInviteRec {
     /// An admin said yes where one must (`join_rule` 2).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub approved: bool,
+    /// The `signed-GroupInviteOffer` (ADR-0372) this invitation carries, when the inviter cannot add people alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<String>,
+    /// Outgoing: the `signed-GroupInviteConsent` that answered it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consent: Option<String>,
+    /// When the consent was given, in seconds as the person's device said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub given_at: Option<u64>,
+    /// Outgoing: this device asks the admins' devices, one after the other (ADR-0372).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<Ask>,
+    /// Outgoing, on an admin's device: the member (account, hex) whose invitation this device completes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invited_by: Option<String>,
+}
+
+/// Requests made so far, and when the next one is due.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ask {
+    pub tries: u32,
+    pub next_ms: u64,
+    /// When the person's answer arrived.
+    pub since_ms: u64,
 }
 
 fn classical_profile() -> u64 {
@@ -937,6 +968,33 @@ pub struct GroupDetail {
     pub automated: Vec<AutomatedMemberView>,
     /// Invited people who accepted and wait for this person's yes (ADR-0369).
     pub join_requests: Vec<JoinRequestView>,
+    /// This person's own invitations into the group that are not finished (ADR-0372).
+    pub invitations: Vec<InvitationView>,
+}
+
+/// One invitation this person sent, and what it waits for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationView {
+    pub invite_id: String,
+    pub account: String,
+    pub display: Option<String>,
+    pub state: InvitationState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InvitationState {
+    /// They have not answered.
+    Invited,
+    /// They said yes, and are being added or wait for this person's own yes.
+    Accepted,
+    /// They said yes; an admin's device is asked to add them.
+    WaitingForAdmin,
+    /// They said yes with an app too old to prove it to an admin: only an admin can invite them.
+    NeedsAdminInvite,
+    /// Nobody added them in time. They can be invited again.
+    Expired,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -945,6 +1003,9 @@ pub struct JoinRequestView {
     pub invite_id: String,
     pub account: String,
     pub display: Option<String>,
+    /// The member who invited them, when that was somebody else (ADR-0372).
+    pub invited_by: Option<String>,
+    pub invited_by_display: Option<String>,
 }
 
 /// A service or bridge member of a Room: it reads everything said in the Room.
@@ -1032,6 +1093,10 @@ pub enum GroupEvent {
     AdmitBlocked {
         invite_id: String,
         reason: &'static str,
+    },
+    /// The person said yes, and an admin's device is asked to add them (ADR-0372).
+    WaitingForAdmin {
+        invite_id: String,
     },
     MemberAdded {
         conversation_id: Vec<u8>,
@@ -1124,11 +1189,25 @@ pub enum GroupWire {
         /// The Room's crypto profile; the invitee makes its KeyPackage for it (ADR-0306 rule 4).
         #[serde(default = "classical_profile")]
         profile: u64,
+        /// `signed-GroupInviteOffer` (ADR-0372).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        offer: Option<String>,
     },
     /// Over the 1:1: consent, and the KeyPackages released for that Room only.
     Accept {
         invite_id: String,
         releases: Vec<DeviceRelease>,
+        /// `signed-GroupInviteConsent` (ADR-0372).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        consent: Option<String>,
+    },
+    /// ADR-0372, to one device of an admin: complete this accepted invitation. Carried as the `member_invite` frame
+    /// (kind 14).
+    MemberInvite {
+        conversation_id: String,
+        invite_id: String,
+        /// The whole frame, sealed to the device as it is: sending it never waits for anything but a route.
+        frame: String,
     },
     Decline {
         invite_id: String,
@@ -2092,7 +2171,12 @@ impl AppState {
             return err("group_full");
         }
         let profile = mls(ctx.engine.group_profile(&self.group_mls_id(conv)?))?;
-        let id = h(&rand16(ctx.rng));
+        let raw: [u8; 16] = (rand16(ctx.rng).try_into()).expect("16 bytes");
+        let id = h(&raw);
+        // Someone who may let people in completes the invitation alone, so nothing more is signed about it.
+        let offer = (rejoin.is_none() && !g.capabilities_of(&me).contains(CAP_ADMIT))
+            .then(|| self.group_offer(ctx, conv, &raw, &peer))
+            .transpose()?;
         self.group_invites.insert(
             id.clone(),
             GroupInviteRec {
@@ -2109,6 +2193,11 @@ impl AppState {
                 rejoin: rejoin.map(str::to_string),
                 approved: false,
                 profile,
+                offer: offer.clone(),
+                consent: None,
+                given_at: None,
+                ask: None,
+                invited_by: None,
             },
         );
         rep.events.push(GroupEvent::InviteSent {
@@ -2121,6 +2210,7 @@ impl AppState {
                 conversation_id: h(conv),
                 name: g.profile.name,
                 profile,
+                offer,
             }),
         });
         Ok(id)
@@ -2153,9 +2243,17 @@ impl AppState {
         }];
         releases.extend(siblings);
         self.group_crypto_save(&*ctx.engine);
+        let consent = (inv.offer.as_deref())
+            .map(|o| {
+                // A repeated answer still says when the person said yes, not when their device repeated it.
+                let given_at = inv.given_at.unwrap_or(ctx.now_ms / 1000);
+                Ok((self.group_consent(ctx, o, &releases, given_at)?, given_at))
+            })
+            .transpose()?;
         let i = self.group_invites.get_mut(invite_id).expect("checked");
         i.state = InviteState::Accepted;
         i.releases = releases.clone();
+        i.given_at = consent.as_ref().map(|(_, at)| *at);
         rep.events.push(GroupEvent::InviteAccepted {
             invite_id: invite_id.to_string(),
         });
@@ -2164,6 +2262,7 @@ impl AppState {
             wire: std::sync::Arc::new(GroupWire::Accept {
                 invite_id: invite_id.to_string(),
                 releases,
+                consent: consent.map(|(signed, _)| signed),
             }),
         });
         Ok(())
@@ -2205,6 +2304,7 @@ impl AppState {
             .ok_or(GroupError("unknown_invite"))?;
         let conv = un(&inv.conversation_id)?;
         let g = self.group_state(&conv)?;
+        self.group_member_invite_current(&inv, &g, ctx.now_ms / 1000)?;
         // Where an admin approves each new person, a person waits for that answer (a returning device does not).
         if g.policy.join_rule == 2 && inv.rejoin.is_none() && !inv.approved {
             return err("join_needs_approval");
@@ -2569,8 +2669,16 @@ impl AppState {
                 .map(|(d, r)| (d, r.account, r.pk))
                 .collect();
             self.group_invites.get_mut(&inv.id).expect("found").state = InviteState::Done;
+            // A member's invitee has no relationship with this device: the Welcome goes to the device they released.
+            let to = match (&inv.invited_by, inv.releases.first()) {
+                (Some(_), Some(r)) => Target::Device {
+                    account: un(&inv.peer_account)?,
+                    device: un(&r.device)?,
+                },
+                _ => Target::Relationship(inv.relationship_id),
+            };
             rep.out.push(Outbound {
-                to: Target::Relationship(inv.relationship_id),
+                to,
                 wire: std::sync::Arc::new(GroupWire::Welcome {
                     invite_id: inv.id,
                     welcome,
@@ -2624,6 +2732,7 @@ impl AppState {
         if let Some(id) = waiting
             && let Err(x) = self.group_admit(ctx, &id, rep)
         {
+            self.group_member_invite_failed(&id, x.0);
             rep.events.push(GroupEvent::AdmitBlocked {
                 invite_id: id,
                 reason: x.0,
@@ -3082,6 +3191,7 @@ impl AppState {
             g.membership.iter().map(|x| x.principal.clone()).collect()
         };
         let (b, a) = (acc(before), acc(after));
+        self.group_member_invites_after(conv, after);
         let person = |field: &str, p: &Principal| {
             let (from, to) = match field {
                 "member_added" => (String::new(), h(&p.id)),
@@ -3553,7 +3663,7 @@ impl AppState {
         if !self
             .group_state(&conv)?
             .capabilities_of(&me)
-            .contains("room.manage_admission")
+            .contains(CAP_ADMIT)
         {
             return err("not_authorized");
         }
@@ -3563,9 +3673,19 @@ impl AppState {
             return Ok(());
         }
         inv.approved = true;
+        let of_member = inv.invited_by.is_some();
         match self.group_admit(ctx, invite_id, rep) {
             // Another change is on its way: they are added when it is through.
             Err(GroupError("journal_busy")) => Ok(()),
+            // A member's invitation that can no longer be completed goes from the list; that member asks again.
+            Err(x) if of_member => {
+                self.group_member_invite_failed(invite_id, x.0);
+                rep.events.push(GroupEvent::AdmitBlocked {
+                    invite_id: invite_id.to_string(),
+                    reason: x.0,
+                });
+                Ok(())
+            }
             other => other,
         }
     }
@@ -4564,14 +4684,19 @@ impl AppState {
                     conversation_id,
                     name,
                     profile,
+                    offer,
                 },
                 Sender::Relationship(rel),
             ) => {
                 let peer = self.group_active_peer(&rel)?;
                 if self.group_invited_again(&invite_id, &rel, profile) {
                     // The person said yes to this very invitation; only its Commit was on a losing branch (ADR-0367).
-                    self.group_invites.get_mut(&invite_id).expect("found").state =
-                        InviteState::Offered;
+                    let i = self.group_invites.get_mut(&invite_id).expect("found");
+                    if !member_invite::same_offer(i.offer.as_deref(), offer.as_deref()) {
+                        rep.events.push(GroupEvent::Dropped("invite_refused"));
+                        return Ok(rep);
+                    }
+                    i.state = InviteState::Offered;
                     self.group_accept(ctx, &invite_id, vec![], &mut rep)?;
                     return Ok(rep);
                 }
@@ -4605,6 +4730,11 @@ impl AppState {
                         rejoin: None,
                         approved: false,
                         profile,
+                        offer,
+                        consent: None,
+                        given_at: None,
+                        ask: None,
+                        invited_by: None,
                     },
                 );
                 rep.events.push(GroupEvent::InviteReceived { invite_id });
@@ -4613,6 +4743,7 @@ impl AppState {
                 GroupWire::Accept {
                     invite_id,
                     releases,
+                    consent,
                 },
                 Sender::Relationship(rel),
             ) => {
@@ -4628,10 +4759,17 @@ impl AppState {
                 let i = self.group_invites.get_mut(&invite_id).expect("checked");
                 i.state = InviteState::Accepted;
                 i.releases = releases;
+                i.consent = consent.filter(|_| i.offer.is_some());
+                i.given_at = (i.consent.as_deref())
+                    .and_then(|x| un(x).ok())
+                    .and_then(|x| crate::groups::member_invite::InviteConsent::given(&x));
                 rep.events.push(GroupEvent::InviteAccepted {
                     invite_id: invite_id.clone(),
                 });
                 // D-g6: the Add needs `room.manage_admission` as well; if it is refused the invitation stays accepted.
+                if self.group_ask_first(ctx, &invite_id, &mut rep)? {
+                    return Ok(rep);
+                }
                 if let Err(x) = self.group_admit(ctx, &invite_id, &mut rep) {
                     rep.events.push(GroupEvent::AdmitBlocked {
                         invite_id,
@@ -4792,6 +4930,14 @@ impl AppState {
                 .is_none()
         {
             return err("welcome_state_mismatch");
+        }
+        // The group must be the one the inviter's signed offer named (ADR-0372).
+        if let Some(o) = &inv.offer
+            && !crate::groups::member_invite::InviteOffer::read(&un(o)?)?
+                .0
+                .names(&st.conversation_id)
+        {
+            return err("welcome_other_group");
         }
         // Invited again after the branch this person was added on lost (ADR-0367): the old one goes, with this whole step or not
         // at all.
@@ -5325,7 +5471,7 @@ impl AppState {
                 }
                 let admits = g
                     .capabilities_of(&Principal::account(un(&me)?))
-                    .contains("room.manage_admission");
+                    .contains(CAP_ADMIT);
                 let join_requests = (self.group_invites.values())
                     .filter(|i| {
                         admits
@@ -5341,9 +5487,13 @@ impl AppState {
                         invite_id: i.id.clone(),
                         account: i.peer_account.clone(),
                         display: self.group_contact_name(&i.peer_account),
+                        invited_by: i.invited_by.clone(),
+                        invited_by_display: (i.invited_by.as_deref())
+                            .and_then(|a| self.group_contact_name(a)),
                     })
                     .collect();
                 Ok(GroupView::Group(Box::new(GroupDetail {
+                    invitations: self.group_invitations(&g, admits),
                     join_requests,
                     summary: summary(&g),
                     people,

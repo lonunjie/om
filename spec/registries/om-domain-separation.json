@@ -1174,6 +1174,46 @@
       "object": "GroupReaddRequest (ADR-0367)",
       "wave": "W1",
       "status": "frozen"
+    },
+    {
+      "label": "OM-GROUP-INVITE-OFFER-SIG-v1",
+      "use": "signature",
+      "construction": "DS-SIG",
+      "object": "GroupInviteOffer (ADR-0372)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-GROUP-INVITE-OFFER-HASH-v1",
+      "use": "hash",
+      "construction": "DS-HASH",
+      "object": "GroupInviteOffer (GroupInviteConsent.offer_hash, ADR-0372)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-GROUP-INVITE-CONSENT-SIG-v1",
+      "use": "signature",
+      "construction": "DS-SIG",
+      "object": "GroupInviteConsent (ADR-0372)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-GROUP-INVITE-TARGET-HASH-v1",
+      "use": "hash",
+      "construction": "DS-HASH over the canonical CBOR array [invite_id, conversation_id]",
+      "object": "GroupInviteOffer.group_commitment (ADR-0372)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-GROUP-INVITE-KEY-PACKAGE-HASH-v1",
+      "use": "hash",
+      "construction": "DS-HASH over the exact MLS KeyPackage message bytes; raw 32 bytes",
+      "object": "GroupInviteConsent.key_packages (ADR-0372)",
+      "wave": "W1",
+      "status": "frozen"
     }
   ]
 }

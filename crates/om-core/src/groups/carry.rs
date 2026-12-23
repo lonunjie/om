@@ -27,6 +27,7 @@ use crate::route::{DepositRevocation, QueueRetirement, RelayEntry, RoomRouteOffe
 use crate::state::{AppState, RelState};
 use std::collections::BTreeSet;
 
+mod member_invite;
 mod readd;
 
 /// What a carriage step needs from the device and the host besides `AppState`.
@@ -360,6 +361,7 @@ impl AppState {
                 invite_id,
                 name,
                 profile,
+                offer,
                 ..
             } => Ok(LaneBody::Invite {
                 invite_id: un16(invite_id)?,
@@ -367,6 +369,7 @@ impl AppState {
                 member_count: None,
                 group_profile: (*profile != super::migration::CLASSICAL_GROUP_PROFILE)
                     .then_some(*profile),
+                offer: offer.as_deref().map(un).transpose()?,
             }),
             GroupWire::RejoinRequest {
                 account,
@@ -403,6 +406,7 @@ impl AppState {
             GroupWire::Accept {
                 invite_id,
                 releases,
+                consent,
             } => {
                 let me = hex(&env.device_id);
                 let own = releases
@@ -421,6 +425,7 @@ impl AppState {
                     invite_id: un16(invite_id)?,
                     releases: vec![release],
                     head,
+                    consent: consent.as_deref().map(un).transpose()?,
                 })
             }
             _ => err("wrong_channel"),
@@ -461,12 +466,14 @@ impl AppState {
                 invite_id,
                 room_name,
                 group_profile,
+                offer,
                 ..
             } => GroupWire::Invite {
                 invite_id: hex(invite_id),
                 conversation_id: String::new(),
                 name: room_name.clone(),
                 profile: group_profile.unwrap_or(super::migration::CLASSICAL_GROUP_PROFILE),
+                offer: (offer.as_deref()).and_then(|o| self.carry_offer_in(rel, invite_id, o)),
             },
             LaneBody::RejoinRequest { account, room_hint } => {
                 let head = self.rejoin_peer_head(rel, account, sender)?;
@@ -485,6 +492,7 @@ impl AppState {
                 invite_id,
                 releases,
                 head,
+                consent,
             } => {
                 let id = hex(invite_id);
                 let ok = self.group_invites.get(&id).is_some_and(|i| {
@@ -525,10 +533,14 @@ impl AppState {
                         &r.credential,
                     )?;
                 }
+                let offer = self.group_invites[&id].offer.as_deref();
+                let consent = (consent.as_deref())
+                    .and_then(|x| Self::carry_consent_in(offer, x, &account, &out));
                 self.group_carriage.peer_heads.insert(account, hex(head));
                 GroupWire::Accept {
                     invite_id: id,
                     releases: out,
+                    consent,
                 }
             }
         };
@@ -660,7 +672,7 @@ impl AppState {
     ) -> R<Vec<Sealed>> {
         match (&out.to, &*out.wire) {
             (
-                Target::Relationship(_),
+                _,
                 GroupWire::Welcome {
                     invite_id,
                     welcome,
@@ -761,6 +773,14 @@ impl AppState {
             }
             (
                 Target::Device { device, .. },
+                GroupWire::MemberInvite {
+                    conversation_id,
+                    frame,
+                    ..
+                },
+            ) => self.carry_seal_to(env, conversation_id, device, &un(frame)?),
+            (
+                Target::Device { device, .. },
                 wire @ GroupWire::ReaddRequest {
                     conversation_id, ..
                 },
@@ -798,6 +818,7 @@ impl AppState {
         wire: &GroupWire,
     ) -> R<FrameBody> {
         let GroupWire::Commit {
+            conversation_id,
             signed_binding,
             commit,
             added,
@@ -832,7 +853,7 @@ impl AppState {
         let me = hex(&env.account_id);
         let others: Vec<(String, String, String)> =
             added.iter().filter(|(_, a, _)| *a != me).cloned().collect();
-        let heads = self.carry_heads_for(env, &others, true)?;
+        let heads = self.carry_heads_for(env, conversation_id, &others, true)?;
         let body = FrameBody::Commit {
             intent,
             binding: un(signed_binding)?,
@@ -989,14 +1010,17 @@ impl AppState {
                 return err("member_evidence_missing");
             }
         }
-        // The receiver already holds its own account and the inviter's relationship pin.
+        // The receiver already holds its own account and the inviter's relationship pin; an admin who completes a
+        // member's invitation (ADR-0372) is not that inviter, and proves their own account too.
         let own = hex(&env.account_id);
         let other_accounts: Vec<_> = directory
             .iter()
-            .filter(|(_, account, _)| *account != own && *account != inv.peer_account)
+            .filter(|(_, account, _)| {
+                (*account != own || inv.invited_by.is_some()) && *account != inv.peer_account
+            })
             .cloned()
             .collect();
-        let heads = self.carry_heads_for(env, &other_accounts, false)?;
+        let heads = self.carry_heads_for(env, &conv, &other_accounts, false)?;
         let mut rnd = [0u8; 32];
         env.rng.fill_bytes(&mut rnd);
         let signed_state = cg::sign_state(env.signer, &env.device_id, &st.encode(), rnd);
@@ -1085,7 +1109,7 @@ impl AppState {
         }
         let body = match (&out.to, &*out.wire) {
             (
-                Target::Relationship(_),
+                _,
                 GroupWire::Welcome {
                     invite_id,
                     welcome,
@@ -1246,7 +1270,7 @@ impl AppState {
         }))?;
         match (&out.to, &*out.wire) {
             (
-                Target::Relationship(_),
+                _,
                 GroupWire::Welcome {
                     invite_id, state, ..
                 },
@@ -1319,6 +1343,7 @@ impl AppState {
     fn carry_heads_for<Rg: RngCore + CryptoRng>(
         &self,
         env: &mut CarryEnv<'_, Rg>,
+        room: &str,
         directory: &[(String, String, String)],
         for_commit: bool,
     ) -> R<Vec<cg::AccountHead>> {
@@ -1350,40 +1375,10 @@ impl AppState {
                 });
                 continue;
             }
-            let Some(rel) = self
-                .relationships
-                .values()
-                .find(|r| r.peer_account_id == a && r.state == RelState::Active && !r.blocked)
-            else {
-                continue;
-            };
-            let (Some(head), Some(pinned)) = (
-                self.group_carriage
-                    .peer_heads
-                    .get(&a)
-                    .and_then(|h| unhex(h).ok()),
-                unhex(&rel.peer_acs_body).ok(),
-            ) else {
-                continue;
-            };
-            // only a head that still names the pinned state is evidence of it
-            if self.carry_check_peer_head(&rel.id, &head).is_err() {
-                continue;
-            }
-            let Some(proof) = self.group_carriage.peer_chains.get(&a) else {
-                continue;
-            };
-            out.push(cg::AccountHead {
-                account,
-                head,
-                state: pinned,
-                credentials: proof
-                    .credentials
-                    .iter()
-                    .filter_map(|h| unhex(h).ok())
-                    .collect(),
-                chain: proof.states.iter().filter_map(|h| unhex(h).ok()).collect(),
-            });
+            out.extend(
+                self.carry_contact_head(&a)
+                    .or_else(|| self.carry_pinned_head(room, &a)),
+            );
         }
         #[cfg(feature = "test-loopback")]
         {
@@ -1420,7 +1415,7 @@ impl AppState {
                     })
                     .map(|r| (String::new(), r.peer_account_id.clone(), String::new()))
                     .collect();
-                if let Ok(extra) = self.carry_heads_for(env, &strangers, false) {
+                if let Ok(extra) = self.carry_heads_for(env, room, &strangers, false) {
                     out.extend(extra);
                 }
             }
@@ -1434,6 +1429,35 @@ impl AppState {
         #[cfg(not(feature = "test-loopback"))]
         let _ = for_commit;
         Ok(out)
+    }
+
+    /// The proof of a contact's account, as their device gave it to this one.
+    fn carry_contact_head(&self, account: &str) -> Option<cg::AccountHead> {
+        let rel = (self.relationships.values())
+            .find(|r| r.peer_account_id == account && r.state == RelState::Active && !r.blocked)?;
+        let head = unhex(self.group_carriage.peer_heads.get(account)?).ok()?;
+        // only a head that still names the pinned state is evidence of it
+        self.carry_check_peer_head(&rel.id, &head).ok()?;
+        let proof = self.group_carriage.peer_chains.get(account)?;
+        Some(cg::AccountHead {
+            account: unhex(account).ok()?.try_into().ok()?,
+            head,
+            state: unhex(&rel.peer_acs_body).ok()?,
+            credentials: all_bytes(&proof.credentials),
+            chain: all_bytes(&proof.states),
+        })
+    }
+
+    /// The proof this device pinned an account in `room` with, for someone it is no contact of (ADR-0372).
+    fn carry_pinned_head(&self, room: &str, account: &str) -> Option<cg::AccountHead> {
+        let rh = (self.group_carriage.room_head(room, account)).filter(|rh| !rh.head.is_empty())?;
+        Some(cg::AccountHead {
+            account: unhex(account).ok()?.try_into().ok()?,
+            head: unhex(&rh.head).ok()?,
+            state: unhex(&rh.state).ok()?,
+            credentials: all_bytes(&rh.credentials),
+            chain: all_bytes(&rh.chain),
+        })
     }
 
     /// Verify a carried account proof for `room` (ADR-0229 section 1). With no pin for the account in this Room, an initial
@@ -1486,6 +1510,8 @@ impl AppState {
             state: hex(&h.state),
             credentials: creds.iter().map(|c| hex(&c.body())).collect(),
             conflict: false,
+            head: hex(&h.head),
+            chain: h.chain.iter().map(|s| hex(s)).collect(),
         };
         let Some(held) = held else {
             return RoomHeadVerdict::Initial(rh);
@@ -1568,6 +1594,7 @@ impl AppState {
                     | GroupWire::Recovery { .. }
                     | GroupWire::ReaddRequest { .. }
                     | GroupWire::ReaddWelcome { .. }
+                    | GroupWire::MemberInvite { .. }
                     | GroupWire::LeaveRequest { .. }
                     | GroupWire::App { .. }
                     | GroupWire::Welcome { .. }
@@ -1600,6 +1627,12 @@ impl AppState {
                 self.group_carriage.outbox.retain(|q| {
                     !(q.to == to
                         && matches!(&*q.wire, GroupWire::RouteUpdate { conversation_id: c, .. } if c == conversation_id))
+                });
+            }
+            // One request per invitation waits at a time, to the device that is asked last.
+            if let GroupWire::MemberInvite { invite_id, .. } = &*o.wire {
+                self.group_carriage.outbox.retain(|q| {
+                    !matches!(&*q.wire, GroupWire::MemberInvite { invite_id: i, .. } if i == invite_id)
                 });
             }
             if self.group_carriage.outbox.len() >= cg::MAX_OUTBOX {
@@ -2166,6 +2199,12 @@ impl AppState {
             } => self.carry_readd_welcome_in(
                 gctx, &held, &room, invite_id, welcome, state, routes, heads,
             ),
+            FrameBody::MemberInvite {
+                offer,
+                consent,
+                releases,
+                head,
+            } => self.carry_member_invite_in(gctx, &held, offer, consent, releases, head),
             FrameBody::ReaddRequest { request } => {
                 self.carry_readd_request_in(gctx, &held, &room, request)
             }
@@ -2782,10 +2821,11 @@ impl AppState {
                 })
         })?;
         let inviter = un(&inv.peer_account)?;
-        let from_inviter = dir
-            .iter()
-            .any(|(d, a, _)| *d == hex(&signer) && *a == hex(&inviter));
-        if !from_inviter {
+        let from = (dir.iter())
+            .find(|(d, _, _)| *d == hex(&signer))
+            .map(|(_, a, _)| a.clone())
+            .unwrap_or_default();
+        if from != hex(&inviter) && !Self::carry_welcome_by_admin(&inv, &body, &from) {
             return err("state_signer_not_inviter");
         }
         let wire = GroupWire::Welcome {
@@ -2859,6 +2899,10 @@ fn large(e: GroupError) -> GroupError {
         GroupError("room_too_large") => GroupError("large_frame"),
         e => e,
     }
+}
+
+fn all_bytes(hexes: &[String]) -> Vec<Vec<u8>> {
+    hexes.iter().filter_map(|h| unhex(h).ok()).collect()
 }
 
 /// The index of a large body: a digest of the outbound wire (local only, never on the wire).

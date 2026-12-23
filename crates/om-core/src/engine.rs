@@ -628,6 +628,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
         self.slot(ctx)?;
         let ((), commit) = self.txn(&ctx.profile_id, |tx| {
             for rel in tx.st.app.carry_pending_wants() {
+                tx.ask_room_head_proof(&rel); // the whole proof if there is none yet (ADR-0372)
                 tx.ask_head(&rel);
             }
             Ok(())

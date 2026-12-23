@@ -159,7 +159,29 @@ export type GroupMemberRight = "upload" | "react" | "pin" | "change_info";
 export type GroupAdminRight =
   | "change_info" | "delete_messages" | "remove_people" | "add_people" | "pin" | "disappearing_messages" | "topics" | "add_admins";
 /** An invited person who accepted and waits for this person's yes. */
-export interface GroupJoinRequestView { readonly inviteId: string; readonly account: string; readonly display: string | null }
+export interface GroupJoinRequestView {
+  readonly inviteId: string;
+  readonly account: string;
+  readonly display: string | null;
+  /** The member who invited them, when that was somebody else (ADR-0372). Missing on older Core builds. */
+  readonly invitedBy?: string | null;
+  readonly invitedByDisplay?: string | null;
+}
+
+/**
+ * One of this person's own invitations into a group that is not finished (ADR-0372).
+ * - `invited`: they have not answered.
+ * - `accepted`: they said yes, and are being added or wait for this person's own yes.
+ * - `waiting_for_admin`: they said yes; this device asks the admins' devices to add them.
+ * - `needs_admin_invite`: they said yes with an app too old to prove it, so only an admin can invite them.
+ * - `expired`: nobody added them within 14 days; they can be invited again.
+ */
+export interface GroupInvitationView {
+  readonly inviteId: string;
+  readonly account: string;
+  readonly display: string | null;
+  readonly state: "invited" | "accepted" | "waiting_for_admin" | "needs_admin_invite" | "expired";
+}
 
 export type GroupIntentKind = GroupIntent["kind"];
 
@@ -173,6 +195,8 @@ export type GroupEvent =
   | { readonly kind: "commit_prepared"; readonly intentId: string }
   /** The person accepted but the Add cannot be prepared yet (for example `not_authorized`); the invitation stays accepted. */
   | { readonly kind: "admit_blocked"; readonly inviteId: string; readonly reason: string }
+  /** The person accepted, and this device asks an admin's device to add them (ADR-0372). */
+  | { readonly kind: "waiting_for_admin"; readonly inviteId: string }
   | { readonly kind: "member_added" | "member_removed"; readonly conversationId: GroupId; readonly account: string }
   | { readonly kind: "joined" | "no_longer_member"; readonly conversationId: GroupId }
   | { readonly kind: "message_sent"; readonly conversationId: GroupId; readonly id: string }
@@ -356,6 +380,8 @@ export interface GroupDetailView {
   readonly canManageRoles?: boolean;
   readonly canRemoveMembers?: boolean;
   readonly joinRequests?: readonly GroupJoinRequestView[];
+  /** This person's own unfinished invitations into the group (ADR-0372). Missing on older Core builds. */
+  readonly invitations?: readonly GroupInvitationView[];
   /** This person is the only one in charge, so they choose who takes over before they can leave (ADR-0367). Missing on older Core builds. */
   readonly leaveNeedsSuccessor?: boolean;
   readonly protection: GroupProtectionView;
@@ -372,7 +398,7 @@ export interface GroupInviteView {
   readonly conversationId: GroupId;
   readonly groupName: string;
   readonly dir: "outgoing" | "incoming";
-  readonly state: "offered" | "accepted" | "declined" | "admitting" | "done";
+  readonly state: "offered" | "accepted" | "declined" | "admitting" | "done" | "expired";
   readonly relationshipId: ConversationId;
   /** The other person's account (hex): the invitee on an outgoing invitation, the inviter on an incoming one. */
   readonly peerAccount: string;
