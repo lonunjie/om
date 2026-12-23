@@ -446,3 +446,51 @@ describe("typed words stay in the message box", () => {
     expect((await screen.findByRole<HTMLTextAreaElement>("textbox")).value).toBe("half a sentence");
   });
 });
+
+describe("what was typed and picked in New group stays", () => {
+  async function newGroup() {
+    const profileId = asProfileId("me");
+    const client = createHarness({ env: {}, clock: () => 1000 });
+    client.seedProfile({ profileId, label: "Me", conversations: [contact("bob", "Bob"), contact("ann", "Ann")] });
+    const query = client.query.bind(client);
+    const reads = { fail: false };
+    client.query = ((q) => (reads.fail && q.kind === "GetConversationList" ? Promise.reject(new Error("busy")) : query(q)));
+    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+    const store = createProfileScopedState(createMemoryKeyValue());
+    window.history.replaceState(null, "", "/");
+    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} /></ProfileProvider>);
+    const user = userEvent.setup();
+    const open = async (): Promise<HTMLElement> => {
+      await user.click(await screen.findByRole("button", { name: "New group" }));
+      return screen.findByRole("dialog", { name: "New group" });
+    };
+    const sheet = await open();
+    await user.type(within(sheet).getByRole("textbox", { name: /Group name/ }), "Trio");
+    await user.click(within(sheet).getByRole("checkbox", { name: /Bob/ }));
+    return { client, services, reads, user, open, sheet };
+  }
+  const values = (sheet: HTMLElement) => ({
+    name: within(sheet).getByRole<HTMLInputElement>("textbox", { name: /Group name/ }).value,
+    bob: within(sheet).getByRole<HTMLInputElement>("checkbox", { name: /Bob/ }).checked,
+  });
+
+  it("keeps the form in place when a re-read of the chat list fails", async () => {
+    const { client, services, reads, sheet } = await newGroup();
+    const box = within(sheet).getByRole("textbox", { name: /Group name/ });
+    reads.fail = true;
+    await act(async () => { await client.dispatch({ kind: "SetContactNickname", ctx: services.ctx, operationId: asOperationId("nick"), conversationId: asConversationId("ann"), nickname: "Annie" }); });
+    expect(box.isConnected).toBe(true);
+    expect(values(sheet)).toEqual({ name: "Trio", bob: true });
+  });
+
+  it("gives them back when the form is drawn again, and forgets them once the sheet is closed", async () => {
+    const { user, open, sheet } = await newGroup();
+    act(() => { window.history.pushState(null, "", "/settings"); window.dispatchEvent(new PopStateEvent("popstate")); });
+    expect(sheet.isConnected).toBe(false);
+    act(() => { window.history.replaceState(null, "", "/"); window.dispatchEvent(new PopStateEvent("popstate")); });
+    const again = await screen.findByRole("dialog", { name: "New group" });
+    expect(values(again)).toEqual({ name: "Trio", bob: true });
+    await user.click(within(again).getByRole("button", { name: "Close" }));
+    expect(values(await open())).toEqual({ name: "", bob: false });
+  });
+});

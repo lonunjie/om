@@ -9,9 +9,11 @@ export function useConversationList(s: ConversationServices): Loadable<readonly 
   const [state, setState] = useState<Loadable<readonly ConversationSummary[]>>({ status: "loading" });
   useEffect(() => {
     let alive = true;
+    let read = false;
     const q = { kind: "GetConversationList", ctx: s.ctx } as const;
     const refresh = (): void => {
-      s.client.query(q).then((value) => { if (alive) setState({ status: "ready", value }); }, () => { if (alive) setState({ status: "failed" }); });
+      // A later re-read that fails keeps the list last read: dropping it would close what is open over it, with what was typed there.
+      s.client.query(q).then((value) => { read = true; if (alive) setState({ status: "ready", value }); }, () => { if (alive && !read) setState({ status: "failed" }); });
     };
     refresh();
     let unsub: (() => void) | null = null;
