@@ -28,6 +28,18 @@ export interface Home {
   dispose(): Promise<void>;
 }
 
+/**
+ * A request with a body gets a connection of its own. The Home may refuse before it reads the body and workerd then closes
+ * that connection; a pooled client sends the next request on it and fails with "other side closed" or ECONNRESET. Nothing
+ * is retried, so a write never happens twice.
+ */
+function ownConnection(init: RequestInit | undefined): RequestInit | undefined {
+  if (init?.body === undefined || init.body === null) return init;
+  const headers = new Headers(init.headers);
+  headers.set("connection", "close");
+  return { ...init, headers };
+}
+
 /** Bridge adapter tests to the selected Home while retaining all request headers and bodies. */
 export function providerFetch(home: Home): typeof fetch {
   return (input, init) => {
@@ -74,7 +86,7 @@ export async function startHome(opts: { persist?: string; port?: number; vars?: 
   const url = (await mf.ready).toString().replace(/\/$/, "");
   return {
     url,
-    fetch: (path, init) => fetch(url + path, init),
+    fetch: (path, init) => fetch(url + path, ownConnection(init)),
     dispose: () => mf.dispose(),
   };
 }
