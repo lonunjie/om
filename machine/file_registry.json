@@ -4176,6 +4176,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/groups/moderation.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/groups/openmls.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -8062,6 +8069,13 @@
     },
     {
       "path": "decisions/ADR-0370-own-area-in-full-neighbours-by-summary.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0371-group-moderation-operations.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

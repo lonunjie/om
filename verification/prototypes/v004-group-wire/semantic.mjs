@@ -17,7 +17,15 @@ const OPS = {
   10: { reducing: 'never', kinds: [1] }, 11: { reducing: 'always', kinds: [1, 3] }, 12: { reducing: 'never', kinds: [5] },
   13: { reducing: 'depends', kinds: [1] }, 14: { reducing: 'depends', kinds: [1] }, 15: { reducing: 'depends', kinds: [1] },
   16: { reducing: 'always', kinds: [3] },
+  // ADR-0371
+  17: { reducing: 'always', kinds: [1, 2] }, 18: { reducing: 'never', kinds: [1, 2] }, 19: { reducing: 'always', kinds: [1, 2] },
+  20: { reducing: 'never', kinds: [1, 2] }, 21: { reducing: 'always', kinds: [1, 2] }, 22: { reducing: 'never', kinds: [1, 2] },
+  23: { reducing: 'never', kinds: [1] },
 };
+
+// The moderation extension (ADR-0371) as a map, or null; `who` are the principals one of its lists names.
+const moderation = (s) => { const x = s.has(23) ? map(s.get(23)).get('om.critical.group-moderation.v1') : undefined; return x ? map(map(x).get(1)) : null; };
+const who = (mod, list) => (mod.get(list) ?? []).map((e) => principalKey(map(e).get(0)));
 
 // Each rule returns a reason string when violated. Rules run in order; the first violation is the verdict.
 const stateRules = [
@@ -47,6 +55,18 @@ const stateRules = [
     return map(s.get(8)).get(0).some((p) => !members.has(principalKey(p))) ? 'governance_principal_not_member' : null;
   },
   (s) => { const g = map(s.get(8)); return g.get(1) > g.get(0).length ? 'governance_threshold_exceeds' : null; },
+  (s) => { const x = moderation(s); return x && x.size === 0 ? 'moderation_empty' : null; },
+  (s) => { const x = moderation(s); return x && [0, 1, 2].some((l) => dup(who(x, l))) ? 'moderation_principal_duplicate' : null; },
+  (s) => {
+    const x = moderation(s); if (!x) return null;
+    const banned = new Set(who(x, 0));
+    return s.get(6).some((m) => banned.has(principalKey(map(m).get(0)))) ? 'banned_member' : null;
+  },
+  (s) => {
+    const x = moderation(s); if (!x) return null;
+    const out = new Set(who(x, 1));
+    return map(s.get(8)).get(0).every((p) => out.has(principalKey(p))) ? 'governance_all_timed_out' : null;
+  },
 ];
 
 const intentRules = [

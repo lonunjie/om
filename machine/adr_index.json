@@ -4154,6 +4154,15 @@
       "amended_by": []
     },
     {
+      "id": "ADR-0371",
+      "title": "Blocking, pausing, limits and slow mode in groups",
+      "status": "Accepted for engineering (delegated product completion; additive wire, no frozen field changed).",
+      "date": "2026-12-23",
+      "path": "decisions/ADR-0371-group-moderation-operations.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
       "id": "ADR-0372",
       "title": "A member's invitation completes with signed proof",
       "status": "Accepted for engineering (delegated product completion; additive wire, no frozen object changed).",

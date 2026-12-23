@@ -60,8 +60,16 @@ pub mod op {
     pub const SECURITY_POLICY_SET: u64 = 14;
     pub const GOVERNANCE_SET: u64 = 15;
     pub const COORDINATOR_REPLACE: u64 = 16;
+    // ADR-0371
+    pub const MEMBER_BAN: u64 = 17;
+    pub const MEMBER_UNBAN: u64 = 18;
+    pub const RESTRICTION_TIMEOUT: u64 = 19;
+    pub const RESTRICTION_UNTIMEOUT: u64 = 20;
+    pub const RESTRICTION_SET: u64 = 21;
+    pub const RESTRICTION_LIFT: u64 = 22;
+    pub const SLOW_MODE_SET: u64 = 23;
 
-    pub const NAMES: [&str; 16] = [
+    pub const NAMES: [&str; 23] = [
         "member.admit",
         "member.remove",
         "member.leave",
@@ -78,6 +86,13 @@ pub mod op {
         "security_policy.set",
         "governance.set",
         "coordinator.replace",
+        "member.ban",
+        "member.unban",
+        "restriction.timeout",
+        "restriction.untimeout",
+        "restriction.set",
+        "restriction.lift",
+        "slow_mode.set",
     ];
 }
 
@@ -102,6 +117,7 @@ pub mod journal;
 pub mod member_invite;
 pub mod migration;
 pub mod mls;
+pub mod moderation;
 pub mod rejoin;
 pub mod room;
 pub mod store;
@@ -206,10 +222,10 @@ fn registry() -> &'static om_codec::Registry {
 // ------------------------------------------------------------------ capability registry
 
 /// What a Room's creator holds: every W1 capability, and in engineering builds the topic capabilities the Room carriage
-/// uses (ADR-0303 slice 1).
+/// uses (ADR-0303 slice 1). ADR-0371 adds the four moderation capabilities in every build.
 fn admin_grants(w1: &[String]) -> Vec<String> {
-    #[allow(unused_mut)]
     let mut grants = w1.to_vec();
+    grants.extend(moderation::ADMIN_CAPS.iter().map(|c| c.to_string()));
     #[cfg(feature = "scope-engines")]
     grants.extend(flow::SCOPE_ADMIN_CAPS.iter().map(|c| c.to_string()));
     grants
@@ -556,7 +572,7 @@ pub struct GroupState {
     pub invites: Vec<Invite>,
     /// MLS epoch of the Commit that installed this version.
     pub mls_epoch_ref: u64,
-    /// Key 23, carried unchanged (critical extensions are the codec's concern).
+    /// Key 23, carried unchanged except for the moderation extension (see [`moderation`]).
     pub extensions: Option<Value>,
 }
 
@@ -683,6 +699,8 @@ impl GroupState {
                 out.extend(d.grants.iter().cloned());
             }
         }
+        // A restriction wins over every grant (SCOPED_PERMISSIONS "Restrictions", ADR-0371).
+        self.moderation().reduce(p, &mut out);
         out
     }
 
@@ -780,7 +798,7 @@ pub fn validate_state(s: &GroupState) -> R<()> {
     if s.governance.approval_threshold > s.governance.principals.len() as u64 {
         return err("governance_threshold_exceeds");
     }
-    Ok(())
+    moderation::validate(s)
 }
 
 // ------------------------------------------------------------------ intent
@@ -849,21 +867,21 @@ impl Intent {
 /// The nine `GroupControlIntent` rules. Rule order and verdict names follow the frozen checkers.
 pub fn validate_intent(i: &Intent) -> R<()> {
     let o = i.operation;
-    let always = [2, 3, 5, 11, 16];
-    let never = [1, 4, 6, 7, 10, 12];
+    let always = [2, 3, 5, 11, 16, 17, 19, 21];
+    let never = [1, 4, 6, 7, 10, 12, 18, 20, 22, 23];
     // reducing flag: fixed for eleven operations, a claim the receiver recomputes for the other five (T-161)
     if (always.contains(&o) && !i.reducing) || (never.contains(&o) && i.reducing) {
         return err("reducing_flag_mismatch");
     }
     let kind = i.authorization_kind;
     let allowed: &[u64] = match o {
-        1 | 2 | 8 | 9 => &[1, 2],
+        1 | 2 | 8 | 9 | 17..=22 => &[1, 2],
         3 | 16 => &[3],
         4 => &[1, 4],
         5 => &[4],
         11 => &[1, 3],
         12 => &[5],
-        6 | 7 | 10 | 13 | 14 | 15 => &[1],
+        6 | 7 | 10 | 13 | 14 | 15 | 23 => &[1],
         _ => return err("unknown_operation"),
     };
     if !allowed.contains(&kind) {
@@ -1266,6 +1284,9 @@ fn has_full_admin(g: &GroupState) -> bool {
 
 /// In governance, or holding everything the `Admin` role grants.
 pub(crate) fn whole_admin(g: &GroupState, p: &Principal) -> bool {
+    if g.moderation().timeout(p).is_some() {
+        return false;
+    }
     let ceiling = g.ceiling_of(p);
     g.is_governance(p)
         || room::admin_role(g).is_some_and(|a| a.grants.iter().all(|c| ceiling.contains(c)))
@@ -1454,6 +1475,9 @@ fn apply_with_device_evidence(
             if parent.member(&who).is_some() {
                 return err("already_member");
             }
+            if parent.moderation().banned(&who) {
+                return err("banned");
+            }
             if parent.membership.len() >= PRODUCT_MEMBER_CAP {
                 return err("group_full");
             }
@@ -1477,6 +1501,7 @@ fn apply_with_device_evidence(
             if parent.member(&who).map(|m| &m.incarnation) != Some(&inc) {
                 return err("target_not_member");
             }
+            moderation::in_charge_ok(parent, actor, &who)?;
             drop_member(&mut next, &who)?;
         }
         op::MEMBER_LEAVE => {
@@ -1621,6 +1646,12 @@ fn apply_with_device_evidence(
                 return err("quorum_not_supported");
             }
             governance_set(parent, &mut next, args)?;
+        }
+        o if moderation::is_operation(o) => {
+            if !capability {
+                return err("not_authorized");
+            }
+            moderation::apply(parent, &mut next, o, args, actor)?;
         }
         _ => return err("unsupported_operation"),
     }

@@ -1401,7 +1401,7 @@ fn build_intent_body(
     let reducing = matches!(
         operation,
         op::MEMBER_REMOVE | op::MEMBER_LEAVE | op::DEVICE_REMOVE_REVOKED
-    );
+    ) || super::moderation::is_reduction(operation);
     let mut auth = vec![(0, Value::Uint(auth_kind))];
     if let Some(hash) = acs_hash {
         auth.push((1, super::digest_value(&hash)));
@@ -1704,6 +1704,17 @@ impl AppState {
                 want.sort();
                 got.sort();
                 !want.is_empty() && got == want
+            }
+            op::MEMBER_BAN => {
+                let who = super::moderation::target(&intent.args)?;
+                let mut want = match self.group_state(conv)?.member(&who) {
+                    Some(_) => self.group_devices_of(conv, &who.id),
+                    None => vec![],
+                };
+                let mut got = ci.removed.clone();
+                want.sort();
+                got.sort();
+                got == want
             }
             _ => true,
         })

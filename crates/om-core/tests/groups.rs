@@ -58,7 +58,7 @@ fn semantic_corpus_agrees_with_the_product_validators() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 91); // 86, plus the key-update binding and its four negatives (ADR-0331)
+    assert_eq!(checked, 117); // 91 before ADR-0371, plus its 8 state and 18 intent cases
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn world() -> GroupState {
 
 /// Build, encode and decode an intent through the product decoder (so the codec and section 3 run too).
 fn intent(parent: &GroupState, op: u64, kind: u64, args: Value) -> Result<Intent, GroupError> {
-    let reducing = matches!(op, 2 | 3 | 5 | 11 | 16);
+    let reducing = matches!(op, 2 | 3 | 5 | 11 | 16 | 17 | 19 | 21);
     let body = encode(&m(vec![
         (0, Value::Uint(29)),
         (1, Value::Uint(1)),
@@ -155,6 +155,236 @@ fn admit(
 ) -> Result<GroupState, GroupError> {
     let i = intent(s, op::MEMBER_ADMIT, 1, admit_args(&acct(who), inc, roles))?;
     apply(s, &i, actor, s.mls_epoch_ref + 1)
+}
+
+fn limit_args(who: u8, kinds: &[u64]) -> Value {
+    m(vec![
+        (0, p_val(&acct(who))),
+        (
+            1,
+            Value::Array(kinds.iter().map(|k| Value::Uint(*k)).collect()),
+        ),
+    ])
+}
+
+/// One moderation operation (ADR-0371) by `actor`.
+fn moderate(s: &GroupState, actor: u8, o: u64, args: Value) -> Result<GroupState, GroupError> {
+    apply(
+        s,
+        &intent(s, o, 1, args)?,
+        &acct(actor),
+        s.mls_epoch_ref + 1,
+    )
+}
+
+fn person(who: u8) -> Value {
+    m(vec![(0, p_val(&acct(who)))])
+}
+
+/// The creator (1), another person in charge (2), an admin (3) and two members (4, 5).
+fn crowd() -> GroupState {
+    let mut s = world();
+    for (who, role) in [(2, ADMIN), (3, ADMIN), (4, MEMBER), (5, MEMBER)] {
+        s = admit(&s, &acct(CREATOR), who, 0x20 + who, &[role]).unwrap();
+    }
+    let i = govern(&s, &[1, 2], 1, &[0xd1]);
+    apply(&s, &i, &acct(CREATOR), s.mls_epoch_ref + 1).unwrap()
+}
+
+// ------------------------------------------------------------------ moderation (ADR-0371)
+
+#[test]
+fn a_banned_person_is_taken_out_and_cannot_be_let_in_until_unbanned() {
+    let s = crowd();
+    let b = moderate(&s, 3, op::MEMBER_BAN, person(4)).unwrap();
+    assert!(b.member(&acct(4)).is_none());
+    assert!(b.moderation().banned(&acct(4)));
+    // whoever asks, in charge or not, with any membership
+    for actor in [1, 3] {
+        assert_eq!(
+            admit(&b, &acct(actor), 4, 0x99, &[MEMBER]).unwrap_err().0,
+            "banned"
+        );
+    }
+    // someone who is not here can be banned too, and lifting it lets them be invited again
+    let b = moderate(&b, 3, op::MEMBER_BAN, person(9)).unwrap();
+    assert_eq!(b.membership.len(), 4);
+    let u = moderate(&b, 1, op::MEMBER_UNBAN, person(4)).unwrap();
+    assert!(admit(&u, &acct(1), 4, 0x99, &[MEMBER]).is_ok());
+    assert_eq!(
+        admit(&u, &acct(1), 9, 0x9a, &[MEMBER]).unwrap_err().0,
+        "banned"
+    );
+    // a state that holds a banned member is no state at all, however it was made
+    let mut bad = s.clone();
+    bad.extensions = b.extensions.clone();
+    assert_eq!(validate_state(&bad).unwrap_err().0, "banned_member");
+}
+
+#[test]
+fn moderation_needs_the_right_and_never_reaches_oneself_or_someone_in_charge() {
+    let s = crowd();
+    let ops = [
+        (op::MEMBER_BAN, person as fn(u8) -> Value),
+        (op::MEMBER_UNBAN, person),
+        (op::RESTRICTION_TIMEOUT, |w| {
+            m(vec![(0, p_val(&acct(w))), (1, Value::Uint(100))])
+        }),
+        (op::RESTRICTION_UNTIMEOUT, person),
+        (op::RESTRICTION_SET, |w| limit_args(w, &[1])),
+        (op::RESTRICTION_LIFT, |w| limit_args(w, &[1])),
+    ];
+    for (o, args) in ops {
+        let no = |actor, target| moderate(&s, actor, o, args(target)).unwrap_err().0;
+        assert_eq!(no(4, 5), "not_authorized", "{o}: a member");
+        assert_eq!(no(3, 3), "target_is_self", "{o}");
+        assert_eq!(no(3, 1), "target_in_charge", "{o}: an admin on an owner");
+        assert!(
+            moderate(&s, 3, o, args(4)).is_ok(),
+            "{o}: an admin on a member"
+        );
+        assert!(moderate(&s, 1, o, args(2)).is_ok(), "{o}: owner on owner");
+    }
+    assert_eq!(
+        moderate(&s, 4, op::SLOW_MODE_SET, m(vec![(0, Value::Uint(10))]))
+            .unwrap_err()
+            .0,
+        "not_authorized"
+    );
+    // removing someone in charge follows the same rule (ADR-0122 rule 9)
+    let rm = |w: u8| m(vec![(0, p_val(&acct(w))), (1, bytes(id16(0x20 + w)))]);
+    assert_eq!(
+        moderate(&s, 3, op::MEMBER_REMOVE, rm(2)).unwrap_err().0,
+        "target_in_charge"
+    );
+    assert!(moderate(&s, 1, op::MEMBER_REMOVE, rm(2)).is_ok());
+    // a ban that takes a member out needs the right to remove as well
+    let role = role_args(0xb0, &["room.post", "room.ban_member"]);
+    let s = moderate(&s, 1, op::ROLE_DEFINE, role).unwrap();
+    let to = m(vec![
+        (0, p_val(&acct(3))),
+        (1, bytes(id16(0x23))),
+        (2, Value::Array(vec![bytes(id16(0xb0))])),
+    ]);
+    let s = moderate(&s, 1, op::ROLE_ASSIGN, to).unwrap();
+    assert_eq!(
+        moderate(&s, 3, op::MEMBER_BAN, person(4)).unwrap_err().0,
+        "not_authorized"
+    );
+    assert!(moderate(&s, 3, op::MEMBER_BAN, person(9)).is_ok());
+}
+
+#[test]
+fn a_paused_person_holds_nothing_until_it_is_lifted_and_leaving_does_not_end_it() {
+    let s = crowd();
+    let until = |w| m(vec![(0, p_val(&acct(w))), (1, Value::Uint(100))]);
+    let p = moderate(&s, 1, op::RESTRICTION_TIMEOUT, until(3)).unwrap();
+    assert!(p.capabilities_of(&acct(3)).is_empty());
+    // an admin who is paused is no admin meanwhile: not to lift it, not for anything else
+    assert_eq!(
+        moderate(&p, 3, op::RESTRICTION_UNTIMEOUT, person(3))
+            .unwrap_err()
+            .0,
+        "not_authorized"
+    );
+    assert_eq!(
+        moderate(&p, 3, op::MEMBER_BAN, person(4)).unwrap_err().0,
+        "not_authorized"
+    );
+    // no clock: `until` is long past in every sense and it still holds
+    let back = m(vec![(0, p_val(&acct(3))), (1, bytes(id16(0x23)))]);
+    let left = apply(
+        &p,
+        &intent(&p, op::MEMBER_LEAVE, 3, back).unwrap(),
+        &acct(3),
+        p.mls_epoch_ref + 1,
+    )
+    .unwrap();
+    let again = admit(&left, &acct(1), 3, 0x77, &[ADMIN]).unwrap();
+    assert!(again.capabilities_of(&acct(3)).is_empty());
+    let free = moderate(&again, 2, op::RESTRICTION_UNTIMEOUT, person(3)).unwrap();
+    assert_eq!(free.capabilities_of(&acct(3)), s.capabilities_of(&acct(3)));
+    assert!(free.extensions.is_none(), "nothing set leaves no trace");
+    // somebody in charge must be able to act
+    let one = moderate(&s, 1, op::RESTRICTION_TIMEOUT, until(2)).unwrap();
+    assert_eq!(
+        moderate(&one, 2, op::RESTRICTION_TIMEOUT, until(1))
+            .unwrap_err()
+            .0,
+        "not_authorized"
+    );
+    let leave = m(vec![(0, p_val(&acct(1))), (1, bytes(id16(0x11)))]);
+    assert_eq!(
+        apply(
+            &one,
+            &intent(&one, op::MEMBER_LEAVE, 3, leave).unwrap(),
+            &acct(1),
+            one.mls_epoch_ref + 1
+        )
+        .unwrap_err()
+        .0,
+        "governance_all_timed_out"
+    );
+}
+
+#[test]
+fn limits_add_up_are_lifted_one_by_one_and_win_over_every_role() {
+    let s = crowd();
+    let has = |s: &GroupState, w: u8, c: &str| s.capabilities_of(&acct(w)).contains(c);
+    let a = moderate(&s, 1, op::RESTRICTION_SET, limit_args(3, &[2])).unwrap();
+    assert!(!has(&a, 3, "room.upload") && has(&a, 3, "room.post"));
+    let b = moderate(&a, 1, op::RESTRICTION_SET, limit_args(3, &[1, 3, 4])).unwrap();
+    assert!(!has(&b, 3, "room.upload") && !has(&b, 3, "room.post") && !has(&b, 3, "room.react"));
+    assert!(!has(&b, 3, "room.reply") && has(&b, 3, "room.remove_member"));
+    assert!(b.moderation().no_links(&acct(3)) && !b.moderation().no_links(&acct(4)));
+    let c = moderate(&b, 1, op::RESTRICTION_LIFT, limit_args(3, &[1, 2])).unwrap();
+    assert!(has(&c, 3, "room.upload") && has(&c, 3, "room.post") && !has(&c, 3, "room.react"));
+    let d = moderate(&c, 1, op::RESTRICTION_LIFT, limit_args(3, &[1, 2, 3, 4])).unwrap();
+    assert!(d.extensions.is_none());
+    // only people who are here are limited or paused
+    assert_eq!(
+        moderate(&s, 1, op::RESTRICTION_SET, limit_args(9, &[1]))
+            .unwrap_err()
+            .0,
+        "target_not_member"
+    );
+}
+
+#[test]
+fn slow_mode_is_a_value_of_the_state_and_other_extensions_are_kept() {
+    let mut s = crowd();
+    let other = Value::Map(vec![(
+        Value::Text("org.example.other".into()),
+        m(vec![(0, Value::Bool(false)), (1, Value::Uint(1))]),
+    )]);
+    s.extensions = Some(other.clone());
+    let set = |s: &GroupState, n| moderate(s, 3, op::SLOW_MODE_SET, m(vec![(0, Value::Uint(n))]));
+    let on = set(&s, 30).unwrap();
+    assert_eq!(on.moderation().slow_mode, Some(30));
+    assert_eq!(GroupState::decode(&on.encode()).unwrap(), on);
+    assert_eq!(set(&on, 0).unwrap().extensions, Some(other));
+}
+
+#[test]
+fn a_client_without_these_operations_refuses_them_and_the_state_that_holds_them() {
+    // What an older decoder does with an operation number and a critical extension it does not know: both are refused,
+    // so it stops at the last state it understands. A group that never used a control has neither.
+    let s = crowd();
+    assert!(s.extensions.is_none());
+    let next = |v: &str| {
+        let mut x = moderate(&s, 1, op::MEMBER_BAN, person(9)).unwrap();
+        let Some(Value::Map(m)) = &mut x.extensions else {
+            panic!("no extension")
+        };
+        m[0].0 = Value::Text(v.into());
+        GroupState::decode(&x.encode()).unwrap_err().0
+    };
+    assert_eq!(
+        next("om.critical.group-moderation.v9"),
+        "unknown_critical_extension"
+    );
+    let unknown = intent(&s, 24, 1, person(4)).unwrap_err().0;
+    assert_eq!(unknown, "value_range");
 }
 
 // ------------------------------------------------------------------ genesis and reducer
@@ -640,6 +870,8 @@ enum Step {
     Profile(u8),
     Define(u8, u8),
     Assign(u8, u8),
+    /// Operation 17 to 23 on this person, with these limits.
+    Moderate(u8, u8, u8),
 }
 
 fn step() -> impl Strategy<Value = Step> {
@@ -650,6 +882,7 @@ fn step() -> impl Strategy<Value = Step> {
         (0u8..8).prop_map(Step::Profile),
         (0u8..8, 0u8..8).prop_map(|(a, b)| Step::Define(a, b)),
         (1u8..8, 0u8..4).prop_map(|(a, b)| Step::Assign(a, b)),
+        (0u8..7, 1u8..8, 1u8..16).prop_map(|(o, w, l)| Step::Moderate(o, w, l)),
     ]
 }
 
@@ -699,6 +932,17 @@ proptest! {
                         (0, p_val(&acct(w))), (1, bytes(inc)), (2, Value::Array(vec![bytes(role(rn))])),
                     ]))
                 }
+                Step::Moderate(o, w, l) => {
+                    let kinds: Vec<u64> = (1..=4).filter(|k| l & (1 << (k - 1)) != 0).collect();
+                    let o = op::MEMBER_BAN + o as u64;
+                    let args = match o {
+                        op::SLOW_MODE_SET => m(vec![(0, Value::Uint(l as u64 - 1))]),
+                        op::RESTRICTION_TIMEOUT => m(vec![(0, p_val(&acct(w))), (1, Value::Uint(50))]),
+                        op::RESTRICTION_SET | op::RESTRICTION_LIFT => limit_args(w, &kinds),
+                        _ => m(vec![(0, p_val(&acct(w)))]),
+                    };
+                    intent(&s, o, 1, args)
+                }
             };
             let Ok(i) = built else { continue };
             if let Ok(next) = apply(&s, &i, &actor, s.mls_epoch_ref + 1) {
@@ -708,6 +952,9 @@ proptest! {
                 prop_assert_eq!(next.state_version, s.state_version + 1);
                 prop_assert_eq!(next.mls_epoch_ref, s.mls_epoch_ref + 1);
                 prop_assert!(!next.membership.is_empty());
+                let x = next.moderation();
+                prop_assert!(next.membership.iter().all(|p| !x.banned(&p.principal)));
+                prop_assert!(next.governance.principals.iter().any(|p| x.timeout(p).is_none()));
                 prop_assert!(next.membership.len() <= PRODUCT_MEMBER_CAP);
                 prop_assert_eq!(GroupState::decode(&next.encode()).unwrap(), next.clone());
                 // a protected capability is never in the ceiling of a member who is not a governance principal

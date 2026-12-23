@@ -375,6 +375,11 @@ impl crate::state::AppState {
                 | op::DISAPPEARING_TIMER_SET,
                 CommitPlan::Update,
             ) => {}
+            // A ban takes a member out in the same Commit; every other moderation change moves no leaf (ADR-0371).
+            (o, CommitPlan::Remove(_)) if self.ban_removes(&head, o, &intent)? => {}
+            (o, CommitPlan::Update)
+                if super::moderation::is_operation(o)
+                    && !self.ban_removes(&head, o, &intent)? => {}
             _ => return err("plan_mismatch"),
         }
         if matches!(intent.operation, op::DEVICE_ADD | op::DEVICE_REMOVE_REVOKED) {
@@ -766,6 +771,14 @@ impl crate::state::AppState {
 }
 
 impl crate::state::AppState {
+    /// Whether this intent bans someone who is a member of `head`.
+    fn ban_removes(&self, head: &GroupState, operation: u64, intent: &Intent) -> R<bool> {
+        Ok(operation == op::MEMBER_BAN
+            && head
+                .member(&super::moderation::target(&intent.args)?)
+                .is_some())
+    }
+
     /// Whether the leaves an observed Commit adds and removes are exactly the change its intent states, so the human
     /// roster and the MLS tree cannot diverge (GROUP_CHAT_ARCHITECTURE.md "Human roster vs cryptographic clients" and
     /// "Removing a person"; GROUP_COMMIT_AND_STATE_CONVERGENCE.md sections 1 and 4). The sender enforces the same
@@ -796,6 +809,11 @@ impl crate::state::AppState {
             // `group_commit_roster_matches`, before the Commit reaches this journal.
             op::MEMBER_ADMIT => ci.removed.is_empty() && !ci.added.is_empty(),
             op::MEMBER_REMOVE | op::MEMBER_LEAVE => ci.added.is_empty() && !ci.removed.is_empty(),
+            op::MEMBER_BAN => {
+                let head = self.group(conv)?.ok_or(GroupError("unknown_group"))?;
+                let member = self.ban_removes(&head, op::MEMBER_BAN, intent)?;
+                ci.added.is_empty() && ci.removed.is_empty() != member
+            }
             // Every other operation changes the roster's roles or policy, never its leaves.
             _ => ci.added.is_empty() && ci.removed.is_empty(),
         })
