@@ -94,6 +94,14 @@ describe("people sheet with two people named alike", () => {
     expect(container.textContent).not.toMatch(/\d of \d/);
   });
 
+  it("does not offer to invite a contact who is already a member", () => {
+    const d = detail([person("acct-me", null, true), person("acct-a", "Alice")]);
+    const chats = [{ ...chat("rel-a", "Alice"), peerAccount: "acct-a" }, { ...chat("rel-b", "Ben"), peerAccount: "acct-b" }] as ConversationSummary[];
+    render(<Members d={d} chats={chats} />);
+    expect(screen.queryByRole("button", { name: "Invite Alice" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Invite Ben" })).toBeTruthy();
+  });
+
   it("still counts a different account that shares the name of a member who is also a contact", () => {
     const d = detail([person("acct-me", null, true), person("acct-a", "Alice")]);
     const chats = [{ ...chat("rel-a", "Alice"), peerAccount: "acct-a" }, { ...chat("rel-b", "Alice"), peerAccount: "acct-b" }] as ConversationSummary[];

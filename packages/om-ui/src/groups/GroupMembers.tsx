@@ -25,7 +25,9 @@ export function peopleRows(copy: GroupsCopy, detail: GroupDetailView, names: Peo
   // An invitation that ran out leaves the person free to be invited again.
   const ranOut = new Set((detail.invitations ?? []).filter((i) => i.state === "expired").map((i) => i.account));
   const inGroup = new Set(invites.filter((i) => i.conversationId === detail.summary.conversationId && i.state !== "declined" && i.state !== "expired" && !ranOut.has(i.peerAccount)).map((i) => i.relationshipId as string));
-  const addable = chats.filter((x) => x.relationship === "active" && !inGroup.has(x.id));
+  // A member who is also a contact is not offered again, whoever invited them.
+  const members = new Set(detail.people.filter((p) => p.status === "member").map((p) => p.account));
+  const addable = chats.filter((x) => x.relationship === "active" && !inGroup.has(x.id) && (x.peerAccount === undefined || !members.has(x.peerAccount)));
   // The rule counts distinct ACCOUNTS: a member who is also a contact is one person, so both entries share the account's key.
   const keyOfMember = (account: string): string => `a:${account}`;
   const keyOfContact = (x: ConversationSummary): string => (x.peerAccount === undefined ? `c:${x.id}` : keyOfMember(x.peerAccount));
