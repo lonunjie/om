@@ -974,6 +974,12 @@ pub struct GroupDetail {
     /// This person holds `room.ban_member`: they may block someone who is not in the group, and lift a block. For a
     /// member see [`MemberView::can_block`].
     pub can_block: bool,
+    /// Seconds between two messages of one member (ADR-0371), and whether this person may change it.
+    pub slow_mode: Option<u64>,
+    pub can_slow_mode: bool,
+    /// When this person may send their next message (ms): only while slow mode is on, holds for them, and they have sent
+    /// one. It may be past.
+    pub next_message_ms: Option<u64>,
     /// Everyone blocked from the group (ADR-0371); every member may see it.
     pub blocked: Vec<BlockedView>,
     /// This person is the only one in charge and others remain: they choose who takes over
@@ -3057,6 +3063,8 @@ impl AppState {
                     (false, None) => None,
                 }
             }
+            Setting::SlowMode(s) => (g.moderation().slow_mode != *s)
+                .then(|| (op::SLOW_MODE_SET, m(vec![(0, Value::Uint(s.unwrap_or(0)))]))),
             Setting::Limits {
                 account,
                 limits,
@@ -3186,6 +3194,11 @@ impl AppState {
                 return err("bad_account");
             }
             end_ok(*until, ctx.now_ms)?;
+        }
+        if let Setting::SlowMode(Some(s)) = setting
+            && !(1..=super::moderation::MAX_SLOW_MODE_S).contains(&s)
+        {
+            return err("bad_timer");
         }
         let sets = match &setting {
             Setting::Timeout {
@@ -3843,6 +3856,23 @@ impl AppState {
         }
     }
 
+    /// Slow mode, as the sender's own app keeps it (ADR-0371): when `account` may send again, counted from their last
+    /// message that this device has seen, a deleted one included. Whoever may delete others' messages does not wait. A
+    /// message from after `now_ms` was written before a clock was set back, and holds nobody up.
+    fn group_next_message(&self, g: &GroupState, account: &[u8], now_ms: u64) -> Option<u64> {
+        let wait = g.moderation().slow_mode?;
+        let me = Principal::account(account.to_vec());
+        if g.capabilities_of(&me).contains(CAP_MODERATE) {
+            return None;
+        }
+        let me = h(account);
+        (self.group_msgs.get(&h(&g.conversation_id))?.iter())
+            .filter(|m| m.sender_account == me && m.at_ms <= now_ms)
+            .map(|m| m.at_ms)
+            .max()
+            .map(|t| t.saturating_add(wait.saturating_mul(1000)))
+    }
+
     fn group_post_check(&self, conv: &[u8], account: &[u8], needs: &[&str]) -> R<GroupState> {
         let g = self.group_state(conv)?;
         if self.group_leaving.contains(&h(conv)) {
@@ -3989,6 +4019,13 @@ impl AppState {
         };
         if g.moderation().no_links(&me) && events::has_link(&ev) {
             return err("links_not_allowed");
+        }
+        if matches!(kind, events::K_CREATE | events::K_POLL_CREATE)
+            && self
+                .group_next_message(g, &ctx.my_account, ctx.now_ms)
+                .is_some_and(|t| t > ctx.now_ms)
+        {
+            return err("slow_mode");
         }
         let ct = mls(ctx.engine.encrypt_application(env!(ctx), &gid, &plain))?;
         let epoch = mls(ctx.engine.epoch(&gid))?;
@@ -5722,6 +5759,11 @@ impl AppState {
                     can_block: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(super::moderation::BAN),
+                    slow_mode: moderation.slow_mode,
+                    can_slow_mode: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains(super::moderation::SLOW_MODE),
+                    next_message_ms: self.group_next_message(&g, &un(&me)?, u64::MAX),
                     blocked: (moderation.bans.iter())
                         .map(|b| {
                             let account = h(&b.who.id);

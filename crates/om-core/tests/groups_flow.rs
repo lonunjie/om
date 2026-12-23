@@ -5470,3 +5470,51 @@ fn limits_are_kept_by_every_receiver_and_can_be_changed_and_lifted() {
     assert!(by_itself(&mut devs, 0, 100));
     assert!(person(&devs[1], &conv, &b).limits.is_empty());
 }
+
+#[test]
+fn slow_mode_makes_ones_own_app_wait_and_nobody_elses_refuse() {
+    let (mut devs, conv) = room();
+    let slow = |s| room_set(&conv, Setting::SlowMode(s));
+    assert!(run(&mut devs, 3, slow(Some(30))).is_err());
+    assert_eq!(run(&mut devs, 0, slow(Some(90_000))), Err("bad_timer"));
+    let first = say(&mut devs, 3, &conv, "before", None);
+    run(&mut devs, 0, slow(Some(30))).unwrap();
+    let v = seen(&devs[3], &conv);
+    assert_eq!((v.slow_mode, v.can_slow_mode), (Some(30), false));
+    assert_eq!(v.next_message_ms, Some(NOW + 30_000));
+    assert!(fields(&devs[3], &conv).contains(&("slow_mode".into(), "30".into())));
+    let text = || GroupIntent::SendText {
+        conversation_id: conv.clone(),
+        text: "again".into(),
+    };
+    assert_eq!(run(&mut devs, 3, text()), Err("slow_mode"));
+    // reacting, editing and deleting are not messages; deleting does not shorten the wait
+    react(&mut devs, 3, &conv, &first, "\u{1f44d}", true);
+    let delete = GroupIntent::DeleteMessage {
+        conversation_id: conv.clone(),
+        message_id: first,
+    };
+    run(&mut devs, 3, delete).unwrap();
+    assert_eq!(run(&mut devs, 3, text()), Err("slow_mode"));
+    // someone who has not written yet, and an admin, do not wait
+    say(&mut devs, 1, &conv, "one", None);
+    say(&mut devs, 0, &conv, "one", None);
+    say(&mut devs, 0, &conv, "two", None);
+    assert_eq!(seen(&devs[0], &conv).next_message_ms, None);
+    // a person's other device waits as well
+    assert_eq!(run(&mut devs, 2, text()), Err("slow_mode"));
+    let d = &mut devs[3];
+    let rep = d.app.group_do(ctx_at!(d, 30), text()).unwrap();
+    pump(&mut devs, 3, rep);
+
+    // An app that does not wait is not refused: receivers have no time they could agree on.
+    let body = events::message_create_body("no waiting");
+    let wire = craft(&mut devs, 3, &conv, 3, (NOW, 60), events::K_CREATE, body);
+    for (i, r) in deliver(&mut devs, 3, &wire) {
+        assert!(r.is_ok(), "device {i}");
+        assert_eq!(texts(&devs[i], &conv).last().unwrap(), "no waiting");
+    }
+    run(&mut devs, 0, slow(None)).unwrap();
+    say(&mut devs, 3, &conv, "a", None);
+    say(&mut devs, 3, &conv, "b", None);
+}

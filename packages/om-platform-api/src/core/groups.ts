@@ -153,6 +153,8 @@ export type GroupRoomSetting =
   | { readonly remove_owner: { readonly account: string } }
   /** Pause the member `account` (hex) until about `until` (seconds, at most 366 days ahead), or end it with `null` (ADR-0371). */
   | { readonly timeout: { readonly account: string; readonly until: number | null } }
+  /** Seconds between two messages of one member, 1 to 86400; `null` off (ADR-0371). Each member's own app keeps it; nobody else can. */
+  | { readonly slow_mode: number | null }
   /** What the member `account` (hex) may not do: exactly these, none to lift them all (ADR-0371). `until` as for `ban`. */
   | { readonly limits: { readonly account: string; readonly limits: readonly GroupLimit[]; readonly until?: number | null } }
   /**
@@ -415,6 +417,11 @@ export interface GroupDetailView {
   /** This person may block people who are not in the group; for a member see `GroupMemberView.canBlock` (ADR-0371). */
   readonly canBlock?: boolean;
   readonly blocked?: readonly GroupBlockedView[];
+  /** Seconds between two messages of one member; `null` off (ADR-0371). */
+  readonly slowMode?: number | null;
+  readonly canSlowMode?: boolean;
+  /** When this person may send their next message (ms, may be past); sending earlier is refused with `slow_mode`. `null`: now. */
+  readonly nextMessageMs?: number | null;
   readonly joinRequests?: readonly GroupJoinRequestView[];
   /** This person's own unfinished invitations into the group (ADR-0372). Missing on older Core builds. */
   readonly invitations?: readonly GroupInvitationView[];

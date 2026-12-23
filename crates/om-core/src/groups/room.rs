@@ -108,6 +108,9 @@ pub enum Setting {
         #[serde(default)]
         until: Option<u64>,
     },
+    /// Seconds between two messages of one member (1 to 86400); `None` turns it off (ADR-0371). Each member's own app
+    /// keeps it; nobody else can.
+    SlowMode(Option<u64>),
     /// What the member `account` (hex) may not do: exactly `limits`, none to lift them all (ADR-0371). `until` as for
     /// [`Setting::Ban`].
     Limits {
@@ -376,6 +379,7 @@ pub fn label(field: &str) -> &'static str {
         "person_paused" => "Paused",
         "person_unpaused" => "No longer paused",
         "person_limits" => "What a member may not do",
+        "slow_mode" => "Slow mode",
         "in_charge_removed" => "No longer in charge",
         "join_rule" => "Do new people need an admin's OK?",
         "history_policy" => "Earlier messages for new people",
@@ -533,6 +537,10 @@ fn moderation_diff(
     a: &Moderation,
     ch: &mut impl FnMut(&str, String, String, bool),
 ) {
+    if b.slow_mode != a.slow_mode {
+        let w = |x: Option<u64>| x.map_or("off".to_string(), |n| n.to_string());
+        ch("slow_mode", w(b.slow_mode), w(a.slow_mode), false);
+    }
     let mut person = |field: &str, p: &Principal| {
         ch(field, String::new(), crate::crypto::hex(&p.id), false);
     };
