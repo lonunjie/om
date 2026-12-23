@@ -7,6 +7,7 @@ import { Icon } from "../shell/primitives/icons";
 import { useToast } from "../shell/layout/Toast";
 import { Text } from "../shell/primitives/Text";
 import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
+import { useReturnAfterBusy } from "../shell/primitives/focus";
 import type { OnboardingCopy, RelaySetupCopy } from "./copy";
 import { OnboardingFrame } from "./OnboardingFrame";
 import type { OnboardingPlatform } from "./platform";
@@ -124,6 +125,9 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
     } catch { setCopied("failed"); }
   }
 
+  // "Check" switches itself off while the address is asked: come back to it with the answer.
+  const remember = useReturnAfterBusy(busy === "checking");
+
   function check(): void {
     if (/^[0-9a-f]{64}$/i.test(text.trim())) {
       setSaid({ text: copy.setup.setupValueInAddress, problem: true });
@@ -136,6 +140,7 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
     }
     const mine = ++ticket.current;
     setSaid(undefined);
+    remember();
     setBusy("checking");
     const finish = (s: Said): void => { if (ticket.current === mine && mounted.current) { setBusy("idle"); setSaid(s); } };
     // A deployment that has just finished can take a few minutes to answer at its new address: say so, so a first failure is not a dead end.
@@ -200,7 +205,7 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
         <Text as="h3" size="md" weight="bold" id={`om-onb-relay-${key}-h`}>{heading}</Text>
         {body.map((line) => <Text as="p" key={line}>{line}</Text>)}
         <div className="om-onb__actions">
-          <Button aria-pressed={have[key]} onClick={() => { setHave((h) => ({ ...h, [key]: !h[key] })); }}>{a.confirm}</Button>
+          <Button aria-pressed={have[key]} aria-describedby={`om-onb-relay-${key}-h`} onClick={() => { setHave((h) => ({ ...h, [key]: !h[key] })); }}>{a.confirm}</Button>
         </div>
         {have[key] ? <Text as="p" role="status" className="om-onb__copied">{a.confirmed}</Text> : null}
       </section>

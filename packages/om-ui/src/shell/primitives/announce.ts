@@ -24,6 +24,13 @@ function regionIn(host: Element): Region {
   return { el, queue: [], say: undefined, clear: undefined };
 }
 
+/** What a screen reader would read on the line: decoration hidden from it (a loader's playful line) stays out. */
+const spoken = (line: Element): string => {
+  const copy = line.cloneNode(true) as Element;
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return copy.textContent.trim();
+};
+
 const unheard = (line: Element): boolean =>
   line.closest('[hidden], [inert], [aria-hidden="true"], details:not([open])') !== null || line.contains(document.activeElement);
 
@@ -52,7 +59,7 @@ export function announceMountedStatuses(root: HTMLElement = document.body): { re
   };
   const hear = (line: Element): void => {
     after(ANNOUNCE_DELAY_MS, () => {
-      const text = line.textContent.trim();
+      const text = spoken(line);
       if (text === "" || !line.isConnected || unheard(line)) return;
       const region = regionFor(line);
       if (!region.queue.includes(text)) region.queue.push(text);
@@ -64,7 +71,7 @@ export function announceMountedStatuses(root: HTMLElement = document.body): { re
     for (const slot of node.querySelectorAll(SLOT)) prepare(slot);
     // Only lines that arrive already worded; an empty one that is filled later announces itself.
     for (const line of [...(node.matches(STATUS) ? [node] : []), ...node.querySelectorAll(STATUS)]) {
-      if (line.textContent.trim() !== "") hear(line);
+      if (spoken(line) !== "") hear(line);
     }
   };
   const watch = new MutationObserver((changes) => {

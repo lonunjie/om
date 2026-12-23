@@ -21,6 +21,13 @@ describe("announceMountedStatuses", () => {
     expect(region.textContent).toBe("");
   });
 
+  it("leaves out what is hidden from screen readers inside the line", async () => {
+    const region = start();
+    render(<div role="status">Getting OM ready <p aria-hidden="true">Warming up the pigeons</p></div>);
+    await settle();
+    expect(region.textContent).toBe("Getting OM ready");
+  });
+
   it("leaves alone empty, hidden and focused lines", async () => {
     const region = start();
     render(<><p role="status" /><div hidden><p role="status">Hidden</p></div><details><p role="status">Closed</p></details><p role="status" tabIndex={-1} ref={(el) => { el?.focus(); }}>Focused</p></>);

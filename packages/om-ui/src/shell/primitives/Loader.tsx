@@ -35,7 +35,7 @@ export function Loader({ label, status, lines = [], everyMs = 5200, start = 0, s
     return () => { window.clearInterval(tick); for (const t of timers.current) window.clearTimeout(t); timers.current = []; };
   }, [n, everyMs]);
   return (
-    <main className={screen ? "om-loader om-loader--screen" : "om-loader"} role="status" aria-live="polite" aria-busy="true">
+    <main className={screen ? "om-loader om-loader--screen" : "om-loader"} role="status" aria-live="polite">
       <OmMark live size="min(9rem, 36vw)" />
       {status === undefined ? <VisuallyHidden>{label}</VisuallyHidden> : <p className="om-loader__status" key={status}>{status}</p>}
       {n === 0 ? null : <p className="om-loader__line" aria-hidden="true" data-hidden={hidden ? "" : undefined}>{lines[i]}</p>}
