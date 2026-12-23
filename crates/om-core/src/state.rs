@@ -1198,6 +1198,9 @@ pub struct RecoveryWriter {
     /// The record of the current head is over the size limit even without contacts, or bigger than the Home takes.
     #[serde(default)]
     pub too_large: bool,
+    /// Since when refreshes of the saved record of the current head are found too large. That record still stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh_too_large_ms: Option<u64>,
 }
 
 /// A retired record's provider-scoped deletion, held until the replacement is acknowledged.

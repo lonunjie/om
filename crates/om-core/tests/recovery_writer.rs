@@ -467,6 +467,40 @@ fn a_record_too_large_for_the_home_says_so_and_is_not_sent_again_until_the_accou
     assert_eq!(record_code(&w), Some(RecoveryRecordCode::Ready));
 }
 
+/// A refresh renews a record that is already saved. A Home that finds the new one too large still holds the old one, so
+/// the status stays and OM keeps trying: a Home drops a record that nobody writes for a long time.
+#[test]
+fn a_refresh_too_large_for_the_home_keeps_the_saved_record_and_is_tried_again() {
+    let mut w = world(true);
+    confirm(&mut w);
+    w.rt.flush_net(&w.ctx);
+    let first = stored(&w).generation;
+    w.rt.net.recovery_refuse(Some(RejectReason::TooLarge));
+    w.rt.tick(91 * DAY);
+    turn(&mut w);
+    w.rt.flush_net(&w.ctx);
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::Ready));
+    // Still no room three months later: said while the saved record has most of a year left.
+    w.rt.tick(91 * DAY);
+    turn(&mut w);
+    w.rt.flush_net(&w.ctx);
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::TooLarge));
+    assert_eq!(
+        stored(&w).generation,
+        first,
+        "the saved record is untouched"
+    );
+    w.rt.net.recovery_refuse(None);
+    turn(&mut w);
+    w.rt.flush_net(&w.ctx);
+    assert_eq!(stored(&w).generation, first, "not sent on every turn");
+    w.rt.tick(91 * DAY);
+    turn(&mut w);
+    w.rt.flush_net(&w.ctx);
+    assert!(stored(&w).generation > first);
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::Ready));
+}
+
 #[test]
 fn maximum_privacy_says_that_reconnecting_is_limited_while_a_record_is_kept() {
     for (with_place, expected) in [(true, true), (false, false)] {

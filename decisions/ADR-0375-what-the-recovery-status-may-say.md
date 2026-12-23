@@ -48,3 +48,13 @@ When the evidence alone is over the limit, or the Home answers that the record i
 ADR-0225 section 4.3 asks for a status line at Maximum Privacy, where the record is saved without contacts. The line was missing. Core now reports `reconnection_limited` when this device keeps a record and the level is Maximum Privacy, and the recovery screen shows it next to the main line. "On" still speaks for the account itself.
 
 The design's words end with "until a new safety code and relationship code are made". The relationship code is not built, so the line does not mention or promise it. It says that the person may need to add contacts again. It also does not say that contacts were never saved: an older record can hold them until the next write replaces it.
+
+## Amendment 2026-12-24: a refresh that is too large
+
+Section 3 stops writing for a head whose record is too large. It did not consider a refresh. There a verified record of the same head is already saved, so stopping made the status wrong and, with no account change, let the Home drop the record after its 400 days.
+
+- A refresh that is too large does not change the status. The saved record still proves "on".
+- The ordinary schedule of ADR-0199 section 6.3 goes on: a new attempt after a change of contacts, at most once a day, or after 90 quiet days.
+- When 90 days have passed since the first such refusal and no write was accepted since, the status is `too_large`. Attempts go on, and an accepted one ends it. On a device in regular use, the saved record then still has about seven months.
+
+A head with no saved record is treated as before.

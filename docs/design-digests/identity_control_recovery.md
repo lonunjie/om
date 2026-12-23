@@ -1,6 +1,6 @@
 # Design summary: identity_control_recovery
 
-<!-- sources: 30d7bc23b62f81fb2c73f4fe1adead6d2b95bd3429e20f67b8d07ccdc0eb1f36 -->
+<!-- sources: c0b1482545ba0f13c58ab6c8ce24d9a4e6362b1ea6f77e40fad2c587597d0bb8 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Code that authorizes account changes or recovery reads the originals in full. These lines are what neighbouring work must not break.
@@ -35,7 +35,7 @@
 - The RecoveryKit can write the record but never recover: DeviceVault only, never in a backup, log or Home. Status is not "on" until the newest head has an acknowledged record; a main device that does not write reads and verifies it first. [ADR-0199 §Decision; ADR-0375 §Decision]
 - A version 2 sheet verifies forward from its saved checkpoint, not from genesis; a chain crossing a later recovery link leaves a fresh device restricted. Record floors are per scope and record locator, so one lineage never lowers another. [ADR-0225 §Decision]
 - Maximum Privacy: the relationship key is independent of the RecoveryRoot, shown as a second code (not built); until it exists the snapshot is written empty. The `anchor_segment` of the same decision is not built and is gated by ADR-0230, so a saved code stops working alone after 9 account changes and the status asks for a new one. [ADR-0225 §Decision; ADR-0225 §Amendment 2026-12-24]
-- A new device joins an account with a past recovery only if a surviving controller co-signed that recovery; after a recovery with the code alone, linking is refused before anything changes (open question in ADR-0374). [ADR-0225 §Amendment 2026-12-24]
+- A new device joins an account with a past recovery only if a surviving controller co-signed that recovery; after a recovery with the code alone, linking is refused before anything changes (open question in ADR-0374). A second main device is refused while recovery needs a new safety code. [ADR-0225 §Amendment 2026-12-24; ADR-0374]
 - The recovery inbox and its capability belong to a recovery epoch, renewed at least every 30 days; a refused registration shows needs attention, remedied by a new safety code. An open request is re-sent at least every 4 days; refreshing an open request never changes the signed request or any verifier's timer. [ADR-0226 §Decision]
 - A veto board returning 8 or more entries is incomplete evidence, never "no veto"; controller-capability and public posts have separate capacity and hourly limits. [ADR-0226 §Decision; ADR-0234 §Ruling]
 - Kit re-delivery between controllers is gated: emit nothing until its vectors, registries and specialist sign-off exist; only eligible controllers receive it, ACK only after the vault write, debt durable. [ADR-0232 §Decision; ADR-0232 §Gate]

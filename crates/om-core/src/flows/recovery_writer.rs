@@ -49,7 +49,12 @@ impl AppState {
                 return RecoveryRecordStatus::NeedsNewKey;
             }
         }
-        if w.too_large {
+        // A refresh that does not fit leaves a good record behind. That is said once a whole refresh period has passed
+        // without one, while the saved record still has months left at the Home.
+        let refresh_overdue = !w.watching
+            && w.refresh_too_large_ms
+                .is_some_and(|since| now_ms.saturating_sub(since) >= MAX_QUIET_MS);
+        if w.too_large || refresh_overdue {
             return RecoveryRecordStatus::TooLarge;
         }
         let current_ack = self.acs_forks.is_empty()
@@ -485,16 +490,18 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             w.checked_ms = None;
             w.evidence_missing = false;
             w.too_large = false;
+            w.refresh_too_large_ms = None;
             if authored {
                 slot = Some(0);
             }
-        } else if w.too_large {
+        } else if w.too_large && w.acked_head_hash != w.head_hash {
             return;
         } else if replace_staged_snapshot {
             // The old write may already have reached the Home. Seal a new slot and let CAS
             // reconcile if the old slot was applied before the callback arrived.
             slot = Some(w.refresh + 1);
         } else {
+            w.too_large = false; // set by an earlier version for a head whose record is saved
             let staged_acs = w.staged.as_ref().map(|s| rr::generation_acs(s.generation));
             let covered = w.acked_head_hash.as_deref() == Some(head_hash.as_str())
                 || staged_acs == Some(head.generation);
@@ -531,10 +538,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             match self.seal_recovery_record(&kit, &head, &chain, &creds, refresh, snapshot) {
                 Ok(envelope) => envelope,
                 Err(e) => {
-                    // The evidence of one head does not shrink: stop, and say so, until the account changes again.
                     if e == SealError::TooLarge {
-                        self.discard_recovery_puts();
-                        self.st.app.recovery_writer.too_large = true;
+                        let w = &mut self.st.app.recovery_writer;
+                        w.last_write_ms = now;
+                        w.last_content = Some(content);
+                        self.recovery_record_too_large();
                     }
                     return;
                 }
@@ -675,6 +683,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         w.acked_head_hash = Some(hex(&remote.head.state_hash));
         w.acked_etag = Some(tag);
         w.record_conflict = false;
+        w.refresh_too_large_ms = None;
         w.evidence_missing = false;
         w.last_write_ms = now;
         if w.acked_head_hash == w.head_hash {
@@ -704,6 +713,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         w.acked_head_hash = Some(hex(&record.head.state_hash));
         w.acked_etag = etag.and_then(|e| String::from_utf8(e).ok());
         w.record_conflict = false;
+        w.refresh_too_large_ms = None;
     }
 
     /// A refused put (a moved ETag, usually another writer's newer record): read the record to settle it.
@@ -720,13 +730,29 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             let current = self
                 .acs_head()
                 .is_some_and(|(head, ..)| head.generation == rr::generation_acs(generation));
-            self.discard_recovery_puts();
-            let w = &mut self.st.app.recovery_writer;
-            w.too_large = current;
-            w.checked_ms = None;
+            self.st.app.recovery_writer.checked_ms = None;
+            if current {
+                self.recovery_record_too_large();
+            } else {
+                self.discard_recovery_puts();
+                self.st.app.recovery_writer.too_large = false;
+            }
         }
         // Any other refusal leaves the staged write for the status to surface. It is not resent blindly:
         // `resend_refused_recovery_put` sends it once a day, or when the person asks.
+    }
+
+    /// The record of the current head does not fit. Its evidence does not shrink, so a head with no saved record waits
+    /// for the next account change. A head that has one keeps it, and the usual refresh schedule tries again.
+    fn recovery_record_too_large(&mut self) {
+        self.discard_recovery_puts();
+        let now = self.now_ms;
+        let w = &mut self.st.app.recovery_writer;
+        if w.acked_head_hash == w.head_hash {
+            w.refresh_too_large_ms.get_or_insert(now);
+        } else {
+            w.too_large = true;
+        }
     }
 
     /// The reconcile read came back (`items` = [etag, envelope]) or the record is gone (`None`).
@@ -776,6 +802,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 w.acked_head_hash = Some(hash);
                 w.acked_etag = etag;
                 w.record_conflict = false;
+                w.refresh_too_large_ms = None;
                 return;
             }
         }
