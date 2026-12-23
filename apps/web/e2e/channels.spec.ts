@@ -2,7 +2,7 @@
 // The owner posts; a second browser context opens the link, follows and sees the post, then the edit, the removal and the deletion.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { noPasskeys, OWN_RELAY_CHOICE, walkSetup } from "./helpers.ts";
+import { noPasskeys, OWN_RELAY_CHOICE, pressPostAction, walkSetup } from "./helpers.ts";
 import { SETUP_APP } from "./relay-setup-fixture.ts";
 
 test.use({ baseURL: SETUP_APP, serviceWorkers: "block" });
@@ -82,7 +82,7 @@ test("the owner posts; a follower from the link sees the post, an edit, a remova
     await other.getByRole("option", { name: /Garden news/ }).click();
   };
 
-  await log.getByRole("button", { name: "Edit" }).click();
+  await pressPostAction(log, "Seeds are in", "Edit");
   await page.getByRole("textbox", { name: "New post" }).fill("Seeds are sown");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(log.getByText("Seeds are sown")).toBeVisible({ timeout: 30_000 });
@@ -90,7 +90,7 @@ test("the owner posts; a follower from the link sees the post, an edit, a remova
   await expect(theirs.getByText("Seeds are sown")).toBeVisible({ timeout: 30_000 });
   await expect(theirs.getByText("Edited")).toBeVisible();
 
-  await log.getByRole("button", { name: "Take back" }).click();
+  await pressPostAction(log, "Seeds are sown", "Take back");
   await page.getByRole("dialog", { name: "Take back this post?" }).getByRole("button", { name: "Take back post" }).click();
   await expect(log.getByText("Taken back by the channel")).toBeVisible({ timeout: 30_000 });
   await reopen();
