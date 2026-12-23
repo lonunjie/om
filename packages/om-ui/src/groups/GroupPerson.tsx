@@ -5,6 +5,7 @@ import { Text } from "../shell/primitives/Text";
 import type { ConversationServices } from "../conversations/services";
 import type { GroupsCopy } from "./copy";
 import { runGroupAction } from "./services";
+import { LimitsForm, PauseForm, moderationLines } from "./GroupModeration";
 import "./groups.css";
 
 /** The ticks a new admin starts with; only the ones the person giving them may give are ever offered. */
@@ -23,11 +24,15 @@ export function personActions(detail: GroupDetailView, p: GroupMemberView) {
     removeOwner: member && p.canRemoveOwner === true,
     removeMessages: other && detail.canRedact === true,
     remove: other && detail.canRemoveMembers !== false,
+    pause: other && p.canPause === true,
+    limit: other && p.canLimit === true,
+    // Somebody invited and not in the group is blocked by the group's own right to block.
+    block: !p.you && (member ? p.canBlock === true : detail.canBlock === true),
   };
 }
 export const hasPersonActions = (detail: GroupDetailView, p: GroupMemberView): boolean => Object.values(personActions(detail, p)).some(Boolean);
 
-type Ask = "removeAdmin" | "makeOwner" | "removeOwner" | "remove" | "rights" | "messages" | null;
+type Ask = "removeAdmin" | "makeOwner" | "removeOwner" | "remove" | "rights" | "messages" | "pause" | "limits" | "block" | null;
 
 export interface GroupPersonProps {
   readonly services: ConversationServices;
@@ -80,14 +85,20 @@ export function GroupPerson({ services, copy, detail, person, name, onChanged, o
       <Text as="p" tone="secondary">{[person.owner === true ? c.owner : null, person.title ?? (admin ? c.admin : c.member)].filter((x) => x !== null).join(", ")}</Text>
       {admin && (person.rights?.length ?? 0) > 0 ? <Text as="p" size="sm" tone="secondary">{c.canList((person.rights ?? []).map((r) => c.right[r]))}</Text> : null}
 
+      {moderationLines(copy, person).map((line) => <Text key={line} as="p" size="sm">{line}</Text>)}
+
       {ask === null ? (
         <div className="om-group-members__actions">
           {can.rights ? <Button variant="secondary" onClick={() => { setAsk("rights"); }}>{admin ? c.changeRights : c.makeAdmin}</Button> : null}
           {can.removeAdmin ? <Button variant="secondary" onClick={() => { setAsk("removeAdmin"); }}>{copy.members.removeAdminShort}</Button> : null}
           {can.makeOwner ? <Button variant="secondary" onClick={() => { setAsk("makeOwner"); }}>{c.makeOwner}</Button> : null}
           {can.removeOwner ? <Button variant="secondary" onClick={() => { setAsk("removeOwner"); }}>{c.removeOwner}</Button> : null}
+          {can.pause && person.pausedUntil != null ? <Button variant="secondary" disabled={busy} onClick={() => { setting({ timeout: { account: person.account, until: null } }); }}>{copy.moderation.endPause}</Button> : null}
+          {can.pause && person.pausedUntil == null ? <Button variant="secondary" onClick={() => { setAsk("pause"); }}>{copy.moderation.pause}</Button> : null}
+          {can.limit ? <Button variant="secondary" onClick={() => { setAsk("limits"); }}>{(person.limits?.length ?? 0) > 0 ? copy.moderation.changeLimits : copy.moderation.addLimits}</Button> : null}
           {can.removeMessages ? <Button variant="secondary" onClick={() => { setAsk("messages"); }}>{c.removeMessages}</Button> : null}
           {can.remove ? <Button variant="danger" aria-label={copy.members.remove(name)} onClick={() => { setAsk("remove"); }}>{c.remove}</Button> : null}
+          {can.block ? <Button variant="danger" onClick={() => { setAsk("block"); }}>{copy.moderation.block}</Button> : null}
         </div>
       ) : null}
 
@@ -96,6 +107,9 @@ export function GroupPerson({ services, copy, detail, person, name, onChanged, o
       {ask === "makeOwner" ? confirm(c.makeOwnerAsk(name), c.makeOwnerNote, c.makeOwner, false, () => { setting({ successor: { account: person.account } }); }) : null}
       {ask === "removeOwner" ? confirm(c.removeOwnerAsk(person.you ? null : name), c.removeOwnerNote, c.removeOwner, true, () => { setting({ remove_owner: { account: person.account } }); }) : null}
       {ask === "remove" ? confirm(copy.members.removeAsk(name, group), copy.members.removeNote, copy.members.removeConfirm, true, () => { void run("group-remove-member", { account: person.account }, () => { onChanged("removed"); onGone(); }); }) : null}
+      {ask === "pause" ? <PauseForm copy={copy} account={person.account} name={name} busy={busy} now={now} onCancel={() => { setAsk(null); }} onSave={setting} /> : null}
+      {ask === "limits" ? <LimitsForm copy={copy} person={person} name={name} busy={busy} now={now} onCancel={() => { setAsk(null); }} onSave={setting} /> : null}
+      {ask === "block" ? confirm(copy.moderation.blockAsk(name, group), `${copy.moderation.blockNote} ${copy.moderation.everyoneSees}`, copy.moderation.block, true, () => { void run("group-room-setting", { setting: { ban: { account: person.account, banned: true } } }, () => { onChanged("removed"); onGone(); }); }) : null}
       {ask === "messages" ? (
         <div role="group" aria-label={c.removeMessagesAsk(name)} className="om-request__confirm">
           <Text as="p">{c.removeMessagesAsk(name)}</Text>

@@ -17,11 +17,11 @@ export const YES_LASTS_MS = 14 * 24 * 60 * 60 * 1000;
 export interface WaitingStore { readonly read: () => string | null; readonly write: (value: string) => void }
 interface Mark { readonly yesMs?: number; readonly removed?: true }
 
-const browserStore = (profile: string): WaitingStore => {
-  const key = `om.group.waiting.${profile}`;
+const browserStore = (profile: () => string): WaitingStore => {
+  const key = (): string => `om.group.waiting.${profile()}`;
   return {
-    read: () => { try { return globalThis.localStorage.getItem(key); } catch { return null; } },
-    write: (value) => { try { globalThis.localStorage.setItem(key, value); } catch { /* private mode: the card may show again, which is harmless */ } },
+    read: () => { try { return globalThis.localStorage.getItem(key()); } catch { return null; } },
+    write: (value) => { try { globalThis.localStorage.setItem(key(), value); } catch { /* private mode: the card may show again, which is harmless */ } },
   };
 };
 const marksOf = (store: WaitingStore): Readonly<Record<string, Mark>> => {
@@ -58,7 +58,7 @@ export function GroupInvites({ services, copy, invites, chats, groupIds, onAnswe
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(() => new Map());
   const offered = invites.filter((i) => i.dir === "incoming" && i.state === "offered");
   // Said yes, not in yet: it stays visible while Core lists it, so a person is never left guessing (ADR-0189: "Joining", then the state).
-  const kept = store ?? browserStore(services.ctx.profileId);
+  const kept = store ?? browserStore(() => services.ctx.profileId);
   const [, setMarked] = useState(0);
   const marks = marksOf(kept);
   const mark = (id: string, m: Mark): void => { kept.write(JSON.stringify({ ...marksOf(kept), [id]: { ...marksOf(kept)[id], ...m } })); setMarked((n) => n + 1); };

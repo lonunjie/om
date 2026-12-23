@@ -905,6 +905,18 @@ const GROUP_REFUSED: Readonly<Record<string, string>> = {
   not_a_member: "That person is not in this group.",
   last_admin: "A group needs at least one admin.",
   role_exceeds_ceiling: "Only an owner can do that.",
+  target_in_charge: "Only an owner can do that to an owner.",
+  target_is_self: "You cannot do that to yourself.",
+  bad_time: "Choose a later time, at most a year from now.",
+  bad_timer: "That time is not available.",
+  governance_all_timed_out: "End the pause of another owner first.",
+  banned: "They are blocked from this group. Unblock them first.",
+  links_not_allowed: "You cannot send links in this group right now.",
+  slow_mode: "People wait between messages here. Try again in a moment.",
+  invite_expired: "That invitation ran out. Invite them again.",
+  inviter_not_authorized: "Whoever invited them can no longer add people.",
+  removed_since_consent: "They were removed after they said yes. Invite them again.",
+  key_package_expired: "Their answer is too old to use. Invite them again.",
   governance_would_empty: "Choose who takes over before you leave.",
   invalid_name: "Give the group a different name.",
   empty_message: "Write something to send.",
@@ -919,6 +931,13 @@ const GROUP_REFUSED: Readonly<Record<string, string>> = {
   security_profile_reserved: "That protection level is not available.",
   unsupported: "That is not available on this device yet.",
 };
+/** "about 6 PM", or "about Tue 6:30 PM" on another day: an end is never promised to the minute it says (ADR-0371). */
+const aboutWhen = (ms: number): string => {
+  const at = new Date(ms);
+  const sameDay = at.toDateString() === new Date().toDateString();
+  return `about ${new Intl.DateTimeFormat("en", { ...(sameDay ? {} : { month: "short", day: "numeric" }), hour: "numeric", ...(at.getMinutes() === 0 ? {} : { minute: "2-digit" }) }).format(at)}`;
+};
+const listOr = (list: readonly string[]): string => { const items = [list].flat(); return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${String(items.at(-1))}`; };
 const duration = (seconds: number): string => {
   const [n, unit] = seconds % 604800 === 0 ? [seconds / 604800, "week"] : seconds % 86400 === 0 ? [seconds / 86400, "day"] : seconds % 3600 === 0 ? [seconds / 3600, "hour"] : [Math.max(1, Math.round(seconds / 60)), "minute"];
   return `${String(n)} ${unit}${n === 1 ? "" : "s"}`;
@@ -1029,6 +1048,7 @@ export const groupsCopy: GroupsCopy = {
   members: {
     title: (g) => `People in ${g}`, close: "Close", listLabel: "People in this group", you: "You", someone: (n) => `Someone ${String(n)}`,
     invited: "Invited, no answer yet", waiting: "Waiting for an admin",
+    invitation: { waiting_for_admin: "Waiting for an admin", needs_admin_invite: "Only an admin can invite them", expired: "The invitation ran out" },
     remove: (n) => `Remove ${n} from the group`,
     removeAsk: (n, g) => `Remove ${n} from ${g}?`, removeConfirm: "Remove", removeKeep: "Keep them",
     add: "Add someone", addNobody: "Everyone you chat with is already here.", addLabel: (n) => `Invite ${n}`, adding: "Inviting…",
@@ -1065,10 +1085,31 @@ export const groupsCopy: GroupsCopy = {
       archivedNow: "This group is archived on this device.",
     },
   },
+  moderation: {
+    about: aboutWhen,
+    until: (a) => `Until ${a}`,
+    pausedUntil: (a) => `Paused until ${a}`,
+    limited: (w, a) => `Cannot ${listOr(w)}${a === null ? "" : ` until ${a}`}`,
+    youLimited: (w, a) => `An admin limited you: you cannot ${listOr(w)}${a === null ? "" : ` until ${a}`}`,
+    youPaused: (a) => `You are paused until ${a}, so you cannot write here. You can still read and leave`,
+    limit: { post: "send messages", upload: "send photos and files", react: "react", links: "send links" },
+    cannot: { post: "Cannot send messages or polls", upload: "Cannot send photos and files", react: "Cannot react or vote", links: "Cannot send links" },
+    pause: "Pause", endPause: "End pause", pauseAsk: (n) => `Pause ${n}?`,
+    pauseNote: "While paused they cannot send, react, call or invite, and are no admin. They can still read and leave. An admin's device ends the pause around that time.",
+    length: "For how long", span: duration, custom: "Until a time I choose", customLabel: "Until", untilLifted: "Until an admin lifts it",
+    addLimits: "Limit what they can do", changeLimits: "Change limits", limitsAsk: (n) => `Limit what ${n} can do`, limitsLegend: "What they cannot do",
+    linksNote: "Links are web addresses that start with http://, https:// or www., and linked words. A bare name such as example.org is not stopped.", saveLimits: "Save limits",
+    block: "Block from group", blockAsk: (n, g) => `Block ${n} from ${g}?`,
+    blockNote: "They are taken out, their open invitations end, and nobody can invite them again until they are unblocked. It covers this account: a new account is a new person.",
+    everyoneSees: "Everyone in the group can see who is blocked, paused or limited.",
+    blockedHeading: "Blocked from this group", unblock: "Unblock", unblockLabel: (n) => `Unblock ${n}`,
+    slowTitle: "Slow mode", slowOff: "People can send messages one after another.", slowOn: (s) => `People wait ${duration(s)} between messages`, slowLabel: "Wait between messages", off: "Off",
+    slowLeft: (s) => `You can send again in ${String(s)} s`,
+  },
   profile: { heading: "Name and description", nameLabel: "Group name", descriptionLabel: "Description (optional)", save: "Save", saved: "Saved" },
   page: {
     back: "Back", people: "People", more: "More controls", requests: "Waiting to join",
-    letIn: (n) => `Let in ${n}`, letInShort: "Let in", dontLetIn: (n) => `Decline ${n}`, dontLetInShort: "Decline",
+    letIn: (n) => `Let in ${n}`, letInShort: "Let in", dontLetIn: (n) => `Decline ${n}`, dontLetInShort: "Decline", newPerson: "A new person", invitedBy: (n) => `Invited by ${n}`,
     secondOwner: "Make a second person an owner, so the group is never left without one.",
     admins: "Admins", membersCan: "What members can do", joining: "Joining", safety: "Safety", recent: "Recent changes", noRecent: "No changes yet", nameAndDescription: "Name and description",
   },
@@ -1165,6 +1206,14 @@ export const groupsCopy: GroupsCopy = {
     memberAdded: (who, whom) => `${who} added ${whom ?? "you"}`,
     memberRemoved: (who, whom) => `${who} removed ${whom ?? "you"} from the group`,
     adminRights: (who, whom) => `${who} changed what ${whom ?? "you"} can do as admin`,
+    person: {
+      person_blocked: (who, whom) => `${who} blocked ${whom ?? "you"} from the group`,
+      person_unblocked: (who, whom) => `${who} unblocked ${whom ?? "you"}`,
+      person_paused: (who, whom) => `${who} paused ${whom ?? "you"}`,
+      person_unpaused: (who, whom) => `${who} ended ${whom === null ? "your" : `${whom}’s`} pause`,
+      person_limits: (who, whom) => `${who} changed what ${whom ?? "you"} may do`,
+    },
+    slowMode: (who, s) => (s === null ? `${who} turned off slow mode` : `${who} set slow mode: people wait ${duration(s)} between messages`),
     inCharge: (who, whom) => `${who} made ${whom ?? "you"} an owner`,
     ownerRemoved: (who, whom) => `${who} removed ${whom ?? "you"} as owner`,
     notKept: "Your change was not kept, because the group changed at the same time",
@@ -1185,6 +1234,8 @@ export const groupsCopy: GroupsCopy = {
     reason: (code, kind) => {
       if (code === "room_too_large") return "This group is too large to add another person right now. Nothing was changed.";
       if (code === "join_needs_approval") return "Waiting for an admin's yes.";
+      const known = ["invite_expired", "inviter_not_authorized", "removed_since_consent", "key_package_expired", "banned"].includes(code) ? GROUP_REFUSED[code] : undefined;
+      if (known !== undefined) return known;
       if (kind === "admit") return code === "not_authorized" ? "Waiting for an admin to be online." : "They are not added yet. Their yes still counts.";
       return code === "not_authorized" ? "You can no longer change this group's settings. Nothing changed." : "Nothing changed. You can try again from the group's settings.";
     },
