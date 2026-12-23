@@ -51,17 +51,20 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Announcement-only groups, make admin, rename a group, admin removal, pins | done | [ADR-0366](../../decisions/ADR-0366-what-people-expect-of-groups.md) |
 | Two people changing a group at the same moment can split it for good | done | repaired by ADR-0367; its limits are listed there |
 | The creator of a group can leave it | done | hands the group over first, ADR-0367 |
-| Photos, files, voice notes, forwarding and link previews in groups | next | groups accept only a sticker or a pack file today; the baseline lists files as core |
+| Photos, files, voice notes, forwarding and link previews in groups | building | Core first, then the screens. Groups accept only a sticker or a pack file until this lands |
 | Group controls: rights and title of each admin, more than one owner, what members may do, approval of new people, remove a person's recent messages, recent changes | done | [ADR-0369](../../decisions/ADR-0369-group-controls-people-expect.md) |
-| Group controls that needed new messages: pause, block, limits for one person, slow mode, group links | building | must be in the first release, because a client that does not know an operation stops following the group; Core first, then the screens |
-| An invitation by an ordinary member never completed | building | signed proof for the admin's device; Core part built, screens and full runs open |
-| The screen says "Waiting to join" until the group is really there | building | built; in the full runs. A refusal is not reported to the invited person, so the card needs a way to remove it |
-| A change to a group could be missed until the next one | building | the screen read before it listened; fixed, in the full runs. One WebKit retry (a chat log not shown after joining) is still unexplained; failed tests now keep each person's screen |
+| Group controls that needed new messages: pause, block, limits for one person, slow mode, group links | built | Core and screens; group links reviewed separately and repaired ([ADR-0373](../../decisions/ADR-0373-group-links.md), known limits listed there); in the full runs |
+| An invitation by an ordinary member never completed | built | Core and screens; in the full runs |
+| The screen says "Waiting to join" until the group is really there | done | the card can be removed and ends by itself after 14 days |
+| A change to a group could be missed until the next one | done | the screen read before it listened |
 | Groups larger than 32 people | done | 256 devices, by measurement on a desktop, not on a phone; 512 needs delivery confirmations in batches, planned with group files |
 | Channels (Publications) | done | create, post, edit, take back, share, follow, delete; keys in the backup ([ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md)); not yet tried on a real phone |
 | Copy text, photo viewer | done | the viewer is in one-to-one chats; groups get it with photos |
 | Not planned before the first release: presence, chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
 | Read receipts | open | optional in the baseline; would start off |
+
+| Text typed into a group box lost after a reload (seen twice in iPhone-size WebKit) | open | not reproduced since; a related draft-save race is fixed and failed browser tests now record every person's screen |
+| Someone new who opens a group link does the normal setup, which names Cloudflare | waiting for a person | a link that many may use cannot carry a single-use guest pass (ADR-0354); needs a ruling |
 
 ## 7. Release preparation
 | Item | State | Note |
