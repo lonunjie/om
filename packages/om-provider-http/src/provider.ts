@@ -304,7 +304,11 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     const r = recoveryClient(c.host, c.port);
     if (r === undefined) return rejected("invalid");
     const res = await r.client.putRecord({ locator: fromHex(c.locator), writeCap: fromHex(c.writeCap), envelope: fromHex(c.bytes), requestId: fromHex(c.requestId), ...(c.ifMatch === undefined ? {} : { ifMatch: fromBase64Url(c.ifMatch) }) });
-    if (!res.ok) { if (res.failure.kind === "home" && res.failure.name === "admission_denied" && r.t.own) admissionDenied = true; return fromFailure(res.failure, r.t, true, recoveryKey(c)); }
+    if (!res.ok) {
+      if (res.failure.kind === "home" && res.failure.name === "admission_denied" && r.t.own) admissionDenied = true;
+      if (res.failure.kind === "home" && res.failure.name === "payload_too_large") return rejected("too_large"); // this record, not a fault of the call: Core stops and says so (ADR-0375)
+      return fromFailure(res.failure, r.t, true, recoveryKey(c));
+    }
     return { result: "bytes", bytes: toHex(new TextEncoder().encode(toBase64Url(res.value))) };
   }
   async function recoveryGet(c: Extract<NetCall, { call: "recovery_get" }>): Promise<NetResult> {

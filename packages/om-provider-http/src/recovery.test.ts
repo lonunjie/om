@@ -257,6 +257,11 @@ describe("the Core transport adapter for the record (recovery_put, recovery_get,
     expect(await provider(() => typedErr("stale_generation")).perform(put({ ifMatch: toBase64Url(rand(32)) }))).toEqual({ result: "err", error: { kind: "rejected", reason: "stale_state" } });
   });
 
+  it("a record over the Home's limit is too_large, so Core says so instead of trying the same bytes again", async () => {
+    expect(await provider(() => typedErr("payload_too_large", 413)).perform(put())).toEqual({ result: "err", error: { kind: "rejected", reason: "too_large" } });
+    expect(await provider(() => typedErr("invalid_request", 400)).perform(put())).toEqual({ result: "err", error: { kind: "rejected", reason: "invalid" } });
+  });
+
   it("the ETag Core hands back is sent as a quoted If-Match; a first write is If-None-Match", async () => {
     const seen: Headers[] = [];
     const p = provider((s) => { seen.push(s.headers); return empty(rand(32)); });
