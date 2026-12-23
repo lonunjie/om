@@ -4160,7 +4160,7 @@ mod member_fx {
         let ct = rep
             .out
             .iter()
-            .find_map(|o| match &o.wire {
+            .find_map(|o| match &*o.wire {
                 GroupWire::App { ciphertext, .. } => {
                     Some(om_core::crypto::unhex(ciphertext).unwrap())
                 }

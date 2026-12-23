@@ -156,8 +156,22 @@ export async function createGroup(p: Person, group: string, others: readonly str
   await expect(p.page.getByRole("option", { name: new RegExp(group) })).toBeVisible();
 }
 
-/** The invitation card for `group` on this person's screen, joined with one tap; then the Room is open and it is possible to send. */
-export async function joinGroup(p: Person, group: string, inviter: string): Promise<void> {
+/** The admin's yes, through the group's page: "Let in" on the join request of `p`. */
+export async function letIn(admin: Person, p: Person, group: string): Promise<void> {
+  await openGroup(admin, group);
+  await admin.page.getByRole("button", { name: new RegExp(`^People in ${group}`) }).click();
+  const sheet = admin.page.getByRole("dialog");
+  const button = sheet.getByRole("button", { name: `Let in ${p.name}` });
+  await button.click({ timeout: 60_000 });
+  await expect(button).toBeHidden({ timeout: 60_000 });
+  await sheet.getByRole("button", { name: "Close", exact: true }).click();
+}
+
+/**
+ * The invitation card for `group` on this person's screen, joined with one tap; then the Room is open and it is possible to send. Where the
+ * group asks for an admin's yes, `admin` is the person who then lets them in.
+ */
+export async function joinGroup(p: Person, group: string, inviter: string, admin?: Person): Promise<void> {
   await toList(p.page);
   const card = p.page.getByRole("region", { name: "Group invitations", exact: true }).locator(".om-group-invite").filter({ hasText: group });
   // On a device that has not loaded the groups module yet the invitation is first held; opening it loads the module.
@@ -165,6 +179,7 @@ export async function joinGroup(p: Person, group: string, inviter: string): Prom
   await held.getByRole("button", { name: "Open invitation" }).click({ timeout: 20_000 }).catch(() => undefined);
   await expect(card.getByText(`${inviter} invited you to ${group}`)).toBeVisible({ timeout: 60_000 });
   await card.getByRole("button", { name: "Join" }).click();
+  if (admin !== undefined) await letIn(admin, p, group);
   await openGroup(p, group);
   await expect(p.page.getByRole("textbox", { name: "Message the group" })).toBeEnabled({ timeout: 60_000 });
 }
