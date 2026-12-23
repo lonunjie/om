@@ -772,3 +772,20 @@ fn someone_accepted_can_be_blocked_before_they_have_been_online_again() {
         .query(Query::GetConversationList { ctx: d.a.clone() });
     assert!(l[0].blocked);
 }
+
+#[test]
+fn an_invites_introduction_service_is_not_drained_before_it_is_published() {
+    let mut d = duo();
+    d.alice.dispatch(&d.a, "inv", IntentBody::CreateInvite);
+    let intro = |rt: &Runtime, c: &ProfileExecutionContext| {
+        rt.core
+            .poll_targets(c)
+            .unwrap()
+            .iter()
+            .filter(|t| t.kind == om_core::host::MailboxKind::Intro)
+            .count()
+    };
+    assert_eq!(intro(&d.alice, &d.a), 0);
+    d.alice.flush_net(&d.a);
+    assert_eq!(intro(&d.alice, &d.a), 1);
+}

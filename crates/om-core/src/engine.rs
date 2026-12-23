@@ -4137,6 +4137,14 @@ impl<R: RngCore + CryptoRng> Core<R> {
             .invites
             .values()
             .filter(|i| !i.revoked && !i.used && i.expires_at > now)
+            // An introduction service belongs to whoever first issues a ticket on it, so until the first publication
+            // is answered there is nothing to drain and the Home answers 401. A renewal has its own operation id.
+            .filter(|i| {
+                i.intro_service.is_none()
+                    || !st.app.outbox.iter().any(|e| {
+                        matches!(&e.purpose, Purpose::PutInvite { operation_id } if *operation_id == i.operation_id)
+                    })
+            })
             .map(|i| {
                 // An invite's requests wait at its introduction service; one made before they existed, in a mailbox.
                 let kind = if i.intro_service.is_some() {
