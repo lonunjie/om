@@ -222,7 +222,12 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
   /** Sends what is stored and not yet on the Beacon, control states first. Signs nothing. */
   async function publish(e: Entry, record: Own): Promise<OwnedChannel> {
     let state = await ownedNow(e.id);
-    await uploadControl(e, record.beacon, state);
+    try {
+      await uploadControl(e, record.beacon, state);
+    } catch (error) {
+      // Refused for space before the Beacon holds anything of this channel: it keeps as many channels as it can.
+      throw !record.sent && error instanceof ChannelError && error.problem === "full" ? new ChannelError("limit") : error;
+    }
     if (!record.sent) await saveOwn(e, { ...(e.own?.record ?? record), sent: true });
     if (state.pending === null) return took(e, state);
     took(e, state);

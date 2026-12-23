@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import { createCoreRuntime, instantiateCore, type ChannelOp, type WasmCoreClient } from "@om/core-wasm";
 import { createMemoryKv, createMemoryProvider, type MemoryKv } from "@om/core-wasm/test-support";
 import { createPublicationClient } from "@om/provider-http";
+import { HomeError, encodeHomeError, quotaDetail } from "@om/home-wire";
 import { asProfileId, type ProfileExecutionContext } from "@om/platform-api";
 import { CHANNEL_BACKOFF_MS, CHANNEL_REFRESH_MS, createChannelStore } from "./host";
-import type { ChannelCore } from "./mirror";
+import { problemOf, type ChannelCore } from "./mirror";
 import { createFakeBeacon, type FakeBeacon } from "./test-support";
 import type { ChannelStore } from "./types";
 
@@ -333,4 +334,24 @@ describe.skipIf(!existsSync(wasm))("channels over the real Core", () => {
       expect(seen.length, `cut ${String(cut)}`).toBeGreaterThanOrEqual(501);
     });
   }, 230_000);
+});
+
+describe("a Beacon's quota answer", () => {
+  it("tells a full channel (storage) from a free-use hold", () => {
+    expect(problemOf({ kind: "home", name: "quota", retryable: false, quotaClass: 4 })).toBe("full");
+    expect(problemOf({ kind: "home", name: "quota", retryable: true, quotaClass: 3 })).toBe("held");
+    expect(problemOf({ kind: "home", name: "quota", retryable: true })).toBe("held");
+  });
+});
+
+describe("the publication client's quota class", () => {
+  it("is read from the Beacon's answer", async () => {
+    const body = encodeHomeError(new HomeError("quota", { detail: quotaDetail(4, false) }));
+    const client = createPublicationClient({
+      config: { baseUrl: "https://beacon.example.test" },
+      fetch: () => Promise.resolve(new Response(body.slice(), { status: 429, headers: { "content-type": "application/cbor" } })),
+    });
+    const r = await client.readPage(new Uint8Array(32), "control", 0);
+    expect(r).toMatchObject({ ok: false, failure: { kind: "home", name: "quota", quotaClass: 4 } });
+  });
 });

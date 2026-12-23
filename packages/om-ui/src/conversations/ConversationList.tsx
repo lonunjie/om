@@ -5,7 +5,7 @@ import { shownName } from "./shownName";
 import { Avatar, usePhotoSource } from "./Avatar";
 import { PatternAvatar } from "../groups/PatternAvatar";
 import { contactCollisions, contactsLine, type SameNameCopy } from "./nameCues";
-import { Icon } from "../shell/primitives/icons";
+import { Icon, type IconName } from "../shell/primitives/icons";
 import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import type { ConversationCopy } from "./copy";
 import { DeliveryIndicator, type DeliveryDisplay } from "./delivery";
@@ -27,6 +27,8 @@ export interface ConversationListProps {
   readonly drafts?: ReadonlyMap<ConversationId, string>;
   /** Rows that are groups, with their accessible name ("Group, 3 people"): they get a small people marker next to the name. */
   readonly marks?: ReadonlyMap<ConversationId, string>;
+  /** The marker of a marked row that is not a group (a channel); without an entry it is the people marker. */
+  readonly markIcons?: ReadonlyMap<ConversationId, IconName>;
   /** With it, contacts who show the same name or names that look alike get a pattern, "1 of 2" and one calm line above the list (ADR-0197). Group rows are not compared. */
   readonly sameNameCopy?: SameNameCopy;
   /** Chats muted on this device now (ADR-0311): a small muted mark, and the unread count drawn quietly. */
@@ -34,7 +36,7 @@ export interface ConversationListProps {
 }
 
 /** Single-select listbox; focus stays on the listbox and `aria-activedescendant` tracks the active row. */
-export function ConversationList({ conversations, selectedId, onSelect, copy, unread, lastDelivery, digests, drafts, marks, sameNameCopy, muted }: ConversationListProps) {
+export function ConversationList({ conversations, selectedId, onSelect, copy, unread, lastDelivery, digests, drafts, marks, markIcons, sameNameCopy, muted }: ConversationListProps) {
   const photoOf = usePhotoSource();
   const base = useId();
   const [activeIndex, setActive] = useState(() => Math.max(0, conversations.findIndex((c) => c.id === selectedId)));
@@ -86,7 +88,7 @@ export function ConversationList({ conversations, selectedId, onSelect, copy, un
             {names?.of(c.id) == null ? <Avatar name={shownName(c)} photo={photoOf(c.id, c.photoTag)} /> : <PatternAvatar seed={c.id} />}
             <span className="om-conv-list__main">
               <span className="om-conv-list__top">
-                <span className="om-conv-list__name">{marks?.has(c.id) ? <span className="om-group-mark"><Icon name="users" size={16} /><VisuallyHidden>{marks.get(c.id)}</VisuallyHidden></span> : null}<bdi>{nameOf(c)}</bdi></span>
+                <span className="om-conv-list__name">{marks?.has(c.id) ? <span className="om-group-mark"><Icon name={markIcons?.get(c.id) ?? "users"} size={16} /><VisuallyHidden>{marks.get(c.id)}</VisuallyHidden></span> : null}<bdi>{nameOf(c)}</bdi></span>
                 <span className="om-conv-list__meta">
                   {quiet ? <span className="om-conv-list__muted"><Icon name="bellOff" size={14} /><VisuallyHidden>{copy.list.muted}</VisuallyHidden></span> : null}
                   {c.notices.length > 0 ? <span className="om-conv-list__notice" data-security-notice="true"><span aria-hidden="true">!</span><VisuallyHidden>{copy.list.securityNotice}</VisuallyHidden></span> : null}

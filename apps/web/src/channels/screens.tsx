@@ -1,0 +1,486 @@
+// SPDX-License-Identifier: MPL-2.0
+// The channel screens (ADR-0365): channels as rows in the chat list, the channel page and its composer, and the sheets to make,
+// open, follow, share and delete one. Everything comes from a `ChannelStore`; the shell places the pieces.
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SyntheticEvent, type KeyboardEvent, type ReactNode } from "react";
+import { asConversationId, type ConversationId, type ConversationSummary, type ShareApi } from "@om/platform-api";
+import { Button, Icon, IconButton, MessageActionsSheet, Sheet, Text, TouchBubble, useTouchScreen, type ConversationDigest, type IconName } from "@om/ui";
+import { channelsCopy as copy } from "../copy/en";
+import { CHANNEL_TEXT_MAX_LENGTH } from "./link";
+import type { Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot } from "./types";
+import "./screens.css";
+
+const ROW_PREFIX = "channel:";
+export const channelRowId = (id: string): ConversationId => asConversationId(`${ROW_PREFIX}${id}`);
+export const channelOfRow = (rowId: string | null): string | null => (rowId?.startsWith(ROW_PREFIX) === true ? rowId.slice(ROW_PREFIX.length) : null);
+
+/** How often followed channels are looked at while OM is on screen; the store itself asks a Beacon at most every 15 minutes. */
+const TICK_MS = 60_000;
+const clock = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const formatTime = (ms: number): string => clock.format(new Date(ms));
+
+const problemText = (p: ChannelProblem, retryAtMs?: number): string =>
+  retryAtMs === undefined ? copy.problems[p] : `${copy.problems[p]}. ${copy.page.retryAt(formatTime(retryAtMs))}`;
+
+export interface ChannelSharing {
+  readonly renderQr: (payload: string) => ReactNode;
+  readonly copyText: (text: string) => Promise<boolean>;
+  /** The system share sheet, where the device has one. */
+  readonly share?: ShareApi["share"] | undefined;
+}
+
+const NONE: ChannelsSnapshot = { ready: false, channels: [] };
+const noSubscribe = (): (() => void) => () => undefined;
+
+type Open =
+  | { readonly kind: "create" }
+  | { readonly kind: "open"; readonly link?: string | undefined }
+  | { readonly kind: "share"; readonly id: string }
+  | { readonly kind: "about"; readonly id: string }
+  | { readonly kind: "remove"; readonly id: string }
+  | { readonly kind: "takeBack"; readonly id: string; readonly postId: string }
+  | { readonly kind: "actions"; readonly id: string; readonly postId: string };
+
+type ChannelList = Pick<ChannelSurface, "rows" | "digests" | "unread" | "marks" | "markIcons">;
+
+function listOf(channels: readonly Channel[]): ChannelList {
+  const rows: ConversationSummary[] = [];
+  const digests = new Map<ConversationId, ConversationDigest>();
+  const unread = new Map<ConversationId, number>();
+  const marks = new Map<ConversationId, string>();
+  const markIcons = new Map<ConversationId, IconName>();
+  for (const c of channels) {
+    const row = channelRowId(c.id);
+    const at = c.lastPost?.timeMs ?? null;
+    rows.push({ id: row, personId: row as unknown as ConversationSummary["personId"], displayName: c.name === "" ? copy.untitled : c.name, lastMessageAt: at, notices: [], relationship: "active" });
+    digests.set(row, { lastText: c.lastPost?.text ?? null, lastFromMe: false, lastDelivery: null, lastSentAt: at, incomingAt: [] });
+    if (c.unread > 0) unread.set(row, c.unread);
+    marks.set(row, copy.kind);
+    markIcons.set(row, "megaphone");
+  }
+  return { rows, digests, unread, marks, markIcons };
+}
+
+export interface ChannelSurface {
+  /** Channels as chat list rows, with what the list needs to draw them. */
+  readonly rows: readonly ConversationSummary[];
+  readonly digests: ReadonlyMap<ConversationId, ConversationDigest>;
+  readonly unread: ReadonlyMap<ConversationId, number>;
+  readonly marks: ReadonlyMap<ConversationId, string>;
+  readonly markIcons: ReadonlyMap<ConversationId, IconName>;
+  /** Stored channels have been read, so a channel that is not there really is gone. */
+  readonly ready: boolean;
+  /** Offered only where this person's Beacon can hold a channel. */
+  readonly canCreate: boolean;
+  /** The channel page and the owner's composer, when the selected row is a channel. */
+  readonly detail: ReactNode;
+  readonly composer: ReactNode;
+  readonly sheets: ReactNode;
+  readonly openCreate: () => void;
+  readonly openLink: (link?: string) => void;
+  /** Asks again whether a channel can be offered (the person may just have set up or updated a Beacon). */
+  readonly check: () => void;
+}
+
+export function useChannelSurface({ store, selected, sharing, onSelect, onBack, pendingLink, onPendingTaken }: {
+  readonly store: ChannelStore | undefined;
+  /** The selected chat list row. */
+  readonly selected: string | null;
+  readonly sharing: ChannelSharing;
+  readonly onSelect: (row: ConversationId) => void;
+  readonly onBack: () => void;
+  /** A channel link opened in the address bar. */
+  readonly pendingLink: string | null;
+  readonly onPendingTaken: () => void;
+}): ChannelSurface {
+  const snapshot = useSyncExternalStore(store?.subscribe ?? noSubscribe, store?.getSnapshot ?? (() => NONE), store?.getSnapshot ?? (() => NONE));
+  const [open, setOpen] = useState<Open | null>(null);
+  const [canCreate, setCanCreate] = useState(false);
+  const [texts, setTexts] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [editing, setEditing] = useState<{ readonly id: string; readonly post: ChannelPost; readonly text: string } | null>(null);
+
+  useEffect(() => {
+    if (store === undefined) return undefined;
+    void store.resume().catch(() => undefined);
+    const due = (): void => { if (document.visibilityState !== "hidden") void store.refreshDue().catch(() => undefined); };
+    const timer = setInterval(due, TICK_MS);
+    document.addEventListener("visibilitychange", due);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", due); };
+  }, [store]);
+
+  const check = useCallback((): void => {
+    // `offline` still offers it: creating then says why not. Without a Beacon, or with an old one, there is no button.
+    void store?.canCreate().then((p) => { setCanCreate(p === undefined || p === "offline"); }, () => { setCanCreate(false); });
+  }, [store]);
+
+  const id = channelOfRow(selected);
+  const current = id === null ? undefined : snapshot.channels.find((c) => c.id === id);
+  useEffect(() => {
+    if (store !== undefined && id !== null && snapshot.ready) void store.open(id).catch(() => undefined);
+  }, [store, id, snapshot.ready]);
+  useEffect(() => {
+    if (store !== undefined && current !== undefined && current.unread > 0) void store.markRead(current.id).catch(() => undefined);
+  }, [store, current?.id, current?.unread]);
+  // What was being edited or asked about belongs to the page that was open.
+  useEffect(() => { setEditing((e) => (e === null || e.id === id ? e : null)); }, [id]);
+
+  // Memoised: the shell's search entries are rebuilt only when a channel changes.
+  const list = useMemo(() => listOf(snapshot.channels), [snapshot.channels]);
+
+  const page = store === undefined || id === null ? null : current === undefined ? <div className="om-page"><Text>{snapshot.ready ? copy.problems.deleted : copy.open.working}</Text></div> : (
+    <ChannelPage
+      key={current.id} channel={current} onBack={onBack}
+      onShare={() => { setOpen({ kind: "share", id: current.id }); }} onAbout={() => { setOpen({ kind: "about", id: current.id }); }}
+      onEdit={(post) => { setEditing({ id: current.id, post, text: post.text }); }}
+      onTakeBack={(post) => { setOpen({ kind: "takeBack", id: current.id, postId: post.postId }); }}
+      onActions={(post) => { setOpen({ kind: "actions", id: current.id, postId: post.postId }); }}
+    />
+  );
+  const edit = editing !== null && editing.id === id ? editing : null;
+  const composer = store === undefined || current?.own !== true || current.deleting ? undefined : (
+    <ChannelComposer
+      key={`${current.id}:${edit?.post.postId ?? ""}`}
+      text={edit?.text ?? texts.get(current.id) ?? ""} editing={edit !== null}
+      onText={(text) => { if (edit === null) setTexts((m) => new Map(m).set(current.id, text)); else setEditing({ ...edit, text }); }}
+      onCancel={() => { setEditing(null); }}
+      send={async (text) => {
+        const result = edit === null ? await store.post(current.id, text) : await store.edit(current.id, edit.post.postId, text);
+        if (result.kind === "refused") return result.problem;
+        if (edit === null) setTexts((m) => new Map(m).set(current.id, ""));
+        else setEditing(null);
+        return undefined;
+      }}
+    />
+  );
+
+  // A link opened in the address bar stays held until its sheet is closed, so it is not lost if this screen is made again.
+  const shown: Open | null = pendingLink === null ? open : { kind: "open", link: pendingLink };
+  const close = (): void => { setOpen(null); if (pendingLink !== null) onPendingTaken(); };
+  let sheets: ReactNode = null;
+  if (store !== undefined && shown !== null) {
+    const goTo = (channel: string): void => { close(); onSelect(channelRowId(channel)); };
+    if (shown.kind === "create") sheets = <CreateSheet store={store} onClose={close} onCreated={goTo} />;
+    else if (shown.kind === "open") sheets = <OpenSheet key={shown.link ?? ""} store={store} link={shown.link} onClose={close} onOpened={goTo} />;
+    else {
+      const channel = snapshot.channels.find((c) => c.id === shown.id);
+      if (channel !== undefined) {
+        if (shown.kind === "share") sheets = <ShareSheet channel={channel} sharing={sharing} onClose={close} />;
+        else if (shown.kind === "about") {
+          sheets = (
+            <AboutSheet
+              channel={channel} onClose={close} onRemove={() => { setOpen({ kind: "remove", id: channel.id }); }}
+              onUnfollow={() => { close(); onBack(); void store.unfollow(channel.id).catch(() => undefined); }}
+            />
+          );
+        } else if (shown.kind === "remove") sheets = <RemoveSheet store={store} channel={channel} onClose={close} onRemoved={() => { close(); onBack(); }} />;
+        else {
+          const post = channel.posts.find((p) => p.postId === shown.postId);
+          if (post !== undefined && shown.kind === "takeBack") sheets = <TakeBackSheet store={store} channel={channel} post={post} onClose={close} />;
+          else if (post !== undefined) {
+            sheets = (
+              <MessageActionsSheet
+                title={copy.page.actions} closeLabel={copy.close} onClose={() => { setOpen((o) => (o?.kind === "actions" ? null : o)); }}
+                actions={[
+                  { key: "edit", label: copy.page.edit, icon: "edit", run: () => { setEditing({ id: channel.id, post, text: post.text }); } },
+                  { key: "takeBack", label: copy.page.takeBack, icon: "trash", run: () => { setOpen({ kind: "takeBack", id: channel.id, postId: post.postId }); } },
+                ]}
+              />
+            );
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    ...list, ready: snapshot.ready, canCreate, detail: page, composer, sheets,
+    openCreate: () => { setOpen({ kind: "create" }); },
+    openLink: (link) => { setOpen({ kind: "open", ...(link === undefined ? {} : { link }) }); },
+    check,
+  };
+}
+
+export function ChannelPage({ channel, onBack, onShare, onAbout, onEdit, onTakeBack, onActions }: {
+  readonly channel: Channel;
+  readonly onBack: () => void;
+  readonly onShare: () => void;
+  readonly onAbout: () => void;
+  readonly onEdit: (post: ChannelPost) => void;
+  readonly onTakeBack: (post: ChannelPost) => void;
+  readonly onActions: (post: ChannelPost) => void;
+}) {
+  const touch = useTouchScreen();
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { (end.current as Partial<HTMLDivElement> | null)?.scrollIntoView?.({ block: "end" }); }, [channel.posts.length]); // jsdom has none
+  const own = channel.own && !channel.deleting;
+  return (
+    <div className="om-conv-view">
+      <header className="om-conv-view__header">
+        <IconButton className="om-conv-view__back" label={copy.page.back} icon={<Icon name="back" />} onClick={onBack} />
+        <div className="om-conv-view__who">
+          <Text as="h2" size="md" weight="bold"><bdi>{channel.name === "" ? copy.untitled : channel.name}</bdi></Text>
+          <Text size="sm">{copy.kind}</Text>
+        </div>
+        <div className="om-channel__share">
+          <IconButton label={copy.page.share} icon={<Icon name="share" />} onClick={onShare} />
+          <IconButton label={copy.page.about} icon={<Icon name="info" />} onClick={onAbout} />
+        </div>
+      </header>
+      <div className="om-conv-view__notes">
+        {channel.deleting ? <p className="om-conv-view__relationship" role="status">{copy.page.deleting}</p> : null}
+        {channel.problem === undefined ? null : <p className="om-conv-view__relationship" role="status">{problemText(channel.problem, channel.retryAtMs)}</p>}
+        {channel.waiting && !channel.deleting ? <p className="om-conv-view__relationship" role="status">{copy.page.waiting}</p> : null}
+      </div>
+      <div className="om-conv-view__log" role="log" aria-label={copy.page.log}>
+        {channel.posts.length === 0 ? <p className="om-conv-view__empty">{channel.own ? copy.page.emptyOwn : copy.page.emptyFollowed}</p> : (
+          <ol className="om-conv-view__timeline">
+            {channel.posts.map((post) => (
+              <li key={post.postId} className="om-conv-view__item" data-direction={channel.own ? "outgoing" : "incoming"} data-last="true">
+                <div className="om-conv-view__row">
+                  <TouchBubble className="om-conv-view__bubble" onOpenActions={own && touch && !post.retracted ? () => { onActions(post); } : undefined}>
+                    {post.retracted ? <p className="om-channel__text om-channel__gone">{copy.page.takenBack}</p> : <p className="om-channel__text"><bdi>{post.text}</bdi></p>}
+                  </TouchBubble>
+                  {own && !post.retracted ? (
+                    <>
+                      <IconButton className="om-conv-view__reply" label={copy.page.edit} icon={<Icon name="edit" />} onClick={() => { onEdit(post); }} />
+                      <IconButton className="om-conv-view__reply" label={copy.page.takeBack} icon={<Icon name="trash" />} onClick={() => { onTakeBack(post); }} />
+                    </>
+                  ) : null}
+                </div>
+                <span className="om-conv-view__foot">
+                  <span>{formatTime(post.timeMs)}</span>
+                  {post.edited && !post.retracted ? <span className="om-conv-view__edited">{copy.page.edited}</span> : null}
+                  {post.retracted ? <span>{copy.page.takenBackNote}</span> : null}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+        <div ref={end} className="om-conv-view__end" />
+      </div>
+    </div>
+  );
+}
+
+export function ChannelComposer({ text, editing, onText, onCancel, send }: {
+  readonly text: string;
+  readonly editing: boolean;
+  readonly onText: (text: string) => void;
+  readonly onCancel: () => void;
+  /** Undefined once signed (sent, or kept to send); otherwise why nothing was. */
+  readonly send: (text: string) => Promise<ChannelProblem | undefined>;
+}) {
+  const touch = useTouchScreen();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<ChannelProblem | undefined>();
+  const submit = async (e?: SyntheticEvent): Promise<void> => {
+    e?.preventDefault();
+    const body = text.trim();
+    if (body === "" || busy) return;
+    setBusy(true);
+    setProblem(undefined);
+    try { setProblem(await send(body)); } catch { setProblem("failed"); } finally { setBusy(false); }
+  };
+  // As in chats: a real keyboard sends on Enter, a touch screen keeps Enter as a new line.
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (e.key === "Escape" && editing) { e.preventDefault(); onCancel(); return; }
+    if (e.key !== "Enter" || e.shiftKey || touch || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    void submit();
+  };
+  return (
+    <form className="om-composer" onSubmit={(e) => { void submit(e); }}>
+      {editing ? (
+        <div className="om-composer__reply">
+          <span className="om-composer__reply-text"><span className="om-composer__reply-who">{copy.composer.editing}</span></span>
+          <IconButton label={copy.composer.cancel} icon={<Icon name="close" />} onClick={onCancel} />
+        </div>
+      ) : null}
+      {problem === undefined ? null : <p className="om-composer__notice" role="alert">{copy.problems[problem]}</p>}
+      <textarea
+        className="om-composer__input" rows={1} aria-label={copy.composer.label} placeholder={copy.composer.placeholder} maxLength={CHANNEL_TEXT_MAX_LENGTH}
+        value={text} onChange={(e) => { setProblem(undefined); onText(e.target.value); }} onKeyDown={onKeyDown}
+      />
+      <IconButton type="submit" className="om-composer__send" data-variant="primary" label={editing ? copy.composer.save : copy.composer.send} icon={<Icon name="send" />} disabled={busy || text.trim() === ""} />
+    </form>
+  );
+}
+
+function CreateSheet({ store, onClose, onCreated }: { readonly store: ChannelStore; readonly onClose: () => void; readonly onCreated: (id: string) => void }) {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | undefined>();
+  const submit = async (e: SyntheticEvent): Promise<void> => {
+    e.preventDefault();
+    if (busy) return;
+    if (name.trim() === "") { setProblem(copy.invalidName); return; }
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const made = await store.create(name, description);
+      if ("id" in made) { onCreated(made.id); return; }
+      setProblem(made.problem === "invalid" ? copy.invalidName : copy.problems[made.problem]);
+    } catch { setProblem(copy.problems.failed); }
+    setBusy(false);
+  };
+  return (
+    <Sheet title={copy.newChannel} closeLabel={copy.close} onClose={onClose}>
+      <form className="om-channel__form" onSubmit={(e) => { void submit(e); }}>
+        {copy.create.facts.map((f) => <Text key={f} as="p" size="sm">{f}</Text>)}
+        <label className="om-onb__field">{copy.create.name}<input className="om-onb__input om-onb__input--text" data-sheet-initial value={name} maxLength={64} onChange={(e) => { setName(e.target.value); }} /></label>
+        <label className="om-onb__field">{copy.create.description}<textarea className="om-onb__input om-onb__input--text" rows={3} value={description} maxLength={500} onChange={(e) => { setDescription(e.target.value); }} /></label>
+        {problem === undefined ? null : <Text as="p" role="alert">{problem}</Text>}
+        <Button type="submit" variant="primary" disabled={busy}>{busy ? copy.create.working : copy.create.submit}</Button>
+      </form>
+    </Sheet>
+  );
+}
+
+/** A link pasted or opened: what is there, and Follow. The link's Beacon is asked only from here. */
+function OpenSheet({ store, link, onClose, onOpened }: { readonly store: ChannelStore; readonly link: string | undefined; readonly onClose: () => void; readonly onOpened: (id: string) => void }) {
+  const [text, setText] = useState(link ?? "");
+  const [found, setFound] = useState<{ readonly link: string; readonly channel: Channel } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | undefined>();
+  const look = async (value: string): Promise<void> => {
+    if (value.trim() === "") return;
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const r = await store.preview(value);
+      if ("problem" in r) setProblem(problemText(r.problem, r.retryAtMs));
+      else if (r.channel.own || r.followed) { onOpened(r.channel.id); return; }
+      else setFound({ link: value, channel: r.channel });
+    } catch { setProblem(copy.problems.failed); }
+    setBusy(false);
+  };
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || link === undefined) return;
+    asked.current = true;
+    void look(link);
+  }, []);
+  const follow = async (at: { readonly link: string; readonly channel: Channel }): Promise<void> => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const r = await store.follow(at.link);
+      if (r.problem === undefined) { onOpened(at.channel.id); return; }
+      setProblem(copy.problems[r.problem]);
+    } catch { setProblem(copy.problems.failed); }
+    setBusy(false);
+  };
+  return (
+    <Sheet title={found === null ? copy.openLink : found.channel.name} closeLabel={copy.close} onClose={onClose}>
+      {found === null ? (
+        <form className="om-channel__form" onSubmit={(e) => { e.preventDefault(); void look(text); }}>
+          <label className="om-onb__field">{copy.open.label}<input className="om-onb__input" data-sheet-initial value={text} autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => { setText(e.target.value); }} /></label>
+          {problem === undefined ? null : <Text as="p" role="alert">{problem}</Text>}
+          <Button type="submit" variant="primary" disabled={busy || text.trim() === ""}>{busy ? copy.open.working : copy.open.submit}</Button>
+        </form>
+      ) : (
+        <div className="om-channel__form">
+          <Text size="sm">{copy.kind}</Text>
+          {found.channel.description === "" ? null : <Text as="p"><bdi>{found.channel.description}</bdi></Text>}
+          {found.channel.posts.some((p) => !p.retracted) ? (
+            <ul className="om-channel__posts" aria-label={copy.open.latest}>
+              {found.channel.posts.filter((p) => !p.retracted).slice(-3).map((p) => <li key={p.postId}><p className="om-channel__text"><bdi>{p.text}</bdi></p></li>)}
+            </ul>
+          ) : <Text as="p">{copy.page.emptyFollowed}</Text>}
+          <Text as="p" size="sm">{copy.open.privacy}</Text>
+          <Text as="p" size="sm">{copy.open.noAlerts}</Text>
+          {problem === undefined ? null : <Text as="p" role="alert">{problem}</Text>}
+          <Button variant="primary" disabled={busy} onClick={() => { void follow(found); }}>{busy ? copy.open.following : copy.open.follow}</Button>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+function ShareSheet({ channel, sharing, onClose }: { readonly channel: Channel; readonly sharing: ChannelSharing; readonly onClose: () => void }) {
+  const [said, setSaid] = useState<string | undefined>();
+  const link = channel.link;
+  const copyLink = async (): Promise<void> => { setSaid((await sharing.copyText(link)) ? copy.share.copied : copy.problems.failed); };
+  const share = sharing.share;
+  return (
+    <Sheet title={copy.share.title} closeLabel={copy.close} onClose={onClose}>
+      <div className="om-channel__form">
+        {link === "" ? <Text as="p">{copy.share.unknown}</Text> : (
+          <>
+            <Text as="p" size="sm">{copy.share.note}</Text>
+            <figure className="om-onb__qr" aria-label={copy.share.qr}>{sharing.renderQr(link)}</figure>
+            <code className="om-channel__link" translate="no">{link}</code>
+            <Button onClick={() => { void copyLink(); }}><Icon name="copy" size={20} />{copy.share.copy}</Button>
+            {share === undefined ? null : <Button variant="primary" onClick={() => { void share({ title: channel.name, url: link }).then((r) => { if (r === "failed") setSaid(copy.problems.failed); }, () => { setSaid(copy.problems.failed); }); }}><Icon name="share" size={20} />{copy.share.send}</Button>}
+          </>
+        )}
+        {said === undefined ? null : <Text as="p" role="status">{said}</Text>}
+      </div>
+    </Sheet>
+  );
+}
+
+function AboutSheet({ channel, onClose, onUnfollow, onRemove }: { readonly channel: Channel; readonly onClose: () => void; readonly onUnfollow: () => void; readonly onRemove: () => void }) {
+  return (
+    <Sheet title={channel.name === "" ? copy.untitled : channel.name} closeLabel={copy.close} onClose={onClose}>
+      <div className="om-channel__actions">
+        <Text size="sm">{copy.kind}</Text>
+        {channel.description === "" ? null : <Text as="p"><bdi>{channel.description}</bdi></Text>}
+        {channel.own ? <Button variant="danger" disabled={channel.deleting} onClick={onRemove}>{copy.about.remove}</Button> : (
+          <>
+            <Text as="p" size="sm">{copy.open.noAlerts}</Text>
+            <Button onClick={onUnfollow}>{copy.about.unfollow}</Button>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+function RemoveSheet({ store, channel, onClose, onRemoved }: { readonly store: ChannelStore; readonly channel: Channel; readonly onClose: () => void; readonly onRemoved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<ChannelProblem | undefined>();
+  const remove = async (): Promise<void> => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const r = await store.remove(channel.id);
+      if (r.problem === undefined) { onRemoved(); return; }
+      setProblem(r.problem);
+    } catch { setProblem("failed"); }
+    setBusy(false);
+  };
+  return (
+    <Sheet title={copy.remove.title} closeLabel={copy.close} onClose={onClose}>
+      <div className="om-channel__actions">
+        <Text as="p">{copy.remove.body}</Text>
+        {problem === undefined ? null : <Text as="p" role="alert">{copy.problems[problem]}</Text>}
+        <Button variant="danger" disabled={busy} onClick={() => { void remove(); }}>{busy ? copy.remove.working : copy.remove.confirm}</Button>
+      </div>
+    </Sheet>
+  );
+}
+
+function TakeBackSheet({ store, channel, post, onClose }: { readonly store: ChannelStore; readonly channel: Channel; readonly post: ChannelPost; readonly onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<ChannelProblem | undefined>();
+  const takeBack = async (): Promise<void> => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const r = await store.retract(channel.id, post.postId);
+      if (r.kind !== "refused") { onClose(); return; }
+      setProblem(r.problem);
+    } catch { setProblem("failed"); }
+    setBusy(false);
+  };
+  return (
+    <Sheet title={copy.takeBack.title} closeLabel={copy.close} onClose={onClose}>
+      <div className="om-channel__actions">
+        <Text as="p">{copy.takeBack.body}</Text>
+        {problem === undefined ? null : <Text as="p" role="alert">{copy.problems[problem]}</Text>}
+        <Button variant="danger" disabled={busy} onClick={() => { void takeBack(); }}>{copy.takeBack.confirm}</Button>
+      </div>
+    </Sheet>
+  );
+}

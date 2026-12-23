@@ -36,3 +36,4 @@ export * from "./archive";
 export * from "./ArchiveRow";
 export * from "./disappearing";
 export * from "./DisappearingRow";
+export * from "./touchActions";

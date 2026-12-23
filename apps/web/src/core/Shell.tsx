@@ -3,6 +3,10 @@ import type { CallMediaProvider } from "@om/provider-http";
 // list, requests, conversation view, composer, Settings > Devices / Recovery. It only talks to a CoreClient.
 import { hostBridge } from "@om/web-platform";
 import type { PickedFile } from "@om/platform-api";
+import { channelOfRow, useChannelSurface } from "../channels/screens";
+import { setPendingChannel, usePendingChannel } from "../channels/pendingChannel";
+import { parseChannelLink } from "../channels/link";
+import type { ChannelStore } from "../channels/types";
 import { useIncomingShare, type IncomingShare, type ShareStore } from "../share/incomingShare";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type MessageId, type OperationId } from "@om/platform-api";
@@ -24,7 +28,7 @@ import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
-import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy } from "../copy/en";
+import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { CopyNotice } from "../CopyNotice";
@@ -111,6 +115,8 @@ export interface ShellProps {
   readonly groupsSetup?: GroupsSetup;
   /** What this device can attach or record. Each control is offered only where it exists. */
   readonly capture?: ComposerCapture;
+  /** Channels (ADR-0365) of this identity, where the host offers them. */
+  readonly channels?: ChannelStore | undefined;
   /** Extra content under the Devices screen (dev harness only). */
   readonly devicesExtra?: ReactNode;
   readonly expressiveHost?: ExpressiveHost | undefined;
@@ -160,7 +166,7 @@ export function Shell(props: ShellProps) {
   return <PhotoSourceContext.Provider value={photos}><ShellBody {...props} /></PhotoSourceContext.Provider>;
 }
 
-function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest }: ShellProps) {
+function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest, channels }: ShellProps) {
   useAlertsRefresh(services, alerts); // renews the Home's registration at start when alerts are on (ADR-0210)
   const inviteScan = useQrScanner(scannerCopy);
   const mine = useMyPhoto(services);
@@ -398,6 +404,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   useEffect(() => { if (groups.available && takeOpenNewGroup()) setNewGroupOpen(true); }, [groups.available]);
   const [groupTick, setGroupTick] = useState(0);
   const [newChat, setNewChat] = useState<{ readonly focus: "share" | "scan" | "qr"; readonly link: string | undefined } | null>(null);
+  // Whether "New channel" is offered is asked again each time it could be shown: the person may have set up their Beacon meanwhile.
+  useEffect(() => { channelSurface.check(); }, [channels, newChat, omniOpen]);
   const [acceptedAfter, setAcceptedAfter] = useState<readonly string[] | null>(null);
   const chatIdsNow = useRef<readonly string[]>([]);
   chatIdsNow.current = list.status === "ready" ? list.value.map((c) => c.id) : [];
@@ -437,12 +445,22 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     newChatOpened?.();
   }, [newChatAfter, list, newChatOpened, go]);
 
+  const shareSheet = invite?.platform.share();
+  const channelLink = usePendingChannel();
+  const channelSurface = useChannelSurface({
+    store: channels, selected,
+    sharing: { renderQr: invite?.renderQr ?? (() => null), copyText: (text) => copyText(text), ...(shareSheet === undefined || shareSheet.state === "unavailable" ? {} : { share: (content) => shareSheet.api.share(content) }) },
+    onSelect: (id) => { select(id); }, onBack: () => { toChats(); }, pendingLink: channelLink, onPendingTaken: takeChannelLink,
+  });
+  const channelOpen = channelOfRow(selected) !== null;
   // An address that names nothing real (a chat that is not here, a step this host does not have) falls back to the root, not to an error.
   const relinked = selected === null ? undefined : chatRows?.find((c) => c.relinkedFrom === selected);
   useEffect(() => {
     if (relinked !== undefined) go({ kind: "chats", chat: relinked.id }, { replace: true });
   }, [relinked, go]);
-  const chatGone = selected !== null && newChatAfter === null && relinked === undefined && chatRows !== null && !chatRows.some((c) => c.id === selected);
+  const chatGone = channelOpen
+    ? channels === undefined || (channelSurface.ready && !channelSurface.rows.some((c) => c.id === selected))
+    : selected !== null && newChatAfter === null && relinked === undefined && chatRows !== null && !chatRows.some((c) => c.id === selected);
   /** Copies a public line (the setup value for a backup delivery service) through the Action Registry like every platform capability. */
   const copyText = async (text: string): Promise<boolean> => {
     if (invite === undefined) return false;
@@ -591,6 +609,11 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         suggested: i < 3, run: () => { go({ kind: "chats", chat: c.id }); },
       });
     });
+    for (const c of channelSurface.rows) out.push({ id: `chat-${c.id}`, kind: "conversation", label: shownName(c), run: () => { go({ kind: "chats", chat: c.id }); } });
+    if (channels !== undefined) {
+      if (channelSurface.canCreate) out.push({ id: "new-channel", kind: "action", label: channelsCopy.newChannel, keywords: channelsCopy.keywords, run: () => { setOmniOpen(false); go(CHATS); channelSurface.openCreate(); } });
+      out.push({ id: "open-channel", kind: "action", label: channelsCopy.openLink, keywords: channelsCopy.keywords, run: () => { setOmniOpen(false); go(CHATS); channelSurface.openLink(); } });
+    }
     if (invite !== undefined) {
       out.push({ id: "invite", kind: "action", label: t.omniActions.invite, keywords: t.omniKeywords.invite, suggested: true, run: () => { openNew("share"); } });
       out.push({ id: "scan", kind: "action", label: t.omniActions.scan, keywords: t.omniKeywords.scan, suggested: true, run: () => { openNew("scan"); } });
@@ -620,7 +643,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     if (onAddProfile !== undefined) out.push({ id: "add-profile", kind: "action", label: t.addProfile, keywords: t.settingsKeywords.addProfile, run: onAddProfile });
     if (safetyCode !== undefined) out.push({ id: "safety-code", kind: "setting", label: t.safetyCode.action, keywords: t.settingsKeywords.recovery, run: () => { go({ kind: "safety-code" }); } });
     return out;
-  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openSettings, installState.kind]);
+  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openSettings, installState.kind, channels, channelSurface.rows, channelSurface.canCreate]);
   // A pasted invitation link is explicit intent: it is offered first and leads to the sheet with the link already in place.
   const omniDynamic = useCallback((query: string): readonly OmniEntry[] => {
     const [command, ...words] = query.trim().toLowerCase().split(/\s+/);
@@ -632,9 +655,13 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         return contact.allowCalls !== undefined && scoreEntry(entry, query) !== null ? [entry] : [];
       });
     }
+    // Which Beacon addresses are allowed is for the store to say; here the text only has to look like a channel link.
+    if (channels !== undefined && parseChannelLink(query, { allowLoopbackHttp: true }) !== null) {
+      return [{ id: "use-channel", kind: "action", label: channelsCopy.openLink, keywords: channelsCopy.keywords, run: () => { setOmniOpen(false); go(CHATS); channelSurface.openLink(query.trim()); } }];
+    }
     if (invite === undefined || !parseInviteLink(query).ok) return [];
     return [{ id: "use-link", kind: "action", label: t.omniActions.useLink, keywords: t.omniKeywords.useLink, run: () => { openNew("share", query.trim()); } }];
-  }, [invite, openNew, calls, list]);
+  }, [invite, openNew, calls, list, channels]);
   // Search over what this device has already decrypted, chats and groups: kept at rest only as ciphertext in this identity's vault (ADR-0208), read back after unlock, gone with the identity.
   const localSearch = useLocalSearch(services, searchStore);
   // The search function is pinned while the Omnibar is open, so a message arriving meanwhile cannot move a result under the person's finger (NV-06).
@@ -666,6 +693,12 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     omnibarTrigger: trigger,
     omnibar: omniOpen ? <Omnibar entries={omniEntries} dynamic={omniDynamic} found={omniFound} copy={omnibarCopy} onClose={() => { setOmniOpen(false); }} /> : undefined,
   } as const;
+  const channelEntries = channels === undefined ? null : (
+    <div className="om-channel__actions">
+      {channelSurface.canCreate ? <Button onClick={() => { setNewChat(null); channelSurface.openCreate(); }}><Icon name="megaphone" size={20} />{channelsCopy.newChannel}</Button> : null}
+      <Button variant="quiet" onClick={() => { setNewChat(null); channelSurface.openLink(); }}><Icon name="link" size={20} />{channelsCopy.openLink}</Button>
+    </div>
+  );
   // Starting a conversation is an action within Chats, so it is a sheet over the place, not another place (COMPONENT_BEHAVIOR_AND_STATES.md s8).
   const newChatSheet = newChat !== null && invite !== undefined ? (
     <Sheet title={t.newConversation.title} closeLabel={t.newConversation.close} onClose={() => { setNewChat(null); }}>
@@ -674,6 +707,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         focusChoice={newChat.focus} {...(newChat.link === undefined ? {} : { initialLink: newChat.link })}
         onAccepted={() => { setAcceptedAfter(chatIdsAtOpen.current); setNewChat(null); }}
       />
+      {channelEntries}
       {DISCOVERY ? (
         <>
           <FindByAddress services={services} copy={discoveryCopy.find} />
@@ -871,7 +905,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       </>
     );
   }
-  const emptyInviteFirst = reconnectContacts.length === 0 && list.status === "ready" && list.value.length === 0 && groups.groups.length === 0 && groups.invites.length === 0 && heldGroups.held.invitations.length === 0 && heldGroups.held.overflow.invites === 0 && heldGroups.held.overflow.replies === 0 && invite !== undefined && incoming?.token == null;
+  const emptyInviteFirst = reconnectContacts.length === 0 && list.status === "ready" && list.value.length === 0 && groups.groups.length === 0 && groups.invites.length === 0 && heldGroups.held.invitations.length === 0 && heldGroups.held.overflow.invites === 0 && heldGroups.held.overflow.replies === 0 && invite !== undefined && incoming?.token == null && channelSurface.rows.length === 0;
   return (
     <>
       <AppShell
@@ -951,6 +985,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                   onAccepted={() => undefined}
                 />
                 {DISCOVERY ? <FindByAddress services={services} copy={discoveryCopy.find} /> : null}
+                {channelEntries}
               </div>
             ) : null}
             {calls && list.status === "ready" ? calls.notices.slice(-1).map((notice) => {
@@ -970,14 +1005,14 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               </section>
             ) : (
               <>
-                <ConversationList key="chats" conversations={split.shown} selectedId={selected} onSelect={select} copy={conversationCopy} digests={digests} drafts={drafts} unread={unread} marks={groupRows.marks} sameNameCopy={groupsCopy.sameName} muted={mutedNow} />
+                <ConversationList key="chats" conversations={withChannels(split.shown, channelSurface.rows)} selectedId={selected} onSelect={select} copy={conversationCopy} digests={new Map([...digests, ...channelSurface.digests])} drafts={drafts} unread={new Map([...unread, ...channelSurface.unread])} marks={new Map([...groupRows.marks, ...channelSurface.marks])} markIcons={channelSurface.markIcons} sameNameCopy={groupsCopy.sameName} muted={mutedNow} />
                 {split.archived.length === 0 ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowArchived(true); }}>{conversationCopy.list.showArchived(split.archived.length)}</Button></div>}
               </>
             )) : null}
           </>
         )}
         detail={
-          selected === null ? <div className="om-page om-page--empty"><span className="om-empty-art om-empty-art--mark"><OmMark size="6rem" /></span></div> : selectedIsGroup(selected) ? (
+          selected === null ? <div className="om-page om-page--empty"><span className="om-empty-art om-empty-art--mark"><OmMark size="6rem" /></span></div> : channelOpen ? channelSurface.detail : selectedIsGroup(selected) ? (
             <GroupChat
               key={selected} services={services} copy={groupsCopy} groupId={asGroupId(selected)} chats={list.status === "ready" ? list.value : []}
               expressive={expressive} attachmentCopy={conversationCopy.attachments}
@@ -1010,7 +1045,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               onReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }} replyingTo={replies.get(selected)?.messageId ?? null} focusMessageId={hitFocus !== null && hitFocus.chat === selected && hitFocus.ctx === services.ctx ? hitFocus.messageId : undefined} />
           )
         }
-        composerZone={selected !== null && selectedIsGroup(selected) ? (
+        composerZone={channelOpen ? channelSurface.composer : selected !== null && selectedIsGroup(selected) ? (
           <GroupComposer
             key={selected} services={services} copy={groupsCopy} groupId={asGroupId(selected)} draft={drafts.get(selected) ?? ""}
             expressive={expressive} attachmentCopy={conversationCopy.attachments}
@@ -1037,6 +1072,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       />
       {inviteScan.dialog}
       {newChatSheet}
+      {channelSurface.sheets}
       {newGroupOpen && list.status === "ready" ? (
         <Sheet title={groupsCopy.newGroup.action} closeLabel={groupsCopy.newGroup.close} onClose={() => { setNewGroupOpen(false); }}>
           <NewGroup services={services} copy={groupsCopy} chats={list.value} onCreated={() => { groups.refresh(); setNewGroupOpen(false); }} />
@@ -1047,6 +1083,12 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     </>
   );
 }
+
+const takeChannelLink = (): void => { setPendingChannel(null); };
+
+/** Channels sit among the chats, newest first. */
+const withChannels = (chats: readonly ConversationSummary[], channelRows: readonly ConversationSummary[]): readonly ConversationSummary[] =>
+  (channelRows.length === 0 ? chats : [...chats, ...channelRows].sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0)));
 
 /**
  * A page opened from a menu: a round arrow beside the heading (like X's settings), no words. Phones only: beside the list (900 px and

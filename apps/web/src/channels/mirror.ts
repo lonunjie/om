@@ -19,6 +19,7 @@ export class ChannelError extends Error {
 
 export function problemOf(f: PublicationFailure): ChannelProblem {
   if (f.kind !== "home") return "offline";
+  if (f.name === "quota" && f.quotaClass === 4) return "full";
   switch (f.name) {
     case "quota": case "rate_limited": return "held";
     case "revoked": return "deleted";

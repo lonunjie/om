@@ -8,7 +8,7 @@ export type { ChannelPost };
  * `beacon_old`: the Beacon cannot host or serve channels and needs an update. `held`: held for free use or too many reads, see
  * `retryAtMs`. `offline`: no answer. `not_found`: nothing at this link. `deleted`: it was there and is gone. `link_mismatch`: the Beacon
  * shows something else than what the link names, or changed what was already read. `not_allowed`: this device may not write to the
- * Beacon (a guest, or a Beacon it did not set up). `no_beacon`: no Beacon set up. `limit`: too many channels. `full`: no more posts.
+ * Beacon (a guest, or a Beacon it did not set up). `no_beacon`: no Beacon set up. `limit`: too many channels. `full`: the channel takes no more posts (Core's or the Beacon's size limit).
  * `too_long`, `invalid`: what was typed. `failed`: anything else.
  */
 export type ChannelProblem =

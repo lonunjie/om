@@ -5,7 +5,7 @@
 import {
   ADMISSION_HEADER, FEATURES, PUBLICATION_CAP_BYTES, PUBLICATION_PAGE_MAX_BYTES, PUBLICATION_PAGE_TYPE, concat, decodePublicationPage,
   encodePublicationEntry, equalBytes, publicationPagePath, publicationPath, toBase64Url,
-  type HomeErrorName, type PublicationLog,
+  decode, Obj, type HomeErrorName, type PublicationLog,
 } from "@om/home-wire";
 import type { ProviderConfig } from "./config";
 import { exchange, type HttpOptions } from "./http";
@@ -23,7 +23,7 @@ export interface PublicationOptions {
  * write was built on, `revoked` after a delete). `network` and `gateway`: the outcome is unknown; the same call may be made again.
  */
 export type PublicationFailure =
-  | { readonly kind: "home"; readonly name: HomeErrorName | "unknown"; readonly retryable: boolean; readonly retryAfterSeconds?: number }
+  | { readonly kind: "home"; readonly name: HomeErrorName | "unknown"; readonly retryable: boolean; readonly retryAfterSeconds?: number; /** Of a `quota`: which limit (`quotaDetail`; 3 a free-use hold, 4 storage, so a full channel). */ readonly quotaClass?: number }
   | { readonly kind: "network" }
   | { readonly kind: "gateway"; readonly status: number };
 export type PublicationResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly failure: PublicationFailure };
@@ -55,6 +55,11 @@ export interface PublicationClient {
 
 const MAX_CAPABILITIES_REPLY = 64 * 1024;
 const MAX_ERROR_REPLY = 8 * 1024;
+/** The limit a `quota` answer names; nothing when the Beacon sent no readable detail. */
+function quotaClassOf(e: { readonly name: string; readonly detail?: Uint8Array }): { readonly quotaClass?: number } {
+  if (e.name !== "quota" || e.detail === undefined) return {};
+  try { return { quotaClass: new Obj(decode(e.detail)).uint(0) }; } catch { return {}; }
+}
 const INVALID: PublicationFailure = { kind: "home", name: "invalid_request", retryable: false };
 
 /** The pages to write (number and whole bytes) to put `entries` after `tail`, and the tail that results. Throws on an unreadable tail or an entry too large for a page. */
@@ -88,7 +93,7 @@ export function createPublicationClient(opts: PublicationOptions): PublicationCl
   const failed = (r: Exclude<Awaited<ReturnType<typeof exchange>>, { kind: "ok" }>): { readonly ok: false; readonly failure: PublicationFailure } => {
     if (r.kind !== "home") return { ok: false, failure: r.kind === "network" ? { kind: "network" } : { kind: "gateway", status: r.status } };
     const e = r.error;
-    return { ok: false, failure: { kind: "home", name: e.name, retryable: e.retryable, ...(e.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: e.retryAfterSeconds }) } };
+    return { ok: false, failure: { kind: "home", name: e.name, retryable: e.retryable, ...(e.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: e.retryAfterSeconds }), ...quotaClassOf(e) } };
   };
 
   async function readPage(id: Uint8Array, log: PublicationLog, page: number, etag?: string): Promise<PublicationResult<PublicationRead>> {
