@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import { focusLost } from "../shell/primitives/focus";
 import type { ReactNode } from "react";
 import { PACK_FILE_MEDIA_TYPE } from "@om/platform-api";
 import type { AttachmentRefusal, AttachmentView, ConversationTimelineItem, LinkPreviewView, LocationCardView, MessageId } from "@om/platform-api";
@@ -151,6 +152,9 @@ function VoiceNote({ services, messageId, a, waveform, copy }: { readonly servic
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => () => { if (url !== null) URL.revokeObjectURL(url); }, [url]);
   const status = storedText(a, copy, services.directChannel === true);
+  // Play is replaced by the browser's player: focus follows, so it can be paused without hunting.
+  const player = useRef<HTMLAudioElement>(null);
+  useEffect(() => { if (url !== null && focusLost()) player.current?.focus({ preventScroll: true }); }, [url]);
   const play = async () => {
     const r = await run();
     if (r?.ok && typeof URL.createObjectURL === "function") setUrl(URL.createObjectURL(new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: r.mediaType.startsWith("audio/") ? r.mediaType : "audio/webm" })));
@@ -166,7 +170,7 @@ function VoiceNote({ services, messageId, a, waveform, copy }: { readonly servic
       {waveform === undefined ? null : (
         <span className="om-voice__wave" aria-hidden="true">{waveform.slice(0, 64).map((v, i) => <span key={i} style={{ blockSize: `${String(Math.max(8, Math.round((v / 255) * 100)))}%` }} />)}</span>
       )}
-      {url !== null ? <audio className="om-voice__audio" controls autoPlay src={url} aria-label={copy.voice.note} /> : a.state === "remote" && available ? (
+      {url !== null ? <audio ref={player} className="om-voice__audio" controls autoPlay src={url} aria-label={copy.voice.note} /> : a.state === "remote" && available ? (
         <Button variant="secondary" disabled={state.status === "busy"} onClick={() => { void play(); }}>
           <Icon name="play" size={16} /> {state.status === "busy" ? copy.voice.loading : copy.voice.play}
         </Button>

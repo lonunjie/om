@@ -17,6 +17,7 @@ import type { ExpressiveSurface } from "../expressive/host";
 import type { ReplyTarget } from "./ConversationView";
 import { ReplyChip } from "./chatContext";
 import { LinkDraft, useLinkDraft } from "./LinkDraft";
+import { focusLost } from "../shell/primitives/focus";
 import "./conversations.css";
 
 export type { ComposerCapture, StagedItem } from "./staging";
@@ -169,10 +170,18 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
 
   // ---- send ----
   const sendable = draft.trim() !== "" || items.length > 0;
+  // Send switches itself off while it works, which drops focus: put a keyboard user back in the box.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    if (focusLost() && enterSends()) input.current?.focus({ preventScroll: true });
+  }, [busy]);
   const submit = async (): Promise<void> => {
     const text = draftRef.current;
     const tray = itemsRef.current;
     if (busy || recording !== null || (text.trim() === "" && tray.length === 0)) return;
+    refocus.current = input.current?.form?.contains(document.activeElement) === true;
     setBusy(true);
     setNotice(null);
     try {

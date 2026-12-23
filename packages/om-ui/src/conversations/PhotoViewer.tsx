@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import { useEffect, useRef, useState } from "react";
+import { focusLost } from "../shell/primitives/focus";
+import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { AttachmentRefusal, ConversationTimelineItem, MessageId } from "@om/platform-api";
 import { Sheet } from "../shell/layout/Sheet";
@@ -135,6 +137,10 @@ export function PhotoViewer({ services, photos, start, copy, onClose }: {
     out.then((answer) => { say(savedWords(answer, copy)); }, () => { say(copy.notSaved); });
   };
 
+  // At either end the button just pressed switches off: move to the other one.
+  const actions = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (turn.current > 0 && focusLost()) actions.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus({ preventScroll: true }); }, [position]);
+
   const p = copy.photo;
   const zoomed = view.scale > 1;
   const toggle = (): void => { setView(zoomed ? FIT : { scale: ZOOM, x: 0, y: 0 }); };
@@ -147,13 +153,15 @@ export function PhotoViewer({ services, photos, start, copy, onClose }: {
             : "refusal" in current ? <p role="alert">{copy.refusal(current.refusal)}</p>
               : <img className="om-photo__image" src={current.url} alt={photo.name} draggable={false} style={{ transform: `translate(${String(view.x)}px, ${String(view.y)}px) scale(${String(view.scale)})` }} />}
         </div>
-        <div className="om-photo__actions">
+        <div ref={actions} className="om-photo__actions">
           {photos.length < 2 ? null : <Button variant="quiet" disabled={position === 0} onClick={() => { go(-1); }}>{p.previous}</Button>}
           {photos.length < 2 ? null : <Button variant="quiet" disabled={position === photos.length - 1} onClick={() => { go(1); }}>{p.next}</Button>}
           <Button variant="quiet" aria-pressed={zoomed} onClick={toggle}>{p.zoom}</Button>
           <Button variant="secondary" disabled={current === undefined || "refusal" in current} onClick={() => { if (current !== undefined && !("refusal" in current)) save(current.bytes, photo.name); }}>{p.save}</Button>
         </div>
         <p className="om-photo__note" role="status">{note}</p>
+        {/* The dialog's new name is not read out on its own when the picture changes. */}
+        <VisuallyHidden role="status">{p.title(position + 1, photos.length)}</VisuallyHidden>
       </Sheet>
     </div>
   );

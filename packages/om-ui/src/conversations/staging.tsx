@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { focusLost } from "../shell/primitives/focus";
 import { PACK_FILE_MEDIA_TYPE } from "@om/platform-api";
 import type { AttachmentPlanView, AudioRecording, FilesApi, LocationApi, MicrophoneApi, PickedFile } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
@@ -223,10 +224,20 @@ function VoicePreview({ item, label }: { readonly item: StagedItem; readonly lab
 
 /** The files and the voice note waiting for Send, each removable. */
 export function StagedTray({ items, att, disabled, onRemove }: { readonly items: readonly StagedItem[]; readonly att: AttachmentCopy; readonly disabled: boolean; readonly onRemove: (id: string) => void }) {
+  // A removed row takes its button with it: focus goes to the next file, else back to the composer.
+  const removed = useRef<{ readonly form: HTMLFormElement | null; readonly at: number } | null>(null);
+  useEffect(() => {
+    const r = removed.current;
+    if (r === null) return;
+    removed.current = null;
+    if (!focusLost()) return;
+    const left = r.form?.querySelectorAll<HTMLElement>(".om-staged__remove") ?? [];
+    (left[Math.min(r.at, left.length - 1)] ?? r.form?.querySelector<HTMLElement>(".om-composer__more, .om-composer__input"))?.focus({ preventScroll: true });
+  }, [items.length]);
   if (items.length === 0) return null;
   return (
     <ul className="om-staged" aria-label={att.tray}>
-      {items.map((item) => (
+      {items.map((item, i) => (
         <li key={item.id} className="om-staged__item" data-kind={item.kind}>
           <span className="om-staged__icon" aria-hidden="true"><Icon name={item.kind === "voice" ? "mic" : "file"} size={18} /></span>
           <span className="om-staged__meta">
@@ -234,7 +245,7 @@ export function StagedTray({ items, att, disabled, onRemove }: { readonly items:
             <span className="om-staged__size">{item.durationMs === undefined ? att.size(item.size) : `${att.voice.duration(item.durationMs)} · ${att.size(item.size)}`}{item.direct === true ? ` · ${att.direct.send}` : ""}</span>
           </span>
           {item.kind === "voice" ? <VoicePreview item={item} label={att.voice.review} /> : null}
-          <IconButton className="om-staged__remove" label={att.removeStaged(item.kind === "voice" ? att.voice.note : item.name)} icon={<Icon name="close" size={18} />} disabled={disabled} onClick={() => { onRemove(item.id); }} />
+          <IconButton className="om-staged__remove" label={att.removeStaged(item.kind === "voice" ? att.voice.note : item.name)} icon={<Icon name="close" size={18} />} disabled={disabled} onClick={(e) => { removed.current = { form: e.currentTarget.closest("form"), at: i }; onRemove(item.id); }} />
         </li>
       ))}
     </ul>
@@ -243,14 +254,27 @@ export function StagedTray({ items, att, disabled, onRemove }: { readonly items:
 
 /** Shown while the microphone is open. */
 export function RecordingBar({ recording, elapsed, att, onStop, onDiscard }: { readonly recording: Recording | null; readonly elapsed: number; readonly att: AttachmentCopy; readonly onStop: () => void; readonly onDiscard: () => void }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const form = useRef<HTMLFormElement | null>(null);
+  const ended = useRef(false);
+  const status = recording?.status;
+  // The microphone button becomes a switched-off Send while recording: move to Stop. Afterwards move to Send (or the mic again).
+  useEffect(() => {
+    if (status !== undefined) form.current = bar.current?.closest("form") ?? null;
+    if (status === "on" && focusLost()) bar.current?.querySelector("button")?.focus({ preventScroll: true });
+    if (status === undefined && ended.current) {
+      ended.current = false;
+      if (focusLost()) form.current?.querySelector<HTMLElement>(".om-composer__send")?.focus({ preventScroll: true });
+    }
+  }, [status]);
   if (recording === null) return null;
   return (
-    <div className="om-recording" role="group" aria-label={att.voice.recording}>
+    <div ref={bar} className="om-recording" role="group" aria-label={att.voice.recording}>
       <span className="om-recording__dot" aria-hidden="true" />
       <span className="om-recording__label" role="status">{att.voice.recording}</span>
       <span className="om-recording__time" aria-hidden="true">{att.voice.elapsed(elapsed)}</span>
-      <Button variant="primary" disabled={recording.status !== "on"} onClick={onStop}>{att.voice.stop}</Button>
-      <Button variant="quiet" onClick={onDiscard}>{att.voice.discard}</Button>
+      <Button variant="primary" disabled={recording.status !== "on"} onClick={() => { ended.current = true; onStop(); }}>{att.voice.stop}</Button>
+      <Button variant="quiet" onClick={() => { ended.current = true; onDiscard(); }}>{att.voice.discard}</Button>
     </div>
   );
 }
