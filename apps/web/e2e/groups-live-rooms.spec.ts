@@ -56,7 +56,7 @@ test("a Hardened Room: created with the level, tightened at once, loosened only 
   await readyGroups(bob); // Bob has used groups before: the invitation is an ordinary card (the held path has its own test)
 
   await createGroup(alice, "Planning", ["Bob"], "Hardened");
-  await joinGroup(bob, "Planning", "Alice");
+  await joinGroup(bob, "Planning", "Alice", alice); // Hardened: Bob waits until Alice lets him in
   await openGroup(alice, "Planning");
   await say(alice, "first words");
   await hears(bob, "first words");
