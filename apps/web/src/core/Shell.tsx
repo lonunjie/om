@@ -883,11 +883,16 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     const sectionsIn = (pass: SettingsPass): readonly SettingsSection[] => shown.filter((s) => SETTINGS_REGISTRY.some((e) => e.section === s && keyOn(e.key) && passOfTier(e.tier) === pass));
     const top = sectionsIn("top");
     const more = sectionsIn("more");
-    const titled = settings === "profile" || shown.length > 1;
+    // These parts have no title of their own at level one (lock and appearance drop theirs under "More"), so moving their
+    // headings down under the page's title would skip a level.
+    const headsAtTwo = (pass: SettingsPass, section: SettingsSection): boolean =>
+      ["beaconSees", "storageUsed", "diagnostics", "rawEditor", "support", "about"].includes(section) || (pass === "more" && (section === "lock" || section === "display"));
+    // A page showing only such a part still needs its own level-one heading.
+    const titled = settings === "profile" || shown.length > 1 || shown.some((s) => headsAtTwo("top", s));
     // Every part carries its own heading, so a section adds none (two headings with one name would read twice).
     const passSection = (pass: SettingsPass, section: SettingsSection) => (
-      <section key={section} className={section === "delete" ? "om-settings-section om-settings-section--danger" : "om-settings-section"} data-settings-section={section} aria-label={sectionTitles()[section].title}>
-        <SettingsPassProvider value={pass}><HeadingShift value={titled ? 1 : 0}>{sectionBody(section)}</HeadingShift></SettingsPassProvider>
+      <section key={section} className={section === "delete" ? "om-settings-section om-settings-section--danger" : "om-settings-section"} data-settings-section={section}>
+        <SettingsPassProvider value={pass}><HeadingShift value={titled && !headsAtTwo(pass, section) ? 1 : 0}>{sectionBody(section)}</HeadingShift></SettingsPassProvider>
       </section>
     );
     // A return from the vendor's sign-in (ADR-0349) finishes in "More than one Beacon", which lives in the fold: open it then.

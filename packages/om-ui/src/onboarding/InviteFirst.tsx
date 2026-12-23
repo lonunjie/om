@@ -12,6 +12,7 @@ import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import type { InviteUnavailableCode, OnboardingCopy } from "./copy";
 import type { OnboardingPlatform } from "./platform";
 import { StepHeading } from "./StepHeading";
+import { useReturnAfterBusy } from "../shell/primitives/focus";
 
 export interface InviteFirstProps {
   readonly services: ConversationServices;
@@ -214,7 +215,9 @@ export function InviteFirst({ services, platform, copy, renderQr, scanQr, otherC
   if (!renderQr) hidden.push("qr_renderer_missing");
   if (!scanQr) hidden.push("scan_slot_missing");
   else if (platform.camera().state === "unavailable") hidden.push("camera_unavailable");
-  const run = (fn: () => Promise<void>) => (): void => { void fn(); };
+  // The pressed button switches itself off while it works, and so do the others: come back to it afterwards.
+  const remember = useReturnAfterBusy(busy);
+  const run = (fn: () => Promise<void>) => (): void => { remember(); void fn(); };
 
   return (
     <section className="om-onb__step" aria-labelledby="om-onb-invite-h">

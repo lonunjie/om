@@ -21,6 +21,15 @@ function Deleting() {
   );
 }
 
+function Deleted() {
+  const [open, setOpen] = useState(true);
+  return (
+    <ul>
+      <li aria-label="message">{open ? <DeleteConfirm copy={testCopy.change} onConfirm={() => { setOpen(false); }} onCancel={() => undefined} /> : "Message deleted"}</li>
+    </ul>
+  );
+}
+
 function Editing() {
   const [open, setOpen] = useState(false);
   return (
@@ -57,6 +66,12 @@ function Tray() {
 }
 
 describe("focus after an action", () => {
+  it("stays on the message once it is deleted", async () => {
+    render(<Deleted />);
+    await userEvent.setup().click(screen.getByRole("button", { name: testCopy.change.deleteConfirm }));
+    expect(document.activeElement).toBe(screen.getByRole("listitem", { name: "message" }));
+  });
+
   it("goes to Cancel on a delete question, and back to the button that asked", async () => {
     render(<Deleting />);
     await userEvent.click(screen.getByRole("button", { name: "trash" }));

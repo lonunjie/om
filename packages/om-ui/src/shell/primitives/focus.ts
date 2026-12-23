@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 /** The control that had focus is gone or switched off, so a keyboard or screen-reader user is left on the page. */
 export const focusLost = (): boolean => {
@@ -21,4 +21,59 @@ export function usePanelFocus<T extends HTMLElement>(selector: string): RefObjec
     return () => { if (focusLost() && from instanceof HTMLElement && from !== document.body && from.isConnected) from.focus({ preventScroll: true }); };
   }, [selector]);
   return panel;
+}
+
+const FOCUSABLE = "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1'])";
+
+/** Open modal surfaces, newest last: only the top one answers Escape and Tab. */
+const modals: object[] = [];
+
+/**
+ * What a modal surface owes the keyboard: Escape closes it, Tab stays inside it, and closing hands focus back to what
+ * opened it. Call it after the surface has chosen its first focus, or give that control `autoFocus`.
+ */
+export function useModalFocus(panel: RefObject<HTMLElement | null>, onClose: () => void): void {
+  const opener = useRef<Element | null>(typeof document === "undefined" ? null : document.activeElement);
+  useEffect(() => {
+    const from = opener.current;
+    return () => { if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true }); };
+  }, []);
+  // On the document, not the panel: a control that disables itself while it works drops focus to the page, and Escape and Tab must still be the surface's.
+  const close = useRef(onClose);
+  close.current = onClose;
+  // A layout effect: listening starts before the surface can be seen, so an Escape pressed the moment it shows is never lost.
+  useLayoutEffect(() => {
+    const me = {};
+    modals.push(me);
+    const onKey = (e: globalThis.KeyboardEvent): void => {
+      if (modals[modals.length - 1] !== me) return;
+      if (e.key === "Escape") { e.preventDefault(); close.current(); return; }
+      if (e.key !== "Tab" || panel.current === null) return;
+      const items = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement;
+      if (first === undefined || last === undefined) { e.preventDefault(); panel.current.focus(); return; }
+      const inside = at !== null && panel.current.contains(at);
+      if (!inside) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+      else if (e.shiftKey && (at === first || at === panel.current)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); modals.splice(modals.indexOf(me), 1); };
+  }, [panel]);
+}
+
+/**
+ * For buttons that switch themselves off while they work, which drops focus to the page: call the returned function on
+ * the press, and focus returns to that button once `busy` ends, unless it has moved somewhere else meanwhile.
+ */
+export function useReturnAfterBusy(busy: boolean): () => void {
+  const from = useRef<Element | null>(null);
+  useEffect(() => {
+    if (busy) return;
+    const at = from.current;
+    if (focusLost() && at instanceof HTMLElement && at !== document.body && at.isConnected) at.focus({ preventScroll: true });
+  }, [busy]);
+  return () => { from.current = document.activeElement; };
 }

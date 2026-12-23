@@ -1,4 +1,5 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { focusLost } from "../shell/primitives/focus";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
 import { Text } from "../shell/primitives/Text";
@@ -60,9 +61,16 @@ export interface GroupCallBarProps {
 /** The call line at the top of a Room: start or join, then who is there and the controls. Engineering builds only. */
 export function GroupCallBar({ copy, waiting, joined, pending, video, muted, cameraOn, overLimit, peers, error, onJoin, onLeave, onToggle }: GroupCallBarProps) {
   const titleId = useId();
+  // Start or Join is replaced by the call's controls, and Leave by Start again: keep the keyboard on the bar.
+  const root = useRef<HTMLElement>(null);
+  const was = useRef(joined);
+  useEffect(() => {
+    if (was.current !== joined && focusLost()) root.current?.querySelector<HTMLElement>(".om-call__controls button")?.focus({ preventScroll: true });
+    was.current = joined;
+  }, [joined]);
   const title = joined ? (peers.length === 0 ? copy.alone : copy.joinedTitle(peers.length + 1)) : waiting > 0 ? copy.inCall(waiting) : null;
   return (
-    <section className="om-call om-group-call" aria-label={title === null ? copy.region : undefined} aria-labelledby={title === null ? undefined : titleId}>
+    <section ref={root} className="om-call om-group-call" aria-label={title === null ? copy.region : undefined} aria-labelledby={title === null ? undefined : titleId}>
       {title === null ? null : (
         <div role="status" aria-live="polite" aria-atomic="true">
           <Text as="h2" id={titleId} weight="bold" className="om-call__title"><Icon name={video ? "video" : "phone"} /><bdi>{title}</bdi></Text>

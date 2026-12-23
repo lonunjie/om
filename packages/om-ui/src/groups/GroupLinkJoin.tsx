@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GroupId, GroupLinkPreview } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import { Sheet } from "../shell/layout/Sheet";
 import type { ConversationServices } from "../conversations/services";
+import { focusLost } from "../shell/primitives/focus";
 import type { GroupsCopy } from "./copy";
 import { groupApiOf, runGroupAction } from "./services";
 import "./groups.css";
@@ -23,7 +24,12 @@ export function GroupLinkJoin({ services, copy, text, onClose, onOpenGroup, onAs
   const [asked, setAsked] = useState(preview?.state === "asked");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // "Ask to join" is gone once it worked: put the keyboard and screen reader on what replaced it.
+  const waiting = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
+  useEffect(() => { if (asked && pressed.current && focusLost()) waiting.current?.focus({ preventScroll: true }); }, [asked]);
   const ask = async (): Promise<void> => {
+    pressed.current = true;
     setBusy(true);
     setProblem(null);
     const r = await runGroupAction(services, "group-link-join", { text });
@@ -38,7 +44,7 @@ export function GroupLinkJoin({ services, copy, text, onClose, onOpenGroup, onAs
           <>
             <Text as="p" weight="bold"><bdi>{c.joinName(preview.name)}</bdi></Text>
             {asked ? (
-              <div role="status">
+              <div ref={waiting} role="status" tabIndex={-1}>
                 <Text as="p">{c.asked}</Text>
                 <Text as="p" size="sm" tone="secondary">{c.askedNote}</Text>
               </div>

@@ -57,4 +57,22 @@ describe("useQrScanner", () => {
     await act(async () => { await user.keyboard("{Escape}"); });
     await waitFor(() => { expect(onResult).toHaveBeenCalledWith(null); });
   });
+
+  it("holds Tab inside the dialog, closes on Escape and hands focus back", async () => {
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: () => new Promise(() => undefined) } });
+    // jsdom lays nothing out, so nothing has an offsetParent
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", { configurable: true, get(this: HTMLElement) { return this.parentElement; } });
+    const user = userEvent.setup();
+    render(<Host onResult={() => undefined} />);
+    const opener = screen.getByRole("button", { name: "start" });
+    await user.click(opener);
+    const cancel = await screen.findByRole("button", { name: scannerCopy.cancel });
+    expect(document.activeElement).toBe(cancel);
+    await user.tab();
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    Reflect.deleteProperty(HTMLElement.prototype, "offsetParent");
+  });
 });

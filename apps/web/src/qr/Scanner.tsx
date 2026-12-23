@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { scanLoop } from "@om/web-platform";
-import { Button, Text } from "@om/ui";
+import { Button, Text, useModalFocus } from "@om/ui";
 
 export interface ScannerCopy {
   readonly heading: string;
@@ -83,18 +83,16 @@ function ScanDialog({ copy, onDone }: { readonly copy: ScannerCopy; readonly onD
     };
   }, [onDone]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => { if (e.key === "Escape") onDone(null); };
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("keydown", onKey); };
-  }, [onDone]);
+  const panel = useRef<HTMLDivElement>(null);
+  useModalFocus(panel, () => { onDone(null); });
 
   return (
-    <div className="om-scan" role="dialog" aria-modal="true" aria-labelledby="om-scan-h">
+    <div ref={panel} className="om-scan" role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby="om-scan-h">
       <Text as="h2" id="om-scan-h">{copy.heading}</Text>
       {failed ? <Text role="alert">{copy.cameraFailed}</Text> : <Text as="p">{copy.hint}</Text>}
       <video ref={video} className="om-scan__video" aria-label={copy.videoLabel} playsInline muted />
       <Button onClick={() => { onDone(null); }} autoFocus>{copy.cancel}</Button>
+      <div data-om-announcer="" />
     </div>
   );
 }
