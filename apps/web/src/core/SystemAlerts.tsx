@@ -104,12 +104,14 @@ export interface SystemAlertsProps {
   readonly onRepair?: () => void;
   /** The guest's finish-setting-up bar (ADR-0354): `closing` once the inviter's service has said when the place ends. */
   readonly guest?: { readonly closing: boolean; readonly occurrence: string; readonly body: ReactNode } | undefined;
+  /** People who said yes to a group and wait for an admin here (ADR-0369): one entry for all of them. */
+  readonly joins?: { readonly count: number; readonly group: string; readonly occurrence: string; readonly open: () => void } | undefined;
   /** Told whether an alert is on screen, so that quieter cards can wait their turn. */
   readonly onShowing?: (showing: boolean) => void;
   readonly now?: () => number;
 }
 
-export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, guest, onShowing, now = Date.now }: SystemAlertsProps) {
+export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, guest, joins, onShowing, now = Date.now }: SystemAlertsProps) {
   const at = useClock(now);
   const [, setPutCount] = useState(0);
   const use = useFreeUse(freeUse, at);
@@ -132,6 +134,7 @@ export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, gues
   const spent = last !== undefined && last.percent >= 80 ? last : undefined;
   if (spent !== undefined) active.push({ id: "beacon.spent", occurrence: String(spent.resetsAt), line: c.spentLine, more: [c.spentBody(spent.resetsAt)] });
   if (repairNeeded && spent === undefined && onRepair !== undefined) active.push({ id: "beacon.repair", occurrence: "down", line: c.repairLine, more: [beaconRepairCopy.body], action: { label: c.repairAction, run: onRepair } });
+  if (joins !== undefined) active.push({ id: "group.join", occurrence: joins.occurrence, line: c.joinLine(joins.count, joins.group), more: [c.joinMore], action: { label: c.joinAction, run: joins.open } });
   if (updateReady) active.push({ id: "beacon.update", occurrence: "ready", line: c.updateLine, more: [beaconUpdateCopy.body], action: { label: c.updateAction, run: onUpdate } });
   if (guest !== undefined) active.push({ id: guest.closing ? "guest.closing" : "guest.finish", occurrence: guest.occurrence, body: guest.body });
 

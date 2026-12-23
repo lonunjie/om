@@ -59,7 +59,7 @@ const person = (account: string, display: string | null, you = false): GroupDeta
 
 function Members({ d, chats = [], invites = [] }: { d: GroupDetailView; chats?: ConversationSummary[]; invites?: GroupInviteView[] }) {
   const names = usePeopleNames(d);
-  return <GroupMembers services={services} copy={copy} detail={d} names={names} invites={invites} chats={chats} onChanged={() => undefined} onLeft={() => undefined} />;
+  return <GroupMembers services={services} copy={copy} detail={d} names={names} invites={invites} chats={chats} onChanged={() => undefined} mayAdd onOpenPerson={() => undefined} />;
 }
 
 describe("people sheet with two people named alike", () => {
@@ -71,8 +71,9 @@ describe("people sheet with two people named alike", () => {
     expect(within(list).getByText("maria (1 of 2)")).toBeTruthy();
     expect(within(list).getByText("Maria (2 of 2)")).toBeTruthy();
     expect(within(list).getByText("Ana")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Remove maria (1 of 2)" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Remove Maria (2 of 2)" })).toBeTruthy();
+    // Each row opens that person's page, so the two are told apart there too.
+    expect(screen.getByRole("button", { name: /^maria \(1 of 2\)/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Maria \(2 of 2\)/ })).toBeTruthy();
     expect(container.querySelectorAll("svg.om-avatar--pattern")).toHaveLength(2);
     expect(container.querySelectorAll("[aria-hidden='true'].om-avatar:not(svg)")).toHaveLength(2); // Ana and You keep the initial
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -82,7 +83,7 @@ describe("people sheet with two people named alike", () => {
   it("says nothing when names differ", () => {
     const { container } = render(<Members d={detail([person("acct-me", null, true), person("acct-a", "Ana"), person("acct-b", "Ben")])} />);
     expect(container.querySelector(".om-group-samename")).toBeNull();
-    expect(container.querySelector("svg")).toBeNull();
+    expect(container.querySelector("svg.om-avatar--pattern")).toBeNull();
   });
 
   it("counts a member who is also a contact once (same account)", () => {

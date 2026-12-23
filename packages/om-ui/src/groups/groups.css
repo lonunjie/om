@@ -76,3 +76,12 @@
 .om-group-pins__item { display: flex; flex: 1; align-items: center; gap: var(--om-space-2); min-inline-size: 0; min-block-size: var(--om-target-min); padding: 0; border: 0; background: none; color: var(--om-color-text-primary); font: inherit; font-size: var(--om-text-sm-size); text-align: start; cursor: pointer; }
 .om-group-pins__item bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .om-group-pins__rest { display: flex; flex-direction: column; flex-basis: 100%; max-block-size: 40vh; overflow-y: auto; }
+
+/* The group's page (ADR-0369): a few full-width rows, each at least a finger tall, and pages under them. */
+.om-group-page { display: grid; gap: var(--om-space-3); justify-items: stretch; outline: none; }
+.om-group-navs, .om-group-recent { list-style: none; margin: 0; padding: 0; display: grid; }
+.om-group-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--om-space-3); inline-size: 100%; min-block-size: var(--om-target-min); padding: var(--om-space-2) 0; border: 0; border-block-end: 1px solid var(--om-hairline); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.om-group-nav__text { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+.om-group-nav__value { color: var(--om-color-text-secondary); font-size: var(--om-text-sm-size); }
+.om-group-members__open { inline-size: 100%; border: 0; border-block-end: 1px solid var(--om-hairline); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.om-group-requests { display: grid; gap: var(--om-space-2); }

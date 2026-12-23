@@ -1,3 +1,4 @@
+import type { GroupAdminRight, GroupMemberRight } from "@om/platform-api";
 import type { ConversationCopy } from "../conversations/copy";
 import type { MentionsCopy } from "../conversations/MentionPicker";
 
@@ -193,10 +194,10 @@ export interface GroupsCopy {
     readonly you: string;
     /** A person the screen has no name for yet. */
     readonly someone: (n: number) => string;
-    readonly roles: Readonly<Record<string, string>>;
     readonly invited: string;
-    /** Visible label of the row button, and its full accessible name. */
-    readonly removeShort: string;
+    /** An invited person who said yes where an admin approves each new person. */
+    readonly waiting: string;
+    /** The full accessible name of the button that removes someone. */
     readonly remove: (name: string) => string;
     readonly removeAsk: (name: string, group: string) => string;
     readonly removeConfirm: string;
@@ -223,25 +224,72 @@ export interface GroupsCopy {
     readonly historyNote: string;
     /** Messages in a group can be shown to others as proof of who wrote them (ADR-0138: no deniability). */
     readonly proofNote: string;
-    readonly makeAdminShort: string;
-    readonly makeAdmin: (name: string) => string;
     readonly makeAdminAsk: (name: string) => string;
     /** What an admin can and cannot do. */
     readonly makeAdminNote: string;
     readonly makeAdminConfirm: string;
     readonly removeAdminShort: string;
-    readonly removeAdmin: (name: string) => string;
     readonly removeAdminAsk: (name: string) => string;
     readonly removeAdminConfirm: string;
     readonly cancel: string;
-    /** The button that opens Room settings. */
-    readonly settings: string;
     /** Said once in the details: membership is known to everyone in the group (ADR-0189 "Hide the member list" is not offered). */
     readonly membersSeeNote: string;
     /** Mute this group on this device (ADR-0311 amendment): the same choices as a chat's, said for a group. */
     readonly mute: ConversationCopy["contact"]["mute"];
     /** Archive this group on this device (ADR-0316 amendment): the same row as a chat's, said for a group. */
     readonly archive: ConversationCopy["contact"]["archive"];
+  };
+  /** The group's page and the pages under "More controls" (ADR-0369). */
+  readonly page: {
+    readonly back: string;
+    readonly people: string;
+    readonly more: string;
+    /** Heading of the join requests at the top of the page. */
+    readonly requests: string;
+    readonly letIn: (name: string) => string;
+    readonly letInShort: string;
+    readonly dontLetIn: (name: string) => string;
+    readonly dontLetInShort: string;
+    /** With one owner only, a quiet line suggests a second. */
+    readonly secondOwner: string;
+    readonly admins: string;
+    readonly membersCan: string;
+    readonly joining: string;
+    readonly safety: string;
+    readonly recent: string;
+    readonly noRecent: string;
+    readonly nameAndDescription: string;
+  };
+  /** One person's page, and what an admin may do. */
+  readonly person: {
+    readonly owner: string;
+    readonly admin: string;
+    readonly member: string;
+    readonly right: Readonly<Record<GroupAdminRight, string>>;
+    /** "Can remove messages, pin messages". */
+    readonly canList: (rights: readonly string[]) => string;
+    readonly choose: string;
+    readonly titleLabel: string;
+    readonly changeRights: string;
+    readonly changeAsk: (name: string) => string;
+    readonly makeAdmin: string;
+    readonly save: string;
+    readonly makeOwner: string;
+    readonly makeOwnerAsk: (name: string) => string;
+    /** One sentence: an owner can take out any other owner. */
+    readonly makeOwnerNote: string;
+    readonly removeOwner: string;
+    /** `name` is null for the person using this device. */
+    readonly removeOwnerAsk: (name: string | null) => string;
+    readonly removeOwnerNote: string;
+    readonly removeMessages: string;
+    readonly removeMessagesAsk: (name: string) => string;
+    readonly since: string;
+    /** How far back, in ms; 0 is everything. */
+    readonly window: (ms: number) => string;
+    readonly removeMessagesNote: string;
+    readonly messagesRemoved: string;
+    readonly remove: string;
   };
   /** The group's name and description, in its settings. */
   readonly profile: {
@@ -253,10 +301,6 @@ export interface GroupsCopy {
   };
   /** Room settings: tighten at once, loosen only after a confirmation that names what changes. */
   readonly settings: {
-    readonly title: (group: string) => string;
-    readonly close: string;
-    /** Back to the people sheet. */
-    readonly back: string;
     readonly level: string;
     /** "Current level" next to the level that is in force. */
     readonly current: string;
@@ -266,6 +310,8 @@ export interface GroupsCopy {
       readonly add: { readonly title: string; readonly anyone: string; readonly admins: string; readonly tighten: string; readonly tightenCost: string; readonly loosen: string };
       readonly join: { readonly title: string; readonly auto: string; readonly approval: string; readonly open: string; readonly tighten: string; readonly tightenCost: string; readonly loosen: string };
       readonly device: { readonly title: string; readonly auto: string; readonly approval: string; readonly tighten: string; readonly tightenCost: string; readonly loosen: string };
+      /** What members may do besides sending and adding. */
+      readonly may: Readonly<Record<GroupMemberRight, { readonly title: string; readonly everyone: string; readonly admins: string; readonly allow: string; readonly restrict: string }>>;
     };
     /** Read-only: what this version does not let a person change here. */
     readonly history: string;
@@ -301,6 +347,12 @@ export interface GroupsCopy {
     readonly value: (field: string, code: string) => string | null;
     /** "Alice made Ben an admin"; `whom` is null for the person using this device. */
     readonly admin: (who: string, whom: string | null, added: boolean) => string;
+    /** `whom` is null for the person using this device. */
+    readonly memberAdded: (who: string, whom: string | null) => string;
+    readonly memberRemoved: (who: string, whom: string | null) => string;
+    readonly adminRights: (who: string, whom: string | null) => string;
+    /** `whom` is null for the person reading. */
+    readonly ownerRemoved: (who: string, whom: string | null) => string;
     /** `whom` is null for the person reading. */
     readonly inCharge: (who: string, whom: string | null) => string;
     /** A change of this person that lost against another made at the same time and is no longer possible (ADR-0367). */

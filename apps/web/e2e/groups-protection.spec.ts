@@ -63,11 +63,12 @@ for (const [label, size] of [["phone", { width: 390, height: 844 }], ["desktop",
     expect(await state(page, gid, "profile")).toBe(2);
     await row.click();
 
-    // Group settings, from the people sheet. Tighten applies at once.
+    // The group's page, then "More controls" and Safety. Tighten applies at once.
     await page.getByRole("button", { name: /^People in Planning/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Group settings" }).click();
-    const sheet = page.getByRole("dialog", { name: "Settings for Planning" });
-    await expect(sheet.getByText("Only admins can add people.")).toBeVisible();
+    await expect(page.getByRole("dialog").getByText("Only admins can add people.")).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: /^More controls/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Safety/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Safety" });
     await sheet.getByRole("button", { name: "Use Maximum Privacy" }).click();
     await expect.poll(() => state(page, gid, "profile")).toBe(3);
     await shot(page, `41-room-settings-${label}`);
@@ -100,8 +101,8 @@ for (const [label, size] of [["phone", { width: 390, height: 844 }], ["desktop",
     }, gid);
     await expect(page.getByText(/changed who can add people: now only admins\./).first()).toBeVisible();
     await page.getByRole("button", { name: /^People in Planning/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Group settings" }).click();
-    await page.getByRole("dialog", { name: "Settings for Planning" }).getByRole("button", { name: "Let anyone in the group add people" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Who can add people/ }).click();
+    await page.getByRole("dialog", { name: "Who can add people" }).getByRole("button", { name: "Let anyone in the group add people" }).click();
     await page.getByRole("group", { name: "Make this group less strict?" }).getByRole("button", { name: "Make less strict" }).click();
     await expect(page.getByRole("alert").filter({ hasText: /more than one admin to agree/ })).toBeVisible();
     await shot(page, `44-quorum-${label}`);

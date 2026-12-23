@@ -895,6 +895,8 @@ export interface AppStrings {
 const GROUP_REFUSED: Readonly<Record<string, string>> = {
   not_authorized: "You are not allowed to do that in this group.",
   group_full: "This group is full.",
+  bad_title: "Choose a different title.",
+  no_rights_chosen: "Choose at least one thing they can do.",
   relationship_not_active: "You can only add people you are already chatting with.",
   already_member: "They are already in this group or have been invited.",
   unknown_group: "This group is not here anymore.",
@@ -1022,8 +1024,8 @@ export const groupsCopy: GroupsCopy = {
   },
   members: {
     title: (g) => `People in ${g}`, close: "Close", listLabel: "People in this group", you: "You", someone: (n) => `Someone ${String(n)}`,
-    roles: { admin: "Admin", member: "Member" }, invited: "Invited, no answer yet",
-    removeShort: "Remove", remove: (n) => `Remove ${n} from the group`,
+    invited: "Invited, no answer yet", waiting: "Waiting for an admin",
+    remove: (n) => `Remove ${n} from the group`,
     removeAsk: (n, g) => `Remove ${n} from ${g}?`, removeConfirm: "Remove", removeKeep: "Keep them",
     add: "Add someone", addNobody: "Everyone you chat with is already here.", addLabel: (n) => `Invite ${n}`, adding: "Inviting…",
     leave: "Leave group", leaveAsk: (g) => `Leave ${g}?`, leaveConfirm: "Leave", leaveStay: "Stay",
@@ -1036,11 +1038,10 @@ export const groupsCopy: GroupsCopy = {
     removeNote: "They will stop getting new messages. They keep the messages they already received.",
     historyNote: "People who join later see only what is said after they join.",
     proofNote: "Anyone in a group can show its messages to others as proof of who wrote them.",
-    makeAdminShort: "Make admin", makeAdmin: (n) => `Make ${n} an admin`, makeAdminAsk: (n) => `Make ${n} an admin?`,
+    makeAdminAsk: (n) => `Make ${n} an admin?`,
     makeAdminNote: "Admins can change the group’s settings and add or remove people. They can’t make or remove admins.", makeAdminConfirm: "Make admin",
-    removeAdminShort: "Remove as admin", removeAdmin: (n) => `Remove ${n} as admin`, removeAdminAsk: (n) => `Remove ${n} as admin?`, removeAdminConfirm: "Remove as admin",
+    removeAdminShort: "Remove as admin", removeAdminAsk: (n) => `Remove ${n} as admin?`, removeAdminConfirm: "Remove as admin",
     cancel: "Cancel",
-    settings: "Group settings",
     membersSeeNote: "Everyone in the group can see who is in it.",
     mute: {
       heading: "Mute this group",
@@ -1061,8 +1062,26 @@ export const groupsCopy: GroupsCopy = {
     },
   },
   profile: { heading: "Name and description", nameLabel: "Group name", descriptionLabel: "Description (optional)", save: "Save", saved: "Saved" },
+  page: {
+    back: "Back", people: "People", more: "More controls", requests: "Waiting to join",
+    letIn: (n) => `Let ${n} in`, letInShort: "Let in", dontLetIn: (n) => `Do not let ${n} in`, dontLetInShort: "Not now",
+    secondOwner: "Make a second person an owner, so the group is never left without one.",
+    admins: "Admins", membersCan: "What members can do", joining: "Joining", safety: "Safety", recent: "Recent changes", noRecent: "No changes yet", nameAndDescription: "Name and description",
+  },
+  person: {
+    owner: "Owner", admin: "Admin", member: "Member",
+    right: { change_info: "Change the name", delete_messages: "Remove messages", remove_people: "Remove people", add_people: "Add people", pin: "Pin messages", disappearing_messages: "Set disappearing messages", topics: "Manage topics", add_admins: "Make admins" },
+    canList: (r) => (r.length === 0 ? "Choose at least one thing they can do" : `Can ${[r].flat().join(", ").toLowerCase()}`),
+    choose: "Choose what they can do", titleLabel: "Title (optional)", changeRights: "Change what they can do", changeAsk: (n) => `What can ${n} do?`, makeAdmin: "Make admin", save: "Save",
+    makeOwner: "Make owner", makeOwnerAsk: (n) => `Make ${n} an owner?`,
+    makeOwnerNote: "An owner can do everything, including removing any other owner, you included.",
+    removeOwner: "Remove as owner", removeOwnerAsk: (n) => (n === null ? "Stop being an owner?" : `Remove ${n} as owner?`), removeOwnerNote: "Everyone in the group will see this.",
+    removeMessages: "Remove recent messages", removeMessagesAsk: (n) => `Remove recent messages from ${n}?`, since: "From",
+    window: (ms) => (ms === 0 ? "Everything on this device" : ms === 3_600_000 ? "The last hour" : ms === 86_400_000 ? "The last 24 hours" : "The last 7 days"),
+    removeMessagesNote: "They are removed for everyone in the group. People who already saw them may have kept a copy.",
+    messagesRemoved: "Messages removed", remove: "Remove from group",
+  },
   settings: {
-    title: (g) => `Settings for ${g}`, close: "Close", back: "Back to people",
     level: "Protection level", current: "Current", useLevel: (l) => `Use ${l}`,
     rows: {
       send: {
@@ -1084,6 +1103,12 @@ export const groupsCopy: GroupsCopy = {
         title: "A member's new device", auto: "New devices of people in the group join automatically.", approval: "An admin approves each new device.",
         tighten: "An admin approves new devices", tightenCost: "A person's new phone or computer will need an admin's OK before it can use the group.",
         loosen: "New devices join automatically",
+      },
+      may: {
+        upload: { title: "Who can send photos and files", everyone: "Everyone in the group can send photos and files.", admins: "Only admins can send photos and files.", allow: "Let everyone send photos and files", restrict: "Only admins can send photos and files" },
+        react: { title: "Who can react", everyone: "Everyone in the group can react.", admins: "Only admins can react.", allow: "Let everyone react", restrict: "Only admins can react" },
+        pin: { title: "Who can pin messages", everyone: "Everyone in the group can pin messages.", admins: "Only admins can pin messages.", allow: "Let everyone pin messages", restrict: "Only admins can pin messages" },
+        change_info: { title: "Who can change the name", everyone: "Everyone in the group can change its name and description.", admins: "Only admins can change its name and description.", allow: "Let everyone change the name", restrict: "Only admins can change the name" },
       },
     },
     history: "New people do not see earlier messages.",
@@ -1118,12 +1143,12 @@ export const groupsCopy: GroupsCopy = {
     loosened: "Less strict",
     field: {
       name: "the group name", description: "the description", members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "how new devices of members join",
-      history_policy: "earlier messages for new people", disappearing_timer: "disappearing messages", security_profile: "the protection level", _: "a group setting",
+      history_policy: "earlier messages for new people", members_may_upload: "who can send photos and files", members_may_react: "who can react", members_may_pin: "who can pin messages", members_may_change_info: "who can change the name", disappearing_timer: "disappearing messages", security_profile: "the protection level", _: "a group setting",
     },
     value: (field, code) => {
       switch (field) {
         case "name": return code;
-        case "members_may_send": return code === "everyone" ? "everyone" : code === "admins_only" ? "only admins" : null;
+        case "members_may_send": case "members_may_upload": case "members_may_react": case "members_may_pin": case "members_may_change_info": return code === "everyone" ? "everyone" : code === "admins_only" ? "only admins" : null;
         case "members_may_invite": return code === "anyone" ? "anyone in the group" : code === "admins_only" ? "only admins" : null;
         case "join_rule": return code === "invite_only" ? "automatic once they tap Join" : code === "admin_approval" ? "an admin approves each person" : code === "open" ? "anyone can join" : null;
         case "new_device_policy": return code === "automatic" ? "automatic" : code === "admin_approval" ? "an admin approves each one" : null;
@@ -1133,7 +1158,11 @@ export const groupsCopy: GroupsCopy = {
         default: return null;
       }
     },
-    inCharge: (who, whom) => `${who} put ${whom ?? "you"} in charge`,
+    memberAdded: (who, whom) => `${who} added ${whom ?? "you"}`,
+    memberRemoved: (who, whom) => `${who} removed ${whom ?? "you"} from the group`,
+    adminRights: (who, whom) => `${who} changed what ${whom ?? "you"} can do as admin`,
+    inCharge: (who, whom) => `${who} made ${whom ?? "you"} an owner`,
+    ownerRemoved: (who, whom) => `${who} removed ${whom ?? "you"} as owner`,
     notKept: "Your change was not kept, because the group changed at the same time",
     admin: (who, whom, added) => (added ? `${who} made ${whom ?? "you"} an admin` : `${who} removed ${whom ?? "you"} as admin`),
     youChanged: "You", someone: "Someone",
@@ -1151,6 +1180,7 @@ export const groupsCopy: GroupsCopy = {
     admitBlocked: { title: (who) => `${who === "" ? "Someone" : who} said yes but is not in the group yet`, dismiss: "OK" },
     reason: (code, kind) => {
       if (code === "room_too_large") return "This group is too large to add another person right now. Nothing was changed.";
+      if (code === "join_needs_approval") return "Waiting for an admin's yes.";
       if (kind === "admit") return code === "not_authorized" ? "Waiting for an admin to be online." : "They are not added yet. Their yes still counts.";
       return code === "not_authorized" ? "You can no longer change this group's settings. Nothing changed." : "Nothing changed. You can try again from the group's settings.";
     },
@@ -3653,6 +3683,9 @@ export const systemAlertsCopy = {
   label: "From OM",
   more: "More about this",
   later: "Not now",
+  joinLine: (n: number, group: string) => (n === 1 ? `Someone is waiting to join ${group}` : `${String(n)} people are waiting to join your groups`),
+  joinMore: "They accepted an invitation to a group where an admin lets each new person in.",
+  joinAction: "Review",
   updateLine: "Beacon update is ready",
   updateAction: "Update",
   repairLine: "Your Beacon isn't answering",

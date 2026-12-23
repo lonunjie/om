@@ -46,10 +46,14 @@ test("groups: accept an invitation, talk, add and leave; create a group and its 
 
   await page.getByRole("button", { name: /^People in Book club/ }).click();
   const sheet = page.getByRole("dialog");
+  await shot(page, "32-group-page");
+  await sheet.getByRole("button", { name: /^People/ }).click();
   await expect(sheet.getByText("Anyone in a group can show its messages to others as proof of who wrote them.")).toBeVisible();
   await shot(page, "32-group-people");
   await sheet.getByRole("button", { name: /^Invite / }).first().click();
   await expect(sheet.getByText("Invited, no answer yet")).toBeVisible();
+  await sheet.getByRole("button", { name: "Back", exact: true }).click();
+  await sheet.getByRole("button", { name: /^More controls/ }).click();
   await sheet.getByRole("button", { name: "Leave group" }).click();
   await expect(sheet.getByText("Leave Book club?")).toBeVisible();
   await sheet.getByRole("button", { name: "Stay" }).click();

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { GroupDetailView, GroupEvent, GroupProtectionLevel, GroupRoomSetting } from "@om/platform-api";
+import type { GroupDetailView, GroupEvent, GroupMemberRight, GroupProtectionLevel, GroupRoomSetting } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import type { ConversationServices } from "../conversations/services";
@@ -9,10 +9,18 @@ import { runGroupAction } from "./services";
 import { DISAPPEAR_TIMERS_S } from "../conversations/disappearing";
 import "./groups.css";
 
+/** One thing about the group that can be read, and by someone allowed, changed. */
+export type SettingRow = "level" | "send" | "add" | "upload" | "react" | "pin" | "change_info" | "join" | "device" | "history" | "timer";
+const MEMBER_ROWS: readonly GroupMemberRight[] = ["upload", "react", "pin", "change_info"];
+
 export interface RoomSettingsProps {
   readonly services: ConversationServices;
   readonly copy: GroupsCopy;
   readonly detail: GroupDetailView;
+  /** Which rows this screen shows. */
+  readonly show: readonly SettingRow[];
+  /** Whether this person may change a row; a row they may not change shows its value and no control. */
+  readonly may: (row: SettingRow) => boolean;
   /** A change went through (the caller re-reads); `me` is this person's own account as the step reported it. The notice that everyone sees comes from Core, not from here. */
   readonly onChanged: (me: string | null) => void;
 }
@@ -24,7 +32,7 @@ interface Ask { readonly setting: GroupRoomSetting; readonly keys: readonly Loos
  * its cost said under the button first. Anything that makes the group less strict first names what changes and needs its own confirmation;
  * Core refuses an unconfirmed loosening whatever this screen thinks, and refuses what the person may not change.
  */
-export function RoomSettings({ services, copy, detail, onChanged }: RoomSettingsProps) {
+export function RoomSettings({ services, copy, detail, show, may, onChanged }: RoomSettingsProps) {
   const c = copy.settings;
   const p = detail.protection;
   const id = detail.summary.conversationId;
@@ -68,11 +76,13 @@ export function RoomSettings({ services, copy, detail, onChanged }: RoomSettings
     void send(setting, false);
   };
 
-  const row = (title: string, value: string, action: { readonly label: string; readonly cost?: string; readonly setting: GroupRoomSetting }[]) => (
-    <li className="om-group-settings__row">
-      <Text as="h4" size="md" weight="bold">{title}</Text>
+  // Under the level's heading where there is one, else directly under the sheet's.
+  const heading = show.includes("level") ? "h4" : "h3";
+  const row = (key: SettingRow, title: string, value: string, action: { readonly label: string; readonly cost?: string; readonly setting: GroupRoomSetting }[]) => !show.includes(key) ? null : (
+    <li key={key} className="om-group-settings__row">
+      <Text as={heading} size="md" weight="bold">{title}</Text>
       <Text as="p">{value}</Text>
-      {action.map((a) => (
+      {(may(key) ? action : []).map((a) => (
         <div key={a.label} className="om-group-settings__action">
           <Button variant="secondary" disabled={busy} onClick={() => { choose(a.setting); }}>{a.label}</Button>
           {a.cost === undefined ? null : <Text as="p" size="sm" tone="secondary">{a.cost}</Text>}
@@ -86,7 +96,7 @@ export function RoomSettings({ services, copy, detail, onChanged }: RoomSettings
 
   return (
     <div className="om-group-settings">
-      <section aria-labelledby="om-group-level-h" className="om-group-settings__level">
+      {!show.includes("level") ? null : <section aria-labelledby="om-group-level-h" className="om-group-settings__level">
         <Text as="h3" size="md" weight="bold" id="om-group-level-h">{c.level}</Text>
         <Text as="p">{p.custom || current === null ? copy.protection.custom : copy.protection.levels[current].label}</Text>
         <ul className="om-group-settings__levels">
@@ -96,31 +106,37 @@ export function RoomSettings({ services, copy, detail, onChanged }: RoomSettings
               <li key={l} className="om-group-settings__levelrow" data-current={inForce ? "true" : undefined}>
                 <span><strong>{copy.protection.levels[l].label}</strong>{inForce ? <span className="om-group-settings__tag"> · {c.current}</span> : null}</span>
                 <Text as="p" size="sm" tone="secondary">{copy.protection.levels[l].line}</Text>
-                {inForce ? null : <Button variant="secondary" disabled={busy} onClick={() => { choose({ protection: l }); }}>{c.useLevel(copy.protection.levels[l].label)}</Button>}
+                {inForce || !may("level") ? null : <Button variant="secondary" disabled={busy} onClick={() => { choose({ protection: l }); }}>{c.useLevel(copy.protection.levels[l].label)}</Button>}
               </li>
             );
           })}
         </ul>
-      </section>
+      </section>}
 
       <ul className="om-group-settings__rows">
-        {row(who.title, maySend ? who.everyone : who.admins, maySend
+        {row("send", who.title, maySend ? who.everyone : who.admins, maySend
           ? [{ label: who.restrict, cost: who.restrictCost, setting: { members_may_send: false } }]
           : [{ label: who.open, setting: { members_may_send: true } }])}
-        {row(add.title, p.membersMayInvite ? add.anyone : add.admins, p.membersMayInvite
+        {row("add", add.title, p.membersMayInvite ? add.anyone : add.admins, p.membersMayInvite
           ? [{ label: add.tighten, cost: add.tightenCost, setting: { members_may_invite: false } }]
           : [{ label: add.loosen, setting: { members_may_invite: true } }])}
-        {row(join.title, p.joinRule === 1 ? join.auto : p.joinRule === 2 ? join.approval : join.open, p.joinRule === 1
+        {p.membersMay === undefined ? null : MEMBER_ROWS.map((right) => {
+          const m = c.rows.may[right];
+          const allowed = p.membersMay?.includes(right) === true;
+          return row(right, m.title, allowed ? m.everyone : m.admins, [{ label: allowed ? m.restrict : m.allow, setting: { members_may: { right, allowed: !allowed } } }]);
+        })}
+        {row("join", join.title, p.joinRule === 1 ? join.auto : p.joinRule === 2 ? join.approval : join.open, p.joinRule === 1
           ? [{ label: join.tighten, cost: join.tightenCost, setting: { join_rule: 2 } }]
           : joinOpen ? [{ label: join.tighten, cost: join.tightenCost, setting: { join_rule: 2 } }, { label: join.loosen, setting: { join_rule: 1 } }]
             : [{ label: join.loosen, setting: { join_rule: 1 } }])}
-        {row(dev.title, p.newDevicePolicy === 2 ? dev.approval : dev.auto, p.newDevicePolicy === 2
+        {row("device", dev.title, p.newDevicePolicy === 2 ? dev.approval : dev.auto, p.newDevicePolicy === 2
           ? [{ label: dev.loosen, setting: { new_device_policy: 1 } }]
           : [{ label: dev.tighten, cost: dev.tightenCost, setting: { new_device_policy: 2 } }])}
-        <li className="om-group-settings__row"><Text as="p">{c.history}</Text></li>
-        <li className="om-group-settings__row">
-          <Text as="h4" size="md" weight="bold">{c.timer.title}</Text>
+        {!show.includes("history") ? null : <li className="om-group-settings__row"><Text as="p">{c.history}</Text></li>}
+        {!show.includes("timer") ? null : <li className="om-group-settings__row">
+          <Text as={heading} size="md" weight="bold">{c.timer.title}</Text>
           <Text as="p">{p.disappearingTimer === null ? c.timerOff : c.timerOn(p.disappearingTimer)}</Text>
+          {!may("timer") ? null : <>
           <Text as="p" size="sm" tone="secondary">{c.timer.hint}</Text>
           <label htmlFor={timerId}>{c.timer.label}</label>{" "}
           {/* Turning it off or making it longer is less strict, so Core asks for the confirmation below first. */}
@@ -131,7 +147,8 @@ export function RoomSettings({ services, copy, detail, onChanged }: RoomSettings
             <option value="0">{c.timer.off}</option>
             {timers.map((s) => <option key={s} value={String(s)}>{c.timer.after(s)}</option>)}
           </select>
-        </li>
+          </>}
+        </li>}
       </ul>
 
       {ask === null ? null : (
