@@ -52,8 +52,12 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Two people changing a group at the same moment can split it for good | done | repaired by ADR-0367; its limits are listed there |
 | The creator of a group can leave it | done | hands the group over first, ADR-0367 |
 | Photos, files, voice notes, forwarding and link previews in groups | next | groups accept only a sticker or a pack file today; the baseline lists files as core |
-| Group controls level with other messengers: rights of each admin, more than one owner, pause a person, slow mode, block, invite links, topics, recent changes | building | the most used first, the rest one tap deeper; must be in the first release, because a client that does not know an operation stops following the group |
-| Groups larger than 32 people | building | a product number, not a protocol limit; measured first, with the group controls |
+| Group controls: rights and title of each admin, more than one owner, what members may do, approval of new people, remove a person's recent messages, recent changes | done | [ADR-0369](../../decisions/ADR-0369-group-controls-people-expect.md) |
+| Group controls that needed new messages: pause, block, limits for one person, slow mode, group links | building | must be in the first release, because a client that does not know an operation stops following the group; Core first, then the screens |
+| An invitation by an ordinary member never completed | building | signed proof for the admin's device; Core part built, screens and full runs open |
+| The screen says "Waiting to join" until the group is really there | building | built; in the full runs. A refusal is not reported to the invited person, so the card needs a way to remove it |
+| A change to a group could be missed until the next one | building | the screen read before it listened; fixed, in the full runs. One WebKit retry (a chat log not shown after joining) is still unexplained; failed tests now keep each person's screen |
+| Groups larger than 32 people | done | 256 devices, by measurement on a desktop, not on a phone; 512 needs delivery confirmations in batches, planned with group files |
 | Channels (Publications) | done | create, post, edit, take back, share, follow, delete; keys in the backup ([ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md)); not yet tried on a real phone |
 | Copy text, photo viewer | done | the viewer is in one-to-one chats; groups get it with photos |
 | Not planned before the first release: presence, chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
