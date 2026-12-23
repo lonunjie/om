@@ -460,6 +460,10 @@ impl LoopbackNetwork {
             s.last_request = None;
         }
     }
+    /// The Home lost the record.
+    pub fn recovery_drop(&self, locator: &[u8]) {
+        self.0.borrow_mut().recovery.remove(locator);
+    }
     pub fn revoke_all_invites(&self) {
         self.0.borrow_mut().invites.clear();
     }

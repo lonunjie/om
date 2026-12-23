@@ -92,6 +92,12 @@ impl AppState {
     }
 }
 
+fn acked_outside(w: &RecoveryWriter, states: &[Acs]) -> bool {
+    w.acked_head_hash
+        .as_ref()
+        .is_some_and(|acked| !states.iter().any(|state| hex(&state.hash()) == *acked))
+}
+
 /// Why a record was not sealed.
 #[derive(Debug, PartialEq, Eq)]
 enum SealError {
@@ -471,14 +477,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         let steward = self.is_steward(&head);
         let w = &mut self.st.app.recovery_writer;
-        if let Some(acked) = &w.acked_head_hash {
-            if rr::generation_acs(w.acked_generation) > head.generation {
-                return;
-            }
-            if !states.iter().any(|state| hex(&state.hash()) == *acked) {
-                w.record_conflict = true;
-                return;
-            }
+        if w.acked_head_hash.is_some() && rr::generation_acs(w.acked_generation) > head.generation {
+            return;
+        }
+        if acked_outside(w, &states) {
+            w.record_conflict = true;
+            self.read_conflicting_record(&kit);
+            return;
         }
         let authored = std::mem::take(&mut w.authored);
         let mut slot = None;
@@ -632,6 +637,52 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.read_recovery_record(kit, Purpose::RecoveryEvidence);
     }
 
+    /// The last acknowledged record names a state outside our own chain, so nothing may be written against it. What the
+    /// Home holds now settles it: read once a day, or when the person asks.
+    fn read_conflicting_record(&mut self, kit: &RecoveryKit) {
+        let now = self.now_ms;
+        if self
+            .st
+            .app
+            .recovery_writer
+            .checked_ms
+            .is_some_and(|at| now.saturating_sub(at) < ATTENTION_MS)
+            || self.st.app.outbox.iter().any(|e| {
+                matches!(
+                    e.purpose,
+                    Purpose::RecoveryPut { .. }
+                        | Purpose::RecoveryReconcile { .. }
+                        | Purpose::RecoveryEvidence
+                )
+            })
+        {
+            return;
+        }
+        self.st.app.recovery_writer.checked_ms = Some(now);
+        self.read_recovery_record(kit, Purpose::RecoveryEvidence);
+    }
+
+    /// True while the last acknowledged record names a state outside our own chain.
+    fn recovery_ack_conflicts(&self) -> bool {
+        self.acs_head()
+            .and_then(|(_, chain, _)| multi::chain_states(&chain))
+            .is_some_and(|states| acked_outside(&self.st.app.recovery_writer, &states))
+    }
+
+    /// The Home holds no record. In a conflict there is then nothing to protect: writing starts again from nothing, and
+    /// the create fails if a record appears first.
+    pub(crate) fn recovery_record_absent(&mut self) {
+        if !self.recovery_ack_conflicts() {
+            return;
+        }
+        self.discard_recovery_puts();
+        let w = &mut self.st.app.recovery_writer;
+        w.acked_generation = 0;
+        w.acked_head_hash = None;
+        w.acked_etag = None;
+        w.record_conflict = false;
+    }
+
     fn read_recovery_record(&mut self, kit: &RecoveryKit, purpose: Purpose) {
         self.enqueue(
             NetCall::RecoveryGet {
@@ -651,7 +702,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let (Some(kit), Some((head, ..))) = (self.recovery_kit_value(), self.acs_head()) else {
             return;
         };
-        if !self.st.app.recovery_writer.watching {
+        // In a conflict an older record of our own chain counts too: it is what our next write replaces.
+        let conflict = self.recovery_ack_conflicts();
+        if !self.st.app.recovery_writer.watching && !conflict {
             return;
         }
         let ours = AcsHeadRef {
@@ -663,7 +716,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             match rr::open(&RecordKeys::from_kit(&kit), &kit.scope, &bytes) {
                 Ok(rr::Plain::Record(remote))
                     if remote.recovery_epoch == kit.epoch
-                        && remote.head.generation >= ours.generation
+                        && (conflict || remote.head.generation >= ours.generation)
                         && self.verify_writer_lineage(&ours, &remote) =>
                 {
                     Some((tag, remote))

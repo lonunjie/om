@@ -3725,6 +3725,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     }
                     Purpose::RecoveryReconcile { .. } => return Ok(()),
                     Purpose::RecoveryEvidence => {
+                        if reason == RejectReason::NotFound {
+                            self.recovery_record_absent();
+                        }
                         self.recovery_evidence_read(None);
                         return Ok(());
                     }

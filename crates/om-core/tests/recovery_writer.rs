@@ -467,6 +467,108 @@ fn a_record_too_large_for_the_home_says_so_and_is_not_sent_again_until_the_accou
     assert_eq!(record_code(&w), Some(RecoveryRecordCode::Ready));
 }
 
+/// A device whose last acknowledged write names a state that is not in its own chain, and that owes no write.
+fn stranded(mut w: W) -> W {
+    use om_core::state::ProfileState;
+    let mut st = ProfileState::decode("stranded".into(), &w.rt.store.records("p")).unwrap();
+    st.app.recovery_writer.acked_head_hash = Some("ab".repeat(32));
+    st.app.recovery_writer.staged = None;
+    st.app
+        .outbox
+        .retain(|e| !matches!(e.call, NetCall::RecoveryPut { .. }));
+    for (key, value) in st.encode().unwrap() {
+        w.rt.store.replace_record("p", &key, value);
+    }
+    w.ctx = w.rt.restart().remove(0);
+    turn(&mut w);
+    w
+}
+
+fn reads(w: &W) -> usize {
+    w.rt.core
+        .net_ops(&w.ctx)
+        .unwrap()
+        .iter()
+        .filter(|o| matches!(o.call, NetCall::RecoveryGet { .. }))
+        .count()
+}
+
+/// The device that wrote the first record and then changed the account, before that change's write reached the Home.
+fn behind_by_one() -> W {
+    let mut w = world(true);
+    confirm(&mut w);
+    w.rt.flush_net(&w.ctx);
+    let (_, step) = w.rt.core.debug_link_messaging_device(&w.ctx).unwrap();
+    w.rt.settle(&step);
+    w
+}
+
+#[test]
+fn an_acknowledged_state_outside_the_own_chain_is_settled_by_reading_the_record() {
+    // The record is the device's own, for its current state.
+    let mut w = world(true);
+    confirm(&mut w);
+    w.rt.flush_net(&w.ctx);
+    let mut w = stranded(w);
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::NeedsAttention));
+    w.rt.flush_net(&w.ctx);
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::Ready));
+    assert_eq!(puts(&w).len(), 1, "nothing had to be written");
+}
+
+#[test]
+fn an_older_record_of_the_own_chain_is_replaced_after_the_read() {
+    let mut w = stranded(behind_by_one());
+    for _ in 0..3 {
+        w.rt.flush_net(&w.ctx);
+        w.rt.tick(DAY / 12);
+        turn(&mut w);
+    }
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::Ready));
+    assert_eq!(stored(&w).evidence.tail.len(), 1, "the newer state stands");
+}
+
+#[test]
+fn a_lost_record_is_written_again_after_the_read() {
+    let w = behind_by_one();
+    w.rt.net.recovery_drop(&w.keys.locator);
+    let mut w = stranded(w);
+    for _ in 0..3 {
+        w.rt.flush_net(&w.ctx);
+        w.rt.tick(DAY / 12);
+        turn(&mut w);
+    }
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::Ready));
+    stored(&w).verify().expect("verifies");
+}
+
+/// A record this device cannot verify is never overwritten and never taken as its own. It is read once a day, or when
+/// the person asks.
+#[test]
+fn a_record_that_does_not_verify_stays_a_conflict_and_is_read_again_when_asked() {
+    let mut w = world(true);
+    confirm(&mut w);
+    w.rt.flush_net(&w.ctx);
+    let (_, good) = w.rt.net.recovery_record(&w.keys.locator).unwrap();
+    w.rt.net.recovery_replace(&w.keys.locator, vec![0; 64]);
+    let mut w = stranded(w);
+    assert_eq!(reads(&w), 1);
+    w.rt.flush_net(&w.ctx);
+    turn(&mut w);
+    assert_eq!(reads(&w), 0, "not on every turn");
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::NeedsAttention));
+    assert_eq!(puts(&w).len(), 1, "nothing is written over it");
+    w.rt.tick(DAY);
+    turn(&mut w);
+    assert_eq!(reads(&w), 1, "once a day");
+    w.rt.flush_net(&w.ctx);
+    w.rt.net.recovery_replace(&w.keys.locator, good);
+    w.rt.dispatch(&w.ctx, "retry", IntentBody::RetryRecoveryRecord);
+    assert_eq!(reads(&w), 1, "trying again reads the record");
+    w.rt.flush_net(&w.ctx);
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::Ready));
+}
+
 /// A refresh renews a record that is already saved. A Home that finds the new one too large still holds the old one, so
 /// the status stays and OM keeps trying: a Home drops a record that nobody writes for a long time.
 #[test]

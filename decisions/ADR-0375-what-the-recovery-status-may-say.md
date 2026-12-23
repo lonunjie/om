@@ -58,3 +58,16 @@ Section 3 stops writing for a head whose record is too large. It did not conside
 - When 90 days have passed since the first such refusal and no write was accepted since, the status is `too_large`. Attempts go on, and an accepted one ends it. On a device in regular use, the saved record then still has about seven months.
 
 A head with no saved record is treated as before.
+
+## Amendment 2026-12-24: a conflict is settled by reading the record
+
+Core stops writing when the last acknowledged record names an account state that is not in the device's own chain. Writing against it could overwrite another writer's record. Nothing ended that stop: "Try again" sent and read nothing, and an account change did not help either.
+
+The device now reads the record, once a day or when the person asks, and decides by what it can verify itself:
+
+- **A record of its own chain, for the current state or a later one:** it counts, as in section 1.
+- **An older record of its own chain:** it becomes the acknowledged one, and the usual schedule replaces it by compare-and-swap.
+- **No record:** writing starts again from nothing. If a record appears in between, the Home refuses the write and Core reads that record.
+- **A record that does not verify:** the conflict stays, the status is "needs attention", and nothing is written over it. Only a new safety code, which keeps its record elsewhere, ends this.
+
+No check is weaker than before: every record is verified as for a refused compare-and-swap (ADR-0199 section 6).
