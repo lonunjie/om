@@ -301,7 +301,8 @@
         "calls",
         "expressive_media",
         "portability",
-        "local_delivery"
+        "local_delivery",
+        "communities_publications"
       ],
       "distribution_kind": "project_pwa_origin",
       "claims": [],
@@ -310,7 +311,8 @@
       "calls_waiver_adr": "ADR-0340",
       "expressive_media_waiver_adr": "ADR-0347",
       "portability_waiver_adr": "ADR-0347",
-      "local_delivery_waiver_adr": "ADR-0347"
+      "local_delivery_waiver_adr": "ADR-0347",
+      "communities_publications_waiver_adr": "ADR-0347"
     }
   ]
 }

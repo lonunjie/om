@@ -2350,8 +2350,8 @@ export const backupCopy = {
   holds: {
     heading: "What is in a backup file",
     yes: "Your chats: who you talked to and every message, as they are on this device.",
-    no: "Not your account, your keys or your safety code. A backup lets you read old chats; it cannot send as you. To talk to someone again after losing a device, ask for a new invite.",
-    care: "Anyone who has the file and its password can read your chats, so keep both private. Nobody at OM can open the file or recover the password.",
+    no: "Not your account, your keys or your safety code. A backup lets you read old chats; it cannot send as you. Channels are the exception: the file holds the keys of channels you made on this device. To talk to someone again after losing a device, ask for a new invite.",
+    care: "Anyone who has the file and its password can read your chats and post in your channels, so keep both private. Nobody at OM can open the file or recover the password.",
   },
   save: {
     heading: "Save a backup file",

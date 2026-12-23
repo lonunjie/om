@@ -29,6 +29,6 @@ export const LARGE_ROOMS_ON = CANARY;
  * VITE_OM_LOCAL_DELIVERY=1. Both release Core modules carry the commands; the per-contact choice is off until the person turns it on. */
 export const LOCAL_DELIVERY_ON = CANARY || import.meta.env.VITE_OM_LOCAL_DELIVERY === "1";
 
-/** Channels (ADR-0365): public posts read by link. On in a bundle built with VITE_OM_CHANNELS=1.
+/** Channels (ADR-0365): public posts read by link. On in production and release builds, or in a dev bundle built with VITE_OM_CHANNELS=1.
  * Both release Core modules carry the engine. */
-export const CHANNELS_ON = import.meta.env.VITE_OM_CHANNELS === "1";
+export const CHANNELS_ON = CANARY || import.meta.env.VITE_OM_CHANNELS === "1";
