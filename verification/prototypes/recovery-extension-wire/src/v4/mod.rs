@@ -5,6 +5,8 @@ mod controller;
 mod kit;
 mod record;
 mod sheet;
+#[path = "../v5/mod.rs"]
+mod v5;
 
 use super::*;
 use om_core::crypto::{hex, sha256};

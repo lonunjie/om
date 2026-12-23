@@ -2,7 +2,7 @@
 //! Raw test-key primitives for the independent Python encoder. No protocol encoding is done here.
 
 use om_core::crypto::pqxdh::x25519_pub;
-use om_core::crypto::sig::DeviceSigner;
+use om_core::crypto::sig::{DeviceSigner, verify};
 use om_core::crypto::{hex, unhex};
 use std::io::{self, Read};
 
@@ -13,6 +13,15 @@ fn main() {
         let seed = unhex(&args.next().unwrap()).unwrap().try_into().unwrap();
         assert!(args.next().is_none());
         println!("{}", hex(&x25519_pub(&seed)));
+        return;
+    }
+    if seed == "--verify" {
+        let mut next = || unhex(&args.next().unwrap()).unwrap();
+        let (public, signature) = (next(), next());
+        assert!(args.next().is_none());
+        let mut preimage = Vec::new();
+        io::stdin().read_to_end(&mut preimage).unwrap();
+        println!("{}", verify(&public, &preimage, &signature).is_ok());
         return;
     }
     let seeds = unhex(&seed).unwrap();
