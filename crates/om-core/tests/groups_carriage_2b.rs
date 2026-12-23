@@ -4043,3 +4043,6 @@ fn chosen_admin_rights_hold_for_a_device_that_gets_them_late() {
 
 #[path = "groups_carriage_2b/member_invite.rs"]
 mod member_invite;
+
+#[path = "groups_carriage_2b/moderation.rs"]
+mod moderation;

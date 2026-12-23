@@ -5586,3 +5586,36 @@ fn a_group_from_before_moderation_offers_none_of_it_and_still_removes_people() {
     run(&mut devs, 1, out).unwrap();
     assert_eq!(seen(&devs[0], &conv).summary.members, 2);
 }
+
+#[test]
+fn the_moderation_settings_read_what_the_screens_send() {
+    use om_core::groups::moderation::Limit;
+    let read = |j: serde_json::Value| serde_json::from_value::<Setting>(j).unwrap();
+    let account = || "aa".to_string();
+    assert_eq!(
+        read(serde_json::json!({ "ban": { "account": "aa", "banned": true } })),
+        ban("aa", true, None)
+    );
+    assert_eq!(
+        read(serde_json::json!({ "timeout": { "account": "aa", "until": null } })),
+        pause("aa", None)
+    );
+    assert_eq!(
+        read(serde_json::json!({
+            "limits": { "account": "aa", "limits": ["post", "upload", "react", "links"], "until": 9 }
+        })),
+        Setting::Limits {
+            account: account(),
+            limits: Limit::ALL.to_vec(),
+            until: Some(9),
+        }
+    );
+    assert_eq!(
+        read(serde_json::json!({ "slow_mode": null })),
+        Setting::SlowMode(None)
+    );
+    assert_eq!(
+        read(serde_json::json!({ "slow_mode": 30 })),
+        Setting::SlowMode(Some(30))
+    );
+}
