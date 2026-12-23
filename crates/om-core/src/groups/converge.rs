@@ -110,6 +110,9 @@ pub struct Wanted {
     /// The ids of the last requests, any of which may still be answered.
     #[serde(default)]
     pub(super) asked: Vec<String>,
+    /// Devices whose answer this one could not accept: not asked again until every other one was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) unproven: Vec<String>,
     /// The KeyPackage released with them (hex), and when it was made.
     #[serde(default)]
     pub(super) key_package: Option<(String, u64)>,
@@ -439,6 +442,7 @@ impl AppState {
             tries: 0,
             next_ms: now_ms,
             asked: vec![],
+            unproven: vec![],
             key_package: None,
         });
         past.wanted.sort_by(|a, b| a.place().cmp(&b.place()));
@@ -553,5 +557,81 @@ pub(super) fn readded(body: &[u8]) -> R<Vec<Vec<u8>>> {
             .map(|d| d.b().map(<[u8]>::to_vec).map_err(bad))
             .collect(),
         Some(_) => err("malformed"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::groups::*;
+
+    /// A group of an admin (1) and an ordinary member (2), whose role also grants `extra`.
+    fn base(extra: &[&str]) -> GroupState {
+        let mut g = genesis(&GenesisParams {
+            conversation_id: vec![9; 32],
+            creator: Principal::account(vec![1; 32]),
+            creator_incarnation: vec![1; 16],
+            creator_device: vec![1; 16],
+            admin_role_id: vec![0xa0; 16],
+            member_role_id: vec![0xa1; 16],
+            name: "Book club".into(),
+            protection: 1,
+        })
+        .unwrap();
+        for r in g.role_definitions.iter_mut().filter(|r| r.id[0] == 0xa1) {
+            for c in extra {
+                if !r.grants.iter().any(|g| g == c) {
+                    r.grants.push(c.to_string());
+                }
+            }
+            r.grants.sort();
+        }
+        g.membership.push(person(2, 0xa1));
+        g
+    }
+
+    fn person(n: u8, role: u8) -> Member {
+        Member {
+            principal: Principal::account(vec![n; 32]),
+            incarnation: vec![n; 16],
+            role_ids: vec![vec![role; 16]],
+            endpoint_policy: 1,
+        }
+    }
+
+    #[test]
+    fn a_later_state_is_believed_as_far_as_its_signer_could_have_made_it() {
+        let who = |n: u8| Principal::account(vec![n; 32]);
+        let later = |g: &GroupState, new: Option<Member>, name: &str| {
+            let mut l = g.clone();
+            l.previous_state_hash = Some(g.hash().to_vec());
+            l.state_version += 1;
+            l.mls_epoch_ref += 2;
+            l.profile.name = name.into();
+            l.membership.extend(new);
+            l
+        };
+        let (plain, may_admit) = (base(&[]), base(&["room.invite", "room.manage_admission"]));
+        let new = || Some(person(3, 0xa1));
+        for (g, new, name, by, believed) in [
+            // an admin: anything
+            (&plain, new(), "Other", 1, true),
+            // a member: nothing, unless its role lets it admit people, and then only that
+            (&plain, None, "Book club", 2, true),
+            (&plain, None, "Other", 2, false),
+            (&plain, new(), "Book club", 2, false),
+            (&may_admit, new(), "Book club", 2, true),
+            (&may_admit, new(), "Other", 2, false),
+            (&may_admit, Some(person(3, 0xa0)), "Book club", 2, false),
+            // someone who is not in the group: never, also not when the later state says so
+            (&may_admit, new(), "Book club", 3, false),
+        ] {
+            let l = later(g, new, name);
+            assert_eq!(
+                later_state_proven(g, &l, &who(by)),
+                believed,
+                "{by} {name} {}",
+                l.membership.len()
+            );
+        }
     }
 }

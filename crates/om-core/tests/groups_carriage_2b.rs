@@ -9,10 +9,10 @@ mod common;
 
 use om_core::api::*;
 use om_core::crypto::hex;
-use om_core::groups::GroupError;
 use om_core::groups::carriage::{self as cg, *};
 use om_core::groups::flow::*;
 use om_core::groups::room::{self, Setting};
+use om_core::groups::{GroupError, GroupState, Principal};
 use om_core::host::Step;
 use om_core::runtime::{LoopbackNetwork, Runtime, settle_all};
 use std::collections::BTreeMap;
@@ -3707,6 +3707,218 @@ fn a_welcome_nobody_asked_for_does_not_move_a_group() {
         ps[1].open(&s.wrapper).unwrap();
     }
     assert!(!behind(&ps[1], &conv), "the real one does");
+}
+
+/// Bob is behind, Carol and Dave (ordinary members) hold Alice's better change, and Alice, asked first, is away. Returns
+/// the one Bob asks next, with its real answer still in its outbox, and the other one.
+fn asks_an_ordinary_member(rename_too: bool) -> (Vec<P>, Vec<u8>, usize, usize) {
+    let (mut ps, conv) = four(&[1, 2, 3]);
+    ps[0].dob(rename(&conv, "Sooner")).unwrap();
+    ps[1].dob(admins_invite(&conv)).unwrap();
+    let from_alice = pack(&mut ps, 0);
+    pack(&mut ps, 1);
+    for to in [1, 2, 3] {
+        deliver(&mut ps, &from_alice, to);
+    }
+    if rename_too {
+        ps[0].dob(rename(&conv, "Later")).unwrap();
+        let f = pack(&mut ps, 0);
+        deliver(&mut ps, &f, 2);
+        deliver(&mut ps, &f, 3);
+    }
+    let first = pack(&mut ps, 1);
+    assert_eq!(first.iter().map(|x| x.0).collect::<Vec<_>>(), [0]);
+    tick_all(&mut ps, 61_000);
+    ps[1].settle_commits();
+    let ask = pack(&mut ps, 1);
+    let [(asked, w)] = &ask[..] else {
+        panic!("one request, {}", ask.len())
+    };
+    ps[*asked].open(w).unwrap();
+    (ps, conv, *asked, 5 - *asked)
+}
+
+fn readd_answer(p: &P) -> Outbound {
+    (p.outbox().iter())
+        .map(|o| o.to_outbound().unwrap())
+        .find(|o| matches!(o.wire, GroupWire::ReaddWelcome { .. }))
+        .expect("an answer")
+}
+
+/// The answer of `by` with its state changed by `f` and signed by `by`, as a member with its own client could send it.
+fn forged_answer(ps: &mut [P], by: usize, f: impl Fn(&mut GroupState, &Principal)) -> Vec<u8> {
+    let me = Principal::account(om_codec::cbor::unhex(&account_of(&ps[by])));
+    let mut out = readd_answer(&ps[by]);
+    if let GroupWire::ReaddWelcome { state, .. } = &mut out.wire {
+        let mut st = GroupState::decode(&om_codec::cbor::unhex(state)).unwrap();
+        st.previous_state_hash = Some(st.hash().to_vec());
+        st.state_version += 1;
+        f(&mut st, &me);
+        *state = hex(&st.encode());
+    }
+    ps[by].seal(&out).unwrap().remove(0).wrapper
+}
+
+/// ADR-0367 section 5, rule 4: a later state is believed only as far as its signer could have made it alone.
+#[test]
+fn an_ordinary_member_cannot_answer_with_a_state_it_could_not_have_made() {
+    type Forge = fn(&mut GroupState, &Principal);
+    let forgeries: [(&str, Forge); 7] = [
+        ("themselves as admin", |g, me| {
+            let id = room::admin_role(g).unwrap().id.clone();
+            let m = g.membership.iter_mut().find(|m| m.principal == *me);
+            m.unwrap().role_ids = vec![id];
+        }),
+        ("themselves in governance", |g, me| {
+            g.governance.principals.push(me.clone());
+            g.governance.principals.sort();
+        }),
+        ("someone removed", |g, me| {
+            let admin = room::admin_role(g).unwrap().id.clone();
+            let i = (g.membership.iter())
+                .position(|m| m.principal != *me && !m.role_ids.contains(&admin))
+                .unwrap();
+            g.membership.remove(i);
+        }),
+        ("someone as another member", |g, me| {
+            let m = g.membership.iter_mut().find(|m| m.principal != *me);
+            m.unwrap().incarnation = vec![0x5a; 16];
+        }),
+        ("another coordinator", |g, _| {
+            g.coordinator_succession.insert(0, vec![0x5c; 16]);
+        }),
+        // Members may invite here, but an invitation is completed by someone who may admit.
+        ("someone new", |g, me| {
+            let mut m = g.member(me).unwrap().clone();
+            m.principal = Principal::account(vec![0xee; 32]);
+            m.incarnation = vec![0x5b; 16];
+            g.membership.push(m);
+            g.membership.sort_by(|a, b| a.principal.cmp(&b.principal));
+        }),
+        ("a new admin", |g, _| {
+            let id = room::admin_role(g).unwrap().id.clone();
+            let mut m = g.membership[0].clone();
+            m.principal = Principal::account(vec![0xee; 32]);
+            m.incarnation = vec![0x5b; 16];
+            m.role_ids = vec![id];
+            g.membership.push(m);
+            g.membership.sort_by(|a, b| a.principal.cmp(&b.principal));
+        }),
+    ];
+    for (what, f) in forgeries {
+        let (mut ps, conv, hostile, honest) = asks_an_ordinary_member(false);
+        let before = head(&ps[1], &conv);
+        let w = forged_answer(&mut ps, hostile, f);
+        let r = ps[1].open(&w).unwrap_or_else(|e| panic!("{what}: {}", e.0));
+        assert!(
+            (r.events.iter()).any(|e| matches!(e, GroupEvent::Dropped("welcome_state_unproven"))),
+            "{what}: {:?}",
+            r.events
+        );
+        assert_eq!(head(&ps[1], &conv), before, "{what}: nothing moved");
+        assert!(behind(&ps[1], &conv), "{what}");
+        say(&mut ps[1], &conv, "still writing here").unwrap();
+        // The same answer again is no answer any more, also after a restart.
+        ps[1].restart();
+        assert!(ps[1].open(&w).is_err(), "{what}");
+        // The next one asked is somebody else, at once, and that answer counts.
+        ps[1].settle_commits();
+        let next = pack(&mut ps, 1);
+        let asked: Vec<_> = next.iter().map(|x| x.0).collect();
+        assert!(asked.contains(&honest), "{what}: {asked:?}");
+        for (to, w) in next.iter().filter(|x| x.0 == honest) {
+            let _ = ps[*to].open(w);
+        }
+        talk_it_out(&mut ps, &[0, 1, honest]);
+        one_group(&mut ps, &conv, &[0, 1, honest], what);
+        assert_eq!(ps[1].detail(&conv).summary.members, 4, "{what}");
+    }
+}
+
+/// An honest ordinary member cannot vouch for what an admin changed since; the device gets back through that admin.
+#[test]
+fn a_later_change_by_an_admin_is_not_taken_from_an_ordinary_member() {
+    let (mut ps, conv, asked, other) = asks_an_ordinary_member(true);
+    for by in [asked, other] {
+        let f = pack(&mut ps, by);
+        let told = deliver(&mut ps, &f, 1);
+        assert!(
+            told.iter()
+                .any(|e| matches!(e, GroupEvent::Dropped("welcome_state_unproven"))),
+            "{told:?}"
+        );
+        assert!(behind(&ps[1], &conv));
+        for to in [0, 5 - by] {
+            deliver(&mut ps, &f, to);
+        }
+        ps[1].settle_commits();
+        if by == asked {
+            let next = pack(&mut ps, 1);
+            deliver(&mut ps, &next, other);
+        }
+    }
+    talk_it_out(&mut ps, &[0, 1, 2, 3]);
+    one_group(&mut ps, &conv, &[0, 1, 2, 3], "through the admin");
+    assert_eq!(ps[1].detail(&conv).summary.name, "Later");
+}
+
+/// ADR-0317, ADR-0336: the Welcome of a big group does not fit in one frame. The answer then goes through a BlobStore
+/// like an invitation's Welcome. The size limit is lowered here instead of building a group of that size.
+#[test]
+fn a_recovery_welcome_too_large_for_one_frame_goes_through_a_blob() {
+    let (mut ps, conv, _) = two_admins();
+    ps[0].dob(rename(&conv, "Sooner")).unwrap();
+    ps[1].dob(admins_invite(&conv)).unwrap();
+    let from_alice = pack(&mut ps, 0);
+    pack(&mut ps, 1);
+    deliver(&mut ps, &from_alice, 1);
+    deliver(&mut ps, &from_alice, 2);
+    let ask = pack(&mut ps, 1);
+    deliver(&mut ps, &ask, 0);
+    let out = readd_answer(&ps[0]);
+    cg::set_direct_limit_for_test(Some(2_000));
+    assert_eq!(ps[0].seal(&out).unwrap_err().0, "large_frame");
+    let (r, step) = core!(ps[0], group_large_prepare, &out).unwrap();
+    assert!(ps[0].rt.settle(&step));
+    let (_, pieces) = r.unwrap();
+    assert!(!pieces.is_empty());
+    for (id, ct) in &pieces {
+        let receipt = om_core::host::BlobReceipt {
+            read_cap: vec![1; 32],
+            locations: vec!["https://home.example/v1/blobs/b".into()],
+            digest: om_core::attach::ciphertext_digest(ct),
+            expires_at: None,
+        };
+        let (r, step) = core!(ps[0], group_large_receipt, id, &receipt).unwrap();
+        assert!(ps[0].rt.settle(&step));
+        r.unwrap();
+    }
+    let (r, step) = core!(ps[0], group_large_send, &out).unwrap();
+    assert!(ps[0].rt.settle(&step));
+    let sealed = r.unwrap();
+    assert_eq!(sealed.len(), 1);
+    let before = head(&ps[1], &conv);
+    assert_eq!(
+        ps[1].open(&sealed[0].wrapper).unwrap_err().0,
+        "large_frame_fetch"
+    );
+    assert_eq!(
+        head(&ps[1], &conv),
+        before,
+        "without the blob nothing moves"
+    );
+    let blobs: Vec<&[u8]> = pieces.iter().map(|(_, ct)| ct.as_slice()).collect();
+    let (r, step) = core!(ps[1], group_frame_receive_large, &sealed[0].wrapper, &blobs).unwrap();
+    assert!(ps[1].rt.settle(&step));
+    cg::set_direct_limit_for_test(None);
+    let r = r.unwrap();
+    assert!(
+        (r.events.iter()).any(|e| matches!(e, GroupEvent::CaughtUp { .. })),
+        "{:?}",
+        r.events
+    );
+    talk_it_out(&mut ps, &[0, 1, 2]);
+    one_group(&mut ps, &conv, &[0, 1, 2], "through a blob");
 }
 
 #[test]

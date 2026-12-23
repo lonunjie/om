@@ -154,7 +154,8 @@ impl AppState {
     ) -> R<()> {
         let w = self.group_past[conv].wanted[i].clone();
         let me = h(ctx.engine.device_id());
-        let to = self.group_answerers(conv, &w, &me, &h(&ctx.my_account))?;
+        let mut to = self.group_answerers(conv, &w, &me, &h(&ctx.my_account))?;
+        to.retain(|(d, _)| !w.unproven.contains(d));
         let profile = match self
             .group_mls_id(&un(conv)?)
             .and_then(|g| mls(ctx.engine.group_profile(&g)))
@@ -168,6 +169,7 @@ impl AppState {
             let w = &mut self.group_past.get_mut(conv).expect("listed").wanted[i];
             w.tries = w.tries.max(FAST_TRIES);
             w.next_ms = ctx.now_ms.saturating_add(SLOW_MS);
+            w.unproven.clear();
             return Ok(());
         };
         let key_package = match w
@@ -228,15 +230,14 @@ impl AppState {
         if !member(my_account) {
             return Ok(vec![]);
         }
-        let place = |d: &str| {
-            if d == w.rank.device {
-                0
-            } else {
-                st.coordinator_succession
-                    .iter()
-                    .position(|x| h(x) == d)
-                    .map_or(usize::MAX, |i| i + 1)
-            }
+        // The answer of someone who may change the group is believed whatever has changed since; so they come first.
+        let place = |d: &str, a: &str| {
+            let next = (st.coordinator_succession.iter())
+                .position(|x| h(x) == d)
+                .unwrap_or(usize::MAX);
+            let trusted =
+                un(a).is_ok_and(|a| super::super::whole_admin(&st, &Principal::account(a)));
+            (d != w.rank.device, !trusted, next)
         };
         let mut v: Vec<_> = (w.devices.iter())
             .filter(|(d, r)| {
@@ -244,7 +245,7 @@ impl AppState {
                     && member(&r.account)
                     && un(d).is_ok_and(|d| self.group_carriage.peer(conv, &d).is_some())
             })
-            .map(|(d, r)| (place(d), d.clone(), r.account.clone()))
+            .map(|(d, r)| (place(d, &r.account), d.clone(), r.account.clone()))
             .collect();
         v.sort();
         Ok(v.into_iter().map(|(_, d, a)| (d, a)).collect())
@@ -279,7 +280,7 @@ impl AppState {
             Some("readd_other_branch")
         } else if self.group_behind(&conv) {
             Some("readd_not_settled")
-        } else if answered.iter().any(|(id, _, _)| *id == h(&req.request_id))
+        } else if answered.iter().any(|(id, ..)| *id == h(&req.request_id))
             || (answered.iter())
                 .filter(|(_, d, at)| *d == h(device) && *at > hour)
                 .count()
@@ -306,6 +307,13 @@ impl AppState {
             env!(ctx),
             ctx.signer,
         )?;
+        // Too large for one frame (many devices that never refreshed their leaf): answering would take this device to an
+        // epoch nobody can follow, so the whole step is undone.
+        cg::encode_frame(&cg::FrameBody::Recovery {
+            binding: p.signed_binding.clone(),
+            commit: p.commit.clone(),
+            request: signed.to_vec(),
+        })?;
         let me = h(ctx.engine.device_id());
         for (d, r) in self.group_dir(&conv) {
             if d == me {
@@ -622,7 +630,8 @@ impl AppState {
 
     /// A Welcome that names a request of this device. The carriage proved who signed the state and every device in
     /// `directory`. Accepted only for the wanted Commit's state or one that follows it, signed by someone who is in the
-    /// group there, and only if it holds this person as the same member. Until all of it holds, nothing changes.
+    /// group there, and only if it holds this person as the same member. Until all of it holds, nothing changes. `false`:
+    /// its state is not one its signer can vouch for, and another device is asked.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::groups) fn group_readd_welcome(
         &mut self,
@@ -634,7 +643,7 @@ impl AppState {
         state: &[u8],
         directory: &[(String, String, String)],
         rep: &mut GroupReply,
-    ) -> R<()> {
+    ) -> R<bool> {
         let key = h(conv);
         let w = self
             .group_past
@@ -676,6 +685,23 @@ impl AppState {
         if !same_member || !follows {
             return err("welcome_state_mismatch");
         }
+        let by = (w.devices.get(&h(signer))).ok_or(GroupError("state_signer_not_on_branch"))?;
+        if st.state_version > base.state_version
+            && !super::super::later_state_proven(&base, &st, &Principal::account(un(&by.account)?))
+        {
+            // That device has answered; the next one is asked at once, and the present branch stays in use.
+            let past = self.group_past.get_mut(&key).expect("found");
+            let open = (past.wanted.iter_mut())
+                .find(|x| x.commit == w.commit)
+                .expect("found");
+            open.asked.retain(|x| x != request_id);
+            open.unproven.push(h(signer));
+            open.tries = open.tries.saturating_sub(1);
+            open.next_ms = ctx.now_ms;
+            rep.events
+                .push(GroupEvent::Dropped("welcome_state_unproven"));
+            return Ok(false);
+        }
         let before = self.group(conv)?;
         self.group_branch_drop(ctx, conv)?;
         self.group_branch_join(ctx, conv, &st, welcome, directory, &key)?;
@@ -710,7 +736,7 @@ impl AppState {
             }),
         }
         self.group_calls_sync(ctx, conv, rep);
-        Ok(())
+        Ok(true)
     }
 
     /// Leave the present branch of a group for another one: its open Commit, its queued frames and its secrets go.

@@ -756,7 +756,7 @@ fn device_in(set: &std::collections::BTreeSet<[u8; 16]>, device: &[u8]) -> bool 
     <&[u8; 16]>::try_from(device).is_ok_and(|d| set.contains(d))
 }
 
-fn check_inviter(room: &GroupState, who: &Principal) -> R<()> {
+pub(super) fn check_inviter(room: &GroupState, who: &Principal) -> R<()> {
     let caps = room.capabilities_of(who);
     if !caps.contains("room.invite") || !caps.contains("room.manage_admission") {
         return err("not_authorized");

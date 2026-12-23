@@ -372,6 +372,11 @@ impl GroupCrypto for FakeGroupCrypto {
         {
             return Err(E("no_matching_key_package"));
         }
+        // OpenMLS does not even read a Welcome for a group it still holds; reading must say so before the KeyPackage is
+        // used up by trying to join
+        if self.groups.contains_key(&w.group_id) {
+            return Err(E("welcome_rejected"));
+        }
         w.members
             .iter()
             .map(|m| {

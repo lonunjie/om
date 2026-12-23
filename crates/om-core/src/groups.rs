@@ -1262,6 +1262,49 @@ fn has_full_admin(g: &GroupState) -> bool {
     })
 }
 
+/// In governance, or holding everything the `Admin` role grants.
+pub(crate) fn whole_admin(g: &GroupState, p: &Principal) -> bool {
+    let ceiling = g.ceiling_of(p);
+    g.is_governance(p)
+        || room::admin_role(g).is_some_and(|a| a.grants.iter().all(|c| ceiling.contains(c)))
+}
+
+/// Whether `later`, a state a device is asked to believe on the signature of `signer` alone, holds nothing that person
+/// could not have done alone at `base`, the last state this device can prove (ADR-0367 section 5). Someone in
+/// governance or with everything the `Admin` role grants is believed. Anyone else may only have admitted people, if
+/// they could at `base`, and with roles they could have given: everything but the new members must be as it was.
+pub(crate) fn later_state_proven(
+    base: &GroupState,
+    later: &GroupState,
+    signer: &Principal,
+) -> bool {
+    if base.member(signer).is_none() {
+        return false;
+    }
+    if whole_admin(base, signer) {
+        return true;
+    }
+    let new: Vec<_> = (later.membership.iter())
+        .filter(|m| base.member(&m.principal).is_none())
+        .collect();
+    if !new.is_empty()
+        && (rejoin::check_inviter(base, signer).is_err()
+            || new.iter().any(|m| {
+                m.principal.kind != PRINCIPAL_ACCOUNT
+                    || roles_within_ceiling(base, signer, &m.role_ids).is_err()
+            }))
+    {
+        return false;
+    }
+    let mut same = later.clone();
+    same.membership
+        .retain(|m| base.member(&m.principal).is_some());
+    same.state_version = base.state_version;
+    same.previous_state_hash = base.previous_state_hash.clone();
+    same.mls_epoch_ref = base.mls_epoch_ref;
+    same.hash() == base.hash()
+}
+
 /// Remove a member and everything that hangs on its incarnation: its invites (ADR-0128 rule 6), and its seat in
 /// governance. Refuses what would leave the group without members or without a governance principal.
 fn drop_member(next: &mut GroupState, who: &Principal) -> R<()> {

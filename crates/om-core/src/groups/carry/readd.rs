@@ -295,7 +295,7 @@ impl AppState {
             .map(|(e, c)| (hex(&e.device), hex(&c.account_id), hex(&c.signing_pk)))
             .collect();
         let mut rep = GroupReply::default();
-        self.group_readd_welcome(
+        let joined = self.group_readd_welcome(
             gctx,
             &un(room)?,
             &id,
@@ -305,6 +305,9 @@ impl AppState {
             &directory,
             &mut rep,
         )?;
+        if !joined {
+            return Ok(rep);
+        }
         for (e, cred) in &proven {
             // One member's ended route must not keep this device out; that member sends its next one by itself.
             if e.device[..] != *gctx.engine.device_id()
