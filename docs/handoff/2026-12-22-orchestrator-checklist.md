@@ -57,7 +57,7 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | An invitation by an ordinary member never completed | done | signed proof for the admin's device (ADR-0372) |
 | The screen says "Waiting to join" until the group is really there | done | the card can be removed and ends by itself after 14 days |
 | A change to a group could be missed until the next one | done | the screen read before it listened |
-| Groups larger than 32 people | done | 256 devices, by measurement on a desktop, not on a phone; 512 needs delivery confirmations in batches, planned with group files |
+| Groups larger than 32 people | done | 512 devices with larger groups on (256 off), by measurement on a desktop, not on a phone ([ADR-0369](../../decisions/ADR-0369-group-controls-people-expect.md) amendment) |
 | Channels (Publications) | done | create, post, edit, take back, share, follow, delete; keys in the backup ([ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md)); not yet tried on a real phone |
 | Copy text, photo viewer | done | the viewer is in one-to-one chats; groups get it with photos |
 | Not planned before the first release: presence, chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
