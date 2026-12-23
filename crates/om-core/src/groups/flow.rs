@@ -3093,9 +3093,11 @@ impl AppState {
                 loosened: false,
             }
         };
-        let moved: Vec<Change> = (a.difference(&b).map(|p| person("member_added", p)))
-            .chain(b.difference(&a).map(|p| person("member_removed", p)))
-            .filter(|c| c.field == "member_added" || !c.from.is_empty())
+        // People only: a service or bridge is not one.
+        let people = |p: &&Principal| p.kind == super::PRINCIPAL_ACCOUNT;
+        let moved: Vec<Change> = (a.difference(&b).filter(people))
+            .map(|p| person("member_added", p))
+            .chain((b.difference(&a).filter(people)).map(|p| person("member_removed", p)))
             .collect();
         if !moved.is_empty() {
             let log = self.group_member_log.entry(h(conv)).or_default();

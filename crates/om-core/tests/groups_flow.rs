@@ -4877,7 +4877,7 @@ fn run(devs: &mut [Dev], i: usize, intent: GroupIntent) -> Result<(), &'static s
     Ok(())
 }
 
-fn set(conv: &[u8], setting: Setting) -> GroupIntent {
+fn room_set(conv: &[u8], setting: Setting) -> GroupIntent {
     GroupIntent::RoomSetting {
         conversation_id: conv.to_vec(),
         setting,
@@ -4891,7 +4891,7 @@ fn rights(conv: &[u8], account: &str, rights: &[AdminRight], title: &str) -> Gro
         rights: rights.to_vec(),
         title: title.into(),
     };
-    set(conv, setting)
+    room_set(conv, setting)
 }
 
 fn named(conv: &[u8], name: &str) -> GroupIntent {
@@ -4899,7 +4899,7 @@ fn named(conv: &[u8], name: &str) -> GroupIntent {
         name: name.into(),
         description: String::new(),
     };
-    set(conv, setting)
+    room_set(conv, setting)
 }
 
 /// The group as the person using `d` sees it: what they may do is theirs.
@@ -4980,7 +4980,7 @@ fn an_admin_holds_exactly_the_chosen_rights_and_gives_no_more() {
         account: c.clone(),
         admin: false,
     };
-    run(&mut devs, 0, set(&conv, back)).unwrap();
+    run(&mut devs, 0, room_set(&conv, back)).unwrap();
     let p = person(&devs[3], &conv, &c);
     assert!(!p.admin && p.title.is_none() && p.rights.is_empty());
 }
@@ -4988,7 +4988,7 @@ fn an_admin_holds_exactly_the_chosen_rights_and_gives_no_more() {
 #[test]
 fn what_members_may_do_is_set_by_someone_who_may_and_holds_for_all() {
     let (mut devs, conv) = room();
-    let may = |right, allowed| set(&conv, Setting::MembersMay { right, allowed });
+    let may = |right, allowed| room_set(&conv, Setting::MembersMay { right, allowed });
     let e = run(&mut devs, 3, may(MemberRight::ChangeInfo, true));
     assert_eq!(e, Err("not_authorized"));
     assert_eq!(run(&mut devs, 3, named(&conv, "C")), Err("not_authorized"));
@@ -4999,8 +4999,8 @@ fn what_members_may_do_is_set_by_someone_who_may_and_holds_for_all() {
 
     run(&mut devs, 0, may(MemberRight::Pin, false)).unwrap();
     run(&mut devs, 0, may(MemberRight::Upload, false)).unwrap();
-    for d in 0..4 {
-        let v = seen(&devs[d], &conv);
+    for (d, dev) in devs.iter().enumerate().take(4) {
+        let v = seen(dev, &conv);
         assert_eq!(
             v.protection.members_may,
             [MemberRight::React, MemberRight::ChangeInfo],
@@ -5016,21 +5016,21 @@ fn a_second_owner_is_added_and_an_owner_is_removed() {
     let [a, b] = [1u8, 2].map(|n| om_core::crypto::hex(&[n; 32]));
     let out = |account: &str| {
         let account = account.into();
-        set(&conv, Setting::RemoveOwner { account })
+        room_set(&conv, Setting::RemoveOwner { account })
     };
     assert!(run(&mut devs, 3, out(&a)).is_err());
     let admin = Setting::Admin {
         account: b.clone(),
         admin: true,
     };
-    run(&mut devs, 0, set(&conv, admin)).unwrap();
+    run(&mut devs, 0, room_set(&conv, admin)).unwrap();
     // an admin who is not in charge cannot take an owner out
     assert!(run(&mut devs, 1, out(&a)).is_err());
     let put = Setting::Successor { account: b.clone() };
-    run(&mut devs, 0, set(&conv, put)).unwrap();
-    for d in 0..4 {
-        assert!(person(&devs[d], &conv, &a).owner, "device {d}");
-        assert!(person(&devs[d], &conv, &b).owner, "device {d}");
+    run(&mut devs, 0, room_set(&conv, put)).unwrap();
+    for (d, dev) in devs.iter().enumerate().take(4) {
+        assert!(person(dev, &conv, &a).owner, "device {d}");
+        assert!(person(dev, &conv, &b).owner, "device {d}");
     }
     run(&mut devs, 0, out(&b)).unwrap();
     assert!(!person(&devs[1], &conv, &b).owner && person(&devs[1], &conv, &b).admin);
@@ -5105,8 +5105,8 @@ fn a_persons_recent_messages_go_at_once_and_changes_say_who_made_them() {
     };
     assert_eq!(run(&mut devs, 1, sweep.clone()), Err("not_authorized"));
     run(&mut devs, 0, sweep).unwrap();
-    for d in 0..4 {
-        let shown: Vec<_> = (msgs(&devs[d], &conv).into_iter())
+    for (d, dev) in devs.iter().enumerate().take(4) {
+        let shown: Vec<_> = (msgs(dev, &conv).into_iter())
             .filter(|m| !m.deleted)
             .map(|m| m.text)
             .collect();

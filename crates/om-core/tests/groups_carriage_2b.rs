@@ -339,9 +339,10 @@ fn join_all(ps: &mut [P], creator: usize, invitees: &[usize], protection: u64) -
     // where an admin approves each new person, say yes to each (ADR-0189 section 3)
     let waiting: Vec<String> = (events(&reps).into_iter())
         .filter_map(|e| match e {
-            GroupEvent::AdmitBlocked { invite_id, reason } if reason == "join_needs_approval" => {
-                Some(invite_id)
-            }
+            GroupEvent::AdmitBlocked {
+                invite_id,
+                reason: "join_needs_approval",
+            } => Some(invite_id),
             _ => None,
         })
         .collect();
