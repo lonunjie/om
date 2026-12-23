@@ -38,7 +38,7 @@ import { NoticeLine } from "./notices";
 import { GroupRejoinReview } from "./GroupRejoin";
 import { GroupStatus } from "./GroupStatus";
 import { useGroupChat, usePeopleNames, type GroupEventsState } from "./hooks";
-import { groupApiOf, runGroupAction } from "./services";
+import { groupApiOf, runGroupAction, type GroupSharing } from "./services";
 import "../conversations/conversations.css";
 import "./groups.css";
 
@@ -79,6 +79,8 @@ export interface GroupChatProps {
   readonly archive?: ArchiveControl | undefined;
   /** Raising this opens the group's page (an alert about someone waiting to join leads there). */
   readonly pageRequest?: number | undefined;
+  /** How a group link is copied, shared and drawn on this host (ADR-0373). */
+  readonly sharing?: GroupSharing | undefined;
 }
 
 type Entry = { readonly kind: "message"; readonly m: GroupMessageView } | { readonly kind: "notice"; readonly n: GroupNoticeView };
@@ -91,7 +93,7 @@ function timeline(messages: readonly GroupMessageView[], notices: readonly Group
 }
 
 /** A group is an ordinary conversation with more people: the same header, bubbles and rhythm as a chat, plus who said it and a people sheet. */
-export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, pageRequest = 0 }: GroupChatProps) {
+export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, pageRequest = 0, sharing }: GroupChatProps) {
   const c = copy.chat;
   const api = groupApiOf(services);
   const [bump, setBump] = useState(0);
@@ -329,7 +331,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       <p className="om-visually-hidden" role="status">{said}</p>
       {sheet ? (
         <GroupDetails services={services} copy={copy} detail={detail} names={names} invites={invites} notices={notices} chats={chats} onChanged={changed}
-          onClose={() => { setSheet(false); }} onLeft={() => { setSheet(false); setSaid(copy.done.left); onLeft(); }} mute={mute} archive={archive} />
+          onClose={() => { setSheet(false); }} onLeft={() => { setSheet(false); setSaid(copy.done.left); onLeft(); }} mute={mute} archive={archive} sharing={sharing} />
       ) : null}
     </section>
   );

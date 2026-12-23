@@ -269,6 +269,73 @@ export interface GroupsCopy {
     readonly noRecent: string;
     readonly nameAndDescription: string;
   };
+  /** Links that let people ask to join (ADR-0373): the admin's page, the sheet of whoever opens one, and their waiting card. */
+  readonly links: {
+    readonly title: string;
+    readonly intro: string;
+    readonly none: string;
+    readonly make: string;
+    readonly makeTitle: string;
+    readonly name: string;
+    readonly ends: string;
+    /** "1 day", "30 days". */
+    readonly lasting: (seconds: number) => string;
+    readonly custom: string;
+    readonly customLabel: string;
+    readonly maxUses: string;
+    readonly maxUsesHint: string;
+    readonly create: string;
+    /** Said before the first link: older versions of OM stop following the group. */
+    readonly olderNote: string;
+    readonly approvalNote: string;
+    readonly openNote: string;
+    readonly by: (name: string | null) => string;
+    readonly endsOn: (epochMs: number) => string;
+    readonly used: (uses: number, max: number | null) => string;
+    readonly answeredBy: (names: readonly string[]) => string;
+    readonly you: string;
+    readonly beingMade: string;
+    readonly notReady: string;
+    readonly notHere: string;
+    readonly copy: string;
+    readonly copied: string;
+    readonly copyFailed: string;
+    readonly share: string;
+    readonly showQr: string;
+    readonly hideQr: string;
+    readonly qr: string;
+    readonly help: string;
+    readonly helpAsk: string;
+    readonly helpNote: string;
+    readonly helpAsked: string;
+    readonly end: string;
+    readonly endAsk: string;
+    readonly endNote: string;
+    readonly keep: string;
+    /** A request made by link, at the top of the group's page: the name is the person's own claim. */
+    readonly claimed: string;
+    readonly claimedSpoken: (name: string) => string;
+    readonly joinTitle: string;
+    readonly joinName: (name: string) => string;
+    readonly joinUnchecked: string;
+    readonly joinSeen: string;
+    readonly ask: string;
+    readonly notNow: string;
+    readonly asked: string;
+    readonly askedNote: string;
+    readonly ended: string;
+    readonly member: string;
+    readonly open: string;
+    readonly invalid: string;
+    readonly close: string;
+    readonly waitingTitle: (name: string) => string;
+    readonly waiting: string;
+    readonly unanswered: string;
+    readonly withdraw: string;
+    readonly withdrawLabel: (name: string) => string;
+    readonly clear: string;
+    readonly clearLabel: (name: string) => string;
+  };
   /** One person's page, and what an admin may do. */
   readonly person: {
     readonly owner: string;
@@ -408,6 +475,8 @@ export interface GroupsCopy {
     /** What an admin did to one person; `whom` is null for the person reading. */
     readonly person: Readonly<Record<"person_blocked" | "person_unblocked" | "person_paused" | "person_unpaused" | "person_limits", (who: string, whom: string | null) => string>>;
     readonly slowMode: (who: string, seconds: number | null) => string;
+    readonly linkAdded: (who: string) => string;
+    readonly linkEnded: (who: string) => string;
     /** `whom` is null for the person reading. */
     readonly ownerRemoved: (who: string, whom: string | null) => string;
     /** `whom` is null for the person reading. */

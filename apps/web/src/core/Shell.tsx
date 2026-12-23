@@ -5,6 +5,8 @@ import { hostBridge } from "@om/web-platform";
 import type { PickedFile } from "@om/platform-api";
 import { channelOfRow, useChannelSurface } from "../channels/screens";
 import { setPendingChannel, usePendingChannel } from "../channels/pendingChannel";
+import { setPendingGroupLink, usePendingGroupLink } from "../invite/pendingGroupLink";
+import { parseGroupLink, webGroupLink } from "../invite/groupLink";
 import { parseChannelLink } from "../channels/link";
 import type { ChannelStore } from "../channels/types";
 import { useIncomingShare, type IncomingShare, type ShareStore } from "../share/incomingShare";
@@ -13,7 +15,7 @@ import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type
 import {
   AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ExpressivePackImport, ConnectedProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions,
-  GroupChat, GroupComposer, GroupInvites, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, digestOfGroup, groupApiOf, useGroupEvents, useGroups, useHeldGroupInvites,
+  GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, digestOfGroup, groupApiOf, useGroupEvents, useGroups, useHeldGroupInvites,
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type OnboardingPlatform,
 } from "@om/ui";
 import { OmMark, useScheduledSender } from "@om/ui";
@@ -461,6 +463,16 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     sharing: { renderQr: invite?.renderQr ?? (() => null), copyText: (text) => copyText(text), ...(shareSheet === undefined || shareSheet.state === "unavailable" ? {} : { share: (content) => shareSheet.api.share(content) }) },
     onSelect: (id) => { select(id); }, onBack: () => { toChats(); }, pendingLink: channelLink, onPendingTaken: takeChannelLink,
   });
+  // A group link opened in this tab, pasted or scanned (ADR-0373): the sheet reads it here and sends nothing until "Ask to join".
+  const groupLink = usePendingGroupLink();
+  const openGroupLink = useCallback((text: string): boolean => {
+    const link = ROOMS_OFFERED ? parseGroupLink(text) : null;
+    if (link === null) return false;
+    setNewChat(null);
+    setPendingGroupLink(link);
+    return true;
+  }, []);
+  const closeGroupLink = (): void => { setPendingGroupLink(null); };
   const channelOpen = channelOfRow(selected) !== null;
   // An address that names nothing real (a chat that is not here, a step this host does not have) falls back to the root, not to an error.
   const relinked = selected === null ? undefined : chatRows?.find((c) => c.relinkedFrom === selected);
@@ -668,9 +680,12 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     if (channels !== undefined && parseChannelLink(query, { allowLoopbackHttp: true }) !== null) {
       return [{ id: "use-channel", kind: "action", label: channelsCopy.openLink, keywords: channelsCopy.keywords, run: () => { setOmniOpen(false); go(CHATS); channelSurface.openLink(query.trim()); } }];
     }
+    if (ROOMS_OFFERED && parseGroupLink(query) !== null) {
+      return [{ id: "use-group-link", kind: "action", label: t.omniActions.useLink, keywords: t.omniKeywords.useLink, run: () => { setOmniOpen(false); go(CHATS); openGroupLink(query); } }];
+    }
     if (invite === undefined || !parseInviteLink(query).ok) return [];
     return [{ id: "use-link", kind: "action", label: t.omniActions.useLink, keywords: t.omniKeywords.useLink, run: () => { openNew("share", query.trim()); } }];
-  }, [invite, openNew, calls, list, channels]);
+  }, [invite, openNew, calls, list, channels, openGroupLink]);
   // Search over what this device has already decrypted, chats and groups: kept at rest only as ciphertext in this identity's vault (ADR-0208), read back after unlock, gone with the identity.
   const localSearch = useLocalSearch(services, searchStore);
   // The search function is pinned while the Omnibar is open, so a message arriving meanwhile cannot move a result under the person's finger (NV-06).
@@ -704,6 +719,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   } as const;
   // A channel's code scanned where an invitation is expected opens the same sheet as an opened channel link.
   const scannedChannel = (text: string): boolean => {
+    if (openGroupLink(text)) return true;
     if (channels === undefined || parseChannelLink(text, { allowLoopbackHttp: true }) === null) return false;
     setNewChat(null);
     channelSurface.openLink(text);
@@ -1030,6 +1046,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         detail={
           selected === null ? <div className="om-page om-page--empty"><span className="om-empty-art om-empty-art--mark"><OmMark size="6rem" /></span></div> : channelOpen ? channelSurface.detail : selectedIsGroup(selected) ? (
             <GroupChat
+              sharing={{ renderQr: invite?.renderQr ?? (() => null), copyText, linkFor: (text) => webGroupLink(text, globalThis.location.origin), ...(shareSheet === undefined || shareSheet.state === "unavailable" ? {} : { share: (content) => shareSheet.api.share(content) }) }}
               key={selected} services={services} copy={groupsCopy} groupId={asGroupId(selected)} chats={list.status === "ready" ? list.value : []}
               pageRequest={pageAsked !== null && pageAsked.chat === selected ? pageAsked.n : 0}
               expressive={expressive} attachmentCopy={conversationCopy.attachments}
@@ -1095,6 +1112,10 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
           <NewGroup services={services} copy={groupsCopy} chats={list.value} onCreated={() => { groups.refresh(); setNewGroupOpen(false); }} />
         </Sheet>
       ) : null}
+      {groupLink === null || !ROOMS_OFFERED ? null : groups.available ? (
+        <GroupLinkJoin key={`${services.ctx.profileId}:${groupLink}`} services={services} copy={groupsCopy} text={groupLink} onClose={closeGroupLink} onAsked={groups.refresh}
+          onOpenGroup={(id) => { closeGroupLink(); select(id as string as ConversationId); }} />
+      ) : groupsSetup === undefined ? null : <GroupsGate setup={groupsSetup} copy={groupsLoadCopy} newGroup={false} onClose={closeGroupLink} />}
       {groupsGateOpen !== null && groupsSetup !== undefined ? <GroupsGate setup={groupsSetup} copy={groupsLoadCopy} newGroup={groupsGateOpen === "new_group"} onClose={() => { setGroupsGateOpen(null); }} /> : null}
       <LiveRegion>{selected === null ? "" : t.conversationOpened}</LiveRegion>
     </>

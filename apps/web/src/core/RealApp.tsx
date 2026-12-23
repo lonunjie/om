@@ -13,6 +13,7 @@ import type { NearbyLinkService, NearbyService } from "../../../../packages/om-u
 import type { TypingService } from "../../../../packages/om-ui/src/conversations/typing";
 import { InstallAffordance } from "../install/InstallAffordance";
 import { homeScreenFirstSkipped, isIosBrowserTab, skipHomeScreenFirst } from "../install/useInstall";
+import { usePendingGroupLink } from "../invite/pendingGroupLink";
 import { getPendingInviteExtras, clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
 import { appStrings as t, homeScreenFirstCopy, joinInviteCopy, loadingLines, mixLines, ownershipLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy } from "../copy/en";
@@ -478,12 +479,14 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   const linkScan = useQrScanner(deviceScannerCopy);
   const approvalScan = useQrScanner(recoveryScannerCopy);
   const token = usePendingInvite();
+  // Whoever opened a group link (ADR-0373) goes straight into setup too: the link is held for this tab and shown once OM is ready.
+  const groupLink = usePendingGroupLink();
   // The very first run opens with the landing page; adding a further identity, or opening an invite link, goes straight into setup.
   // Setting up the delivery service restarts the app against it, and the Cloudflare sign-in returns to this page (or reloads it into a newer
   // version first, then starts the sign-in by itself): the person has already seen the landing page by then.
-  const [started, setStarted] = useState(!first || token !== null || relayJustConnected() || relaySetup?.cloudflare?.isReturn() === true || relaySetup?.cloudflare?.startPending?.() === true);
+  const [started, setStarted] = useState(!first || token !== null || groupLink !== null || relayJustConnected() || relaySetup?.cloudflare?.isReturn() === true || relaySetup?.cloudflare?.startPending?.() === true);
   const registry = useMemo<ActionRegistry>(() => createActionRegistry(), []);
-  const [homeScreenFirst, setHomeScreenFirst] = useState(() => !started && first && token === null && isIosBrowserTab() && !homeScreenFirstSkipped()); // never in the middle of a setup
+  const [homeScreenFirst, setHomeScreenFirst] = useState(() => !started && first && token === null && groupLink === null && isIosBrowserTab() && !homeScreenFirstSkipped()); // never in the middle of a setup
   const { theme } = useTheme();
   // An invite that came with a guest pass opens a one-field join screen instead of the landing page and setup (ADR-0354).
   const joinHost = getJoinHost();

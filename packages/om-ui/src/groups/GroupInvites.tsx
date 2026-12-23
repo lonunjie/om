@@ -67,7 +67,9 @@ export function GroupInvites({ services, copy, invites, chats, groupIds, onAnswe
   const over = (since: number): boolean => since > 0 && now() - since >= YES_LASTS_MS;
   // The person is told nothing when an admin says no or the invitation is withdrawn, so the card ends by itself or they put it away.
   // Core still takes a later yes of the group (ADR-0372 section 4), so putting it away is for this screen only, and says so.
-  const waiting = invites.filter((i) => i.dir === "incoming" && (i.state === "accepted" || i.state === "admitting")
+  // A request made through a link (ADR-0373) has no chat behind it and its own words: it is listed apart.
+  const linked = invites.filter((i) => i.dir === "incoming" && i.link !== undefined && (i.state === "accepted" || i.state === "admitting" || i.state === "expired"));
+  const waiting = invites.filter((i) => i.dir === "incoming" && i.link === undefined && (i.state === "accepted" || i.state === "admitting")
     && marks[i.id]?.removed !== true && !over(marks[i.id]?.yesMs ?? i.createdMs));
   // The groups there were when each yes was first seen: it ended well if there is a new one when it leaves the list. An invitation
   // does not name its group's id, and one that ends any other way just goes.
@@ -78,13 +80,13 @@ export function GroupInvites({ services, copy, invites, chats, groupIds, onAnswe
   };
   const [late, setLate] = useState<ReadonlySet<string>>(() => new Set());
   const waitingIds = waiting.map((i) => i.id).join();
-  useEffect(() => { remember(waiting.map((i) => i.id)); });
+  useEffect(() => { remember([...waiting, ...linked.filter((i) => i.state !== "expired")].map((i) => i.id)); });
   useEffect(() => {
     if (waitingIds === "") return;
     const t = setTimeout(() => { setLate((l) => new Set([...l, ...waitingIds.split(",")])); }, WAITING_CARD_AFTER_MS);
     return () => { clearTimeout(t); };
   }, [waitingIds]);
-  if (offered.length === 0 && waiting.length === 0 && arrived.length === 0 && said.size === 0) return null;
+  if (offered.length === 0 && waiting.length === 0 && linked.length === 0 && arrived.length === 0 && said.size === 0) return null;
   const names = new Map(chats.map((x) => [x.id as string, nameShown(x)]));
   // An invitation from someone whose name another contact also shows says so before you say yes (section 10).
   const same = findSameNames(chats.map((x) => ({ id: x.id, name: nameShown(x) })));
@@ -98,6 +100,13 @@ export function GroupInvites({ services, copy, invites, chats, groupIds, onAnswe
     if (!(r.ok && join)) setSaid((m) => new Map(m).set(i.id, r.ok ? c.declined : copy.refused(r.refused)));
     if (r.ok) onAnswered(join);
   };
+  const cancel = async (inviteId: string): Promise<void> => {
+    setBusy(inviteId);
+    const r = await runGroupAction(services, "group-link-cancel", { inviteId });
+    setBusy(null);
+    if (r.ok) onAnswered(false); else setSaid((m) => new Map(m).set(inviteId, copy.refused(r.refused)));
+  };
+  const l = copy.links;
   return (
     <section className="om-page om-stack" aria-label={c.heading}>
       {offered.map((i) => (
@@ -127,8 +136,18 @@ export function GroupInvites({ services, copy, invites, chats, groupIds, onAnswe
           ) : <Button variant="quiet" aria-label={c.waiting.removeLabel(i.groupName)} onClick={() => { setAsking(i.id); }}>{c.waiting.remove}</Button>}
         </div>
       ))}
+      {linked.map((i) => (
+        <div key={i.id} className="om-card om-group-invite" role="status">
+          <Text as="p" weight="bold"><bdi>{l.waitingTitle(i.groupName)}</bdi></Text>
+          <Text as="p" size="sm" tone="secondary">{i.state !== "expired" ? l.waiting : i.link?.ended === true ? l.ended : l.unanswered}</Text>
+          {i.state === "expired"
+            ? <Button variant="quiet" disabled={busy !== null} aria-label={l.clearLabel(i.groupName)} onClick={() => { void cancel(i.id); }}>{l.clear}</Button>
+            : <Button variant="quiet" disabled={busy !== null} aria-label={l.withdrawLabel(i.groupName)} onClick={() => { void cancel(i.id); }}>{l.withdraw}</Button>}
+          {said.has(i.id) ? <p>{said.get(i.id)}</p> : null}
+        </div>
+      ))}
       {arrived.map((id) => <p key={id} role="status" className="om-group-invite__said">{c.joined}</p>)}
-      {[...said].filter(([id]) => !offered.some((i) => i.id === id) && !arrived.includes(id)).map(([id, text]) => <p key={id} role="status" className="om-group-invite__said">{text}</p>)}
+      {[...said].filter(([id]) => !offered.some((i) => i.id === id) && !linked.some((i) => i.id === id) && !arrived.includes(id)).map(([id, text]) => <p key={id} role="status" className="om-group-invite__said">{text}</p>)}
     </section>
   );
 }

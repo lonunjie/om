@@ -11,3 +11,4 @@ export * from "./GroupStatus";
 export * from "./RoomSettings";
 export * from "./RoomScope";
 export * from "./protection";
+export * from "./GroupLinkJoin";

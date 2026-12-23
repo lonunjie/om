@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { GroupApi, GroupIntent, GroupStep } from "@om/platform-api";
 import type { ConversationServices } from "../conversations/services";
 
@@ -26,4 +27,13 @@ export async function runGroupAction(s: ConversationServices, actionId: string, 
   } catch {
     return { ok: false, refused: "unavailable" };
   }
+}
+
+/** How this host shows and passes on a group link (ADR-0373). Without it the link is only written out. */
+export interface GroupSharing {
+  readonly renderQr: (payload: string) => ReactNode;
+  readonly copyText: (text: string) => Promise<boolean>;
+  readonly share?: ((content: { readonly title: string; readonly url: string }) => Promise<unknown>) | undefined;
+  /** The web address a person sends: the token stays after the `#`, which no server sees. */
+  readonly linkFor: (text: string) => string;
 }

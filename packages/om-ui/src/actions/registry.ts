@@ -80,6 +80,8 @@ export const MAX_NEW_GROUP_INVITEES = 256 - 1;
 /** The recovery approval link (ADR-0203): its own prefix, never an enrollment link. */
 export const RECOVERY_APPROVAL_LINK = /^om:recover-approve\/[A-Za-z0-9_-]{16,200}$/;
 const id = (v: unknown): string | null => (typeof v === "string" && ID.test(v) ? v : null);
+/** The canonical form of a group link (ADR-0373); Core reads what is in it. */
+const GROUP_LINK = /^om:group\/[A-Za-z0-9_-]{16,2600}$/;
 /** A trimmed, non-empty address or address part of at most `max` UTF-16 units with no control characters. */
 const addressPart = (v: unknown, max: number): string | null => {
   if (typeof v !== "string") return null;
@@ -391,6 +393,29 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const g = id(p["conversationId"]); const a = id(p["account"]); const since = p["sinceMs"];
     if (!exactly(p, ["conversationId", "account", "sinceMs"]) || g === null || a === null || typeof since !== "number" || !Number.isSafeInteger(since) || since < 0) return null;
     return { group: { kind: "remove_recent_messages", conversationId: asGroupId(g), account: a, sinceMs: since } };
+  } },
+  // Group links (ADR-0373). Making, ending and helping are an admin's own taps; asking to join sends nothing before the person's tap.
+  "group-link-create": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const name = p["name"]; const expires = p["expires"]; const max = p["maxUses"];
+    const whole = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+    if (!exactly(p, ["conversationId", "name", "expires", ...(max === undefined ? [] : ["maxUses"])]) || g === null || typeof name !== "string" || name.trim() === "" || name.length > 64 || !whole(expires) || (max !== undefined && !whole(max))) return null;
+    return { group: { kind: "link_create", conversationId: asGroupId(g), name: name.trim(), expires, ...(max === undefined ? {} : { maxUses: max }) } };
+  } },
+  "group-link-end": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const r = id(p["joinRef"]);
+    return !exactly(p, ["conversationId", "joinRef"]) || g === null || r === null ? null : { group: { kind: "link_end", conversationId: asGroupId(g), joinRef: r } };
+  } },
+  "group-link-help": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const r = id(p["joinRef"]);
+    return !exactly(p, ["conversationId", "joinRef"]) || g === null || r === null ? null : { group: { kind: "link_help", conversationId: asGroupId(g), joinRef: r } };
+  } },
+  "group-link-join": { destructive: false, parse: (p) => {
+    const text = p["text"];
+    return !exactly(p, ["text"]) || typeof text !== "string" || !GROUP_LINK.test(text) ? null : { group: { kind: "link_join", text } };
+  } },
+  "group-link-cancel": { destructive: false, parse: (p) => {
+    const i = id(p["inviteId"]);
+    return !exactly(p, ["inviteId"]) || i === null ? null : { group: { kind: "link_cancel", inviteId: i } };
   } },
   "group-approve-join": { destructive: false, parse: (p) => {
     const i = id(p["inviteId"]);

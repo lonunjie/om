@@ -13,6 +13,7 @@ import type { ConversationServices } from "../conversations/services";
 import type { GroupsCopy } from "./copy";
 import type { PeopleNames } from "./hooks";
 import { GroupLeave } from "./GroupLeave";
+import { GroupLinks } from "./GroupLinks";
 import { GroupMembers, peopleRows, personLine } from "./GroupMembers";
 import { GroupPerson, hasPersonActions } from "./GroupPerson";
 import { GroupProfile } from "./GroupProfile";
@@ -20,11 +21,11 @@ import { ModerationSettings } from "./GroupModeration";
 import { NoticeLine } from "./notices";
 import { RoomScope } from "./RoomScope";
 import { RoomSettings, type SettingRow } from "./RoomSettings";
-import { groupApiOf, runGroupAction } from "./services";
+import { groupApiOf, runGroupAction, type GroupSharing } from "./services";
 import "./groups.css";
 
 type View =
-  | { readonly k: "top" | "people" | "send" | "add" | "more" | "admins" | "can" | "joining" | "safety" | "recent" | "profile" }
+  | { readonly k: "top" | "people" | "send" | "add" | "more" | "admins" | "can" | "joining" | "links" | "safety" | "recent" | "profile" }
   | { readonly k: "person"; readonly account: string };
 
 export interface GroupDetailsProps {
@@ -40,6 +41,7 @@ export interface GroupDetailsProps {
   readonly onLeft: () => void;
   readonly mute?: MuteControl | undefined;
   readonly archive?: ArchiveControl | undefined;
+  readonly sharing?: GroupSharing | undefined;
 }
 
 /** What the person using this device may decide, as Core answers it. An older Core says only whether they manage the group. */
@@ -55,7 +57,7 @@ export function mayOf(detail: GroupDetailView) {
  * The group's page (ADR-0369): at most five rows, the rest under "More controls" in plain groups. A control the person may not use is
  * not shown. One sheet; each row opens a page inside it with a way back.
  */
-export function GroupDetails({ services, copy, detail, names, invites, notices, chats, onChanged, onClose, onLeft, mute, archive }: GroupDetailsProps) {
+export function GroupDetails({ services, copy, detail, names, invites, notices, chats, onChanged, onClose, onLeft, mute, archive, sharing }: GroupDetailsProps) {
   const c = copy.page;
   const rows = copy.settings.rows;
   const [path, setPath] = useState<readonly View[]>([{ k: "top" }]);
@@ -98,7 +100,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
 
   const title: Readonly<Record<View["k"], string>> = {
     top: copy.members.title(group), people: c.people, person: person?.text ?? c.people, send: rows.send.title, add: rows.add.title, more: c.more,
-    admins: c.admins, can: c.membersCan, joining: c.joining, safety: c.safety, recent: c.recent, profile: c.nameAndDescription,
+    admins: c.admins, can: c.membersCan, joining: c.joining, safety: c.safety, links: copy.links.title, recent: c.recent, profile: c.nameAndDescription,
   };
   // Where the host keeps the list of changes separately from the timeline, ask it; newest first.
   const recent = (): readonly GroupNoticeView[] => {
@@ -120,11 +122,13 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
                   {detail.joinRequests?.map((r) => {
                     // Someone another member invited is usually nobody this person has met (ADR-0372): a neutral word, and who invited.
                     const by = r.invitedBy == null ? null : r.invitedByDisplay ?? label(r.invitedBy);
-                    const name = r.display ?? (by === null ? label(r.account) : c.newPerson);
-                    const spoken = r.display === null && by !== null ? `${name}, ${c.invitedBy(by)}` : name;
+                    // Someone who asked by link says their own name; nobody has checked it (ADR-0373).
+                    const claim = r.link != null && r.display === null ? r.claimedName ?? null : null;
+                    const name = r.display ?? claim ?? (by === null && r.link == null ? label(r.account) : c.newPerson);
+                    const spoken = claim !== null ? copy.links.claimedSpoken(name) : r.display === null && by !== null ? `${name}, ${c.invitedBy(by)}` : name;
                     return (
                       <li key={r.inviteId} className="om-group-members__row">
-                        <span className="om-group-members__who"><bdi className="om-group-members__name">{name}</bdi>{by === null ? null : <span className="om-group-members__sub"><bdi>{c.invitedBy(by)}</bdi></span>}</span>
+                        <span className="om-group-members__who"><bdi className="om-group-members__name">{name}</bdi>{by === null ? null : <span className="om-group-members__sub"><bdi>{c.invitedBy(by)}</bdi></span>}{r.link == null ? null : <span className="om-group-members__sub">{copy.links.claimed}</span>}</span>
                         <Button variant="quiet" disabled={busy} aria-label={c.dontLetIn(spoken)} onClick={() => { void answer("group-decline-join", r.inviteId); }}>{c.dontLetInShort}</Button>
                         <Button variant="secondary" disabled={busy} aria-label={c.letIn(spoken)} onClick={() => { void answer("group-approve-join", r.inviteId); }}>{c.letInShort}</Button>
                       </li>
@@ -156,6 +160,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
               {nav(c.admins, "admins")}
               {may.full ? nav(c.membersCan, "can") : null}
               {may.setting("join") ? nav(c.joining, "joining") : null}
+              {detail.links === undefined || (detail.canMakeLink !== true && detail.links.length === 0) ? null : nav(copy.links.title, "links")}
               {nav(c.safety, "safety")}
               {nav(c.recent, "recent")}
               {detail.canManageProfile === true ? nav(c.nameAndDescription, "profile") : null}
@@ -183,6 +188,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
         {view.k === "can" ? settings(["send", "add", "upload", "react", "pin", "change_info"]) : null}
         {view.k === "joining" ? settings(may.full ? ["join", "device"] : ["join"]) : null}
         {view.k === "safety" ? <>{settings(["level", "history", "timer"])}<ModerationSettings services={services} copy={copy} detail={detail} label={label} onChanged={() => { onChanged("admin"); }} /></> : null}
+        {view.k === "links" ? <GroupLinks services={services} copy={copy} detail={detail} label={label} isYou={names.isYou} sharing={sharing} onChanged={() => { onChanged("admin"); }} /> : null}
         {view.k === "recent" ? (() => {
           const all = recent();
           return all.length === 0 ? <Text as="p" size="sm" tone="secondary">{c.noRecent}</Text> : (

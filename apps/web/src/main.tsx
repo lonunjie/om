@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ConfiguredApp } from "./core/ConfiguredApp";
 import { watchInviteAddress } from "./invite/pendingInvite";
+import { watchGroupLinkAddress } from "./invite/pendingGroupLink";
 import { watchChannelAddress } from "./channels/pendingChannel";
 import { browserSignInStore, routeSignInReturn } from "./core/cloudflareSetup";
 import { applyWhenIdle, registerServiceWorker } from "./sw/register";
@@ -22,6 +23,7 @@ startDiagLog(diagLog, appVersion());
 
 // An invitation link opened in this tab: read the token from the address fragment before anything renders.
 watchInviteAddress();
+watchGroupLinkAddress();
 watchChannelAddress();
 // Back from the Cloudflare sign-in started in Settings (ADR-0349): reopen Settings > Message delivery, where the setup finishes.
 const signInStore = browserSignInStore();
