@@ -71,7 +71,7 @@ Nothing in the decision changes. This records what the code does today, from rea
 
 ### Not built
 
-- **`anchor_segment`.** It is absent from the CDDL, the field registry, both codecs, the writer and the reader. Its exact form is key 4 of `acs_evidence`, fixed by ADR-0230 section 5. ADR-0230 is gated: no code may ship before vectors `RK2-01` to `RK2-04` exist from two independent codecs and a specialist has signed off. Offline prototype vectors exist for `RK2-01` and `RK2-03`, but none named `RK2-02` or `RK2-04` (the one for the segment), and no sign-off is recorded in this repository. So the field was not added. ADR-0238 (key 5) and ADR-0242 (key 6) are gated in the same way.
+- **`anchor_segment`.** It is absent from the CDDL, the field registry, both codecs, the writer and the reader. Its exact form is key 4 of `acs_evidence`, fixed by ADR-0230 section 5. ADR-0230 is gated: no code may ship before vectors `RK2-01` to `RK2-04` exist from two independent codecs and a specialist has signed off. Offline prototype vectors now exist for all four (`RK2-02` and `RK2-04` in [`verification/vectors/recovery-extension-v5.json`](../verification/vectors/recovery-extension-v5.json), with open questions for the reviewer in its notes); no specialist sign-off is recorded in this repository. So the field was not added. ADR-0238 (key 5) and ADR-0242 (key 6) are gated in the same way.
 - **The `anchor` in the `RecoveryKit`** (key 11 in ADR-0230). The device that makes a replacement code keeps the anchor in its local state instead. A device that receives the kit does not get it and assumes the account's first state.
 
 ### Built

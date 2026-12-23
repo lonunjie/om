@@ -1,6 +1,6 @@
 # Design summary: identity_control_recovery
 
-<!-- sources: 5efd9bf2a9fd03762854e9b8d631931630f111a6e3dbd8b8028c6d5332e4f184 -->
+<!-- sources: 7b52f3e0defb34427a9a6d8de7e9cba744ea2134ca6c530454c25581d746eae2 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Code that authorizes account changes or recovery reads the originals in full. These lines are what neighbouring work must not break.
