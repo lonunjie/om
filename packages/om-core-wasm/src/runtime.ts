@@ -9,6 +9,7 @@ import type {
 } from "@om/platform-api";
 import { asConversationId, asProfileGeneration, asProfileId } from "@om/platform-api";
 import type { MessageId } from "@om/platform-api";
+import type { ChannelOp, ChannelReply } from "./channels";
 import type { BackupHeader, BackupPlan, BlobLimits, RecoveryPlace, Commit, DirectFetchProgress, DirectFrame, ImportSummary, Inbound, NetOp, NetResult, PollTarget, Provider, DepositRevocation, QueueRetirement, RoomRouteMint, RoomRouteOffer, Record as CoreRecord } from "./types";
 import { CoreCallError, CoreStorageError, fromHex, toHex } from "./types";
 import { MAX_WASM_COMMAND_BYTES, type WasmCore } from "./wasm";
@@ -139,6 +140,8 @@ export interface WasmCoreClient extends CoreClient {
    * drained so what it owes goes out. Resolves with the call's answer.
    */
   runEngineStep<T>(ctx: ProfileExecutionContext, call: () => T): Promise<T>;
+  /** Channels (ADR-0365). A change's commit is durable when `do` resolves; nothing here touches the network. */
+  readonly channels: { do<O extends ChannelOp>(ctx: ProfileExecutionContext, op: O): Promise<ChannelReply<O>> };
   /** Release timers. */
   dispose(): void;
   /** Chat-history backup file (ADR-0184). The host derives the key from the person's password; Core never sees the password. */
@@ -1052,6 +1055,13 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
         }
         return r;
       });
+    },
+    channels: {
+      do: <O extends ChannelOp>(ctx: ProfileExecutionContext, op: O) => exclusive(async () => {
+        const r = core.call({ cmd: "channel_do", ctx: ctxOf(ctx), op }) as ChannelReply<O> & { readonly commit?: Commit | null };
+        await commit(r.commit ?? null, ctx);
+        return r;
+      }),
     },
     recoveryTick(ctx, sample) {
       return exclusive(async () => {

@@ -1,0 +1,336 @@
+// The channel host over the real Core module and a fake Beacon (home-api.md section 9).
+import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { createCoreRuntime, instantiateCore, type ChannelOp, type WasmCoreClient } from "@om/core-wasm";
+import { createMemoryKv, createMemoryProvider, type MemoryKv } from "@om/core-wasm/test-support";
+import { createPublicationClient } from "@om/provider-http";
+import { asProfileId, type ProfileExecutionContext } from "@om/platform-api";
+import { CHANNEL_BACKOFF_MS, CHANNEL_REFRESH_MS, createChannelStore } from "./host";
+import type { ChannelCore } from "./mirror";
+import { createFakeBeacon, type FakeBeacon } from "./test-support";
+import type { ChannelStore } from "./types";
+
+const wasm = new URL("../../../../packages/om-core-wasm/dist/om_wasm.wasm", import.meta.url);
+const PROFILE = asProfileId("me");
+
+/**
+ * Lets a set number of steps that change something durable happen (a Core change, a stored value, an upload or removal), then every later
+ * call fails: the tab died. Reads change nothing, so cutting beside one is the same as cutting between its neighbours.
+ */
+interface Fuse { left: number }
+const burn = (f: Fuse, changes: boolean): void => {
+  if (f.left <= 0) throw new Error("the tab died");
+  if (changes) f.left--;
+};
+const DURABLE: ReadonlySet<ChannelOp["kind"]> = new Set(["create", "post", "edit", "retract", "rotate", "uploaded", "sync", "delete"]);
+
+interface Device {
+  readonly kv: MemoryKv;
+  readonly beacon: FakeBeacon;
+  readonly rt: WasmCoreClient;
+  readonly ctx: ProfileExecutionContext;
+  readonly store: ChannelStore;
+  readonly fuse: Fuse;
+  time: number;
+}
+
+/** A fresh runtime and store over what is already stored: opening the app. Effects are counted before and after they happen. */
+async function openApp(kv: MemoryKv, beacon: FakeBeacon): Promise<Device> {
+  const rt = await createCoreRuntime({
+    core: await instantiateCore(readFileSync(wasm)), provider: createMemoryProvider(), storage: () => kv, autoDrain: false,
+    home: { tier: "none", observers: ["no_third_party"], migrationAvailable: false, clientOriginChoice: ["default_origin"] },
+  });
+  const ctx = await rt.openProfile(PROFILE);
+  const fuse: Fuse = { left: Number.POSITIVE_INFINITY };
+  const around = async <T>(changes: boolean, work: () => Promise<T>): Promise<T> => {
+    burn(fuse, false);
+    const out = await work();
+    burn(fuse, changes); // thrown here: the step happened and nothing after it did
+    return out;
+  };
+  const d = { kv, beacon, rt, ctx, fuse, time: 1_800_000_000_000 } as Device & { store: ChannelStore };
+  const core: ChannelCore = (op) => around(DURABLE.has(op.kind), () => rt.channels.do(ctx, op));
+  (d as { store: ChannelStore }).store = createChannelStore({
+    core,
+    kv: {
+      get: (k) => kv.get(k), list: () => kv.list(),
+      put: (k, v) => around(true, () => kv.put(k, v)),
+      delete: (k) => around(true, () => kv.delete(k)),
+    },
+    beacon: (url) => Promise.resolve(createPublicationClient({ config: { baseUrl: url }, admission: new Uint8Array(32), fetch: (i, init) => around((init?.method ?? "GET") !== "GET", () => beacon.fetch(i, init)) })),
+    ownBeacon: () => Promise.resolve(beacon.url),
+    origin: "https://om.example",
+    now: () => d.time,
+  });
+  return d;
+}
+
+const newDevice = (beacon = createFakeBeacon()): Promise<Device> => openApp(createMemoryKv(), beacon);
+const copy = (kv: MemoryKv): MemoryKv => {
+  const out = createMemoryKv();
+  for (const [k, v] of kv.snapshot()) void out.put(k, v);
+  return out;
+};
+const only = (d: Device) => {
+  const c = d.store.getSnapshot().channels[0];
+  if (c === undefined) throw new Error("no channel");
+  return c;
+};
+async function made(d: Device): Promise<string> {
+  const r = await d.store.create("News", "Daily");
+  if (!("id" in r)) throw new Error(r.problem);
+  return r.id;
+}
+/** What a stranger with the link sees. */
+async function seenBy(beacon: FakeBeacon, link: string): Promise<string[]> {
+  const f = await newDevice(beacon);
+  const r = await f.store.preview(link);
+  if (!("channel" in r)) throw new Error(r.problem);
+  return r.channel.posts.map((p) => (p.retracted ? "(taken back)" : p.text));
+}
+const reads = (b: FakeBeacon): number => b.log.filter((l) => l.startsWith("GET")).length;
+const restore = async (from: Device, beacon: FakeBeacon): Promise<Device> => {
+  const plan = from.rt.backupPlan();
+  const key = new Uint8Array(32).fill(7);
+  const file = from.rt.exportBackup(from.ctx, plan, key);
+  const to = await newDevice(beacon);
+  await to.rt.importBackup(to.ctx, file, key);
+  // The store reads the channel list when it is first used, so this is the app opened after the restore.
+  return openApp(to.kv, beacon);
+};
+
+/**
+ * Cuts `act` off before and after every effect it has (Core call, stored value, request), opens the app again each time and hands the
+ * new device to `check`. Returns how many cut points there were.
+ */
+async function cutEverywhere(base: Device, act: (d: Device) => Promise<unknown>, check: (d: Device, cut: number) => Promise<void>): Promise<number> {
+  for (let cut = 0; ; cut++) {
+    const kv = copy(base.kv);
+    const beacon = base.beacon.clone();
+    const d = await openApp(kv, beacon);
+    await d.store.resume();
+    d.fuse.left = cut;
+    await act(d).catch(() => undefined);
+    const finished = d.fuse.left > 0;
+    await check(await openApp(kv, beacon), cut);
+    if (finished) return cut;
+  }
+}
+
+describe.skipIf(!existsSync(wasm))("channels over the real Core", () => {
+  it("is written by the owner and read, edited and taken back under a follower's eyes", async () => {
+    const owner = await newDevice();
+    const id = await made(owner);
+    expect(await owner.store.post(id, "first")).toEqual({ kind: "sent" });
+    const link = only(owner).link;
+
+    const f = await newDevice(owner.beacon);
+    await f.store.resume();
+    const quiet = owner.beacon.log.length;
+    await f.store.resume();
+    expect(owner.beacon.log.length).toBe(quiet); // nothing is asked before a link is opened
+    const preview = await f.store.preview(link);
+    expect("channel" in preview && preview.channel.name).toBe("News");
+    expect(f.kv.snapshot().size).toBe(0); // a preview keeps nothing
+    expect(await f.store.follow(link)).toEqual({});
+    expect(only(f).unread).toBe(0);
+
+    expect(await owner.store.post(id, "second")).toEqual({ kind: "sent" });
+    await f.store.open(id);
+    expect(only(f).posts.map((p) => p.text)).toEqual(["first", "second"]);
+    expect(only(f).unread).toBe(1);
+    await f.store.markRead(id);
+    expect(only(f).unread).toBe(0);
+
+    const [one, two] = only(owner).posts;
+    expect(await owner.store.edit(id, one?.postId ?? "", "first, fixed")).toEqual({ kind: "sent" });
+    expect(await owner.store.retract(id, two?.postId ?? "")).toEqual({ kind: "sent" });
+    await f.store.open(id);
+    expect(only(f).posts.map((p) => [p.text, p.edited, p.retracted])).toEqual([["first, fixed", true, false], ["", false, true]]);
+    expect(only(f).lastPost?.text).toBe("first, fixed");
+
+    // Kept across a restart, readable offline.
+    owner.beacon.offline = true;
+    const again = await openApp(f.kv, owner.beacon);
+    await again.store.resume();
+    expect(only(again).lastPost?.text).toBe("first, fixed");
+    await again.store.open(id);
+    expect(only(again).posts).toHaveLength(2);
+    expect(only(again).problem).toBe("offline");
+    await again.store.unfollow(id);
+    expect([...again.kv.snapshot().keys()].filter((k) => k.startsWith("ui/"))).toEqual(["ui/channels/holds"].filter((k) => again.kv.snapshot().has(k)));
+  });
+
+  it("asks a followed channel when opened, and otherwise at most every 15 minutes", async () => {
+    const owner = await newDevice();
+    const id = await made(owner);
+    await owner.store.post(id, "a");
+    const f = await newDevice(owner.beacon.clone());
+    await f.store.follow(only(owner).link);
+    const start = reads(f.beacon);
+    await f.store.refreshDue();
+    f.time += CHANNEL_REFRESH_MS - 1;
+    await f.store.refreshDue();
+    expect(reads(f.beacon)).toBe(start);
+    f.time += 1;
+    await f.store.refreshDue();
+    const after = reads(f.beacon);
+    expect(after).toBeGreaterThan(start);
+    await f.store.refreshDue();
+    expect(reads(f.beacon)).toBe(after);
+    await f.store.open(id);
+    expect(reads(f.beacon)).toBeGreaterThan(after);
+  });
+
+  it("leaves a held or limited Beacon alone, and names each state", async () => {
+    const owner = await newDevice();
+    const id = await made(owner);
+    await owner.store.post(id, "a");
+    const link = only(owner).link;
+    const beacon = owner.beacon.clone();
+    const f = await newDevice(beacon);
+    await f.store.follow(link);
+
+    beacon.rateLimit = 120;
+    await f.store.open(id);
+    expect([only(f).problem, only(f).retryAtMs]).toEqual(["held", f.time + 120_000]);
+    let asked = reads(beacon);
+    await f.store.open(id);
+    expect(reads(beacon)).toBe(asked);
+    beacon.rateLimit = undefined;
+    f.time += 120_000;
+    await f.store.open(id);
+    expect(only(f).problem).toBeUndefined();
+
+    beacon.heldReads = true;
+    await f.store.open(id);
+    asked = reads(beacon);
+    expect(only(f).problem).toBe("held");
+    await f.store.open(id);
+    expect(reads(beacon)).toBe(asked);
+    beacon.heldReads = false;
+    f.time += CHANNEL_REFRESH_MS;
+
+    beacon.old = true;
+    expect(await f.store.preview(link)).toMatchObject({ followed: true });
+    expect(await (await newDevice(beacon)).store.preview(link)).toMatchObject({ problem: "beacon_old" });
+    expect(await (await newDevice(beacon)).store.create("x", "")).toEqual({ problem: "beacon_old" });
+    beacon.old = false;
+
+    const wrong = link.replace(/~(.)/, (_m, c: string) => `~${c === "A" ? "B" : "A"}`);
+    expect(await (await newDevice(beacon)).store.preview(wrong)).toMatchObject({ problem: "link_mismatch" });
+
+    expect(await owner.store.remove(id)).toEqual({});
+    expect(owner.store.getSnapshot().channels).toEqual([]);
+    expect(await (await newDevice(owner.beacon)).store.preview(link)).toMatchObject({ problem: "not_found" });
+    for (const k of [...beacon.pages.keys()]) beacon.pages.delete(k);
+    await f.store.open(id);
+    expect(only(f).problem).toBe("deleted");
+  });
+
+  it("keeps a post signed while offline and sends the same bytes later", async () => {
+    const owner = await newDevice();
+    const id = await made(owner);
+    await owner.store.post(id, "a");
+    owner.beacon.offline = true;
+    expect(await owner.store.post(id, "b")).toEqual({ kind: "waiting", problem: "offline" });
+    expect(only(owner).waiting).toBe(true);
+    expect(only(owner).posts.map((p) => p.text)).toEqual(["a", "b"]);
+    expect(await owner.store.post(id, "c")).toEqual({ kind: "refused", problem: "offline" });
+    owner.beacon.offline = false;
+    const again = await openApp(owner.kv, owner.beacon);
+    await again.store.resume();
+    expect(only(again).waiting).toBe(false);
+    expect(await seenBy(owner.beacon, only(again).link)).toEqual(["a", "b"]);
+
+    // Writes held for free use: the post waits, and nothing more is sent until the hold is over.
+    owner.beacon.heldWrites = true;
+    expect(await again.store.post(id, "c")).toEqual({ kind: "waiting", problem: "held" });
+    expect(only(again).retryAtMs).toBe(again.time + CHANNEL_BACKOFF_MS);
+    const sent = owner.beacon.log.length;
+    expect(await again.store.post(id, "d")).toEqual({ kind: "refused", problem: "held" });
+    expect(owner.beacon.log.length).toBe(sent);
+    owner.beacon.heldWrites = false;
+    again.time += CHANNEL_BACKOFF_MS;
+    expect(await again.store.post(id, "d")).toEqual({ kind: "sent" });
+    expect(await seenBy(owner.beacon, only(again).link)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("resumes a new channel and its first post after a stop at any step", async () => {
+    const base = await newDevice();
+    const cuts = await cutEverywhere(base, async (d) => {
+      const id = await made(d);
+      await d.store.post(id, "one");
+    }, async (d, cut) => {
+      await d.store.resume();
+      const c = d.store.getSnapshot().channels[0];
+      if (c === undefined) return; // stopped before Core stored it
+      expect(await d.store.post(c.id, "two"), `cut ${String(cut)}`).toEqual({ kind: "sent" });
+      const seen = await seenBy(d.beacon, only(d).link);
+      expect([["one", "two"], ["two"]], `cut ${String(cut)}`).toContainEqual(seen);
+      expect(d.beacon.log.length).toBeGreaterThan(0);
+    });
+    expect(cuts).toBeGreaterThanOrEqual(8); // intent, create, record, control log, post, two uploads, confirmations
+  }, 120_000);
+
+  it("resumes a post after a reopen, stopped at any step, without doubling or losing an entry", async () => {
+    const base = await newDevice();
+    const id = await made(base);
+    await base.store.post(id, "one");
+    const cuts = await cutEverywhere(base, (d) => d.store.post(id, "two"), async (d, cut) => {
+      await d.store.resume();
+      expect(await d.store.post(id, "three"), `cut ${String(cut)}`).toEqual({ kind: "sent" });
+      const seen = await seenBy(d.beacon, only(d).link);
+      expect([["one", "two", "three"], ["one", "three"]], `cut ${String(cut)}`).toContainEqual(seen);
+      expect(only(d).posts.map((p) => p.text), `cut ${String(cut)}`).toEqual(seen);
+    });
+    expect(cuts).toBeGreaterThanOrEqual(4); // read back, post, upload, keep, confirm
+  }, 120_000);
+
+  it("finishes a removal stopped at any step", async () => {
+    const base = await newDevice();
+    const id = await made(base);
+    await base.store.post(id, "one");
+    await cutEverywhere(base, (d) => d.store.remove(id), async (d, cut) => {
+      await d.store.resume();
+      const c = d.store.getSnapshot().channels[0];
+      if (c !== undefined) {
+        expect(await d.store.post(id, "still here"), `cut ${String(cut)}`).toEqual({ kind: "sent" }); // the removal was never begun
+      } else {
+        expect(d.beacon.pages.size, `cut ${String(cut)}`).toBe(0);
+        expect([...d.kv.snapshot().keys()].filter((k) => k.startsWith("ui/channels/")), `cut ${String(cut)}`).toEqual([]);
+      }
+    });
+  }, 120_000);
+
+  it("reads the logs back after a restore from a backup, stopped at any step", async () => {
+    const owner = await newDevice();
+    const id = await made(owner);
+    await owner.store.post(id, "one");
+    const backedUp = copy(owner.kv);
+    const old = await openApp(backedUp, owner.beacon);
+    await owner.store.post(id, "two"); // after the backup
+    const restored = await restore(old, owner.beacon);
+    await restored.store.resume();
+    expect(only(restored).link).toBe("");
+    await cutEverywhere(restored, (d) => d.store.post(id, "three"), async (d, cut) => {
+      await d.store.resume();
+      expect(await d.store.post(id, "four"), `cut ${String(cut)}`).toEqual({ kind: "sent" });
+      const seen = await seenBy(d.beacon, only(d).link);
+      expect([["one", "two", "three", "four"], ["one", "two", "four"]], `cut ${String(cut)}`).toContainEqual(seen);
+    });
+  }, 120_000);
+
+  it("moves to the next key on its own, stopped at any step", async () => {
+    const base = await newDevice();
+    const id = await made(base);
+    for (let i = 0; i < 500; i++) expect((await base.store.post(id, `p${String(i)}`)).kind).toBe("sent");
+    await cutEverywhere(base, (d) => d.store.post(id, "next"), async (d, cut) => {
+      await d.store.resume();
+      expect(await d.store.post(id, "last"), `cut ${String(cut)}`).toEqual({ kind: "sent" });
+      const seen = await seenBy(d.beacon, only(d).link);
+      expect(seen.slice(499), `cut ${String(cut)}`).toContainEqual("last");
+      expect(seen.length, `cut ${String(cut)}`).toBeGreaterThanOrEqual(501);
+    });
+  }, 230_000);
+});
