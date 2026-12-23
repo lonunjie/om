@@ -1,8 +1,10 @@
-# The group wire evidence with both CDDL tools, for whoever changes a CDDL file on a machine without them (manual dispatch only).
+# The group wire evidence with both CDDL tools, for whoever changes a CDDL file on a machine without them (on a change of the group CDDL, or by hand).
 # It regenerates everything, compares the committed vectors, and keeps the two result files as an artifact to commit.
 name: wire-cddl
 on:
   workflow_dispatch:
+  push:
+    paths: ["spec/cddl/group*.cddl", ".github/workflows/wire-cddl.yml"]
 permissions:
   contents: read
 jobs:
