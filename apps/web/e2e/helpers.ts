@@ -119,6 +119,15 @@ export async function pressMessageAction(button: Locator): Promise<void> {
   if (action !== "React") await page.getByRole("dialog", { name: "Message options" }).getByRole("button", { name: action, exact: true }).click();
 }
 
+/** The same for a channel post: its own button where the screen can hover, else the menu that a tap on the post opens. */
+export async function pressPostAction(log: Locator, text: string, action: "Edit" | "Take back"): Promise<void> {
+  const page = log.page();
+  if (!(await page.evaluate(() => matchMedia("(hover: none)").matches))) { await log.getByRole("button", { name: action, exact: true }).click(); return; }
+  await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
+  await log.locator(".om-conv-view__bubble").filter({ hasText: text }).tap({ position: { x: 12, y: 6 } });
+  await page.getByRole("dialog", { name: "Post" }).getByRole("button", { name: action, exact: true }).click();
+}
+
 // What a narrow screen shows at the top of a chat, a Settings sub-page and the Settings menu.
 const backButton = (page: Page) => page.getByRole("button", { name: /^(Back to chats|Back to settings|Chats)$/ });
 

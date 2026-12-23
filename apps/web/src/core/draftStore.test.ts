@@ -38,6 +38,22 @@ describe("draft store", () => {
     expect((await second.load(alice)).get(chat("c1"))).toBe("see you at six");
   });
 
+  it("what is typed while a save is still being written is saved too, so a reload does not lose it", async () => {
+    const { kv, data } = fakeKv();
+    let finish = (): void => undefined;
+    const slow: EncryptedKv = { ...kv, put: (k, v) => new Promise((resolve) => { finish = () => { void kv.put(k, v).then(resolve); }; }) };
+    const s = createDraftStore(() => slow);
+    s.set(alice, chat("c1"), "see you");
+    await vi.advanceTimersByTimeAsync(700); // the save has started
+    s.set(alice, chat("c1"), "see you at six");
+    finish();
+    await vi.advanceTimersByTimeAsync(700);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(new TextDecoder().decode(data.get("ui/draft/c1"))).toBe("see you at six");
+    expect(s.hasPending()).toBe(false);
+  });
+
   it("a send (empty text) removes the saved draft", async () => {
     const { kv, data } = fakeKv();
     const s = createDraftStore(() => kv);
