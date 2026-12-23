@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { focusLost, usePanelFocus } from "../shell/primitives/focus";
 import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import type { MessageId, ReactionView, ReplyView } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
@@ -50,8 +51,15 @@ export function ReactionControl({ copy, gist, open, onToggle, onClose, onPick, i
   readonly copy: ConversationCopy["react"]; readonly gist: string; readonly open: boolean;
   readonly onToggle: () => void; readonly onClose: () => void; readonly onPick: (key: string, present: boolean) => void; readonly isMine: (key: string) => boolean; readonly custom?: ReactNode;
 }) {
+  const root = useRef<HTMLSpanElement>(null);
+  const was = useRef(open);
+  // Choosing or Escape removes the choices: focus goes back to the React button, not to the page.
+  useEffect(() => {
+    if (was.current && !open && (focusLost() || root.current?.contains(document.activeElement) === true)) root.current?.querySelector("button")?.focus({ preventScroll: true });
+    was.current = open;
+  }, [open]);
   return (
-    <span className="om-react" onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); onClose(); } }}>
+    <span ref={root} className="om-react" onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); onClose(); } }}>
       <IconButton className="om-conv-view__reply" label={`${copy.action}: ${gist}`} icon={<Icon name="smile" size={18} />} aria-expanded={open} onClick={onToggle} />
       {open ? (
         <div role="group" aria-label={copy.picker} className="om-react__picker" data-expressive={custom == null ? undefined : ""}>
@@ -97,10 +105,11 @@ export function ReactionChips({ copy, reactions, onPick, expressive }: {
 
 /** Inline editing of one of your own messages: Save, Cancel or Escape. */
 export function EditForm({ copy, text, onChange, onSave, onCancel }: { readonly copy: ConversationCopy["change"]; readonly text: string; readonly onChange: (next: string) => void; readonly onSave: () => void; readonly onCancel: () => void }) {
+  const form = usePanelFocus<HTMLFormElement>("textarea");
   return (
-    <form className="om-edit" onSubmit={(e) => { e.preventDefault(); if (text.trim() !== "") onSave(); }}>
+    <form ref={form} className="om-edit" onSubmit={(e) => { e.preventDefault(); if (text.trim() !== "") onSave(); }}>
       <textarea
-        className="om-composer__input" aria-label={copy.editLabel} rows={2} value={text} autoFocus
+        className="om-composer__input" aria-label={copy.editLabel} rows={2} value={text}
         onChange={(e) => { onChange(e.target.value); }}
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onCancel(); } }}
       />
@@ -114,8 +123,10 @@ export function EditForm({ copy, text, onChange, onSave, onCancel }: { readonly 
 
 /** The question before a delete for everyone: it says who loses the message and that a copy already read cannot be called back. */
 export function DeleteConfirm({ copy, onConfirm, onCancel }: { readonly copy: ConversationCopy["change"]; readonly onConfirm: () => void; readonly onCancel: () => void }) {
+  // Focus lands on Cancel, the safe answer, so the question is heard before anything is deleted.
+  const panel = usePanelFocus<HTMLDivElement>(".om-edit__actions > :last-child");
   return (
-    <div className="om-conv-view__confirm" role="group" aria-label={copy.deleteTitle}>
+    <div ref={panel} className="om-conv-view__confirm" role="group" aria-label={copy.deleteTitle}>
       <p>{copy.deleteBody}</p>
       <span className="om-edit__actions">
         <Button variant="danger" onClick={onConfirm}>{copy.deleteConfirm}</Button>

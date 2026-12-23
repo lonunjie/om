@@ -1,7 +1,7 @@
 // Message requests, by how the person reached you (ADR-0360). Someone who used an invite link you made is expected, so their request
 // sits at the top of the chat list. Anyone can use a public address, so those wait together behind one row and open their own page.
 // The page also keeps what was ignored, so a wrong tap can be taken back.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { IntroductionLoad, IntroductionRequest } from "@om/platform-api";
 import { Button, Icon, IconButton, MessageRequest, QuietUndo, StrangerPressure, Text, introductionCollisions, resolveIntent, resumeHeld, type ConversationServices, type HoldStore } from "@om/ui";
 import { conversationCopy, groupsCopy, requestsCopy as c } from "../copy/en";
@@ -94,8 +94,15 @@ interface Named { readonly id: string; readonly name: string }
 function BlockedRows({ services, state, list }: { readonly services: ConversationServices; readonly state: Requests; readonly list: readonly IntroductionRequest[] }) {
   const report = services.reportForm;
   const copy = conversationCopy.request;
-  return list.filter((r) => state.justBlocked.has(r.id)).map((r) => (
-    <div key={r.id} className="om-card om-request__held">
+  const rows = list.filter((r) => state.justBlocked.has(r.id));
+  // The card with Block is gone: land on the way back.
+  const newest = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const at = document.activeElement;
+    if (at === null || at === document.body) newest.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, [rows.length]);
+  return rows.map((r, i) => (
+    <div key={r.id} ref={i === rows.length - 1 ? newest : undefined} className="om-card om-request__held">
       <div>
         <p className="om-request__holding" role="status">{c.blockedName(r.displayName)}</p>
         {/* A plain link the person opens: no chat content, no prefilled fields (ADR-0017). */}

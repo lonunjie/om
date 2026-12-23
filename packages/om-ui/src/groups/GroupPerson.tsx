@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { focusLost } from "../shell/primitives/focus";
 import type { GroupAdminRight, GroupDetailView, GroupMemberView } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
@@ -59,6 +60,16 @@ export function GroupPerson({ services, copy, detail, person, name, onChanged, o
   const [said, setSaid] = useState("");
   const sinceId = useId();
 
+  // A question replaces the buttons: focus goes to it, and back to the same button when it is called off.
+  const root = useRef<HTMLDivElement>(null);
+  const asked = useRef<Ask>(null);
+  useEffect(() => {
+    const before = asked.current;
+    asked.current = ask;
+    if (ask !== null && ask !== "rights") root.current?.querySelector<HTMLElement>(".om-request__confirm")?.focus({ preventScroll: true });
+    else if (ask === null && before !== null && focusLost()) (root.current?.querySelector<HTMLElement>(`[data-ask="${before}"]`) ?? root.current?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
+  }, [ask]);
+
   const run = async (actionId: string, params: Readonly<Record<string, unknown>>, after: () => void): Promise<void> => {
     setBusy(true);
     setProblem(null);
@@ -72,7 +83,7 @@ export function GroupPerson({ services, copy, detail, person, name, onChanged, o
   const admin = person.admin === true || person.roles.some((r) => r.toLowerCase() === "admin");
 
   const confirm = (question: string, note: string | null, yes: string, danger: boolean, go: () => void) => (
-    <div role="group" aria-label={question} className="om-request__confirm">
+    <div role="group" aria-label={question} tabIndex={-1} className="om-request__confirm">
       <Text as="p">{question}</Text>
       {note === null ? null : <Text as="p" size="sm" tone="secondary">{note}</Text>}
       <Button variant="secondary" onClick={() => { setAsk(null); }}>{copy.members.cancel}</Button>
@@ -81,7 +92,7 @@ export function GroupPerson({ services, copy, detail, person, name, onChanged, o
   );
 
   return (
-    <div className="om-group-members">
+    <div ref={root} className="om-group-members">
       <Text as="p" tone="secondary">{[person.owner === true ? c.owner : null, person.title ?? (admin ? c.admin : c.member)].filter((x) => x !== null).join(", ")}</Text>
       {admin && (person.rights?.length ?? 0) > 0 ? <Text as="p" size="sm" tone="secondary">{c.canList((person.rights ?? []).map((r) => c.right[r]))}</Text> : null}
 
@@ -89,16 +100,16 @@ export function GroupPerson({ services, copy, detail, person, name, onChanged, o
 
       {ask === null ? (
         <div className="om-group-members__actions">
-          {can.rights ? <Button variant="secondary" onClick={() => { setAsk("rights"); }}>{admin ? c.changeRights : c.makeAdmin}</Button> : null}
-          {can.removeAdmin ? <Button variant="secondary" onClick={() => { setAsk("removeAdmin"); }}>{copy.members.removeAdminShort}</Button> : null}
-          {can.makeOwner ? <Button variant="secondary" onClick={() => { setAsk("makeOwner"); }}>{c.makeOwner}</Button> : null}
-          {can.removeOwner ? <Button variant="secondary" onClick={() => { setAsk("removeOwner"); }}>{c.removeOwner}</Button> : null}
+          {can.rights ? <Button variant="secondary" data-ask="rights" onClick={() => { setAsk("rights"); }}>{admin ? c.changeRights : c.makeAdmin}</Button> : null}
+          {can.removeAdmin ? <Button variant="secondary" data-ask="removeAdmin" onClick={() => { setAsk("removeAdmin"); }}>{copy.members.removeAdminShort}</Button> : null}
+          {can.makeOwner ? <Button variant="secondary" data-ask="makeOwner" onClick={() => { setAsk("makeOwner"); }}>{c.makeOwner}</Button> : null}
+          {can.removeOwner ? <Button variant="secondary" data-ask="removeOwner" onClick={() => { setAsk("removeOwner"); }}>{c.removeOwner}</Button> : null}
           {can.pause && person.pausedUntil != null ? <Button variant="secondary" disabled={busy} onClick={() => { setting({ timeout: { account: person.account, until: null } }); }}>{copy.moderation.endPause}</Button> : null}
-          {can.pause && person.pausedUntil == null ? <Button variant="secondary" onClick={() => { setAsk("pause"); }}>{copy.moderation.pause}</Button> : null}
-          {can.limit ? <Button variant="secondary" onClick={() => { setAsk("limits"); }}>{(person.limits?.length ?? 0) > 0 ? copy.moderation.changeLimits : copy.moderation.addLimits}</Button> : null}
-          {can.removeMessages ? <Button variant="secondary" onClick={() => { setAsk("messages"); }}>{c.removeMessages}</Button> : null}
-          {can.remove ? <Button variant="danger" aria-label={copy.members.remove(name)} onClick={() => { setAsk("remove"); }}>{c.remove}</Button> : null}
-          {can.block ? <Button variant="danger" onClick={() => { setAsk("block"); }}>{copy.moderation.block}</Button> : null}
+          {can.pause && person.pausedUntil == null ? <Button variant="secondary" data-ask="pause" onClick={() => { setAsk("pause"); }}>{copy.moderation.pause}</Button> : null}
+          {can.limit ? <Button variant="secondary" data-ask="limits" onClick={() => { setAsk("limits"); }}>{(person.limits?.length ?? 0) > 0 ? copy.moderation.changeLimits : copy.moderation.addLimits}</Button> : null}
+          {can.removeMessages ? <Button variant="secondary" data-ask="messages" onClick={() => { setAsk("messages"); }}>{c.removeMessages}</Button> : null}
+          {can.remove ? <Button variant="danger" aria-label={copy.members.remove(name)} data-ask="remove" onClick={() => { setAsk("remove"); }}>{c.remove}</Button> : null}
+          {can.block ? <Button variant="danger" data-ask="block" onClick={() => { setAsk("block"); }}>{copy.moderation.block}</Button> : null}
         </div>
       ) : null}
 
@@ -111,7 +122,7 @@ export function GroupPerson({ services, copy, detail, person, name, onChanged, o
       {ask === "limits" ? <LimitsForm copy={copy} person={person} name={name} busy={busy} now={now} onCancel={() => { setAsk(null); }} onSave={setting} /> : null}
       {ask === "block" ? confirm(copy.moderation.blockAsk(name, group), `${copy.moderation.blockNote} ${copy.moderation.everyoneSees}`, copy.moderation.block, true, () => { void run("group-room-setting", { setting: { ban: { account: person.account, banned: true } } }, () => { onChanged("removed"); onGone(); }); }) : null}
       {ask === "messages" ? (
-        <div role="group" aria-label={c.removeMessagesAsk(name)} className="om-request__confirm">
+        <div role="group" aria-label={c.removeMessagesAsk(name)} tabIndex={-1} className="om-request__confirm">
           <Text as="p">{c.removeMessagesAsk(name)}</Text>
           <label className="om-group-form__field" htmlFor={sinceId}>
             <span>{c.since}</span>

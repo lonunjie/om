@@ -6,6 +6,7 @@ import { textWithMentions } from "../conversations/mentions";
 import { useMentions } from "../conversations/MentionPicker";
 import type { MentionCandidate } from "../conversations/mentions";
 import { useMemo } from "react";
+import { focusLost } from "../shell/primitives/focus";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { asConversationId, asMessageId } from "@om/platform-api";
@@ -502,12 +503,20 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
       return outcome.kind !== "Rejected" && outcome.kind !== "NeedsUserAction";
     } catch { return false; }
   };
+  // Send switches itself off while it works, which drops focus: put a keyboard user back in the box.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    if (focusLost() && enterSends()) input.current?.focus({ preventScroll: true });
+  }, [busy]);
   const submit = async (): Promise<void> => {
     const text = draftRef.current;
     const tray = itemsRef.current;
     if (busy || waiting || recording !== null || wait > 0) return;
     if (tray.length > 0) { await sendFiles(text, tray); return; }
     if (text.trim() === "") return;
+    refocus.current = input.current?.form?.contains(document.activeElement) === true;
     setBusy(true);
     setNotice(null);
     const ranges = mentions.ranges(text);

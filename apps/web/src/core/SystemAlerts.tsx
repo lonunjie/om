@@ -149,7 +149,7 @@ export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, gues
       </div>
       {alert.action === undefined ? null : <Button variant="primary" onClick={alert.action.run}>{alert.action.label}</Button>}
       {entryOf(alert.id).hideFor === null ? null : (
-        <IconButton label={c.later} icon={<Icon name="close" />} onClick={() => { putAway(alert, now()); setPutCount((n) => n + 1); }} />
+        <IconButton label={c.later} icon={<Icon name="close" />} onClick={() => { putAway(alert, now()); setPutCount((n) => n + 1); document.getElementById("om-main")?.focus({ preventScroll: true }); }} />
       )}
     </div>
   );

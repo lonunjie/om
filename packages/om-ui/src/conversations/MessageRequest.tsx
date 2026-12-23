@@ -9,6 +9,7 @@ import type { Named, SameName } from "../groups/sameName";
 import { requestCollision, requestLine, type SameNameCopy } from "./nameCues";
 import type { ConversationCopy } from "./copy";
 import type { ConversationServices } from "./services";
+import { focusLost } from "../shell/primitives/focus";
 import "./conversations.css";
 import "../groups/groups.css";
 
@@ -113,6 +114,14 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
   }, [services.client, request.id]);
   // The button just pressed is gone: put the keyboard and screen reader on what replaced it.
   useEffect(() => { if (phase === "held") undoRef.current?.querySelector("button")?.focus(); }, [phase]);
+  // The same for the report question (its Cancel) and back to Report when it is called off.
+  const card = useRef<HTMLElement>(null);
+  const asking = useRef(false);
+  useEffect(() => {
+    if (phase === "confirm_report") card.current?.querySelector<HTMLElement>(".om-request__confirm button")?.focus({ preventScroll: true });
+    else if (phase === "idle" && asking.current && focusLost()) card.current?.querySelector<HTMLElement>("[data-report]")?.focus({ preventScroll: true });
+    asking.current = phase === "confirm_report";
+  }, [phase]);
 
   // Only accept waits: it tells the other person something and cannot be called back. Blocking sends nothing and can be undone.
   const choose = (next: Choice): void => {
@@ -123,7 +132,7 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
 
   const idle = phase === "idle";
   return (
-    <section className="om-request" aria-label={c.heading}>
+    <section ref={card} className="om-request" aria-label={c.heading}>
       <Text as="h3" size="md" weight="bold">{c.heading}</Text>
       {same === null || sameNameCopy === undefined ? null : <PatternAvatar seed={request.id} />}
       <Text as="p" className="om-request__sender"><bdi>{same === null || sameNameCopy === undefined ? request.displayName : sameNameCopy.of(request.displayName, same.index, same.of)}</bdi> <span className="om-request__unknown">{c.unknownSender}</span>{request.verification === "unverified" ? <> <span className="om-request__unverified" data-verification="unverified">{c.unverified}</span></> : null}</Text>
@@ -151,7 +160,7 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
           <Button variant="primary" disabled={!idle} onClick={() => { choose("accept"); }}>{c.accept}</Button>
           <Button disabled={!idle} onClick={() => { onIgnore(request.id); }}>{c.ignore}</Button>
           <Button variant="quiet" disabled={!idle} onClick={() => { choose("block"); }}>{c.block}</Button>
-          {report === undefined ? null : <Button variant="quiet" disabled={!idle} onClick={() => { setPhase("confirm_report"); }}>{c.report}</Button>}
+          {report === undefined ? null : <Button variant="quiet" disabled={!idle} data-report="" onClick={() => { setPhase("confirm_report"); }}>{c.report}</Button>}
         </div>
       )}
       {status === null ? null : <p className="om-request__status" role="status">{status}</p>}
