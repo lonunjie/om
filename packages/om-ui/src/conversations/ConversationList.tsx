@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { ConversationId, ConversationSummary } from "@om/platform-api";
 import { shownName } from "./shownName";
+import { usePressHeld } from "../shell/primitives/pressHeld";
 import { Avatar, usePhotoSource } from "./Avatar";
 import { PatternAvatar } from "../groups/PatternAvatar";
 import { contactCollisions, contactsLine, type SameNameCopy } from "./nameCues";
@@ -35,11 +36,22 @@ export interface ConversationListProps {
   readonly muted?: ReadonlySet<ConversationId>;
 }
 
+/**
+ * The order the rows had when the press began: a message arriving under a finger must not move another row there, or the tap is lost
+ * (the press and the lift land on different rows) or opens the wrong chat. Rows that are new since go to the end until the press is over.
+ */
+function inHeldOrder(conversations: readonly ConversationSummary[], held: readonly ConversationId[]): readonly ConversationSummary[] {
+  const at = new Map(held.map((id, i) => [id, i]));
+  return [...conversations].sort((a, b) => (at.get(a.id) ?? held.length) - (at.get(b.id) ?? held.length));
+}
+
 /** Single-select listbox; focus stays on the listbox and `aria-activedescendant` tracks the active row. */
-export function ConversationList({ conversations, selectedId, onSelect, copy, unread, lastDelivery, digests, drafts, marks, markIcons, sameNameCopy, muted }: ConversationListProps) {
+export function ConversationList({ conversations: latest, selectedId, onSelect, copy, unread, lastDelivery, digests, drafts, marks, markIcons, sameNameCopy, muted }: ConversationListProps) {
   const photoOf = usePhotoSource();
   const base = useId();
-  const [activeIndex, setActive] = useState(() => Math.max(0, conversations.findIndex((c) => c.id === selectedId)));
+  const [activeIndex, setActive] = useState(() => Math.max(0, latest.findIndex((c) => c.id === selectedId)));
+  const [held, hold] = usePressHeld<readonly ConversationId[]>();
+  const conversations = held === null ? latest : inHeldOrder(latest, held);
   if (conversations.length === 0) return <p className="om-conv-list__empty">{copy.list.empty}</p>;
   const active = Math.min(activeIndex, conversations.length - 1);
   const names = sameNameCopy === undefined ? null : contactCollisions(conversations, (id) => marks?.has(id) === true);
@@ -70,7 +82,8 @@ export function ConversationList({ conversations, selectedId, onSelect, copy, un
     {names === null || sameNameCopy === undefined || names.groups.length === 0 ? null : (
       <div className="om-conv-list__samename">{names.groups.map((g) => <p key={g.name + g.kind} className="om-group-samename" data-samename={g.kind}><bdi>{contactsLine(sameNameCopy, { ...g, index: 1, of: g.count })}</bdi></p>)}</div>
     )}
-    <div role="listbox" tabIndex={0} aria-label={copy.list.label} aria-activedescendant={optionId(active)} className="om-conv-list" onKeyDown={onKeyDown}>
+    <div role="listbox" tabIndex={0} aria-label={copy.list.label} aria-activedescendant={optionId(active)} className="om-conv-list" onKeyDown={onKeyDown}
+      onPointerDown={(e) => { if (e.button === 0) hold(conversations.map((c) => c.id)); }}>
       {conversations.map((c, i) => {
         const count = unread?.get(c.id) ?? 0;
         const quiet = muted?.has(c.id) === true;
