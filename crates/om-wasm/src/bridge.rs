@@ -902,6 +902,17 @@ enum GroupIntentJson {
     Leave {
         conversation_id: String,
     },
+    RemoveRecentMessages {
+        conversation_id: String,
+        account: String,
+        since_ms: u64,
+    },
+    ApproveJoin {
+        invite_id: String,
+    },
+    DeclineJoin {
+        invite_id: String,
+    },
     /// ADR-0330: raise the Room's limit in place (profile 3 to 4); refused `large_rooms_off` unless `init` had
     /// `largeRooms`.
     RaiseLimit {
@@ -1115,6 +1126,17 @@ impl GroupIntentJson {
                 conversation_id: unhex(&conversation_id)?,
                 relationship_id,
             },
+            Self::RemoveRecentMessages {
+                conversation_id,
+                account,
+                since_ms,
+            } => GroupIntent::RemoveRecentMessages {
+                conversation_id: unhex(&conversation_id)?,
+                account: unhex(&account)?,
+                since_ms,
+            },
+            Self::ApproveJoin { invite_id } => GroupIntent::ApproveJoin { invite_id },
+            Self::DeclineJoin { invite_id } => GroupIntent::DeclineJoin { invite_id },
             Self::AskToRejoin {
                 relationship_id,
                 room_hint,
@@ -1480,6 +1502,9 @@ enum GroupQueryJson {
         conversation_id: String,
     },
     Notices {
+        conversation_id: String,
+    },
+    RecentChanges {
         conversation_id: String,
     },
     /// The Room's topics (ADR-0303); empty outside engineering builds.
@@ -3390,6 +3415,11 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                     GroupQueryJson::Notices { conversation_id } => GroupQuery::Notices {
                         conversation_id: unhex(&conversation_id)?,
                     },
+                    GroupQueryJson::RecentChanges { conversation_id } => {
+                        GroupQuery::RecentChanges {
+                            conversation_id: unhex(&conversation_id)?,
+                        }
+                    }
                     GroupQueryJson::Topics { conversation_id } => GroupQuery::Topics {
                         conversation_id: unhex(&conversation_id)?,
                     },

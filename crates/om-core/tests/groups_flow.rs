@@ -5037,3 +5037,114 @@ fn a_second_owner_is_added_and_an_owner_is_removed() {
     // the last one stays
     assert!(run(&mut devs, 0, out(&a)).is_err());
 }
+
+#[test]
+fn where_an_admin_approves_each_person_an_accepted_invitation_waits() {
+    for let_in in [true, false] {
+        let mut devs = vec![Dev::new(0xa1, 1), Dev::new(0xb1, 2)];
+        let ra = with_rel(&mut devs[0], 2, RelState::Active);
+        with_rel(&mut devs[1], 1, RelState::Active);
+        let create = GroupIntent::CreateWithProtection {
+            name: "Book club".into(),
+            relationship_ids: vec![ra],
+            protection: 2,
+            admins_only: false,
+        };
+        let d = &mut devs[0];
+        let rep = d.app.group_do(ctx!(d), create).unwrap();
+        let ev = pump(&mut devs, 0, rep);
+        let inv = ev.iter().find_map(|(_, e)| match e {
+            GroupEvent::InviteReceived { invite_id } => Some(invite_id.clone()),
+            _ => None,
+        });
+        let inv = inv.unwrap();
+        let conv = conv_of(&devs[0]);
+        let d = &mut devs[1];
+        let accept = GroupIntent::Accept {
+            invite_id: inv.clone(),
+            siblings: vec![],
+        };
+        let rep = d.app.group_do(ctx!(d), accept).unwrap();
+        let ev = pump(&mut devs, 1, rep);
+        assert!(blocked(
+            &ev.iter().map(|(_, e)| e.clone()).collect::<Vec<_>>(),
+            "join_needs_approval"
+        ));
+        let waiting = seen(&devs[0], &conv).join_requests;
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].invite_id, inv);
+        assert!(devs[0].app.group_journal.is_empty(), "nothing was prepared");
+
+        let answer = if let_in {
+            GroupIntent::ApproveJoin {
+                invite_id: inv.clone(),
+            }
+        } else {
+            GroupIntent::DeclineJoin {
+                invite_id: inv.clone(),
+            }
+        };
+        run(&mut devs, 0, answer).unwrap();
+        let v = seen(&devs[0], &conv);
+        assert!(v.join_requests.is_empty());
+        assert_eq!(v.summary.members, if let_in { 2 } else { 1 });
+    }
+}
+
+#[test]
+fn a_persons_recent_messages_go_at_once_and_changes_say_who_made_them() {
+    let (mut devs, conv) = room();
+    let [a, b, c] = [1u8, 2, 3].map(|n| om_core::crypto::hex(&[n; 32]));
+    say(&mut devs, 3, &conv, "one", None);
+    say(&mut devs, 3, &conv, "two", None);
+    say(&mut devs, 1, &conv, "kept", None);
+    let sweep = GroupIntent::RemoveRecentMessages {
+        conversation_id: conv.clone(),
+        account: vec![3; 32],
+        since_ms: 0,
+    };
+    assert_eq!(run(&mut devs, 1, sweep.clone()), Err("not_authorized"));
+    run(&mut devs, 0, sweep).unwrap();
+    for d in 0..4 {
+        let shown: Vec<_> = (msgs(&devs[d], &conv).into_iter())
+            .filter(|m| !m.deleted)
+            .map(|m| m.text)
+            .collect();
+        assert_eq!(shown, ["kept"], "device {d}");
+    }
+
+    let account = vec![3; 32];
+    let remove = GroupIntent::Remove {
+        conversation_id: conv.clone(),
+        account,
+    };
+    run(&mut devs, 0, remove).unwrap();
+    let q = GroupQuery::RecentChanges {
+        conversation_id: conv.clone(),
+    };
+    let GroupView::Notices(all) = devs[1].app.group_query(q).unwrap() else {
+        panic!("changes")
+    };
+    let said: Vec<_> = (all.iter())
+        .flat_map(|n| n.changes.iter().map(move |x| (n, x)))
+        .map(|(n, x)| {
+            (
+                n.by_account.clone(),
+                x.field.clone(),
+                x.from.clone() + &x.to,
+            )
+        })
+        .collect();
+    assert!(
+        said.contains(&(a.clone(), "member_added".into(), c.clone())),
+        "{said:?}"
+    );
+    assert!(
+        said.contains(&(a.clone(), "member_removed".into(), c.clone())),
+        "{said:?}"
+    );
+    assert!(
+        seen(&devs[1], &conv).former.iter().any(|f| f.account == c),
+        "{b}"
+    );
+}

@@ -560,10 +560,15 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
         delete rest.releases;
         delete rest.intentId;
         delete rest.rejoin;
+        delete rest.approved;
         return rest as unknown as GroupInviteView;
       }),
     messages: (ctx, conversationId) => (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "messages", conversationId } }) as { messages?: GroupMessageView[] }).messages ?? [],
     notices: (ctx, conversationId) => (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "notices", conversationId } }) as { notices?: GroupNoticeView[] }).notices ?? [],
+    // A module without the query reads as empty rather than failing the screen.
+    recentChanges: (ctx, conversationId) => {
+      try { return (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "recent_changes", conversationId } }) as { notices?: GroupNoticeView[] }).notices ?? []; } catch { return []; }
+    },
     ...(opts.roomScope !== true ? {} : {
       // A module without these queries (an older or release groups module) reads as empty rather than failing the screen.
       topics: (ctx: ProfileExecutionContext, conversationId: GroupId) => {

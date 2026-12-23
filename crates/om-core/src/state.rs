@@ -1526,6 +1526,9 @@ pub struct AppState {
     /// ConversationID (hex) -> announced changes of the Room's settings, oldest first (bounded). Additive.
     #[serde(default)]
     pub group_notices: BTreeMap<Hex, Vec<crate::groups::room::Notice>>,
+    /// Who was added or removed, for "recent changes" (ADR-0369); kept apart so that it never pushes a notice out.
+    #[serde(default)]
+    pub group_member_log: BTreeMap<Hex, Vec<crate::groups::room::Notice>>,
     /// ConversationID (hex) -> Room settings still to be carried out, one Commit at a time. Additive.
     #[serde(default)]
     pub group_room_queue: BTreeMap<Hex, Vec<crate::groups::room::Setting>>,

@@ -335,7 +335,20 @@ fn join_all(ps: &mut [P], creator: usize, invitees: &[usize], protection: u64) -
     }
     settle_every(ps);
     // Alice's Core takes the Accepts; each Add is prepared, queued and accepted by Core alone
-    let reps = ps[creator].pump_lane();
+    let mut reps = ps[creator].pump_lane();
+    // where an admin approves each new person, say yes to each (ADR-0189 section 3)
+    let waiting: Vec<String> = (events(&reps).into_iter())
+        .filter_map(|e| match e {
+            GroupEvent::AdmitBlocked { invite_id, reason } if reason == "join_needs_approval" => {
+                Some(invite_id)
+            }
+            _ => None,
+        })
+        .collect();
+    for invite_id in waiting {
+        let approve = GroupIntent::ApproveJoin { invite_id };
+        reps.push(ps[creator].dob(approve).unwrap());
+    }
     assert!(
         events(&reps)
             .iter()

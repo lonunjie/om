@@ -72,6 +72,10 @@ export type GroupIntent =
   | { readonly kind: "set_pin"; readonly conversationId: GroupId; readonly messageId: string; readonly present: boolean }
   /** Remove another member's message for everyone; needs `room.redact_others` (ADR-0366 point 4). One's own is `delete_message`. */
   | { readonly kind: "redact"; readonly conversationId: GroupId; readonly messageId: string }
+  /** Remove every message `account` posted since `sinceMs` (this device's clock); needs `room.redact_others` (ADR-0369). */
+  | { readonly kind: "remove_recent_messages"; readonly conversationId: GroupId; readonly account: string; readonly sinceMs: number }
+  /** Where an admin approves each new person: let in, or not, an invited person who accepted (`GroupDetailView.joinRequests`). */
+  | { readonly kind: "approve_join" | "decline_join"; readonly inviteId: string }
   /**
    * Room services and bridges (ADR-0303 slice 3, wire ADR-0307), engineering builds only. `object` 1 is a service, 2 a
    * bridge; byte strings are hex. Core checks each exactly as every member will and refuses with a reason before sending.
@@ -141,7 +145,21 @@ export type GroupRoomSetting =
   | { readonly admin: { readonly account: string; readonly admin: boolean } }
   /** Put the member `account` (hex) in charge beside whoever is (ADR-0367): what the last person in charge does before leaving. */
   | { readonly successor: { readonly account: string } }
+  /** One thing every member may or may not do (ADR-0369); sending and adding people have their own settings above. */
+  | { readonly members_may: { readonly right: GroupMemberRight; readonly allowed: boolean } }
+  /** Make `account` an admin with exactly these rights and this title (`""`: none), or change both (ADR-0369). */
+  | { readonly admin_rights: { readonly account: string; readonly rights: readonly GroupAdminRight[]; readonly title: string } }
+  /** Take `account` out of charge; they keep their role. The last person in charge cannot be taken out. */
+  | { readonly remove_owner: { readonly account: string } }
   | { readonly disappearing_timer: number | null };
+
+/** `upload` is photos, voice and files; `change_info` the group's name and description. */
+export type GroupMemberRight = "upload" | "react" | "pin" | "change_info";
+/** `add_people` is invite and let in; `add_admins` makes others admins with no more than one's own rights. */
+export type GroupAdminRight =
+  | "change_info" | "delete_messages" | "remove_people" | "add_people" | "pin" | "disappearing_messages" | "topics" | "add_admins";
+/** An invited person who accepted and waits for this person's yes. */
+export interface GroupJoinRequestView { readonly inviteId: string; readonly account: string; readonly display: string | null }
 
 export type GroupIntentKind = GroupIntent["kind"];
 
@@ -245,7 +263,7 @@ export type GroupCallKeyChange =
 
 export type GroupCallDescriptionKind = "offer" | "answer" | "ice_update";
 
-/** One visible difference between two states of a Room (`field`: join_rule, new_device_policy, history_policy, members_may_invite, members_may_send, disappearing_timer, security_profile). */
+/** One visible difference between two states of a Room (`field`: join_rule, new_device_policy, history_policy, members_may_invite, members_may_send, members_may_upload, members_may_react, members_may_pin, members_may_change_info, admin_rights, disappearing_timer, security_profile). */
 export interface GroupSettingChange { readonly field: string; readonly from: string; readonly to: string; readonly loosened: boolean }
 /** One announced change of a Room's settings, kept so it is never silent. */
 export interface GroupNoticeView { readonly atMs: number; readonly byAccount: string; readonly changes: readonly GroupSettingChange[] }
@@ -287,6 +305,18 @@ export interface GroupMemberView {
   /** Core's answer for the person using this device: they may make this member an admin, or take that away. */
   readonly canMakeAdmin?: boolean;
   readonly canRemoveAdmin?: boolean;
+  /** Holds the admin role or a role of their own (ADR-0369). The fields from here on are missing on older Core builds. */
+  readonly admin?: boolean;
+  /** In charge of the group. */
+  readonly owner?: boolean;
+  readonly title?: string | null;
+  /** What they can do as an admin; empty for a member. */
+  readonly rights?: readonly GroupAdminRight[];
+  /** The rights this person may give this member now: show no other tick. */
+  readonly canGive?: readonly GroupAdminRight[];
+  /** `successor` is how a second owner is made; `remove_owner` how one is taken out. */
+  readonly canMakeOwner?: boolean;
+  readonly canRemoveOwner?: boolean;
 }
 /** An account named in the Room's messages or notices that is no longer on its member list (removed or left), so older lines keep their name. */
 export interface GroupFormerView { readonly account: string; readonly display: string | null; readonly you: boolean }
@@ -300,6 +330,8 @@ export interface GroupProtectionView {
   readonly membersMayInvite: boolean;
   /** `false`: only admins can send messages. Missing on older Core builds (everyone can). */
   readonly membersMaySend?: boolean;
+  /** What else every member may do (ADR-0369). Missing on older Core builds. */
+  readonly membersMay?: readonly GroupMemberRight[];
   readonly disappearingTimer: number | null;
 }
 export interface GroupDetailView {
@@ -320,6 +352,10 @@ export interface GroupDetailView {
   readonly canRedact?: boolean;
   /** This person may pin messages for everyone. */
   readonly canPin?: boolean;
+  /** This person may change what members may do, and remove people (ADR-0369). */
+  readonly canManageRoles?: boolean;
+  readonly canRemoveMembers?: boolean;
+  readonly joinRequests?: readonly GroupJoinRequestView[];
   /** This person is the only one in charge, so they choose who takes over before they can leave (ADR-0367). Missing on older Core builds. */
   readonly leaveNeedsSuccessor?: boolean;
   readonly protection: GroupProtectionView;
@@ -480,6 +516,11 @@ export interface GroupApi {
   scope?(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupScopeView[];
   /** The announced changes of a Room's settings, oldest first. */
   notices(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupNoticeView[];
+  /**
+   * Who changed what (ADR-0369): the notices plus `member_added` (`to` is the account) and `member_removed` (`from`), oldest
+   * first. Only what this device saw happen. Missing on older hosts.
+   */
+  recentChanges?(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupNoticeView[];
   /**
    * Host drivers only (the UI never calls it): Core accepts every own Commit whose three conditions hold (ADR-0189 section 2)
    * and releases its Welcome. The driver calls it after every durable step and at start-up.

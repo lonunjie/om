@@ -138,6 +138,9 @@ pub struct GroupInviteRec {
     /// The crypto profile of the Room the invitation is for (ADR-0306 rule 4); the KeyPackage is made for it.
     #[serde(default = "classical_profile")]
     pub profile: u64,
+    /// An admin said yes where one must (`join_rule` 2).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub approved: bool,
 }
 
 fn classical_profile() -> u64 {
@@ -778,6 +781,22 @@ pub enum GroupIntent {
         conversation_id: Vec<u8>,
         message_id: String,
     },
+    /// Remove every message `account` posted since `since_ms` (this device's clock), one `moderation.redact` each
+    /// (ADR-0369). Needs `room.redact_others`.
+    RemoveRecentMessages {
+        conversation_id: Vec<u8>,
+        account: Vec<u8>,
+        since_ms: u64,
+    },
+    /// Where an admin approves each new person (`join_rule` 2): let in the invited person who accepted (ADR-0189
+    /// section 3, ADR-0369).
+    ApproveJoin {
+        invite_id: String,
+    },
+    /// Do not let them in. Nothing is sent.
+    DeclineJoin {
+        invite_id: String,
+    },
     /// `scope.control_head` (ADR-0307): relay one signed service (object 1) or bridge (2) control head into the Room.
     /// Checked here first exactly as every member checks it.
     PublishScopeHead {
@@ -830,6 +849,11 @@ pub enum GroupQuery {
     },
     Invites,
     Messages {
+        conversation_id: Vec<u8>,
+    },
+    /// Who changed what: the settings of [`GroupQuery::Notices`] and who was added or removed, oldest first
+    /// (ADR-0369). Only what this device saw happen.
+    RecentChanges {
         conversation_id: Vec<u8>,
     },
 }
@@ -911,6 +935,16 @@ pub struct GroupDetail {
     pub protection: ProtectionView,
     /// Services and bridges that are members (ADR-0309): never in `people`.
     pub automated: Vec<AutomatedMemberView>,
+    /// Invited people who accepted and wait for this person's yes (ADR-0369).
+    pub join_requests: Vec<JoinRequestView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JoinRequestView {
+    pub invite_id: String,
+    pub account: String,
+    pub display: Option<String>,
 }
 
 /// A service or bridge member of a Room: it reads everything said in the Room.
@@ -1796,6 +1830,17 @@ impl AppState {
                 conversation_id,
                 message_id,
             } => self.group_redact(ctx, &conversation_id, &message_id, &mut rep)?,
+            GroupIntent::RemoveRecentMessages {
+                conversation_id,
+                account,
+                since_ms,
+            } => self.group_redact_recent(ctx, &conversation_id, &account, since_ms, &mut rep)?,
+            GroupIntent::ApproveJoin { invite_id } => {
+                self.group_join_decide(ctx, &invite_id, true, &mut rep)?
+            }
+            GroupIntent::DeclineJoin { invite_id } => {
+                self.group_join_decide(ctx, &invite_id, false, &mut rep)?
+            }
             GroupIntent::SetPin {
                 conversation_id,
                 message_id,
@@ -2061,6 +2106,7 @@ impl AppState {
                 intent_id: None,
                 created_ms: ctx.now_ms,
                 rejoin: rejoin.map(str::to_string),
+                approved: false,
                 profile,
             },
         );
@@ -2158,6 +2204,10 @@ impl AppState {
             .ok_or(GroupError("unknown_invite"))?;
         let conv = un(&inv.conversation_id)?;
         let g = self.group_state(&conv)?;
+        // Where an admin approves each new person, a person waits for that answer (a returning device does not).
+        if g.policy.join_rule == 2 && inv.rejoin.is_none() && !inv.approved {
+            return err("join_needs_approval");
+        }
         // A newcomer's Welcome would carry a service or bridge leaf it cannot prove yet (ADR-0309, interim rule).
         if has_automated(&g) {
             return err("room_has_service_member");
@@ -2556,6 +2606,9 @@ impl AppState {
         {
             return;
         }
+        let approves = self
+            .group_state(conv)
+            .is_ok_and(|g| g.policy.join_rule == 2);
         let waiting = self
             .group_invites
             .values()
@@ -2564,6 +2617,7 @@ impl AppState {
                     && i.state == InviteState::Accepted
                     && i.conversation_id == key
                     && i.intent_id.is_none()
+                    && (i.rejoin.is_some() || i.approved || !approves)
             })
             .map(|i| i.id.clone());
         if let Some(id) = waiting
@@ -3027,6 +3081,32 @@ impl AppState {
             g.membership.iter().map(|x| x.principal.clone()).collect()
         };
         let (b, a) = (acc(before), acc(after));
+        let person = |field: &str, p: &Principal| {
+            let (from, to) = match field {
+                "member_added" => (String::new(), h(&p.id)),
+                _ => (h(&p.id), String::new()),
+            };
+            Change {
+                field: field.into(),
+                from,
+                to,
+                loosened: false,
+            }
+        };
+        let moved: Vec<Change> = (a.difference(&b).map(|p| person("member_added", p)))
+            .chain(b.difference(&a).map(|p| person("member_removed", p)))
+            .filter(|c| c.field == "member_added" || !c.from.is_empty())
+            .collect();
+        if !moved.is_empty() {
+            let log = self.group_member_log.entry(h(conv)).or_default();
+            log.push(Notice {
+                at_ms: now_ms,
+                by_account: h(by),
+                changes: moved,
+            });
+            let over = log.len().saturating_sub(MAX_NOTICES);
+            log.drain(..over);
+        }
         for p in a.difference(&b) {
             // a service or bridge is recorded where its admit is proven, and is not a person
             if p.kind == super::PRINCIPAL_ACCOUNT {
@@ -3415,6 +3495,76 @@ impl AppState {
         }
         let body = V::M(vec![(0, V::B(id16(message_id)?.to_vec()))]);
         self.group_emit(ctx, conv, K_REDACT, body, Some(CAP_MODERATE), rep)
+    }
+
+    fn group_redact_recent(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        account: &[u8],
+        since_ms: u64,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let me = Principal::account(ctx.my_account.clone());
+        if !self
+            .group_state(conv)?
+            .capabilities_of(&me)
+            .contains(CAP_MODERATE)
+        {
+            return err("not_authorized");
+        }
+        if *account == ctx.my_account[..] {
+            return err("own_message");
+        }
+        let who = h(account);
+        let ids: Vec<String> = (self.group_msgs.get(&h(conv)).into_iter().flatten())
+            .filter(|m| m.sender_account == who && !m.deleted && m.at_ms >= since_ms)
+            .map(|m| m.id.clone())
+            .collect();
+        for id in ids {
+            self.group_redact(ctx, conv, &id, rep)?;
+        }
+        Ok(())
+    }
+
+    /// An admin's answer to an accepted invitation that waits for one.
+    fn group_join_decide(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        invite_id: &str,
+        let_in: bool,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let inv = self
+            .group_invites
+            .get(invite_id)
+            .filter(|i| {
+                i.dir == InviteDir::Outgoing
+                    && i.state == InviteState::Accepted
+                    && i.intent_id.is_none()
+                    && i.rejoin.is_none()
+            })
+            .ok_or(GroupError("unknown_invite"))?;
+        let conv = un(&inv.conversation_id)?;
+        let me = Principal::account(ctx.my_account.clone());
+        if !self
+            .group_state(&conv)?
+            .capabilities_of(&me)
+            .contains("room.manage_admission")
+        {
+            return err("not_authorized");
+        }
+        let inv = self.group_invites.get_mut(invite_id).expect("found above");
+        if !let_in {
+            inv.state = InviteState::Declined;
+            return Ok(());
+        }
+        inv.approved = true;
+        match self.group_admit(ctx, invite_id, rep) {
+            // Another change is on its way: they are added when it is through.
+            Err(GroupError("journal_busy")) => Ok(()),
+            other => other,
+        }
     }
 
     fn group_post_check(&self, conv: &[u8], account: &[u8], needs: &[&str]) -> R<GroupState> {
@@ -4450,6 +4600,7 @@ impl AppState {
                         intent_id: None,
                         created_ms: ctx.now_ms,
                         rejoin: None,
+                        approved: false,
                         profile,
                     },
                 );
@@ -5048,6 +5199,15 @@ impl AppState {
                     .cloned()
                     .unwrap_or_default(),
             )),
+            GroupQuery::RecentChanges { conversation_id } => {
+                let conv = h(&conversation_id);
+                let mut all: Vec<Notice> = (self.group_notices.get(&conv).into_iter().flatten())
+                    .chain(self.group_member_log.get(&conv).into_iter().flatten())
+                    .cloned()
+                    .collect();
+                all.sort_by_key(|n| n.at_ms);
+                Ok(GroupView::Notices(all))
+            }
             GroupQuery::Group { conversation_id } => {
                 let g = self.group_state(&conversation_id)?;
                 let mut people: Vec<MemberView> = g
@@ -5141,6 +5301,11 @@ impl AppState {
                             .into_iter()
                             .flatten()
                             .map(|n| n.by_account.clone()),
+                    )
+                    .chain(
+                        (self.group_member_log.get(&conv).into_iter().flatten())
+                            .flat_map(|n| &n.changes)
+                            .map(|c| format!("{}{}", c.from, c.to)),
                     );
                 for a in seen {
                     if people.iter().any(|p| p.account == a)
@@ -5155,7 +5320,28 @@ impl AppState {
                         you: y,
                     });
                 }
+                let admits = g
+                    .capabilities_of(&Principal::account(un(&me)?))
+                    .contains("room.manage_admission");
+                let join_requests = (self.group_invites.values())
+                    .filter(|i| {
+                        admits
+                            && g.policy.join_rule == 2
+                            && i.dir == InviteDir::Outgoing
+                            && i.state == InviteState::Accepted
+                            && i.conversation_id == conv
+                            && i.intent_id.is_none()
+                            && i.rejoin.is_none()
+                            && !i.approved
+                    })
+                    .map(|i| JoinRequestView {
+                        invite_id: i.id.clone(),
+                        account: i.peer_account.clone(),
+                        display: self.group_contact_name(&i.peer_account),
+                    })
+                    .collect();
                 Ok(GroupView::Group(Box::new(GroupDetail {
+                    join_requests,
                     summary: summary(&g),
                     people,
                     former,
