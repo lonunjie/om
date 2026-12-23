@@ -381,3 +381,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0372 — A member's invitation completes with signed proof](ADR-0372-a-members-invitation-completes-with-signed-proof.md)
 - [ADR-0373 — Group links](ADR-0373-group-links.md)
 - [ADR-0374 — Linking a device after a recovery](ADR-0374-linking-a-device-after-a-recovery.md)
+- [ADR-0375 — What the recovery status may say](ADR-0375-what-the-recovery-status-may-say.md)

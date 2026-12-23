@@ -71,10 +71,18 @@ interface StatusProps {
   readonly onView: (v: View) => void;
 }
 
+/** "On" needs Core's word that a saved record covers the account as it is now (ADR-0199 section 6.6, ADR-0375). */
+function statusLine(copy: RecoveryCopy, { policy, record }: RecoveryStatusView): string {
+  if (record === "needs_new_key") return copy.recordNeedsNewKey;
+  if (policy !== "on") return copy.policy[policy];
+  if (record === undefined) return copy.recordNeedsNewKey; // a saved code with no record: only a new code can start one
+  return { ready: copy.policy.on, finishing_setup: copy.recordFinishing, needs_attention: copy.recordNeedsAttention }[record];
+}
+
 function Status({ copy, status, pending, approveLabel, onView }: StatusProps) {
   return (
     <>
-      <Text as="p" data-policy={status.policy}>{status.record === "needs_new_key" ? copy.recordNeedsNewKey : copy.policy[status.policy]}</Text>
+      <Text as="p" data-policy={status.policy} data-record={status.record}>{statusLine(copy, status)}</Text>
       <section className="om-settings__group" aria-labelledby="om-recovery-cust-h">
         <Text as="h2" size="lg" weight="bold" id="om-recovery-cust-h">{copy.custodiansHeading}</Text>
         <ul className="om-settings__list">

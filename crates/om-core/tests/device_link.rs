@@ -1458,6 +1458,114 @@ mod controller_probes {
         assert_eq!(w.net.recovery_record(&kit.locator()).unwrap().1, previous);
     }
 
+    /// The controller that does not write for the current head (not the steward), as it is when it first sees the head
+    /// that another controller signed: nothing written, nothing read.
+    fn watcher(w: World) -> (Runtime, ProfileExecutionContext, World2) {
+        let World {
+            alice, phone, net, ..
+        } = w;
+        let id = |rt: &Runtime, p: &str| get(rt, p).device.unwrap().device_id;
+        let (mut rt, profile) = if id(&alice, "p-a") > id(&phone, "p-n") {
+            (alice, "p-a")
+        } else {
+            (phone, "p-n")
+        };
+        let mut st = get(&rt, profile);
+        assert!(st.app.recovery_kit.is_some());
+        st.app.recovery_writer = om_core::state::RecoveryWriter {
+            enabled: true,
+            sheet_anchor: st.app.recovery_writer.sheet_anchor.clone(),
+            ..Default::default()
+        };
+        let kit = om_core::recovery_record::RecoveryKit::from_bytes(
+            &unhex(st.app.recovery_kit.as_deref().unwrap()).unwrap(),
+        )
+        .unwrap();
+        let ctx = put(&mut rt, profile, st);
+        (
+            rt,
+            ctx,
+            World2 {
+                net,
+                locator: kit.locator().to_vec(),
+            },
+        )
+    }
+
+    struct World2 {
+        net: LoopbackNetwork,
+        locator: Vec<u8>,
+    }
+
+    fn turn(rt: &mut Runtime, ctx: &ProfileExecutionContext) {
+        let step = rt.core.notice_tick(ctx).unwrap();
+        rt.settle(&step);
+    }
+
+    fn record_code(rt: &Runtime, ctx: &ProfileExecutionContext) -> Option<RecoveryRecordCode> {
+        rt.query::<RecoveryStatusView>(Query::GetRecoveryStatus { ctx: ctx.clone() })
+            .record
+    }
+
+    #[test]
+    fn a_controller_that_does_not_write_shows_ready_only_after_it_read_the_record() {
+        let (w, _) = controllers();
+        let (mut rt, ctx, world) = watcher(w);
+        let puts = world.net.recovery_puts().len();
+        turn(&mut rt, &ctx);
+        assert_eq!(
+            record_code(&rt, &ctx),
+            Some(RecoveryRecordCode::FinishingSetup)
+        );
+        // Two days without an answer is not a fault of the record.
+        rt.tick(2 * 86_400_000);
+        turn(&mut rt, &ctx);
+        assert_eq!(
+            record_code(&rt, &ctx),
+            Some(RecoveryRecordCode::FinishingSetup)
+        );
+        rt.flush_net(&ctx);
+        assert_eq!(record_code(&rt, &ctx), Some(RecoveryRecordCode::Ready));
+        // The evidence is durable, needs no more reads, and nothing was written.
+        let ctx = rt.restart().remove(0);
+        rt.tick(3 * 86_400_000);
+        turn(&mut rt, &ctx);
+        assert_eq!(record_code(&rt, &ctx), Some(RecoveryRecordCode::Ready));
+        assert!(
+            !rt.core
+                .net_ops(&ctx)
+                .unwrap()
+                .iter()
+                .any(|o| matches!(o.call, om_core::host::NetCall::RecoveryGet { .. }))
+        );
+        assert_eq!(world.net.recovery_puts().len(), puts);
+    }
+
+    #[test]
+    fn a_controller_that_does_not_write_is_alarmed_only_by_a_read_that_found_nothing_for_a_day() {
+        let (w, _) = controllers();
+        let (mut rt, ctx, world) = watcher(w);
+        let (_, good) = world.net.recovery_record(&world.locator).unwrap();
+        let mut bad = good.clone();
+        *bad.last_mut().unwrap() ^= 1;
+        world.net.recovery_replace(&world.locator, bad);
+        turn(&mut rt, &ctx);
+        rt.flush_net(&ctx);
+        assert_eq!(
+            record_code(&rt, &ctx),
+            Some(RecoveryRecordCode::FinishingSetup)
+        );
+        rt.tick(86_400_000);
+        assert_eq!(
+            record_code(&rt, &ctx),
+            Some(RecoveryRecordCode::NeedsAttention)
+        );
+        world.net.recovery_replace(&world.locator, good);
+        turn(&mut rt, &ctx);
+        rt.flush_net(&ctx);
+        assert_eq!(record_code(&rt, &ctx), Some(RecoveryRecordCode::Ready));
+    }
+
     #[test]
     fn the_second_controller_can_approve_recovery_while_record_writes_are_paused() {
         let (mut w, sheet) = controllers();

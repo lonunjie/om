@@ -6,7 +6,8 @@
 //! steward (the lowest live controller DeviceID) writes refresh slots from 1 for a state it did not author, after a
 //! delay, and refreshes the snapshot when it changes (at most daily) and the record at least every 90 days. The record
 //! is sealed once per staged write; a retry resends the same bytes and request id. A refused compare-and-swap is
-//! settled by reading the record and validating its slot, content and account lineage.
+//! settled by reading the record and validating its slot, content and account lineage. A controller that does not write
+//! for a head reads the record with the kit's read capability and counts only what it verified (ADR-0375).
 
 use super::*;
 use crate::crypto::binding::Credential;
@@ -56,12 +57,17 @@ impl AppState {
                     .and_then(|signed| ceremony::chain_head(&signed))
                     .is_some_and(|head| hex(&head.hash()) == *hash)
             });
-        if w.record_conflict
-            || w.staged
+        let a_day_on = now_ms.saturating_sub(w.head_seen_ms) >= ATTENTION_MS;
+        let attention = if w.watching {
+            // Another controller writes for this head: only a finished read that found nothing current is a fault.
+            !current_ack && w.evidence_missing && a_day_on
+        } else {
+            w.staged
                 .as_ref()
                 .is_some_and(|s| now_ms.saturating_sub(s.staged_at_ms) >= ATTENTION_MS)
-            || (w.enabled && !current_ack && now_ms.saturating_sub(w.head_seen_ms) >= ATTENTION_MS)
-        {
+                || (w.enabled && !current_ack && a_day_on)
+        };
+        if w.record_conflict || attention {
             return RecoveryRecordStatus::NeedsAttention;
         }
         if current_ack {
@@ -256,7 +262,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.st.app.outbox.retain(|e| {
             !matches!(
                 e.purpose,
-                Purpose::RecoveryPut { .. } | Purpose::RecoveryReconcile { .. }
+                Purpose::RecoveryPut { .. }
+                    | Purpose::RecoveryReconcile { .. }
+                    | Purpose::RecoveryEvidence
             )
         });
     }
@@ -392,6 +400,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             w.head_seen_ms = now;
             w.refresh = 0;
             w.steward_pending = true;
+            w.checked_ms = None;
+            w.evidence_missing = false;
             if authored {
                 slot = Some(0);
             }
@@ -418,7 +428,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 slot = Some(w.refresh + 1);
             }
         }
+        // Another controller writes for this head (a write of ours for an older one does not cover it).
+        w.watching = !steward
+            && slot.is_none()
+            && w.staged
+                .as_ref()
+                .is_none_or(|s| rr::generation_acs(s.generation) < head.generation);
         let Some(refresh) = slot else {
+            self.watch_recovery_record(&kit);
             return;
         };
         if refresh > MAX_REFRESH {
@@ -436,6 +453,86 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         w.last_write_ms = now;
         w.last_content = Some(content);
         self.stage_recovery_put(&kit, generation, envelope);
+    }
+
+    /// A controller that does not write for this head reads the record, at most once an hour, until it has seen one that
+    /// covers the head. The kit every controller holds carries the read capability (ADR-0199 section 6.4).
+    fn watch_recovery_record(&mut self, kit: &RecoveryKit) {
+        let now = self.now_ms;
+        let w = &mut self.st.app.recovery_writer;
+        if !w.watching
+            || w.acked_head_hash == w.head_hash
+            || w.checked_ms
+                .is_some_and(|at| now.saturating_sub(at) < STEWARD_DELAY_MS)
+            || self
+                .st
+                .app
+                .outbox
+                .iter()
+                .any(|e| e.purpose == Purpose::RecoveryEvidence)
+        {
+            return;
+        }
+        w.checked_ms = Some(now);
+        self.read_recovery_record(kit, Purpose::RecoveryEvidence);
+    }
+
+    fn read_recovery_record(&mut self, kit: &RecoveryKit, purpose: Purpose) {
+        self.enqueue(
+            NetCall::RecoveryGet {
+                host: kit.host.clone(),
+                port: kit.port,
+                scope: hex(&kit.scope),
+                locator: kit.locator().to_vec(),
+                read_cap: kit.read_cap.to_vec(),
+            },
+            purpose,
+        );
+    }
+
+    /// The evidence read came back. Only a record this kit opens and whose lineage verifies against our own chain counts;
+    /// anything else is no evidence. A record for a later head than ours is kept for when that head arrives.
+    pub(crate) fn recovery_evidence_read(&mut self, got: Option<(Vec<u8>, Vec<u8>)>) {
+        let (Some(kit), Some((head, ..))) = (self.recovery_kit_value(), self.acs_head()) else {
+            return;
+        };
+        if !self.st.app.recovery_writer.watching {
+            return;
+        }
+        let ours = AcsHeadRef {
+            generation: head.generation,
+            state_hash: head.hash(),
+        };
+        let found = got.and_then(|(tag, bytes)| {
+            let tag = String::from_utf8(tag).ok()?;
+            match rr::open(&RecordKeys::from_kit(&kit), &kit.scope, &bytes) {
+                Ok(rr::Plain::Record(remote))
+                    if remote.recovery_epoch == kit.epoch
+                        && remote.head.generation >= ours.generation
+                        && self.verify_writer_lineage(&ours, &remote) =>
+                {
+                    Some((tag, remote))
+                }
+                _ => None,
+            }
+        });
+        let Some((tag, remote)) = found else {
+            self.st.app.recovery_writer.evidence_missing = true;
+            return;
+        };
+        // A write of ours for an older head is overtaken.
+        self.discard_recovery_puts();
+        let now = self.now_ms;
+        let w = &mut self.st.app.recovery_writer;
+        w.acked_generation = remote.generation;
+        w.acked_head_hash = Some(hex(&remote.head.state_hash));
+        w.acked_etag = Some(tag);
+        w.record_conflict = false;
+        w.evidence_missing = false;
+        w.last_write_ms = now;
+        if w.acked_head_hash == w.head_hash {
+            w.refresh = w.refresh.max(rr::generation_refresh(remote.generation));
+        }
     }
 
     /// The Home acknowledged the put: its `ETag` is the next compare-and-swap.
@@ -468,16 +565,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return;
         };
         if reason == RejectReason::StaleState {
-            self.enqueue(
-                NetCall::RecoveryGet {
-                    host: kit.host.clone(),
-                    port: kit.port,
-                    scope: hex(&kit.scope),
-                    locator: kit.locator().to_vec(),
-                    read_cap: kit.read_cap.to_vec(),
-                },
-                Purpose::RecoveryReconcile { generation },
-            );
+            self.read_recovery_record(&kit, Purpose::RecoveryReconcile { generation });
         }
         // any other refusal leaves the staged write for the status to surface; it is not resent blindly
     }
@@ -507,7 +595,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         Ok(rr::Plain::Record(remote))
                             if remote.recovery_epoch == kit.epoch
                                 && (remote.generation != generation || remote == ours)
-                                && self.verify_writer_lineage(&ours, &remote) =>
+                                && self.verify_writer_lineage(&ours.head, &remote) =>
                         {
                             Some(remote)
                         }
@@ -553,7 +641,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         );
     }
 
-    fn verify_writer_lineage(&self, ours: &RecoveryRecord, remote: &RecoveryRecord) -> bool {
+    fn verify_writer_lineage(&self, ours: &AcsHeadRef, remote: &RecoveryRecord) -> bool {
         let (Ok(verified), Some((local, mut chain, mut credentials))) =
             (remote.verify(), self.acs_head())
         else {
@@ -585,7 +673,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             0
         };
-        if remote.head.generation < ours.head.generation
+        if remote.head.generation < ours.generation
             && !chain.iter().any(|signed| {
                 ceremony::chain_head(signed)
                     .is_some_and(|state| state.hash() == remote.head.state_hash)
@@ -596,10 +684,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         chain.truncate(prefix);
         chain.extend(remote.evidence.tail.iter().cloned());
         chain.push(remote.evidence.head.clone());
-        if remote.head.generation >= ours.head.generation
+        if remote.head.generation >= ours.generation
             && !chain.iter().any(|signed| {
-                ceremony::chain_head(signed)
-                    .is_some_and(|state| state.hash() == ours.head.state_hash)
+                ceremony::chain_head(signed).is_some_and(|state| state.hash() == ours.state_hash)
             })
         {
             return false;

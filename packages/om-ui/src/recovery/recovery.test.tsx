@@ -55,6 +55,40 @@ describe("Recovery screen", () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 
+  it("says recovery is on only when Core says a saved record covers the account", async () => {
+    const lines = {
+      ready: "Recovery is on", finishing_setup: "Finishing recovery setup", needs_attention: "Recovery is not up to date",
+      needs_new_key: "Recovery needs a new safety code",
+    } as const;
+    for (const [record, line] of Object.entries(lines) as [keyof typeof lines, string][]) {
+      const { services } = setup({ ...ACCOUNT, recovery: { record } });
+      const { container } = render(<RecoveryScreen services={services} copy={testRecoveryCopy} />);
+      expect(await screen.findByText(line)).toBeTruthy();
+      if (record !== "ready") expect(screen.queryByText("Recovery is on")).toBeNull();
+      expect(await axeViolations(container)).toEqual([]);
+      cleanup();
+    }
+  });
+
+  it("a saved code with no record is not called on, and an unsaved code keeps its own line", async () => {
+    const { h, services } = setup();
+    const query = h.query.bind(h);
+    vi.spyOn(h, "query").mockImplementation(async <Q extends CoreQuery>(q: Q): Promise<QueryResult<Q>> => {
+      const result = await query(q);
+      if (q.kind !== "GetRecoveryStatus") return result;
+      const rest = { ...(result as RecoveryStatusView) } as { record?: unknown };
+      delete rest.record;
+      return rest as unknown as QueryResult<Q>;
+    });
+    render(<RecoveryScreen services={services} copy={testRecoveryCopy} />);
+    expect(await screen.findByText("Recovery needs a new safety code")).toBeTruthy();
+    expect(screen.queryByText("Recovery is on")).toBeNull();
+    cleanup();
+    const pending = setup({ ...ACCOUNT, recovery: { policy: "pending", record: "finishing_setup" } });
+    render(<RecoveryScreen services={pending.services} copy={testRecoveryCopy} />);
+    expect(await screen.findByText("Recovery is not set up yet")).toBeTruthy();
+  });
+
   it("shows Core's status, custodians, scopes and timers; the recovery key is never shown again", async () => {
     const { services } = setup();
     const { container } = render(<RecoveryScreen services={services} copy={testRecoveryCopy} />);

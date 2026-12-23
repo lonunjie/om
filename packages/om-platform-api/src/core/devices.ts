@@ -145,7 +145,7 @@ export interface RecoveryStatusView {
   readonly requests: readonly RecoveryRequestView[];
   /** Set only on a recovering device that has entered its key (`BeginRecovery`): the restricted recovery state. */
   readonly recovering?: RecoveringView;
-  /** How far the recovery record kept at the Home is; absent when the account keeps none (no recovery place). */
+  /** How far the recovery record kept at the Home is; absent when this device keeps none (no recovery place or no kit). Only `ready` may be shown as on (ADR-0375). */
   readonly record?: "finishing_setup" | "ready" | "needs_attention" | "needs_new_key";
   /** Current recovery inbox health on a main device. */
   readonly alerts?: "checking" | "ready" | "needs_attention";

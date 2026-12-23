@@ -97,6 +97,8 @@ export const testRecoveryCopy: RecoveryCopy = {
   earlierCodeAlert: "Someone tried an earlier safety code",
   alertsNeedAttention: "Recovery alerts need attention",
   recordNeedsNewKey: "Recovery needs a new safety code",
+  recordFinishing: "Finishing recovery setup",
+  recordNeedsAttention: "Recovery is not up to date",
   direction: { incoming: "On another device", outgoing: "Started here" },
   requestState: { waiting: "Waiting", completed: "Completed", vetoed: "Stopped", cancelled: "Cancelled", stale: "No longer valid" },
   started: (ms) => `Started ${String(ms)}`, activatesAt: (ms) => `Completes ${String(ms)}`, activatesUnknown: "Completion time not known yet",

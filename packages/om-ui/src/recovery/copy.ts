@@ -57,6 +57,9 @@ export interface RecoveryCopy {
   readonly earlierCodeAlert: string;
   readonly alertsNeedAttention: string;
   readonly recordNeedsNewKey: string;
+  /** No saved record is confirmed yet, and nothing is wrong: the person owes no action. */
+  readonly recordFinishing: string;
+  readonly recordNeedsAttention: string;
   readonly review: string;
   readonly requestsHeading: string;
   readonly direction: Readonly<Record<"incoming" | "outgoing", string>>;
