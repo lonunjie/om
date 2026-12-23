@@ -1,0 +1,256 @@
+import { useEffect, useRef, useState } from "react";
+import { PACK_FILE_MEDIA_TYPE } from "@om/platform-api";
+import type { AttachmentPlanView, AudioRecording, FilesApi, LocationApi, MicrophoneApi, PickedFile } from "@om/platform-api";
+import { Button } from "../shell/primitives/Button";
+import { Icon } from "../shell/primitives/icons";
+import { IconButton } from "../shell/primitives/IconButton";
+import { safeFileName } from "./Attachments";
+import type { AttachmentCopy } from "./copy";
+import type { ConversationServices } from "./services";
+import "./conversations.css";
+
+// What a composer holds before Send: picked files and a recorded voice note. Chats and groups use this one.
+
+/** What this device can capture. A control appears only for a family that is present; files and voice also need Core's file path. */
+export interface ComposerCapture {
+  readonly files?: FilesApi;
+  readonly microphone?: MicrophoneApi;
+  readonly location?: LocationApi;
+}
+
+/** Something chosen or recorded and waiting for Send. Held in memory only; Core seals it when the message is sent. */
+export interface StagedItem {
+  readonly id: string;
+  readonly kind: "file" | "voice";
+  readonly name: string;
+  readonly mediaType: string;
+  readonly size: number;
+  readonly durationMs?: number;
+  readonly bytes: Uint8Array;
+  /** Set once Core has sealed it, so a retry of the same Send does not seal it again. */
+  readonly blobId?: string;
+  /** Too big for the delivery service: it goes straight to the other person while they are online, in a message of its own. */
+  readonly direct?: boolean;
+}
+
+/** The fixed overhead Core adds to every sealed file; a file this close to the limit is refused before anything is read. */
+const SEAL_OVERHEAD = 16;
+export const MAX_STAGED = 8;
+
+type Recording = { readonly status: "starting" } | { readonly status: "on"; readonly rec: AudioRecording; readonly startedAt: number };
+
+let stagedSeq = 0;
+
+export interface StagingOptions {
+  readonly services: ConversationServices;
+  readonly att: AttachmentCopy;
+  /** Ends a recording when the chat changes. */
+  readonly conversationId: string;
+  readonly capture?: ComposerCapture | undefined;
+  /** Controlled tray (the parent keeps it across remounts); without it the hook keeps its own. */
+  readonly staged?: readonly StagedItem[] | undefined;
+  readonly onStagedChange?: ((next: readonly StagedItem[]) => void) | undefined;
+  readonly incoming?: readonly PickedFile[] | undefined;
+  readonly onIncomingTaken?: (() => void) | undefined;
+  /** A file too big for the delivery service may be offered straight to the other person (one-to-one chats only). */
+  readonly allowDirect: boolean;
+  readonly setNotice: (notice: string | null) => void;
+}
+
+export function useStaging({ services, att, conversationId, capture, staged, onStagedChange, incoming, onIncomingTaken, allowDirect, setNotice }: StagingOptions) {
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  /** A function, so a check after an await is not narrowed away: the component may have unmounted meanwhile. */
+  const alive = (): boolean => mounted.current;
+  const [ownStaged, setOwnStaged] = useState<readonly StagedItem[]>([]);
+  const items = staged ?? ownStaged;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const setItems = (next: readonly StagedItem[]): void => {
+    itemsRef.current = next;
+    if (onStagedChange) onStagedChange(next); else setOwnStaged(next);
+  };
+  const hasVoice = items.some((i) => i.kind === "voice");
+
+  const files = capture?.files;
+  const microphone = capture?.microphone;
+  const canAttach = files !== undefined && services.client.attachments !== undefined;
+  const canRecord = microphone !== undefined && services.client.attachments !== undefined;
+
+  /** Said before anything is read or sent: the delivery service's own advertised ceiling. `null`: no limit known yet. */
+  const tooBig = (size: number): boolean => {
+    const limits = services.client.attachments?.limits();
+    return limits !== null && limits !== undefined && size + SEAL_OVERHEAD > limits.maxBlobBytes;
+  };
+  const maxFile = (): number | null => {
+    const limits = services.client.attachments?.limits();
+    return limits === null || limits === undefined ? null : Math.max(0, limits.maxBlobBytes - SEAL_OVERHEAD);
+  };
+
+  const pickFiles = async (): Promise<void> => {
+    if (files === undefined) return;
+    setNotice(null);
+    let picked;
+    try { picked = await files.pick({ multiple: true }); } catch { return; }
+    if (!alive()) return;
+    await addFiles(picked);
+  };
+
+  const addFiles = async (picked: readonly PickedFile[]): Promise<void> => {
+    const next = [...itemsRef.current];
+    let refused: string | null = null;
+    for (const f of picked) {
+      if (next.length >= MAX_STAGED) break;
+      const isPack = services.client.expressive?.available() === true && (f.mimeType === PACK_FILE_MEDIA_TYPE || f.name.toLowerCase().endsWith(".ompack"));
+      if (tooBig(f.size)) {
+        if (isPack || !allowDirect) { refused = att.tooBig(maxFile()); continue; }
+        // Core says whether a file this big may still go straight to them; we only offer it where this host can do that.
+        const plan: AttachmentPlanView | null = await services.client.query({ kind: "PlanAttachment", ctx: services.ctx, size: f.size }).catch(() => null);
+        if (!alive()) return;
+        if (plan?.kind !== "offer_direct") { refused = att.tooBig(maxFile()); continue; }
+        if (services.directChannel !== true) { refused = `${att.direct.tooBigNotSent(maxFile())} ${att.direct.unavailable}`; continue; }
+        try {
+          const bytes = await f.bytes();
+          if (!alive()) return;
+          next.push({ id: `s${String(++stagedSeq)}`, kind: "file", name: safeFileName(f.name, att.file), mediaType: f.mimeType === "" ? "application/octet-stream" : f.mimeType, size: bytes.length, bytes, direct: true });
+          refused = `${att.direct.tooBigNotSent(maxFile())} ${att.direct.offer}`;
+        } catch { refused = att.refusal({ error: "unavailable" }); }
+        continue;
+      }
+      try {
+        const bytes = await f.bytes();
+        if (!alive()) return;
+        next.push({ id: `s${String(++stagedSeq)}`, kind: "file", name: safeFileName(f.name, att.file), mediaType: isPack ? PACK_FILE_MEDIA_TYPE : f.mimeType || "application/octet-stream", size: bytes.length, bytes });
+      } catch { refused = att.refusal({ error: "unavailable" }); }
+    }
+    setItems(next);
+    if (refused !== null) setNotice(refused);
+  };
+
+  const taken = useRef<readonly PickedFile[] | null>(null);
+  useEffect(() => {
+    if (incoming === undefined || incoming === taken.current || services.client.attachments === undefined) return;
+    taken.current = incoming;
+    onIncomingTaken?.();
+    void addFiles(incoming);
+  }, [incoming]);
+
+  // ---- voice note ----
+  const [recording, setRecording] = useState<Recording | null>(null);
+  const recRef = useRef<AudioRecording | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (recording?.status !== "on") return undefined;
+    const t = setInterval(() => { setElapsed(Date.now() - recording.startedAt); }, 500);
+    return () => { clearInterval(t); };
+  }, [recording]);
+  // The microphone is never left open: leaving the conversation or the screen ends the recording and drops it.
+  useEffect(() => () => { recRef.current?.cancel(); recRef.current = null; }, [conversationId]);
+
+  const startVoice = async (): Promise<void> => {
+    if (microphone === undefined || recording !== null || hasVoice) return;
+    setNotice(null);
+    setRecording({ status: "starting" });
+    setElapsed(0);
+    let r: AudioRecording | "denied" | "failed";
+    try { r = await microphone.startRecording(); } catch { r = "failed"; }
+    if (!alive()) { if (typeof r === "object") r.cancel(); return; }
+    if (r === "denied" || r === "failed") { setRecording(null); setNotice(r === "denied" ? att.voice.denied : att.voice.failed); return; }
+    recRef.current = r;
+    setRecording({ status: "on", rec: r, startedAt: Date.now() });
+  };
+  const stopVoice = async (): Promise<void> => {
+    const rec = recRef.current;
+    if (rec === null) return;
+    recRef.current = null;
+    try {
+      const out = await rec.stop();
+      if (!alive()) return;
+      setRecording(null);
+      if (out.bytes.length === 0) { setNotice(att.voice.nothing); return; }
+      if (tooBig(out.bytes.length)) { setNotice(att.tooBig(maxFile())); return; }
+      setItems([...itemsRef.current, { id: `s${String(++stagedSeq)}`, kind: "voice", name: att.voice.note, mediaType: out.mimeType, size: out.bytes.length, durationMs: out.durationMs, bytes: out.bytes }]);
+    } catch {
+      if (mounted.current) { setRecording(null); setNotice(att.voice.failed); }
+    }
+  };
+  const discardVoice = (): void => {
+    recRef.current?.cancel();
+    recRef.current = null;
+    setRecording(null);
+  };
+
+  /**
+   * Seals each staged file once (a later retry reuses the blob Core already holds) and returns the tray with its blob ids,
+   * or `null` when one was refused (said here) or the composer is gone.
+   */
+  const seal = async (tray: readonly StagedItem[], direct: boolean): Promise<readonly StagedItem[] | null> => {
+    const api = services.client.attachments;
+    if (api === undefined) { setNotice(att.refusal({ error: "unsupported" })); return null; }
+    if (direct && api.prepareDirect === undefined) { setNotice(att.refusal({ error: "unsupported" })); return null; }
+    let sealed = tray;
+    for (const item of tray) {
+      if (item.blobId !== undefined) continue;
+      const r = await (direct && api.prepareDirect !== undefined ? api.prepareDirect.bind(api) : api.prepare.bind(api))(services.ctx, item.bytes, { mediaType: item.mediaType, ...(item.kind === "file" ? { filename: item.name } : {}), ...(item.durationMs === undefined ? {} : { durationMs: item.durationMs }) });
+      if (!alive()) return null;
+      if (!r.ok) {
+        // A file the service will not take can never be sent as it is, so it leaves the tray; anything else stays for another try.
+        if (r.refusal.error === "too_large") setItems(itemsRef.current.filter((i) => i.id !== item.id));
+        setNotice(att.refusal(r.refusal));
+        return null;
+      }
+      const done = { ...item, blobId: r.blobId };
+      sealed = sealed.map((i) => (i.id === item.id ? done : i));
+      setItems(itemsRef.current.map((i) => (i.id === item.id ? done : i)));
+    }
+    return sealed;
+  };
+
+  return { items, itemsRef, setItems, hasVoice, canAttach, canRecord, recording, elapsed, pickFiles, startVoice, stopVoice, discardVoice, tooBig, maxFile, seal };
+}
+
+/** The sound just recorded, previewable before it is sent. The object URL lives exactly as long as the item. */
+function VoicePreview({ item, label }: { readonly item: StagedItem; readonly label: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (typeof URL.createObjectURL !== "function") return undefined;
+    const u = URL.createObjectURL(new Blob([item.bytes as Uint8Array<ArrayBuffer>], { type: item.mediaType }));
+    setUrl(u);
+    return () => { URL.revokeObjectURL(u); };
+  }, [item]);
+  return url === null ? null : <audio className="om-staged__audio" controls src={url} aria-label={label} />;
+}
+
+/** The files and the voice note waiting for Send, each removable. */
+export function StagedTray({ items, att, disabled, onRemove }: { readonly items: readonly StagedItem[]; readonly att: AttachmentCopy; readonly disabled: boolean; readonly onRemove: (id: string) => void }) {
+  if (items.length === 0) return null;
+  return (
+    <ul className="om-staged" aria-label={att.tray}>
+      {items.map((item) => (
+        <li key={item.id} className="om-staged__item" data-kind={item.kind}>
+          <span className="om-staged__icon" aria-hidden="true"><Icon name={item.kind === "voice" ? "mic" : "file"} size={18} /></span>
+          <span className="om-staged__meta">
+            <bdi className="om-staged__name">{item.kind === "voice" ? att.voice.review : item.name}</bdi>
+            <span className="om-staged__size">{item.durationMs === undefined ? att.size(item.size) : `${att.voice.duration(item.durationMs)} · ${att.size(item.size)}`}{item.direct === true ? ` · ${att.direct.send}` : ""}</span>
+          </span>
+          {item.kind === "voice" ? <VoicePreview item={item} label={att.voice.review} /> : null}
+          <IconButton className="om-staged__remove" label={att.removeStaged(item.kind === "voice" ? att.voice.note : item.name)} icon={<Icon name="close" size={18} />} disabled={disabled} onClick={() => { onRemove(item.id); }} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Shown while the microphone is open. */
+export function RecordingBar({ recording, elapsed, att, onStop, onDiscard }: { readonly recording: Recording | null; readonly elapsed: number; readonly att: AttachmentCopy; readonly onStop: () => void; readonly onDiscard: () => void }) {
+  if (recording === null) return null;
+  return (
+    <div className="om-recording" role="group" aria-label={att.voice.recording}>
+      <span className="om-recording__dot" aria-hidden="true" />
+      <span className="om-recording__label" role="status">{att.voice.recording}</span>
+      <span className="om-recording__time" aria-hidden="true">{att.voice.elapsed(elapsed)}</span>
+      <Button variant="primary" disabled={recording.status !== "on"} onClick={onStop}>{att.voice.stop}</Button>
+      <Button variant="quiet" onClick={onDiscard}>{att.voice.discard}</Button>
+    </div>
+  );
+}
