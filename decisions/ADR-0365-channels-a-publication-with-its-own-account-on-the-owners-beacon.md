@@ -71,3 +71,12 @@ This fills in decisions 4, 6 and 7 for `apps/web/src/channels/`. No wire object,
 - **When a Beacon is asked.** Not before the person opens a link or follows it. Then when the channel is opened, and when it was last asked 15 minutes ago or more while OM is on screen. An answer of `quota` or `rate_limited` is left alone for its `Retry-After`, or 15 minutes when it gives none (a free-use hold covers all channels on that Beacon).
 - **What a Beacon sees of a follower** (or of someone opening a link): the network address, the time, which channel and which pages, the version tag of a page already held (so how up to date the reader is), and what a browser sends with any cross-origin request (the app's origin, the browser's identification). Requests from one address for several channels can be put together. No cookie, account, name, follower identifier or referrer is sent.
 - **Owner's uploads.** What is stored is sent in order (control states, then the one waiting event); after a reopen or a restore the logs are read back before anything is signed. A channel restored from a backup does not carry its Beacon address: the main Beacon is used, and a channel that is not found there is left alone.
+
+## Amendment 2026-12-23: screens and the beta declaration
+
+This builds decisions 1, 7, 9 and 11 in the app. No wire object, signed byte or authority changes.
+
+- **Screens.** Channels are rows in the chat list, marked "Channel". "New channel" and "Open a channel link" are in the New conversation sheet, the empty chat list and search. The create sheet says that posts are public, that copies can remain and that the link points to the Beacon the owner's contacts know; the follow sheet says what the service that holds the channel sees and that there are no alerts while OM is closed. "New channel" is shown only where the person's Beacon can hold one.
+- **A full channel.** A `quota` answer whose detail is of class 4 (storage) is shown as "This channel is full"; on the first upload of a new channel it means the Beacon keeps no more channels. Other `quota` answers are a hold.
+- **Declaration.** `om-open-beta-1` lists the scope `communities_publications` for Channels alone, with ADR-0347 as the record that outside evidence is due in the stability phase. Spaces, topics and delegated moderation have no screens and are not offered.
+

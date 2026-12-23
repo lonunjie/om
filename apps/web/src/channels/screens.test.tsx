@@ -1,0 +1,198 @@
+// @vitest-environment jsdom
+// The channel screens in the shell at phone size (no wide layout, no hover), over the in-memory channel store.
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHarness } from "@om/core-harness";
+import { asProfileId, available, unavailable, FAMILY_NAMES } from "@om/platform-api";
+import type { CapabilityEntry, CapabilityReport, FamilyName } from "@om/platform-api";
+import { createActionRegistry, createMemoryKeyValue, createProfileScopedState, ProfileProvider } from "@om/ui";
+import { onboardingCopy } from "../copy/en";
+import { Shell } from "../core/Shell";
+import { createFakeChannelStore, fakeChannel, type FakeChannelStore } from "./fake";
+import { captureChannelFromAddress, setPendingChannel } from "./pendingChannel";
+
+const scanned = vi.hoisted(() => ({ text: "" }));
+vi.mock("@om/web-platform", async (original) => ({ ...(await original<Record<string, unknown>>()), scanLoop: () => Promise.resolve(scanned.text) }));
+
+const phone = (query: string) => ({ matches: query === "(hover: none)", media: query, addEventListener: () => undefined, removeEventListener: () => undefined });
+beforeEach(() => { vi.stubGlobal("matchMedia", phone); });
+afterEach(() => { cleanup(); setPendingChannel(null); vi.restoreAllMocks(); vi.unstubAllGlobals(); Reflect.deleteProperty(navigator, "mediaDevices"); });
+
+function platform(): NonNullable<Parameters<typeof Shell>[0]["invite"]> {
+  const families = Object.fromEntries(FAMILY_NAMES.map((f) => [f, { state: "unavailable" }])) as Record<FamilyName, CapabilityEntry>;
+  const report: CapabilityReport = { families, backgroundPush: "none", localDiscovery: "manual_known_endpoint", localContacts: "unavailable", callSystemIntegration: false };
+  return { platform: { capabilities: () => report, share: () => unavailable<never>(), camera: () => unavailable<never>(), clipboard: () => unavailable<never>() }, renderQr: (payload) => <span data-testid="qr">{payload}</span> };
+}
+
+function camera(): ReturnType<typeof platform> {
+  const base = platform();
+  const granted = available({ requestAccess: () => Promise.resolve("granted" as const) });
+  return { ...base, platform: { ...base.platform, camera: () => granted } };
+}
+
+function mount(channels: FakeChannelStore, path = "/", invite = platform()) {
+  window.history.replaceState(null, "", path);
+  const profileId = asProfileId("me");
+  const client = createHarness({ env: {}, clock: () => 1000 });
+  client.seedProfile({ profileId, label: "Me", conversations: [], introductions: [] });
+  const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+  const state = createProfileScopedState(createMemoryKeyValue());
+  return render(<ProfileProvider client={client} contexts={client} store={state} initialProfileId={profileId}><Shell services={services} invite={invite} channels={channels} /></ProfileProvider>);
+}
+
+/** "New channel" and "Open a channel link" live in the New conversation sheet, reached here through search. */
+async function newConversation(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
+  await user.keyboard("{Control>}k{/Control}");
+  await user.click(await screen.findByRole("option", { name: /Invite someone to chat/ }));
+  await user.click(within(await screen.findByRole("dialog", { name: "New conversation" })).getByRole("button", { name }));
+}
+
+const post = (n: number, text: string) => ({ postId: String(n), timeMs: n * 1000, edited: false, retracted: false, text });
+
+describe("channels at phone size (ADR-0365)", () => {
+  it("creates a channel after saying that posts are public, then posts, edits and takes back", async () => {
+    const user = userEvent.setup();
+    const store = createFakeChannelStore();
+    mount(store);
+    await screen.findByRole("group", { name: onboardingCopy.invite.heading });
+    expect(screen.queryByRole("button", { name: "New channel" })).toBeNull(); // the first-time list shows the invitation only
+    expect(screen.queryByRole("button", { name: "Open a channel link" })).toBeNull();
+    await newConversation(user, "New channel");
+    const sheet = screen.getByRole("dialog", { name: "New channel" });
+    expect(within(sheet).getByText(/Posts are public/)).toBeTruthy();
+    expect(within(sheet).getByText(/copies others kept/)).toBeTruthy();
+    expect(within(sheet).getByText(/people may work out that the channel is yours/)).toBeTruthy();
+    await user.type(within(sheet).getByLabelText("Name"), "Garden news");
+    await user.click(within(sheet).getByRole("button", { name: "Create channel" }));
+
+    expect(await screen.findByRole("heading", { name: "Garden news" })).toBeTruthy();
+    expect(screen.getByText(/Posts are public: anyone with the link can read them/)).toBeTruthy();
+    await user.type(screen.getByRole("textbox", { name: "New post" }), "Seeds are in");
+    await user.click(screen.getByRole("button", { name: "Post" }));
+    const log = screen.getByRole("log", { name: "Posts" });
+    expect(await within(log).findByText("Seeds are in")).toBeTruthy();
+
+    // A tap on the post opens its actions on a screen with no hover.
+    await user.click(within(log).getByText("Seeds are in"));
+    await user.click(within(screen.getByRole("dialog", { name: "Post" })).getByRole("button", { name: "Edit" }));
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "New post" });
+    expect(box.value).toBe("Seeds are in");
+    await user.clear(box);
+    await user.type(box, "Seeds are sown");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await within(log).findByText("Seeds are sown")).toBeTruthy();
+    expect(within(log).getByText("Edited")).toBeTruthy();
+
+    await user.click(within(log).getByRole("button", { name: "Take back" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Take back this post?" })).getByRole("button", { name: "Take back post" }));
+    expect(await within(log).findByText("Taken back by the channel")).toBeTruthy();
+    expect(within(log).getByText("Copies may remain")).toBeTruthy();
+    expect(within(log).queryByText("Seeds are sown")).toBeNull();
+    expect((await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } })).violations).toEqual([]);
+  });
+
+  it("keeps the typed text and says why when nothing could be posted", async () => {
+    const user = userEvent.setup();
+    const store = createFakeChannelStore([fakeChannel({ own: true, name: "Garden news" })]);
+    mount(store);
+    await user.click(await screen.findByRole("option", { name: /Garden news/ }));
+    await user.type(screen.getByRole("textbox", { name: "New post" }), "One more");
+    store.fail = "full";
+    await user.click(screen.getByRole("button", { name: "Post" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "This channel is full");
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "New post" }).value).toBe("One more");
+  });
+
+  it("shows a followed channel in the chat list with its unread posts, reads it, shares it and unfollows", async () => {
+    const user = userEvent.setup();
+    const posts = [post(1, "First"), post(2, "Second")];
+    const store = createFakeChannelStore([fakeChannel({ name: "Town hall", posts, lastPost: posts[1], unread: 2, link: "https://app.example.test/#channel/x" })]);
+    const marked = vi.spyOn(store, "markRead");
+    mount(store);
+    const row = await screen.findByRole("option", { name: /Channel.*Town hall.*Second.*2/ });
+    await user.click(row);
+    expect(await screen.findByRole("heading", { name: "Town hall" })).toBeTruthy();
+    await waitFor(() => { expect(marked).toHaveBeenCalled(); });
+    expect(screen.queryByRole("textbox", { name: "New post" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Take back" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Share channel" }));
+    const share = screen.getByRole("dialog", { name: "Share channel" });
+    expect(within(share).getByTestId("qr").textContent).toBe("https://app.example.test/#channel/x");
+    await user.click(within(share).getByRole("button", { name: "Close" }));
+
+    await user.click(screen.getByRole("button", { name: "About this channel" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Town hall" })).getByRole("button", { name: "Unfollow" }));
+    await waitFor(() => { expect(screen.queryByRole("option", { name: /Town hall/ })).toBeNull(); });
+  });
+
+  it("deletes a channel only after the plain warning", async () => {
+    const user = userEvent.setup();
+    const store = createFakeChannelStore([fakeChannel({ own: true, name: "Garden news" })]);
+    mount(store);
+    await user.click(await screen.findByRole("option", { name: /Garden news/ }));
+    await user.click(screen.getByRole("button", { name: "About this channel" }));
+    await user.click(screen.getByRole("button", { name: "Delete channel" }));
+    const warning = screen.getByRole("dialog", { name: "Delete this channel?" });
+    expect(within(warning).getByText(/cannot be undone/)).toBeTruthy();
+    expect(store.getSnapshot().channels).toHaveLength(1);
+    await user.click(within(warning).getByRole("button", { name: "Delete channel" }));
+    await waitFor(() => { expect(screen.queryByRole("option", { name: /Garden news/ })).toBeNull(); });
+    expect(store.getSnapshot().channels).toHaveLength(0);
+  });
+
+  it("opens a link from the address bar, says what following tells the service, and follows", async () => {
+    const user = userEvent.setup();
+    const token = `${"A".repeat(43)}~${"B".repeat(43)}~aHR0cHM6Ly94LnRlc3Q`;
+    window.history.replaceState(null, "", `/#channel/${token}`);
+    expect(captureChannelFromAddress()).toBe(true);
+    expect(window.location.hash).toBe("");
+    const store = createFakeChannelStore();
+    store.linked = fakeChannel({ name: "Town hall", description: "Notices", posts: [post(1, "First")] });
+    const previewed = vi.spyOn(store, "preview");
+    mount(store);
+    const sheet = await screen.findByRole("dialog", { name: "Town hall" });
+    expect(previewed).toHaveBeenCalledWith(`om:channel/${token}`);
+    expect(within(sheet).getByText(/sees your network address and the time of each check/)).toBeTruthy();
+    expect(within(sheet).getByText(/no alerts for channels while OM is closed/)).toBeTruthy();
+    await user.click(within(sheet).getByRole("button", { name: "Follow" }));
+    expect(await screen.findByRole("heading", { name: "Town hall", level: 2 })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("offers no new channel where the delivery service is too old, and still opens links", async () => {
+    const store = createFakeChannelStore();
+    store.fail = "beacon_old";
+    mount(store);
+    const user = userEvent.setup();
+    await screen.findByRole("group", { name: onboardingCopy.invite.heading });
+    await user.keyboard("{Control>}k{/Control}");
+    await user.click(await screen.findByRole("option", { name: /Invite someone to chat/ }));
+    const sheet = await screen.findByRole("dialog", { name: "New conversation" });
+    expect(within(sheet).getByRole("button", { name: "Open a channel link" })).toBeTruthy();
+    expect(within(sheet).queryByRole("button", { name: "New channel" })).toBeNull();
+  });
+
+  it("opens a scanned channel code in the same follow sheet as a link", async () => {
+    // The scanner's fake camera (qr/qr-ui.test.tsx), with a canvas and a decoder that reads a channel code.
+    const stop = vi.fn();
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop }] }) } });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as never);
+    const link = `https://app.example.test/#channel/${"A".repeat(43)}~${"A".repeat(43)}~aHR0cHM6Ly94LnRlc3Q`;
+    scanned.text = link;
+    const store = createFakeChannelStore();
+    store.linked = fakeChannel({ name: "Town hall", posts: [post(1, "First")] });
+    const previewed = vi.spyOn(store, "preview");
+    mount(store, "/", camera());
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: onboardingCopy.invite.scan }));
+    const sheet = await screen.findByRole("dialog", { name: "Town hall" });
+    expect(previewed).toHaveBeenCalledWith(link);
+    expect(within(sheet).getByRole("button", { name: "Follow" })).toBeTruthy();
+    expect(screen.queryByText(onboardingCopy.invite.scanNothing)).toBeNull();
+    expect(stop).toHaveBeenCalled();
+  });
+});

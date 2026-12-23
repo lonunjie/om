@@ -36,6 +36,10 @@ import { createProfileRegistry, type ProfileRegistry } from "./registry";
 import { clearPendingSafetyCode, readPendingSafetyCode, savePendingSafetyCode } from "./safetyCode";
 import { Shell, type DraftSync } from "./Shell";
 import { composerCapture } from "./capture";
+import { createAppChannelStore } from "../channels/app";
+import type { ChannelStore } from "../channels/types";
+import { CHANNELS_ON } from "./canary";
+import type { ProviderEnv } from "./providerConfig";
 import { createBackupServices, type BackupServices } from "./backupServices";
 import { createBrowserFileHost, pickAttachment } from "./browserFiles";
 import { browserLanEnvironment, createLanPeer, sha256Hex } from "@om/web-platform/lan";
@@ -69,6 +73,8 @@ export interface RealAppProps {
   readonly onCore?: (rt: WebCoreClient) => void;
   /** ENGINEERING ENTRY ONLY (ADR-0268, ADR-0299): no release entry passes it. */
   readonly engineering?: EngineeringScope;
+  /** How Beacons are reached, for channels (ADR-0365); channels are offered only with it and with `CHANNELS_ON`. */
+  readonly providerEnv?: ProviderEnv | undefined;
 }
 
 /** Starts Core on the engineering module (verified by the engineering entry) and builds the scoped services for each identity. */
@@ -137,7 +143,7 @@ const shareLink = (coreLink: string): string => webInviteLink(coreLink, globalTh
 
 const newProfileId = (): ProfileId => asProfileId("p-" + Array.from(globalThis.crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""));
 
-export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, directDriver, onCore, engineering }: RealAppProps) {
+export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, directDriver, onCore, engineering, providerEnv }: RealAppProps) {
   const [boot, setBoot] = useState<Boot>({ k: "loading" });
   const [display, setDisplayState] = useState<DisplayPrefs>(readDisplay);
   const displayServices = useMemo<DisplayServices>(() => ({ value: display, set: (next) => { writeDisplay(next); setDisplayState(next); } }), [display]);
@@ -191,7 +197,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
       {boot.k === "no_vault" ? <Notice heading={t.vaultUnavailable.heading} body={t.vaultUnavailable.body} /> : null}
       {boot.k === "failed" ? <Notice heading={t.coreFailed.heading} body={t.coreFailed.body} /> : null}
       {boot.k === "ready" ? (
-        <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} {...(boot.scopeFor === undefined ? {} : { scopeFor: boot.scopeFor })} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} quietAlerts={pushQuieter(provider)} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} />
+        <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} {...(boot.scopeFor === undefined ? {} : { scopeFor: boot.scopeFor })} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} quietAlerts={pushQuieter(provider)} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} providerEnv={providerEnv} />
       ) : null}
       </div>
       </ToastProvider>
@@ -213,10 +219,10 @@ function Notice({ heading, body }: { readonly heading: string; readonly body: st
   return <main className="om-dev-fail"><Text as="h1">{heading}</Text><Text as="p">{body}</Text></main>;
 }
 
-interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices; readonly scopeFor?: ScopeFor }
+interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices; readonly scopeFor?: ScopeFor; readonly providerEnv: ProviderEnv | undefined }
 
 /** Which identities exist, which are unlocked, and which one is being created. */
-function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, quietAlerts, home, alerts, relaySetup, scopeFor }: ProfilesProps) {
+function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, quietAlerts, home, alerts, relaySetup, scopeFor, providerEnv }: ProfilesProps) {
   const [known, setKnown] = useState<readonly ProfileId[]>(initial);
   const [landOn, setLandOn] = useState<ProfileId | null>(null);
   const [open, setOpen] = useState<ReadonlySet<ProfileId>>(() => new Set());
@@ -338,7 +344,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
   return (
     <ProfileProvider client={rt} contexts={rt} store={store} {...((landOn ?? known[0]) === undefined ? {} : { initialProfileId: landOn ?? known[0] })}>
       {connected ? null : <p role="status" className="om-notice-bar">{t.providerStatus.none}</p>}
-      <Connected rt={rt} vault={vault} drafts={drafts} searchKv={searchKv} platform={platform} capture={capture} callMedia={callMedia} quietAlerts={quietAlerts} onAddProfile={begin} forgetIdentity={forgetIdentity} {...(boundAlerts === undefined ? {} : { alerts: boundAlerts })} lockOpen={lockOpen} idle={idle} setIdle={setIdle} {...(boundHome === undefined ? {} : { home: boundHome })} {...(scopeFor === undefined ? {} : { scopeFor })} />
+      <Connected rt={rt} vault={vault} drafts={drafts} searchKv={searchKv} platform={platform} capture={capture} callMedia={callMedia} quietAlerts={quietAlerts} onAddProfile={begin} forgetIdentity={forgetIdentity} {...(boundAlerts === undefined ? {} : { alerts: boundAlerts })} lockOpen={lockOpen} idle={idle} setIdle={setIdle} {...(boundHome === undefined ? {} : { home: boundHome })} {...(scopeFor === undefined ? {} : { scopeFor })} providerEnv={providerEnv} />
     </ProfileProvider>
   );
 }
@@ -350,6 +356,7 @@ interface ConnectedProps {
   readonly alerts?: AlertsServices;
   readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly onAddProfile: () => void; readonly home?: HomeSettingsServices;
   readonly forgetIdentity: (id: ProfileId) => Promise<void>;
+  readonly providerEnv: ProviderEnv | undefined;
   readonly lockOpen: () => Promise<void>; readonly idle: IdleMinutes; readonly setIdle: (minutes: IdleMinutes) => void;
   readonly scopeFor?: ScopeFor;
 }
@@ -360,7 +367,7 @@ function quietMuted(rt: WebCoreClient, ctx: ProfileExecutionContext, muted: Read
   rt.query({ kind: "GetConversationMailboxes", ctx, conversationIds: [...muted] }).then((boxes) => { quiet(new Set(boxes)); }, () => undefined);
 }
 
-function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platform, capture: composerTools, onAddProfile, forgetIdentity, home, alerts, lockOpen, idle, setIdle, scopeFor }: ConnectedProps) {
+function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platform, capture: composerTools, onAddProfile, forgetIdentity, home, alerts, lockOpen, idle, setIdle, scopeFor, providerEnv }: ConnectedProps) {
   const registry = useMemo(() => createActionRegistry(), []);
   const expressiveHost = useMemo(() => {
     if (rt.describeExpressive === undefined) return undefined;
@@ -408,7 +415,16 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
     () => (activeId === null ? null : createLockServices({ vault, profileId: activeId, passkeyUser: onboardingCopy.protect.passkeyUser, lockOpen, idleMinutes: () => idle, setIdleMinutes: setIdle })),
     [vault, activeId, lockOpen, idle, setIdle],
   );
-  const backup = useMemo<BackupServices | null>(() => (ctx === null ? null : createBackupServices({ rt, ctx })), [rt, ctx]);
+  // Restoring a backup file brings channel keys into Core, so the channel store is made again after it.
+  const [restored, setRestored] = useState(0);
+  const backup = useMemo<BackupServices | null>(() => {
+    if (ctx === null) return null;
+    const base = createBackupServices({ rt, ctx });
+    return { ...base, restore: async (file, password) => { const r = await base.restore(file, password); if (r.ok) setRestored((n) => n + 1); return r; } };
+  }, [rt, ctx]);
+  const channels = useMemo<ChannelStore | undefined>(() => (!CHANNELS_ON || ctx === null || activeId === null || providerEnv === undefined ? undefined
+    : createAppChannelStore({ rt, ctx, kv: createEncryptedKv(vault, { indexedDB: providerEnv.indexedDB }, activeId), env: providerEnv, origin: globalThis.location.origin })),
+  [rt, ctx, activeId, vault, providerEnv, restored]);
   const draftSync = useMemo<DraftSync | null>(
     () => (activeId === null ? null : { load: () => drafts.load(activeId), save: (conversation, text) => { drafts.set(activeId, conversation, text); }, loadSeen: () => drafts.loadSeen(activeId), saveSeen: (conversation, at) => { drafts.setSeen(activeId, conversation, at); }, loadScheduled: () => drafts.loadScheduled(activeId), saveScheduled: (items) => { drafts.setScheduled(activeId, items); },
       loadMuted: () => drafts.loadMuted(activeId), saveMuted: (conversation, until) => { drafts.setMuted(activeId, conversation, until); },
@@ -446,7 +462,7 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
     <>
     <DeviceNotices services={settingsServices} copy={devicesCopy} />
     <Shell
-      key={`${activeId}:${ctx.generation}`} services={shellServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} lock={lock} backup={backup} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(portability === undefined ? {} : { portability })}
+      key={`${activeId}:${ctx.generation}`} services={shellServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} lock={lock} backup={backup} channels={channels} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(portability === undefined ? {} : { portability })}
       guest={{ stage: guestStageNow, replied: guestRec?.replyAt !== undefined, ...(guestRec?.closesAt === undefined ? {} : { closesAt: guestRec.closesAt }), onFinished: () => { clearGuest(); setGuestRec(null); }, onReply: (at) => { const g = readGuest(); if (g !== null && g.replyAt === undefined) { const next = { ...g, replyAt: at }; writeGuest(next); setGuestRec(next); } } }}
       incoming={{ token, newChatAfter, autoAccept: guestRec !== null, onAccepted: (known) => { clearPendingInvite(); expectNewChat(known); }, onDeclined: clearPendingInvite, onNewChatOpened: clearExpectedNewChat }}
       {...(pending === null ? {} : { safetyCode: { keyOperationId: pending, platform, onResolved: resolve } })}

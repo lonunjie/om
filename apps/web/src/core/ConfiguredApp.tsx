@@ -85,5 +85,5 @@ export function ConfiguredApp({ banner, pollMs }: { readonly banner?: ReactNode 
     return (profileCount: () => number) => browserAlerts(p, profileCount);
   }, [state]);
   if (state.k === "pending") return <Text>{t.coreLoading}</Text>;
-  return <RealApp provider={state.provider} {...(banner === undefined ? {} : { banner })} {...(pollMs === undefined ? {} : { pollMs })} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} />;
+  return <RealApp provider={state.provider} providerEnv={state.env} {...(banner === undefined ? {} : { banner })} {...(pollMs === undefined ? {} : { pollMs })} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} />;
 }

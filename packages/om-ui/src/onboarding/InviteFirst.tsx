@@ -20,6 +20,8 @@ export interface InviteFirstProps {
   /** QR encode/decode libraries are not bundled: without these slots the QR controls are hidden, not broken. */
   readonly renderQr?: (payload: string) => ReactNode;
   readonly scanQr?: () => Promise<string | null>;
+  /** Offered each scanned code first; true means the caller has taken it (it is not an invitation). */
+  readonly otherCode?: (payload: string) => boolean;
   /** The form of the invite a person sends (Core's own `om:` link is not something a phone camera or a chat app opens). */
   readonly shareLink?: (coreLink: string) => string;
   readonly onAccepted: () => void;
@@ -37,7 +39,7 @@ export interface InviteFirstProps {
 const LONG_WAIT_MS = 2 ** 31 - 1;
 
 /** Zero-contact empty state. Contacts come only from invitations; there is no address-book path here. */
-export function InviteFirst({ services, platform, copy, renderQr, scanQr, shareLink, onAccepted, onSkip, settleTimeoutMs, focusChoice = "share", initialLink }: InviteFirstProps) {
+export function InviteFirst({ services, platform, copy, renderQr, scanQr, otherCode, shareLink, onAccepted, onSkip, settleTimeoutMs, focusChoice = "share", initialLink }: InviteFirstProps) {
   const [invite, setInvite] = useState<InviteView | null>(null);
   const [showQr, setShowQr] = useState(false);
   const [status, setStatus] = useState<{ readonly kind: "status" | "alert" | "done"; readonly text: string } | null>(null);
@@ -199,6 +201,7 @@ export function InviteFirst({ services, platform, copy, renderQr, scanQr, shareL
       if ((await cam.api.requestAccess()) !== "granted") { say("alert", copy.scanDenied); return; }
       const payload = await scanQr();
       if (payload === null) { say("status", copy.scanNothing); return; }
+      if (otherCode?.(payload) === true) return;
       await acceptLink(payload);
     } catch {
       say("alert", copy.failed);

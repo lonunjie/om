@@ -72,9 +72,12 @@ export default defineConfig({
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"], launchOptions: { args: cameraArgs } }, testIgnore: /(cross|live-relay|live-invite)\.spec\.ts/ },
     // Firefox and WebKit run every hermetic spec except the Chromium-only ones (the fake camera device and the Chromium service-worker checks are Chromium features); ADR-0172 puts macOS Safari and Firefox in the first-release matrix.
-    // Firefox gets one retry: in calls.spec.ts, about one run in eight, the ICE restart after the emulated offline blip does not finish inside the 20 s limit (the call then fails honestly). A retried pass is reported as "flaky", never hidden.
-    { name: "firefox", use: { ...devices["Desktop Firefox"], launchOptions: { firefoxUserPrefs: firefoxMediaPrefs } }, testIgnore: OTHER_ENGINE_IGNORE, retries: 1 },
-    // WebKit gets one retry (Firefox one, for a call-recovery reason above): on a loaded macOS host it intermittently times out a test that passes alone (lock, the long three-person Rooms run,
+    // Firefox gets two retries and a 45 s navigation limit. In recent runs 1 to 4 `page.goto` calls per run never finished, only in Firefox, on four
+    // different test servers, also on pages with no Core; nothing the app loads holds the load event, so it is put down to the driver. Without a
+    // navigation limit such a call used up the whole test, and twice in one test failed the run. Also, in calls.spec.ts about one run in eight the
+    // ICE restart after the emulated offline blip does not finish inside the 20 s limit. A retried pass is reported as "flaky", never hidden.
+    { name: "firefox", use: { ...devices["Desktop Firefox"], launchOptions: { firefoxUserPrefs: firefoxMediaPrefs }, navigationTimeout: 45_000 }, testIgnore: OTHER_ENGINE_IGNORE, retries: 2 },
+    // WebKit gets one retry: on a loaded macOS host it intermittently times out a test that passes alone (lock, the long three-person Rooms run,
     // peer-recovery confirm); every such test passed in isolation and on Chromium and Firefox. A retried pass is reported as "flaky", never hidden. (The 2026-11-23 full run on the build host had two such cases, a WebKit "Page crashed" and a closed WebKit context; both passed on the retry.)
     { name: "webkit", use: { ...devices["Desktop Safari"] }, testIgnore: OTHER_ENGINE_IGNORE, retries: 1 },
     // Phone-sized runs: the same specs with a phone's screen size, touch and user agent in the desktop engines. This is emulation, not a test on a phone.

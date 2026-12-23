@@ -2350,8 +2350,8 @@ export const backupCopy = {
   holds: {
     heading: "What is in a backup file",
     yes: "Your chats: who you talked to and every message, as they are on this device.",
-    no: "Not your account, your keys or your safety code. A backup lets you read old chats; it cannot send as you. To talk to someone again after losing a device, ask for a new invite.",
-    care: "Anyone who has the file and its password can read your chats, so keep both private. Nobody at OM can open the file or recover the password.",
+    no: "Not your account, your keys or your safety code. A backup lets you read old chats; it cannot send as you. Channels are the exception: the file holds the keys of channels you made on this device. To talk to someone again after losing a device, ask for a new invite.",
+    care: "Anyone who has the file and its password can read your chats and post in your channels, so keep both private. Nobody at OM can open the file or recover the password.",
   },
   save: {
     heading: "Save a backup file",
@@ -3793,3 +3793,102 @@ export const appAlertsCopy: AlertsCopy = {
   limit: "This uses some battery. Alerts can come late or not at all while the phone saves power, and stop when the phone restarts until you open OM again. Nothing is lost: opening OM always brings in everything waiting for you.",
 };
 export const appAlertsAsk = "Turn on notifications to hear about new messages. This uses some battery";
+
+/** Channels (ADR-0365): public posts from one writer, read by anyone with the link. */
+export const channelsCopy = {
+  kind: "Channel",
+  untitled: "Channel",
+  newChannel: "New channel",
+  openLink: "Open a channel link",
+  close: "Close",
+  keywords: "channel public posts broadcast announcements",
+  create: {
+    name: "Name",
+    description: "What it is about (optional)",
+    submit: "Create channel",
+    working: "Creating",
+    facts: [
+      "Anyone with the link can read the channel. Posts are public",
+      "A post you take back, or a channel you delete, may still exist as copies others kept",
+      "The link points to the same delivery service your contacts already know, so people may work out that the channel is yours",
+      "Only this device can post",
+    ],
+  },
+  open: {
+    label: "Channel link",
+    submit: "Open",
+    working: "Opening",
+    follow: "Follow",
+    following: "Following",
+    privacy: "Following checks for new posts. The service that holds this channel sees your network address and the time of each check",
+    noAlerts: "You get no alerts for channels while OM is closed",
+    latest: "Latest posts",
+  },
+  page: {
+    back: "Back to chats",
+    log: "Posts",
+    share: "Share channel",
+    about: "About this channel",
+    emptyOwn: "Nothing posted yet. Posts are public: anyone with the link can read them, and copies may remain after you take one back",
+    emptyFollowed: "Nothing posted yet",
+    edited: "Edited",
+    takenBack: "Taken back by the channel",
+    takenBackNote: "Copies may remain",
+    edit: "Edit",
+    takeBack: "Take back",
+    actions: "Post",
+    waiting: "Not sent yet. OM sends it when it can",
+    deleting: "Not deleted yet. OM finishes when it can reach the delivery service",
+    retryAt: (time: string) => `Try again after ${time}`,
+  },
+  composer: {
+    label: "New post",
+    placeholder: "Write a post",
+    send: "Post",
+    save: "Save changes",
+    editing: "Editing a post",
+    cancel: "Cancel editing",
+  },
+  takeBack: {
+    title: "Take back this post?",
+    body: "It shows as taken back. People who already saw it may keep copies",
+    confirm: "Take back post",
+  },
+  about: {
+    unfollow: "Unfollow",
+    remove: "Delete channel",
+  },
+  remove: {
+    title: "Delete this channel?",
+    body: "The channel and its posts are removed for new readers. People who already read them may keep copies. This cannot be undone",
+    confirm: "Delete channel",
+    working: "Deleting",
+  },
+  share: {
+    title: "Share channel",
+    note: "Anyone with this link can read the channel",
+    qr: "Channel QR code",
+    copy: "Copy link",
+    copied: "Link copied",
+    send: "Share link",
+    unknown: "The link is not known yet. It shows once OM has reached your delivery service",
+  },
+  problems: {
+    beacon_old: "The delivery service needs an update before it can hold channels",
+    held: "The delivery service is holding back for now",
+    offline: "No connection to the channel right now",
+    not_found: "No channel at this link",
+    deleted: "This channel was deleted",
+    link_mismatch: "This channel does not match its link, so it is not shown",
+    not_allowed: "This device cannot post to that delivery service",
+    no_beacon: "Set up a delivery service first",
+    limit: "You have as many channels as can be kept",
+    full: "This channel is full",
+    too_long: "That is too long",
+    invalid: "That is not a channel link",
+    failed: "That did not work. Try again",
+  },
+  /** For the Create sheet, where `invalid` is about what was typed. */
+  invalidName: "Give the channel a name",
+};
+export type ChannelsCopy = typeof channelsCopy;

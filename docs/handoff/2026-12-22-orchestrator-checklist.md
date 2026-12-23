@@ -12,8 +12,9 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Press and hold for a message's actions, swipe to reply | done | ADR-UIUX-0021 |
 | Two tests that forced a desktop window | done | |
 | Phone chat screen and composer to the UX design (thumb reach, 44 px targets) | done | one-row composer behind a plus, ADR-UIUX-0021 amendment; not yet tried on a real phone |
-| Firefox: a page never finishes loading in a new context | open | four different tests in two runs, always passes on retry; cause not known |
-| Setting up a delivery service is sometimes refused (401 on `/v1/intro/drain`) | next | seen in two runs; the app may poll before the service is claimed |
+| Firefox: a page never finishes loading in a new context | done | the test driver, as far as known: Firefox only, also on pages without OM's Core; 45 s limit, two retries, results kept when a run fails |
+| Setting up a delivery service is sometimes refused (401 on `/v1/intro/drain`) | done | OM asked for replies before the invite was published |
+| An invite link pasted into a tab where OM is open was lost | done | found while building channels |
 
 ## 2. Guests (ADR-0354)
 | Item | State | Note |
@@ -41,19 +42,19 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 ## 5. Profile photo and release monitors
 | Item | State | Note |
 |---|---|---|
-| Photo on the person's own devices and in backups | next | amends ADR-0357 |
+| Photo on the person's own devices and in backups | done | ADR-0357 amendment; a backup gives the photo back only to its own account |
 | Two outside release monitors | waiting for a person | must be run by people other than the maintainer (ADR-0129 rule 12); the kit is in [`deploy/monitor`](../../deploy/monitor/README.md) |
 
 ## 6. What people expect from other apps
 | Item | State | Note |
 |---|---|---|
 | Announcement-only groups, make admin, rename a group, admin removal, pins | done | [ADR-0366](../../decisions/ADR-0366-what-people-expect-of-groups.md) |
-| Two people changing a group at the same moment can split it for good | building | must be fixed before the release; the repair is designed in ADR-0173 and was never built |
-| The creator of a group can leave it | building | with the split repair |
+| Two people changing a group at the same moment can split it for good | done | repaired by ADR-0367; its limits are listed there |
+| The creator of a group can leave it | done | hands the group over first, ADR-0367 |
 | Photos, files, voice notes, forwarding and link previews in groups | next | groups accept only a sticker or a pack file today; the baseline lists files as core |
-| Group controls level with other messengers: rights of each admin, more than one owner, pause a person, slow mode, block, invite links, topics, recent changes | next | the most used first, the rest one tap deeper; must be in the first release, because a client that does not know an operation stops following the group |
-| Groups larger than 32 people | next | a product number, not a protocol limit; measured first, with the group controls |
-| Channels (Publications) | building | Core and storage on the owner's Beacon are built; channel keys in the backup, then screens, are next. Decided in [ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md) |
+| Group controls level with other messengers: rights of each admin, more than one owner, pause a person, slow mode, block, invite links, topics, recent changes | building | the most used first, the rest one tap deeper; must be in the first release, because a client that does not know an operation stops following the group |
+| Groups larger than 32 people | building | a product number, not a protocol limit; measured first, with the group controls |
+| Channels (Publications) | done | create, post, edit, take back, share, follow, delete; keys in the backup ([ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md)); not yet tried on a real phone |
 | Copy text, photo viewer | done | the viewer is in one-to-one chats; groups get it with photos |
 | Not planned before the first release: presence, chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
 | Read receipts | open | optional in the baseline; would start off |
