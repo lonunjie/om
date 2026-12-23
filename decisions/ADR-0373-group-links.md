@@ -57,7 +57,7 @@ An answering device checks everything before anything changes:
 4. The person is not in the group, not blocked in the group, and not blocked by this admin.
 5. This device can prove every present member to the newcomer (ADR-0189 section 1.4).
 
-Then the request waits for that admin's yes, or is let in at once under `open`. The admin's device commits the Add as itself. At most 32 requests of one link wait on one device (a judgment call).
+Then the request waits for that admin's yes, or is let in at once under `open`. A yes lets a person in once: the same request sent again waits for a new one. An older request of the same person does not replace a newer one. The admin's device commits the Add as itself. At most 32 requests of one link wait on one device (a judgment call).
 
 The requester accepts a Welcome only for a request of theirs that waits, only if its state holds the link they asked with, and only from someone that state lets admit.
 
@@ -90,7 +90,7 @@ A person makes at most 16 asks for one link. Made-up accounts cost an attacker l
 |---|---|
 | A link leaks or is posted publicly | Whoever has it can ask. Under `admin_approval` nobody gets in without a yes; under `open` anyone does, until the uses are spent or an admin ends it. |
 | No admin online | The request waits at the service, and the person sees that. After 14 days it is over and they can ask again. |
-| An admin says no | Kept on that admin's device alone; the person is not told. Another answering admin may still say yes. |
+| An admin says no | Kept on that admin's device alone, for 14 days from the no; the person is not told. Another answering admin may still say yes. |
 | Already in the group | Said on the spot, without asking anyone. |
 | Blocked, full, spent | The request is dropped. The person is not told and waits in vain. |
 | The link has expired | An expired link is refused by the opener's app and by the reader; an answering device then takes it out of the state. |

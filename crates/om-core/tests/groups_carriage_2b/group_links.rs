@@ -456,3 +456,97 @@ fn the_makers_home_out_of_reach_is_tried_again_and_a_request_ends_after_fourteen
     assert_eq!(r.state, InviteState::Expired);
     assert!(!r.link.as_ref().unwrap().ended, "nobody answered");
 }
+
+/// Carol's app does not follow the rules: it changes what it keeps.
+fn tamper(p: &mut P, change: impl FnOnce(&mut om_core::state::AppState)) {
+    let step = p.rt.core.debug_change_app_state(&p.ctx, change).unwrap();
+    assert!(p.rt.settle(&step));
+}
+
+/// Carol's app takes her request up again as if it had never been answered, with a yes of `given_at`.
+fn asks_again_with(p: &mut P, given_at: u64) {
+    // The KeyPackage and the yes are made first.
+    let next_ms = p.rt.clock.get() + 30_000;
+    tamper(p, |s| {
+        let mut all = s.group_invites.values_mut();
+        let i = all.find(|i| i.link.is_some()).expect("a request");
+        i.state = InviteState::Accepted;
+        i.conversation_id = String::new();
+        i.given_at = Some(given_at);
+        let l = i.link.as_mut().unwrap();
+        (l.released_ms, l.next_ms, l.asks, l.turn) = (0, next_ms, 0, 0);
+    });
+}
+
+#[test]
+fn an_admins_yes_counts_once_even_if_the_same_request_comes_again() {
+    let (mut ps, conv, a) = links(false);
+    let link = make(&mut ps, 0, &conv, None);
+    let id = ask(&mut ps[2], &link).unwrap();
+    run(&mut ps, &ALL, 3);
+    let yes = GroupIntent::ApproveJoin {
+        invite_id: id.clone(),
+    };
+    ps[0].dob(yes).unwrap();
+    run(&mut ps, &ALL, 2);
+    assert_eq!(members(&ps[0], &conv), 4);
+    ps[0].dob(person_out(&conv, &a[2])).unwrap();
+    run(&mut ps, &ALL, 2);
+    let now = now_s(&ps[2]);
+    asks_again_with(&mut ps[2], now);
+    run(&mut ps, &ALL, 4);
+    assert_eq!(members(&ps[0], &conv), 3, "she needs a new yes");
+    let r = ps[0].detail(&conv).join_requests;
+    assert_eq!((r.len(), &r[0].invite_id), (1, &id));
+}
+
+#[test]
+fn a_no_lasts_however_old_the_request_says_it_is() {
+    let (mut ps, conv, _) = links(false);
+    let link = make(&mut ps, 0, &conv, None);
+    let home = om_core::runtime::loopback_home_uri(10);
+    let net = ps[0].rt.net.clone();
+    net.block_home(&home); // nothing leaves before the change
+    let id = ask(&mut ps[2], &link).unwrap();
+    let old = now_s(&ps[2]) - (13 * DAY + 20 * HOUR) / 1000;
+    asks_again_with(&mut ps[2], old);
+    run(&mut ps, &[2], 1);
+    net.unblock_home(&home);
+    tick_all(&mut ps, HOUR);
+    run(&mut ps, &ALL, 4);
+    assert_eq!(state(&ps[0])["groupInvites"][&id]["givenAt"], old);
+    ps[0]
+        .dob(GroupIntent::DeclineJoin { invite_id: id })
+        .unwrap();
+    tick_all(&mut ps, 2 * DAY);
+    run(&mut ps, &ALL, 2);
+    let now = now_s(&ps[2]);
+    asks_again_with(&mut ps[2], now);
+    run(&mut ps, &ALL, 3);
+    assert!(ps[0].detail(&conv).join_requests.is_empty());
+}
+
+#[test]
+fn an_older_request_that_comes_late_does_not_replace_the_newer_one() {
+    let (mut ps, conv, _) = links(false);
+    let link = make(&mut ps, 0, &conv, None);
+    let old = now_s(&ps[2]) - 3600;
+    ask(&mut ps[2], &link).unwrap();
+    run(&mut ps, &ALL, 3);
+    let kept = ps[0].detail(&conv).join_requests[0].invite_id.clone();
+    // The same person, another request, an hour older.
+    tamper(&mut ps[2], |s| {
+        let mut i = s.group_invites.remove(&kept).expect("her request");
+        i.id = "ab".repeat(16);
+        s.group_invites.insert(i.id.clone(), i);
+    });
+    asks_again_with(&mut ps[2], old);
+    run(&mut ps, &ALL, 4);
+    let r = ps[0].detail(&conv).join_requests;
+    assert_eq!((r.len(), &r[0].invite_id), (1, &kept));
+    assert_eq!(
+        asked(&ps[2])[0].link.as_ref().unwrap().asks,
+        1,
+        "it was sent"
+    );
+}

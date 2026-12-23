@@ -708,19 +708,22 @@ impl AppState {
             if i.conversation_id != key || i.peer_account != peer || !via(i) {
                 return err("invite_refused");
             }
-            approved = i.approved;
+            // A yes lets a person in once: a request that was used up needs a new one.
+            approved = i.approved && i.state == InviteState::Accepted;
         }
-        let theirs: Vec<(String, InviteState, bool)> = (self.group_invites.values())
+        let theirs: Vec<(String, InviteState, bool, bool)> = (self.group_invites.values())
             .filter(|i| {
                 i.dir == InviteDir::Outgoing && i.conversation_id == key && i.peer_account == peer
             })
-            .map(|i| (i.id.clone(), i.state, via(i)))
+            .map(|i| (i.id.clone(), i.state, via(i), i.given_at > Some(given_at)))
             .collect();
-        for (old, state, same) in theirs {
+        for (old, state, same, newer) in theirs {
             match state {
                 // This admin said no to this person: asking again, also anew, changes nothing.
                 InviteState::Declined if same => return err("declined"),
                 InviteState::Admitting => return err("already_admitting"),
+                // An earlier request that arrives late does not take the place of the newer one.
+                InviteState::Accepted if same && newer => return err("older_request"),
                 // They withdrew the earlier request and ask anew.
                 InviteState::Accepted if same && old != id => {
                     self.group_member_invite_forget(&old, true); // the pin stays: this request needs it

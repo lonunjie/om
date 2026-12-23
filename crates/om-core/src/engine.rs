@@ -4479,6 +4479,25 @@ impl<R: RngCore + CryptoRng> Core<R> {
         ))
     }
 
+    /// TEST ONLY: change what this profile keeps, so that a test can play an app that does not follow the rules. Compiled
+    /// only with `test-loopback`.
+    #[cfg(feature = "test-loopback")]
+    pub fn debug_change_app_state(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        change: impl FnOnce(&mut crate::state::AppState),
+    ) -> Result<Step, CoreError> {
+        self.slot(ctx)?;
+        let (_, commit) = self.txn(&ctx.profile_id, |tx| {
+            change(&mut tx.st.app);
+            Ok(())
+        })?;
+        Ok(Step {
+            commit,
+            handle: None,
+        })
+    }
+
     /// TEST ONLY: see `Tx::debug_link_messaging_device`.
     #[cfg(feature = "test-loopback")]
     pub fn debug_link_messaging_device(

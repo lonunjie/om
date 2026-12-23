@@ -3977,6 +3977,10 @@ impl AppState {
         let inv = self.group_invites.get_mut(invite_id).expect("found above");
         if !let_in {
             inv.state = InviteState::Declined;
+            if inv.via_link.is_some() {
+                // A no is kept from now on, whatever day the request says it is from.
+                inv.given_at = Some(ctx.now_ms / 1000);
+            }
             return Ok(());
         }
         inv.approved = true;

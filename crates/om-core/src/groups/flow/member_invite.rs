@@ -384,7 +384,8 @@ impl AppState {
         {
             return err("too_many_waiting");
         }
-        let approved = known.is_some_and(|i| i.approved);
+        // A yes lets a person in once: an invitation that was used up needs a new one.
+        let approved = known.is_some_and(|i| i.approved && i.state == InviteState::Accepted);
         let inv = GroupInviteRec {
             id: id.clone(),
             conversation_id: key,
