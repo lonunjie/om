@@ -79,6 +79,19 @@ describe("Recovery screen", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
+  it("says that reconnecting is limited only when Core says so", async () => {
+    const limited = setup({ ...ACCOUNT, recovery: { reconnectionLimited: true } });
+    const { container } = render(<RecoveryScreen services={limited.services} copy={testRecoveryCopy} />);
+    expect(await screen.findByText("Reconnecting with contacts is limited")).toBeTruthy();
+    expect(screen.getByText("Recovery is on")).toBeTruthy(); // the account itself can still come back
+    expect(await axeViolations(container)).toEqual([]);
+    cleanup();
+    const other = setup();
+    render(<RecoveryScreen services={other.services} copy={testRecoveryCopy} />);
+    await screen.findByText("Recovery is on");
+    expect(screen.queryByText("Reconnecting with contacts is limited")).toBeNull();
+  });
+
   it("a saved code with no record is not called on, and an unsaved code keeps its own line", async () => {
     const { h, services } = setup();
     const query = h.query.bind(h);

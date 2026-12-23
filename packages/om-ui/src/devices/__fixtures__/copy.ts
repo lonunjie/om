@@ -100,6 +100,7 @@ export const testRecoveryCopy: RecoveryCopy = {
   recordFinishing: "Finishing recovery setup",
   recordNeedsAttention: "Recovery is not up to date",
   recordTooLarge: "Recovery information is too large",
+  reconnectionLimited: "Reconnecting with contacts is limited",
   recordRetry: { action: "Try again", done: "Trying again" },
   direction: { incoming: "On another device", outgoing: "Started here" },
   requestState: { waiting: "Waiting", completed: "Completed", vetoed: "Stopped", cancelled: "Cancelled", stale: "No longer valid" },

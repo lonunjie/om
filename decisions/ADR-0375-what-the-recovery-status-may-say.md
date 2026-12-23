@@ -42,3 +42,9 @@ A contact's activity is its newest message, or the time it was added. A sender's
 When the evidence alone is over the limit, or the Home answers that the record is too large, Core writes nothing for that head and reports the new local state `too_large`. The screen says that recovery information is too large to save. Trying the same record again cannot succeed, so no retry is offered; the next account change is a new attempt.
 
 **Known limit.** Core uses the format's own limit, not a smaller one a Home may advertise. With such a Home it does not leave out more contacts to fit; it says "too large".
+
+### 4. Maximum Privacy says that reconnecting is limited
+
+ADR-0225 section 4.3 asks for a status line at Maximum Privacy, where the record is saved without contacts. The line was missing. Core now reports `reconnection_limited` when this device keeps a record and the level is Maximum Privacy, and the recovery screen shows it next to the main line. "On" still speaks for the account itself.
+
+The design's words end with "until a new safety code and relationship code are made". The relationship code is not built, so the line does not mention or promise it. It says that the person may need to add contacts again. It also does not say that contacts were never saved: an older record can hold them until the next write replaces it.

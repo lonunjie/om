@@ -85,6 +85,7 @@ function Status({ services, copy, status, pending, approveLabel, onView }: Statu
     <>
       <Text as="p" data-policy={status.policy} data-record={status.record}>{statusLine(copy, status)}</Text>
       {status.policy === "on" && status.record === "needs_attention" ? <RetryRecord services={services} copy={copy} /> : null}
+      {status.reconnectionLimited ? <Text as="p">{copy.reconnectionLimited}</Text> : null}
       <section className="om-settings__group" aria-labelledby="om-recovery-cust-h">
         <Text as="h2" size="lg" weight="bold" id="om-recovery-cust-h">{copy.custodiansHeading}</Text>
         <ul className="om-settings__list">

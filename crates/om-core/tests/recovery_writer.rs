@@ -468,6 +468,34 @@ fn a_record_too_large_for_the_home_says_so_and_is_not_sent_again_until_the_accou
 }
 
 #[test]
+fn maximum_privacy_says_that_reconnecting_is_limited_while_a_record_is_kept() {
+    for (with_place, expected) in [(true, true), (false, false)] {
+        let mut w = world(with_place);
+        confirm(&mut w);
+        let limited = |w: &W| {
+            w.rt.query::<RecoveryStatusView>(Query::GetRecoveryStatus { ctx: w.ctx.clone() })
+                .reconnection_limited
+        };
+        assert!(!limited(&w));
+        let confirmation =
+            common::confirmation(&mut w.rt, &w.ctx, "ChangePrivacyPolicy", "maximum");
+        w.rt.dispatch(
+            &w.ctx,
+            "maximum",
+            IntentBody::ChangePrivacyPolicy {
+                policy: PrivacyPolicyLevel::Maximum,
+                confirmation,
+            },
+        );
+        assert_eq!(
+            w.rt.outcome(&w.ctx, "maximum"),
+            Some(OutcomeClass::Committed)
+        );
+        assert_eq!(limited(&w), expected);
+    }
+}
+
+#[test]
 fn the_kit_is_not_in_a_backup() {
     let mut w = world(true);
     confirm(&mut w);

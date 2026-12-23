@@ -61,6 +61,8 @@ export interface RecoveryCopy {
   readonly recordFinishing: string;
   readonly recordNeedsAttention: string;
   readonly recordTooLarge: string;
+  /** Maximum Privacy only. It promises no second code: that is not built (ADR-0375). */
+  readonly reconnectionLimited: string;
   readonly recordRetry: { readonly action: string; readonly done: string };
   readonly review: string;
   readonly requestsHeading: string;

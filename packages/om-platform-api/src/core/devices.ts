@@ -151,6 +151,8 @@ export interface RecoveryStatusView {
   readonly alerts?: "checking" | "ready" | "needs_attention";
   /** A verified request arrived for an earlier safety code. */
   readonly earlierCodeUsed?: boolean;
+  /** Maximum Privacy keeps contacts out of the saved record: reaching them again after a recovery is limited (ADR-0225 section 4.3). */
+  readonly reconnectionLimited?: boolean;
 }
 
 /** A device that entered a recovery key but has no account yet: it cannot send as the identity. */

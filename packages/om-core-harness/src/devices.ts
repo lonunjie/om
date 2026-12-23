@@ -38,6 +38,7 @@ export interface SeedRecovery {
   readonly recoveryKeySaved?: boolean;
   /** How far the saved record is (default: ready). */
   readonly record?: NonNullable<RecoveryStatusView["record"]>;
+  readonly reconnectionLimited?: boolean;
   readonly incoming?: readonly SeedIncomingRecovery[];
 }
 export interface SeedDevices {
@@ -78,6 +79,7 @@ interface AccountSim {
   delayMs: number;
   keySaved: boolean;
   record: NonNullable<RecoveryStatusView["record"]>;
+  reconnectionLimited: boolean;
   recoveries: Map<string, RecoveryRec>;
 }
 
@@ -127,7 +129,7 @@ export function createDeviceSim(clock: () => number) {
     accounts.set(profileId, {
       devices, controlState: s.controlState ?? "normal", linkNeedsAuthorization: s.linkNeedsAuthorization ?? false, strict: false, requests: new Map(), notices: [],
       policy: r.policy ?? "on", custodians: r.custodians ?? ["recovery_key"], scopes: r.scopes ?? ["identity", "history", "provider"], delayMs,
-      keySaved: r.recoveryKeySaved ?? true, record: r.record ?? "ready", recoveries,
+      keySaved: r.recoveryKeySaved ?? true, record: r.record ?? "ready", reconnectionLimited: r.reconnectionLimited ?? false, recoveries,
     });
   }
 
@@ -211,6 +213,7 @@ export function createDeviceSim(clock: () => number) {
         activationDelayMs: a.delayMs,
         recoveryKeySaved: a.keySaved,
         record: a.record,
+        ...(a.reconnectionLimited ? { reconnectionLimited: true } : {}),
         requests: [...a.recoveries.values()].map((r) => ({ ...r, canStop: r.state === "waiting" && (r.direction === "outgoing" || canVeto) })),
       };
     },

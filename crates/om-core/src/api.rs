@@ -1701,6 +1701,10 @@ pub struct RecoveryStatusView {
     pub alerts: Option<RecoveryAlertsCode>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub earlier_code_used: bool,
+    /// The kept record leaves contacts out (Maximum Privacy): reaching them again after a recovery is limited
+    /// (ADR-0225 section 4.3).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reconnection_limited: bool,
 }
 
 /// Current recovery inbox health on a main device (ADR-0226 §1).

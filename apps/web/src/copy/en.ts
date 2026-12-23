@@ -2167,6 +2167,7 @@ export const recoveryCopy: RecoveryCopy = {
   recordFinishing: "OM is finishing your recovery setup. You do not need to do anything.",
   recordNeedsAttention: "Recovery is not up to date. OM could not confirm that your latest changes are saved.",
   recordTooLarge: "Recovery information is too large to save, so recovery is not up to date.",
+  reconnectionLimited: "With Maximum Privacy, reconnecting with your contacts after a recovery is limited. You may need to add them again.",
   recordRetry: { action: "Try again", done: "OM is trying again" },
   review: "Review it",
   requestsHeading: "Recoveries",

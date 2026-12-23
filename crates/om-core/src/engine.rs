@@ -5728,6 +5728,8 @@ fn recovery_status(st: &ProfileState, now_ms: u64) -> RecoveryStatusView {
             })
             .map(|policy| st.app.recovery_inbox.status(policy.epoch(), now_ms)),
         earlier_code_used: st.app.earlier_recovery_code_used,
+        reconnection_limited: st.app.recovery_kit.is_some()
+            && st.app.privacy_level == Some(crate::api::PrivacyPolicyLevel::Maximum),
         record: match st.app.recovery_record_status(now_ms) {
             crate::state::RecoveryRecordStatus::Off => None,
             crate::state::RecoveryRecordStatus::FinishingSetup => {
