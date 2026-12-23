@@ -4,6 +4,7 @@ export { createCoreRuntime } from "./runtime";
 export { createGroupDriver } from "./groups-driver";
 export type { FrameSend, GroupCarriageStatus, GroupCore, GroupDriver, GroupDriverOptions, GroupOutItem, SealedFrame } from "./groups-driver";
 export type { CallDescription, CallDriver, CoreRuntimeOptions, GroupCallDriver, WasmCoreClient } from "./runtime";
+export type { ChannelOp, ChannelPost, ChannelRefused, ChannelReplies, ChannelReply, ChannelView, OwnedChannel } from "./channels";
 export { parseGroupCallKeys } from "./group-call-keys";
 export { BACKUP_REFUSALS, CoreCallError, CoreStorageError, backupRefusal, fromHex, toHex } from "./types";
 export type { BackupHeader, BackupKdf, BackupPlan, BackupRefusal, Commit, DirectFetchProgress, DirectFrame, ImportSummary, Inbound, MailboxKind, NetCall, NetError, NetOp, NetResult, PerformExtra, BlobLimits, RecoveryPlace, PollTarget, Provider, RouteOffer, RoomRouteMint, RoomRouteOffer, DepositRevocation, QueueRetirement, Write } from "./types";

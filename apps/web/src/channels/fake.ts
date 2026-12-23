@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MPL-2.0
+// TEST ONLY: an in-memory `ChannelStore` for the screens' tests. No Core, no Beacon, nothing kept. Set `fail` to see a state.
+import type { Channel, ChannelProblem, ChannelStore, ChannelsSnapshot, SendResult } from "./types";
+
+export interface FakeChannelStore extends ChannelStore {
+  /** Replaces the channels shown. */
+  set(channels: readonly Channel[]): void;
+  /** What every call that can fail answers from now on. */
+  fail: ChannelProblem | undefined;
+  /** What `preview` and `follow` find at any link. */
+  linked: Channel | undefined;
+}
+
+export function fakeChannel(over: Partial<Channel> = {}): Channel {
+  return { id: "ab".repeat(32), own: false, name: "News", description: "", link: "#channel/test", posts: [], unread: 0, readCount: 0, waiting: false, deleting: false, ...over };
+}
+
+export function createFakeChannelStore(initial: readonly Channel[] = []): FakeChannelStore {
+  let snapshot: ChannelsSnapshot = { ready: true, channels: initial };
+  const listeners = new Set<() => void>();
+  let count = 0;
+  const set = (channels: readonly Channel[]): void => {
+    snapshot = { ready: true, channels };
+    for (const l of [...listeners]) l();
+  };
+  const change = (id: string, f: (c: Channel) => Channel): void => { set(snapshot.channels.map((c) => (c.id === id ? f(c) : c))); };
+  const send = (id: string, f: (c: Channel) => Channel): Promise<SendResult> => {
+    if (store.fail !== undefined) return Promise.resolve({ kind: "refused", problem: store.fail });
+    change(id, f);
+    return Promise.resolve({ kind: "sent" });
+  };
+  const nextId = (): string => (++count).toString(16).padStart(32, "0");
+  const store: FakeChannelStore = {
+    fail: undefined,
+    linked: undefined,
+    set,
+    getSnapshot: () => snapshot,
+    subscribe: (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
+    resume: () => Promise.resolve(),
+    refreshDue: () => Promise.resolve(),
+    canCreate: () => Promise.resolve(store.fail),
+    create(name, description) {
+      if (store.fail !== undefined) return Promise.resolve({ problem: store.fail });
+      const c = fakeChannel({ id: nextId().repeat(2), own: true, name, description });
+      set([...snapshot.channels, c]);
+      return Promise.resolve({ id: c.id });
+    },
+    post: (id, text) => send(id, (c) => {
+      const post = { postId: nextId(), timeMs: Date.now(), edited: false, retracted: false, text };
+      return { ...c, posts: [...c.posts, post], lastPost: post };
+    }),
+    edit: (id, postId, text) => send(id, (c) => ({ ...c, posts: c.posts.map((p) => (p.postId === postId ? { ...p, text, edited: true } : p)) })),
+    retract: (id, postId) => send(id, (c) => ({ ...c, posts: c.posts.map((p) => (p.postId === postId ? { ...p, text: "", retracted: true } : p)) })),
+    remove(id) {
+      if (store.fail !== undefined) return Promise.resolve({ problem: store.fail });
+      set(snapshot.channels.filter((c) => c.id !== id));
+      return Promise.resolve({});
+    },
+    preview() {
+      if (store.fail !== undefined || store.linked === undefined) return Promise.resolve({ problem: store.fail ?? "not_found" });
+      const id = store.linked.id;
+      return Promise.resolve({ channel: store.linked, followed: snapshot.channels.some((c) => c.id === id && !c.own) });
+    },
+    follow() {
+      if (store.fail !== undefined || store.linked === undefined) return Promise.resolve({ problem: store.fail ?? "not_found" });
+      const linked = store.linked;
+      if (!snapshot.channels.some((c) => c.id === linked.id)) set([...snapshot.channels, linked]);
+      return Promise.resolve({});
+    },
+    unfollow(id) { set(snapshot.channels.filter((c) => c.id !== id)); return Promise.resolve(); },
+    open: () => Promise.resolve(),
+    markRead(id) { change(id, (c) => ({ ...c, unread: 0, readCount: c.posts.length })); return Promise.resolve(); },
+  };
+  return store;
+}

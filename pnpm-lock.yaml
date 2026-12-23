@@ -223,6 +223,9 @@ importers:
       '@om/core-wasm':
         specifier: workspace:*
         version: link:../../packages/om-core-wasm
+      '@om/home-wire':
+        specifier: workspace:*
+        version: link:../../packages/om-home-wire
       '@om/platform-api':
         specifier: workspace:*
         version: link:../../packages/om-platform-api
@@ -245,9 +248,6 @@ importers:
       '@om/core-harness':
         specifier: workspace:*
         version: link:../../packages/om-core-harness
-      '@om/home-wire':
-        specifier: workspace:*
-        version: link:../../packages/om-home-wire
 
   infra/cloudflare-home:
     dependencies:
