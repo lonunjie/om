@@ -494,6 +494,8 @@ pub enum IntentBody {
     /// Make a new recovery key for this account (ADR-0205): a controller device stages a new root and its policy and shows the new
     /// key once (`GetRecoveryKey` under this operation id). Nothing changes until `ConfirmRecoveryKeyStored` names this operation.
     ReplaceRecoveryKey,
+    /// Try again now to save the recovery record, or to read it on a device that does not write it (ADR-0375).
+    RetryRecoveryRecord,
     /// Close this device's own recovery attempt.
     CancelRecovery,
     /// Forget the locally saved floors of this exact cancelled attempt (ADR-0225 §3).
@@ -667,6 +669,7 @@ impl IntentBody {
             IntentBody::OfferRecoveryApproval => "OfferRecoveryApproval",
             IntentBody::JoinRecoveryApproval { .. } => "JoinRecoveryApproval",
             IntentBody::ReplaceRecoveryKey => "ReplaceRecoveryKey",
+            IntentBody::RetryRecoveryRecord => "RetryRecoveryRecord",
             IntentBody::CancelRecovery => "CancelRecovery",
             IntentBody::ForgetRecoveryAttempt { .. } => "ForgetRecoveryAttempt",
             IntentBody::CheckRecoveryAgain => "CheckRecoveryAgain",
@@ -1698,6 +1701,10 @@ pub struct RecoveryStatusView {
     pub alerts: Option<RecoveryAlertsCode>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub earlier_code_used: bool,
+    /// The kept record leaves contacts out (Maximum Privacy): reaching them again after a recovery is limited
+    /// (ADR-0225 section 4.3).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reconnection_limited: bool,
 }
 
 /// Current recovery inbox health on a main device (ADR-0226 §1).
@@ -1717,6 +1724,8 @@ pub enum RecoveryRecordCode {
     Ready,
     NeedsAttention,
     NeedsNewKey,
+    /// Over the size limit even without contacts: nothing is written (ADR-0199 section 3).
+    TooLarge,
 }
 
 /// The restricted recovery state of a device that has entered a recovery key but has no account yet.

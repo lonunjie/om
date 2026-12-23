@@ -956,6 +956,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let outcome = match &intent.body {
             IntentBody::CreateIdentityProfile { label } => self.create_identity(op, label),
             IntentBody::ReplaceRecoveryKey => self.replace_recovery_key(op),
+            IntentBody::RetryRecoveryRecord => self.retry_recovery_record(),
             IntentBody::ConfirmRecoveryKeyStored { key_operation_id } => {
                 match &self.st.app.recovery_key {
                     Some(k)
@@ -3637,6 +3638,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 | Purpose::RecoveryPut { .. }
                 | Purpose::RecoveryDelete { .. }
                 | Purpose::RecoveryReconcile { .. }
+                | Purpose::RecoveryEvidence
                 | Purpose::RecoveryFind
                 | Purpose::OwnerRecoveryPost
                 | Purpose::OwnerRecoveryRead { .. }
@@ -3722,6 +3724,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         return Ok(());
                     }
                     Purpose::RecoveryReconcile { .. } => return Ok(()),
+                    Purpose::RecoveryEvidence => {
+                        self.recovery_evidence_read(None);
+                        return Ok(());
+                    }
                     Purpose::RecoveryFind => {
                         self.recovery_find_refused(reason);
                         return Ok(());
@@ -3843,6 +3849,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     Err(_) => None,
                 };
                 self.recovery_reconciled(generation, got);
+            }
+            Purpose::RecoveryEvidence => {
+                let got = <[Vec<u8>; 2]>::try_from(items)
+                    .ok()
+                    .map(|[etag, envelope]| (etag, envelope));
+                self.recovery_evidence_read(got);
             }
             Purpose::RecoveryFind => {
                 let got = match <[Vec<u8>; 2]>::try_from(items) {

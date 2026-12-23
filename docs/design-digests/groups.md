@@ -76,6 +76,6 @@
 - Groups run on profile 4 where larger groups are on (ADR-0340), else profile 3; the product cap is 512 people and devices (else 256 devices), a one-sender limit. [ADR-0340 §Decision; ADR-0369 §Size]
 - Ordinary changes are not yet sent to one coordinator; a race is repaired afterwards. A split older than `past_epoch_window`, or in a group with a service or bridge, is not repaired. [ADR-0367 §Decision; ADR-0367 §Consequences]
 - Buffering of early state events, past-epoch window, expiry, attachments, mentions and threads were not built for group events when ADR-0198 landed; check code before relying on either. [ADR-0198 §Evidence and what is not covered]
-- ReInit migration is not sent or applied; only the in-place limit move is wired. [ADR-0286 §Consequences; ADR-0331 §Decision]
+- ReInit is not sent or applied, no floor is recorded; only the in-place limit move is wired. [ADR-0286 §Consequences; ADR-0331 §Decision]
 - Key updates (kind 5, frame 11): profile 4 only, no ACS change, lose every same-parent race, timing not enforced by receivers. [ADR-0331 §Decision]
 - Topics, services and bridges shared across a group are engineering builds only. [ADR-0303 §Decision; ADR-0366 §Decision]

@@ -145,12 +145,14 @@ export interface RecoveryStatusView {
   readonly requests: readonly RecoveryRequestView[];
   /** Set only on a recovering device that has entered its key (`BeginRecovery`): the restricted recovery state. */
   readonly recovering?: RecoveringView;
-  /** How far the recovery record kept at the Home is; absent when the account keeps none (no recovery place). */
-  readonly record?: "finishing_setup" | "ready" | "needs_attention" | "needs_new_key";
+  /** How far the recovery record kept at the Home is; absent when this device keeps none (no recovery place or no kit). Only `ready` may be shown as on (ADR-0375). */
+  readonly record?: "finishing_setup" | "ready" | "needs_attention" | "needs_new_key" | "too_large";
   /** Current recovery inbox health on a main device. */
   readonly alerts?: "checking" | "ready" | "needs_attention";
   /** A verified request arrived for an earlier safety code. */
   readonly earlierCodeUsed?: boolean;
+  /** Maximum Privacy keeps contacts out of the saved record: reaching them again after a recovery is limited (ADR-0225 section 4.3). */
+  readonly reconnectionLimited?: boolean;
 }
 
 /** A device that entered a recovery key but has no account yet: it cannot send as the identity. */

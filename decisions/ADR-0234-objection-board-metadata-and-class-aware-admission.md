@@ -75,6 +75,10 @@ No extra domain-separation label is needed to correct internal rate counters; pr
 
 Item 2 is internal Home behavior: both reference Homes must pass the same `BOARD-01` and `BOARD-02` fixtures. `BOARD-03` fixes the cross-runtime pacing fixtures (verified for this import: HMAC-SHA-256 with key bytes `00` to `1f` over thirty-two `11` bytes gives `19c8...fe0c`, bucket 25, and over thirty-two `22` bytes gives `652c...2ab4`, bucket 101). A specialist metadata review is still required before the board's privacy claims are made in product text.
 
+## Amendment 2026-12-24: the BOARD-03 vector is in the repository
+
+`BOARD-03` is frozen in [`board-read-pacing-adr0234.json`](../verification/vectors/board-read-pacing-adr0234.json), with one read schedule and one digest that shares bucket 25. A Python test computes it from the rule in this ADR ([`tests/test_board_read_pacing.py`](../tests/test_board_read_pacing.py)). The Home's own test runs the same vector through the RecoveryStore: present and absent digests, the collision, a restart, and one counter per bucket. Both reference Homes run that store.
+
 ## Import notes (collision check and edits, 2026-11-19)
 
 - **Values checked, no collision, no new value.** No number, CDDL field, registry row or domain label is introduced: the storage rows are logical and internal, and the pacing key is the existing per-Home secret of ADR-0226 section 4.

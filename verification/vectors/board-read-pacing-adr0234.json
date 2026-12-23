@@ -1,0 +1,45 @@
+{
+  "kind": "objection_board_read_pacing",
+  "source": "ADR-0234 BOARD-03",
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "buckets": 256,
+  "burst": 10,
+  "refill_seconds": 30,
+  "digests": [
+    {
+      "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "hmac": "19c89035532577d8d991258817b7ff62e37dc37e42237d66034ad0ca5602fe0c",
+      "bucket": 25
+    },
+    {
+      "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+      "hmac": "652cf36446a9606492097f64ea1bb8d03c93192ceb8082c2f5c1c29da6f22ab4",
+      "bucket": 101
+    }
+  ],
+  "collision": {
+    "digest": "000000000000000000000000000000000000000000000000000000000000004c",
+    "hmac": "1944c40e25fe3226cbccda47f4d6e88d25e88a15bf7bef32ac25973ec90db947",
+    "bucket": 25
+  },
+  "schedule": [
+    {"at": 0, "allowed": true},
+    {"at": 0, "allowed": true},
+    {"at": 0, "allowed": true},
+    {"at": 0, "allowed": true},
+    {"at": 0, "allowed": true},
+    {"at": 0, "allowed": true},
+    {"at": 0, "allowed": true},
+    {"at": 0, "allowed": true},
+    {"at": 0, "allowed": true},
+    {"at": 0, "allowed": true},
+    {"at": 0, "allowed": false},
+    {"at": 15, "allowed": false},
+    {"at": 30, "allowed": true},
+    {"at": 30, "allowed": false},
+    {"at": 90, "allowed": true},
+    {"at": 90, "allowed": true},
+    {"at": 90, "allowed": false},
+    {"at": 1000, "allowed": true}
+  ]
+}

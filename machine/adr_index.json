@@ -4197,6 +4197,15 @@
       "path": "decisions/ADR-0374-linking-a-device-after-a-recovery.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0375",
+      "title": "What the recovery status may say",
+      "status": "Accepted for engineering. It applies ADR-0199 section 6 and ADR-0225; no frozen object, wire format or Home route changes.",
+      "date": "2026-12-24",
+      "path": "decisions/ADR-0375-what-the-recovery-status-may-say.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

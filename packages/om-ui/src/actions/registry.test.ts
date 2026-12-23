@@ -89,7 +89,7 @@ describe("Action Registry", () => {
       "create-invite": {}, "accept-invitation": { link: "om:invite/AAAAAAAAAAAAAAAAAAAAAA" },
       "publish-address": { name: "alice" }, "find-address": { address: "alice@example.org" }, "request-contact-by-address": { lookupOperationId: "op-1" }, "unpublish-address": { operationId: "op-1" },
       "offer-device-link": {}, "request-device-link": { link: "om:link/AAAAAAAAAAAAAAAAAAAAAA" }, "reject-device-link": { requestId: "lr-1" },
-      "begin-recovery": { recoveryKey: "ABCD EFGH" }, "request-recovery": {}, "cancel-recovery": {}, "check-recovery-again": {}, "offer-recovery-approval": {}, "replace-recovery-key": {},
+      "begin-recovery": { recoveryKey: "ABCD EFGH" }, "request-recovery": {}, "cancel-recovery": {}, "check-recovery-again": {}, "offer-recovery-approval": {}, "replace-recovery-key": {}, "retry-recovery-record": {},
       "join-recovery-approval": { link: "om:recover-approve/AAAAAAAAAAAAAAAAAAAAAA" },
     };
     for (const [actionId, params] of Object.entries(samples)) {

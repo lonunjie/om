@@ -8257,6 +8257,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0375-what-the-recovery-status-may-say.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -20479,6 +20486,13 @@
       "authority": "normative_logical_schema"
     },
     {
+      "path": "tests/test_board_read_pacing.py",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "tests/test_constitution.py",
       "class": "architecture_tool",
       "domain": "architecture_process",
@@ -25814,6 +25828,13 @@
     },
     {
       "path": "verification/vectors/adr0157-critical-extension-convergence.json",
+      "class": "verification_artifact",
+      "domain": "architecture_verification",
+      "license": "Apache-2.0",
+      "authority": "machine_verification_evidence"
+    },
+    {
+      "path": "verification/vectors/board-read-pacing-adr0234.json",
       "class": "verification_artifact",
       "domain": "architecture_verification",
       "license": "Apache-2.0",

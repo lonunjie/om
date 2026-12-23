@@ -55,6 +55,62 @@ describe("Recovery screen", () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 
+  it("says recovery is on only when Core says a saved record covers the account", async () => {
+    const lines = {
+      ready: "Recovery is on", finishing_setup: "Finishing recovery setup", needs_attention: "Recovery is not up to date",
+      needs_new_key: "Recovery needs a new safety code", too_large: "Recovery information is too large",
+    } as const;
+    for (const [record, line] of Object.entries(lines) as [keyof typeof lines, string][]) {
+      const { services } = setup({ ...ACCOUNT, recovery: { record } });
+      const { container } = render(<RecoveryScreen services={services} copy={testRecoveryCopy} />);
+      expect(await screen.findByText(line)).toBeTruthy();
+      if (record !== "ready") expect(screen.queryByText("Recovery is on")).toBeNull();
+      expect(await axeViolations(container)).toEqual([]);
+      cleanup();
+    }
+  });
+
+  it("offers to try again when the record needs attention, and only then", async () => {
+    const { h, services } = setup({ ...ACCOUNT, recovery: { record: "needs_attention" } });
+    render(<RecoveryScreen services={services} copy={testRecoveryCopy} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Recovery is on")).toBeTruthy();
+    expect(await kinds(h, services)).toEqual(["RetryRecoveryRecord"]);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("says that reconnecting is limited only when Core says so", async () => {
+    const limited = setup({ ...ACCOUNT, recovery: { reconnectionLimited: true } });
+    const { container } = render(<RecoveryScreen services={limited.services} copy={testRecoveryCopy} />);
+    expect(await screen.findByText("Reconnecting with contacts is limited")).toBeTruthy();
+    expect(screen.getByText("Recovery is on")).toBeTruthy(); // the account itself can still come back
+    expect(await axeViolations(container)).toEqual([]);
+    cleanup();
+    const other = setup();
+    render(<RecoveryScreen services={other.services} copy={testRecoveryCopy} />);
+    await screen.findByText("Recovery is on");
+    expect(screen.queryByText("Reconnecting with contacts is limited")).toBeNull();
+  });
+
+  it("a saved code with no record is not called on, and an unsaved code keeps its own line", async () => {
+    const { h, services } = setup();
+    const query = h.query.bind(h);
+    vi.spyOn(h, "query").mockImplementation(async <Q extends CoreQuery>(q: Q): Promise<QueryResult<Q>> => {
+      const result = await query(q);
+      if (q.kind !== "GetRecoveryStatus") return result;
+      const rest = { ...(result as RecoveryStatusView) } as { record?: unknown };
+      delete rest.record;
+      return rest as unknown as QueryResult<Q>;
+    });
+    render(<RecoveryScreen services={services} copy={testRecoveryCopy} />);
+    expect(await screen.findByText("Recovery needs a new safety code")).toBeTruthy();
+    expect(screen.queryByText("Recovery is on")).toBeNull();
+    cleanup();
+    const pending = setup({ ...ACCOUNT, recovery: { policy: "pending", record: "finishing_setup" } });
+    render(<RecoveryScreen services={pending.services} copy={testRecoveryCopy} />);
+    expect(await screen.findByText("Recovery is not set up yet")).toBeTruthy();
+  });
+
   it("shows Core's status, custodians, scopes and timers; the recovery key is never shown again", async () => {
     const { services } = setup();
     const { container } = render(<RecoveryScreen services={services} copy={testRecoveryCopy} />);

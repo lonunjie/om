@@ -229,6 +229,8 @@ struct NetState {
     recovery: BTreeMap<Vec<u8>, RecoverySlot>,
     /// Every accepted or replayed put, for assertions: (locator, request id, bytes).
     recovery_log: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)>,
+    /// The loopback RecoveryStore refuses every put for this reason.
+    recovery_refusal: Option<crate::api::RejectReason>,
     /// The loopback Home's recovery traffic (ADR-0201 section 8.2): requests posted (deduplicated by bytes) and the veto
     /// board by request digest. A Home verifies no signature, so neither does this.
     recovery_requests: Vec<Vec<u8>>,
@@ -445,6 +447,10 @@ impl LoopbackNetwork {
     /// Every put the loopback RecoveryStore stored (locator, request id, bytes), in order.
     pub fn recovery_puts(&self) -> Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         self.0.borrow().recovery_log.clone()
+    }
+    /// Refuse every put for this reason (`None`: accept again).
+    pub fn recovery_refuse(&self, reason: Option<crate::api::RejectReason>) {
+        self.0.borrow_mut().recovery_refusal = reason;
     }
     /// Another writer replaces the record behind Core's back (the compare-and-swap tests).
     pub fn recovery_replace(&self, locator: &[u8], bytes: Vec<u8>) {
@@ -778,6 +784,11 @@ impl LoopbackNetwork {
                     },
                 }
             }
+            NetCall::RecoveryPut { .. } if s.recovery_refusal.is_some() => NetResult::Err {
+                error: NetError::Rejected {
+                    reason: s.recovery_refusal.expect("checked"),
+                },
+            },
             NetCall::RecoveryPut {
                 locator,
                 write_cap,

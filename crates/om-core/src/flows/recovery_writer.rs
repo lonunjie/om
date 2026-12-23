@@ -6,7 +6,8 @@
 //! steward (the lowest live controller DeviceID) writes refresh slots from 1 for a state it did not author, after a
 //! delay, and refreshes the snapshot when it changes (at most daily) and the record at least every 90 days. The record
 //! is sealed once per staged write; a retry resends the same bytes and request id. A refused compare-and-swap is
-//! settled by reading the record and validating its slot, content and account lineage.
+//! settled by reading the record and validating its slot, content and account lineage. A controller that does not write
+//! for a head reads the record with the kit's read capability and counts only what it verified (ADR-0375).
 
 use super::*;
 use crate::crypto::binding::Credential;
@@ -48,6 +49,9 @@ impl AppState {
                 return RecoveryRecordStatus::NeedsNewKey;
             }
         }
+        if w.too_large {
+            return RecoveryRecordStatus::TooLarge;
+        }
         let current_ack = self.acs_forks.is_empty()
             && w.acked_head_hash.as_ref().is_some_and(|hash| {
                 self.acs_chain
@@ -56,12 +60,17 @@ impl AppState {
                     .and_then(|signed| ceremony::chain_head(&signed))
                     .is_some_and(|head| hex(&head.hash()) == *hash)
             });
-        if w.record_conflict
-            || w.staged
+        let a_day_on = now_ms.saturating_sub(w.head_seen_ms) >= ATTENTION_MS;
+        let attention = if w.watching {
+            // Another controller writes for this head: only a finished read that found nothing current is a fault.
+            !current_ack && w.evidence_missing && a_day_on
+        } else {
+            w.staged
                 .as_ref()
                 .is_some_and(|s| now_ms.saturating_sub(s.staged_at_ms) >= ATTENTION_MS)
-            || (w.enabled && !current_ack && now_ms.saturating_sub(w.head_seen_ms) >= ATTENTION_MS)
-        {
+                || (w.enabled && !current_ack && a_day_on)
+        };
+        if w.record_conflict || attention {
             return RecoveryRecordStatus::NeedsAttention;
         }
         if current_ack {
@@ -72,13 +81,50 @@ impl AppState {
     }
 }
 
+/// Why a record was not sealed.
+#[derive(Debug, PartialEq, Eq)]
+enum SealError {
+    /// The evidence does not hold together.
+    Invalid,
+    /// The evidence alone is over the size limit.
+    TooLarge,
+}
+
+/// Encode the record in its size bucket. Over the largest one, contacts are left out, the least recently active first
+/// (`least_active_first`), and the snapshot says so (`truncated`).
+fn fit_record(
+    record: &mut RecoveryRecord,
+    least_active_first: impl FnOnce() -> Vec<[u8; 32]>,
+) -> Result<Vec<u8>, SealError> {
+    if let Ok(padded) = record.to_padded_bytes() {
+        return Ok(padded);
+    }
+    for id in least_active_first() {
+        let Relationships::Plain(s) = &mut record.relationships else {
+            break;
+        };
+        let before = s.entries.len();
+        s.entries.retain(|e| e.conversation_id != id);
+        if s.entries.len() == before {
+            continue;
+        }
+        s.truncated = true;
+        if let Ok(padded) = record.to_padded_bytes() {
+            return Ok(padded);
+        }
+    }
+    Err(SealError::TooLarge)
+}
+
 impl<R: RngCore + CryptoRng> Tx<'_, R> {
     pub(super) fn recovery_kit_value(&self) -> Option<RecoveryKit> {
         let k = self.st.app.recovery_kit.as_ref()?;
         RecoveryKit::from_bytes(&unhex(k).ok()?).ok()
     }
 
-    /// The snapshot of the live relationships (what ADR-0190 section 3.1 needs to notify each contact).
+    /// The snapshot of the live relationships (what ADR-0190 section 3.1 needs to notify each contact). Past the limit
+    /// it keeps the most recently active ones. The order of the entries never follows activity, so a message alone does
+    /// not make the snapshot a changed one.
     pub(crate) fn recovery_snapshot(&self) -> RelationshipSnapshot {
         if self.st.app.privacy_level == Some(crate::api::PrivacyPolicyLevel::Maximum) {
             return RelationshipSnapshot::default();
@@ -133,14 +179,45 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 key_fetch_cap: None,
                 peer_head: None,
             });
-            if entries.len() == rr::MAX_RELATIONSHIPS {
-                break;
-            }
         }
-        RelationshipSnapshot {
+        let mut snapshot = RelationshipSnapshot {
             entries,
             truncated: false,
+        };
+        let over = snapshot.entries.len().saturating_sub(rr::MAX_RELATIONSHIPS);
+        if over > 0 {
+            let present: BTreeSet<[u8; 32]> =
+                snapshot.entries.iter().map(|e| e.conversation_id).collect();
+            let dropped: BTreeSet<[u8; 32]> = self
+                .least_active_first()
+                .into_iter()
+                .filter(|id| present.contains(id))
+                .take(over)
+                .collect();
+            snapshot
+                .entries
+                .retain(|e| !dropped.contains(&e.conversation_id));
+            snapshot.truncated = true;
         }
+        snapshot
+    }
+
+    /// Conversation ids, the least recently active first: by the newest message, or by when the contact was added. A
+    /// sender's clock cannot make a chat newer than now.
+    fn least_active_first(&self) -> Vec<[u8; 32]> {
+        let mut order: Vec<(u64, [u8; 32])> = self
+            .st
+            .app
+            .relationships
+            .values()
+            .filter_map(|r| {
+                let id = <[u8; 32]>::try_from(unhex(r.canon_id.as_ref()?).ok()?).ok()?;
+                let newest = r.messages.iter().map(|m| m.sent_at.min(self.now_ms)).max();
+                Some((r.created_at.max(newest.unwrap_or(0)), id))
+            })
+            .collect();
+        order.sort_by_key(|(at, _)| *at);
+        order.into_iter().map(|(_, id)| id).collect()
     }
 
     fn is_steward(&self, head: &Acs) -> bool {
@@ -154,7 +231,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .is_some_and(|lowest| *lowest == me)
     }
 
-    /// Seal the record for `head` at `refresh`. `None` when the evidence does not hold together (nothing is written).
+    /// Seal the record for `head` at `refresh`. Nothing is written when the evidence does not hold together, or when it
+    /// is over the size limit even without contacts (evidence is never dropped, ADR-0199 section 3).
     fn seal_recovery_record(
         &mut self,
         kit: &RecoveryKit,
@@ -163,13 +241,16 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         creds: &[Vec<u8>],
         refresh: u32,
         snapshot: RelationshipSnapshot,
-    ) -> Option<Vec<u8>> {
-        let generation = rr::record_generation(head.generation, refresh).ok()?;
+    ) -> Result<Vec<u8>, SealError> {
+        let generation =
+            rr::record_generation(head.generation, refresh).map_err(|_| SealError::Invalid)?;
         let n = chain.len();
         let tail: Vec<Vec<u8>> = chain[n.saturating_sub(rr::MAX_STATES)..n - 1].to_vec();
         let mut referenced = BTreeSet::new();
         for s in tail.iter().chain(chain.last()) {
-            let a = Acs::from_body(&rr::signed_body(s).ok()?).ok()?;
+            let a = rr::signed_body(s)
+                .and_then(|body| Acs::from_body(&body))
+                .map_err(|_| SealError::Invalid)?;
             referenced.extend(a.credentials.iter().map(|(_, h)| *h));
         }
         let mut seen = BTreeSet::new();
@@ -182,9 +263,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             })
             .cloned()
             .collect();
-        let policy = unhex(self.st.app.recovery_policy.as_ref()?).ok()?;
+        if credentials.len() > rr::MAX_CREDENTIALS
+            || credentials.iter().map(Vec::len).sum::<usize>() > rr::MAX_CREDENTIAL_BYTES_TOTAL
+        {
+            return Err(SealError::TooLarge);
+        }
+        let policy = self
+            .st
+            .app
+            .recovery_policy
+            .as_ref()
+            .and_then(|p| unhex(p).ok())
+            .ok_or(SealError::Invalid)?;
         let epoch = crate::recovery::RecoveryPolicy::from_body(&policy)
-            .ok()?
+            .map_err(|_| SealError::Invalid)?
             .epoch();
         let mut record = RecoveryRecord {
             generation,
@@ -194,7 +286,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 state_hash: head.hash(),
             },
             evidence: AcsEvidence {
-                head: chain.last()?.clone(),
+                head: chain.last().ok_or(SealError::Invalid)?.clone(),
                 tail,
                 credentials,
                 policy,
@@ -203,23 +295,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             relationships: Relationships::Plain(snapshot),
             extensions: None,
         };
-        record.verify().ok()?;
-        // Too big for the largest bucket: drop the oldest-added contacts and say so (`truncated`).
-        let padded = loop {
-            match record.to_padded_bytes() {
-                Ok(p) => break p,
-                Err(_) => match &mut record.relationships {
-                    Relationships::Plain(s) if !s.entries.is_empty() => {
-                        s.entries.pop();
-                        s.truncated = true;
-                    }
-                    _ => return None,
-                },
-            }
-        };
+        record.verify().map_err(|_| SealError::Invalid)?;
+        let padded = fit_record(&mut record, || self.least_active_first())?;
         let mut nonce = [0u8; 12];
         self.rng.fill_bytes(&mut nonce);
-        rr::seal_envelope(&RecordKeys::from_kit(kit), &kit.scope, nonce, &padded).ok()
+        rr::seal_envelope(&RecordKeys::from_kit(kit), &kit.scope, nonce, &padded)
+            .map_err(|_| SealError::Invalid)
     }
 
     fn stage_recovery_put(&mut self, kit: &RecoveryKit, generation: u64, envelope: Vec<u8>) {
@@ -237,6 +318,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             if_match: if_match.clone(),
             staged_at_ms: self.now_ms,
         });
+        self.st.app.recovery_writer.tried_ms = Some(self.now_ms);
         self.enqueue(
             NetCall::RecoveryPut {
                 host: kit.host.clone(),
@@ -256,7 +338,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.st.app.outbox.retain(|e| {
             !matches!(
                 e.purpose,
-                Purpose::RecoveryPut { .. } | Purpose::RecoveryReconcile { .. }
+                Purpose::RecoveryPut { .. }
+                    | Purpose::RecoveryReconcile { .. }
+                    | Purpose::RecoveryEvidence
             )
         });
     }
@@ -392,9 +476,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             w.head_seen_ms = now;
             w.refresh = 0;
             w.steward_pending = true;
+            w.checked_ms = None;
+            w.evidence_missing = false;
+            w.too_large = false;
             if authored {
                 slot = Some(0);
             }
+        } else if w.too_large {
+            return;
         } else if replace_staged_snapshot {
             // The old write may already have reached the Home. Seal a new slot and let CAS
             // reconcile if the old slot was applied before the callback arrived.
@@ -418,17 +507,32 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 slot = Some(w.refresh + 1);
             }
         }
+        // Another controller writes for this head (a write of ours for an older one does not cover it).
+        w.watching = !steward
+            && slot.is_none()
+            && w.staged
+                .as_ref()
+                .is_none_or(|s| rr::generation_acs(s.generation) < head.generation);
         let Some(refresh) = slot else {
+            self.resend_refused_recovery_put(&kit);
+            self.watch_recovery_record(&kit);
             return;
         };
         if refresh > MAX_REFRESH {
             return;
         }
-        let Some(envelope) =
-            self.seal_recovery_record(&kit, &head, &chain, &creds, refresh, snapshot)
-        else {
-            return;
-        };
+        let envelope =
+            match self.seal_recovery_record(&kit, &head, &chain, &creds, refresh, snapshot) {
+                Ok(envelope) => envelope,
+                Err(e) => {
+                    // The evidence of one head does not shrink: stop, and say so, until the account changes again.
+                    if e == SealError::TooLarge {
+                        self.discard_recovery_puts();
+                        self.st.app.recovery_writer.too_large = true;
+                    }
+                    return;
+                }
+            };
         let generation = rr::record_generation(head.generation, refresh).unwrap_or(0);
         let w = &mut self.st.app.recovery_writer;
         w.steward_pending = false;
@@ -436,6 +540,140 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         w.last_write_ms = now;
         w.last_content = Some(content);
         self.stage_recovery_put(&kit, generation, envelope);
+    }
+
+    /// `RetryRecoveryRecord`: the maintenance at the end of this same transaction sends a refused write again, or reads
+    /// the record again on a device that does not write it.
+    pub(super) fn retry_recovery_record(&mut self) -> OutcomeClass {
+        if self.st.app.recovery_kit.is_none() || !self.st.app.recovery_writer.enabled {
+            return OutcomeClass::Rejected {
+                reason: RejectReason::NotFound,
+            };
+        }
+        self.st.app.recovery_writer.tried_ms = None;
+        self.st.app.recovery_writer.checked_ms = None;
+        OutcomeClass::Committed
+    }
+
+    /// A staged write the Home refused for good is out of the outbox. It goes again, the same bytes under the same
+    /// request id, once a day or when the person asks.
+    fn resend_refused_recovery_put(&mut self, kit: &RecoveryKit) {
+        let now = self.now_ms;
+        let w = &self.st.app.recovery_writer;
+        let Some(staged) = w.staged.clone() else {
+            return;
+        };
+        if w.watching
+            || w.tried_ms
+                .is_some_and(|at| now.saturating_sub(at) < ATTENTION_MS)
+            || self.st.app.outbox.iter().any(|e| {
+                matches!(
+                    e.purpose,
+                    Purpose::RecoveryPut { .. } | Purpose::RecoveryReconcile { .. }
+                )
+            })
+        {
+            return;
+        }
+        let (Ok(request_id), Ok(bytes)) = (unhex(&staged.request_id), unhex(&staged.envelope))
+        else {
+            return;
+        };
+        self.st.app.recovery_writer.tried_ms = Some(now);
+        self.enqueue(
+            NetCall::RecoveryPut {
+                host: kit.host.clone(),
+                port: kit.port,
+                locator: kit.locator().to_vec(),
+                write_cap: kit.write_cap.to_vec(),
+                request_id,
+                if_match: staged.if_match,
+                bytes,
+            },
+            Purpose::RecoveryPut {
+                generation: staged.generation,
+            },
+        );
+    }
+
+    /// A controller that does not write for this head reads the record, at most once an hour, until it has seen one that
+    /// covers the head. The kit every controller holds carries the read capability (ADR-0199 section 6.4).
+    fn watch_recovery_record(&mut self, kit: &RecoveryKit) {
+        let now = self.now_ms;
+        let w = &mut self.st.app.recovery_writer;
+        if !w.watching
+            || w.acked_head_hash == w.head_hash
+            || w.checked_ms
+                .is_some_and(|at| now.saturating_sub(at) < STEWARD_DELAY_MS)
+            || self
+                .st
+                .app
+                .outbox
+                .iter()
+                .any(|e| e.purpose == Purpose::RecoveryEvidence)
+        {
+            return;
+        }
+        w.checked_ms = Some(now);
+        self.read_recovery_record(kit, Purpose::RecoveryEvidence);
+    }
+
+    fn read_recovery_record(&mut self, kit: &RecoveryKit, purpose: Purpose) {
+        self.enqueue(
+            NetCall::RecoveryGet {
+                host: kit.host.clone(),
+                port: kit.port,
+                scope: hex(&kit.scope),
+                locator: kit.locator().to_vec(),
+                read_cap: kit.read_cap.to_vec(),
+            },
+            purpose,
+        );
+    }
+
+    /// The evidence read came back. Only a record this kit opens and whose lineage verifies against our own chain counts;
+    /// anything else is no evidence. A record for a later head than ours is kept for when that head arrives.
+    pub(crate) fn recovery_evidence_read(&mut self, got: Option<(Vec<u8>, Vec<u8>)>) {
+        let (Some(kit), Some((head, ..))) = (self.recovery_kit_value(), self.acs_head()) else {
+            return;
+        };
+        if !self.st.app.recovery_writer.watching {
+            return;
+        }
+        let ours = AcsHeadRef {
+            generation: head.generation,
+            state_hash: head.hash(),
+        };
+        let found = got.and_then(|(tag, bytes)| {
+            let tag = String::from_utf8(tag).ok()?;
+            match rr::open(&RecordKeys::from_kit(&kit), &kit.scope, &bytes) {
+                Ok(rr::Plain::Record(remote))
+                    if remote.recovery_epoch == kit.epoch
+                        && remote.head.generation >= ours.generation
+                        && self.verify_writer_lineage(&ours, &remote) =>
+                {
+                    Some((tag, remote))
+                }
+                _ => None,
+            }
+        });
+        let Some((tag, remote)) = found else {
+            self.st.app.recovery_writer.evidence_missing = true;
+            return;
+        };
+        // A write of ours for an older head is overtaken.
+        self.discard_recovery_puts();
+        let now = self.now_ms;
+        let w = &mut self.st.app.recovery_writer;
+        w.acked_generation = remote.generation;
+        w.acked_head_hash = Some(hex(&remote.head.state_hash));
+        w.acked_etag = Some(tag);
+        w.record_conflict = false;
+        w.evidence_missing = false;
+        w.last_write_ms = now;
+        if w.acked_head_hash == w.head_hash {
+            w.refresh = w.refresh.max(rr::generation_refresh(remote.generation));
+        }
     }
 
     /// The Home acknowledged the put: its `ETag` is the next compare-and-swap.
@@ -468,18 +706,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return;
         };
         if reason == RejectReason::StaleState {
-            self.enqueue(
-                NetCall::RecoveryGet {
-                    host: kit.host.clone(),
-                    port: kit.port,
-                    scope: hex(&kit.scope),
-                    locator: kit.locator().to_vec(),
-                    read_cap: kit.read_cap.to_vec(),
-                },
-                Purpose::RecoveryReconcile { generation },
-            );
+            self.read_recovery_record(&kit, Purpose::RecoveryReconcile { generation });
         }
-        // any other refusal leaves the staged write for the status to surface; it is not resent blindly
+        if reason == RejectReason::TooLarge {
+            // An exact retry cannot succeed.
+            self.discard_recovery_puts();
+            self.st.app.recovery_writer.too_large = true;
+        }
+        // Any other refusal leaves the staged write for the status to surface. It is not resent blindly:
+        // `resend_refused_recovery_put` sends it once a day, or when the person asks.
     }
 
     /// The reconcile read came back (`items` = [etag, envelope]) or the record is gone (`None`).
@@ -507,7 +742,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         Ok(rr::Plain::Record(remote))
                             if remote.recovery_epoch == kit.epoch
                                 && (remote.generation != generation || remote == ours)
-                                && self.verify_writer_lineage(&ours, &remote) =>
+                                && self.verify_writer_lineage(&ours.head, &remote) =>
                         {
                             Some(remote)
                         }
@@ -553,7 +788,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         );
     }
 
-    fn verify_writer_lineage(&self, ours: &RecoveryRecord, remote: &RecoveryRecord) -> bool {
+    fn verify_writer_lineage(&self, ours: &AcsHeadRef, remote: &RecoveryRecord) -> bool {
         let (Ok(verified), Some((local, mut chain, mut credentials))) =
             (remote.verify(), self.acs_head())
         else {
@@ -585,7 +820,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             0
         };
-        if remote.head.generation < ours.head.generation
+        if remote.head.generation < ours.generation
             && !chain.iter().any(|signed| {
                 ceremony::chain_head(signed)
                     .is_some_and(|state| state.hash() == remote.head.state_hash)
@@ -596,10 +831,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         chain.truncate(prefix);
         chain.extend(remote.evidence.tail.iter().cloned());
         chain.push(remote.evidence.head.clone());
-        if remote.head.generation >= ours.head.generation
+        if remote.head.generation >= ours.generation
             && !chain.iter().any(|signed| {
-                ceremony::chain_head(signed)
-                    .is_some_and(|state| state.hash() == ours.head.state_hash)
+                ceremony::chain_head(signed).is_some_and(|state| state.hash() == ours.state_hash)
             })
         {
             return false;
@@ -613,5 +847,77 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .app
             .verify_own_chain(&chain, &credentials)
             .is_some_and(|head| head.hash() == remote.head.state_hash)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(contacts: u8, bytes_each: usize, evidence: usize) -> RecoveryRecord {
+        RecoveryRecord {
+            generation: 1 << rr::REFRESH_BITS,
+            recovery_epoch: 1,
+            head: AcsHeadRef {
+                generation: 1,
+                state_hash: [1; 32],
+            },
+            evidence: AcsEvidence {
+                head: vec![0; evidence],
+                tail: vec![],
+                credentials: vec![],
+                policy: vec![],
+            },
+            providers: vec![ProviderHome::new("home.example", None, Some([7; 32]))],
+            relationships: Relationships::Plain(RelationshipSnapshot {
+                entries: (0..contacts)
+                    .map(|n| SnapshotEntry {
+                        conversation_id: [n; 32],
+                        peer_account_id: [n; 32],
+                        label: None,
+                        routes: vec![V::B(vec![n; bytes_each])],
+                        targets: vec![],
+                        key_fetch_cap: None,
+                        peer_head: None,
+                    })
+                    .collect(),
+                truncated: false,
+            }),
+            extensions: None,
+        }
+    }
+
+    fn kept(r: &RecoveryRecord) -> (Vec<u8>, bool) {
+        let Relationships::Plain(s) = &r.relationships else {
+            panic!("plain");
+        };
+        (
+            s.entries.iter().map(|e| e.conversation_id[0]).collect(),
+            s.truncated,
+        )
+    }
+
+    #[test]
+    fn over_the_limit_the_least_recently_active_contacts_are_left_out_first() {
+        // Six contacts of 240 kB: four fit. The least active are 4 and 1; 9 is not in the snapshot.
+        let mut r = record(6, 240_000, 100);
+        let order = [9, 4, 1, 0, 5, 3, 2].map(|n| [n; 32]).to_vec();
+        assert!(fit_record(&mut r, || order).is_ok());
+        assert_eq!(kept(&r), (vec![0, 2, 3, 5], true));
+    }
+
+    #[test]
+    fn a_record_that_fits_keeps_everything() {
+        let mut r = record(3, 1000, 100);
+        assert!(fit_record(&mut r, || panic!("not asked")).is_ok());
+        assert_eq!(kept(&r), (vec![0, 1, 2], false));
+    }
+
+    #[test]
+    fn evidence_alone_over_the_limit_is_too_large_and_is_not_cut() {
+        let mut r = record(2, 10, rr::MAX_PLAINTEXT_BYTES);
+        let order = vec![[0; 32], [1; 32]];
+        assert_eq!(fit_record(&mut r, || order), Err(SealError::TooLarge));
+        assert_eq!(r.evidence.head.len(), rr::MAX_PLAINTEXT_BYTES);
     }
 }

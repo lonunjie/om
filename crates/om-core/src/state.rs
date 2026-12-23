@@ -920,6 +920,8 @@ pub enum Purpose {
     RecoveryReconcile {
         generation: u64,
     },
+    /// A controller that does not write for the current head reads the record to know whether one covers it (ADR-0375).
+    RecoveryEvidence,
     /// A recovering device reads the account's record (owner recovery, ADR-0199 section 4).
     RecoveryFind,
     /// The owner's request delivered to one Home (`RecoveryRequestPost`); nothing awaits the answer.
@@ -1181,6 +1183,21 @@ pub struct RecoveryWriter {
     pub last_write_ms: u64,
     /// SHA-256 (hex) of the relationship snapshot last written.
     pub last_content: Option<Hex>,
+    /// Another controller writes for the current head: this device only reads the record (ADR-0375).
+    #[serde(default)]
+    pub watching: bool,
+    /// When this device last asked for the record of a head it does not write for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked_ms: Option<u64>,
+    /// The last finished read found no usable record for the current head.
+    #[serde(default)]
+    pub evidence_missing: bool,
+    /// When the staged write last went into the outbox (a refused one goes again after a day, or when asked).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tried_ms: Option<u64>,
+    /// The record of the current head is over the size limit even without contacts, or bigger than the Home takes.
+    #[serde(default)]
+    pub too_large: bool,
 }
 
 /// A retired record's provider-scoped deletion, held until the replacement is acknowledged.
@@ -1202,6 +1219,7 @@ pub enum RecoveryRecordStatus {
     Ready,
     NeedsAttention,
     NeedsNewKey,
+    TooLarge,
 }
 
 /// One capability the peer device issued to this relationship for a LAN key fetch (ADR-0321 rule 3), bound to the
