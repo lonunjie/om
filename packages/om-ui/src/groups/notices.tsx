@@ -6,6 +6,7 @@ import "./groups.css";
 function noticeText(n: GroupsCopy["notices"], who: string, whom: (account: string) => string | null, ch: GroupNoticeView["changes"][number]): string {
   if (ch.field === "admin_added" || ch.field === "admin_removed") return n.admin(who, whom(ch.field === "admin_added" ? ch.to : ch.from), ch.field === "admin_added");
   if (ch.field === "in_charge_added") return n.inCharge(who, whom(ch.to));
+  if (ch.field === "in_charge_removed") return n.ownerRemoved(who, whom(ch.from));
   if (ch.field === "member_added") return n.memberAdded(who, whom(ch.to));
   if (ch.field === "member_removed") return n.memberRemoved(who, whom(ch.from));
   if (ch.field === "admin_rights") return n.adminRights(who, whom(ch.to));

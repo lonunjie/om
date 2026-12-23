@@ -352,6 +352,8 @@ export interface GroupsCopy {
     readonly memberRemoved: (who: string, whom: string | null) => string;
     readonly adminRights: (who: string, whom: string | null) => string;
     /** `whom` is null for the person reading. */
+    readonly ownerRemoved: (who: string, whom: string | null) => string;
+    /** `whom` is null for the person reading. */
     readonly inCharge: (who: string, whom: string | null) => string;
     /** A change of this person that lost against another made at the same time and is no longer possible (ADR-0367). */
     readonly notKept: string;
