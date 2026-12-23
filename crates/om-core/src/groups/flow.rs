@@ -22,7 +22,7 @@
 //! The wire payloads of [`GroupWire`] are Core-internal JSON and are NOT a frozen wire: which 1:1 object type
 //! carries them is an open design question (plan, "Slice 3 build status").
 
-use super::binding::KIND_COORDINATOR_SEQUENCED;
+use super::converge::{Sent, label_of};
 use super::journal::{CommitPlan, ReceiveOutcome};
 use super::mls::{CryptoEnv, GroupCrypto, MlsError};
 use super::rejoin::RejoinView;
@@ -886,6 +886,9 @@ pub struct GroupDetail {
     pub can_redact: bool,
     /// This person holds `room.pin`.
     pub can_pin: bool,
+    /// This person is the only one in charge and others remain: they choose who takes over
+    /// ([`Setting::Successor`]) before they can leave (ADR-0367).
+    pub leave_needs_successor: bool,
     pub protection: ProtectionView,
     /// Services and bridges that are members (ADR-0309): never in `people`.
     pub automated: Vec<AutomatedMemberView>,
@@ -1037,6 +1040,14 @@ pub enum GroupEvent {
     CommitSuperseded {
         intent_id: String,
     },
+    /// A Commit arrived that sorts before one this device merged: it is on a losing branch (ADR-0367).
+    Behind {
+        conversation_id: Vec<u8>,
+    },
+    /// This device is on the branch that counts again (ADR-0367).
+    CaughtUp {
+        conversation_id: Vec<u8>,
+    },
 }
 
 // ---- wire (Core-internal, not frozen) ----------------------------------------------------------------------------
@@ -1126,6 +1137,31 @@ pub enum GroupWire {
         signed_binding: String,
         commit: String,
     },
+    /// ADR-0367, to one device of the branch that counts: add me again. Carried as the `readd_request` frame (kind 12),
+    /// which the carriage signs and completes with this device's route.
+    ReaddRequest {
+        conversation_id: String,
+        request_id: String,
+        parent_epoch: u64,
+        wanted: String,
+        key_package: String,
+    },
+    /// ADR-0367, to the group's devices: the Commit that adds one of them again, as the `recovery` frame (kind 13).
+    Recovery {
+        conversation_id: String,
+        signed_binding: String,
+        commit: String,
+        /// The `signed-GroupReaddRequest` it answers.
+        request: String,
+    },
+    /// ADR-0367, to that device: a `welcome` frame on the group's own route whose `invite_id` is the request's id.
+    ReaddWelcome {
+        conversation_id: String,
+        request_id: String,
+        welcome: String,
+        state: String,
+        directory: Vec<(String, String, String)>,
+    },
     /// One MLS application ciphertext; delivery wraps it once per recipient device.
     App {
         conversation_id: String,
@@ -1192,6 +1228,9 @@ macro_rules! env {
         }
     };
 }
+
+/// Coming back to the branch that counts (ADR-0367). After `env!`, which it uses.
+mod readd;
 
 // ---- intent bodies -----------------------------------------------------------------------------------------------
 
@@ -1279,6 +1318,13 @@ pub(super) fn device_intent_body(
         ]),
         Some(head.hash()),
     )
+}
+
+/// Whether anyone but `me` is in the group. A service or bridge is not a person (ADR-0309).
+fn others_remain(g: &GroupState, me: &Principal) -> bool {
+    g.membership
+        .iter()
+        .any(|x| x.principal.kind == super::PRINCIPAL_ACCOUNT && x.principal != *me)
 }
 
 fn target_args(who: &Principal, incarnation: &[u8]) -> Value {
@@ -1623,10 +1669,14 @@ impl AppState {
         if let Some(j) = self.group_journal.get_mut(&e.intent_id) {
             j.signed_intent = Some(h(&signed));
         }
+        // Said as it is (ADR-0367): a reduction the coordinator did not sequence is a direct one.
+        let intent = Intent::decode(body)?;
+        let head = self.group_state(&intent.conversation_id)?;
+        let kind = label_of(&head, intent.reducing, ctx.engine.device_id());
         let ok = self.group_journal_prepare(
             &e.intent_id,
             plan,
-            KIND_COORDINATOR_SEQUENCED,
+            kind,
             &mut *ctx.engine,
             env!(ctx),
             ctx.signer,
@@ -2179,6 +2229,17 @@ impl AppState {
             3,
             target_args(&me, &inc),
         );
+        // The last person in the group ends it: there is nobody to tell, so it is only dropped here.
+        if !others_remain(&g, &me) {
+            self.group_forget(conv);
+            rep.events.push(GroupEvent::NoLongerMember {
+                conversation_id: conv.to_vec(),
+            });
+            return Ok(());
+        }
+        // Refused here when every receiver would refuse it (`governance_would_empty`: hand over first, ADR-0367), so a
+        // leave that cannot happen never closes the group on this device.
+        apply(&g, &Intent::decode(&body)?, &me, g.mls_epoch_ref + 1)?;
         // D-g14: nobody commits their own removal; the coordinator (first of the succession) sequences it.
         let dir = self.group_dir(conv);
         let my_dev = h(ctx.engine.device_id());
@@ -2213,6 +2274,17 @@ impl AppState {
             },
         });
         Ok(())
+    }
+
+    /// Drop what this device holds of a group it is no longer in.
+    fn group_forget(&mut self, conv: &[u8]) {
+        let key = h(conv);
+        self.groups.remove(&key);
+        self.group_devices.remove(&key);
+        self.group_scope_members.remove(&key);
+        self.group_leaving.remove(&key);
+        self.group_room_queue.remove(&key);
+        self.group_past.remove(&key);
     }
 
     fn group_remove(
@@ -2383,6 +2455,13 @@ impl AppState {
             return Ok(());
         }
         let conv = un(&e.conversation_id)?;
+        if let Some(request) = &e.readd {
+            let welcome = (e.candidate.as_ref())
+                .and_then(|c| c.welcome.clone())
+                .ok_or(GroupError("record_corrupt"))?;
+            self.group_journal_accept(intent_id, &mut *ctx.engine)?;
+            return self.group_readd_accepted(ctx, &conv, &un(request)?, &welcome, rep);
+        }
         let before = self.group_state(&conv)?;
         let actor = un(&e.actor_account)?;
         let intent = Intent::decode(&un(&e.intent_body)?)?;
@@ -2478,7 +2557,7 @@ impl AppState {
 
     /// The next step of a Room setting, from the state `g`: the single operation and its arguments, or `None` when `g`
     /// already satisfies the setting.
-    fn room_next_op(g: &GroupState, s: &Setting) -> R<Option<(u64, Value)>> {
+    fn room_next_op(&self, g: &GroupState, s: &Setting) -> R<Option<(u64, Value)>> {
         let policy_args = |a: Vec<(u64, Value)>| (op::SECURITY_POLICY_SET, m(a));
         let role = |want: bool| -> R<(u64, Value)> {
             let mut r = room::member_role(g)
@@ -2574,6 +2653,50 @@ impl AppState {
                 args.push((2, Value::Array(vec![Value::Bytes(role.id.clone())])));
                 Some((op::ROLE_ASSIGN, m(args)))
             }
+            Setting::Successor { account } => {
+                let Some(member) = g.membership.iter().find(|x| h(&x.principal.id) == *account)
+                else {
+                    return Ok(None);
+                };
+                if !room::admins(g).contains(account) {
+                    return self.room_next_op(
+                        g,
+                        &Setting::Admin {
+                            account: account.clone(),
+                            admin: true,
+                        },
+                    );
+                }
+                let theirs = self.group_devices_of(&g.conversation_id, &member.principal.id);
+                let first = g.coordinator_succession.first();
+                let seated = g.governance.principals.contains(&member.principal);
+                if seated && (theirs.is_empty() || first.is_some_and(|d| theirs.contains(d))) {
+                    return Ok(None);
+                }
+                let mut governance = g.governance.clone();
+                if !seated {
+                    governance.principals.push(member.principal.clone());
+                    governance.normalize();
+                }
+                let mut succession = theirs.clone();
+                succession.extend(
+                    g.coordinator_succession
+                        .iter()
+                        .filter(|d| !theirs.contains(d))
+                        .cloned(),
+                );
+                succession.truncate(super::MAX_SUCCESSION);
+                Some((
+                    op::GOVERNANCE_SET,
+                    m(vec![
+                        (0, governance.value()),
+                        (
+                            1,
+                            Value::Array(succession.into_iter().map(Value::Bytes).collect()),
+                        ),
+                    ]),
+                ))
+            }
             Setting::DisappearingTimer(t) => (p.disappearing_timer != *t).then(|| {
                 (
                     op::DISAPPEARING_TIMER_SET,
@@ -2593,7 +2716,7 @@ impl AppState {
             account: h(&who.id),
             admin,
         };
-        let Ok(Some((operation, args))) = Self::room_next_op(g, &setting) else {
+        let Ok(Some((operation, args))) = self.room_next_op(g, &setting) else {
             return false;
         };
         let body = intent_body(g, &[0u8; 16], operation, 1, args);
@@ -2629,15 +2752,23 @@ impl AppState {
         {
             return err("not_a_member");
         }
+        if let Setting::Successor { account } = &setting
+            && (*account == h(&ctx.my_account)
+                || !g.membership.iter().any(|x| {
+                    x.principal.kind == super::PRINCIPAL_ACCOUNT && h(&x.principal.id) == *account
+                }))
+        {
+            return err("not_a_member");
+        }
         let mut cur = g.clone();
         for _ in 0..6 {
-            let Some((operation, args)) = Self::room_next_op(&cur, &setting)? else {
+            let Some((operation, args)) = self.room_next_op(&cur, &setting)? else {
                 break;
             };
             let body = intent_body(&cur, &[0u8; 16], operation, 1, args);
             cur = apply(&cur, &Intent::decode(&body)?, &me, cur.mls_epoch_ref + 1)?;
         }
-        if Self::room_next_op(&cur, &setting)?.is_some() {
+        if self.room_next_op(&cur, &setting)?.is_some() {
             return err("setting_not_reachable");
         }
         let loosens = room::diff(&g, &cur).iter().any(|c| c.loosened);
@@ -2678,7 +2809,7 @@ impl AppState {
         let mut keep = vec![];
         let mut next = None;
         for s in queue {
-            match Self::room_next_op(&g, &s)? {
+            match self.room_next_op(&g, &s)? {
                 Some(o) if next.is_none() => {
                     next = Some(o);
                     keep.push(s);
@@ -2784,6 +2915,9 @@ impl AppState {
     /// tombstone with no text, reply, mentions, reactions or poll, and the attachment reference (which holds the content
     /// key) is dropped (section 6). Runs at the start of every group step and with Core's own sweep.
     pub fn group_expire(&mut self, now_s: u64) {
+        for p in self.group_past.values_mut() {
+            p.expire_sent(now_s);
+        }
         for (room, log) in self.group_msgs.iter_mut() {
             for m in log.iter_mut() {
                 if m.expires_at_s != 0 && m.expires_at_s <= now_s && !m.deleted {
@@ -3299,6 +3433,18 @@ impl AppState {
             mine: true,
             caps,
         };
+        self.group_past_sent(
+            conv,
+            Sent {
+                epoch,
+                id: h(&event_id),
+                expires_s: ev.expiry_s,
+                plain: h(&plain).into(),
+            },
+            (kind == events::K_DELETE)
+                .then(|| events::mutation_target(&ev).map(|t| h(&t)))
+                .flatten(),
+        );
         let wire = GroupWire::App {
             conversation_id: h(conv),
             ciphertext: h(&ct),
@@ -3357,6 +3503,7 @@ impl AppState {
     pub fn group_outbox_rekey(&mut self, ctx: &mut GroupCtx<'_>) {
         self.group_carriage.forget_sent_apps();
         let keys: Vec<String> = self.group_carriage.app_resend.keys().cloned().collect();
+        let mut moved = BTreeSet::new();
         for key in keys {
             let Some(r) = self.group_carriage.app_resend.get(&key).cloned() else {
                 continue;
@@ -3401,6 +3548,7 @@ impl AppState {
             let over = was.len().saturating_sub(super::carriage::MAX_APP_WAS);
             was.drain(..over);
             self.group_carriage.app_resend.remove(&key);
+            moved.insert(super::carriage::app_key(&fresh));
             self.group_carriage.app_resend.insert(
                 super::carriage::app_key(&fresh),
                 super::carriage::AppResend {
@@ -3410,6 +3558,15 @@ impl AppState {
                 },
             );
         }
+        // The Commit that opened the epoch may be this device's own and still queued: a frame of that epoch goes after it.
+        let (mut first, last): (Vec<_>, Vec<_>) = std::mem::take(&mut self.group_carriage.outbox)
+            .into_iter()
+            .partition(|o| {
+                !matches!(&o.wire, GroupWire::App { ciphertext, .. }
+                    if moved.contains(&super::carriage::app_key(ciphertext)))
+            });
+        first.extend(last);
+        self.group_carriage.outbox = first;
     }
 
     /// Whether `account` still holds what the queued event `ev` needs (ADR-0121 rule 7).
@@ -4117,6 +4274,13 @@ impl AppState {
                 Sender::Relationship(rel),
             ) => {
                 let peer = self.group_active_peer(&rel)?;
+                if self.group_invited_again(&invite_id, &rel, profile) {
+                    // The person said yes to this very invitation; only its Commit was on a losing branch (ADR-0367).
+                    self.group_invites.get_mut(&invite_id).expect("found").state =
+                        InviteState::Offered;
+                    self.group_accept(ctx, &invite_id, vec![], &mut rep)?;
+                    return Ok(rep);
+                }
                 let open = self
                     .group_invites
                     .values()
@@ -4334,6 +4498,17 @@ impl AppState {
         {
             return err("welcome_state_mismatch");
         }
+        // Invited again after the branch this person was added on lost (ADR-0367): the old one goes, with this whole step or not
+        // at all.
+        if self.groups.contains_key(&h(&st.conversation_id)) {
+            if inv.conversation_id.is_empty() {
+                return err("wrong_conversation");
+            }
+            self.group_branch_drop(ctx, &st.conversation_id)?;
+            self.group_devices.remove(&h(&st.conversation_id));
+            self.group_accepted.remove(&h(&st.conversation_id));
+            self.group_past.remove(&h(&st.conversation_id));
+        }
         // Every leaf of the group this Welcome joins must be proven by a head this device
         // validated; the directory the sender supplies is only compared against that proof.
         let eps = mls(ctx.engine.welcome_endpoints(&un(welcome)?))?;
@@ -4490,6 +4665,7 @@ impl AppState {
             }
             self.rejoin_coordinator(&before, committer, &Principal::account(account.clone()))?;
         }
+        let profile = ctx.engine.group_profile(&self.group_mls_id(conv)?).ok();
         let out = self.group_receive_commit(
             signed,
             &pk,
@@ -4509,10 +4685,16 @@ impl AppState {
                     rep.events.push(GroupEvent::CommitSuperseded { intent_id });
                 }
                 if !still_member {
-                    self.groups.remove(&h(conv));
-                    self.group_devices.remove(&h(conv));
-                    self.group_scope_members.remove(&h(conv));
-                    self.group_leaving.remove(&h(conv));
+                    // This removal may turn out to be on a losing branch, where it is no removal (ADR-0173 rule 5):
+                    // what is needed to notice that stays, unless the person asked to leave.
+                    let key = h(conv);
+                    let past = self.group_past.remove(&key);
+                    let left = self.group_leaving.contains(&key);
+                    self.group_forget(conv);
+                    if let Some(mut past) = past.filter(|_| !left) {
+                        past.profile = profile;
+                        self.group_past.insert(key, past);
+                    }
                     rep.events.push(GroupEvent::NoLongerMember {
                         conversation_id: conv.to_vec(),
                     });
@@ -4817,6 +4999,8 @@ impl AppState {
                     can_pin: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(CAP_PIN),
+                    leave_needs_successor: others_remain(&g, &Principal::account(un(&me)?))
+                        && g.governance.principals == [Principal::account(un(&me)?)],
                     protection: ProtectionView {
                         profile: g.policy.security_profile,
                         custom: room::custom(&g),

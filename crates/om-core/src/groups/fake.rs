@@ -248,7 +248,7 @@ impl FakeGroupCrypto {
             return Err(E("not_a_member"));
         }
         for a in &adds {
-            if g.members.contains(&a.device) {
+            if g.members.contains(&a.device) && !removes.contains(&a.device) {
                 return Err(E("already_member"));
             }
         }
@@ -371,6 +371,11 @@ impl GroupCrypto for FakeGroupCrypto {
             .any(|r| self.key_packages.contains_key(r))
         {
             return Err(E("no_matching_key_package"));
+        }
+        // OpenMLS does not even read a Welcome for a group it still holds; reading must say so before the KeyPackage is
+        // used up by trying to join
+        if self.groups.contains_key(&w.group_id) {
+            return Err(E("welcome_rejected"));
         }
         w.members
             .iter()
@@ -562,6 +567,38 @@ impl GroupCrypto for FakeGroupCrypto {
         self.prepare(env, group_id, Vec::new(), &[], Vec::new(), None)
     }
 
+    fn readd_commit(
+        &mut self,
+        env: &mut CryptoEnv<'_>,
+        group_id: &[u8],
+        device: &[u8],
+        key_package: &[u8],
+    ) -> MlsResult<PreparedCommit> {
+        let kp: FKeyPackage = unframe("KP", key_package)?;
+        if kp.device != hex(device) {
+            return Err(E("key_package_for_another_device"));
+        }
+        if env.now_ms > kp.not_after {
+            return Err(E("key_package_expired"));
+        }
+        if !same_suite(kp.profile, self.g(group_id)?.profile) {
+            return Err(E("readd_failed"));
+        }
+        self.prepare(
+            env,
+            group_id,
+            vec![kp],
+            &[key_package.to_vec()],
+            vec![hex(device)],
+            None,
+        )
+    }
+
+    fn forget_group(&mut self, group_id: &[u8]) -> MlsResult<()> {
+        self.groups.remove(&hex(group_id));
+        Ok(())
+    }
+
     fn pending(&self, group_id: &[u8]) -> MlsResult<Option<PreparedCommit>> {
         Ok(self.g(group_id)?.pending.as_ref().map(to_prepared))
     }
@@ -647,6 +684,7 @@ impl GroupCrypto for FakeGroupCrypto {
         keys.extend(c.adds.iter().map(|a| (a.device.clone(), a.sig.clone())));
         let secret = next_secret(&g.secret, commit);
         let epoch = g.epoch + 1;
+        // also when the same Commit adds this device again: that leaf is joined with its Welcome
         if c.removes.contains(&me) {
             self.groups.remove(&hex(group_id));
             return Ok(EpochInfo {

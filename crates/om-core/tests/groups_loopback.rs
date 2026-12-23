@@ -962,3 +962,37 @@ fn a_commit_whose_leaves_differ_from_its_intent_is_refused() {
     assert_eq!(r.unwrap_err().0, "commit_binding_mismatch");
     assert_eq!(head(&b1).hash(), g.hash(), "the roster is unchanged");
 }
+
+/// ADR-0367: a device that is added again must drop its old copy of the group before it so much as reads the Welcome.
+/// Both engines refuse otherwise.
+#[test]
+fn a_welcome_for_a_group_still_held_is_refused_until_the_old_copy_is_dropped() {
+    let (mut a1, mut b1) = (Dev::new(1), Dev::new(2));
+    a1.eng.create_group(env!(a1), &GID, &CONV).unwrap();
+    let kp = b1.kp();
+    let p = a1.eng.add_commit(env!(a1), &GID, &[kp]).unwrap();
+    a1.eng.merge_pending(&GID).unwrap();
+    b1.eng
+        .process_welcome(env!(b1), &p.welcome.unwrap())
+        .unwrap();
+
+    let kp = b1.kp();
+    let p = a1.eng.readd_commit(env!(a1), &GID, &b1.id, &kp).unwrap();
+    a1.eng.merge_pending(&GID).unwrap();
+    let welcome = p.welcome.unwrap();
+    assert!(b1.eng.welcome_endpoints(&welcome).is_err());
+    assert_eq!(b1.eng.epoch(&GID).unwrap(), 1, "the old copy still works");
+
+    b1.eng.forget_group(&GID).unwrap();
+    assert_eq!(b1.eng.welcome_endpoints(&welcome).unwrap().len(), 2);
+    let (gid, info) = b1.eng.process_welcome(env!(b1), &welcome).unwrap();
+    assert_eq!((gid.as_slice(), info.epoch), (&GID[..], 2));
+    let ct = a1
+        .eng
+        .encrypt_application(env!(a1), &GID, b"again")
+        .unwrap();
+    assert_eq!(
+        b1.eng.decrypt_application(&GID, &ct).unwrap().plaintext,
+        b"again"
+    );
+}

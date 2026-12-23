@@ -99,3 +99,7 @@ before it could model "no silent authority fork":
   `reducing` flag so the key is computable from the binding alone.
 - V-004 criteria for the formal model, the MLS library and partition convergence now have repo-local evidence. The wire
   freeze, the GroupHistoryBundle freeze and the independent review remain open, so `groups` stays unauthorized.
+
+## Amendment 2026-12-23 (ADR-0367)
+
+Rule 3 changes in one point. A device that has merged a Commit and later sees a better valid one **asks to be re-added and keeps using its present branch, sending included**, until the Welcome of the winning branch is verified. As first written it stopped sending, which can leave a group in which nobody may act when the winner's author disappears ([`GroupConverge.tla`](../verification/tla/GroupConverge.tla), config `GroupConverge_mut_stop_when_lost`). Rule 1 keeps its order; whether a Commit is direct is now derived from the parent state's coordinator succession instead of read from its label. The other rules stand.

@@ -94,6 +94,7 @@ impl std::error::Error for GroupError {}
 pub mod binding;
 pub mod carriage;
 pub mod carry;
+pub mod converge;
 pub mod endpoint;
 pub mod flow;
 pub mod journal;
@@ -430,6 +431,12 @@ impl Governance {
                 .transpose()?,
         })
     }
+    fn normalize(&mut self) {
+        self.principals.sort_by_cached_key(|p| encode(&p.value()));
+        if let Some(p) = &mut self.protected_operations {
+            p.sort();
+        }
+    }
     fn value(&self) -> Value {
         let mut m = vec![
             (
@@ -655,12 +662,7 @@ impl GroupState {
         });
         self.role_definitions
             .sort_by_cached_key(|r| encode(&r.value()));
-        self.governance
-            .principals
-            .sort_by_cached_key(|p| encode(&p.value()));
-        if let Some(p) = &mut self.governance.protected_operations {
-            p.sort();
-        }
+        self.governance.normalize();
         self.invites.sort_by_cached_key(|i| encode(&i.value()));
     }
 
@@ -961,9 +963,10 @@ impl Binding {
         })
     }
 
-    /// The ADR-0173 rule 1 same-parent ordering key, computable from the binding alone: a reduction sorts before a
+    /// The ADR-0173 rule 1 same-parent ordering key as the binding's own label gives it: a reduction sorts before a
     /// non-reduction, a coordinator-sequenced Commit before a direct one, then committer DeviceID, then the binding
-    /// hash. The minimum is canonical. A migration counts as coordinator-sequenced (ADR-0286 section 3), so only a
+    /// hash. The minimum is canonical. Core ranks with [`converge::Rank`], which derives "direct" from the parent
+    /// instead of believing the label (ADR-0367). A migration counts as coordinator-sequenced (ADR-0286 section 3), so only a
     /// direct reduction, a recovery or a key update (ADR-0331: it yields to every other change) sorts as direct. (Used
     /// by the ordering slice; here so the key is defined once.)
     pub fn ordering_key(&self, binding_body: &[u8]) -> (bool, bool, Vec<u8>, [u8; 32]) {
@@ -1245,6 +1248,9 @@ fn roles_within_ceiling(parent: &GroupState, actor: &Principal, role_ids: &[Vec<
     Ok(())
 }
 
+/// The CDDL bound of `coordinator_succession`.
+pub(crate) const MAX_SUCCESSION: usize = 64;
+
 /// Whether some member can still hand out everything the `Admin` role holds, so that admins can still be made.
 fn has_full_admin(g: &GroupState) -> bool {
     let Some(admin) = room::admin_role(g) else {
@@ -1254,6 +1260,49 @@ fn has_full_admin(g: &GroupState) -> bool {
         let ceiling = g.ceiling_of(&m.principal);
         admin.grants.iter().all(|c| ceiling.contains(c))
     })
+}
+
+/// In governance, or holding everything the `Admin` role grants.
+pub(crate) fn whole_admin(g: &GroupState, p: &Principal) -> bool {
+    let ceiling = g.ceiling_of(p);
+    g.is_governance(p)
+        || room::admin_role(g).is_some_and(|a| a.grants.iter().all(|c| ceiling.contains(c)))
+}
+
+/// Whether `later`, a state a device is asked to believe on the signature of `signer` alone, holds nothing that person
+/// could not have done alone at `base`, the last state this device can prove (ADR-0367 section 5). Someone in
+/// governance or with everything the `Admin` role grants is believed. Anyone else may only have admitted people, if
+/// they could at `base`, and with roles they could have given: everything but the new members must be as it was.
+pub(crate) fn later_state_proven(
+    base: &GroupState,
+    later: &GroupState,
+    signer: &Principal,
+) -> bool {
+    if base.member(signer).is_none() {
+        return false;
+    }
+    if whole_admin(base, signer) {
+        return true;
+    }
+    let new: Vec<_> = (later.membership.iter())
+        .filter(|m| base.member(&m.principal).is_none())
+        .collect();
+    if !new.is_empty()
+        && (rejoin::check_inviter(base, signer).is_err()
+            || new.iter().any(|m| {
+                m.principal.kind != PRINCIPAL_ACCOUNT
+                    || roles_within_ceiling(base, signer, &m.role_ids).is_err()
+            }))
+    {
+        return false;
+    }
+    let mut same = later.clone();
+    same.membership
+        .retain(|m| base.member(&m.principal).is_some());
+    same.state_version = base.state_version;
+    same.previous_state_hash = base.previous_state_hash.clone();
+    same.mls_epoch_ref = base.mls_epoch_ref;
+    same.hash() == base.hash()
 }
 
 /// Remove a member and everything that hangs on its incarnation: its invites (ADR-0128 rule 6), and its seat in
@@ -1273,6 +1322,71 @@ fn drop_member(next: &mut GroupState, who: &Principal) -> R<()> {
         .approval_threshold
         .min(next.governance.principals.len() as u64);
     Ok(())
+}
+
+/// `governance.set` (ADR-0367): who is in charge and the coordinator succession. Only people who are members can be in
+/// charge, and one approval stays enough: no build collects more yet, so a higher threshold would freeze the Room.
+fn governance_set(parent: &GroupState, next: &mut GroupState, args: &Value) -> R<()> {
+    if let Some(v) = args.get(0) {
+        let g = Governance::parse(v)?;
+        if g.approval_threshold != 1 {
+            return err("quorum_not_supported");
+        }
+        if g.principals.is_empty()
+            || !unique(&g.principals)
+            || g.principals.iter().any(|p| p.kind != PRINCIPAL_ACCOUNT)
+        {
+            return err("governance_invalid");
+        }
+        next.governance = g;
+    }
+    if let Some(v) = args.get(1) {
+        let devices = bytes_set(v)?;
+        if devices.is_empty() || devices.len() > MAX_SUCCESSION {
+            return err("succession_invalid");
+        }
+        next.coordinator_succession = devices;
+    }
+    if has_full_admin(parent) && !has_full_admin(next) {
+        return err("last_admin");
+    }
+    Ok(())
+}
+
+/// Whether a change takes something away and adds nothing: the claim the `reducing` flag of the five operations makes
+/// that are not a reduction by nature, which a receiver recomputes against the parent (ADR-0176, ADR-0367). Anything
+/// that is not plainly narrower is not.
+fn only_narrows(parent: &GroupState, next: &GroupState) -> bool {
+    let within = |is: &[String], was: &[String]| is.iter().all(|x| was.contains(x));
+    let scope = |r: &RoleDef| r.grantable_scope.clone().unwrap_or_default();
+    let roles = next.role_definitions.iter().all(|d| {
+        parent
+            .role_definitions
+            .iter()
+            .any(|w| w.id == d.id && within(&d.grants, &w.grants) && within(&scope(d), &scope(w)))
+    });
+    let members = next.membership.iter().all(|m| {
+        parent
+            .member(&m.principal)
+            .is_some_and(|w| m.role_ids.iter().all(|r| w.role_ids.contains(r)))
+    });
+    let (was, is) = (&parent.policy, &next.policy);
+    // stricter admission is the lower number, stricter new-device handling the higher, less shared history the lower
+    let policy = is.join_rule <= was.join_rule
+        && is.new_device_policy >= was.new_device_policy
+        && is.history_policy <= was.history_policy
+        && (is.history_policy != was.history_policy
+            || is.history_window_seconds <= was.history_window_seconds)
+        && is.security_profile == was.security_profile;
+    roles && members && policy && governance_only_narrows(parent, next)
+}
+
+fn governance_only_narrows(parent: &GroupState, next: &GroupState) -> bool {
+    let (was, is) = (&parent.governance, &next.governance);
+    is.principals.iter().all(|p| was.principals.contains(p))
+        && is.approval_threshold == was.approval_threshold
+        && is.protected_operations == was.protected_operations
+        && next.coordinator_succession == parent.coordinator_succession
 }
 
 fn target_of(args: &Value) -> R<(Principal, Vec<u8>)> {
@@ -1489,7 +1603,34 @@ fn apply_with_device_evidence(
                 n => Some(n),
             };
         }
+        op::GOVERNANCE_SET => {
+            // the capability is protected: the role alone is not enough, the actor must sit in governance (ADR-0122)
+            if !capability
+                || !authorized_by_capability(parent, actor, name)
+                || !parent.is_governance(actor)
+            {
+                return err("not_authorized");
+            }
+            if parent.governance.approval_threshold > 1 {
+                return err("quorum_not_supported");
+            }
+            governance_set(parent, &mut next, args)?;
+        }
         _ => return err("unsupported_operation"),
+    }
+    // A false claim would let an ordinary change outrank a removal (ADR-0173 rule 1), so it is refused.
+    if intent.reducing
+        && matches!(
+            intent.operation,
+            op::ROLE_DEFINE
+                | op::ROLE_ASSIGN
+                | op::ADMISSION_SET
+                | op::SECURITY_POLICY_SET
+                | op::GOVERNANCE_SET
+        )
+        && !only_narrows(parent, &next)
+    {
+        return err("reducing_flag_mismatch");
     }
     next.normalize();
     validate_state(&next)?;

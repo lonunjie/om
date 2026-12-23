@@ -139,6 +139,8 @@ export type GroupRoomSetting =
   | { readonly profile: { readonly name: string; readonly description: string } }
   /** Give the member `account` (hex) the admin role, or take it away. */
   | { readonly admin: { readonly account: string; readonly admin: boolean } }
+  /** Put the member `account` (hex) in charge beside whoever is (ADR-0367): what the last person in charge does before leaving. */
+  | { readonly successor: { readonly account: string } }
   | { readonly disappearing_timer: number | null };
 
 export type GroupIntentKind = GroupIntent["kind"];
@@ -177,6 +179,10 @@ export type GroupEvent =
   | { readonly kind: "room_setting_blocked"; readonly conversationId: GroupId; readonly reason: string }
   /** This device's own Commit lost a same-parent race or its parent moved: nothing of it was merged. */
   | { readonly kind: "commit_superseded"; readonly intentId: string }
+  /** This device is on the losing side of two changes made at once (ADR-0367). Core repairs it; nothing to show yet. */
+  /** This device is on the branch of the group that counts again (ADR-0367). */
+  | { readonly kind: "caught_up"; readonly conversationId: GroupId }
+  | { readonly kind: "behind"; readonly conversationId: GroupId }
   /** A relay refused a deposit for good, so that frame will not arrive ("could not deliver"); never silent. The wording is for the client. */
   | { readonly kind: "undeliverable"; readonly count: number }
   /** A group call in the Room changed (someone joined or left, or a key changed): read `calls` again and take the keys. */
@@ -314,6 +320,8 @@ export interface GroupDetailView {
   readonly canRedact?: boolean;
   /** This person may pin messages for everyone. */
   readonly canPin?: boolean;
+  /** This person is the only one in charge, so they choose who takes over before they can leave (ADR-0367). Missing on older Core builds. */
+  readonly leaveNeedsSuccessor?: boolean;
   readonly protection: GroupProtectionView;
   /** Services and bridges that are members and read everything (ADR-0309). Missing on older Core builds. */
   readonly automated?: readonly GroupAutomatedMemberView[];

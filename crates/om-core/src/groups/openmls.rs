@@ -527,6 +527,48 @@ impl GroupCrypto for OpenMlsGroupCrypto {
         Ok(p)
     }
 
+    fn readd_commit(
+        &mut self,
+        _env: &mut CryptoEnv<'_>,
+        group_id: &[u8],
+        device: &[u8],
+        key_package: &[u8],
+    ) -> MlsResult<PreparedCommit> {
+        let mut g = self.load(group_id)?;
+        if self.pending.contains_key(group_id) || g.pending_commit().is_some() {
+            return Err(E("commit_pending"));
+        }
+        let kp = self.parse_kp(key_package)?;
+        if Self::ident(kp.leaf_node().credential()) != device {
+            return Err(E("key_package_for_another_device"));
+        }
+        let leaf = g
+            .members()
+            .find(|m| Self::ident(&m.credential) == device)
+            .map(|m| m.index)
+            .ok_or(E("not_a_member"))?;
+        if leaf == g.own_leaf_index() {
+            return Err(E("cannot_remove_self"));
+        }
+        let out = g
+            .swap_members(&self.provider, &self.signer, &[leaf], &[kp])
+            .map_err(|_| E("readd_failed"))?;
+        let p = self.prepared(group_id, &out.commit, Some(&out.welcome), &g)?;
+        self.hold(group_id, &p);
+        Ok(p)
+    }
+
+    fn forget_group(&mut self, group_id: &[u8]) -> MlsResult<()> {
+        self.pending.remove(group_id);
+        let g = MlsGroup::load(self.provider.storage(), &GroupId::from_slice(group_id))
+            .map_err(|_| E("storage_failed"))?;
+        if let Some(mut g) = g {
+            g.delete(self.provider.storage())
+                .map_err(|_| E("storage_failed"))?;
+        }
+        Ok(())
+    }
+
     fn group_extensions(&self, group_id: &[u8]) -> MlsResult<Vec<(u16, Vec<u8>)>> {
         ext_pairs(self.load(group_id)?.extensions())
     }

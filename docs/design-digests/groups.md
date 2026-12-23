@@ -1,6 +1,6 @@
 # Design summary: groups
 
-<!-- sources: f9b90e045298b5d429585dab63b330b6e91ad96edb74459ad7e1c9d91302a5b8 -->
+<!-- sources: 2ae08f2010f80fe819f94f84d26e1f0202c3851d2c25c2d0a5d092e98361a6cc -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Group code itself needs the originals in full.
@@ -18,7 +18,7 @@
 - Creating or editing a role is a grant: everything in it must be inside the actor's ceiling; assigning needs the whole role inside the assigner's ceiling. [ADR-0128 §Decision]
 - Restrictions beat grants. Every grant lapses when its basis is revoked; a reduction targets one immutable instance id, so it never removes a later re-created grant or member. [SCOPED_PERMISSIONS_AND_CONVERSATION_ORGANIZATION §No ordinary-role deny maze; ADR-0122 §Decision; SCOPED_PERMISSIONS_AND_CONVERSATION_ORGANIZATION §Immutable reduction incarnation]
 - Removing, banning, timing out or restricting a governance principal needs governance authority or quorum. A ban or restriction ends only by a committed lift, never by the clock. [ADR-0122 §Decision; ADR-0128 §Decision]
-- If governance is lost the group is frozen for actions that need it; self-leave and removal of revoked devices still work. Nobody (SeedLife, relay) gets a takeover key. Transfer is a governance change. [SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION §Orphaned governance; SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION §Governance]
+- If governance is lost the group is frozen for actions that need it; self-leave and removal of revoked devices still work. Nobody (SeedLife, relay) gets a takeover key. Transfer is a governance change: the creator can put a member in charge and then leave. [ADR-0367 §Decision; SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION §Orphaned governance; SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION §Governance]
 - CryptoProfile changes are automatic and monotone, never governable. [ADR-0128 §Decision]
 
 ## Joining, links, leaving
@@ -33,7 +33,8 @@
 ## Ordering and commits
 - One member device is CommitCoordinator: operational, never authority. Reducing intents (remove, leave, revoked device, service removal) may be committed directly by any entitled member after `sequencing_timeout` (default 5 min, min 30 s, max 1 h); the replacement coordinator is the next in the recorded succession. [GROUP_COMMIT_AND_STATE_CONVERGENCE §3.1 Coordinator liveness; ADR-0173 §Decision]
 - Same-parent Commits: the winner is the minimum of (non-reducing, direct, committer DeviceID, binding hash). No clock or arrival order. [GROUP_COMMIT_AND_STATE_CONVERGENCE §3.2 Same-parent ordering]
-- A member merges the best valid Commit at once, including its own when durable and unopposed; no timer or relay ack. A later better one makes the branch SUPERSEDED: stop sending on it, re-queue events by EventID, recover by re-adding only canonical roster devices. [ADR-0189 §2 G10; ADR-0173 §Decision]
+- A member merges the best valid Commit at once, including its own when durable and unopposed; no timer or relay ack. A later better one puts it on a losing branch: it asks one device of the winning branch at a time to add it again, keeps using its own branch until a verified recovery Welcome arrives, then sends its events again by EventID. Only devices in the answerer's roster are added again. [ADR-0189 §2 G10; ADR-0173 §Decision; ADR-0367 §Decision]
+- Whether a Commit was coordinator-sequenced is read from the parent state's succession, never from its label. A later state in a recovery Welcome is believed only as far as its signer could have made it alone. [ADR-0367 §Decision]
 - Membership or role state and the MLS epoch advance together; persist intent, then exact Commit bytes, before publishing; an unknown outcome retries the same bytes; never send under a tentative branch. [GROUP_COMMIT_AND_STATE_CONVERGENCE §5 Crash/retry; ADR-0163 §Decisions]
 - UI outcomes are Committed, Pending (authorization, network, reconciliation), NeedsUserAction or Rejected; a timeout is never Rejected. [ADR-0163 §Decisions]
 
@@ -71,7 +72,7 @@
 
 ## Not built, or off (as the sources state)
 - Releases offer groups at profile 3 with a 32-member product cap and 256-device limit; large groups (profile 4), group calls, and service, bridge and community engines stay off. [ADR-0335 §Decision]
-- The creator cannot leave and `governance.set` (transfer) is not built; two admins changing from one state can split the group. [ADR-0366 §Consequences]
+- Ordinary changes are not yet sent to one coordinator; a race is repaired afterwards. A split older than `past_epoch_window`, or in a group with a service or bridge, is not repaired. [ADR-0367 §Decision; ADR-0367 §Consequences]
 - Buffering of early state events, past-epoch window, expiry, attachments, mentions and threads were not built for group events when ADR-0198 landed; check code before relying on either. [ADR-0198 §Evidence and what is not covered]
 - Migration sending and applying, and regular key updates, were not built at ADR-0324; ADR-0331 is a later record on updates, not read for this summary. [ADR-0324 §Decision]
 - Topics, services and bridges shared across a group are engineering builds only. [ADR-0303 §Decision; ADR-0366 §Decision]

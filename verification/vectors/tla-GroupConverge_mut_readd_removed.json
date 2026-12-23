@@ -1,0 +1,93 @@
+{
+ "gate": "V-004",
+ "source": "verification/tla/GroupConverge_mut_readd_removed.cfg",
+ "kind": "residual-risk",
+ "claim": "mutation: answering a re-add request without checking the roster lets a removed member back in",
+ "violated": "ActiveInRoster",
+ "trace": [
+  {
+   "step": 1,
+   "action": "Initial",
+   "vars": {
+    "alive": "[a |-> TRUE, b |-> TRUE, c |-> TRUE]",
+    "gone": "[a |-> {}, b |-> {}, c |-> {}]",
+    "chain": "[a |-> <<>>, b |-> <<>>, c |-> <<>>]",
+    "lost": "0",
+    "pub": "{}",
+    "status": "[a |-> \"active\", b |-> \"active\", c |-> \"active\"]",
+    "seen": "[a |-> {}, b |-> {}, c |-> {}]",
+    "ask": "[ a |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], b |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], c |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ] ]"
+   }
+  },
+  {
+   "step": 2,
+   "action": "PublishIntent",
+   "vars": {
+    "alive": "[a |-> TRUE, b |-> TRUE, c |-> TRUE]",
+    "gone": "[a |-> {}, b |-> {}, c |-> {}]",
+    "chain": "[a |-> <<>>, b |-> <<<<\"b\", \"remove\", \"c\", 0, 0>>>>, c |-> <<>>]",
+    "lost": "0",
+    "pub": "{[a |-> \"b\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>>]}",
+    "status": "[a |-> \"active\", b |-> \"active\", c |-> \"active\"]",
+    "seen": "[ a |-> {}, b |-> {[a |-> \"b\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>>]}, c |-> {} ]",
+    "ask": "[ a |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], b |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], c |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ] ]"
+   }
+  },
+  {
+   "step": 3,
+   "action": "PublishFaulty",
+   "vars": {
+    "alive": "[a |-> TRUE, b |-> TRUE, c |-> TRUE]",
+    "gone": "[a |-> {}, b |-> {}, c |-> {}]",
+    "chain": "[ a |-> <<<<\"a\", \"remove\", \"b\", 0, 0>>>>, b |-> <<<<\"b\", \"remove\", \"c\", 0, 0>>>>, c |-> <<>> ]",
+    "lost": "0",
+    "pub": "{ [a |-> \"a\", o |-> \"remove\", r |-> \"b\", n |-> 0, bad |-> 0, p |-> <<>>], [a |-> \"b\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>>] }",
+    "status": "[a |-> \"active\", b |-> \"active\", c |-> \"active\"]",
+    "seen": "[ a |-> {[a |-> \"a\", o |-> \"remove\", r |-> \"b\", n |-> 0, bad |-> 0, p |-> <<>>]}, b |-> {[a |-> \"b\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>>]}, c |-> {} ]",
+    "ask": "[ a |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], b |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], c |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ] ]"
+   }
+  },
+  {
+   "step": 4,
+   "action": "Step",
+   "vars": {
+    "alive": "[a |-> TRUE, b |-> TRUE, c |-> TRUE]",
+    "gone": "[a |-> {}, b |-> {}, c |-> {}]",
+    "chain": "[ a |-> <<<<\"a\", \"remove\", \"b\", 0, 0>>>>, b |-> <<<<\"b\", \"remove\", \"c\", 0, 0>>>>, c |-> <<>> ]",
+    "lost": "0",
+    "pub": "{ [a |-> \"a\", o |-> \"remove\", r |-> \"b\", n |-> 0, bad |-> 0, p |-> <<>>], [a |-> \"b\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>>] }",
+    "status": "[a |-> \"active\", b |-> \"active\", c |-> \"active\"]",
+    "seen": "[ a |-> {[a |-> \"a\", o |-> \"remove\", r |-> \"b\", n |-> 0, bad |-> 0, p |-> <<>>]}, b |-> { [a |-> \"a\", o |-> \"remove\", r |-> \"b\", n |-> 0, bad |-> 0, p |-> <<>>], [ a |-> \"b\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>> ] }, c |-> {} ]",
+    "ask": "[ a |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], b |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], c |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ] ]"
+   }
+  },
+  {
+   "step": 5,
+   "action": "Ask",
+   "vars": {
+    "alive": "[a |-> TRUE, b |-> TRUE, c |-> TRUE]",
+    "gone": "[a |-> {}, b |-> {}, c |-> {}]",
+    "chain": "[ a |-> <<<<\"a\", \"remove\", \"b\", 0, 0>>>>, b |-> <<<<\"b\", \"remove\", \"c\", 0, 0>>>>, c |-> <<>> ]",
+    "lost": "0",
+    "pub": "{ [a |-> \"a\", o |-> \"remove\", r |-> \"b\", n |-> 0, bad |-> 0, p |-> <<>>], [a |-> \"b\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>>] }",
+    "status": "[a |-> \"active\", b |-> \"active\", c |-> \"active\"]",
+    "seen": "[ a |-> {[a |-> \"a\", o |-> \"remove\", r |-> \"b\", n |-> 0, bad |-> 0, p |-> <<>>]}, b |-> { [a |-> \"a\", o |-> \"remove\", r |-> \"b\", n |-> 0, bad |-> 0, p |-> <<>>], [ a |-> \"b\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>> ] }, c |-> {} ]",
+    "ask": "[ a |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], b |-> [ n |-> 1, win |-> [ a |-> \"a\", o |-> \"remove\", r |-> \"b\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> TRUE ], c |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ] ]"
+   }
+  },
+  {
+   "step": 6,
+   "action": "Answer",
+   "vars": {
+    "alive": "[a |-> TRUE, b |-> TRUE, c |-> TRUE]",
+    "gone": "[a |-> {}, b |-> {}, c |-> {}]",
+    "chain": "[ a |-> <<<<\"a\", \"remove\", \"b\", 0, 0>>, <<\"a\", \"readd\", \"b\", 1, 0>>>>, b |-> <<<<\"a\", \"remove\", \"b\", 0, 0>>, <<\"a\", \"readd\", \"b\", 1, 0>>>>, c |-> <<>> ]",
+    "lost": "0",
+    "pub": "{ [a |-> \"a\", o |-> \"remove\", r |-> \"b\", n |-> 0, bad |-> 0, p |-> <<>>], [ a |-> \"a\", o |-> \"readd\", r |-> \"b\", n |-> 1, bad |-> 0, p |-> <<<<\"a\", \"remove\", \"b\", 0, 0>>>> ], [a |-> \"b\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>>] }",
+    "status": "[a |-> \"active\", b |-> \"active\", c |-> \"active\"]",
+    "seen": "[ a |-> { [a |-> \"a\", o |-> \"remove\", r |-> \"b\", n |-> 0, bad |-> 0, p |-> <<>>], [ a |-> \"a\", o |-> \"readd\", r |-> \"b\", n |-> 1, bad |-> 0, p |-> <<<<\"a\", \"remove\", \"b\", 0, 0>>>> ] }, b |-> { [a |-> \"a\", o |-> \"remove\", r |-> \"b\", n |-> 0, bad |-> 0, p |-> <<>>], [ a |-> \"a\", o |-> \"readd\", r |-> \"b\", n |-> 1, bad |-> 0, p |-> <<<<\"a\", \"remove\", \"b\", 0, 0>>>> ], [ a |-> \"b\", o |-> \"remove\", r |-> \"c\", n |-> 0, bad |-> 0, p |-> <<>> ] }, c |-> {} ]",
+    "ask": "[ a |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], b |-> [ n |-> 1, win |-> [ a |-> \"a\", o |-> \"remove\", r |-> \"b\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ], c |-> [ n |-> 0, win |-> [ a |-> \"none\", o |-> \"nop\", r |-> \"none\", n |-> 0, bad |-> 0, p |-> <<>> ], open |-> FALSE ] ]"
+   }
+  }
+ ]
+}

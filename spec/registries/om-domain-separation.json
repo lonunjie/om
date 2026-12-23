@@ -1166,6 +1166,14 @@
       "object": "channel link pin (ADR-0365)",
       "wave": "W3",
       "status": "frozen"
+    },
+    {
+      "label": "OM-GROUP-READD-SIG-v1",
+      "use": "signature",
+      "construction": "DS-SIG",
+      "object": "GroupReaddRequest (ADR-0367)",
+      "wave": "W1",
+      "status": "frozen"
     }
   ]
 }
