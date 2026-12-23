@@ -626,4 +626,66 @@ fn size_of_a_large_group() {
             devs[1].snapshot().len()
         );
     }
+    stored_state(&mut devs[0], &mut rng, n);
+}
+
+/// What the committing device keeps, and rewrites on every step, while one change is queued: the engine record, the
+/// journal's Commit, one outbox item per other device sharing that Commit, and a route per other device (lengths of a
+/// real signed route record and credential). The rest of the profile's state comes on top.
+fn stored_state(d: &mut Eng, rng: &mut InsecureTestRng, n: u16) {
+    use om_core::groups::carriage::{GroupCarriageRec, OutItem, OutTarget, PeerRoute};
+    use om_core::groups::flow::GroupWire;
+    use om_core::groups::store::GroupCryptoRec;
+    use std::sync::Arc;
+    const ROUTE: usize = 4788;
+    const CREDENTIAL: usize = 5492;
+    let up = d
+        .update_commit(&mut CryptoEnv { rng, now_ms: NOW }, &GID)
+        .unwrap();
+    let commit = om_core::crypto::hex(&up.commit);
+    let wire = Arc::new(GroupWire::KeyUpdate {
+        conversation_id: "09".repeat(32),
+        signed_binding: "00".repeat(3600),
+        commit: commit.clone(),
+    });
+    let mut rec = GroupCarriageRec::default();
+    let peers = rec.peers.entry("09".repeat(32)).or_default();
+    for i in 1..n {
+        peers.insert(
+            format!("{i:032x}"),
+            PeerRoute {
+                record: "ab".repeat(ROUTE),
+                credential: "cd".repeat(CREDENTIAL),
+                expires_at: NOW / 1000,
+            },
+        );
+    }
+    for i in 1..n {
+        rec.outbox.push(OutItem {
+            id: u64::from(i),
+            intent_id: Some("77".repeat(16)),
+            to: OutTarget::Device {
+                account: "0a".repeat(32),
+                device: format!("{i:032x}"),
+            },
+            wire: wire.clone(),
+            since_s: NOW / 1000,
+        });
+    }
+    let t = Instant::now();
+    let routes = serde_json::to_vec(&rec.peers).unwrap().len();
+    let carriage = serde_json::to_vec(&rec).unwrap();
+    let engine = serde_json::to_vec(&GroupCryptoRec::of(d)).unwrap();
+    let journal = serde_json::to_vec(&commit).unwrap();
+    let t_write = t.elapsed().as_secs_f64() * 1000.0;
+    let t = Instant::now();
+    let _: GroupCarriageRec = serde_json::from_slice(&carriage).unwrap();
+    println!(
+        "{n} devices, stored with one change queued: {} B (routes {routes} B, outbox {} B, engine {} B, journal Commit {} B); write {t_write:.0} ms, read carriage {:.0} ms",
+        carriage.len() + engine.len() + journal.len(),
+        carriage.len() - routes,
+        engine.len(),
+        journal.len(),
+        t.elapsed().as_secs_f64() * 1000.0
+    );
 }

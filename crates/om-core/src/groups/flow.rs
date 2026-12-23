@@ -176,8 +176,8 @@ fn adds_fit(engine: &dyn GroupCrypto, gid: &[u8], adding: usize) -> R<bool> {
         .is_none_or(|k| u64::try_from(adding).unwrap_or(u64::MAX) <= k))
 }
 
-/// The leaf cap this device applies when it admits (ADR-0324 rule 3): 256 by default, 512 where the host turned larger
-/// Rooms on. Never above the profile's own limit, which [`leaves_fit`] also reads.
+/// The leaf cap this device applies when it admits (ADR-0324 rule 3; the two values are equal since ADR-0369 "Size").
+/// Never above the profile's own limit, which [`leaves_fit`] also reads.
 fn product_leaf_cap(large_rooms: bool) -> u64 {
     if large_rooms {
         super::PRODUCT_LEAF_CAP_LARGE
@@ -6074,29 +6074,22 @@ mod leaf_limit_tests {
     }
 
     /// ADR-0324: a profile-4 group takes 2,000 leaves by the registry, this device admits only up to its product cap
-    /// (256, or 512 with larger Rooms on), and no Commit adds more than 16.
+    /// (256, ADR-0369 "Size"), and no Commit adds more than 16.
     #[test]
     fn a_profile_4_group_admits_to_the_product_cap_and_16_adds_at_a_time() {
         assert_eq!(product_leaf_cap(false), 256);
-        assert_eq!(product_leaf_cap(true), 512);
-        let g = group(HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE, 500);
+        assert_eq!(product_leaf_cap(true), 256);
+        let g = group(HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE, 250);
+        for large in [false, true] {
+            let cap = Some(product_leaf_cap(large));
+            assert!(leaves_fit(&g, GID, 6, cap).unwrap(), "exactly 256");
+            assert!(!leaves_fit(&g, GID, 7, cap).unwrap(), "257 by this device");
+        }
         assert!(
-            leaves_fit(&g, GID, 12, Some(product_leaf_cap(true))).unwrap(),
-            "exactly 512"
-        );
-        assert!(
-            !leaves_fit(&g, GID, 13, Some(product_leaf_cap(true))).unwrap(),
-            "513 by this device"
-        );
-        assert!(
-            !leaves_fit(&g, GID, 1, Some(product_leaf_cap(false))).unwrap(),
-            "off: 256"
-        );
-        assert!(
-            leaves_fit(&g, GID, 1500, None).unwrap(),
+            leaves_fit(&g, GID, 1750, None).unwrap(),
             "a receiver reads 2,000"
         );
-        assert!(!leaves_fit(&g, GID, 1501, None).unwrap());
+        assert!(!leaves_fit(&g, GID, 1751, None).unwrap());
         assert!(adds_fit(&g, GID, 16).unwrap());
         assert!(!adds_fit(&g, GID, 17).unwrap());
         let p3 = group(HYBRID_PQ_DRAFT_GROUP_PROFILE, 2);

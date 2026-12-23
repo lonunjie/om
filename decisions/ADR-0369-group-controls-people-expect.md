@@ -69,34 +69,34 @@ A local list: the announced setting changes and who was added or removed, at mos
 
 ## Size
 
-The people cap rises from 32 to 512, the number the frozen object allows. The device cap decides, and it is **128 devices** (about 64 people with two devices each), down from 256 and 512. 100 and 250 people with two devices each do not hold.
+The people cap rises from 32 to 512, the number the frozen object allows. The device cap decides, and it is **256 devices** (about 128 people with two devices each) on both settings of larger Rooms. It was set to 128 while every queued copy of a change held its own Commit. 250 people with two devices each do not hold.
+
+### A queued body is stored once
+
+The outbox keeps one item per destination, and a body that goes to several is written once: a later item names the earlier one that carries it (`same`). This covers Commits, Welcomes, moves, recovery and application ciphertexts, in the stored record and in what Core hands the host. Each body's bytes are unchanged, a record written before this loads as it was, and the state is still one record written whole, so a crash leaves either the step before or the step after with the exact bytes. A build from before this cannot read a queue that uses `same`. A large Commit still goes up as one blob and each device gets a pointer.
 
 ### Measured
 
-Engine only, profile 4 (hybrid post-quantum), release build, one x86-64 desktop, native code (a browser running WebAssembly is slower and was not measured). The tree was built by batch adds, so it is as blank as it gets: the worst case, which leaf refreshes (ADR-0331) reduce. Command: `OM_SIZE=200 cargo test -p om-core --release --features groups-openmls --test groups_load size_of -- --ignored --nocapture`.
+Profile 4 (hybrid post-quantum), release build, one x86-64 desktop, native code. **A browser running WebAssembly was not measured** and is slower. The tree was built by batch adds, so it is as blank as it gets: the worst case, which leaf refreshes (ADR-0331) reduce. "Stored" is what the committing device holds for one group while one change is queued (engine record, journal Commit, outbox, one route per other device), built from the measured sizes and written with the same serializer Core uses; the rest of the profile's state comes on top. "Write" is the time to serialize it, without the disk. Command: `OM_SIZE=256 cargo test -p om-core --release --features groups-openmls --test groups_load size_of -- --ignored --nocapture`.
 
-| Devices | Join: make / apply / joiner | Join Commit / Welcome | Change: make / apply | Change Commit | Send / open 200 B |
+| Devices | Join: make / apply / joiner | Change Commit | Stored (of which routes / engine / outbox) | Write | Writes to send one change |
 |---|---|---|---|---|---|
-| 200 (100 people) | 49 / 34 / 53 ms | 246 KB / 287 KB | 41 / 29 ms | 244 KB | 13 / 13 ms |
-| 500 (250 people) | 108 / 68 / 103 ms | 598 KB / 700 KB | 87 / 66 ms | 597 KB | 32 / 33 ms |
+| 128 | 28 / 18 / 25 ms | 159 KB | 5.3 MB (2.6 / 2.0 / 0.4) | 28 ms | 0.7 GB, 4 s |
+| 200 | 41 / 28 / 37 ms | 244 KB | 8.1 MB (4.1 / 2.9 / 0.5) | 40 ms | 1.6 GB, 8 s |
+| 256 | 51 / 33 / 47 ms | 310 KB | 10.2 MB (5.3 / 3.6 / 0.7) | 56 ms | 2.6 GB, 14 s |
+| 500 | 102 / 59 / 91 ms | 597 KB | 19.6 MB (10.3 / 6.8 / 1.3) | 108 ms | 9.8 GB, 54 s |
 
-Cryptography holds at both sizes. Sending does not.
+The last column is computed, not measured: the host reports each destination done on its own, and each report rewrites the whole state, so it is (devices - 1) times "Stored" and times "Write".
 
-### Why 128
+### Why 256
 
-There is no fan-out at the Home yet (ADR-0332 is a design only), so the sending device queues one frame per other device, and a queued change holds the whole Commit in hex in each copy. From the measured Commits and that structure (computed, not measured on a device):
+There is no fan-out at the Home yet (ADR-0332 is a design only), so the sending device does the sending. Storing the Commit once ended the growth of the stored size with the square of the group, but not that of the bytes rewritten while sending: the state grows with the group (routes and engine record) and is written once per destination. This holds for every message too, not only changes. At 256 a send costs about 14 s of serialization natively; at 500 about a minute, several in a browser, and that is judged not workable. The queue bound is 2048 frames, eight events at the cap.
 
-| Devices | Stored while one change is queued |
-|---|---|
-| 128 | about 40 MB |
-| 200 | about 98 MB |
-| 500 | about 600 MB |
-
-A browser keeps and rewrites this state, so 128 is the largest size judged workable. The queue bound was 256 frames, which no group above 257 devices could use at all; it is now 1024, so eight events can wait at the cap. Storing a Commit once for all its destinations would remove the growth with the square of the size; it changes a local record only and is the next step towards 512.
+The next steps towards 512, none of them taken here: report a batch of destinations done in one write; keep routes and the engine record in records of their own; and trim the journal, which also keeps the last 16 finished changes with their Commit (about 10 MB more at 256 on a device that made them, not in the table).
 
 ### Requests
 
-For one message in a group of `n` devices: the sender makes `n - 1` deposits (127 at the cap), one to each other device's Home. Each receiver's Home takes one deposit per device it holds, and each device drains and acknowledges. A Beacon hosting `g` guest devices of one group takes `g` deposits per message, with no sharing between them, and `g` drains. A guest mailbox holds 64 items or 1 MiB (ADR-0354), so for a guest device away while the group writes more than 64 frames, the Beacon refuses the later deposits. A change too large for one frame is stored once as a blob and each device gets a small pointer. These counts are read from the code, not measured against a running Home.
+For one message in a group of `n` devices: the sender makes `n - 1` deposits (255 at the cap), one to each other device's Home. Each receiver's Home takes one deposit per device it holds, and each device drains and acknowledges. A Beacon hosting `g` guest devices of one group takes `g` deposits per message, with no sharing between them, and `g` drains. A guest mailbox holds 64 items or 1 MiB (ADR-0354), so for a guest device away while the group writes more than 64 frames, the Beacon refuses the later deposits. A change too large for one frame is stored once as a blob and each device gets a small pointer. These counts are read from the code, not measured against a running Home.
 
 ## Alternatives not taken
 
