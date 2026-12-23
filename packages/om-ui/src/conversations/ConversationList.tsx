@@ -1,7 +1,8 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { ConversationId, ConversationSummary } from "@om/platform-api";
 import { shownName } from "./shownName";
+import { usePressHeld } from "../shell/primitives/pressHeld";
 import { Avatar, usePhotoSource } from "./Avatar";
 import { PatternAvatar } from "../groups/PatternAvatar";
 import { contactCollisions, contactsLine, type SameNameCopy } from "./nameCues";
@@ -35,9 +36,6 @@ export interface ConversationListProps {
   readonly muted?: ReadonlySet<ConversationId>;
 }
 
-/** How long after the pointer lifts a press still counts, where no click follows it (dragged off the row). On touch the click can come in a later task than the lift. */
-const CLICK_AFTER_LIFT_MS = 500;
-
 /**
  * The order the rows had when the press began: a message arriving under a finger must not move another row there, or the tap is lost
  * (the press and the lift land on different rows) or opens the wrong chat. Rows that are new since go to the end until the press is over.
@@ -52,23 +50,7 @@ export function ConversationList({ conversations: latest, selectedId, onSelect, 
   const photoOf = usePhotoSource();
   const base = useId();
   const [activeIndex, setActive] = useState(() => Math.max(0, latest.findIndex((c) => c.id === selectedId)));
-  const [held, setHeld] = useState<readonly ConversationId[] | null>(null);
-  useEffect(() => {
-    if (held === null) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const release = (): void => { setHeld(null); };
-    const lifted = (): void => { timer = setTimeout(release, CLICK_AFTER_LIFT_MS); };
-    // `click` is heard on the window, after the row's own handler has run. `pointercancel` is a press that became a scroll.
-    window.addEventListener("pointerup", lifted);
-    window.addEventListener("pointercancel", release);
-    window.addEventListener("click", release);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("pointerup", lifted);
-      window.removeEventListener("pointercancel", release);
-      window.removeEventListener("click", release);
-    };
-  }, [held]);
+  const [held, hold] = usePressHeld<readonly ConversationId[]>();
   const conversations = held === null ? latest : inHeldOrder(latest, held);
   if (conversations.length === 0) return <p className="om-conv-list__empty">{copy.list.empty}</p>;
   const active = Math.min(activeIndex, conversations.length - 1);
@@ -101,7 +83,7 @@ export function ConversationList({ conversations: latest, selectedId, onSelect, 
       <div className="om-conv-list__samename">{names.groups.map((g) => <p key={g.name + g.kind} className="om-group-samename" data-samename={g.kind}><bdi>{contactsLine(sameNameCopy, { ...g, index: 1, of: g.count })}</bdi></p>)}</div>
     )}
     <div role="listbox" tabIndex={0} aria-label={copy.list.label} aria-activedescendant={optionId(active)} className="om-conv-list" onKeyDown={onKeyDown}
-      onPointerDown={(e) => { if (e.button === 0) setHeld(conversations.map((c) => c.id)); }}>
+      onPointerDown={(e) => { if (e.button === 0) hold(conversations.map((c) => c.id)); }}>
       {conversations.map((c, i) => {
         const count = unread?.get(c.id) ?? 0;
         const quiet = muted?.has(c.id) === true;

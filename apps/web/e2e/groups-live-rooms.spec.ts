@@ -214,6 +214,7 @@ test("three people who all know each other: join, names from each device's conta
   await sheet.getByRole("group", { name: "Remove Carol from Trio?" }).getByRole("button", { name: "Remove", exact: true }).click();
   await expect(sheet.getByRole("list", { name: "People in this group" }).getByRole("listitem").filter({ hasText: "Carol" })).toHaveCount(0);
   await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toBeHidden(); // an open sheet covers the composer, and the next step types there
   await toList(carol.page);
   await expect(carol.page.getByRole("option", { name: /Trio/ })).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(() => minted(alice), { timeout: 60_000 }).toBeGreaterThan(before.alice);
