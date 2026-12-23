@@ -97,6 +97,8 @@ test("a blocked person cannot come back by a new invitation", async ({ browser }
   const sheet = await person(alice, "Club", "Bob");
   await sheet.getByRole("button", { name: "Block from group" }).click();
   await sheet.getByRole("group", { name: "Block Bob from Club?" }).getByRole("button", { name: "Block from group" }).click();
+  // The page is left once the block has gone through; "Back" before that would only step off the person's page.
+  await expect(sheet.getByRole("list", { name: "People in this group" })).toBeVisible({ timeout: 60_000 });
   await sheet.getByRole("button", { name: "Back", exact: true }).click();
   await sheet.getByRole("button", { name: /^More controls/ }).click();
   await sheet.getByRole("button", { name: /^Safety/ }).click();
@@ -105,6 +107,10 @@ test("a blocked person cannot come back by a new invitation", async ({ browser }
 
   // Everyone sees who is blocked, and Core refuses a new invitation from another member.
   const other = await people(carol, "Club");
+  // Until the block reaches Carol, Bob is still a member and Core would answer that instead.
+  const list = other.getByRole("list", { name: "People in this group" });
+  await expect(list).toBeVisible();
+  await expect(list.getByText("Bob", { exact: true })).toHaveCount(0, { timeout: 60_000 });
   await other.getByRole("button", { name: "Invite Bob" }).click({ timeout: 60_000 });
   await expect(other.getByRole("alert")).toHaveText("They are blocked from this group. Unblock them first.");
 });
