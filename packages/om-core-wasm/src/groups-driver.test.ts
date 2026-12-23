@@ -361,6 +361,38 @@ async function connect(): Promise<{ alice: Party; bob: Party; faults: GroupFault
 const texts = (p: Boot, conv: ReturnType<typeof asGroupId>): string[] => p.rt.groups.messages(p.ctx, conv).map((m) => m.text);
 
 describe.skipIf(!existsSync(WITH_GROUPS))("the driver over two real wasm Cores with OpenMLS, through the sealed carriage", () => {
+  it("makes a group link right after a restart, when no other command has run yet", async () => {
+    const { alice, bob, faults } = await connect();
+    expect((await alice.rt.groups.do(alice.ctx, { kind: "create", name: "Walkers", relationshipIds: [alice.rel] })).ok).toBe(true);
+    await settle(alice, bob);
+    const conversationId = asGroupId(alice.rt.groups.list(alice.ctx)[0]?.conversationId ?? "");
+
+    const again = await boot(faults.provider("alice"), alice.id, alice.kv);
+    const expires = Math.floor(Date.now() / 1000) + 86_400;
+    expect(await again.rt.groups.do(again.ctx, { kind: "link_create", conversationId, name: "Walkers", expires })).toMatchObject({ ok: true });
+    await settle(again, bob);
+    expect(again.rt.groups.get(again.ctx, conversationId)?.links?.[0]?.text).toEqual(expect.stringMatching(/^om:group\//));
+  });
+
+  it("sends a new person's request to join by a link at once", async () => {
+    const { alice, bob, faults } = await connect();
+    expect((await alice.rt.groups.do(alice.ctx, { kind: "create", name: "Walkers", relationshipIds: [alice.rel] })).ok).toBe(true);
+    await settle(alice, bob);
+    const conversationId = asGroupId(alice.rt.groups.list(alice.ctx)[0]?.conversationId ?? "");
+    expect((await alice.rt.groups.do(alice.ctx, { kind: "link_create", conversationId, name: "Walkers", expires: Math.floor(Date.now() / 1000) + 86_400 })).ok).toBe(true);
+    await settle(alice, bob);
+    const text = alice.rt.groups.get(alice.ctx, conversationId)?.links?.[0]?.text ?? "";
+
+    const rex = await boot(faults.provider("rex"), asProfileId("rex"));
+    await rex.rt.dispatch({ kind: "CreateIdentityProfile", ctx: rex.ctx, operationId: op("r-create"), label: "Rex" });
+    await settle(rex);
+    expect(await rex.rt.groups.do(rex.ctx, { kind: "link_join", text })).toMatchObject({ ok: true });
+    await settle(rex);
+    const again = await boot(faults.provider("alice"), alice.id, alice.kv); // a link's mailbox is read every few minutes; a restart reads it now
+    await settle(again);
+    expect(again.rt.groups.get(again.ctx, conversationId)?.joinRequests).toMatchObject([{ claimedName: "Rex" }]);
+  });
+
   it("create, invite over the 1:1, join, Welcome, text both ways, an outage, a duplicate, a timeout, a restart and a removal", async () => {
     const { alice, bob, faults, relay: store } = await connect();
     expect(alice.rt.groups.available()).toBe(true);
