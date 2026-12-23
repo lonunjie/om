@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 import type { GroupId } from "@om/platform-api";
 import { GroupCallBar, groupApiOf, type ConversationServices } from "@om/ui";
-import { groupCallCopy } from "../copy/en";
+import { callCopy, groupCallCopy } from "../copy/en";
 import type { GroupCallState } from "./useGroupCall";
 
-function PeerMedia({ stream, video }: { readonly stream: MediaStream; readonly video: boolean }) {
+function PeerMedia({ stream, video, name }: { readonly stream: MediaStream; readonly video: boolean; readonly name: string | null }) {
   const element = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const player = element.current;
@@ -13,7 +13,7 @@ function PeerMedia({ stream, video }: { readonly stream: MediaStream; readonly v
     void player.play().catch(() => undefined);
     return () => { player.srcObject = null; };
   }, [stream]);
-  return <video ref={element} playsInline className="om-call__media" hidden={!video} />;
+  return <video ref={element} aria-label={name === null ? callCopy.theirVideo : callCopy.videoFrom(name)} playsInline className="om-call__media" hidden={!video} />;
 }
 
 /** The call line of the Room on screen, fed by the profile's one group call (engineering builds only). */
@@ -37,7 +37,7 @@ export function RoomCallHost({ call, groupId, services }: { readonly call: Group
         device: peer.device,
         name: nameOf(peer.account),
         state: peer.state,
-        ...(peer.stream === null ? {} : { media: <PeerMedia stream={peer.stream} video={call.video} /> }),
+        ...(peer.stream === null ? {} : { media: <PeerMedia stream={peer.stream} video={call.video} name={nameOf(peer.account)} /> }),
       })) : []}
       onJoin={(video) => { call.join(groupId, video); }}
       onLeave={call.leave}

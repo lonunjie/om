@@ -2821,6 +2821,8 @@ export const callCopy = {
   defaultDevice: "System default",
   deviceChoice: (label: string, n: number) => `${label} ${String(n)}`,
   playAudio: "Play call audio",
+  videoFrom: (name: string) => `Video from ${name}`,
+  theirVideo: "Their video",
   outputFailed: "This speaker couldn’t be selected.",
   openApp: "Open OM to answer before the call ends.",
 };

@@ -408,11 +408,18 @@ describe("the New chat shortcut", () => {
 
 describe("settings pages for a screen reader", () => {
   const rules = { "color-contrast": { enabled: false }, region: { enabled: false } };
-  // Heading order is not checked: a section under a page title can skip a level.
   it.each(["/", "/settings", "/settings/profile", "/settings/privacy", "/settings/notifications", "/settings/devices", "/settings/recovery", "/settings/protection", "/settings/display", "/settings/storage", "/settings/backup", "/settings/advanced", "/settings/help", "/settings/about", "/settings/appearance", "/settings/beacon", "/settings/delivery", "/settings/lock", "/settings/alerts"])("%s passes the checker", async (path) => {
     await mount([contact("a", "Sam")], [], undefined, undefined, path);
     await new Promise((r) => setTimeout(r, 100));
-    const found = (await axe.run(document.body, { rules: { ...rules, "heading-order": { enabled: false } } })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 120)).join(" | ")}`);
+    const found = (await axe.run(document.body, { rules })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 120)).join(" | ")}`);
     expect(found).toEqual([]);
+    // The checker only warns on some skips, and only for what it can see: walk every heading, the folded "More" included.
+    document.querySelectorAll("details").forEach((d) => { d.open = true; });
+    let level = 0;
+    for (const h of document.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+      const at = Number(h.tagName[1]);
+      expect(`${String(at - level > 1)} ${h.textContent}`).toBe(`false ${h.textContent}`);
+      level = at;
+    }
   });
 });

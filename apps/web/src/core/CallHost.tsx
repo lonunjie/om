@@ -26,7 +26,7 @@ function DeviceChoice({ label, devices, choose }: DeviceChoiceProps) {
   );
 }
 
-function LiveMedia({ call, calls }: { readonly call: CoreCallView; readonly calls: Calls }) {
+function LiveMedia({ call, calls, name }: { readonly call: CoreCallView; readonly calls: Calls; readonly name: string }) {
   const element = useRef<HTMLVideoElement>(null);
   const [needsPlay, setNeedsPlay] = useState(false);
   const [outputFailed, setOutputFailed] = useState(false);
@@ -68,7 +68,7 @@ function LiveMedia({ call, calls }: { readonly call: CoreCallView; readonly call
   const video = call.media === "video" && (call.peerMediaFlags & 2) !== 0;
   return (
     <>
-      <video ref={element} playsInline className="om-call__media" hidden={!video || remote === null} />
+      <video ref={element} aria-label={name === "" ? t.theirVideo : t.videoFrom(name)} playsInline className="om-call__media" hidden={!video || remote === null} />
       {needsPlay && remote !== null ? <Button variant="quiet" onClick={() => {
         void element.current?.play().then(() => { setNeedsPlay(false); }, () => { setNeedsPlay(true); });
       }}>{t.playAudio}</Button> : null}
@@ -97,7 +97,7 @@ export function CallHost({ calls, name, identity, contact }: {
     copy={t} call={call} name={name} identity={identity} pending={calls.pending}
     canUseCallRoute={calls.canUseCallRoute} cameraAvailable={calls.cameraAvailable}
     error={calls.failure === null ? null : t.errors[calls.failure]}
-    media={live ? <LiveMedia key={call.callSessionId} call={call} calls={calls} /> : undefined}
+    media={live ? <LiveMedia key={call.callSessionId} call={call} calls={calls} name={name} /> : undefined}
     onRetry={call?.outgoing && contact?.allowCalls !== undefined ? () => { calls.start(contact, call.media); } : undefined}
     onAnswer={calls.answer} onEnd={calls.end} onToggle={calls.toggle} onDismiss={calls.dismiss}
   />;
