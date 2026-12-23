@@ -156,6 +156,21 @@ describe("group driver (scripted Core)", () => {
     expect(core.box).toEqual([]);
   });
 
+  it("reports many deposits in one call, and what went before a failure", async () => {
+    const core = scripted();
+    const r = relay();
+    core.box = Array.from({ length: 70 }, (_, i) => item(i + 1, dev(i)));
+    const d = mk(core, r, createMemoryKv());
+    r.fail.add(68);
+    await d.flush(ctx);
+    const reports = (): number[] => core.calls.filter((c) => c.startsWith("done:")).map((c) => c.slice(5).split(",").length);
+    expect(reports()).toEqual([64, 3]);
+    expect(core.box.map((i) => i.id)).toEqual([68, 69, 70]);
+    await d.flush(ctx);
+    expect(reports()).toEqual([64, 3, 3]);
+    expect(core.box).toEqual([]);
+  });
+
   it("a destination without a usable route waits; the others go ahead", async () => {
     const core = scripted({ seal: (i) => ("device" in i.to && i.to.device === "d1" ? { ok: false, refused: "route_missing" } : { ok: true, sealed: [{ device: "d2", wrapper: `w${String(i.id)}`, entry }] }) });
     core.box = [item(1, dev(1)), item(2, dev(1)), item(3, dev(2))];

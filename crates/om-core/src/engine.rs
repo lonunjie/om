@@ -1001,45 +1001,45 @@ impl<R: RngCore + CryptoRng> Core<R> {
         ctx: &ProfileExecutionContext,
         out: &crate::groups::flow::Outbound,
     ) -> Result<(Result<Vec<Sealed>, GroupError>, Step), CoreError> {
-        self.slot(ctx)?;
-        let mut refused: Option<GroupError> = None;
-        let res = self.txn(&ctx.profile_id, |tx| {
-            let now_s = tx.now_ms / 1000;
-            let st = &mut *tx.st;
-            let dev = st
-                .device
-                .as_ref()
-                .ok_or(CoreError::Invalid("no identity"))?;
-            let mut env = CarryEnv {
-                signer: &dev.signer,
-                device_id: dev.device_id,
-                account_id: dev.account_id,
-                rng: &mut *tx.rng,
-                offers: &mut *tx.room_offers,
-                now_s,
-            };
-            let out = &st.app.group_app_current(out);
-            match st.app.carry_frame_out(&mut env, out) {
-                Ok(v) => Ok(v),
-                Err(e) => {
-                    refused = Some(e);
-                    Err(CoreError::Invalid("group_refused"))
-                }
-            }
-        });
-        match res {
-            Ok((v, commit)) => Ok((
-                Ok(v),
-                Step {
-                    commit,
-                    handle: None,
-                },
-            )),
-            Err(e) => match refused {
-                Some(r) => Ok((Err(r), Step::default())),
-                None => Err(e),
-            },
+        if AppState::carry_frame_changes_nothing(&out.wire) {
+            return self.carry_read(ctx, |app, env| {
+                let out = app.group_app_current(out);
+                app.carry_device_frame_out(env, &out)
+            });
         }
+        self.carry_txn(ctx, |app, env| app.carry_frame_out(env, out))
+    }
+
+    /// A send step that changes nothing: no transaction, so the state is neither copied nor serialized. A host seals
+    /// once for every device of a group, so at 500 devices this is what makes one change workable (ADR-0369 "Size").
+    fn carry_read<T>(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        f: impl FnOnce(&AppState, &mut CarryEnv<'_, R>) -> Result<T, GroupError>,
+    ) -> Result<(Result<T, GroupError>, Step), CoreError> {
+        self.slot(ctx)?;
+        if self.staged.is_some() {
+            return Err(CoreError::Busy);
+        }
+        let now_s = self.clock.now_ms() / 1000;
+        let slot = self
+            .profiles
+            .get_mut(&ctx.profile_id)
+            .ok_or(CoreError::ProfileAccess("unknown profile"))?;
+        let dev = slot
+            .state
+            .device
+            .as_ref()
+            .ok_or(CoreError::Invalid("no identity"))?;
+        let mut env = CarryEnv {
+            signer: &dev.signer,
+            device_id: dev.device_id,
+            account_id: dev.account_id,
+            rng: &mut self.rng,
+            offers: &mut slot.room_offers,
+            now_s,
+        };
+        Ok((f(&slot.state.app, &mut env), Step::default()))
     }
 
     /// Run one carriage step that may change `AppState` (sealing, receipts) in its own transaction. A refusal changes
@@ -1098,6 +1098,12 @@ impl<R: RngCore + CryptoRng> Core<R> {
         ctx: &ProfileExecutionContext,
         out: &crate::groups::flow::Outbound,
     ) -> Result<(Result<LargePrepared, GroupError>, Step), CoreError> {
+        // Every destination after the first only asks for the BlobID, which changes nothing.
+        let (uploaded, _) =
+            self.carry_read(ctx, |app, env| app.carry_large_uploaded(env.now_s, out))?;
+        if let Ok(Some(blob_id)) = uploaded {
+            return Ok((Ok((blob_id, vec![])), Step::default()));
+        }
         self.carry_txn(ctx, |app, env| app.carry_large_prepare(env, out))
     }
 
@@ -1118,6 +1124,9 @@ impl<R: RngCore + CryptoRng> Core<R> {
         ctx: &ProfileExecutionContext,
         out: &crate::groups::flow::Outbound,
     ) -> Result<(Result<Vec<Sealed>, GroupError>, Step), CoreError> {
+        if !matches!(*out.wire, crate::groups::flow::GroupWire::Welcome { .. }) {
+            return self.carry_read(ctx, |app, env| app.carry_device_large_send(env, out));
+        }
         self.carry_txn(ctx, |app, env| app.carry_large_send(env, out))
     }
 
@@ -5736,3 +5745,7 @@ fn recovery_status(st: &ProfileState, now_ms: u64) -> RecoveryStatusView {
         },
     }
 }
+
+/// A measurement of sending in a large group (ADR-0369 "Size"); run by hand.
+#[cfg(all(test, feature = "groups-openmls", feature = "test-loopback"))]
+mod drain_measure;

@@ -128,6 +128,8 @@ export interface GroupDriver extends GroupApi {
 }
 
 const CUR = "gdrv/cur/";
+/** Deposits reported in one call, so Core writes its state once for all of them (ADR-0369 "Size"). */
+const REPORT_BATCH = 64;
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -244,35 +246,45 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     return "refused";
   }
 
-  /** Core's outbox, oldest first: seal, deposit every wrapper, then report the item done. Order is kept per destination. */
+  /**
+   * Core's outbox, oldest first: seal, deposit every wrapper, then report the items done, up to {@link REPORT_BATCH} in one
+   * call. A report that is lost only means those deposits are repeated, which receivers drop. Order is kept per destination.
+   */
   async function drainOutbox(ctx: ProfileExecutionContext): Promise<{ moved: boolean; retry: boolean }> {
     let moved = false;
     let retry = false;
     const blocked = new Set<string>();
-    for (const item of core.outbox(ctx)) {
-      const key = destKey(item.to);
-      if (blocked.has(key)) continue; // nothing later goes ahead of an earlier frame for the same destination
-      let sealed = await core.frameSend(ctx, item.to, item.wire);
-      if (!sealed.ok && sealed.refused === "no_route_offer") { await opts.topUp(ctx); sealed = await core.frameSend(ctx, item.to, item.wire); }
-      if (!sealed.ok && sealed.refused === "large_frame") {
-        sealed = await sendLarge(ctx, item.to, item.wire);
-        if (!sealed.ok && sealed.refused === "no_route_offer") { await opts.topUp(ctx); sealed = await core.largeSend(ctx, item.to, item.wire); }
+    const done: number[] = [];
+    const report = async (): Promise<void> => { if (done.length > 0) await core.outboxDone(ctx, done.splice(0)); };
+    try {
+      for (const item of core.outbox(ctx)) {
+        const key = destKey(item.to);
+        if (blocked.has(key)) continue; // nothing later goes ahead of an earlier frame for the same destination
+        let sealed = await core.frameSend(ctx, item.to, item.wire);
+        if (!sealed.ok && sealed.refused === "no_route_offer") { await opts.topUp(ctx); sealed = await core.frameSend(ctx, item.to, item.wire); }
+        if (!sealed.ok && sealed.refused === "large_frame") {
+          sealed = await sendLarge(ctx, item.to, item.wire);
+          if (!sealed.ok && sealed.refused === "no_route_offer") { await opts.topUp(ctx); sealed = await core.largeSend(ctx, item.to, item.wire); }
+        }
+        if (!sealed.ok) {
+          // A route that is missing or stale waits for the member's route update (ADR-0142 section 9: queue, never fall back).
+          blocked.add(key);
+          retry = true;
+          continue;
+        }
+        let ok = true;
+        for (const s of sealed.sealed) {
+          const result = await deposit(s);
+          if (result === "retry" || (result === "refused" && item.wire.t === "route_update")) { ok = false; break; }
+          if (result === "refused") dropped++;
+        }
+        if (!ok) { retry = true; blocked.add(key); break; } // the provider is down: every later deposit would fail alike
+        done.push(item.id);
+        if (done.length >= REPORT_BATCH) await report();
+        moved = true;
       }
-      if (!sealed.ok) {
-        // A route that is missing or stale waits for the member's route update (ADR-0142 section 9: queue, never fall back).
-        blocked.add(key);
-        retry = true;
-        continue;
-      }
-      let ok = true;
-      for (const s of sealed.sealed) {
-        const result = await deposit(s);
-        if (result === "retry" || (result === "refused" && item.wire.t === "route_update")) { ok = false; break; }
-        if (result === "refused") dropped++;
-      }
-      if (!ok) { retry = true; blocked.add(key); break; } // the provider is down: every later deposit would fail alike
-      await core.outboxDone(ctx, [item.id]);
-      moved = true;
+    } finally {
+      await report(); // what was deposited is reported, even when a later item fails
     }
     return { moved, retry };
   }
