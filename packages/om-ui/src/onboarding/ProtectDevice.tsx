@@ -3,6 +3,7 @@ import type { DeviceVault, OperationId, VaultErrorReason, VaultStage, VaultWrapp
 import { firstOutcome, resolveIntent } from "../conversations/services";
 import type { ConversationServices } from "../conversations/services";
 import { Button } from "../shell/primitives/Button";
+import { focusLost } from "../shell/primitives/focus";
 import { LiveRegion } from "../shell/primitives/LiveRegion";
 import { Text } from "../shell/primitives/Text";
 import type { OnboardingCopy } from "./copy";
@@ -67,6 +68,16 @@ export function ProtectDevice({ services, vault, copy, onProtected, onVaultReady
     const t = setTimeout(() => { setSlow(true); }, slowPromptMs);
     return () => { clearTimeout(t); };
   }, [working, slowPromptMs]);
+
+  // The pressed button is switched off or replaced while the device works. Where it ends in another button, focus goes there.
+  const actions = useRef<HTMLDivElement>(null);
+  const wasWorking = useRef(false);
+  useEffect(() => {
+    if (working) { wasWorking.current = true; return; }
+    if (!wasWorking.current) return;
+    wasWorking.current = false;
+    if (focusLost()) actions.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+  }, [working]);
 
   async function createProfile(wrapping: VaultWrappingInfo): Promise<void> {
     try {
@@ -189,14 +200,14 @@ export function ProtectDevice({ services, vault, copy, onProtected, onVaultReady
           <Text as="p">{copy.waiting.body}</Text>
           {slow && !usePassphrase ? (
             <>
-              <Text as="p" size="sm" tone="secondary">{copy.waiting.slow}</Text>
+              <Text as="p" size="sm" tone="secondary" role="status">{copy.waiting.slow}</Text>
               <Button onClick={() => { ceremony.current?.abort(); }}>{copy.waiting.skip}</Button>
             </>
           ) : null}
         </div>
       ) : null}
       <LiveRegion>{busy ? copy.working : ""}</LiveRegion>
-      <div className="om-onb__actions">
+      <div className="om-onb__actions" ref={actions}>
         {phase.k === "idle" || phase.k === "working" ? <Button variant="primary" disabled={busy} onClick={run(protect)}>{busy ? copy.working : copy.action}</Button> : null}
         {phase.k === "gesture" ? <Button variant="primary" onClick={run(protect)}>{copy.continueCeremony}</Button> : null}
         {phase.k === "error" ? <Button variant="primary" onClick={run(protect)}>{copy.retry}</Button> : null}

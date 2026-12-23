@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { DeviceVault, ProfileId, VaultErrorReason, VaultStage } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
+import { useReturnAfterBusy } from "../shell/primitives/focus";
 import { LiveRegion } from "../shell/primitives/LiveRegion";
 import { Text } from "../shell/primitives/Text";
 import type { UnlockCopy } from "./copy";
@@ -56,8 +57,12 @@ export function UnlockVault({ vault, profileId, copy, onUnlocked, autoUnlock = f
     return () => { live = false; };
   }, [vault, profileId]);
 
+  // The button (or the password field) switches itself off while the vault works: come back to it if unlocking fails.
+  const remember = useReturnAfterBusy(phase.k === "working");
+
   async function unlock(withPassphrase = needsPassphrase): Promise<void> {
     if (withPassphrase && passphrase === "") { set({ k: "error", reason: "passphrase_required" }); return; }
+    remember();
     set({ k: "working" });
     const secret = withPassphrase ? passphraseBytes(passphrase) : null;
     setPassphrase("");
@@ -90,8 +95,8 @@ export function UnlockVault({ vault, profileId, copy, onUnlocked, autoUnlock = f
       ) : null}
       {phase.k === "gesture" ? <p role="status">{copy.needsGesture[phase.stage]}</p> : null}
       {phase.k === "error" ? <p role="alert" data-reason={phase.reason}>{copy.errors[phase.reason]}</p> : null}
-      {busy ? <p role="status">{needsPassphrase ? copy.workingSlow : copy.working}</p> : null}
-      <LiveRegion>{busy ? copy.working : ""}</LiveRegion>
+      {busy ? <p>{needsPassphrase ? copy.workingSlow : copy.working}</p> : null}
+      <LiveRegion>{busy ? (needsPassphrase ? copy.workingSlow : copy.working) : ""}</LiveRegion>
       <div className="om-onb__actions">
         {ready || busy ? (
           <Button variant="primary" disabled={busy} onClick={() => { void unlock(); }}>

@@ -2692,6 +2692,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/landing/Landing.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/landing/Landing.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -18674,6 +18681,13 @@
     },
     {
       "path": "packages/om-ui/src/onboarding/flow.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/onboarding/focus.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

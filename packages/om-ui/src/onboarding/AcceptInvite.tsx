@@ -3,6 +3,7 @@ import { canonicalInviteLink } from "@om/platform-api";
 import { resolveIntent, settledOutcome } from "../conversations/services";
 import type { ConversationServices } from "../conversations/services";
 import { Button } from "../shell/primitives/Button";
+import { useReturnAfterBusy } from "../shell/primitives/focus";
 import { Text } from "../shell/primitives/Text";
 import type { OnboardingCopy } from "./copy";
 import { StepHeading } from "./StepHeading";
@@ -41,6 +42,9 @@ export function AcceptInvite({ services, copy, token, onAccepted, onSending, onD
     const mine = abort.current;
     return () => { mounted.current = false; mine.abort(); };
   }, []);
+
+  // Both buttons switch off while the answer is out: after a failure, come back to the one pressed.
+  const remember = useReturnAfterBusy(busy || watching);
 
   async function accept(): Promise<void> {
     setBusy(true);
@@ -85,7 +89,7 @@ export function AcceptInvite({ services, copy, token, onAccepted, onSending, onD
       <StepHeading id="om-onb-incoming-h">{copy.heading}</StepHeading>
       <Text as="p">{copy.body}</Text>
       <div className="om-onb__actions">
-        <Button variant="primary" disabled={busy || watching} onClick={() => { void accept(); }}>{busy || watching ? copy.accepting : copy.accept}</Button>
+        <Button variant="primary" disabled={busy || watching} onClick={() => { remember(); void accept(); }}>{busy || watching ? copy.accepting : copy.accept}</Button>
         <Button variant="quiet" disabled={busy || watching} onClick={onDecline}>{copy.decline}</Button>
       </div>
       {status ? <p role={status.kind === "alert" ? "alert" : "status"}>{status.text}</p> : null}
