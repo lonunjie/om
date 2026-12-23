@@ -3,6 +3,7 @@
 - **Status:** Accepted for engineering (delegated product completion; no new wire object and none changed).
 - **Date:** 2026-12-23
 - **Decided by:** the agent, within the job scope set by the operator; the judgment calls are named as such.
+- **Amends:** the 32-person product cap (ADR-0335) and the 512-device cap of this client (ADR-0324 rule 3, ADR-0340); see "Size".
 - **Builds on:** ADR-0122, ADR-0128, ADR-0176, ADR-0189, ADR-0366, ADR-0367.
 - **Design sources read:** the documents and ADRs of the domains `crypto_1to1`, `discovery_first_contact`, `groups`, `identity_control_recovery`, `metadata_privacy`, `provider_deployment_supply_chain`, `relay_reachability` and `time_ordering_events` that the design gate lists, and [`CONSTITUTION_DIGEST.md`](../docs/constitution/CONSTITUTION_DIGEST.md).
 
@@ -68,7 +69,34 @@ A local list: the announced setting changes and who was added or removed, at mos
 
 ## Size
 
-See the measurements added below when the limit changes.
+The people cap rises from 32 to 512, the number the frozen object allows. The device cap decides, and it is **128 devices** (about 64 people with two devices each), down from 256 and 512. 100 and 250 people with two devices each do not hold.
+
+### Measured
+
+Engine only, profile 4 (hybrid post-quantum), release build, one x86-64 desktop, native code (a browser running WebAssembly is slower and was not measured). The tree was built by batch adds, so it is as blank as it gets: the worst case, which leaf refreshes (ADR-0331) reduce. Command: `OM_SIZE=200 cargo test -p om-core --release --features groups-openmls --test groups_load size_of -- --ignored --nocapture`.
+
+| Devices | Join: make / apply / joiner | Join Commit / Welcome | Change: make / apply | Change Commit | Send / open 200 B |
+|---|---|---|---|---|---|
+| 200 (100 people) | 49 / 34 / 53 ms | 246 KB / 287 KB | 41 / 29 ms | 244 KB | 13 / 13 ms |
+| 500 (250 people) | 108 / 68 / 103 ms | 598 KB / 700 KB | 87 / 66 ms | 597 KB | 32 / 33 ms |
+
+Cryptography holds at both sizes. Sending does not.
+
+### Why 128
+
+There is no fan-out at the Home yet (ADR-0332 is a design only), so the sending device queues one frame per other device, and a queued change holds the whole Commit in hex in each copy. From the measured Commits and that structure (computed, not measured on a device):
+
+| Devices | Stored while one change is queued |
+|---|---|
+| 128 | about 40 MB |
+| 200 | about 98 MB |
+| 500 | about 600 MB |
+
+A browser keeps and rewrites this state, so 128 is the largest size judged workable. The queue bound was 256 frames, which no group above 257 devices could use at all; it is now 1024, so eight events can wait at the cap. Storing a Commit once for all its destinations would remove the growth with the square of the size; it changes a local record only and is the next step towards 512.
+
+### Requests
+
+For one message in a group of `n` devices: the sender makes `n - 1` deposits (127 at the cap), one to each other device's Home. Each receiver's Home takes one deposit per device it holds, and each device drains and acknowledges. A Beacon hosting `g` guest devices of one group takes `g` deposits per message, with no sharing between them, and `g` drains. A guest mailbox holds 64 items or 1 MiB (ADR-0354), so for a guest device away while the group writes more than 64 frames, the Beacon refuses the later deposits. A change too large for one frame is stored once as a blob and each device gets a small pointer. These counts are read from the code, not measured against a running Home.
 
 ## Alternatives not taken
 

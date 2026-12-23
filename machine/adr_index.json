@@ -3689,7 +3689,9 @@
       "date": "2026-12-14",
       "path": "decisions/ADR-0324-room-profile-4-larger-limit-behind-a-switch.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0369"
+      ]
     },
     {
       "id": "ADR-0325",
@@ -3798,7 +3800,9 @@
         "ADR-0177",
         "ADR-0301"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0369"
+      ]
     },
     {
       "id": "ADR-0336",
@@ -3844,7 +3848,8 @@
       "path": "decisions/ADR-0340-construction-phase-every-built-feature-on.md",
       "amends": [],
       "amended_by": [
-        "ADR-0345"
+        "ADR-0345",
+        "ADR-0369"
       ]
     },
     {
@@ -4132,7 +4137,11 @@
       "status": "Accepted for engineering (delegated product completion; no new wire object and none changed).",
       "date": "2026-12-23",
       "path": "decisions/ADR-0369-group-controls-people-expect.md",
-      "amends": [],
+      "amends": [
+        "ADR-0324",
+        "ADR-0335",
+        "ADR-0340"
+      ],
       "amended_by": []
     },
     {

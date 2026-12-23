@@ -1540,8 +1540,9 @@ pub fn lane_has_room(lane: &[LaneIn], relationship: &str) -> R<()> {
 pub const MAX_PENDING: usize = 8;
 /// A held wrapper is dropped after this long without the head arriving (ADR-0144 `HELD_TTL`: a week).
 pub const PENDING_TTL_S: u64 = 7 * 24 * 60 * 60;
-/// Frames waiting in the Core-owned outbox (a bound, not a wire limit).
-pub const MAX_OUTBOX: usize = 256;
+/// Frames waiting in the Core-owned outbox (a bound, not a wire limit). One group event takes a frame per other device,
+/// so at the device cap eight can wait (ADR-0369 "Size").
+pub const MAX_OUTBOX: usize = 1024;
 /// Invite, Accept and Decline the group flow produced, waiting for the 1:1 lane to take them (ADR-0189 1.1). A bound.
 pub const MAX_LANE_OUT: usize = 64;
 /// A lane item not taken by the 1:1 queue after this long is dropped and counted (same horizon as a held frame).
