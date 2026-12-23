@@ -16,7 +16,8 @@ use om_core::recovery_sheet::{LBL_SHEET_CHECK, OwnerCheckpoint, Sheet, line_chec
 use serde_json::{Value, json};
 
 pub(super) const BASE32: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const BASE64URL: &[u8; 64] =
+    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const KEY: [u8; 32] = sequence(0);
 const ROOT: [u8; 32] = sequence(0x40);
 const SCOPE: [u8; 32] = sequence(0xa0);
@@ -271,6 +272,7 @@ fn rk2_03_snapshot_layer() {
         account_id: CHECKPOINT.account_id,
         signing_pk: signer.public(),
         ik: [0x53; 32],
+        capabilities: Default::default(),
     };
     let policy = RecoveryPolicy::default_for(RecoveryRoot::from_bytes(ROOT).auth_public_key(7), 7);
     let head = Acs {
