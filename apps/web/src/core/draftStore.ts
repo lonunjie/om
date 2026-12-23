@@ -146,33 +146,42 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): 
       const kv = kvFor(profileId);
       if (e.archivedDirty) {
         try {
-          const r = e.archived.size === 0 ? await kv.delete(ARCHIVED_KEY) : await kv.put(ARCHIVED_KEY, encoder.encode(JSON.stringify(Object.fromEntries(e.archived))));
-          if (r.ok || r.reason === "not_found") e.archivedDirty = false;
+          const now = (): string => JSON.stringify(Object.fromEntries(e.archived));
+          const text = now();
+          const r = e.archived.size === 0 ? await kv.delete(ARCHIVED_KEY) : await kv.put(ARCHIVED_KEY, encoder.encode(text));
+          if ((r.ok || r.reason === "not_found") && now() === text) e.archivedDirty = false;
         } catch { /* try again on the next change */ }
       }
       if (e.mutedDirty) {
         try {
-          const r = e.muted.size === 0 ? await kv.delete(MUTED_KEY) : await kv.put(MUTED_KEY, encoder.encode(JSON.stringify(Object.fromEntries(e.muted))));
-          if (r.ok || r.reason === "not_found") e.mutedDirty = false;
+          const now = (): string => JSON.stringify(Object.fromEntries(e.muted));
+          const text = now();
+          const r = e.muted.size === 0 ? await kv.delete(MUTED_KEY) : await kv.put(MUTED_KEY, encoder.encode(text));
+          if ((r.ok || r.reason === "not_found") && now() === text) e.mutedDirty = false;
         } catch { /* try again on the next change */ }
       }
       if (e.scheduledDirty) {
         try {
-          const r = e.scheduled.length === 0 ? await kv.delete(SCHEDULED_KEY) : await kv.put(SCHEDULED_KEY, encoder.encode(JSON.stringify(e.scheduled)));
-          if (r.ok || r.reason === "not_found") e.scheduledDirty = false;
+          const now = (): string => JSON.stringify(e.scheduled);
+          const text = now();
+          const r = e.scheduled.length === 0 ? await kv.delete(SCHEDULED_KEY) : await kv.put(SCHEDULED_KEY, encoder.encode(text));
+          if ((r.ok || r.reason === "not_found") && now() === text) e.scheduledDirty = false;
         } catch { /* try again on the next change */ }
       }
       for (const id of [...e.seenDirty]) {
         try {
-          const r = await kv.put(SEEN_PREFIX + id, encoder.encode(String(e.seen.get(id) ?? 0)));
-          if (r.ok) e.seenDirty.delete(id);
+          const at = e.seen.get(id) ?? 0;
+          const r = await kv.put(SEEN_PREFIX + id, encoder.encode(String(at)));
+          if (r.ok && (e.seen.get(id) ?? 0) === at) e.seenDirty.delete(id);
         } catch { /* try again on the next change */ }
       }
       for (const id of [...e.dirty]) {
         const text = e.drafts.get(id) ?? "";
         try {
           const r = text === "" ? await kv.delete(PREFIX + id) : await kv.put(PREFIX + id, encoder.encode(text));
-          if (r.ok || r.reason === "not_found") e.dirty.delete(id); // a locked vault stays dirty and is written after unlock
+          // Typed further while this was being written: it stays dirty, or the newer words would never be saved.
+          // A locked vault stays dirty too and is written after unlock.
+          if ((r.ok || r.reason === "not_found") && (e.drafts.get(id) ?? "") === text) e.dirty.delete(id);
         } catch { /* try again on the next change */ }
       }
     }
