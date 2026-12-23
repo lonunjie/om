@@ -1720,6 +1720,8 @@ pub enum RecoveryRecordCode {
     Ready,
     NeedsAttention,
     NeedsNewKey,
+    /// Over the size limit even without contacts: nothing is written (ADR-0199 section 3).
+    TooLarge,
 }
 
 /// The restricted recovery state of a device that has entered a recovery key but has no account yet.

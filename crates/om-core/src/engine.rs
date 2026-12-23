@@ -5742,6 +5742,9 @@ fn recovery_status(st: &ProfileState, now_ms: u64) -> RecoveryStatusView {
             crate::state::RecoveryRecordStatus::NeedsNewKey => {
                 Some(crate::api::RecoveryRecordCode::NeedsNewKey)
             }
+            crate::state::RecoveryRecordStatus::TooLarge => {
+                Some(crate::api::RecoveryRecordCode::TooLarge)
+            }
         },
     }
 }

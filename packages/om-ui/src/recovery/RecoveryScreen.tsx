@@ -77,7 +77,7 @@ function statusLine(copy: RecoveryCopy, { policy, record }: RecoveryStatusView):
   if (record === "needs_new_key") return copy.recordNeedsNewKey;
   if (policy !== "on") return copy.policy[policy];
   if (record === undefined) return copy.recordNeedsNewKey; // a saved code with no record: only a new code can start one
-  return { ready: copy.policy.on, finishing_setup: copy.recordFinishing, needs_attention: copy.recordNeedsAttention }[record];
+  return { ready: copy.policy.on, finishing_setup: copy.recordFinishing, needs_attention: copy.recordNeedsAttention, too_large: copy.recordTooLarge }[record];
 }
 
 function Status({ services, copy, status, pending, approveLabel, onView }: StatusProps) {

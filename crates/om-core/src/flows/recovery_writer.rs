@@ -49,6 +49,9 @@ impl AppState {
                 return RecoveryRecordStatus::NeedsNewKey;
             }
         }
+        if w.too_large {
+            return RecoveryRecordStatus::TooLarge;
+        }
         let current_ack = self.acs_forks.is_empty()
             && w.acked_head_hash.as_ref().is_some_and(|hash| {
                 self.acs_chain
@@ -78,13 +81,50 @@ impl AppState {
     }
 }
 
+/// Why a record was not sealed.
+#[derive(Debug, PartialEq, Eq)]
+enum SealError {
+    /// The evidence does not hold together.
+    Invalid,
+    /// The evidence alone is over the size limit.
+    TooLarge,
+}
+
+/// Encode the record in its size bucket. Over the largest one, contacts are left out, the least recently active first
+/// (`least_active_first`), and the snapshot says so (`truncated`).
+fn fit_record(
+    record: &mut RecoveryRecord,
+    least_active_first: impl FnOnce() -> Vec<[u8; 32]>,
+) -> Result<Vec<u8>, SealError> {
+    if let Ok(padded) = record.to_padded_bytes() {
+        return Ok(padded);
+    }
+    for id in least_active_first() {
+        let Relationships::Plain(s) = &mut record.relationships else {
+            break;
+        };
+        let before = s.entries.len();
+        s.entries.retain(|e| e.conversation_id != id);
+        if s.entries.len() == before {
+            continue;
+        }
+        s.truncated = true;
+        if let Ok(padded) = record.to_padded_bytes() {
+            return Ok(padded);
+        }
+    }
+    Err(SealError::TooLarge)
+}
+
 impl<R: RngCore + CryptoRng> Tx<'_, R> {
     pub(super) fn recovery_kit_value(&self) -> Option<RecoveryKit> {
         let k = self.st.app.recovery_kit.as_ref()?;
         RecoveryKit::from_bytes(&unhex(k).ok()?).ok()
     }
 
-    /// The snapshot of the live relationships (what ADR-0190 section 3.1 needs to notify each contact).
+    /// The snapshot of the live relationships (what ADR-0190 section 3.1 needs to notify each contact). Past the limit
+    /// it keeps the most recently active ones. The order of the entries never follows activity, so a message alone does
+    /// not make the snapshot a changed one.
     pub(crate) fn recovery_snapshot(&self) -> RelationshipSnapshot {
         if self.st.app.privacy_level == Some(crate::api::PrivacyPolicyLevel::Maximum) {
             return RelationshipSnapshot::default();
@@ -139,14 +179,45 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 key_fetch_cap: None,
                 peer_head: None,
             });
-            if entries.len() == rr::MAX_RELATIONSHIPS {
-                break;
-            }
         }
-        RelationshipSnapshot {
+        let mut snapshot = RelationshipSnapshot {
             entries,
             truncated: false,
+        };
+        let over = snapshot.entries.len().saturating_sub(rr::MAX_RELATIONSHIPS);
+        if over > 0 {
+            let present: BTreeSet<[u8; 32]> =
+                snapshot.entries.iter().map(|e| e.conversation_id).collect();
+            let dropped: BTreeSet<[u8; 32]> = self
+                .least_active_first()
+                .into_iter()
+                .filter(|id| present.contains(id))
+                .take(over)
+                .collect();
+            snapshot
+                .entries
+                .retain(|e| !dropped.contains(&e.conversation_id));
+            snapshot.truncated = true;
         }
+        snapshot
+    }
+
+    /// Conversation ids, the least recently active first: by the newest message, or by when the contact was added. A
+    /// sender's clock cannot make a chat newer than now.
+    fn least_active_first(&self) -> Vec<[u8; 32]> {
+        let mut order: Vec<(u64, [u8; 32])> = self
+            .st
+            .app
+            .relationships
+            .values()
+            .filter_map(|r| {
+                let id = <[u8; 32]>::try_from(unhex(r.canon_id.as_ref()?).ok()?).ok()?;
+                let newest = r.messages.iter().map(|m| m.sent_at.min(self.now_ms)).max();
+                Some((r.created_at.max(newest.unwrap_or(0)), id))
+            })
+            .collect();
+        order.sort_by_key(|(at, _)| *at);
+        order.into_iter().map(|(_, id)| id).collect()
     }
 
     fn is_steward(&self, head: &Acs) -> bool {
@@ -160,7 +231,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .is_some_and(|lowest| *lowest == me)
     }
 
-    /// Seal the record for `head` at `refresh`. `None` when the evidence does not hold together (nothing is written).
+    /// Seal the record for `head` at `refresh`. Nothing is written when the evidence does not hold together, or when it
+    /// is over the size limit even without contacts (evidence is never dropped, ADR-0199 section 3).
     fn seal_recovery_record(
         &mut self,
         kit: &RecoveryKit,
@@ -169,13 +241,16 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         creds: &[Vec<u8>],
         refresh: u32,
         snapshot: RelationshipSnapshot,
-    ) -> Option<Vec<u8>> {
-        let generation = rr::record_generation(head.generation, refresh).ok()?;
+    ) -> Result<Vec<u8>, SealError> {
+        let generation =
+            rr::record_generation(head.generation, refresh).map_err(|_| SealError::Invalid)?;
         let n = chain.len();
         let tail: Vec<Vec<u8>> = chain[n.saturating_sub(rr::MAX_STATES)..n - 1].to_vec();
         let mut referenced = BTreeSet::new();
         for s in tail.iter().chain(chain.last()) {
-            let a = Acs::from_body(&rr::signed_body(s).ok()?).ok()?;
+            let a = rr::signed_body(s)
+                .and_then(|body| Acs::from_body(&body))
+                .map_err(|_| SealError::Invalid)?;
             referenced.extend(a.credentials.iter().map(|(_, h)| *h));
         }
         let mut seen = BTreeSet::new();
@@ -188,9 +263,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             })
             .cloned()
             .collect();
-        let policy = unhex(self.st.app.recovery_policy.as_ref()?).ok()?;
+        if credentials.len() > rr::MAX_CREDENTIALS
+            || credentials.iter().map(Vec::len).sum::<usize>() > rr::MAX_CREDENTIAL_BYTES_TOTAL
+        {
+            return Err(SealError::TooLarge);
+        }
+        let policy = self
+            .st
+            .app
+            .recovery_policy
+            .as_ref()
+            .and_then(|p| unhex(p).ok())
+            .ok_or(SealError::Invalid)?;
         let epoch = crate::recovery::RecoveryPolicy::from_body(&policy)
-            .ok()?
+            .map_err(|_| SealError::Invalid)?
             .epoch();
         let mut record = RecoveryRecord {
             generation,
@@ -200,7 +286,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 state_hash: head.hash(),
             },
             evidence: AcsEvidence {
-                head: chain.last()?.clone(),
+                head: chain.last().ok_or(SealError::Invalid)?.clone(),
                 tail,
                 credentials,
                 policy,
@@ -209,23 +295,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             relationships: Relationships::Plain(snapshot),
             extensions: None,
         };
-        record.verify().ok()?;
-        // Too big for the largest bucket: drop the oldest-added contacts and say so (`truncated`).
-        let padded = loop {
-            match record.to_padded_bytes() {
-                Ok(p) => break p,
-                Err(_) => match &mut record.relationships {
-                    Relationships::Plain(s) if !s.entries.is_empty() => {
-                        s.entries.pop();
-                        s.truncated = true;
-                    }
-                    _ => return None,
-                },
-            }
-        };
+        record.verify().map_err(|_| SealError::Invalid)?;
+        let padded = fit_record(&mut record, || self.least_active_first())?;
         let mut nonce = [0u8; 12];
         self.rng.fill_bytes(&mut nonce);
-        rr::seal_envelope(&RecordKeys::from_kit(kit), &kit.scope, nonce, &padded).ok()
+        rr::seal_envelope(&RecordKeys::from_kit(kit), &kit.scope, nonce, &padded)
+            .map_err(|_| SealError::Invalid)
     }
 
     fn stage_recovery_put(&mut self, kit: &RecoveryKit, generation: u64, envelope: Vec<u8>) {
@@ -403,9 +478,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             w.steward_pending = true;
             w.checked_ms = None;
             w.evidence_missing = false;
+            w.too_large = false;
             if authored {
                 slot = Some(0);
             }
+        } else if w.too_large {
+            return;
         } else if replace_staged_snapshot {
             // The old write may already have reached the Home. Seal a new slot and let CAS
             // reconcile if the old slot was applied before the callback arrived.
@@ -443,11 +521,18 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if refresh > MAX_REFRESH {
             return;
         }
-        let Some(envelope) =
-            self.seal_recovery_record(&kit, &head, &chain, &creds, refresh, snapshot)
-        else {
-            return;
-        };
+        let envelope =
+            match self.seal_recovery_record(&kit, &head, &chain, &creds, refresh, snapshot) {
+                Ok(envelope) => envelope,
+                Err(e) => {
+                    // The evidence of one head does not shrink: stop, and say so, until the account changes again.
+                    if e == SealError::TooLarge {
+                        self.discard_recovery_puts();
+                        self.st.app.recovery_writer.too_large = true;
+                    }
+                    return;
+                }
+            };
         let generation = rr::record_generation(head.generation, refresh).unwrap_or(0);
         let w = &mut self.st.app.recovery_writer;
         w.steward_pending = false;
@@ -623,6 +708,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if reason == RejectReason::StaleState {
             self.read_recovery_record(&kit, Purpose::RecoveryReconcile { generation });
         }
+        if reason == RejectReason::TooLarge {
+            // An exact retry cannot succeed.
+            self.discard_recovery_puts();
+            self.st.app.recovery_writer.too_large = true;
+        }
         // Any other refusal leaves the staged write for the status to surface. It is not resent blindly:
         // `resend_refused_recovery_put` sends it once a day, or when the person asks.
     }
@@ -757,5 +847,77 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .app
             .verify_own_chain(&chain, &credentials)
             .is_some_and(|head| head.hash() == remote.head.state_hash)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(contacts: u8, bytes_each: usize, evidence: usize) -> RecoveryRecord {
+        RecoveryRecord {
+            generation: 1 << rr::REFRESH_BITS,
+            recovery_epoch: 1,
+            head: AcsHeadRef {
+                generation: 1,
+                state_hash: [1; 32],
+            },
+            evidence: AcsEvidence {
+                head: vec![0; evidence],
+                tail: vec![],
+                credentials: vec![],
+                policy: vec![],
+            },
+            providers: vec![ProviderHome::new("home.example", None, Some([7; 32]))],
+            relationships: Relationships::Plain(RelationshipSnapshot {
+                entries: (0..contacts)
+                    .map(|n| SnapshotEntry {
+                        conversation_id: [n; 32],
+                        peer_account_id: [n; 32],
+                        label: None,
+                        routes: vec![V::B(vec![n; bytes_each])],
+                        targets: vec![],
+                        key_fetch_cap: None,
+                        peer_head: None,
+                    })
+                    .collect(),
+                truncated: false,
+            }),
+            extensions: None,
+        }
+    }
+
+    fn kept(r: &RecoveryRecord) -> (Vec<u8>, bool) {
+        let Relationships::Plain(s) = &r.relationships else {
+            panic!("plain");
+        };
+        (
+            s.entries.iter().map(|e| e.conversation_id[0]).collect(),
+            s.truncated,
+        )
+    }
+
+    #[test]
+    fn over_the_limit_the_least_recently_active_contacts_are_left_out_first() {
+        // Six contacts of 240 kB: four fit. The least active are 4 and 1; 9 is not in the snapshot.
+        let mut r = record(6, 240_000, 100);
+        let order = [9, 4, 1, 0, 5, 3, 2].map(|n| [n; 32]).to_vec();
+        assert!(fit_record(&mut r, || order).is_ok());
+        assert_eq!(kept(&r), (vec![0, 2, 3, 5], true));
+    }
+
+    #[test]
+    fn a_record_that_fits_keeps_everything() {
+        let mut r = record(3, 1000, 100);
+        assert!(fit_record(&mut r, || panic!("not asked")).is_ok());
+        assert_eq!(kept(&r), (vec![0, 1, 2], false));
+    }
+
+    #[test]
+    fn evidence_alone_over_the_limit_is_too_large_and_is_not_cut() {
+        let mut r = record(2, 10, rr::MAX_PLAINTEXT_BYTES);
+        let order = vec![[0; 32], [1; 32]];
+        assert_eq!(fit_record(&mut r, || order), Err(SealError::TooLarge));
+        assert_eq!(r.evidence.head.len(), rr::MAX_PLAINTEXT_BYTES);
     }
 }

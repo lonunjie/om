@@ -385,6 +385,89 @@ fn trying_again_without_a_kept_record_is_refused() {
 }
 
 #[test]
+fn past_the_contact_limit_the_least_recently_active_are_left_out() {
+    use om_core::state::ProfileState;
+    let mut w = common::recovery_world::world();
+    let conversations: Vec<ConversationSummary> = w
+        .alice
+        .query(Query::GetConversationList { ctx: w.a.clone() });
+    w.alice.dispatch(
+        &w.a,
+        "hi",
+        IntentBody::SendMessage {
+            conversation_id: conversations[0].id.clone(),
+            draft: Draft {
+                text: "hi".into(),
+                reply_to: None,
+            },
+        },
+    );
+    w.alice.flush_net(&w.a);
+    let mut st = ProfileState::decode("many".into(), &w.alice.store.records("p-a")).unwrap();
+    let (_, contact) = st.app.relationships.pop_first().expect("one contact");
+    // 300 contacts, added one after the other; the first one added has the newest message.
+    let added = contact.created_at;
+    for n in 0..300u64 {
+        let mut c = contact.clone();
+        c.id = format!("{n:064x}");
+        c.canon_id = Some(format!("{n:064x}"));
+        c.created_at = added + n;
+        c.messages.clear();
+        st.app.relationships.insert(c.id.clone(), c);
+    }
+    let mut newest = contact.messages.last().cloned().expect("a message");
+    newest.sent_at = added + 1000;
+    st.app
+        .relationships
+        .get_mut(&format!("{:064x}", 0))
+        .unwrap()
+        .messages
+        .push(newest);
+    for (key, value) in st.encode().unwrap() {
+        w.alice.store.replace_record("p-a", &key, value);
+    }
+    let ctx = w.alice.restart().remove(0);
+    w.alice.tick(91 * DAY);
+    let step = w.alice.core.notice_tick(&ctx).unwrap();
+    w.alice.settle(&step);
+    w.alice.flush_net(&ctx);
+    let (_, bytes) = w.net.recovery_record(&w.keys.locator).unwrap();
+    let Plain::Record(r) = rr::open(&w.keys, &SCOPE, &bytes).unwrap() else {
+        panic!("a record");
+    };
+    let rr::Relationships::Plain(snapshot) = &r.relationships else {
+        panic!("a plain snapshot");
+    };
+    let kept: Vec<u64> = snapshot
+        .entries
+        .iter()
+        .map(|e| u64::from_be_bytes(e.conversation_id[24..].try_into().unwrap()))
+        .collect();
+    assert!(snapshot.truncated);
+    // The first contact stays for its message; the next 44 are the least active. The order is not the activity order.
+    let expected: Vec<u64> = std::iter::once(0).chain(45..300).collect();
+    assert_eq!(kept, expected);
+}
+
+#[test]
+fn a_record_too_large_for_the_home_says_so_and_is_not_sent_again_until_the_account_changes() {
+    let mut w = world(true);
+    confirm(&mut w);
+    w.rt.net.recovery_refuse(Some(RejectReason::TooLarge));
+    w.rt.flush_net(&w.ctx);
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::TooLarge));
+    w.rt.net.recovery_refuse(None);
+    w.rt.tick(2 * DAY);
+    turn(&mut w);
+    assert_eq!(owed_put(&w), None);
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::TooLarge));
+    let (_, step) = w.rt.core.debug_link_messaging_device(&w.ctx).unwrap();
+    w.rt.settle(&step);
+    w.rt.flush_net(&w.ctx);
+    assert_eq!(record_code(&w), Some(RecoveryRecordCode::Ready));
+}
+
+#[test]
 fn the_kit_is_not_in_a_backup() {
     let mut w = world(true);
     confirm(&mut w);

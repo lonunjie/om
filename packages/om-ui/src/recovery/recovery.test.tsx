@@ -58,7 +58,7 @@ describe("Recovery screen", () => {
   it("says recovery is on only when Core says a saved record covers the account", async () => {
     const lines = {
       ready: "Recovery is on", finishing_setup: "Finishing recovery setup", needs_attention: "Recovery is not up to date",
-      needs_new_key: "Recovery needs a new safety code",
+      needs_new_key: "Recovery needs a new safety code", too_large: "Recovery information is too large",
     } as const;
     for (const [record, line] of Object.entries(lines) as [keyof typeof lines, string][]) {
       const { services } = setup({ ...ACCOUNT, recovery: { record } });

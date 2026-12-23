@@ -32,3 +32,13 @@ The read never writes, and it gives the device no writing role. Its cost is one 
 A Home can refuse a write for good, for example by its own policy. ADR-0199 section 6.6 asks for "needs attention" after 24 hours "with a retry", and neither a retry nor an action existed: the write stayed refused until the account changed.
 
 The refused write now goes again once a day: the same bytes, request id and precondition. When the status is "needs attention" the recovery screen offers "Try again" (the local intent `RetryRecoveryRecord`). It sends the refused write at once. On a device that does not write, it reads the record at once. A write that is still waiting for the network is not doubled.
+
+### 3. Over the size limit: the least recently active contacts go first, then "too large"
+
+ADR-0199 section 3 gives the order. Core left contacts out in the order of its own table, did not mark a snapshot cut at 256 contacts as cut, and said nothing when the record still did not fit.
+
+A contact's activity is its newest message, or the time it was added. A sender's clock cannot make a chat newer than the present. The entries keep their usual order in the record, so while every contact fits, a message alone does not cause a new write that a Home could see. Evidence is never cut.
+
+When the evidence alone is over the limit, or the Home answers that the record is too large, Core writes nothing for that head and reports the new local state `too_large`. The screen says that recovery information is too large to save. Trying the same record again cannot succeed, so no retry is offered; the next account change is a new attempt.
+
+**Known limit.** Core uses the format's own limit, not a smaller one a Home may advertise. With such a Home it does not leave out more contacts to fit; it says "too large".

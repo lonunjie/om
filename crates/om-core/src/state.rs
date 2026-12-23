@@ -1195,6 +1195,9 @@ pub struct RecoveryWriter {
     /// When the staged write last went into the outbox (a refused one goes again after a day, or when asked).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tried_ms: Option<u64>,
+    /// The record of the current head is over the size limit even without contacts, or bigger than the Home takes.
+    #[serde(default)]
+    pub too_large: bool,
 }
 
 /// A retired record's provider-scoped deletion, held until the replacement is acknowledged.
@@ -1216,6 +1219,7 @@ pub enum RecoveryRecordStatus {
     Ready,
     NeedsAttention,
     NeedsNewKey,
+    TooLarge,
 }
 
 /// One capability the peer device issued to this relationship for a LAN key fetch (ADR-0321 rule 3), bound to the
