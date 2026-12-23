@@ -17,7 +17,7 @@ The messenger baseline counts files, photos, video, audio and voice notes as cor
 2. **One upload for the group.** Each file is sealed once and put once, on the sender's own delivery service, as in a one-to-one chat. The message goes out when every file is stored. If one is refused, or the message can no longer be sent, nothing is sent, the stored files are deleted and the sender sees the send as refused. No new key or permission: the file key and read capability travel only inside the group's encrypted event.
 3. **What that delivery service learns.** The size of each sealed file, when it was put and when it expires, the sender's network address, and each fetch of it with the fetcher's network address and time. Every member fetches the same object, so it can see that those addresses took the same file. It does not learn the content, the name, the type or the group.
 4. **Every file follows the message.** Delete, removal by an admin and expiry drop the record of all of a message's files, with their content keys. The sender's stored copies expire by the store's retention.
-5. **Older clients.** A client from before this refuses a message with files it does not know as `unsupported_event` and shows nothing. A device's credential advertises only the sticker capabilities, so the sender cannot tell which members would miss a file, and no new capability is invented here. The sender is therefore not warned. A text with a link preview still shows as text on an older client.
+5. **Older clients.** A client from before this refuses a message with files it does not know as `unsupported_event` and shows nothing. A device's credential advertises only the sticker capabilities, so the sender cannot tell which members would miss a file, and no new capability is invented here. The sender is therefore not warned. A text with a link preview still shows as text on an older client. No released version of OM lacks group files, so no capability is advertised for them and no screen warns about older apps.
 6. **Forwarding** to and from a group follows ADR-0315: the text alone, sent on tap. A message with files, a card or a poll, or one that disappears, is refused.
 7. **Link previews** in a group are the sender-made card of ADR-0320. Nothing is fetched by anyone who receives it, and a group with a disappearing timer sends none.
 8. **Scheduled send in groups is not offered.** The device-local queue of ADR-0224 releases through a Core intent with an operation id. A group text is a group step with no such id, so a release interrupted between sending and removing the item could send it twice. A retry-safe group send intent is needed first.
@@ -30,6 +30,10 @@ Nowhere new. `room.upload` and `room.post` or `room.reply` are checked by the se
 
 The group's record of a message's files now holds a list. A record with one file, written before this, loads unchanged.
 
+## Screens
+
+The group composer uses the chat's own tray, voice button and link card; photos, downloads and forwarding use the chat's viewer and forward list. A member who may not upload sees no file or voice choice. The browser test is `apps/web/e2e/groups-live-files.spec.ts`.
+
 ## Not covered
 
-Screens and a browser test.
+Scheduled send (point 8), and another app's share into a group.

@@ -351,6 +351,8 @@ export interface AttachmentCopy {
   readonly removeStaged: (name: string) => string;
   /** The tray of things waiting to be sent with the message. */
   readonly tray: string;
+  /** A group send with files, until every file is stored. */
+  readonly waiting: string;
   /** "12 KB", "3.4 MB". */
   readonly size: (bytes: number) => string;
   /** The file is over what the delivery service takes: said before anything is sent. */

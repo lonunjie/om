@@ -502,18 +502,18 @@ describe("Room expressive media", () => {
     vi.spyOn(client, "observe").mockImplementation((_ctx, _op, listener) => { listener({ kind: "Committed" }); return () => undefined; });
     const review = vi.spyOn(client.expressive, "reviewPackFile");
     const onSent = vi.fn();
-    render(<GroupComposer {...{ services, groupId, onSent }} copy={groupsCopy} expressive={surface} attachmentCopy={conversationCopy.attachments}
+    render(<GroupComposer {...{ services, groupId, onSent }} copy={groupsCopy} expressive={surface} attachmentCopy={conversationCopy.attachments} capture={surface.files === undefined ? {} : { files: surface.files }}
       draft="A pack to share" onDraftChange={() => undefined} />);
     const user = userEvent.setup();
     await user.click(button("More"));
-    await user.click(button(expressiveCopy.attachPack));
+    await user.click(button(conversationCopy.attachments.attach));
     const tray = await screen.findByRole("list", { name: conversationCopy.attachments.tray });
     expect(within(tray).getByText("faces.ompack")).toBeTruthy();
     expect(prepare).not.toHaveBeenCalled();
     expect(dispatch).not.toHaveBeenCalled();
     const send = screen.getByRole<HTMLButtonElement>("button", { name: groupsCopy.chat.send });
     await user.click(send);
-    expect(await screen.findByText(expressiveCopy.roomWaiting)).toBeTruthy();
+    expect(await screen.findByText(groupsCopy.chat.sendFailed)).toBeTruthy();
     await waitFor(() => { expect(send.disabled).toBe(false); });
     await user.click(send);
     await waitFor(() => { expect(onSent).toHaveBeenCalledOnce(); });

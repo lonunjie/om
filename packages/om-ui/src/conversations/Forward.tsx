@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { ConversationId, ConversationTimelineItem, MessageId } from "@om/platform-api";
+import { asConversationId, type ConversationId, type ConversationTimelineItem, type MessageId } from "@om/platform-api";
+import { groupApiOf } from "../groups/services";
 import { Button } from "../shell/primitives/Button";
 import type { ConversationCopy } from "./copy";
 import { useConversationList } from "./hooks";
@@ -15,7 +16,7 @@ export const forwardable = (item: ConversationTimelineItem): boolean =>
   item.text.trim() !== "" && (item.retention === undefined || item.retention === "ordinary") && (item.attachments?.length ?? 0) === 0 && item.presentation === undefined;
 
 /**
- * The chats a message can go to: the other active one-to-one chats of this profile, by the name the person sees. A tap sends
+ * The places a message can go to: the other active chats and groups of this profile, by the name the person sees. A tap sends
  * at once (forwarding is a new message of ours with the text alone, MESSENGER_BASELINE_V1 "Forwarding and provenance").
  */
 export function ForwardPicker({ services, sourceConversationId, messageId, copy, onClose }: {
@@ -28,7 +29,13 @@ export function ForwardPicker({ services, sourceConversationId, messageId, copy,
 }) {
   const list = useConversationList(services);
   const [busy, setBusy] = useState(false);
-  const targets = list.status === "ready" ? list.value.filter((c) => c.id !== sourceConversationId && c.relationship === "active") : [];
+  // Groups this person may write in are targets too (ADR-0368); Core checks again.
+  const groups = groupApiOf(services);
+  const rooms = (groups?.list(services.ctx) ?? [])
+    .filter((g) => (g.conversationId as string) !== sourceConversationId && groups?.get(services.ctx, g.conversationId)?.canPost !== false)
+    .map((g) => ({ id: asConversationId(g.conversationId), name: g.name }));
+  const chats = list.status === "ready" ? list.value.filter((c) => c.id !== sourceConversationId && c.relationship === "active").map((c) => ({ id: c.id, name: shownName(c) })) : [];
+  const targets = [...chats, ...rooms];
   const send = (to: ConversationId, name: string): void => {
     const r = resolveIntent(services, "forward-message", { sourceConversationId, messageId, conversationId: to });
     if (r.status !== "intent") { onClose(copy.failed); return; }
@@ -43,10 +50,7 @@ export function ForwardPicker({ services, sourceConversationId, messageId, copy,
       <p>{copy.title}</p>
       {list.status === "ready" && targets.length === 0 ? <p>{copy.none}</p> : null}
       <ul className="om-forward__list">
-        {targets.map((c) => {
-          const name = shownName(c);
-          return <li key={c.id}><Button variant="quiet" disabled={busy} aria-label={copy.to(name)} onClick={() => { send(c.id, name); }}>{name}</Button></li>;
-        })}
+        {targets.map(({ id, name }) => <li key={id}><Button variant="quiet" disabled={busy} aria-label={copy.to(name)} onClick={() => { send(id, name); }}>{name}</Button></li>)}
       </ul>
       <span className="om-edit__actions"><Button variant="quiet" onClick={() => { onClose(null); }}>{copy.cancel}</Button></span>
     </div>

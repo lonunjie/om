@@ -1049,7 +1049,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               sharing={{ renderQr: invite?.renderQr ?? (() => null), copyText, linkFor: (text) => webGroupLink(text, globalThis.location.origin), ...(shareSheet === undefined || shareSheet.state === "unavailable" ? {} : { share: (content) => shareSheet.api.share(content) }) }}
               key={selected} services={services} copy={groupsCopy} groupId={asGroupId(selected)} chats={list.status === "ready" ? list.value : []}
               pageRequest={pageAsked !== null && pageAsked.chat === selected ? pageAsked.n : 0}
-              expressive={expressive} attachmentCopy={conversationCopy.attachments}
+              expressive={expressive} attachmentCopy={conversationCopy.attachments} forwardCopy={conversationCopy.forward}
               callBar={groupCall === undefined ? undefined : <RoomCallHost call={groupCall} groupId={asGroupId(selected)} services={services} />}
               onBack={toChats} onLeft={() => { groups.refresh(); toChats(); }} refreshKey={groupTick} onChanged={groups.refresh} events={groupEvents}
               rejoinReviews={groups.rejoin.reviews.filter((r) => r.conversationId === asGroupId(selected))}
@@ -1083,6 +1083,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
           <GroupComposer
             key={selected} services={services} copy={groupsCopy} groupId={asGroupId(selected)} draft={drafts.get(selected) ?? ""}
             expressive={expressive} attachmentCopy={conversationCopy.attachments}
+            {...(capture === undefined ? {} : { capture })} staged={staged.get(selected) ?? NO_STAGED}
+            onStagedChange={(next) => { setStaged((m) => new Map(m).set(selected, next)); }} linkPreviews={linkPreviews}
             onDraftChange={(next) => { setDrafts((d) => new Map(d).set(selected, next)); draftSync?.save(selected, next); }}
             onSent={() => { setGroupTick((n) => n + 1); groups.refresh(); }}
             replyTo={replies.get(selected) ?? null} onCancelReply={() => { setReplies((m) => { const n = new Map(m); n.delete(selected); return n; }); }}

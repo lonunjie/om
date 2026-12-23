@@ -58,7 +58,7 @@ export const testCopy: ConversationCopy = {
   },
   notices: rec(NOTICES, (n) => `Notice: ${n}`),
   attachments: {
-    attach: "Attach a file", recordVoice: "Record a voice note", shareLocation: "Share your location", removeStaged: (n) => `Remove ${n}`, tray: "Ready to send",
+    attach: "Attach a file", recordVoice: "Record a voice note", shareLocation: "Share your location", removeStaged: (n) => `Remove ${n}`, tray: "Ready to send", waiting: "Waiting to send the files",
     size: (b) => `${String(b)} bytes`, tooBig: (m) => (m === null ? "This file is too big to send right now." : `This file is too big to send right now. Up to ${String(m)} bytes.`),
     refusal: (r) => (r.error === "too_large" ? `Too big: ${String(r.max)}` : `Refused: ${r.error}`),
     file: "File", uploading: "Uploading", keptUntil: (w) => `Kept until ${w}`, download: (n) => `Download ${n}`.trim(), downloading: "Downloading", photo: { open: "View", view: (n) => `View ${n}`, title: (n, t) => `Photo ${String(n)} of ${String(t)}`, previous: "Previous", next: "Next", zoom: "Zoom", save: "Save", close: "Close" }, downloaded: "Download started", saved: "Saved", notSaved: "Not saved", formatDay: (ms) => `day${String(ms)}`,

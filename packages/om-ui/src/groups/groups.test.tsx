@@ -14,6 +14,7 @@ import { useConversationList, type ConversationServices } from "../conversations
 import { GroupChat, GroupComposer, GroupInvites, GroupRejoinRequests, GroupRejoinReview, GroupStatus, HeldGroupInvites, NO_STATES, NewGroup, groupApiOf, reduceGroupStates, runGroupAction, useGroupEvents, useGroups, useHeldGroupInvites } from "./index";
 import { PROTECTION_LEVELS, bundleOf } from "./protection";
 import { groupsTestCopy as copy } from "./__fixtures__/copy";
+import { testCopy } from "../conversations/__fixtures__/copy";
 import { MUTE_ALWAYS, MUTE_HOURS_MS, type MuteControl } from "../conversations/mute";
 import type { ArchiveControl } from "../conversations/archive";
 
@@ -57,7 +58,7 @@ function Screen({ services, open, mute, archive }: { readonly services: Conversa
       <ul aria-label="groups">{groups.groups.map((g) => <li key={g.conversationId}><button type="button" onClick={() => { setSelected(g.conversationId); }}>{g.name} ({g.members}+{g.invited})</button></li>)}</ul>
       {selected === null ? null : (
         <GroupChat services={services} copy={copy} groupId={selected} chats={chats} refreshKey={key} events={events} onChanged={groups.refresh} onLeft={() => { setSelected(null); groups.refresh(); }} mute={mute} archive={archive}
-          footer={<GroupComposer services={services} copy={copy} groupId={selected} draft={draft} onDraftChange={setDraft} onSent={() => { setKey((n) => n + 1); groups.refresh(); }} />} />
+          footer={<GroupComposer attachmentCopy={testCopy.attachments} services={services} copy={copy} groupId={selected} draft={draft} onDraftChange={setDraft} onSent={() => { setKey((n) => n + 1); groups.refresh(); }} />} />
       )}
     </div>
   );
