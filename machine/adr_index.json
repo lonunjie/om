@@ -4188,6 +4188,15 @@
       "path": "decisions/ADR-0373-group-links.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0374",
+      "title": "Linking a device after a recovery",
+      "status": "Accepted for engineering for sections 1 to 3 (they apply ADR-0190; one additive field, no frozen object changed). Section 4 is an open quest",
+      "date": "2026-12-24",
+      "path": "decisions/ADR-0374-linking-a-device-after-a-recovery.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

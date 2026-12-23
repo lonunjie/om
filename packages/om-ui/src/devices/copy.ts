@@ -111,6 +111,8 @@ export interface NoticeCopy {
   readonly tooManyOwed: string;
   /** Said when adding a device is refused because the account no longer fits one approval message. Nothing changed. */
   readonly accountTooLarge: string;
+  /** Said when adding a device is refused because the account was recovered with the code alone (ADR-0374). Nothing changed. */
+  readonly recoveredAlone: string;
 }
 
 export interface ControllerChangeCopy {

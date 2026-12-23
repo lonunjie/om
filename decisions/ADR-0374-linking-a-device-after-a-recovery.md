@@ -1,0 +1,63 @@
+# ADR-0374 — Linking a device after a recovery
+
+- **Status:** Accepted for engineering for sections 1 to 3 (they apply ADR-0190; one additive field, no frozen object changed). Section 4 is an open question: nothing is built for it.
+- **Date:** 2026-12-24
+- **Decided by:** the agent, within the job scope set by the operator: decide by the design, and never weaken what a device checks for a recovery it did not see.
+- **Class:** `additive_noncritical_extension` ([`PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md`](../docs/process/PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md)). One optional field in the device-link approval.
+- **Builds on:** ADR-0190, ADR-0192, ADR-0195, ADR-0202, ADR-0203, ADR-0225, ADR-0302.
+- **Design sources read:** in full, the documents and ADRs the design gate lists for `crypto_1to1`, `identity_control_recovery`, `metadata_privacy` and `ux_accessibility_personalization`, except that for the constitution [`CONSTITUTION_DIGEST.md`](../docs/constitution/CONSTITUTION_DIGEST.md) was read and [`PRIVACY_GOVERNANCE_AUTHORITY.md`](../docs/constitution/PRIVACY_GOVERNANCE_AUTHORITY.md) was not; the summaries of the neighbouring areas; ADR-0190, 0192, 0195, 0202, 0203, 0225, 0238 and 0302. Not read: ADR-0230, 0242, 0243 and 0249.
+
+## Context
+
+After a recovery, adding a device failed. The approving device committed the new device to the account, and the new device then ended in "failed" with no account state. A Core test reproduced it for both kinds of recovery. The cause is one check: the new device verified the account's chain without any recovery evidence, so it refused every chain with a recovery in it. The approval carried no evidence.
+
+The two kinds differ in what a device that was not there can check (ADR-0190 section 8):
+
+- **A controller that was still there signed the recovery too.** The link is complete with its evidence. No waiting time is needed.
+- **The safety code alone.** Every verifier must have watched the request for the full delay itself. Another device that says it waited proves nothing.
+
+## Decision
+
+### 1. The approval carries the evidence
+
+ADR-0190 section 3.2 already names the device-link transfer as a carrier of the recovery dossier. The approval message gains optional key 14: the same list as in a first contact (for each recovery link the child's hash, the policy, the next policy and the request; at most 4 links). It never carries a waiting time. It is left out when the chain has no recovery, so an ordinary approval is unchanged.
+
+Both forms of the approval carry it (inline and ADR-0195). It is sealed like the rest of the approval (ADR-0302). The approval binding does not cover it, and need not: every entry is checked against the signed chain.
+
+### 2. The new device checks it and credits no time
+
+It verifies the chain with the evidence and a waiting time of zero. A recovery that a controller also signed verifies. A recovery by the code alone does not. Missing, altered, repeated or unrelated evidence refuses the whole approval, and nothing is adopted. A device that joins keeps the evidence, so it can check its own chain again and pass the evidence on.
+
+### 3. The approving device runs the same check first
+
+It runs the new device's check when a link is asked for and again before it approves. If the new device would refuse, the answer is a plain refusal (`unsupported`), no link is shown, and the account does not change. The person reads that the account came back with the safety code alone and that OM cannot add another device to it yet.
+
+This also refuses a chain that no longer starts at the account's first state (ADR-0203), which a new device cannot check either.
+
+A new device on an older build ignores key 14 and still fails after the approval. Updating it before linking avoids this.
+
+### 4. Open: a recovery with the code alone
+
+Adding a device stays refused for such an account, and replacing the safety code does not change that, because the recovery stays in the chain. This is the usual case for a person who lost every device, so it needs a ruling.
+
+| Option | What it means | Cost |
+|---|---|---|
+| A. The new device waits | It gets the evidence, watches the request for the full delay itself, and only then is it approved | Fully within the audited text. About three days (seven in the stricter profiles) for each added device, and a new pending state in linking |
+| B. Treat it as a first contact | ADR-0190 ruling 1 lets a new contact credit the delay, because there is no earlier trust to protect. A new empty device is in the same position, and its owner compares the code on both screens | Immediate. Extends a waiver to the owner's own devices, which no text does today |
+| C. Leave it refused | The state after this change | One device only, for good, after losing every device |
+
+**Recommendation: B, after a ruling and a security review.** The new device holds nothing that a false recovery could take: no account, no contacts, no earlier head. Someone who can approve it already controls the account on the approving device. Contacts keep their own waiting rule and would not rely on the new device. The audited text says that every verifier that did not watch the request treats it as pending ([`RECOVERY_AND_BACKUP_POLICY.md`](../docs/architecture/identity/RECOVERY_AND_BACKUP_POLICY.md), [`ACCOUNT_CONTINUITY_AND_CONTROL.md`](../docs/architecture/identity/ACCOUNT_CONTINUITY_AND_CONTROL.md)), and ADR-0203 section 3 asks for the recipient's own check. So B changes a security rule and is not an engineering choice. It must never apply to a device that already holds a state of the account.
+
+## The second controller's status (ADR-0225)
+
+ADR-0225 warned that a second controller could report a used safety code as "ready" once linking works. It does not. The devices from before the recovery may still know the code, so the recovered device does not pass the recovery kit on until the code is replaced. Until then the second controller has no kit and reports recovery as off. After the replacement it gets the new kit. Tests cover both.
+
+## Where did authority go?
+
+Nowhere new. The evidence authorizes nothing by itself, no server's word is taken, and no waiting time is accepted from another device.
+
+## Tests
+
+- `device_link_after_recovery.rs`: links after a co-signed recovery; refuses before a link is shown after a recovery with the code alone; the second controller's status before and after the code is replaced.
+- `device_link_bad_dossier.rs`: evidence left out, altered or repeated adopts nothing; the approval refuses by itself, with the account unchanged, when the early check is skipped.
+- `devices.test.tsx`: the person sees the plain refusal.

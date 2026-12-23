@@ -83,11 +83,11 @@ Nothing in the decision changes. This records what the code does today, from rea
 
 ### Is the first release safe without it
 
-**It fails closed, with one limit.** A separate fault with linking after a recovery is recorded below. Records are written in normal use, and none carries the field. A saved code whose checkpoint is not in the record gives the evidence-needed state, and the device stays restricted. It never adopts an account state it could not verify.
+**It fails closed, with one limit.** A separate limit on linking after a recovery is recorded below. Records are written in normal use, and none carries the field. A saved code whose checkpoint is not in the record gives the evidence-needed state, and the device stays restricted. It never adopts an account state it could not verify.
 
 - **Limit.** After 9 account changes, a person who has lost every device cannot recover with the old code alone; another device must approve. A new safety code fixes this if it is made before the devices are lost. The warning appears on the recovery screen only.
-- **Status on a second controller.** The kit carries neither the anchor nor the fact of a recovery, so a controller that received it from a recovered device could report "ready" against section 2 points 5 and 6. This cannot happen today: a recovery revokes every earlier device, and a device linked afterwards does not finish joining (next point). Whoever fixes the linking must fix this status in the same change.
-- **Linking after a recovery fails (open).** In a Core test, a device that had recovered with a code approved a new device. The approval was committed and the account state moved on, but the new device ended in "failed" with no account state. The same steps without a recovery linked it. The joining device checks the whole chain with a verifier that takes no recovery evidence, and the approval carries none. Carrying it needs new wire, and a new device has no waiting time of its own to credit, so this needs a design ruling.
+- **Status on a second controller.** The kit carries neither the anchor nor the fact of a recovery. A second controller still does not report a used code as "ready": the recovered device does not pass the kit on until the code is replaced (ADR-0374, with tests).
+- **Linking after a recovery.** Until ADR-0374, a device linked after a recovery ended in "failed" although the approval was committed. Now linking works after a recovery that a surviving controller also signed. After a recovery with the code alone it is refused before anything changes, and ADR-0374 section 4 holds the open question.
 
 ### Adding the field later
 

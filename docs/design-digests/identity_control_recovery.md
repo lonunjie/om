@@ -1,6 +1,6 @@
 # Design summary: identity_control_recovery
 
-<!-- sources: 57ca7127cea9a6e3baa15f547472bdeaed4f772e1494feb04aae78b4d4051017 -->
+<!-- sources: 5efd9bf2a9fd03762854e9b8d631931630f111a6e3dbd8b8028c6d5332e4f184 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Code that authorizes account changes or recovery reads the originals in full. These lines are what neighbouring work must not break.
@@ -35,6 +35,7 @@
 - The RecoveryKit can write the record but never recover: DeviceVault only, never in a backup, log or Home. Status is not "on" until the newest head has an acknowledged record. [ADR-0199 §Decision]
 - A version 2 sheet verifies forward from its saved checkpoint, not from genesis; a chain crossing a later recovery link leaves a fresh device restricted. Record floors are per scope and record locator, so one lineage never lowers another. [ADR-0225 §Decision]
 - Maximum Privacy: the relationship key is independent of the RecoveryRoot, shown as a second code; until it exists the snapshot is written empty. The `anchor_segment` of the same decision is not built and is gated by ADR-0230, so a saved code stops working alone after 9 account changes and the status asks for a new one. [ADR-0225 §Decision; ADR-0225 §Amendment 2026-12-24]
+- A new device joins an account with a past recovery only if a surviving controller co-signed that recovery; after a recovery with the code alone, linking is refused before anything changes (open question in ADR-0374). [ADR-0225 §Amendment 2026-12-24]
 - The recovery inbox belongs to a recovery epoch. Refreshing an open request never changes the signed request or any verifier's timer. [ADR-0226 §Decision]
 - A veto board returning 8 or more entries is incomplete evidence, never "no veto"; controller-capability and public posts have separate capacity and hourly limits. [ADR-0226 §Decision; ADR-0234 §Ruling]
 - Kit re-delivery between controllers is gated: emit nothing until its vectors, registries and specialist sign-off exist; only eligible controllers receive it, ACK only after the vault write, debt durable. [ADR-0232 §Decision; ADR-0232 §Gate]

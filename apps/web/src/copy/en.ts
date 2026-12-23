@@ -1831,6 +1831,7 @@ export const devicesCopy: DevicesCopy = {
     notSetUpDetail: (label) => `${label} was added but never finished setting up. Remove it, then add the device again.`,
     tooManyOwed: "Some of your devices haven't been told about earlier changes yet. Reconnect or remove one first.",
     accountTooLarge: "Your account is too large to add another device from here right now. Nothing was changed.",
+    recoveredAlone: "You got this account back with your safety code alone. OM cannot add another device to it yet. Nothing was changed.",
   },
   link: {
     start: "Add a device",

@@ -35,7 +35,7 @@ export function AddDevice({ services, copy, renderQr, onClose }: AddDeviceProps)
             <Button variant="primary" disabled={op.locked} onClick={() => { void op.run("offer-device-link", {}); }}>{c.show}</Button>
             <Button variant="quiet" onClick={onClose}>{c.cancel}</Button>
           </div>
-          <OperationStatus state={op.state} copy={copy.outcome} done="" />
+          <OperationStatus state={op.state} copy={{ ...copy.outcome, rejected: { ...copy.outcome.rejected, unsupported: copy.notice.recoveredAlone } }} done="" />
         </>
       ) : <Offer services={services} copy={copy} operationId={offerOp} onClose={onClose} onAgain={op.reset} {...(renderQr ? { renderQr } : {})} />}
     </section>
