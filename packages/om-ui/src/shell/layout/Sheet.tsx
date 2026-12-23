@@ -32,9 +32,9 @@ export function Sheet({ title, closeLabel, onClose, children }: SheetProps) {
     <div className="om-sheet">
       <div className="om-sheet__scrim" aria-hidden="true" onPointerDown={onClose} />
       <div ref={panel} className="om-sheet__panel" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
-        style={height === null ? undefined : { boxSizing: "border-box", blockSize: height }}
-        onPointerDown={(e) => { if (e.button === 0) holdHeight(e.currentTarget.offsetHeight); }}>
-        <header className="om-sheet__head">
+        style={height === null ? undefined : { boxSizing: "border-box", blockSize: height }}>
+        {/* Only presses on the header hold it: a re-style under a press further down can lose that press (seen in Firefox). */}
+        <header className="om-sheet__head" onPointerDown={(e) => { if (e.button === 0) holdHeight(panel.current?.offsetHeight ?? 0); }}>
           <Text as="h2" size="lg" weight="bold">{title}</Text>
           <IconButton label={closeLabel} icon={<Icon name="close" />} onClick={onClose} />
         </header>
