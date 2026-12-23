@@ -27,7 +27,9 @@ use super::journal::{CommitPlan, ReceiveOutcome};
 use super::mls::{CryptoEnv, GroupCrypto, MlsError};
 use super::rejoin::RejoinView;
 use super::room::{self, Change, Notice, Setting};
-use super::{GenesisParams, GroupError, GroupState, Intent, Principal, R, apply, err, genesis, op};
+use super::{
+    GenesisParams, GroupError, GroupState, Intent, Principal, R, RoleDef, apply, err, genesis, op,
+};
 use crate::crypto::cbor::{self, V};
 use crate::crypto::rng::{RngCore, fill};
 use crate::crypto::sig::DeviceSigner;
@@ -69,6 +71,8 @@ const MAX_POLL_VOTES: usize = 64;
 pub(crate) const MAX_TEXT_BYTES: usize = 8192;
 /// Announced Room-setting changes kept per Room.
 const MAX_NOTICES: usize = 64;
+/// An admin's title is a role's display name: the wire allows 128 bytes.
+const MAX_TITLE: usize = 128;
 
 fn mls<T>(r: Result<T, MlsError>) -> R<T> {
     r.map_err(|e| GroupError(e.0))
@@ -856,6 +860,17 @@ pub struct MemberView {
     pub can_make_admin: bool,
     /// The person using this device may take this member's admin role away now.
     pub can_remove_admin: bool,
+    /// Holds the `Admin` role or a role of their own (ADR-0369).
+    pub admin: bool,
+    /// In charge of the group.
+    pub owner: bool,
+    pub title: Option<String>,
+    /// What they can do as an admin; empty for a member.
+    pub rights: Vec<room::AdminRight>,
+    /// The rights the person using this device may give this member now.
+    pub can_give: Vec<room::AdminRight>,
+    pub can_make_owner: bool,
+    pub can_remove_owner: bool,
 }
 
 /// An account that appears in a Room's messages or notices but is not on its member list any more (removed or left), so
@@ -884,6 +899,10 @@ pub struct GroupDetail {
     pub can_manage_profile: bool,
     /// This person holds `room.redact_others`: they may remove another member's message.
     pub can_redact: bool,
+    /// This person holds `room.manage_roles`: they may change what members may do.
+    pub can_manage_roles: bool,
+    /// This person holds `room.remove_member`.
+    pub can_remove_members: bool,
     /// This person holds `room.pin`.
     pub can_pin: bool,
     /// This person is the only one in charge and others remain: they choose who takes over
@@ -917,6 +936,8 @@ pub struct ProtectionView {
     pub members_may_invite: bool,
     /// `false`: only admins can send messages.
     pub members_may_send: bool,
+    /// What else every member may do (ADR-0369).
+    pub members_may: Vec<room::MemberRight>,
     pub disappearing_timer: Option<u64>,
 }
 
@@ -2639,7 +2660,12 @@ impl AppState {
                 else {
                     return Ok(None);
                 };
-                if room::admins(g).contains(account) == *admin {
+                let is = if *admin {
+                    room::has_admin_role(g, account)
+                } else {
+                    room::admins(g).contains(account)
+                };
+                if is == *admin {
                     return Ok(None);
                 }
                 let role = if *admin {
@@ -2653,12 +2679,110 @@ impl AppState {
                 args.push((2, Value::Array(vec![Value::Bytes(role.id.clone())])));
                 Some((op::ROLE_ASSIGN, m(args)))
             }
+            Setting::MembersMay { right, allowed } => {
+                if room::members_may(g, *right) == *allowed {
+                    None
+                } else {
+                    let mut r = room::member_role(g)
+                        .cloned()
+                        .ok_or(GroupError("no_member_role"))?;
+                    r.grants.retain(|c| c != right.capability());
+                    if *allowed {
+                        r.grants.push(right.capability().into());
+                        r.grants.sort();
+                    }
+                    Some((op::ROLE_DEFINE, m(vec![(0, r.value())])))
+                }
+            }
+            Setting::AdminRights {
+                account,
+                rights,
+                title,
+            } => {
+                let Some(member) = g.membership.iter().find(|x| h(&x.principal.id) == *account)
+                else {
+                    return Ok(None);
+                };
+                let member_role = room::member_role(g).ok_or(GroupError("no_member_role"))?;
+                let name = if title.is_empty() {
+                    room::NO_TITLE
+                } else {
+                    title
+                };
+                let mut grants: Vec<String> = room::ADMIN_BASE_CAPS
+                    .iter()
+                    .copied()
+                    .chain(rights.iter().flat_map(|r| r.capabilities().iter().copied()))
+                    .map(String::from)
+                    .collect();
+                grants.sort();
+                grants.dedup();
+                // Their own role if they have one, else one nobody holds any more, else a new one.
+                let held = |r: &RoleDef| g.membership.iter().any(|x| x.role_ids.contains(&r.id));
+                let shared = |r: &RoleDef| {
+                    (g.membership.iter())
+                        .any(|x| x.principal != member.principal && x.role_ids.contains(&r.id))
+                };
+                let id = room::own_role(g, account)
+                    .filter(|r| !shared(r))
+                    .or_else(|| {
+                        g.role_definitions.iter().find(|r| {
+                            r.display_name != "Admin" && r.display_name != "Member" && !held(r)
+                        })
+                    })
+                    .map(|r| r.id.clone())
+                    .unwrap_or_else(|| {
+                        crate::crypto::sha256(&[
+                            &g.conversation_id,
+                            &member.principal.id,
+                            &g.state_version.to_be_bytes(),
+                        ])[..16]
+                            .to_vec()
+                    });
+                let role = RoleDef {
+                    id,
+                    display_name: name.to_string(),
+                    grants,
+                    grantable_scope: None,
+                };
+                let now = g.role_definitions.iter().find(|r| r.id == role.id);
+                let mut ids = vec![member_role.id.clone(), role.id.clone()];
+                ids.sort();
+                let mut have = member.role_ids.clone();
+                have.sort();
+                if now.is_none_or(|r| {
+                    r.display_name != role.display_name || {
+                        let mut a = r.grants.clone();
+                        a.sort();
+                        a != role.grants
+                    }
+                }) {
+                    Some((op::ROLE_DEFINE, m(vec![(0, role.value())])))
+                } else if have != ids {
+                    Some((
+                        op::ROLE_ASSIGN,
+                        m(vec![
+                            (0, p_val(&member.principal)),
+                            (1, Value::Bytes(member.incarnation.clone())),
+                            (2, Value::Array(ids.into_iter().map(Value::Bytes).collect())),
+                        ]),
+                    ))
+                } else {
+                    None
+                }
+            }
+            Setting::RemoveOwner { account } => {
+                let mut governance = g.governance.clone();
+                governance.principals.retain(|p| h(&p.id) != *account);
+                (governance != g.governance)
+                    .then(|| (op::GOVERNANCE_SET, m(vec![(0, governance.value())])))
+            }
             Setting::Successor { account } => {
                 let Some(member) = g.membership.iter().find(|x| h(&x.principal.id) == *account)
                 else {
                     return Ok(None);
                 };
-                if !room::admins(g).contains(account) {
+                if !room::has_admin_role(g, account) {
                     return self.room_next_op(
                         g,
                         &Setting::Admin {
@@ -2706,23 +2830,29 @@ impl AppState {
         })
     }
 
-    /// Whether `me` (account, hex) could make `who` an admin (or stop them being one) from the state `g`: what the
-    /// reducer itself would answer, so a screen never guesses from a role name.
-    fn group_admin_allowed(&self, g: &GroupState, me: &str, who: &Principal, admin: bool) -> bool {
+    /// Whether `me` (account, hex) could apply `setting` to the state `g`: what the reducer itself would answer, so a
+    /// screen never guesses from a role name. A setting already satisfied is not one to offer.
+    fn group_setting_allowed(&self, g: &GroupState, me: &str, setting: &Setting) -> bool {
         let Ok(me) = unhex(me).map(Principal::account) else {
             return false;
         };
-        let setting = Setting::Admin {
-            account: h(&who.id),
-            admin,
-        };
-        let Ok(Some((operation, args))) = self.room_next_op(g, &setting) else {
-            return false;
-        };
-        let body = intent_body(g, &[0u8; 16], operation, 1, args);
-        Intent::decode(&body)
-            .and_then(|i| apply(g, &i, &me, g.mls_epoch_ref + 1))
-            .is_ok()
+        let mut cur = g.clone();
+        for step in 0..6 {
+            let Ok(next) = self.room_next_op(&cur, setting) else {
+                return false;
+            };
+            let Some((operation, args)) = next else {
+                return step > 0;
+            };
+            let body = intent_body(&cur, &[0u8; 16], operation, 1, args);
+            let Ok(after) =
+                Intent::decode(&body).and_then(|i| apply(&cur, &i, &me, cur.mls_epoch_ref + 1))
+            else {
+                return false;
+            };
+            cur = after;
+        }
+        false
     }
 
     /// Change a Room setting (see [`GroupIntent::RoomSetting`]). The whole sequence is simulated against the state
@@ -2747,10 +2877,21 @@ impl AppState {
         if g.member(&me).is_none() {
             return err("not_a_member");
         }
-        if let Setting::Admin { account, .. } = &setting
+        if let Setting::Admin { account, .. }
+        | Setting::AdminRights { account, .. }
+        | Setting::RemoveOwner { account } = &setting
             && !g.membership.iter().any(|x| h(&x.principal.id) == *account)
         {
             return err("not_a_member");
+        }
+        if let Setting::AdminRights { rights, title, .. } = &setting {
+            // No right at all is not an admin; the two role names of every group are not titles.
+            if rights.is_empty() {
+                return err("no_rights_chosen");
+            }
+            if title.len() > MAX_TITLE || title == "Admin" || title == "Member" {
+                return err("bad_title");
+            }
         }
         if let Setting::Successor { account } = &setting
             && (*account == h(&ctx.my_account)
@@ -4913,19 +5054,49 @@ impl AppState {
                     .membership
                     .iter()
                     .filter(|mem| mem.principal.kind == super::PRINCIPAL_ACCOUNT)
-                    .map(|mem| MemberView {
-                        account: h(&mem.principal.id),
-                        roles: mem
-                            .role_ids
-                            .iter()
-                            .filter_map(|r| g.role_definitions.iter().find(|d| &d.id == r))
-                            .map(|d| d.display_name.clone())
-                            .collect(),
-                        status: "member",
-                        display: None,
-                        you: false,
-                        can_make_admin: self.group_admin_allowed(&g, &me, &mem.principal, true),
-                        can_remove_admin: self.group_admin_allowed(&g, &me, &mem.principal, false),
+                    .map(|mem| {
+                        let account = h(&mem.principal.id);
+                        let allowed = |s: Setting| self.group_setting_allowed(&g, &me, &s);
+                        let admin = |admin| Setting::Admin {
+                            account: account.clone(),
+                            admin,
+                        };
+                        MemberView {
+                            can_make_admin: allowed(admin(true)),
+                            can_remove_admin: allowed(admin(false)),
+                            admin: room::admins(&g).contains(&account),
+                            owner: g.governance.principals.contains(&mem.principal),
+                            title: room::title(&g, &account),
+                            rights: room::admin_rights(&g, &account),
+                            can_give: room::AdminRight::ALL
+                                .into_iter()
+                                .filter(|r| {
+                                    let probe = Setting::AdminRights {
+                                        account: account.clone(),
+                                        rights: vec![*r],
+                                        title: "\u{1}".into(),
+                                    };
+                                    allowed(probe)
+                                })
+                                .collect(),
+                            can_make_owner: !g.governance.principals.contains(&mem.principal)
+                                && allowed(Setting::Successor {
+                                    account: account.clone(),
+                                }),
+                            can_remove_owner: allowed(Setting::RemoveOwner {
+                                account: account.clone(),
+                            }),
+                            account,
+                            roles: mem
+                                .role_ids
+                                .iter()
+                                .filter_map(|r| g.role_definitions.iter().find(|d| &d.id == r))
+                                .map(|d| d.display_name.clone())
+                                .collect(),
+                            status: "member",
+                            display: None,
+                            you: false,
+                        }
                     })
                     .collect();
                 people.extend(
@@ -4939,6 +5110,13 @@ impl AppState {
                             you: false,
                             can_make_admin: false,
                             can_remove_admin: false,
+                            admin: false,
+                            owner: false,
+                            title: None,
+                            rights: vec![],
+                            can_give: vec![],
+                            can_make_owner: false,
+                            can_remove_owner: false,
                         }),
                 );
                 for p in &mut people {
@@ -4996,6 +5174,12 @@ impl AppState {
                     can_redact: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(CAP_MODERATE),
+                    can_manage_roles: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains("room.manage_roles"),
+                    can_remove_members: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains("room.remove_member"),
                     can_pin: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(CAP_PIN),
@@ -5009,6 +5193,10 @@ impl AppState {
                         history_policy: g.policy.history_policy,
                         members_may_invite: room::members_may_invite(&g),
                         members_may_send: room::members_may_send(&g),
+                        members_may: room::MemberRight::ALL
+                            .into_iter()
+                            .filter(|r| room::members_may(&g, *r))
+                            .collect(),
                         disappearing_timer: g.policy.disappearing_timer,
                     },
                     automated: self.group_automated_view(&g),

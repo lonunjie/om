@@ -1514,6 +1514,10 @@ fn apply_with_device_evidence(
             }
             // a role edit is a grant: every capability and grantable scope must lie inside the actor's ceiling
             let ceiling = parent.ceiling_of(actor);
+            // and nobody strips authority they could not have given: an existing role must lie inside it too (ADR-0369)
+            if parent.role_definitions.iter().any(|r| r.id == d.id) {
+                roles_within_ceiling(parent, actor, std::slice::from_ref(&d.id))?;
+            }
             if !d.grants.iter().all(|c| ceiling.contains(c))
                 || !d
                     .grantable_scope

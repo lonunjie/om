@@ -3978,3 +3978,47 @@ fn a_message_deleted_after_a_split_is_not_sent_again() {
     let sent = past(&ps[1], &conv)["sent"].clone();
     assert!((sent.as_array().unwrap().iter()).all(|s| s["id"] != id.as_str()));
 }
+
+/// ADR-0369: an admin's chosen rights reach everyone, the person who gets them last included, and hold under MLS.
+#[test]
+fn chosen_admin_rights_hold_for_a_device_that_gets_them_late() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let a = accounts(&mut ps, &conv);
+    ps[0]
+        .dob(GroupIntent::RoomSetting {
+            conversation_id: conv.clone(),
+            setting: Setting::AdminRights {
+                account: a[1].clone(),
+                rights: vec![room::AdminRight::ChangeInfo],
+                title: "Host".into(),
+            },
+            confirmed: false,
+        })
+        .unwrap();
+    // two Commits (the role, then who holds it); carol's copies wait
+    let mut late = vec![];
+    for _ in 0..3 {
+        let frames = pack(&mut ps, 0);
+        deliver(&mut ps, &frames, 1);
+        late.extend(frames.into_iter().filter(|(to, _)| *to == 2));
+        ps[0].settle_commits();
+    }
+    let title = |p: &P| {
+        let people = p.detail(&conv).people;
+        let found = people.into_iter().find(|m| m.account == a[1]);
+        found.unwrap().title
+    };
+    assert_eq!(title(&ps[1]).as_deref(), Some("Host"));
+    assert_eq!(title(&ps[2]), None);
+    deliver(&mut ps, &late, 2);
+    assert_eq!(title(&ps[2]).as_deref(), Some("Host"));
+    assert_eq!(head(&ps[2], &conv), head(&ps[0], &conv));
+    ps[1].dob(rename(&conv, "Hosted")).unwrap();
+    drain(&mut ps, 1);
+    assert_eq!(ps[2].detail(&conv).summary.name, "Hosted");
+    assert_eq!(
+        ps[2].dob(rename(&conv, "Mine")).unwrap_err().0,
+        "not_authorized"
+    );
+}

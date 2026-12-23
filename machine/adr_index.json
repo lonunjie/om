@@ -4127,6 +4127,15 @@
       "amended_by": []
     },
     {
+      "id": "ADR-0369",
+      "title": "Group controls people expect",
+      "status": "Accepted for engineering (delegated product completion; no new wire object and none changed).",
+      "date": "2026-12-23",
+      "path": "decisions/ADR-0369-group-controls-people-expect.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
       "id": "ADR-0370",
       "title": "Design gate: own area in full, neighbouring areas by summary",
       "status": "Accepted by operator delegation (2026-12-23). A standing rule about how agents read; it amends no audited design text.",

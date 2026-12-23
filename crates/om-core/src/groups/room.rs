@@ -70,6 +70,24 @@ pub enum Setting {
     MembersMayInvite(bool),
     /// Whether everyone can send messages (`false`: only admins). Not a protection field: no profile sets it.
     MembersMaySend(bool),
+    /// One thing every member may or may not do, beside sending and adding people (ADR-0369).
+    MembersMay {
+        right: MemberRight,
+        allowed: bool,
+    },
+    /// Make the member `account` (hex) an admin with exactly these rights and this title, or change both (ADR-0369): a
+    /// role of their own holding what a member needs to speak plus the chosen rights, assigned beside `Member`. An
+    /// empty title is no title.
+    AdminRights {
+        account: String,
+        rights: Vec<AdminRight>,
+        title: String,
+    },
+    /// Take the member `account` (hex) out of charge of the group (ADR-0369); they keep their role. The last person in
+    /// charge cannot be taken out.
+    RemoveOwner {
+        account: String,
+    },
     /// Give the member `account` (hex) the `Admin` role, or return them to `Member`.
     Admin {
         account: String,
@@ -90,6 +108,138 @@ pub enum Setting {
     DisappearingTimer(Option<u64>),
 }
 
+/// What a member may do, one tick each. Sending is [`Setting::MembersMaySend`], adding people
+/// [`Setting::MembersMayInvite`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemberRight {
+    /// Photos, voice and files.
+    Upload,
+    React,
+    Pin,
+    /// The group's name and description.
+    ChangeInfo,
+}
+
+impl MemberRight {
+    pub const ALL: [MemberRight; 4] = [Self::Upload, Self::React, Self::Pin, Self::ChangeInfo];
+
+    pub fn capability(self) -> &'static str {
+        match self {
+            Self::Upload => "room.upload",
+            Self::React => "room.react",
+            Self::Pin => "room.pin",
+            Self::ChangeInfo => "room.manage_profile",
+        }
+    }
+
+    fn field(self) -> &'static str {
+        match self {
+            Self::Upload => "members_may_upload",
+            Self::React => "members_may_react",
+            Self::Pin => "members_may_pin",
+            Self::ChangeInfo => "members_may_change_info",
+        }
+    }
+}
+
+/// Whether the `Member` role lets everyone do this.
+pub fn members_may(g: &GroupState, right: MemberRight) -> bool {
+    member_role(g).is_some_and(|r| r.grants.iter().any(|c| c == right.capability()))
+}
+
+/// The rights a person can choose when making someone an admin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdminRight {
+    ChangeInfo,
+    DeleteMessages,
+    RemovePeople,
+    /// Invite, and complete the joining of an invited person.
+    AddPeople,
+    Pin,
+    DisappearingMessages,
+    Topics,
+    /// Make other admins, with no more than this person holds.
+    AddAdmins,
+}
+
+impl AdminRight {
+    pub const ALL: [AdminRight; 8] = [
+        Self::ChangeInfo,
+        Self::DeleteMessages,
+        Self::RemovePeople,
+        Self::AddPeople,
+        Self::Pin,
+        Self::DisappearingMessages,
+        Self::Topics,
+        Self::AddAdmins,
+    ];
+
+    pub fn capabilities(self) -> &'static [&'static str] {
+        match self {
+            Self::ChangeInfo => &["room.manage_profile"],
+            Self::DeleteMessages => &["room.redact_others"],
+            Self::RemovePeople => &["room.remove_member"],
+            Self::AddPeople => &["room.invite", "room.manage_admission"],
+            Self::Pin => &["room.pin"],
+            Self::DisappearingMessages => &["room.set_disappearing_timer"],
+            Self::Topics => &["room.create_topic", "room.manage_topics"],
+            Self::AddAdmins => &["room.manage_roles"],
+        }
+    }
+}
+
+/// What an admin's own role holds beside the chosen rights, so that an admin can speak when members cannot.
+pub const ADMIN_BASE_CAPS: [&str; 4] = ["room.post", "room.react", "room.reply", "room.upload"];
+
+/// The name of an admin's own role when they have no title. `Admin` and `Member` name the two roles of every group.
+pub const NO_TITLE: &str = "admin";
+
+/// The role of their own that `account` (hex) holds, if any: neither `Admin` nor `Member`.
+pub fn own_role<'a>(g: &'a GroupState, account: &str) -> Option<&'a RoleDef> {
+    let m = g
+        .membership
+        .iter()
+        .find(|m| crate::crypto::hex(&m.principal.id) == account)?;
+    g.role_definitions.iter().find(|r| {
+        m.role_ids.contains(&r.id) && r.display_name != "Admin" && r.display_name != "Member"
+    })
+}
+
+/// The title `account` was given, if any.
+pub fn title(g: &GroupState, account: &str) -> Option<String> {
+    own_role(g, account)
+        .filter(|r| r.display_name != NO_TITLE)
+        .map(|r| r.display_name.clone())
+}
+
+/// What `account` can do as an admin: the rights their `Admin` role or own role grants. What every member may do is
+/// not counted here.
+pub fn admin_rights(g: &GroupState, account: &str) -> Vec<AdminRight> {
+    let Some(m) = g
+        .membership
+        .iter()
+        .find(|m| crate::crypto::hex(&m.principal.id) == account)
+    else {
+        return vec![];
+    };
+    let held: Vec<&String> = g
+        .role_definitions
+        .iter()
+        .filter(|r| r.display_name != "Member" && m.role_ids.contains(&r.id))
+        .flat_map(|r| &r.grants)
+        .collect();
+    AdminRight::ALL
+        .into_iter()
+        .filter(|r| {
+            r.capabilities()
+                .iter()
+                .all(|c| held.iter().any(|h| *h == c))
+        })
+        .collect()
+}
+
 /// The Room's `Member` role, by its display name (as the flow creates it).
 pub fn member_role(g: &GroupState) -> Option<&RoleDef> {
     g.role_definitions
@@ -104,16 +254,28 @@ pub fn admin_role(g: &GroupState) -> Option<&RoleDef> {
         .find(|r| r.display_name == "Admin")
 }
 
-/// The accounts (hex) holding the `Admin` role.
+/// The accounts (hex) holding the `Admin` role or a role of their own.
 pub fn admins(g: &GroupState) -> Vec<String> {
-    let Some(admin) = admin_role(g) else {
-        return vec![];
-    };
+    let admin: Vec<_> = g
+        .role_definitions
+        .iter()
+        .filter(|r| r.display_name != "Member")
+        .map(|r| &r.id)
+        .collect();
     g.membership
         .iter()
-        .filter(|m| m.role_ids.contains(&admin.id))
+        .filter(|m| m.role_ids.iter().any(|r| admin.contains(&r)))
         .map(|m| crate::crypto::hex(&m.principal.id))
         .collect()
+}
+
+/// Whether `account` holds the `Admin` role itself, with everything it grants.
+pub fn has_admin_role(g: &GroupState, account: &str) -> bool {
+    admin_role(g).is_some_and(|a| {
+        g.membership
+            .iter()
+            .any(|m| crate::crypto::hex(&m.principal.id) == account && m.role_ids.contains(&a.id))
+    })
 }
 
 /// The accounts (hex) in charge of the group: its governance.
@@ -173,6 +335,13 @@ pub fn label(field: &str) -> &'static str {
     match field {
         "members_may_invite" => "Who can add people",
         "members_may_send" => "Who can send messages",
+        "members_may_upload" => "Who can send photos and files",
+        "members_may_react" => "Who can react",
+        "members_may_pin" => "Who can pin",
+        "members_may_change_info" => "Who can change the name",
+        "admin_rights" => "What an admin can do",
+        "member_added" => "Added to the group",
+        "member_removed" => "No longer in the group",
         "name" => "Group name",
         "description" => "Description",
         "admin_added" => "New admin",
@@ -260,6 +429,14 @@ pub fn diff(before: &GroupState, after: &GroupState) -> Vec<Change> {
         let w = |x: bool| if x { "everyone" } else { "admins_only" };
         ch("members_may_send", w(sb).into(), w(sa).into(), false);
     }
+    for right in MemberRight::ALL {
+        let (b, a) = (members_may(before, right), members_may(after, right));
+        // Uploading follows sending: the line about sending says it.
+        if b != a && !(right == MemberRight::Upload && sb != sa) {
+            let w = |x: bool| if x { "everyone" } else { "admins_only" };
+            ch(right.field(), w(b).into(), w(a).into(), false);
+        }
+    }
     let (pb, pa) = (&before.profile, &after.profile);
     if pb.name != pa.name {
         ch("name", pb.name.clone(), pa.name.clone(), false);
@@ -288,6 +465,13 @@ pub fn diff(before: &GroupState, after: &GroupState) -> Vec<Change> {
     }
     for x in was.iter().filter(|x| !is.contains(x) && stayed(x)) {
         ch("admin_removed", x.clone(), String::new(), false);
+    }
+    // An admin who stayed one but can do something else now, or has another title; `to` is the account.
+    for x in was.iter().filter(|x| is.contains(x) && stayed(x)) {
+        if admin_rights(before, x) != admin_rights(after, x) || title(before, x) != title(after, x)
+        {
+            ch("admin_rights", String::new(), x.clone(), false);
+        }
     }
     let (was, is) = (in_charge(before), in_charge(after));
     for x in is.iter().filter(|x| !was.contains(x) && stayed(x)) {

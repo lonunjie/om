@@ -7,6 +7,7 @@ use om_core::crypto::rng::insecure_test_rng::InsecureTestRng;
 use om_core::crypto::sig::DeviceSigner;
 use om_core::groups::flow::*;
 use om_core::groups::mls::{CryptoEnv, GroupCrypto};
+use om_core::groups::room::{AdminRight, MemberRight, Setting};
 use om_core::route::RelaySet;
 use om_core::state::{AppState, RelState, Relationship};
 
@@ -4849,4 +4850,190 @@ fn room_content_past_its_time_on_arrival_is_never_shown() {
         assert_eq!(at("no expiry"), NOW / 1000 + 300);
         assert_eq!(at("long"), NOW / 1000 + 300);
     }
+}
+
+// ------------------------------------------------------------------------------------------------ controls (ADR-0369)
+
+/// `intent` on device `i`, and every Commit it prepares accepted, so the next step starts from a settled state.
+fn run(devs: &mut [Dev], i: usize, intent: GroupIntent) -> Result<(), &'static str> {
+    let d = &mut devs[i];
+    let rep = d.app.group_do(ctx!(d), intent).map_err(|e| e.0)?;
+    let mut ev = pump(devs, i, rep);
+    while let Some(id) = ev.iter().find_map(|(at, e)| match e {
+        GroupEvent::CommitPrepared { intent_id } if *at == i => Some(intent_id.clone()),
+        _ => None,
+    }) {
+        let d = &mut devs[i];
+        let step = GroupIntent::CommitPublished {
+            intent_id: id.clone(),
+        };
+        d.app.group_do(ctx!(d), step).map_err(|e| e.0)?;
+        let rep = d
+            .app
+            .group_do(ctx!(d), GroupIntent::CommitAccepted { intent_id: id })
+            .map_err(|e| e.0)?;
+        ev = pump(devs, i, rep);
+    }
+    Ok(())
+}
+
+fn set(conv: &[u8], setting: Setting) -> GroupIntent {
+    GroupIntent::RoomSetting {
+        conversation_id: conv.to_vec(),
+        setting,
+        confirmed: true,
+    }
+}
+
+fn rights(conv: &[u8], account: &str, rights: &[AdminRight], title: &str) -> GroupIntent {
+    let setting = Setting::AdminRights {
+        account: account.into(),
+        rights: rights.to_vec(),
+        title: title.into(),
+    };
+    set(conv, setting)
+}
+
+fn named(conv: &[u8], name: &str) -> GroupIntent {
+    let setting = Setting::Profile {
+        name: name.into(),
+        description: String::new(),
+    };
+    set(conv, setting)
+}
+
+/// The group as the person using `d` sees it: what they may do is theirs.
+fn seen(d: &Dev, conv: &[u8]) -> GroupDetail {
+    let q = GroupQuery::Group {
+        conversation_id: conv.to_vec(),
+    };
+    match d.app.group_query_as(&d.account, q).unwrap() {
+        GroupView::Group(g) => *g,
+        _ => unreachable!(),
+    }
+}
+
+fn person(d: &Dev, conv: &[u8], account: &str) -> MemberView {
+    seen(d, conv)
+        .people
+        .into_iter()
+        .find(|p| p.account == account)
+        .unwrap()
+}
+
+#[test]
+fn an_admin_holds_exactly_the_chosen_rights_and_gives_no_more() {
+    let (mut devs, conv) = room();
+    let [b, c] = [2u8, 3].map(|n| om_core::crypto::hex(&[n; 32]));
+    let two = [AdminRight::RemovePeople, AdminRight::AddAdmins];
+
+    // a member may not choose anyone's rights, their own included
+    let e = run(&mut devs, 3, rights(&conv, &c, &two, ""));
+    assert!(e.is_err(), "{e:?}");
+    let e = run(&mut devs, 0, rights(&conv, &b, &[], ""));
+    assert_eq!(e, Err("no_rights_chosen"));
+    let e = run(&mut devs, 0, rights(&conv, &b, &two, "Admin"));
+    assert_eq!(e, Err("bad_title"));
+
+    run(&mut devs, 0, rights(&conv, &b, &two, "Moderator")).unwrap();
+    for d in [0, 1, 3] {
+        let p = person(&devs[d], &conv, &b);
+        assert!(p.admin && !p.owner, "device {d}");
+        assert_eq!(p.title.as_deref(), Some("Moderator"));
+        assert_eq!(p.rights, two);
+    }
+    // without the right to change the name they cannot, and cannot hand it on
+    assert_eq!(run(&mut devs, 1, named(&conv, "B")), Err("not_authorized"));
+    let e = run(
+        &mut devs,
+        1,
+        rights(&conv, &c, &[AdminRight::ChangeInfo], ""),
+    );
+    assert_eq!(e, Err("role_exceeds_ceiling"));
+    // only what they hold, pinning included because members here may pin
+    let held = [
+        AdminRight::RemovePeople,
+        AdminRight::Pin,
+        AdminRight::AddAdmins,
+    ];
+    assert_eq!(person(&devs[1], &conv, &c).can_give, held);
+    run(
+        &mut devs,
+        1,
+        rights(&conv, &c, &[AdminRight::RemovePeople], ""),
+    )
+    .unwrap();
+    assert!(person(&devs[0], &conv, &c).admin);
+
+    // nobody strips through a role edit what they could not have given
+    let more = [AdminRight::RemovePeople, AdminRight::ChangeInfo];
+    run(&mut devs, 0, rights(&conv, &c, &more, "")).unwrap();
+    let e = run(&mut devs, 1, rights(&conv, &c, &two, ""));
+    assert_eq!(e, Err("role_exceeds_ceiling"));
+    assert_eq!(
+        person(&devs[1], &conv, &c).rights,
+        [AdminRight::ChangeInfo, AdminRight::RemovePeople]
+    );
+
+    // taking the role away is the existing setting
+    let back = Setting::Admin {
+        account: c.clone(),
+        admin: false,
+    };
+    run(&mut devs, 0, set(&conv, back)).unwrap();
+    let p = person(&devs[3], &conv, &c);
+    assert!(!p.admin && p.title.is_none() && p.rights.is_empty());
+}
+
+#[test]
+fn what_members_may_do_is_set_by_someone_who_may_and_holds_for_all() {
+    let (mut devs, conv) = room();
+    let may = |right, allowed| set(&conv, Setting::MembersMay { right, allowed });
+    let e = run(&mut devs, 3, may(MemberRight::ChangeInfo, true));
+    assert_eq!(e, Err("not_authorized"));
+    assert_eq!(run(&mut devs, 3, named(&conv, "C")), Err("not_authorized"));
+
+    run(&mut devs, 0, may(MemberRight::ChangeInfo, true)).unwrap();
+    run(&mut devs, 3, named(&conv, "C")).unwrap();
+    assert_eq!(detail(&devs[1], &conv).summary.name, "C");
+
+    run(&mut devs, 0, may(MemberRight::Pin, false)).unwrap();
+    run(&mut devs, 0, may(MemberRight::Upload, false)).unwrap();
+    for d in 0..4 {
+        let v = seen(&devs[d], &conv);
+        assert_eq!(
+            v.protection.members_may,
+            [MemberRight::React, MemberRight::ChangeInfo],
+            "device {d}"
+        );
+        assert_eq!((v.can_pin, v.can_upload), (d == 0, d == 0), "device {d}");
+    }
+}
+
+#[test]
+fn a_second_owner_is_added_and_an_owner_is_removed() {
+    let (mut devs, conv) = room();
+    let [a, b] = [1u8, 2].map(|n| om_core::crypto::hex(&[n; 32]));
+    let out = |account: &str| {
+        let account = account.into();
+        set(&conv, Setting::RemoveOwner { account })
+    };
+    assert!(run(&mut devs, 3, out(&a)).is_err());
+    let admin = Setting::Admin {
+        account: b.clone(),
+        admin: true,
+    };
+    run(&mut devs, 0, set(&conv, admin)).unwrap();
+    // an admin who is not in charge cannot take an owner out
+    assert!(run(&mut devs, 1, out(&a)).is_err());
+    let put = Setting::Successor { account: b.clone() };
+    run(&mut devs, 0, set(&conv, put)).unwrap();
+    for d in 0..4 {
+        assert!(person(&devs[d], &conv, &a).owner, "device {d}");
+        assert!(person(&devs[d], &conv, &b).owner, "device {d}");
+    }
+    run(&mut devs, 0, out(&b)).unwrap();
+    assert!(!person(&devs[1], &conv, &b).owner && person(&devs[1], &conv, &b).admin);
+    // the last one stays
+    assert!(run(&mut devs, 0, out(&a)).is_err());
 }
