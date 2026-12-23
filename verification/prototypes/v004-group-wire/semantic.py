@@ -12,12 +12,16 @@ import sys
 
 OP = {"member.admit": 1, "member.remove": 2, "member.leave": 3, "device.add": 4, "device.remove_revoked": 5, "profile.set": 6,
       "disappearing_timer.set": 7, "role.define": 8, "role.assign": 9, "invite_link.issue": 10, "invite_link.revoke": 11,
-      "invite_link.redeem": 12, "admission.set": 13, "security_policy.set": 14, "governance.set": 15, "coordinator.replace": 16}
-ALWAYS_REDUCING = {2, 3, 5, 11, 16}
-NEVER_REDUCING = {1, 4, 6, 7, 10, 12}
+      "invite_link.redeem": 12, "admission.set": 13, "security_policy.set": 14, "governance.set": 15, "coordinator.replace": 16,
+      "member.ban": 17, "member.unban": 18, "restriction.timeout": 19, "restriction.untimeout": 20, "restriction.set": 21,
+      "restriction.lift": 22, "slow_mode.set": 23}
+ALWAYS_REDUCING = {2, 3, 5, 11, 16, 17, 19, 21}
+NEVER_REDUCING = {1, 4, 6, 7, 10, 12, 18, 20, 22, 23}
 KINDS_ALLOWED = {1: {1, 2}, 2: {1, 2}, 3: {3}, 4: {1, 4}, 5: {4}, 6: {1}, 7: {1}, 8: {1, 2}, 9: {1, 2}, 10: {1}, 11: {1, 3},
-                 12: {5}, 13: {1}, 14: {1}, 15: {1}, 16: {3}}
+                 12: {5}, 13: {1}, 14: {1}, 15: {1}, 16: {3},
+                 17: {1, 2}, 18: {1, 2}, 19: {1, 2}, 20: {1, 2}, 21: {1, 2}, 22: {1, 2}, 23: {1}}
 NEEDS_ACS_HEAD = {4, 5}
+MODERATION = "om.critical.group-moderation.v1"   # ADR-0371
 
 
 def mp(v):
@@ -81,6 +85,17 @@ def check_state(v):
         return "governance_principal_not_member"
     if gov[1] > len(gov[0]):
         return "governance_threshold_exceeds"
+    if 23 in s and MODERATION in mp(s[23]):
+        mod = mp(mp(mp(s[23])[MODERATION])[1])
+        if not mod:
+            return "moderation_empty"
+        named = [[pk(mp(e)[0]) for e in mod.get(k, [])] for k in (0, 1, 2)]
+        if any(len(set(ps)) != len(ps) for ps in named):
+            return "moderation_principal_duplicate"
+        if any(p in by_principal for p in named[0]):
+            return "banned_member"
+        if all(pk(p) in named[1] for p in gov[0]):
+            return "governance_all_timed_out"
     return None
 
 

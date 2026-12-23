@@ -1532,6 +1532,9 @@ pub struct AppState {
     /// ConversationID (hex) -> Room settings still to be carried out, one Commit at a time. Additive.
     #[serde(default)]
     pub group_room_queue: BTreeMap<Hex, Vec<crate::groups::room::Setting>>,
+    /// When this device looks again at what is due to end in a group (ms; ADR-0371). Not kept: looking early is harmless.
+    #[serde(skip)]
+    pub group_ends_next: BTreeMap<Hex, u64>,
     /// Groups this person has asked to leave and whose removing Commit has not arrived: sending is refused. Additive.
     #[serde(default)]
     pub group_leaving: BTreeSet<Hex>,

@@ -120,6 +120,39 @@ fn plain_text_with_emoji(rt: &V, emoji: bool) -> Option<String> {
     Some(parts.join("\n"))
 }
 
+/// Whether a message, edit or poll contains a link (ADR-0371): formatted link text, or text with `http://`, `https://`
+/// or `www.` in any case. A bare name such as `example.org` is not one.
+pub fn has_link(ev: &Event) -> bool {
+    fn formatted(v: &V) -> bool {
+        match v {
+            V::M(m) => {
+                let key = |k: u64| m.iter().find(|(x, _)| *x == k).map(|(_, v)| v);
+                (key(0) == Some(&V::U(2)) && key(4).is_some())
+                    || m.iter().any(|(_, v)| formatted(v))
+            }
+            V::A(a) => a.iter().any(formatted),
+            _ => false,
+        }
+    }
+    let rich = match ev.kind {
+        K_CREATE | K_POLL_CREATE => ev.body.opt(0),
+        K_EDIT => ev.body.opt(1),
+        _ => None,
+    };
+    rich.is_some_and(|r| formatted(r) || message_text(r).is_some_and(|t| text_has_link(&t)))
+        || (ev.kind == K_POLL_CREATE
+            && parse_poll_create(&ev.body)
+                .is_some_and(|p| p.options.iter().any(|(_, label)| text_has_link(label))))
+}
+
+/// The part of [`has_link`] that looks at plain text.
+pub fn text_has_link(t: &str) -> bool {
+    let t = t.to_lowercase();
+    ["http://", "https://", "www."]
+        .iter()
+        .any(|p| t.contains(p))
+}
+
 /// A parsed `PollCreate` body (group.cddl): options are `(option_id, label)`; visibility 1 immediate, 2 after_vote, 3 after_close.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PollSpec {

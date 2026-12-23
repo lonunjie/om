@@ -151,15 +151,53 @@ export type GroupRoomSetting =
   | { readonly admin_rights: { readonly account: string; readonly rights: readonly GroupAdminRight[]; readonly title: string } }
   /** Take `account` out of charge; they keep their role. The last person in charge cannot be taken out. */
   | { readonly remove_owner: { readonly account: string } }
+  /** Pause the member `account` (hex) until about `until` (seconds, at most 366 days ahead), or end it with `null` (ADR-0371). */
+  | { readonly timeout: { readonly account: string; readonly until: number | null } }
+  /** Seconds between two messages of one member, 1 to 86400; `null` off (ADR-0371). Each member's own app keeps it; nobody else can. */
+  | { readonly slow_mode: number | null }
+  /** What the member `account` (hex) may not do: exactly these, none to lift them all (ADR-0371). `until` as for `ban`. */
+  | { readonly limits: { readonly account: string; readonly limits: readonly GroupLimit[]; readonly until?: number | null } }
+  /**
+   * Block `account` (hex) from the group, which takes a member out, or lift it (ADR-0371). `until` (seconds) is when an
+   * admin's device lifts it, at most 366 days ahead; without it somebody does.
+   */
+  | { readonly ban: { readonly account: string; readonly banned: boolean; readonly until?: number | null } }
   | { readonly disappearing_timer: number | null };
 
 /** `upload` is photos, voice and files; `change_info` the group's name and description. */
 export type GroupMemberRight = "upload" | "react" | "pin" | "change_info";
-/** `add_people` is invite and let in; `add_admins` makes others admins with no more than one's own rights. */
+/**
+ * One thing a limited member may not do (ADR-0371). `post`: messages, replies, polls, starting calls; `upload`: photos, voice
+ * and files; `react`: reactions and votes; `links`: messages and polls with a link (`http://`, `https://`, `www.`).
+ */
+export type GroupLimit = "post" | "upload" | "react" | "links";
+/** `remove_people` also covers blocking, pausing, limits and slow mode (ADR-0371); `add_people` is invite and let in; `add_admins` makes others admins with no more than one's own rights. */
 export type GroupAdminRight =
   | "change_info" | "delete_messages" | "remove_people" | "add_people" | "pin" | "disappearing_messages" | "topics" | "add_admins";
 /** An invited person who accepted and waits for this person's yes. */
-export interface GroupJoinRequestView { readonly inviteId: string; readonly account: string; readonly display: string | null }
+export interface GroupJoinRequestView {
+  readonly inviteId: string;
+  readonly account: string;
+  readonly display: string | null;
+  /** The member who invited them, when that was somebody else (ADR-0372). Missing on older Core builds. */
+  readonly invitedBy?: string | null;
+  readonly invitedByDisplay?: string | null;
+}
+
+/**
+ * One of this person's own invitations into a group that is not finished (ADR-0372).
+ * - `invited`: they have not answered.
+ * - `accepted`: they said yes, and are being added or wait for this person's own yes.
+ * - `waiting_for_admin`: they said yes; this device asks the admins' devices to add them.
+ * - `needs_admin_invite`: they said yes with an app too old to prove it, so only an admin can invite them.
+ * - `expired`: nobody added them within 14 days; they can be invited again.
+ */
+export interface GroupInvitationView {
+  readonly inviteId: string;
+  readonly account: string;
+  readonly display: string | null;
+  readonly state: "invited" | "accepted" | "waiting_for_admin" | "needs_admin_invite" | "expired";
+}
 
 export type GroupIntentKind = GroupIntent["kind"];
 
@@ -173,6 +211,8 @@ export type GroupEvent =
   | { readonly kind: "commit_prepared"; readonly intentId: string }
   /** The person accepted but the Add cannot be prepared yet (for example `not_authorized`); the invitation stays accepted. */
   | { readonly kind: "admit_blocked"; readonly inviteId: string; readonly reason: string }
+  /** The person accepted, and this device asks an admin's device to add them (ADR-0372). */
+  | { readonly kind: "waiting_for_admin"; readonly inviteId: string }
   | { readonly kind: "member_added" | "member_removed"; readonly conversationId: GroupId; readonly account: string }
   | { readonly kind: "joined" | "no_longer_member"; readonly conversationId: GroupId }
   | { readonly kind: "message_sent"; readonly conversationId: GroupId; readonly id: string }
@@ -317,6 +357,25 @@ export interface GroupMemberView {
   /** `successor` is how a second owner is made; `remove_owner` how one is taken out. */
   readonly canMakeOwner?: boolean;
   readonly canRemoveOwner?: boolean;
+  /** This person may block this member now (setting `ban`), which takes them out (ADR-0371). */
+  readonly canBlock?: boolean;
+  /** Paused until about then (seconds): an admin's device ends it after that time, not the clock. `null`: not paused. */
+  readonly pausedUntil?: number | null;
+  /** This person may pause this member, or end their pause (setting `timeout`). */
+  readonly canPause?: boolean;
+  /** What this member may not do, and until about when (seconds; `null`: until somebody lifts it). */
+  readonly limits?: readonly GroupLimit[];
+  readonly limitsUntil?: number | null;
+  /** This person may change that (setting `limits`). */
+  readonly canLimit?: boolean;
+}
+/** Someone who cannot be let into the group until the block is lifted (ADR-0371). Every member may see it. */
+export interface GroupBlockedView {
+  readonly account: string;
+  readonly display: string | null;
+  /** Seconds; about when an admin's device lifts it. `null`: until somebody does. */
+  readonly until: number | null;
+  readonly canUnblock: boolean;
 }
 /** An account named in the Room's messages or notices that is no longer on its member list (removed or left), so older lines keep their name. */
 export interface GroupFormerView { readonly account: string; readonly display: string | null; readonly you: boolean }
@@ -355,7 +414,17 @@ export interface GroupDetailView {
   /** This person may change what members may do, and remove people (ADR-0369). */
   readonly canManageRoles?: boolean;
   readonly canRemoveMembers?: boolean;
+  /** This person may block people who are not in the group; for a member see `GroupMemberView.canBlock` (ADR-0371). */
+  readonly canBlock?: boolean;
+  readonly blocked?: readonly GroupBlockedView[];
+  /** Seconds between two messages of one member; `null` off (ADR-0371). */
+  readonly slowMode?: number | null;
+  readonly canSlowMode?: boolean;
+  /** When this person may send their next message (ms, may be past); sending earlier is refused with `slow_mode`. `null`: now. */
+  readonly nextMessageMs?: number | null;
   readonly joinRequests?: readonly GroupJoinRequestView[];
+  /** This person's own unfinished invitations into the group (ADR-0372). Missing on older Core builds. */
+  readonly invitations?: readonly GroupInvitationView[];
   /** This person is the only one in charge, so they choose who takes over before they can leave (ADR-0367). Missing on older Core builds. */
   readonly leaveNeedsSuccessor?: boolean;
   readonly protection: GroupProtectionView;
@@ -372,7 +441,7 @@ export interface GroupInviteView {
   readonly conversationId: GroupId;
   readonly groupName: string;
   readonly dir: "outgoing" | "incoming";
-  readonly state: "offered" | "accepted" | "declined" | "admitting" | "done";
+  readonly state: "offered" | "accepted" | "declined" | "admitting" | "done" | "expired";
   readonly relationshipId: ConversationId;
   /** The other person's account (hex): the invitee on an outgoing invitation, the inviter on an incoming one. */
   readonly peerAccount: string;

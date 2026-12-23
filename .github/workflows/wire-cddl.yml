@@ -1,0 +1,45 @@
+# The group wire evidence with both CDDL tools, for whoever changes a CDDL file on a machine without them (manual dispatch only).
+# It regenerates everything, compares the committed vectors, and keeps the two result files as an artifact to commit.
+name: wire-cddl
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  groups:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # one step compares the registries with an earlier commit
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Python packages
+        run: python3 -m pip install --break-system-packages --disable-pip-version-check cryptography==46.0.5 hypothesis==6.151.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: tools
+        with:
+          path: verification/prototypes/v005-encoding/.tools
+          key: cddl-0.10.7-gem-0.12.14-ubuntu-24.04
+      - name: Install the two CDDL tools
+        if: steps.tools.outputs.cache-hit != 'true'
+        working-directory: verification/prototypes/v005-encoding
+        run: |
+          cargo install cddl --version 0.10.7 --locked --root .tools
+          command -v ruby gem || { sudo apt-get update; sudo apt-get install -y ruby; }
+          GEM_HOME=.tools/gems gem install cddl -v 0.12.14
+      - name: Group objects (V-004)
+        if: ${{ !cancelled() }}
+        run: verification/prototypes/v004-group-wire/run.sh
+      - name: Group transport
+        if: ${{ !cancelled() }}
+        run: verification/prototypes/group-transport-wire/run.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: wire-results
+          path: verification/results/*group*latest.json
+          retention-days: 3

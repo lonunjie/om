@@ -1573,6 +1573,9 @@ fn group_event_json(e: &GroupEvent) -> Value {
         GroupEvent::AdmitBlocked { invite_id, reason } => {
             json!({ "kind": "admit_blocked", "inviteId": invite_id, "reason": reason })
         }
+        GroupEvent::WaitingForAdmin { invite_id } => {
+            json!({ "kind": "waiting_for_admin", "inviteId": invite_id })
+        }
         GroupEvent::MemberAdded {
             conversation_id,
             account,

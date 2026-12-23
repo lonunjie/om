@@ -75,6 +75,14 @@ GCS_NEXT = top("GroupControlState", [2, B(CONV)], [3, 6], [4, GCS_TYPICAL_HASH],
                [6, setof([membership(PA, "a", [ROLE_ADMIN]), membership(PB, "b", [ROLE_MEMBER])])], [8, GOV], [9, POLICY], [10, [B(DEV[0])]], [12, 8])
 GCS_NEXT_HASH = g.digest_of("OM-GROUP-CONTROL-HASH-v1", py_enc(GCS_NEXT))
 
+# ADR-0371: who is banned, timed out or restricted, and slow mode
+MODERATION = "om.critical.group-moderation.v1"
+P_OUT = M([0, 1], [1, B(det("group-account-outsider", 32))])
+MOD_FULL = M([0, setof([M([0, P_OUT]), M([0, M([0, 1], [1, B(det("group-account-banned-until", 32))])], [1, T0 + 86400])])],
+             [1, [M([0, PB], [1, T0 + 3600])]], [2, setof([M([0, PC], [1, [2, 4]]), M([0, PB], [1, [1, 2, 3, 4]], [2, T0 + 7200])])], [3, 30])
+moderated = lambda s, v: mset(s, 23, M([MODERATION, M([0, True], [1, v])]))
+GCS_MODERATED = moderated(GCS_TYPICAL, MOD_FULL)
+
 
 # ------------------------------------------------------------------ intents
 def auth(kind, **kw):
@@ -120,6 +128,15 @@ INTENTS = {
     "security-policy-set-one-field": intent("sec1", 14, M([1, 1]), False, A_CAP),
     "governance-set": intent("gov", 15, M([0, GOV_FULL], [1, [B(DEV[1]), B(DEV[0])]]), False, A_CAP),
     "coordinator-replace": intent("coord", 16, M([0, B(DEV[0])], [1, B(DEV[1])]), True, A_MEM),
+    "member-ban": intent("ban", 17, M([0, PB]), True, A_CAP),
+    "member-ban-until": intent("ban-until", 17, M([0, PB], [1, T0 + 86400]), True, A_CAP),
+    "member-unban": intent("unban", 18, M([0, P_OUT]), False, A_CAP),
+    "restriction-timeout": intent("timeout", 19, M([0, PB], [1, T0 + 3600]), True, A_CAP),
+    "restriction-untimeout": intent("untimeout", 20, M([0, PB]), False, A_CAP),
+    "restriction-set": intent("restrict", 21, M([0, PB], [1, [1, 2, 3, 4]], [2, T0 + 7200]), True, A_CAP),
+    "restriction-lift": intent("lift", 22, M([0, PB], [1, [4]]), False, A_CAP),
+    "slow-mode-set": intent("slow", 23, M([0, 86400]), False, A_CAP),
+    "slow-mode-off": intent("slow-off", 23, M([0, 0]), False, A_CAP),
 }
 INTENT_MIN = INTENTS["admission-set"]
 
@@ -183,7 +200,9 @@ EVENT_BODY = lambda ev: mget(ev, 11)
 mget = g.mget
 
 POSITIVES = [("GroupControlState", "genesis", GCS_GENESIS, ["device"], False), ("GroupControlState", "minimal", GCS_MIN, ["device"], False),
-             ("GroupControlState", "typical", GCS_TYPICAL, ["device"], True), ("GroupControlState", "after-removal", GCS_NEXT, ["device"], False)]
+             ("GroupControlState", "typical", GCS_TYPICAL, ["device"], True), ("GroupControlState", "after-removal", GCS_NEXT, ["device"], False),
+             ("GroupControlState", "moderated", GCS_MODERATED, ["device"], False),
+             ("GroupControlState", "slow-mode-only", moderated(GCS_MIN, M([3, 86400])), ["device"], False)]
 POSITIVES += [("GroupControlIntent", k, v, ["device"], k == "member-remove") for k, v in INTENTS.items()]
 POSITIVES += [("GroupCommitBinding", k, v, ["device"], k == "direct-reduction") for k, v in BINDINGS.items()]
 POSITIVES += [("GroupHistoryBundle", "typical", BUNDLE, ["device"], True), ("GroupHistoryBundle", "minimal", BUNDLE_MIN, ["device"], False)]
@@ -259,7 +278,18 @@ def gen():
     neg(S, "governance-threshold-zero", "value_range", mset(GCS_TYPICAL, 8, mset(GOV, 1, 0)))
     neg(S, "governance-principals-unsorted", "set_order", mset(GCS_TYPICAL, 8, mset(GOV_FULL, 0, list(reversed(mget(GOV_FULL, 0))))), "valid")
     neg(S, "protected-operations-unsorted", "set_order", mset(GCS_TYPICAL, 8, mset(GOV_FULL, 2, [16, 15, 2])), "valid")
-    neg(S, "protected-operation-17", "value_range", mset(GCS_TYPICAL, 8, mset(GOV_FULL, 2, [17])))
+    neg(S, "protected-operation-24", "value_range", mset(GCS_TYPICAL, 8, mset(GOV_FULL, 2, [24])))
+    # ADR-0371: moderation state travels as a critical extension
+    mod = lambda v, crit=True: mset(GCS_TYPICAL, 23, M([MODERATION, M([0, crit], [1, v])]))
+    neg(S, "moderation-marked-noncritical", "value_range", mod(MOD_FULL, False), "valid")
+    neg(S, "moderation-unknown-key", "unknown_field", mod(mset(MOD_FULL, 4, 1)), "valid")
+    neg(S, "moderation-bans-empty", "value_range", mod(mset(MOD_FULL, 0, [])), "valid")
+    neg(S, "moderation-timeout-without-until", "missing_field", mod(mset(MOD_FULL, 1, [M([0, PB])])), "valid")
+    neg(S, "moderation-restriction-kind-5", "value_range", mod(mset(MOD_FULL, 2, [M([0, PB], [1, [5]])])), "valid")
+    neg(S, "moderation-kinds-unsorted", "set_order", mod(mset(MOD_FULL, 2, [M([0, PB], [1, [2, 1]])])), "valid")
+    neg(S, "moderation-slow-mode-zero", "value_range", mod(mset(MOD_FULL, 3, 0)), "valid")
+    neg(S, "moderation-next-version-unknown", "unknown_critical_extension",
+        mset(GCS_TYPICAL, 23, M(["om.critical.group-moderation.v2", M([0, True], [1, M([3, 5])])])), "valid")
     neg(S, "succession-empty", "value_range", mset(GCS_TYPICAL, 10, []))
     neg(S, "succession-65", "value_range", mset(GCS_TYPICAL, 10, [B(det(f"succ-{i}", 16)) for i in range(65)]))
     neg(S, "succession-device-15-bytes", "value_range", mset(GCS_TYPICAL, 10, [B(det("d", 15))]))
@@ -279,7 +309,13 @@ def gen():
     I = "GroupControlIntent"
     base = INTENTS["member-remove"]
     neg(I, "operation-0", "value_range", mset(base, 6, 0))
-    neg(I, "operation-17", "value_range", mset(base, 6, 17))
+    neg(I, "operation-24", "value_range", mset(base, 6, 24))
+    neg(I, "timeout-without-until", "missing_field", mset(INTENTS["restriction-timeout"], 8, M([0, PB])))
+    neg(I, "restriction-kind-0", "value_range", mset(INTENTS["restriction-set"], 8, M([0, PB], [1, [0]])))
+    neg(I, "restriction-kinds-empty", "value_range", mset(INTENTS["restriction-set"], 8, M([0, PB], [1, []])))
+    neg(I, "restriction-kinds-unsorted", "set_order", mset(INTENTS["restriction-set"], 8, M([0, PB], [1, [4, 1]])), "valid")
+    neg(I, "slow-mode-over-a-day", "value_range", mset(INTENTS["slow-mode-set"], 8, M([0, 86401])))
+    neg(I, "ban-unknown-key", "unknown_field", mset(INTENTS["member-ban"], 8, M([0, PB], [2, 1])))
     neg(I, "args-do-not-match-operation", "missing_field", mset(base, 6, 1))
     neg(I, "args-missing-target-incarnation", "missing_field", mset(base, 8, M([0, PB])))
     neg(I, "args-unknown-key", "unknown_field", mset(base, 8, M([0, PB], [1, INC("b")], [2, 1])))

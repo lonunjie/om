@@ -686,6 +686,7 @@ fn unsolicited_welcome_is_dropped_and_declining_changes_nothing() {
     let a = GroupWire::Accept {
         invite_id: inv.clone(),
         releases: vec![],
+        consent: None,
     };
     let d = &mut devs[0];
     let r = d
@@ -1055,6 +1056,7 @@ fn accept_arrives(devs: &mut [Dev], inv: &str, releases: Vec<DeviceRelease>) -> 
             GroupWire::Accept {
                 invite_id: inv.to_string(),
                 releases,
+                consent: None,
             },
         )
         .unwrap()
@@ -5150,5 +5152,470 @@ fn a_persons_recent_messages_go_at_once_and_changes_say_who_made_them() {
     assert!(
         seen(&devs[1], &conv).former.iter().any(|f| f.account == c),
         "{b}"
+    );
+}
+
+// ---- blocking, pausing, limits and slow mode (ADR-0371) --------------------------------------------------------------
+
+fn hexes() -> [String; 3] {
+    [1u8, 2, 3].map(|n| om_core::crypto::hex(&[n; 32]))
+}
+
+fn ban(account: &str, banned: bool, until: Option<u64>) -> Setting {
+    Setting::Ban {
+        account: account.into(),
+        banned,
+        until,
+    }
+}
+
+fn fields(d: &Dev, conv: &[u8]) -> Vec<(String, String)> {
+    let q = GroupQuery::Notices {
+        conversation_id: conv.to_vec(),
+    };
+    let GroupView::Notices(n) = d.app.group_query(q).unwrap() else {
+        unreachable!()
+    };
+    n.into_iter()
+        .flat_map(|n| n.changes)
+        .map(|c| (c.field, c.to))
+        .collect()
+}
+
+#[test]
+fn a_blocked_member_is_taken_out_and_cannot_be_invited_until_unblocked() {
+    let (mut devs, conv) = room();
+    let [a, b, c] = hexes();
+    // nobody but an admin, and not an owner by anybody
+    assert!(run(&mut devs, 1, room_set(&conv, ban(&c, true, None))).is_err());
+    assert!(!person(&devs[1], &conv, &c).can_block && !seen(&devs[1], &conv).can_block);
+    assert!(run(&mut devs, 0, room_set(&conv, ban(&a, true, None))).is_err());
+    assert!(person(&devs[0], &conv, &b).can_block && !person(&devs[0], &conv, &a).can_block);
+    // an end that is past, or too far ahead
+    for t in [NOW / 1000, NOW / 1000 + 400 * 86_400] {
+        assert_eq!(
+            run(&mut devs, 0, room_set(&conv, ban(&b, true, Some(t)))),
+            Err("bad_time")
+        );
+    }
+
+    run(&mut devs, 0, room_set(&conv, ban(&b, true, None))).unwrap();
+    for i in [1, 2] {
+        assert!(devs[i].app.groups.is_empty(), "both of B's devices are out");
+    }
+    for i in [0, 3] {
+        let v = seen(&devs[i], &conv);
+        assert_eq!(v.summary.members, 2, "device {i}");
+        assert_eq!(v.blocked.len(), 1);
+        assert_eq!((&v.blocked[0].account, v.blocked[0].until), (&b, None));
+        assert_eq!(v.blocked[0].can_unblock, i == 0);
+        assert!(fields(&devs[i], &conv).contains(&("person_blocked".into(), b.clone())));
+    }
+    say(&mut devs, 0, &conv, "without B", None);
+    assert_eq!(texts(&devs[3], &conv).last().unwrap(), "without B");
+
+    let rel = "rel-2".to_string();
+    let invite = || GroupIntent::Invite {
+        conversation_id: conv.clone(),
+        relationship_id: rel.clone(),
+    };
+    assert_eq!(run(&mut devs, 0, invite()), Err("banned"));
+    // twice changes nothing, and unblocking lets them be invited again
+    run(&mut devs, 0, room_set(&conv, ban(&b, true, None))).unwrap();
+    run(&mut devs, 0, room_set(&conv, ban(&b, false, None))).unwrap();
+    assert!(seen(&devs[3], &conv).blocked.is_empty());
+    run(&mut devs, 0, invite()).unwrap();
+}
+
+#[test]
+fn someone_who_is_not_here_can_be_blocked_and_an_open_invitation_ends() {
+    let mut devs = vec![Dev::new(0xa1, 1), Dev::new(0xb1, 2)];
+    let ra = with_rel(&mut devs[0], 2, RelState::Active);
+    with_rel(&mut devs[1], 1, RelState::Active);
+    let create = GroupIntent::Create {
+        name: "Book club".into(),
+        relationship_ids: vec![ra],
+    };
+    let ev = go(&mut devs, 0, create);
+    let inv = ev.iter().find_map(|(_, e)| match e {
+        GroupEvent::InviteReceived { invite_id } => Some(invite_id.clone()),
+        _ => None,
+    });
+    let conv = conv_of(&devs[0]);
+    let b = om_core::crypto::hex(&[2; 32]);
+    run(&mut devs, 0, room_set(&conv, ban(&b, true, None))).unwrap();
+    let v = seen(&devs[0], &conv);
+    assert!(v.invitations.is_empty() && v.people.len() == 1);
+    // the person says yes to the old invitation: nothing is prepared
+    let accept = GroupIntent::Accept {
+        invite_id: inv.unwrap(),
+        siblings: vec![],
+    };
+    let _ = run(&mut devs, 1, accept);
+    let v = seen(&devs[0], &conv);
+    assert_eq!((v.summary.members, v.join_requests.len()), (1, 0));
+    assert!(
+        devs[0]
+            .app
+            .groups
+            .contains_key(&om_core::crypto::hex(&conv))
+    );
+    assert!(devs[1].app.groups.is_empty());
+}
+
+fn pause(account: &str, until: Option<u64>) -> Setting {
+    Setting::Timeout {
+        account: account.into(),
+        until,
+    }
+}
+
+/// What device `i` commits by itself at `later_s` seconds, delivered everywhere.
+fn by_itself(devs: &mut [Dev], i: usize, later_s: u64) -> bool {
+    let d = &mut devs[i];
+    let mut reps = d.app.group_converge(ctx_at!(d, later_s)).unwrap();
+    let Some(rep) = reps.pop() else {
+        return false;
+    };
+    let ev = pump(devs, i, rep);
+    for (at, e) in ev {
+        if let (true, GroupEvent::CommitPrepared { intent_id }) = (at == i, e) {
+            let d = &mut devs[i];
+            let step = GroupIntent::CommitAccepted { intent_id };
+            let rep = d.app.group_do(ctx_at!(d, later_s), step).unwrap();
+            pump(devs, i, rep);
+        }
+    }
+    true
+}
+
+#[test]
+fn a_paused_member_can_do_nothing_but_read_and_take_back_until_an_admins_device_lifts_it() {
+    let (mut devs, conv) = room();
+    let [a, b, c] = hexes();
+    let admin = Setting::Admin {
+        account: b.clone(),
+        admin: true,
+    };
+    run(&mut devs, 0, room_set(&conv, admin)).unwrap();
+    let mine = say(&mut devs, 3, &conv, "before", None);
+    let until = NOW / 1000 + 100;
+    assert!(run(&mut devs, 3, room_set(&conv, pause(&b, Some(until)))).is_err());
+    assert_eq!(
+        run(&mut devs, 1, room_set(&conv, pause(&a, Some(until)))),
+        Err("target_in_charge")
+    );
+    run(&mut devs, 0, room_set(&conv, pause(&c, Some(until)))).unwrap();
+    for (i, d) in devs.iter().enumerate() {
+        let p = person(d, &conv, &c);
+        assert_eq!(p.paused_until, Some(until), "device {i}");
+        assert_eq!(p.can_pause, i != 3);
+        assert!(fields(d, &conv).contains(&("person_paused".into(), c.clone())));
+    }
+    assert!(!seen(&devs[3], &conv).can_post);
+
+    // their own app refuses, and everybody else's does whatever their app sends
+    let text = GroupIntent::SendText {
+        conversation_id: conv.clone(),
+        text: "still here".into(),
+    };
+    assert_eq!(run(&mut devs, 3, text), Err("not_authorized"));
+    let body = events::message_create_body("still here");
+    let wire = craft(&mut devs, 3, &conv, 3, (NOW, 9), events::K_CREATE, body);
+    for (i, r) in deliver(&mut devs, 3, &wire) {
+        assert!(dropped(&r, "sender_not_authorized"), "device {i}");
+    }
+    let delete = GroupIntent::DeleteMessage {
+        conversation_id: conv.clone(),
+        message_id: mine,
+    };
+    run(&mut devs, 3, delete).unwrap();
+
+    // Nothing ends early, a member's device never ends it, and admins' devices take turns.
+    assert!(!by_itself(&mut devs, 0, 99));
+    assert!(!by_itself(&mut devs, 3, 500));
+    assert!(!by_itself(&mut devs, 1, 100), "A's device goes first");
+    assert!(person(&devs[1], &conv, &c).paused_until.is_some());
+    assert!(by_itself(&mut devs, 1, 161), "A's did not");
+    for d in &devs {
+        assert_eq!(person(d, &conv, &c).paused_until, None);
+    }
+    assert!(!by_itself(&mut devs, 0, 900), "nothing is left to do");
+    say(&mut devs, 3, &conv, "back", None);
+    assert_eq!(texts(&devs[0], &conv).last().unwrap(), "back");
+}
+
+#[test]
+fn a_block_with_an_end_is_lifted_and_a_pause_can_be_changed_or_ended_by_hand() {
+    let (mut devs, conv) = room();
+    let [_, b, c] = hexes();
+    let t = NOW / 1000;
+    run(&mut devs, 0, room_set(&conv, pause(&c, Some(t + 50)))).unwrap();
+    run(&mut devs, 0, room_set(&conv, pause(&c, Some(t + 500)))).unwrap();
+    assert!(!by_itself(&mut devs, 0, 60), "the later end counts");
+    run(&mut devs, 0, room_set(&conv, pause(&c, None))).unwrap();
+    assert_eq!(person(&devs[3], &conv, &c).paused_until, None);
+    run(&mut devs, 0, room_set(&conv, ban(&b, true, Some(t + 50)))).unwrap();
+    assert!(by_itself(&mut devs, 0, 120));
+    assert!(seen(&devs[3], &conv).blocked.is_empty());
+}
+
+#[test]
+fn limits_are_kept_by_every_receiver_and_can_be_changed_and_lifted() {
+    use om_core::groups::moderation::Limit;
+    let (mut devs, conv) = room();
+    let [_, b, c] = hexes();
+    let limit = |account: &str, limits: &[Limit], until| {
+        let account = account.into();
+        let limits = limits.to_vec();
+        room_set(
+            &conv,
+            Setting::Limits {
+                account,
+                limits,
+                until,
+            },
+        )
+    };
+    let text = |t: &str| GroupIntent::SendText {
+        conversation_id: conv.clone(),
+        text: t.into(),
+    };
+    assert!(run(&mut devs, 1, limit(&c, &[Limit::Post], None)).is_err());
+    let first = say(&mut devs, 0, &conv, "hello", None);
+    let until = Some(NOW / 1000 + 100);
+    run(
+        &mut devs,
+        0,
+        limit(&c, &[Limit::React, Limit::Links], until),
+    )
+    .unwrap();
+    let p = person(&devs[1], &conv, &c);
+    assert_eq!(
+        (p.limits, p.limits_until, p.can_limit),
+        (vec![Limit::React, Limit::Links], until, false)
+    );
+    assert!(person(&devs[0], &conv, &c).can_limit);
+
+    // no reaction and no link, from their own app or any other; other text goes through
+    let reaction = GroupIntent::SetReaction {
+        conversation_id: conv.clone(),
+        message_id: first.clone(),
+        key: "\u{1f44d}".into(),
+        present: true,
+    };
+    assert_eq!(run(&mut devs, 3, reaction), Err("not_authorized"));
+    let link = "see HTTPS://example.org/x";
+    assert_eq!(run(&mut devs, 3, text(link)), Err("links_not_allowed"));
+    let own = say(&mut devs, 3, &conv, "see example.org", None);
+    let edit = GroupIntent::EditMessage {
+        conversation_id: conv.clone(),
+        message_id: own.clone(),
+        text: "www.example.org".into(),
+    };
+    assert_eq!(run(&mut devs, 3, edit), Err("links_not_allowed"));
+    let linked = V::M(vec![(
+        0,
+        V::M(vec![
+            (0, V::U(1)),
+            (
+                1,
+                V::A(vec![V::M(vec![
+                    (0, V::U(1)),
+                    (
+                        1,
+                        V::A(vec![V::M(vec![
+                            (0, V::U(2)),
+                            (3, V::T("https://example.org".into())),
+                            (
+                                4,
+                                V::A(vec![V::M(vec![(0, V::U(1)), (1, V::T("a gift".into()))])]),
+                            ),
+                        ])]),
+                    ),
+                ])]),
+            ),
+        ]),
+    )]);
+    let linked = {
+        let V::M(mut m) = linked else { unreachable!() };
+        m.push((1, V::A(vec![])));
+        V::M(m)
+    };
+    let edited = V::M(vec![(0, target(&own)), (1, events::rich_text(link))]);
+    for (kind, body) in [
+        (events::K_CREATE, events::message_create_body(link)),
+        (events::K_CREATE, linked),
+        (events::K_EDIT, edited),
+    ] {
+        let wire = craft(&mut devs, 3, &conv, 3, (NOW, 50), kind, body);
+        for (i, r) in deliver(&mut devs, 3, &wire) {
+            assert!(dropped(&r, "links_not_allowed"), "device {i}: {r:?}");
+        }
+    }
+    say(&mut devs, 1, &conv, link, None); // everybody else may
+
+    // changed: uploads and posting off, reactions on again
+    run(&mut devs, 0, limit(&c, &[Limit::Post, Limit::Upload], None)).unwrap();
+    assert_eq!(
+        person(&devs[3], &conv, &c).limits,
+        [Limit::Post, Limit::Upload]
+    );
+    assert_eq!(run(&mut devs, 3, text("hi")), Err("not_authorized"));
+    react(&mut devs, 3, &conv, &first, "\u{1f44d}", true);
+    run(&mut devs, 0, limit(&c, &[], None)).unwrap();
+    say(&mut devs, 3, &conv, link, None);
+    // one with an end is lifted by itself
+    run(&mut devs, 0, limit(&b, &[Limit::Links, Limit::Post], until)).unwrap();
+    assert!(by_itself(&mut devs, 0, 100));
+    assert!(person(&devs[1], &conv, &b).limits.is_empty());
+}
+
+#[test]
+fn slow_mode_makes_ones_own_app_wait_and_nobody_elses_refuse() {
+    let (mut devs, conv) = room();
+    let slow = |s| room_set(&conv, Setting::SlowMode(s));
+    assert!(run(&mut devs, 3, slow(Some(30))).is_err());
+    assert_eq!(run(&mut devs, 0, slow(Some(90_000))), Err("bad_timer"));
+    let first = say(&mut devs, 3, &conv, "before", None);
+    run(&mut devs, 0, slow(Some(30))).unwrap();
+    let v = seen(&devs[3], &conv);
+    assert_eq!((v.slow_mode, v.can_slow_mode), (Some(30), false));
+    assert_eq!(v.next_message_ms, Some(NOW + 30_000));
+    assert!(fields(&devs[3], &conv).contains(&("slow_mode".into(), "30".into())));
+    let text = || GroupIntent::SendText {
+        conversation_id: conv.clone(),
+        text: "again".into(),
+    };
+    assert_eq!(run(&mut devs, 3, text()), Err("slow_mode"));
+    // reacting, editing and deleting are not messages; deleting does not shorten the wait
+    react(&mut devs, 3, &conv, &first, "\u{1f44d}", true);
+    let delete = GroupIntent::DeleteMessage {
+        conversation_id: conv.clone(),
+        message_id: first,
+    };
+    run(&mut devs, 3, delete).unwrap();
+    assert_eq!(run(&mut devs, 3, text()), Err("slow_mode"));
+    // someone who has not written yet, and an admin, do not wait
+    say(&mut devs, 1, &conv, "one", None);
+    say(&mut devs, 0, &conv, "one", None);
+    say(&mut devs, 0, &conv, "two", None);
+    assert_eq!(seen(&devs[0], &conv).next_message_ms, None);
+    // a person's other device waits as well
+    assert_eq!(run(&mut devs, 2, text()), Err("slow_mode"));
+    let d = &mut devs[3];
+    let rep = d.app.group_do(ctx_at!(d, 30), text()).unwrap();
+    pump(&mut devs, 3, rep);
+
+    // An app that does not wait is not refused: receivers have no time they could agree on.
+    let body = events::message_create_body("no waiting");
+    let wire = craft(&mut devs, 3, &conv, 3, (NOW, 60), events::K_CREATE, body);
+    for (i, r) in deliver(&mut devs, 3, &wire) {
+        assert!(r.is_ok(), "device {i}");
+        assert_eq!(texts(&devs[i], &conv).last().unwrap(), "no waiting");
+    }
+    run(&mut devs, 0, slow(None)).unwrap();
+    say(&mut devs, 3, &conv, "a", None);
+    say(&mut devs, 3, &conv, "b", None);
+}
+
+#[test]
+fn the_right_to_remove_people_brings_blocking_and_pausing_and_older_groups_have_neither() {
+    let (mut devs, conv) = room();
+    let [a, b, c] = hexes();
+    let give = |r: &[AdminRight]| rights(&conv, &b, r, "");
+    run(&mut devs, 0, give(&[AdminRight::DeleteMessages])).unwrap();
+    let p = person(&devs[1], &conv, &c);
+    assert!(!p.can_block && !p.can_pause && !p.can_limit);
+    assert!(!seen(&devs[1], &conv).can_slow_mode);
+    run(&mut devs, 0, give(&[AdminRight::RemovePeople])).unwrap();
+    assert_eq!(
+        person(&devs[0], &conv, &b).rights,
+        [AdminRight::RemovePeople]
+    );
+    let p = person(&devs[1], &conv, &c);
+    assert!(p.can_block && p.can_pause && p.can_limit);
+    let owner = person(&devs[1], &conv, &a);
+    assert!(!owner.can_block && !owner.can_pause && !owner.can_limit);
+    assert!(seen(&devs[1], &conv).can_slow_mode && seen(&devs[1], &conv).can_block);
+    let until = Some(NOW / 1000 + 100);
+    run(&mut devs, 1, room_set(&conv, pause(&c, until))).unwrap();
+    assert_eq!(person(&devs[0], &conv, &c).paused_until, until);
+}
+
+#[test]
+fn a_group_from_before_moderation_offers_none_of_it_and_still_removes_people() {
+    let (mut devs, conv) = room();
+    let [_, b, c] = hexes();
+    // Such a group: its Admin role was made without the four capabilities.
+    let g = seen(&devs[0], &conv);
+    assert!(g.can_block);
+    let state = devs[0].app.group(&conv).unwrap().unwrap();
+    let mut role = om_core::groups::room::admin_role(&state).unwrap().clone();
+    role.grants
+        .retain(|c| !om_core::groups::moderation::ADMIN_CAPS.contains(&c.as_str()));
+    let mut old = state.clone();
+    (old.role_definitions.iter_mut())
+        .filter(|r| r.id == role.id)
+        .for_each(|r| *r = role.clone());
+    for d in &mut devs {
+        d.app.groups.insert(
+            om_core::crypto::hex(&conv),
+            om_core::groups::GroupRec::of(&old),
+        );
+    }
+    let v = seen(&devs[0], &conv);
+    assert!(!v.can_block && !v.can_slow_mode);
+    let p = person(&devs[0], &conv, &c);
+    assert!(!p.can_block && !p.can_pause && !p.can_limit);
+    assert!(p.can_give.contains(&AdminRight::RemovePeople));
+    assert_eq!(
+        run(&mut devs, 0, room_set(&conv, Setting::SlowMode(Some(10)))),
+        Err("not_authorized")
+    );
+    run(
+        &mut devs,
+        0,
+        rights(&conv, &b, &[AdminRight::RemovePeople], ""),
+    )
+    .unwrap();
+    let out = GroupIntent::Remove {
+        conversation_id: conv.clone(),
+        account: vec![3; 32],
+    };
+    run(&mut devs, 1, out).unwrap();
+    assert_eq!(seen(&devs[0], &conv).summary.members, 2);
+}
+
+#[test]
+fn the_moderation_settings_read_what_the_screens_send() {
+    use om_core::groups::moderation::Limit;
+    let read = |j: serde_json::Value| serde_json::from_value::<Setting>(j).unwrap();
+    let account = || "aa".to_string();
+    assert_eq!(
+        read(serde_json::json!({ "ban": { "account": "aa", "banned": true } })),
+        ban("aa", true, None)
+    );
+    assert_eq!(
+        read(serde_json::json!({ "timeout": { "account": "aa", "until": null } })),
+        pause("aa", None)
+    );
+    assert_eq!(
+        read(serde_json::json!({
+            "limits": { "account": "aa", "limits": ["post", "upload", "react", "links"], "until": 9 }
+        })),
+        Setting::Limits {
+            account: account(),
+            limits: Limit::ALL.to_vec(),
+            until: Some(9),
+        }
+    );
+    assert_eq!(
+        read(serde_json::json!({ "slow_mode": null })),
+        Setting::SlowMode(None)
+    );
+    assert_eq!(
+        read(serde_json::json!({ "slow_mode": 30 })),
+        Setting::SlowMode(Some(30))
     );
 }

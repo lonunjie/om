@@ -53,6 +53,13 @@
       "authority": "executable_guardrail"
     },
     {
+      "path": ".github/workflows/wire-cddl.yml",
+      "class": "repo_plumbing",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "executable_guardrail"
+    },
+    {
       "path": ".gitignore",
       "class": "repo_plumbing",
       "domain": "architecture_process",
@@ -4064,6 +4071,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/groups/carry/member_invite.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/groups/carry/readd.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4106,6 +4120,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/groups/flow/member_invite.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/groups/flow/members.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4141,6 +4162,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/groups/member_invite.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/groups/migration.rs",
       "class": "product_code",
       "domain": "groups",
@@ -4151,6 +4179,13 @@
       "path": "crates/om-core/src/groups/mls.rs",
       "class": "product_code",
       "domain": "groups",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/groups/moderation.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
@@ -4793,6 +4828,20 @@
     },
     {
       "path": "crates/om-core/tests/groups_carriage_2b.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/groups_carriage_2b/member_invite.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/groups_carriage_2b/moderation.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -8034,6 +8083,20 @@
     },
     {
       "path": "decisions/ADR-0370-own-area-in-full-neighbours-by-summary.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0371-group-moderation-operations.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0372-a-members-invitation-completes-with-signed-proof.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

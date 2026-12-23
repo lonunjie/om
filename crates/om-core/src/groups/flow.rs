@@ -41,6 +41,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod keys;
+mod member_invite;
+pub(super) use member_invite::MemberInvite;
 #[cfg(feature = "scope-engines")]
 mod members;
 #[cfg(feature = "scope-engines")]
@@ -56,6 +58,8 @@ const CAP_POST: &str = "room.post";
 const CAP_REPLY: &str = "room.reply";
 const CAP_REACT: &str = "room.react";
 const CAP_UPLOAD: &str = "room.upload";
+/// Letting an invited person in (registry operation `control.member.admit`).
+const CAP_ADMIT: &str = "room.manage_admission";
 const CAP_PIN: &str = "room.pin";
 const CAP_MODERATE: &str = "room.redact_others";
 /// `moderation.redact` (frozen W1 body `ModerationRedact`).
@@ -103,6 +107,9 @@ pub enum InviteState {
     Admitting,
     /// Outgoing: added. Incoming: joined.
     Done,
+    /// Outgoing: the person said yes and no admin's device answered in time (ADR-0372). Inviting them again is a new
+    /// invitation.
+    Expired,
 }
 
 /// One device's release for a group: its KeyPackage and the device public key its signatures verify under.
@@ -141,6 +148,30 @@ pub struct GroupInviteRec {
     /// An admin said yes where one must (`join_rule` 2).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub approved: bool,
+    /// The `signed-GroupInviteOffer` (ADR-0372) this invitation carries, when the inviter cannot add people alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<String>,
+    /// Outgoing: the `signed-GroupInviteConsent` that answered it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consent: Option<String>,
+    /// When the consent was given, in seconds as the person's device said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub given_at: Option<u64>,
+    /// Outgoing: this device asks the admins' devices, one after the other (ADR-0372).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<Ask>,
+    /// Outgoing, on an admin's device: the member (account, hex) whose invitation this device completes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invited_by: Option<String>,
+}
+
+/// Requests made so far, and when the next one is due.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ask {
+    pub tries: u32,
+    pub next_ms: u64,
+    /// When the person's answer arrived.
+    pub since_ms: u64,
 }
 
 fn classical_profile() -> u64 {
@@ -895,6 +926,17 @@ pub struct MemberView {
     pub can_give: Vec<room::AdminRight>,
     pub can_make_owner: bool,
     pub can_remove_owner: bool,
+    /// The person using this device may block this member now, which takes them out.
+    pub can_block: bool,
+    /// Paused until about then (seconds; ADR-0371). It ends when an admin's device lifts it, not by the clock.
+    pub paused_until: Option<u64>,
+    /// The person using this device may pause this member, or end their pause.
+    pub can_pause: bool,
+    /// What this member may not do (ADR-0371), and about until when (seconds; `None`: until somebody lifts it).
+    pub limits: Vec<super::moderation::Limit>,
+    pub limits_until: Option<u64>,
+    /// The person using this device may change that.
+    pub can_limit: bool,
 }
 
 /// An account that appears in a Room's messages or notices but is not on its member list any more (removed or left), so
@@ -929,6 +971,17 @@ pub struct GroupDetail {
     pub can_remove_members: bool,
     /// This person holds `room.pin`.
     pub can_pin: bool,
+    /// This person holds `room.ban_member`: they may block someone who is not in the group, and lift a block. For a
+    /// member see [`MemberView::can_block`].
+    pub can_block: bool,
+    /// Seconds between two messages of one member (ADR-0371), and whether this person may change it.
+    pub slow_mode: Option<u64>,
+    pub can_slow_mode: bool,
+    /// When this person may send their next message (ms): only while slow mode is on, holds for them, and they have sent
+    /// one. It may be past.
+    pub next_message_ms: Option<u64>,
+    /// Everyone blocked from the group (ADR-0371); every member may see it.
+    pub blocked: Vec<BlockedView>,
     /// This person is the only one in charge and others remain: they choose who takes over
     /// ([`Setting::Successor`]) before they can leave (ADR-0367).
     pub leave_needs_successor: bool,
@@ -937,6 +990,44 @@ pub struct GroupDetail {
     pub automated: Vec<AutomatedMemberView>,
     /// Invited people who accepted and wait for this person's yes (ADR-0369).
     pub join_requests: Vec<JoinRequestView>,
+    /// This person's own invitations into the group that are not finished (ADR-0372).
+    pub invitations: Vec<InvitationView>,
+}
+
+/// Someone who cannot be let into the group until the block is lifted (ADR-0371).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockedView {
+    pub account: String,
+    pub display: Option<String>,
+    /// Seconds; about when an admin's device lifts it. `None`: until somebody does.
+    pub until: Option<u64>,
+    pub can_unblock: bool,
+}
+
+/// One invitation this person sent, and what it waits for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationView {
+    pub invite_id: String,
+    pub account: String,
+    pub display: Option<String>,
+    pub state: InvitationState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InvitationState {
+    /// They have not answered.
+    Invited,
+    /// They said yes, and are being added or wait for this person's own yes.
+    Accepted,
+    /// They said yes; an admin's device is asked to add them.
+    WaitingForAdmin,
+    /// They said yes with an app too old to prove it to an admin: only an admin can invite them.
+    NeedsAdminInvite,
+    /// Nobody added them in time. They can be invited again.
+    Expired,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -945,6 +1036,9 @@ pub struct JoinRequestView {
     pub invite_id: String,
     pub account: String,
     pub display: Option<String>,
+    /// The member who invited them, when that was somebody else (ADR-0372).
+    pub invited_by: Option<String>,
+    pub invited_by_display: Option<String>,
 }
 
 /// A service or bridge member of a Room: it reads everything said in the Room.
@@ -1032,6 +1126,10 @@ pub enum GroupEvent {
     AdmitBlocked {
         invite_id: String,
         reason: &'static str,
+    },
+    /// The person said yes, and an admin's device is asked to add them (ADR-0372).
+    WaitingForAdmin {
+        invite_id: String,
     },
     MemberAdded {
         conversation_id: Vec<u8>,
@@ -1124,11 +1222,25 @@ pub enum GroupWire {
         /// The Room's crypto profile; the invitee makes its KeyPackage for it (ADR-0306 rule 4).
         #[serde(default = "classical_profile")]
         profile: u64,
+        /// `signed-GroupInviteOffer` (ADR-0372).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        offer: Option<String>,
     },
     /// Over the 1:1: consent, and the KeyPackages released for that Room only.
     Accept {
         invite_id: String,
         releases: Vec<DeviceRelease>,
+        /// `signed-GroupInviteConsent` (ADR-0372).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        consent: Option<String>,
+    },
+    /// ADR-0372, to one device of an admin: complete this accepted invitation. Carried as the `member_invite` frame
+    /// (kind 14).
+    MemberInvite {
+        conversation_id: String,
+        invite_id: String,
+        /// The whole frame, sealed to the device as it is: sending it never waits for anything but a route.
+        frame: String,
     },
     Decline {
         invite_id: String,
@@ -1311,6 +1423,18 @@ fn intent_body(
     build_intent_body(parent, id, operation, auth_kind, args, None)
 }
 
+/// Whether a person may choose this end of a block, pause or limit (ADR-0371): ahead, and at most [`MAX_END_S`].
+fn end_ok(until: Option<u64>, now_ms: u64) -> R<()> {
+    let now = now_ms / 1000;
+    match until {
+        Some(t) if t <= now || t > now.saturating_add(MAX_END_S) => err("bad_time"),
+        _ => Ok(()),
+    }
+}
+
+/// 366 days.
+const MAX_END_S: u64 = 366 * 24 * 60 * 60;
+
 fn build_intent_body(
     parent: &GroupState,
     id: &[u8],
@@ -1322,7 +1446,7 @@ fn build_intent_body(
     let reducing = matches!(
         operation,
         op::MEMBER_REMOVE | op::MEMBER_LEAVE | op::DEVICE_REMOVE_REVOKED
-    );
+    ) || super::moderation::is_reduction(operation);
     let mut auth = vec![(0, Value::Uint(auth_kind))];
     if let Some(hash) = acs_hash {
         auth.push((1, super::digest_value(&hash)));
@@ -1625,6 +1749,17 @@ impl AppState {
                 want.sort();
                 got.sort();
                 !want.is_empty() && got == want
+            }
+            op::MEMBER_BAN => {
+                let who = super::moderation::target(&intent.args)?;
+                let mut want = match self.group_state(conv)?.member(&who) {
+                    Some(_) => self.group_devices_of(conv, &who.id),
+                    None => vec![],
+                };
+                let mut got = ci.removed.clone();
+                want.sort();
+                got.sort();
+                got == want
             }
             _ => true,
         })
@@ -2072,6 +2207,9 @@ impl AppState {
         if rejoin.is_none() && g.member(&Principal::account(peer.clone())).is_some() {
             return err("already_member");
         }
+        if g.moderation().banned(&Principal::account(peer.clone())) {
+            return err("banned");
+        }
         let live: Vec<&GroupInviteRec> = self
             .group_invites
             .values()
@@ -2092,7 +2230,12 @@ impl AppState {
             return err("group_full");
         }
         let profile = mls(ctx.engine.group_profile(&self.group_mls_id(conv)?))?;
-        let id = h(&rand16(ctx.rng));
+        let raw: [u8; 16] = (rand16(ctx.rng).try_into()).expect("16 bytes");
+        let id = h(&raw);
+        // Someone who may let people in completes the invitation alone, so nothing more is signed about it.
+        let offer = (rejoin.is_none() && !g.capabilities_of(&me).contains(CAP_ADMIT))
+            .then(|| self.group_offer(ctx, conv, &raw, &peer))
+            .transpose()?;
         self.group_invites.insert(
             id.clone(),
             GroupInviteRec {
@@ -2109,6 +2252,11 @@ impl AppState {
                 rejoin: rejoin.map(str::to_string),
                 approved: false,
                 profile,
+                offer: offer.clone(),
+                consent: None,
+                given_at: None,
+                ask: None,
+                invited_by: None,
             },
         );
         rep.events.push(GroupEvent::InviteSent {
@@ -2121,6 +2269,7 @@ impl AppState {
                 conversation_id: h(conv),
                 name: g.profile.name,
                 profile,
+                offer,
             }),
         });
         Ok(id)
@@ -2153,9 +2302,17 @@ impl AppState {
         }];
         releases.extend(siblings);
         self.group_crypto_save(&*ctx.engine);
+        let consent = (inv.offer.as_deref())
+            .map(|o| {
+                // A repeated answer still says when the person said yes, not when their device repeated it.
+                let given_at = inv.given_at.unwrap_or(ctx.now_ms / 1000);
+                Ok((self.group_consent(ctx, o, &releases, given_at)?, given_at))
+            })
+            .transpose()?;
         let i = self.group_invites.get_mut(invite_id).expect("checked");
         i.state = InviteState::Accepted;
         i.releases = releases.clone();
+        i.given_at = consent.as_ref().map(|(_, at)| *at);
         rep.events.push(GroupEvent::InviteAccepted {
             invite_id: invite_id.to_string(),
         });
@@ -2164,6 +2321,7 @@ impl AppState {
             wire: std::sync::Arc::new(GroupWire::Accept {
                 invite_id: invite_id.to_string(),
                 releases,
+                consent: consent.map(|(signed, _)| signed),
             }),
         });
         Ok(())
@@ -2205,6 +2363,7 @@ impl AppState {
             .ok_or(GroupError("unknown_invite"))?;
         let conv = un(&inv.conversation_id)?;
         let g = self.group_state(&conv)?;
+        self.group_member_invite_current(&inv, &g, ctx.now_ms / 1000)?;
         // Where an admin approves each new person, a person waits for that answer (a returning device does not).
         if g.policy.join_rule == 2 && inv.rejoin.is_none() && !inv.approved {
             return err("join_needs_approval");
@@ -2569,8 +2728,16 @@ impl AppState {
                 .map(|(d, r)| (d, r.account, r.pk))
                 .collect();
             self.group_invites.get_mut(&inv.id).expect("found").state = InviteState::Done;
+            // A member's invitee has no relationship with this device: the Welcome goes to the device they released.
+            let to = match (&inv.invited_by, inv.releases.first()) {
+                (Some(_), Some(r)) => Target::Device {
+                    account: un(&inv.peer_account)?,
+                    device: un(&r.device)?,
+                },
+                _ => Target::Relationship(inv.relationship_id),
+            };
             rep.out.push(Outbound {
-                to: Target::Relationship(inv.relationship_id),
+                to,
                 wire: std::sync::Arc::new(GroupWire::Welcome {
                     invite_id: inv.id,
                     welcome,
@@ -2624,6 +2791,7 @@ impl AppState {
         if let Some(id) = waiting
             && let Err(x) = self.group_admit(ctx, &id, rep)
         {
+            self.group_member_invite_failed(&id, x.0);
             rep.events.push(GroupEvent::AdmitBlocked {
                 invite_id: id,
                 reason: x.0,
@@ -2770,6 +2938,9 @@ impl AppState {
                     .chain(rights.iter().flat_map(|r| r.capabilities().iter().copied()))
                     .map(String::from)
                     .collect();
+                if rights.contains(&room::AdminRight::RemovePeople) {
+                    grants.extend(room::with_remove_people(g));
+                }
                 grants.sort();
                 grants.dedup();
                 // Their own role if they have one, else one nobody holds any more, else a new one.
@@ -2876,6 +3047,68 @@ impl AppState {
                     ]),
                 ))
             }
+            Setting::Ban {
+                account,
+                banned,
+                until,
+            } => {
+                let who = Principal::account(un(account)?);
+                let now = (g.moderation().bans.into_iter()).find(|b| b.who == who);
+                let args = |t: &Option<u64>| {
+                    let mut a = vec![(0, p_val(&who))];
+                    a.extend(t.map(|t| (1, Value::Uint(t))));
+                    m(a)
+                };
+                match (banned, now) {
+                    (true, Some(b)) if b.until == *until => None,
+                    (true, _) => Some((op::MEMBER_BAN, args(until))),
+                    (false, Some(_)) => Some((op::MEMBER_UNBAN, args(&None))),
+                    (false, None) => None,
+                }
+            }
+            Setting::SlowMode(s) => (g.moderation().slow_mode != *s)
+                .then(|| (op::SLOW_MODE_SET, m(vec![(0, Value::Uint(s.unwrap_or(0)))]))),
+            Setting::Limits {
+                account,
+                limits,
+                until,
+            } => {
+                let who = Principal::account(un(account)?);
+                let want: BTreeSet<_> = limits.iter().copied().collect();
+                let x = g.moderation();
+                let now = x.restriction(&who);
+                let have = now.map(|x| x.limits.clone()).unwrap_or_default();
+                let lift: BTreeSet<_> = have.difference(&want).copied().collect();
+                let args = |l: &BTreeSet<_>, t: Option<u64>| {
+                    let mut a = vec![(0, p_val(&who)), (1, super::moderation::limits_value(l))];
+                    a.extend(t.map(|t| (2, Value::Uint(t))));
+                    m(a)
+                };
+                if !lift.is_empty() {
+                    Some((op::RESTRICTION_LIFT, args(&lift, None)))
+                } else if want.is_empty()
+                    || g.member(&who).is_none()
+                    || (want == have && now.is_some_and(|x| x.until == *until))
+                {
+                    None
+                } else {
+                    Some((op::RESTRICTION_SET, args(&want, *until)))
+                }
+            }
+            Setting::Timeout { account, until } => {
+                let who = Principal::account(un(account)?);
+                let now = g.moderation().timeout(&who).map(|t| t.until);
+                match until {
+                    _ if now == *until => None,
+                    // Somebody who left meanwhile is not paused.
+                    Some(_) if g.member(&who).is_none() => None,
+                    Some(t) => Some((
+                        op::RESTRICTION_TIMEOUT,
+                        m(vec![(0, p_val(&who)), (1, Value::Uint(*t))]),
+                    )),
+                    None => Some((op::RESTRICTION_UNTIMEOUT, m(vec![(0, p_val(&who))]))),
+                }
+            }
             Setting::DisappearingTimer(t) => (p.disappearing_timer != *t).then(|| {
                 (
                     op::DISAPPEARING_TIMER_SET,
@@ -2956,6 +3189,35 @@ impl AppState {
         {
             return err("not_a_member");
         }
+        if let Setting::Ban { account, until, .. }
+        | Setting::Timeout { account, until }
+        | Setting::Limits { account, until, .. } = &setting
+        {
+            if un(account)?.len() != 32 {
+                return err("bad_account");
+            }
+            end_ok(*until, ctx.now_ms)?;
+        }
+        if let Setting::SlowMode(Some(s)) = setting
+            && !(1..=super::moderation::MAX_SLOW_MODE_S).contains(&s)
+        {
+            return err("bad_timer");
+        }
+        let sets = match &setting {
+            Setting::Timeout {
+                account,
+                until: Some(_),
+            } => Some(account),
+            Setting::Limits {
+                account, limits, ..
+            } if !limits.is_empty() => Some(account),
+            _ => None,
+        };
+        if let Some(account) = sets
+            && g.member(&Principal::account(un(account)?)).is_none()
+        {
+            return err("not_a_member");
+        }
         let mut cur = g.clone();
         for _ in 0..6 {
             let Some((operation, args)) = self.room_next_op(&cur, &setting)? else {
@@ -3024,13 +3286,29 @@ impl AppState {
         };
         let body = intent_body(&g, &rand16(ctx.rng), operation, 1, args);
         let me = ctx.my_account.clone();
-        let id = self.group_prepare_intent(ctx, &body, &CommitPlan::Update, &me, None)?;
+        let plan = self.group_change_plan(&g, &Intent::decode(&body)?)?;
+        let id = self.group_prepare_intent(ctx, &body, &plan, &me, None)?;
         let my_dev = ctx.engine.device_id().to_vec();
         rep.out
             .extend(self.group_commit_wires(conv, &my_dev, &id, &my_dev, vec![])?);
         rep.events
             .push(GroupEvent::CommitPrepared { intent_id: id });
         Ok(())
+    }
+
+    /// What the Commit of a setting does to the group's leaves: nothing, but a ban takes a member out (ADR-0371).
+    pub(super) fn group_change_plan(&self, g: &GroupState, intent: &Intent) -> R<CommitPlan> {
+        if intent.operation == op::MEMBER_BAN {
+            let who = super::moderation::target(&intent.args)?;
+            if g.member(&who).is_some() {
+                let devs = self.group_devices_of(&g.conversation_id, &who.id);
+                if devs.is_empty() {
+                    return err("unknown_member_devices");
+                }
+                return Ok(CommitPlan::Remove(devs));
+            }
+        }
+        Ok(CommitPlan::Update)
     }
 
     fn group_forget_removed_device(&mut self, conv: &[u8], device: &[u8], rep: &mut GroupReply) {
@@ -3082,6 +3360,7 @@ impl AppState {
             g.membership.iter().map(|x| x.principal.clone()).collect()
         };
         let (b, a) = (acc(before), acc(after));
+        self.group_member_invites_after(conv, after);
         let person = |field: &str, p: &Principal| {
             let (from, to) = match field {
                 "member_added" => (String::new(), h(&p.id)),
@@ -3553,7 +3832,7 @@ impl AppState {
         if !self
             .group_state(&conv)?
             .capabilities_of(&me)
-            .contains("room.manage_admission")
+            .contains(CAP_ADMIT)
         {
             return err("not_authorized");
         }
@@ -3563,11 +3842,38 @@ impl AppState {
             return Ok(());
         }
         inv.approved = true;
+        let of_member = inv.invited_by.is_some();
         match self.group_admit(ctx, invite_id, rep) {
             // Another change is on its way: they are added when it is through.
             Err(GroupError("journal_busy")) => Ok(()),
+            // A member's invitation that can no longer be completed goes from the list; that member asks again.
+            Err(x) if of_member => {
+                self.group_member_invite_failed(invite_id, x.0);
+                rep.events.push(GroupEvent::AdmitBlocked {
+                    invite_id: invite_id.to_string(),
+                    reason: x.0,
+                });
+                Ok(())
+            }
             other => other,
         }
+    }
+
+    /// Slow mode, as the sender's own app keeps it (ADR-0371): when `account` may send again, counted from their last
+    /// message that this device has seen, a deleted one included. Whoever may delete others' messages does not wait. A
+    /// message from after `now_ms` was written before a clock was set back, and holds nobody up.
+    fn group_next_message(&self, g: &GroupState, account: &[u8], now_ms: u64) -> Option<u64> {
+        let wait = g.moderation().slow_mode?;
+        let me = Principal::account(account.to_vec());
+        if g.capabilities_of(&me).contains(CAP_MODERATE) {
+            return None;
+        }
+        let me = h(account);
+        (self.group_msgs.get(&h(&g.conversation_id))?.iter())
+            .filter(|m| m.sender_account == me && m.at_ms <= now_ms)
+            .map(|m| m.at_ms)
+            .max()
+            .map(|t| t.saturating_add(wait.saturating_mul(1000)))
     }
 
     fn group_post_check(&self, conv: &[u8], account: &[u8], needs: &[&str]) -> R<GroupState> {
@@ -3714,6 +4020,16 @@ impl AppState {
             }
             events::parse(&plain).ok_or(GroupError("bad_event"))?
         };
+        if g.moderation().no_links(&me) && events::has_link(&ev) {
+            return err("links_not_allowed");
+        }
+        if matches!(kind, events::K_CREATE | events::K_POLL_CREATE)
+            && self
+                .group_next_message(g, &ctx.my_account, ctx.now_ms)
+                .is_some_and(|t| t > ctx.now_ms)
+        {
+            return err("slow_mode");
+        }
         let ct = mls(ctx.engine.encrypt_application(env!(ctx), &gid, &plain))?;
         let epoch = mls(ctx.engine.epoch(&gid))?;
         self.group_crypto_save(&*ctx.engine);
@@ -3900,8 +4216,10 @@ impl AppState {
             K_PIN => needs.push(CAP_PIN),
             _ => {}
         }
-        let caps = g.capabilities_of(&Principal::account(account.to_vec()));
+        let who = Principal::account(account.to_vec());
+        let caps = g.capabilities_of(&who);
         needs.iter().all(|c| caps.contains(*c))
+            && !(g.moderation().no_links(&who) && events::has_link(ev))
     }
 
     /// Drop every queued frame of the application ciphertext `key`, and mark the message it made or changed.
@@ -4564,14 +4882,19 @@ impl AppState {
                     conversation_id,
                     name,
                     profile,
+                    offer,
                 },
                 Sender::Relationship(rel),
             ) => {
                 let peer = self.group_active_peer(&rel)?;
                 if self.group_invited_again(&invite_id, &rel, profile) {
                     // The person said yes to this very invitation; only its Commit was on a losing branch (ADR-0367).
-                    self.group_invites.get_mut(&invite_id).expect("found").state =
-                        InviteState::Offered;
+                    let i = self.group_invites.get_mut(&invite_id).expect("found");
+                    if !member_invite::same_offer(i.offer.as_deref(), offer.as_deref()) {
+                        rep.events.push(GroupEvent::Dropped("invite_refused"));
+                        return Ok(rep);
+                    }
+                    i.state = InviteState::Offered;
                     self.group_accept(ctx, &invite_id, vec![], &mut rep)?;
                     return Ok(rep);
                 }
@@ -4605,6 +4928,11 @@ impl AppState {
                         rejoin: None,
                         approved: false,
                         profile,
+                        offer,
+                        consent: None,
+                        given_at: None,
+                        ask: None,
+                        invited_by: None,
                     },
                 );
                 rep.events.push(GroupEvent::InviteReceived { invite_id });
@@ -4613,6 +4941,7 @@ impl AppState {
                 GroupWire::Accept {
                     invite_id,
                     releases,
+                    consent,
                 },
                 Sender::Relationship(rel),
             ) => {
@@ -4628,10 +4957,17 @@ impl AppState {
                 let i = self.group_invites.get_mut(&invite_id).expect("checked");
                 i.state = InviteState::Accepted;
                 i.releases = releases;
+                i.consent = consent.filter(|_| i.offer.is_some());
+                i.given_at = (i.consent.as_deref())
+                    .and_then(|x| un(x).ok())
+                    .and_then(|x| crate::groups::member_invite::InviteConsent::given(&x));
                 rep.events.push(GroupEvent::InviteAccepted {
                     invite_id: invite_id.clone(),
                 });
                 // D-g6: the Add needs `room.manage_admission` as well; if it is refused the invitation stays accepted.
+                if self.group_ask_first(ctx, &invite_id, &mut rep)? {
+                    return Ok(rep);
+                }
                 if let Err(x) = self.group_admit(ctx, &invite_id, &mut rep) {
                     rep.events.push(GroupEvent::AdmitBlocked {
                         invite_id,
@@ -4792,6 +5128,14 @@ impl AppState {
                 .is_none()
         {
             return err("welcome_state_mismatch");
+        }
+        // The group must be the one the inviter's signed offer named (ADR-0372).
+        if let Some(o) = &inv.offer
+            && !crate::groups::member_invite::InviteOffer::read(&un(o)?)?
+                .0
+                .names(&st.conversation_id)
+        {
+            return err("welcome_other_group");
         }
         // Invited again after the branch this person was added on lost (ADR-0367): the old one goes, with this whole step or not
         // at all.
@@ -5047,6 +5391,7 @@ impl AppState {
         if crate::calls::group_call::is_call_signal(&d.plaintext) {
             return self.group_call_in(ctx, conv, &d.sender, d.epoch, &d.plaintext, &caps, rep);
         }
+        let no_links = (g.moderation()).no_links(&Principal::account(account.clone()));
         let typed = d.plaintext.first() != Some(&b'{');
         if !typed && !caps.contains(CAP_POST) {
             rep.events
@@ -5072,6 +5417,10 @@ impl AppState {
             {
                 rep.events
                     .push(GroupEvent::Dropped("event_author_mismatch"));
+                return Ok(());
+            }
+            if no_links && events::has_link(&ev) {
+                rep.events.push(GroupEvent::Dropped("links_not_allowed"));
                 return Ok(());
             }
             let author = Author {
@@ -5112,6 +5461,10 @@ impl AppState {
         ) else {
             return err("malformed_event");
         };
+        if no_links && events::text_has_link(&text) {
+            rep.events.push(GroupEvent::Dropped("links_not_allowed"));
+            return Ok(());
+        }
         let log = self.group_msgs.entry(h(conv)).or_default();
         if log.iter().any(|x| x.id == id) {
             return Ok(());
@@ -5213,6 +5566,7 @@ impl AppState {
             }
             GroupQuery::Group { conversation_id } => {
                 let g = self.group_state(&conversation_id)?;
+                let moderation = g.moderation();
                 let mut people: Vec<MemberView> = g
                     .membership
                     .iter()
@@ -5249,6 +5603,26 @@ impl AppState {
                             can_remove_owner: allowed(Setting::RemoveOwner {
                                 account: account.clone(),
                             }),
+                            can_block: allowed(Setting::Ban {
+                                account: account.clone(),
+                                banned: true,
+                                until: None,
+                            }),
+                            paused_until: moderation.timeout(&mem.principal).map(|t| t.until),
+                            limits: (moderation.restriction(&mem.principal))
+                                .map(|x| x.limits.iter().copied().collect())
+                                .unwrap_or_default(),
+                            limits_until: (moderation.restriction(&mem.principal))
+                                .and_then(|x| x.until),
+                            can_limit: allowed(Setting::Limits {
+                                account: account.clone(),
+                                limits: super::moderation::Limit::ALL.to_vec(),
+                                until: Some(1),
+                            }),
+                            can_pause: allowed(Setting::Timeout {
+                                account: account.clone(),
+                                until: Some(1),
+                            }),
                             account,
                             roles: mem
                                 .role_ids
@@ -5280,6 +5654,12 @@ impl AppState {
                             can_give: vec![],
                             can_make_owner: false,
                             can_remove_owner: false,
+                            can_block: false,
+                            paused_until: None,
+                            can_pause: false,
+                            limits: vec![],
+                            limits_until: None,
+                            can_limit: false,
                         }),
                 );
                 for p in &mut people {
@@ -5309,6 +5689,12 @@ impl AppState {
                         (self.group_member_log.get(&conv).into_iter().flatten())
                             .flat_map(|n| &n.changes)
                             .map(|c| format!("{}{}", c.from, c.to)),
+                    )
+                    .chain(
+                        (self.group_notices.get(&conv).into_iter().flatten())
+                            .flat_map(|n| &n.changes)
+                            .filter(|c| c.field.starts_with("person_"))
+                            .map(|c| c.to.clone()),
                     );
                 for a in seen {
                     if people.iter().any(|p| p.account == a)
@@ -5325,7 +5711,7 @@ impl AppState {
                 }
                 let admits = g
                     .capabilities_of(&Principal::account(un(&me)?))
-                    .contains("room.manage_admission");
+                    .contains(CAP_ADMIT);
                 let join_requests = (self.group_invites.values())
                     .filter(|i| {
                         admits
@@ -5341,9 +5727,13 @@ impl AppState {
                         invite_id: i.id.clone(),
                         account: i.peer_account.clone(),
                         display: self.group_contact_name(&i.peer_account),
+                        invited_by: i.invited_by.clone(),
+                        invited_by_display: (i.invited_by.as_deref())
+                            .and_then(|a| self.group_contact_name(a)),
                     })
                     .collect();
                 Ok(GroupView::Group(Box::new(GroupDetail {
+                    invitations: self.group_invitations(&g, admits),
                     join_requests,
                     summary: summary(&g),
                     people,
@@ -5369,6 +5759,33 @@ impl AppState {
                     can_remove_members: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains("room.remove_member"),
+                    can_block: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains(super::moderation::BAN),
+                    slow_mode: moderation.slow_mode,
+                    can_slow_mode: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains(super::moderation::SLOW_MODE),
+                    next_message_ms: self.group_next_message(&g, &un(&me)?, u64::MAX),
+                    blocked: (moderation.bans.iter())
+                        .map(|b| {
+                            let account = h(&b.who.id);
+                            BlockedView {
+                                display: self.group_contact_name(&account),
+                                until: b.until,
+                                can_unblock: self.group_setting_allowed(
+                                    &g,
+                                    &me,
+                                    &Setting::Ban {
+                                        account: account.clone(),
+                                        banned: false,
+                                        until: None,
+                                    },
+                                ),
+                                account,
+                            }
+                        })
+                        .collect(),
                     can_pin: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(CAP_PIN),

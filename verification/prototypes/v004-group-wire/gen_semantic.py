@@ -69,6 +69,18 @@ def build():
     state_case("service-principal-with-account-devices", "reject", "endpoint_policy_kind_mismatch",
                mset(base, 6, setof([gv.membership(PA, "a", [gv.ROLE_ADMIN]), gv.membership(PSVC, "svc", None, 1)])))
 
+    # moderation (ADR-0371)
+    mod = lambda v: gv.moderated(base, v)
+    state_case("moderated-consistent", "accept", None, gv.GCS_MODERATED)
+    state_case("moderation-says-nothing", "reject", "moderation_empty", mod(M()))
+    state_case("banned-twice", "reject", "moderation_principal_duplicate", mod(M([0, setof([M([0, gv.P_OUT]), M([0, gv.P_OUT], [1, T0])])])))
+    state_case("timed-out-twice", "reject", "moderation_principal_duplicate", mod(M([1, setof([M([0, PB], [1, T0]), M([0, PB], [1, T0 + 1])])])))
+    state_case("restricted-twice", "reject", "moderation_principal_duplicate", mod(M([2, setof([M([0, PB], [1, [1]]), M([0, PB], [1, [2]])])])))
+    state_case("banned-person-is-a-member", "reject", "banned_member", mod(M([0, [M([0, PB])]])))
+    state_case("everyone-in-charge-timed-out", "reject", "governance_all_timed_out",
+               mod(M([1, setof([M([0, PA], [1, T0]), M([0, PB], [1, T0])])])))
+    state_case("one-in-charge-timed-out", "accept", None, mod(M([1, [M([0, PB], [1, T0])]])))
+
     # ---- GroupControlIntent --------------------------------------------------------------------------------
     def icase(name, expect, reason, value):
         sem("intent", name, expect, reason, "GroupControlIntent", value)
@@ -83,6 +95,12 @@ def build():
     icase("remove-not-marked-reducing", "reject", "reducing_flag_mismatch", mset(rm, 7, False))
     icase("admit-marked-reducing", "reject", "reducing_flag_mismatch", mset(INTENTS["member-admit"], 7, True))
     icase("leave-not-marked-reducing", "reject", "reducing_flag_mismatch", mset(INTENTS["member-leave"], 7, False))
+    for k in ("member-ban", "restriction-timeout", "restriction-set"):
+        icase(f"{k}-not-marked-reducing", "reject", "reducing_flag_mismatch", mset(INTENTS[k], 7, False))
+    for k in ("member-unban", "restriction-untimeout", "restriction-lift", "slow-mode-set"):
+        icase(f"{k}-marked-reducing", "reject", "reducing_flag_mismatch", mset(INTENTS[k], 7, True))
+    icase("ban-by-membership", "reject", "authorization_kind_not_allowed", mset(INTENTS["member-ban"], 9, gv.auth(3)))
+    icase("slow-mode-space-delegated", "reject", "authorization_kind_not_allowed", mset(INTENTS["slow-mode-set"], 9, gv.A_SPACE))
     icase("profile-set-marked-reducing", "reject", "reducing_flag_mismatch", mset(INTENTS["profile-set"], 7, True))
     icase("role-assign-may-reduce", "accept", None, mset(INTENTS["role-assign"], 7, True))
     icase("governance-set-may-reduce", "accept", None, mset(INTENTS["governance-set"], 7, True))

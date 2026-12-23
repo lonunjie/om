@@ -288,6 +288,62 @@
       "skew_policy": "default",
       "bad_clock_behavior": "recipient rejects beyond the allowed skew; Home may retain for less time but cannot extend endpoint acceptance",
       "authority_effect": "none"
+    },
+    {
+      "object": "GroupInviteConsent",
+      "field": "given_at",
+      "clock_class": "wall_clock_expiry",
+      "skew_policy": "default; usable for 14 days after it (ADR-0372)",
+      "bad_clock_behavior": "a consent that looks too old or is dated in the future is not acted on, and the inviter invites again; a clock never admits anyone",
+      "authority_effect": "none"
+    },
+    {
+      "object": "GroupArgsMemberBan",
+      "field": "until",
+      "clock_class": "wall_clock_expiry",
+      "skew_policy": "display and a reminder only (ADR-0371)",
+      "bad_clock_behavior": "the lift is committed early or late by the device whose clock is wrong; every member follows the Commit, never the clock",
+      "authority_effect": "none"
+    },
+    {
+      "object": "GroupArgsRestrictionTimeout",
+      "field": "until",
+      "clock_class": "wall_clock_expiry",
+      "skew_policy": "display and a reminder only (ADR-0371)",
+      "bad_clock_behavior": "the lift is committed early or late by the device whose clock is wrong; every member follows the Commit, never the clock",
+      "authority_effect": "none"
+    },
+    {
+      "object": "GroupArgsRestrictionSet",
+      "field": "until",
+      "clock_class": "wall_clock_expiry",
+      "skew_policy": "display and a reminder only (ADR-0371)",
+      "bad_clock_behavior": "the lift is committed early or late by the device whose clock is wrong; every member follows the Commit, never the clock",
+      "authority_effect": "none"
+    },
+    {
+      "object": "GroupBan",
+      "field": "until",
+      "clock_class": "wall_clock_expiry",
+      "skew_policy": "display and a reminder only (ADR-0371)",
+      "bad_clock_behavior": "the lift is committed early or late by the device whose clock is wrong; every member follows the Commit, never the clock",
+      "authority_effect": "none"
+    },
+    {
+      "object": "GroupTimeout",
+      "field": "until",
+      "clock_class": "wall_clock_expiry",
+      "skew_policy": "display and a reminder only (ADR-0371)",
+      "bad_clock_behavior": "the lift is committed early or late by the device whose clock is wrong; every member follows the Commit, never the clock",
+      "authority_effect": "none"
+    },
+    {
+      "object": "GroupRestriction",
+      "field": "until",
+      "clock_class": "wall_clock_expiry",
+      "skew_policy": "display and a reminder only (ADR-0371)",
+      "bad_clock_behavior": "the lift is committed early or late by the device whose clock is wrong; every member follows the Commit, never the clock",
+      "authority_effect": "none"
     }
   ]
 }

@@ -17,7 +17,14 @@ impl AppState {
         claim: &Claim<'_>,
     ) -> R<Option<GroupReply>> {
         if let Some(lost) = self.group_judge_late(conv, claim, gctx.now_ms)? {
-            return self.group_judged(gctx, conv, lost).map(Some);
+            let mut rep = self.group_judged(gctx, conv, lost)?;
+            if !lost
+                && let Some((_, intent)) = (claim.signed_intent)
+                    .and_then(|s| Some((cg::envelope_signer(s)?, cg::envelope_body(s).ok()?)))
+            {
+                self.group_member_invite_spent(conv, &intent, gctx.now_ms, &mut rep)?;
+            }
+            return Ok(Some(rep));
         }
         if self
             .group_past
@@ -97,7 +104,7 @@ impl AppState {
                 route,
             });
         }
-        let heads = self.carry_heads_for(env, directory, false)?;
+        let heads = self.carry_heads_for(env, conversation_id, directory, false)?;
         let mut rnd = [0u8; 32];
         env.rng.fill_bytes(&mut rnd);
         Ok(FrameBody::Welcome {

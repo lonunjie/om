@@ -3293,6 +3293,7 @@ fn talk_it_out(ps: &mut [P], online: &[usize]) -> Vec<(usize, String)> {
         settle_every(ps);
         for i in online.iter().copied() {
             moved |= !ps[i].pump_lane().is_empty();
+            ps[i].pending_refresh();
             let _ = ps[i].pending_retry();
         }
         if !moved && online.iter().all(|i| ps[*i].outbox().is_empty()) {
@@ -4039,3 +4040,9 @@ fn chosen_admin_rights_hold_for_a_device_that_gets_them_late() {
         "not_authorized"
     );
 }
+
+#[path = "groups_carriage_2b/member_invite.rs"]
+mod member_invite;
+
+#[path = "groups_carriage_2b/moderation.rs"]
+mod moderation;

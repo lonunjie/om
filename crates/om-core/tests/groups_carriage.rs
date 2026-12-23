@@ -379,6 +379,7 @@ fn lane_events_need_the_group_capability_and_an_accept_is_bounded() {
             room_name: "Book club".into(),
             member_count: Some(2),
             group_profile: Some(3),
+            offer: None,
         },
     )
     .unwrap();
@@ -419,6 +420,7 @@ fn lane_events_need_the_group_capability_and_an_accept_is_bounded() {
         invite_id: id,
         releases: (0..16).map(rel).collect(),
         head: vec![0; 10],
+        consent: None,
     };
     assert!(
         lane_event(
@@ -1026,6 +1028,7 @@ fn an_accept_for_an_unknown_invite_id_is_dropped_with_no_state_change() {
     let wire = GroupWire::Accept {
         invite_id: hex(&[0x66; 16]),
         releases,
+        consent: None,
     };
     p[1].rt.supply_routes(4);
     let rel = p[1].rel.clone();

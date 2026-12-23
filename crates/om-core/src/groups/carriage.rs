@@ -108,6 +108,11 @@ pub const FK_KEY_UPDATE: u64 = 11;
 pub const FK_READD_REQUEST: u64 = 12;
 /// The Commit that adds such a device again (ADR-0367).
 pub const FK_RECOVERY: u64 = 13;
+/// An accepted invitation of a member who cannot admit, handed to an admin's device (ADR-0372). Never large.
+pub const FK_MEMBER_INVITE: u64 = 14;
+/// Non-critical extensions of the lane events (ADR-0372): the signed offer of an Invite, the signed consent of an Accept.
+pub const EXT_INVITE_OFFER: &str = "om.group.invite-offer.v1";
+pub const EXT_INVITE_CONSENT: &str = "om.group.invite-consent.v1";
 /// The largest body a large frame carries (ADR-0336): 32 MiB in at most [`MAX_LARGE_PIECES`] pieces. Before ADR-0336
 /// this was the attachment scheme's one-piece bound, which still bounds each piece ([`MAX_PIECE_BODY`]).
 pub const MAX_LARGE_BODY: usize = 32 * 1024 * 1024;
@@ -629,6 +634,14 @@ pub enum FrameBody {
         commit: Vec<u8>,
         request: Vec<u8>,
     },
+    /// `frame-body-member-invite` (kind 14, ADR-0372): the signed offer and the signed consent, what the invited person
+    /// released, and the proof of their account.
+    MemberInvite {
+        offer: Vec<u8>,
+        consent: Vec<u8>,
+        releases: Vec<Release>,
+        head: AccountHead,
+    },
 }
 
 /// Where a migration Welcome's successor ratchet tree is (ADR-0286, exactly one of fields 2 and 3; ADR-0322).
@@ -867,6 +880,7 @@ impl FrameBody {
             FrameBody::MigrationWelcome { .. } => FK_MIGRATION_WELCOME,
             FrameBody::KeyUpdate { .. } => FK_KEY_UPDATE,
             FrameBody::ReaddRequest { .. } => FK_READD_REQUEST,
+            FrameBody::MemberInvite { .. } => FK_MEMBER_INVITE,
             FrameBody::Recovery { .. } => FK_RECOVERY,
         }
     }
@@ -1113,6 +1127,17 @@ fn encode_body(body: &FrameBody) -> Vec<u8> {
             (0, V::B(binding.clone())),
             (1, V::B(commit.clone())),
         ])),
+        FrameBody::MemberInvite {
+            offer,
+            consent,
+            releases,
+            head,
+        } => cbor::encode(&V::M(vec![
+            (0, V::B(offer.clone())),
+            (1, V::B(consent.clone())),
+            (2, V::A(releases.iter().map(release_v).collect())),
+            (3, head_v(head)),
+        ])),
         FrameBody::ReaddRequest { request } => {
             cbor::encode(&V::M(vec![(0, V::B(request.clone()))]))
         }
@@ -1194,6 +1219,7 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
         FK_KEY_UPDATE if max == MAX_FRAME_BODY => "FrameBodyKeyUpdate",
         FK_READD_REQUEST if max == MAX_FRAME_BODY => "FrameBodyReaddRequest",
         FK_RECOVERY => "FrameBodyRecovery",
+        FK_MEMBER_INVITE if max == MAX_FRAME_BODY => "FrameBodyMemberInvite",
         // A migration Welcome is never inside a blob: its tree goes as a blob of its own (ADR-0322).
         FK_MIGRATION_WELCOME if max == MAX_FRAME_BODY => "FrameBodyMigrationWelcome",
         _ => return drop_("frame_invalid"),
@@ -1310,6 +1336,12 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
         FK_KEY_UPDATE => FrameBody::KeyUpdate {
             binding: c(c(b.get(0))?.b())?.to_vec(),
             commit: nonempty(c(c(b.get(1))?.b())?)?,
+        },
+        FK_MEMBER_INVITE => FrameBody::MemberInvite {
+            offer: c(c(b.get(0))?.b())?.to_vec(),
+            consent: c(c(b.get(1))?.b())?.to_vec(),
+            releases: arr(2)?.iter().map(release).collect::<R<_>>()?,
+            head: account_head(c(b.get(3))?)?,
         },
         FK_READD_REQUEST => FrameBody::ReaddRequest {
             request: c(c(b.get(0))?.b())?.to_vec(),
@@ -1919,6 +1951,12 @@ pub struct RoomHead {
     /// pending in this Room and the pin is not used.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub conflict: bool,
+    /// The signed head and the lineage it was proven with, kept so that this device can pass the proof on to a person it
+    /// adds later (ADR-0372). Empty on a pin made before that.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub head: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chain: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -2262,11 +2300,15 @@ pub enum LaneBody {
         member_count: Option<u64>,
         /// The Room's crypto profile (key 5; keys 3 and 4 stay unknown, as the frozen vectors pin); absent means the classical profile 2, which is never written (ADR-0306).
         group_profile: Option<u64>,
+        /// `signed-GroupInviteOffer` (ADR-0372), when the inviter cannot add people alone.
+        offer: Option<Vec<u8>>,
     },
     Accept {
         invite_id: [u8; 16],
         releases: Vec<Release>,
         head: Vec<u8>,
+        /// `signed-GroupInviteConsent` (ADR-0372), the answer to such an offer.
+        consent: Option<Vec<u8>>,
     },
     Decline {
         invite_id: [u8; 16],
@@ -2299,6 +2341,7 @@ impl LaneBody {
                 room_name,
                 member_count,
                 group_profile,
+                offer: _,
             } => {
                 let mut m = vec![(0, V::B(invite_id.to_vec())), (1, V::T(room_name.clone()))];
                 if let Some(n) = member_count {
@@ -2313,6 +2356,7 @@ impl LaneBody {
                 invite_id,
                 releases,
                 head,
+                consent: _,
             } => V::M(vec![
                 (0, V::B(invite_id.to_vec())),
                 (1, V::A(releases.iter().map(release_v).collect())),
@@ -2328,6 +2372,30 @@ impl LaneBody {
             }
         }
     }
+}
+
+/// The one non-critical extension a lane event may carry: its id and the signed object inside.
+fn lane_extension(body: &LaneBody) -> Option<V> {
+    let (id, signed) = match body {
+        LaneBody::Invite { offer: Some(o), .. } => (EXT_INVITE_OFFER, o),
+        LaneBody::Accept {
+            consent: Some(x), ..
+        } => (EXT_INVITE_CONSENT, x),
+        _ => return None,
+    };
+    let entry = V::M(vec![
+        (0, V::Bool(false)),
+        (1, V::M(vec![(0, V::B(signed.clone()))])),
+    ]);
+    Some(V::TM(vec![(id.to_string(), entry)]))
+}
+
+/// The signed object of extension `id`, unverified; anything malformed is as if it were not there (ADR-0155).
+fn lane_signed(ev: &events::Event, id: &str) -> Option<Vec<u8>> {
+    let all = ev.extensions.as_ref()?.tm().ok()?;
+    let (_, entry) = all.iter().find(|(k, _)| k == id)?;
+    let value = entry.get(1).ok()?;
+    Some(value.get(0).ok()?.b().ok()?.to_vec())
 }
 
 fn lane_capability(kind: u64) -> &'static str {
@@ -2359,7 +2427,7 @@ pub fn lane_event(
         body: body.to_v(),
     }
     .encode_full(
-        None,
+        lane_extension(body),
         Some(V::A(vec![V::T(lane_capability(body.kind()).to_string())])),
     );
     if bytes.len() > MAX_ACCEPT_BYTES {
@@ -2407,6 +2475,7 @@ pub fn parse_lane_event(bytes: &[u8]) -> R<(events::Event, LaneBody)> {
                     p => Some(p),
                 },
             },
+            offer: lane_signed(&ev, EXT_INVITE_OFFER),
         },
         KIND_ACCEPT => LaneBody::Accept {
             invite_id: bytes16(c(ev.body.get(0))?)?,
@@ -2415,6 +2484,7 @@ pub fn parse_lane_event(bytes: &[u8]) -> R<(events::Event, LaneBody)> {
                 .map(release)
                 .collect::<R<_>>()?,
             head: c(c(ev.body.get(2))?.b())?.to_vec(),
+            consent: lane_signed(&ev, EXT_INVITE_CONSENT),
         },
         KIND_DECLINE => LaneBody::Decline {
             invite_id: bytes16(c(ev.body.get(0))?)?,

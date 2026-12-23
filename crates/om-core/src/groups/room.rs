@@ -8,7 +8,8 @@
 //! explicit confirmation and to announce the change to every member. The cryptographic floor is not touched by any
 //! profile (SECURITY_PRIVACY_PROFILES section 1).
 
-use super::{GroupError, GroupState, R, RoleDef, err};
+use super::moderation::{Limit, Moderation};
+use super::{GroupError, GroupState, Principal, R, RoleDef, err};
 use serde::{Deserialize, Serialize};
 
 pub const RECOMMENDED: u64 = 1;
@@ -99,6 +100,30 @@ pub enum Setting {
     Successor {
         account: String,
     },
+    /// Block `account` (hex) from the group, or let them be invited again (ADR-0371). Blocking a member also takes them
+    /// out. `until` (seconds) is when an admin's device lifts it; without it somebody does.
+    Ban {
+        account: String,
+        banned: bool,
+        #[serde(default)]
+        until: Option<u64>,
+    },
+    /// Seconds between two messages of one member (1 to 86400); `None` turns it off (ADR-0371). Each member's own app
+    /// keeps it; nobody else can.
+    SlowMode(Option<u64>),
+    /// What the member `account` (hex) may not do: exactly `limits`, none to lift them all (ADR-0371). `until` as for
+    /// [`Setting::Ban`].
+    Limits {
+        account: String,
+        limits: Vec<Limit>,
+        #[serde(default)]
+        until: Option<u64>,
+    },
+    /// Pause the member `account` (hex) until about `until` (seconds), or lift the pause with `None` (ADR-0371).
+    Timeout {
+        account: String,
+        until: Option<u64>,
+    },
     /// The group's name and description (`control.profile.set`); an empty description removes it.
     Profile {
         name: String,
@@ -154,6 +179,7 @@ pub fn members_may(g: &GroupState, right: MemberRight) -> bool {
 pub enum AdminRight {
     ChangeInfo,
     DeleteMessages,
+    /// With it come blocking, pausing, limits and slow mode ([`with_remove_people`]).
     RemovePeople,
     /// Invite, and complete the joining of an invited person.
     AddPeople,
@@ -188,6 +214,17 @@ impl AdminRight {
             Self::AddAdmins => &["room.manage_roles"],
         }
     }
+}
+
+/// What the right to remove people brings beside removing (ADR-0371): blocking, pausing, limits and slow mode, where the
+/// group's `Admin` role has them. A group from before them has nobody who could give them.
+pub fn with_remove_people(g: &GroupState) -> Vec<String> {
+    let whole = admin_role(g).map(|r| &r.grants[..]).unwrap_or_default();
+    super::moderation::ADMIN_CAPS
+        .iter()
+        .filter(|c| whole.iter().any(|w| w == *c))
+        .map(|c| c.to_string())
+        .collect()
 }
 
 /// What an admin's own role holds beside the chosen rights, so that an admin can speak when members cannot.
@@ -322,6 +359,7 @@ pub fn custom(g: &GroupState) -> bool {
 pub struct Change {
     /// A stable code: `join_rule`, `new_device_policy`, `history_policy`, `members_may_invite`, `disappearing_timer`,
     /// `security_profile`, and for people `admin_added`, `admin_removed`, `in_charge_added`, `in_charge_removed`.
+    /// `person_...` (ADR-0371): `to` is the account.
     /// `change_not_kept`: a change of this person lost against one made at the same time (ADR-0367); told only here.
     pub field: String,
     pub from: String,
@@ -348,6 +386,12 @@ pub fn label(field: &str) -> &'static str {
         "admin_removed" => "No longer an admin",
         "in_charge_added" => "Now in charge",
         "change_not_kept" => "A change that was not kept",
+        "person_blocked" => "Blocked from the group",
+        "person_unblocked" => "No longer blocked",
+        "person_paused" => "Paused",
+        "person_unpaused" => "No longer paused",
+        "person_limits" => "What a member may not do",
+        "slow_mode" => "Slow mode",
         "in_charge_removed" => "No longer in charge",
         "join_rule" => "Do new people need an admin's OK?",
         "history_policy" => "Earlier messages for new people",
@@ -494,7 +538,43 @@ pub fn diff(before: &GroupState, after: &GroupState) -> Vec<Change> {
             loosened,
         );
     }
+    moderation_diff(&before.moderation(), &after.moderation(), &mut ch);
     out
+}
+
+/// What changed about people an admin acted on (ADR-0371): `to` is the account. None of it changes who can join or read
+/// by itself, so none of it is "loosened".
+fn moderation_diff(
+    b: &Moderation,
+    a: &Moderation,
+    ch: &mut impl FnMut(&str, String, String, bool),
+) {
+    if b.slow_mode != a.slow_mode {
+        let w = |x: Option<u64>| x.map_or("off".to_string(), |n| n.to_string());
+        ch("slow_mode", w(b.slow_mode), w(a.slow_mode), false);
+    }
+    let mut person = |field: &str, p: &Principal| {
+        ch(field, String::new(), crate::crypto::hex(&p.id), false);
+    };
+    for x in a.bans.iter().filter(|x| !b.banned(&x.who)) {
+        person("person_blocked", &x.who);
+    }
+    for x in b.bans.iter().filter(|x| !a.banned(&x.who)) {
+        person("person_unblocked", &x.who);
+    }
+    for x in a.timeouts.iter().filter(|x| b.timeout(&x.who) != Some(*x)) {
+        person("person_paused", &x.who);
+    }
+    for x in (b.timeouts.iter()).filter(|x| a.timeout(&x.who).is_none()) {
+        person("person_unpaused", &x.who);
+    }
+    // Set, changed or lifted: the member list says what holds now.
+    for x in (a.restrictions.iter()).filter(|x| b.restriction(&x.who) != Some(*x)) {
+        person("person_limits", &x.who);
+    }
+    for x in (b.restrictions.iter()).filter(|x| a.restriction(&x.who).is_none()) {
+        person("person_limits", &x.who);
+    }
 }
 
 /// A change refused until the person explicitly confirms it (the typed refusal of an unconfirmed loosening).

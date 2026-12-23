@@ -17,7 +17,7 @@ use crate::groups::journal::{LeafExpected, reanchor};
 /// Waits between requests, in seconds; the last one repeats while the device waits.
 const RETRY_S: [u64; 5] = [60, 120, 300, 900, 3600];
 /// After that, about once a day.
-const SLOW_MS: u64 = 24 * 60 * 60 * 1000;
+pub(super) const SLOW_MS: u64 = 24 * 60 * 60 * 1000;
 /// How long after coming back this device asks again for its lost changes.
 const AGAIN_MS: u64 = 60 * 1000;
 /// Request ids that may still be answered.
@@ -27,8 +27,19 @@ const KEY_PACKAGE_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 /// One device is added again at most this often per hour, and this many answers are remembered.
 const READDS_PER_HOUR: usize = 3;
 const MAX_ANSWERED: usize = 64;
+/// How long an admin's device waits for each device whose turn to lift something comes before its own (ADR-0371).
+const END_TURN_S: u64 = 60;
 /// Queued frames beyond which events wait to be sent again, so that a repair never fills the outbox.
 const SEND_AGAIN_ROOM: usize = cg::MAX_OUTBOX / 2;
+
+/// How long to wait after request number `tries` (from 0) before the next one.
+pub(super) fn wait_ms(tries: u32) -> u64 {
+    if tries + 1 < FAST_TRIES {
+        RETRY_S[(tries as usize).min(RETRY_S.len() - 1)] * 1000
+    } else {
+        SLOW_MS
+    }
+}
 
 impl AppState {
     /// Whether [`Self::group_converge`] has something to do.
@@ -36,6 +47,66 @@ impl AppState {
         self.group_past
             .iter()
             .any(|(conv, p)| self.group_past_due(conv, p, now_ms))
+            || self.group_member_invites_due(now_ms)
+            || (self.groups.iter()).any(|(conv, g)| self.group_ends_due(conv, g, now_ms))
+    }
+
+    /// Whether to look for a block, pause or limit of this group to lift (ADR-0371). Every member's device knows when
+    /// one is due; only an admin's finds something to do, and the others look again a minute later.
+    fn group_ends_due(&self, conv: &str, g: &GroupRec, now_ms: u64) -> bool {
+        g.next_end_s.is_some_and(|t| t <= now_ms / 1000)
+            && self.group_ends_next.get(conv).is_none_or(|t| *t <= now_ms)
+            && !self.group_busy(conv)
+            && !self.group_behind_hex(conv)
+            && !self.group_leaving.contains(conv)
+    }
+
+    /// Lift the first block, pause or limit whose time has come and whose turn is this device's: the devices of all
+    /// admins who may lift it take turns by DeviceID, one every [`END_TURN_S`] (ADR-0122 rule 10, ADR-0371).
+    fn group_end_one(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let g = self.group_state(conv)?;
+        let hash = g.hash();
+        let device = ctx.engine.device_id().to_vec();
+        let me = Principal::account(ctx.my_account.clone());
+        let x = g.moderation();
+        for (operation, who, until) in x.ends() {
+            if until > ctx.now_ms / 1000 {
+                continue;
+            }
+            let id = super::super::moderation::end_id(&hash, operation, &who, &device);
+            let body = intent_body(&g, &id, operation, 1, x.end_args(operation, &who));
+            let intent = Intent::decode(&body)?;
+            let may = |p: &Principal| apply(&g, &intent, p, g.mls_epoch_ref + 1).is_ok();
+            if !may(&me) {
+                continue;
+            }
+            let dir = self.group_dir(conv);
+            let mut answer: BTreeMap<&String, bool> = BTreeMap::new();
+            let mut turn = 0;
+            for (_, r) in dir.iter().take_while(|(d, _)| **d != h(&device)) {
+                let yes = match answer.get(&r.account) {
+                    Some(y) => *y,
+                    None => may(&Principal::account(un(&r.account)?)),
+                };
+                answer.insert(&r.account, yes);
+                turn += u64::from(yes);
+            }
+            if until.saturating_add(turn * END_TURN_S) > ctx.now_ms / 1000 {
+                continue;
+            }
+            let id = self.group_prepare_intent(ctx, &body, &CommitPlan::Update, &me.id, None)?;
+            rep.out
+                .extend(self.group_commit_wires(conv, &device, &id, &device, vec![])?);
+            rep.events
+                .push(GroupEvent::CommitPrepared { intent_id: id });
+            return Ok(());
+        }
+        Ok(())
     }
 
     fn group_past_due(&self, conv: &str, p: &GroupPast, now_ms: u64) -> bool {
@@ -93,6 +164,46 @@ impl AppState {
                         w.next_ms = w.next_ms.max(later);
                     }
                 }
+            }
+        }
+        let ends: Vec<String> = (self.groups.iter())
+            .filter(|(conv, g)| self.group_ends_due(conv, g, ctx.now_ms))
+            .map(|(conv, _)| conv.clone())
+            .collect();
+        for conv in ends {
+            let mut trial = self.clone();
+            let snapshot = zeroize::Zeroizing::new(ctx.engine.snapshot());
+            let mut rep = GroupReply::default();
+            let done = un(&conv)
+                .and_then(|c| trial.group_end_one(ctx, &c, &mut rep))
+                .and_then(|()| trial.carry_outbox_add(&rep, ctx.now_ms / 1000));
+            match done {
+                Ok(()) => {
+                    *self = trial;
+                    if !rep.events.is_empty() {
+                        // The next one follows as soon as this one is through.
+                        all.push(rep);
+                        continue;
+                    }
+                }
+                Err(_) => mls(ctx.engine.restore_snapshot(&snapshot))?,
+            }
+            self.group_ends_next
+                .insert(conv, ctx.now_ms.saturating_add(END_TURN_S * 1000));
+        }
+        if self.group_member_invites_due(ctx.now_ms) {
+            let mut trial = self.clone();
+            let snapshot = zeroize::Zeroizing::new(ctx.engine.snapshot());
+            let mut rep = GroupReply::default();
+            let done = (trial.group_member_invites_step(ctx, &mut rep))
+                .and_then(|()| trial.carry_outbox_add(&rep, ctx.now_ms / 1000));
+            match done {
+                Ok(()) => {
+                    *self = trial;
+                    all.push(rep);
+                }
+                // The outbox is full: they stay due.
+                Err(_) => mls(ctx.engine.restore_snapshot(&snapshot))?,
             }
         }
         Ok(all)
@@ -185,11 +296,7 @@ impl AppState {
         };
         let id = h(&rand16(ctx.rng));
         let w = &mut self.group_past.get_mut(conv).expect("listed").wanted[i];
-        w.next_ms = ctx.now_ms.saturating_add(if w.tries + 1 < FAST_TRIES {
-            RETRY_S[(w.tries as usize).min(RETRY_S.len() - 1)] * 1000
-        } else {
-            SLOW_MS
-        });
+        w.next_ms = ctx.now_ms.saturating_add(wait_ms(w.tries));
         w.tries += 1;
         w.key_package = Some(key_package.clone());
         w.asked.push(id.clone());
@@ -720,6 +827,7 @@ impl AppState {
                     vec![]
                 };
                 self.group_after_change(conv, &before, &st, &by, ctx.now_ms, rep);
+                self.group_member_invites_lost(ctx, &before, &w.parent.open()?, &st, rep)?;
                 rep.events.push(GroupEvent::CaughtUp {
                     conversation_id: conv.to_vec(),
                 });
@@ -817,6 +925,10 @@ impl AppState {
             let Some(intent) = un(&body).ok().and_then(|b| Intent::decode(&b).ok()) else {
                 continue; // a key update or a recovery carries none
             };
+            // Nobody asked for this one: if it is still due, it is found again by itself.
+            if super::super::moderation::is_end(&intent, ctx.engine.device_id()) {
+                continue;
+            }
             match self.group_again_one(ctx, conv, &id, &intent, rep) {
                 Ok(()) => {}
                 // another change of this device goes first: this one keeps its place
@@ -871,6 +983,12 @@ impl AppState {
                     return Ok(());
                 };
                 inv.intent_id = None;
+                // The member whose invitation it was asks again, with a new KeyPackage if it is needed (ADR-0372).
+                if inv.invited_by.is_some() {
+                    let id = inv.id.clone();
+                    self.group_member_invite_forget(&id, false);
+                    return Ok(());
+                }
                 let person = Principal::account(un(&inv.peer_account)?);
                 if inv.releases.iter().any(|r| there.contains_key(&r.device))
                     || (inv.rejoin.is_none() && g.member(&person).is_some())
@@ -891,6 +1009,7 @@ impl AppState {
                         conversation_id: inv.conversation_id.clone(),
                         name: inv.group_name.clone(),
                         profile: inv.profile,
+                        offer: inv.offer.clone(),
                     }),
                 });
                 Ok(())
@@ -914,7 +1033,8 @@ impl AppState {
                     return Ok(());
                 }
                 let mine = ctx.my_account.clone();
-                let id = self.group_prepare_intent(ctx, &body, &CommitPlan::Update, &mine, None)?;
+                let plan = self.group_change_plan(&g, &Intent::decode(&body)?)?;
+                let id = self.group_prepare_intent(ctx, &body, &plan, &mine, None)?;
                 let my_dev = ctx.engine.device_id().to_vec();
                 rep.out
                     .extend(self.group_commit_wires(conv, &my_dev, &id, &my_dev, vec![])?);
