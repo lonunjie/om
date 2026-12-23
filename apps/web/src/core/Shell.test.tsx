@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -421,5 +421,28 @@ describe("settings pages for a screen reader", () => {
       expect(`${String(at - level > 1)} ${h.textContent}`).toBe(`false ${h.textContent}`);
       level = at;
     }
+  });
+});
+
+describe("typed words stay in the message box", () => {
+  it("keeps focus and text while the chat list changes, and keeps the text when the box is taken away and put back", async () => {
+    const profileId = asProfileId("me");
+    const client = createHarness({ env: {}, clock: () => 1000 });
+    client.seedProfile({ profileId, label: "Me", conversations: [contact("bob", "Bob"), contact("ann", "Ann")] });
+    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+    const store = createProfileScopedState(createMemoryKeyValue());
+    window.history.replaceState(null, "", "/");
+    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} /></ProfileProvider>);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("option", { name: /Bob/ }));
+    const box = await screen.findByRole("textbox");
+    await user.type(box, "half a sentence");
+    await act(async () => { await client.dispatch({ kind: "SetContactNickname", ctx: services.ctx, operationId: asOperationId("nick"), conversationId: asConversationId("ann"), nickname: "Annie" }); });
+    expect(document.activeElement).toBe(box);
+    expect((box as HTMLTextAreaElement).value).toBe("half a sentence");
+    act(() => { window.history.pushState(null, "", "/settings"); window.dispatchEvent(new PopStateEvent("popstate")); });
+    expect(box.isConnected).toBe(false);
+    act(() => { window.history.replaceState(null, "", "/chats#bob"); window.dispatchEvent(new PopStateEvent("popstate")); });
+    expect((await screen.findByRole<HTMLTextAreaElement>("textbox")).value).toBe("half a sentence");
   });
 });
