@@ -84,3 +84,6 @@ The operator delegated the ruling ("decide") and the budget in item 3 is clarifi
 ## Revisit
 
 Switch to D (same engine, same shims, a separate module with an additive host import) only if the measured size breaches the budget or a reviewer rules that the snapshot must not share a memory with the UI-facing bridge. The `GroupCrypto` boundary is designed so that this is an adapter change, not a redesign.
+
+## Amendment 2026-12-23: the release build optimises for size
+The groups module had grown past the limit (2,234,988 raw and 665,116 gzip bytes of difference against 2,169,546 and 652,950). Instead of raising it, the release profile now builds at `opt-level = "s"` with the cipher and hash crates named in [`Cargo.toml`](../Cargo.toml) kept at 3. Measured after the change: 1,672,697 raw, 453,765 gzip. The limit is unchanged. No phone or browser speed measurement was made; the Core and groups driver tests run in the same time as before on a desktop.
