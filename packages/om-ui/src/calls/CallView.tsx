@@ -1,4 +1,5 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { focusLost } from "../shell/primitives/focus";
 import type { CallNotice, CallReason, CallState, CallView as CoreCallView } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
@@ -53,6 +54,14 @@ interface CallViewProps {
 export function CallView({ copy, call, name, identity, pending, canUseCallRoute, error, media, cameraAvailable, onAnswer, onEnd, onToggle, onDismiss, onRetry }: CallViewProps) {
   const titleId = useId();
   const reducedMotion = useReducedMotion();
+  // Answer and Decline go once the call moves on, and Hang up goes when it ends: keep the keyboard in the call.
+  const root = useRef<HTMLElement>(null);
+  const state = call?.state;
+  const was = useRef(state);
+  useEffect(() => {
+    if (was.current !== undefined && was.current !== state && focusLost()) root.current?.querySelector<HTMLElement>(".om-call__controls button:last-of-type")?.focus({ preventScroll: true });
+    was.current = state;
+  }, [state]);
   if (call === null && !pending && error === null) return null;
   const incoming = call?.state === "incoming";
   const ended = call?.state === "ended" || call?.state === "failed";
@@ -64,7 +73,7 @@ export function CallView({ copy, call, name, identity, pending, canUseCallRoute,
     ? copy.incoming(name, call.media === "video" ? copy.video : copy.audio)
     : call ? copy.withContact(name) : copy.state.starting;
   return (
-    <section className="om-call" aria-labelledby={titleId}>
+    <section ref={root} className="om-call" aria-labelledby={titleId}>
       <div role="status" aria-live="polite" aria-atomic="true">
         <Text as="h2" id={titleId} weight="bold" className="om-call__title">
           {incoming ? <span className={pending || reducedMotion ? undefined : "om-call__pulse"}>

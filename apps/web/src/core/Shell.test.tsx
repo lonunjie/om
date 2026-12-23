@@ -405,3 +405,14 @@ describe("the New chat shortcut", () => {
     expect(window.location.search).toBe("");
   });
 });
+
+describe("settings pages for a screen reader", () => {
+  const rules = { "color-contrast": { enabled: false }, region: { enabled: false } };
+  // Heading order is not checked: a section under a page title can skip a level.
+  it.each(["/", "/settings", "/settings/profile", "/settings/privacy", "/settings/notifications", "/settings/devices", "/settings/recovery", "/settings/protection", "/settings/display", "/settings/storage", "/settings/backup", "/settings/advanced", "/settings/help", "/settings/about", "/settings/appearance", "/settings/beacon", "/settings/delivery", "/settings/lock", "/settings/alerts"])("%s passes the checker", async (path) => {
+    await mount([contact("a", "Sam")], [], undefined, undefined, path);
+    await new Promise((r) => setTimeout(r, 100));
+    const found = (await axe.run(document.body, { rules: { ...rules, "heading-order": { enabled: false } } })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 120)).join(" | ")}`);
+    expect(found).toEqual([]);
+  });
+});

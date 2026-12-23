@@ -52,7 +52,7 @@ export function announceMountedStatuses(root: HTMLElement = document.body): { re
   };
   const hear = (line: Element): void => {
     after(ANNOUNCE_DELAY_MS, () => {
-      const text = line.textContent?.trim() ?? "";
+      const text = line.textContent.trim();
       if (text === "" || !line.isConnected || unheard(line)) return;
       const region = regionFor(line);
       if (!region.queue.includes(text)) region.queue.push(text);
@@ -64,7 +64,7 @@ export function announceMountedStatuses(root: HTMLElement = document.body): { re
     for (const slot of node.querySelectorAll(SLOT)) prepare(slot);
     // Only lines that arrive already worded; an empty one that is filled later announces itself.
     for (const line of [...(node.matches(STATUS) ? [node] : []), ...node.querySelectorAll(STATUS)]) {
-      if ((line.textContent?.trim() ?? "") !== "") hear(line);
+      if (line.textContent.trim() !== "") hear(line);
     }
   };
   const watch = new MutationObserver((changes) => {

@@ -35,6 +35,13 @@ function props() {
 }
 
 describe("live calls", () => {
+  it("keeps the keyboard in the call when Answer goes away", () => {
+    const view = render(<CallView {...props()} />);
+    screen.getByRole("button", { name: "Answer audio" }).focus();
+    view.rerender(<CallView {...props()} call={{ ...incoming, state: "active" }} />);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "End call" }));
+  });
+
   it("announces the caller and profile, and answers audio only when chosen", () => {
     const p = props();
     render(<CallView {...p} />);

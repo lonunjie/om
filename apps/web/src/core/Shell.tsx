@@ -886,7 +886,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     const titled = settings === "profile" || shown.length > 1;
     // Every part carries its own heading, so a section adds none (two headings with one name would read twice).
     const passSection = (pass: SettingsPass, section: SettingsSection) => (
-      <section key={section} className={section === "delete" ? "om-settings-section om-settings-section--danger" : "om-settings-section"} data-settings-section={section} aria-label={sectionTitles()[section].title}>
+      <section key={section} className={section === "delete" ? "om-settings-section om-settings-section--danger" : "om-settings-section"} data-settings-section={section}>
         <SettingsPassProvider value={pass}><HeadingShift value={titled ? 1 : 0}>{sectionBody(section)}</HeadingShift></SettingsPassProvider>
       </section>
     );

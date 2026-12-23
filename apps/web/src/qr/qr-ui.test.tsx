@@ -59,7 +59,7 @@ describe("useQrScanner", () => {
   });
 
   it("holds Tab inside the dialog, closes on Escape and hands focus back", async () => {
-    vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getUserMedia: () => new Promise(() => undefined) } });
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: () => new Promise(() => undefined) } });
     // jsdom lays nothing out, so nothing has an offsetParent
     Object.defineProperty(HTMLElement.prototype, "offsetParent", { configurable: true, get(this: HTMLElement) { return this.parentElement; } });
     const user = userEvent.setup();
