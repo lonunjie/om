@@ -79,6 +79,12 @@ impl AppState {
             RecoveryRecordStatus::FinishingSetup
         }
     }
+
+    /// Recovery needs a new safety code. Two main devices would both have to sign one, and no such approval exists, so
+    /// the code is replaced before there is a second (ADR-0374, amendment 2026-12-24).
+    pub(crate) fn new_code_before_main_device(&self, now_ms: u64) -> bool {
+        self.recovery_record_status(now_ms) == RecoveryRecordStatus::NeedsNewKey
+    }
 }
 
 /// Why a record was not sealed.

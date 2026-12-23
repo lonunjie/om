@@ -140,6 +140,27 @@ describe("Devices screen", () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 
+  it("asks for a new safety code before it offers a second main device", async () => {
+    const { h, services } = setup();
+    const devices = await h.query({ kind: "GetDevices", ctx: services.ctx });
+    const usedCode = {
+      ...devices,
+      newCodeBeforeMainDevice: true,
+      devices: devices.devices.map((d) => d.id === "d-tablet" ? { ...d, actions: ["promote"] as const } : d),
+    };
+    const open = vi.fn();
+    const { container } = render(<DevicesScreen services={withDeviceView(services, usedCode)} copy={testDevicesCopy}
+      recoveryPaused={{ action: "Make a new safety code", pausedBody: "Updates are paused", open }} />);
+    await userEvent.click(await screen.findByRole("button", { name: /Tablet/ }));
+    await userEvent.click(screen.getByRole("button", { name: testDevicesCopy.controller.promote }));
+    expect(await screen.findByText(testDevicesCopy.controller.newCodeFirst)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: testDevicesCopy.controller.promote })).toBeNull();
+    expect(await axeViolations(container)).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Make a new safety code" }));
+    expect(open).toHaveBeenCalledOnce();
+    expect(await kinds(h, services)).toEqual([]);
+  });
+
   it("Safety Freeze is shown on the reserved surface and no device change is offered", async () => {
     const { services } = setup({ ...THREE, controlState: "safety_freeze" });
     render(<DevicesScreen services={services} copy={testDevicesCopy} />);

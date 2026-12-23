@@ -5470,6 +5470,7 @@ fn devices_view(st: &ProfileState, now_ms: u64) -> DevicesView {
             controller_change: None,
             can_join_controller_change: false,
             recovery_key_replacement_needed: false,
+            new_code_before_main_device: false,
             account_id: None,
             can_close_identity: false,
         };
@@ -5594,6 +5595,9 @@ fn devices_view(st: &ProfileState, now_ms: u64) -> DevicesView {
         recovery_key_replacement_needed: me_active
             && !frozen
             && st.app.recovery_writer.paused_for_exclusion,
+        new_code_before_main_device: me_active
+            && !frozen
+            && st.app.new_code_before_main_device(now_ms),
         account_id: Some(crate::crypto::hex(&head.account_id)),
         can_close_identity: me_active
             && !frozen

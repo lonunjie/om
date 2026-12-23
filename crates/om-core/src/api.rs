@@ -1645,6 +1645,9 @@ pub struct DevicesView {
     pub can_join_controller_change: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub recovery_key_replacement_needed: bool,
+    /// Recovery needs a new safety code, which comes before a second main device (ADR-0374, amendment 2026-12-24).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub new_code_before_main_device: bool,
     /// This identity's AccountID in hex: the target of a `CloseIdentity` confirmation (ADR-0294).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_id: Option<String>,

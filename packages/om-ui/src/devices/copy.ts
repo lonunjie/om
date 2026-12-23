@@ -119,6 +119,8 @@ export interface ControllerChangeCopy {
   readonly promote: string;
   readonly remove: string;
   readonly promotionBody: string;
+  /** Said instead of the promotion while recovery needs a new safety code (ADR-0374). Nothing changed. */
+  readonly newCodeFirst: string;
   readonly removalBody: string;
   readonly removalHere: string;
   readonly join: string;

@@ -50,7 +50,7 @@ Adding a device stays refused for such an account, and replacing the safety code
 
 ## The second controller's status (ADR-0225)
 
-ADR-0225 warned that a second controller could report a used safety code as "ready" once linking works. It does not. The devices from before the recovery may still know the code, so the recovered device does not pass the recovery kit on until the code is replaced. Until then the second controller has no kit and reports recovery as off. After the replacement it gets the new kit. Tests cover both.
+ADR-0225 warned that a second controller could report a used safety code as "ready" once linking works. It does not, and since the amendment below there is no second controller before the code is replaced. The devices from before the recovery may still know the code, so the recovered device does not pass the recovery kit on until the code is replaced. Until then the second controller has no kit and reports recovery as off. After the replacement it gets the new kit. Tests cover both.
 
 ## Groups after a recovery (known limit)
 
@@ -68,13 +68,23 @@ The kept proof also tells a removed device from an unknown one. For devices adde
 
 A way for groups to carry the evidence of a co-signed recovery would need a change to ADR-0229 and to the account-head field.
 
+## Amendment 2026-12-24: the code is replaced before there is a second main device
+
+Changing the recovery policy, and so replacing the safety code, takes a majority of the main devices ([`ACCOUNT_CONTINUITY_AND_CONTROL.md`](../docs/architecture/identity/ACCOUNT_CONTINUITY_AND_CONTROL.md) section 4.1). With one main device that is this device. With two it is both, and approving this change on another device is not built. A person who made a second main device while the code still needed replacing could therefore not replace it any more, and was told to approve on another device, which offers no such thing.
+
+**Ruling.** While recovery needs a new safety code (`needs_new_key`), Core refuses to add a main device (`policy_denied`). It refuses when the approval is asked for, so no link is shown and nothing changes, and once more before it signs, for an approval opened by an earlier build. The device view says so beforehand (`newCodeBeforeMainDevice`). The person who chooses "Make this a main device" reads that the code comes first and that nothing has changed, and gets the action that makes a new one. Adding an ordinary device and removing a main device are not affected.
+
+This adds a refusal and gives no device any authority. The majority rule stays as it is.
+
+**Known limits.** An account that already has two main devices and a used code must remove the second one before it can make a new code. Nothing says so yet. A device whose saved code has no record behind it (status `off`) is not refused, because it may have no place to keep a record. Approving a new code on two main devices would end both limits; it needs its own ceremony.
+
 ## Where did authority go?
 
 Nowhere new. The evidence authorizes nothing by itself, no server's word is taken, and no waiting time is accepted from another device.
 
 ## Tests
 
-- `device_link_after_recovery.rs`: links after a co-signed recovery; refuses before a link is shown after a recovery with the code alone; the second controller's status before and after the code is replaced.
+- `device_link_after_recovery.rs`: links after a co-signed recovery; refuses before a link is shown after a recovery with the code alone; a second main device is refused until the code is replaced, and then both hold the new one.
 - `device_link_bad_dossier.rs`: evidence left out, altered or repeated adopts nothing; the approval refuses by itself, with the account unchanged, when the early check is skipped.
 - `groups_carriage_2b.rs`: the two waiting cases above, and an admin whose proof of a member is behind asks for it first.
 - `devices.test.tsx`: the person sees the plain refusal.

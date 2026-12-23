@@ -63,7 +63,7 @@ export function DevicesScreen({ services, copy, renderQr, scanQr, recoveryPaused
       break;
     case "device": {
       const device = value.devices.find((d) => d.id === view.id);
-      body = device ? <DeviceDetails services={services} copy={copy} view={value} device={device} onBack={toList} /> : <DeviceList services={services} copy={copy} view={value} ops={ops} onOpen={setView} linking={linking} />;
+      body = device ? <DeviceDetails services={services} copy={copy} view={value} device={device} recoveryPaused={recoveryPaused} onBack={toList} /> : <DeviceList services={services} copy={copy} view={value} ops={ops} onOpen={setView} linking={linking} />;
       break;
     }
     case "list":
@@ -205,12 +205,18 @@ interface DeviceDetailsProps {
   readonly copy: DevicesCopy;
   readonly view: DevicesView;
   readonly device: DeviceSummary;
+  readonly recoveryPaused: DevicesScreenProps["recoveryPaused"];
   readonly onBack: () => void;
 }
 
 type Confirming = "suspend" | "revoke" | "promote" | "revoke_with_approval" | null;
 
-function DeviceDetails({ services, copy, view, device, onBack }: DeviceDetailsProps) {
+/** Core refuses a second main device while recovery needs a new safety code; say that, not a general refusal. */
+function promotionOutcome(copy: DevicesCopy): DevicesCopy["outcome"] {
+  return { ...copy.outcome, rejected: { ...copy.outcome.rejected, policy_denied: copy.controller.newCodeFirst } };
+}
+
+function DeviceDetails({ services, copy, view, device, recoveryPaused, onBack }: DeviceDetailsProps) {
   const [confirming, setConfirming] = useState<Confirming>(null);
   const [ran, setRan] = useState<"suspend" | "revoke" | null>(null);
   const op = useOperation(services);
@@ -248,7 +254,15 @@ function DeviceDetails({ services, copy, view, device, onBack }: DeviceDetailsPr
           {device.cautions.map((c) => <li key={c} data-caution={c}>{copy.cautions[c]}</li>)}
         </ul>
       ) : null}
-      {confirming === "promote" || confirming === "revoke_with_approval" ? (
+      {confirming === "promote" && view.newCodeBeforeMainDevice ? (
+        <div className="om-settings__confirm">
+          <Text as="p" role="status">{copy.controller.newCodeFirst}</Text>
+          <div className="om-settings__actions">
+            {recoveryPaused ? <Button variant="primary" onClick={recoveryPaused.open}>{recoveryPaused.action}</Button> : null}
+            <Button variant="quiet" onClick={() => { setConfirming(null); }}>{copy.back}</Button>
+          </div>
+        </div>
+      ) : confirming === "promote" || confirming === "revoke_with_approval" ? (
         <div className="om-settings__confirm">
           <Text as="p">{confirming === "promote" ? copy.controller.promotionBody : copy.controller.removalBody}</Text>
           <div className="om-settings__actions">
@@ -257,7 +271,7 @@ function DeviceDetails({ services, copy, view, device, onBack }: DeviceDetailsPr
             }}>{confirming === "promote" ? copy.controller.promote : copy.controller.remove}</Button>
             <Button variant="quiet" disabled={controllerOp.locked} onClick={() => { setConfirming(null); }}>{copy.back}</Button>
           </div>
-          <OperationStatus state={controllerOp.state} copy={copy.outcome} done="" />
+          <OperationStatus state={controllerOp.state} copy={confirming === "promote" ? promotionOutcome(copy) : copy.outcome} done="" />
         </div>
       ) : actionCopy && confirming ? (
         <div className="om-settings__confirm" role="group" aria-labelledby="om-device-confirm-h" data-action={confirming}>
@@ -336,6 +350,6 @@ function ControllerExchange({ services, copy, change, renderQr }: {
     {change.host || !change.waiting
       ? <Button variant="quiet" disabled={op.locked} onClick={() => { void op.run("cancel-controller-change", params); }}>{c.cancel}</Button>
       : null}
-    <OperationStatus state={op.state} copy={copy.outcome} done="" />
+    <OperationStatus state={op.state} copy={change.remove ? copy.outcome : promotionOutcome(copy)} done="" />
   </section>;
 }

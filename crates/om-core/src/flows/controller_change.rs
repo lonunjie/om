@@ -153,6 +153,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let Some(child) = candidate(&head, &me, &id, remove) else {
             return rej(Unauthorized);
         };
+        // Said before a link is shown (ADR-0374, amendment 2026-12-24).
+        if !remove && self.st.app.new_code_before_main_device(self.now_ms) {
+            return rej(PolicyDenied);
+        }
         if self.st.app.controller_change.is_some() {
             return rej(Conflict);
         }
@@ -325,6 +329,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             self.deposit_ceremony(&c.operation_id, &cap, &c.relay_uri, sealed, false);
             return Ok(());
+        }
+        // An offer made by an earlier build is still open for a few minutes after an update.
+        if !c.remove && self.st.app.new_code_before_main_device(self.now_ms) {
+            return Err(PolicyDenied);
         }
         let raw = unhex(c.request.as_deref().ok_or(StaleState)?).map_err(|_| IntegrityFailure)?;
         let request = verify_request(&c, &head, &creds, &proof, &raw).ok_or(IntegrityFailure)?;

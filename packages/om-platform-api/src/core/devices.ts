@@ -89,6 +89,8 @@ export interface ControllerChangeView {
 export interface DevicesView {
   readonly canJoinControllerChange?: boolean;
   readonly recoveryKeyReplacementNeeded?: boolean;
+  /** Recovery needs a new safety code, which comes before a second main device (ADR-0374, amendment 2026-12-24). */
+  readonly newCodeBeforeMainDevice?: boolean;
   readonly controllerChange?: ControllerChangeView;
   readonly controlState: AccountControlStateCode;
   readonly devices: readonly DeviceSummary[];

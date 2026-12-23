@@ -153,43 +153,100 @@ fn record_status(rt: &Runtime, profile: &str) -> RecoveryRecordStatus {
         .recovery_record_status(0)
 }
 
-/// Links the phone after an approved recovery and gives it control of the account.
-fn second_controller(replace_code: bool) -> (Fresh, NewDevice) {
-    let (w, mut f) = recovered_with_approval();
-    if replace_code {
-        f.rt.set_recovery_place(Some(place()));
-        assert_eq!(
-            f.go("replace", IntentBody::ReplaceRecoveryKey),
-            Some(OutcomeClass::Committed)
-        );
-        // The code is shown once, and saving it is what puts it in force.
-        let _ =
-            f.rt.query::<Option<RecoveryKeyView>>(Query::GetRecoveryKey {
-                ctx: f.ctx.clone(),
+/// Alice makes a new code, sees it once and confirms that she saved it, which puts it in force.
+fn replace_code(f: &mut Fresh) {
+    f.rt.set_recovery_place(Some(place()));
+    assert_eq!(
+        f.go("replace", IntentBody::ReplaceRecoveryKey),
+        Some(OutcomeClass::Committed)
+    );
+    let _ =
+        f.rt.query::<Option<RecoveryKeyView>>(Query::GetRecoveryKey {
+            ctx: f.ctx.clone(),
+            key_operation_id: "replace".into(),
+        });
+    assert_eq!(
+        f.go(
+            "saved",
+            IntentBody::ConfirmRecoveryKeyStored {
                 key_operation_id: "replace".into(),
-            });
-        assert_eq!(
-            f.go(
-                "saved",
-                IntentBody::ConfirmRecoveryKeyStored {
-                    key_operation_id: "replace".into(),
-                }
-            ),
-            Some(OutcomeClass::Committed)
-        );
+            }
+        ),
+        Some(OutcomeClass::Committed)
+    );
+}
+
+/// Links the phone after an approved recovery.
+fn linked_phone(replace_first: bool) -> (Fresh, NewDevice) {
+    let (w, mut f) = recovered_with_approval();
+    if replace_first {
+        replace_code(&mut f);
     }
     let mut n = ask(&w, &mut f);
     assert_eq!(approve(&mut f, &mut n), Some(OutcomeClass::Committed));
+    (f, n)
+}
+
+/// Alice asks to make the phone a main device.
+fn offer_control(f: &mut Fresh, n: &mut NewDevice, op: &str) -> Option<OutcomeClass> {
     let st = ProfileState::decode("probe".into(), &n.rt.store.records("p-n")).unwrap();
     let device = om_core::crypto::hex(&st.device.unwrap().device_id);
     f.rt.dispatch(
         &f.ctx,
-        "offer-control",
+        op,
         intent(serde_json::json!({
             "kind": "OfferControllerChange", "deviceId": device, "remove": false,
         })),
     );
     settle_all(&mut [(&mut f.rt, &f.ctx), (&mut n.rt, &n.ctx)]);
+    f.rt.outcome(&f.ctx, op)
+}
+
+fn controllers(rt: &Runtime, profile: &str) -> usize {
+    let st = ProfileState::decode("probe".into(), &rt.store.records(profile)).unwrap();
+    let chain = st.app.acs_chain.last().expect("an account state");
+    let head = om_core::crypto::cbor::decode(&om_core::crypto::unhex(chain).unwrap()).unwrap();
+    Acs::from_body(head.get(1).unwrap().b().unwrap())
+        .unwrap()
+        .control
+        .len()
+}
+
+fn code_needed_first(f: &Fresh) -> bool {
+    let view: serde_json::Value = f.rt.query(Query::GetDevices { ctx: f.ctx.clone() });
+    view["newCodeBeforeMainDevice"].as_bool().unwrap_or(false)
+}
+
+/// With two main devices a new code needs both to sign, and no such approval exists. So a used code is replaced first:
+/// the second main device is refused before anything changes (ADR-0374, amendment 2026-12-24).
+#[test]
+fn a_used_code_is_replaced_before_there_is_a_second_main_device() {
+    let (mut f, mut n) = linked_phone(false);
+    let before = chain_len(&f.rt, &f.ctx);
+    assert_eq!(record_status(&f.rt, "q"), RecoveryRecordStatus::NeedsNewKey);
+    assert!(code_needed_first(&f));
+    assert_eq!(
+        offer_control(&mut f, &mut n, "too-early"),
+        Some(OutcomeClass::Rejected {
+            reason: RejectReason::PolicyDenied
+        })
+    );
+    assert!(controller_view(&f.rt, &f.ctx).is_null(), "no link is shown");
+    assert_eq!(chain_len(&f.rt, &f.ctx), before, "the account is unchanged");
+    assert_eq!(controllers(&f.rt, "q"), 1);
+    // What the person is told to do first ends the refusal.
+    replace_code(&mut f);
+    assert!(!code_needed_first(&f));
+}
+
+/// Once the code was replaced, the second controller holds the new one and neither asks for another.
+#[test]
+fn a_second_controller_shares_the_code_that_replaced_a_used_one() {
+    let (mut f, mut n) = linked_phone(true);
+    assert_eq!(
+        offer_control(&mut f, &mut n, "offer-control"),
+        Some(OutcomeClass::Committed)
+    );
     let offer = controller_view(&f.rt, &f.ctx);
     n.rt.dispatch(
         &n.ctx,
@@ -200,27 +257,7 @@ fn second_controller(replace_code: bool) -> (Fresh, NewDevice) {
     settle_all(&mut [(&mut f.rt, &f.ctx), (&mut n.rt, &n.ctx)]);
     confirm_change(&mut f.rt, &f.ctx, "confirm-old");
     settle_all(&mut [(&mut f.rt, &f.ctx), (&mut n.rt, &n.ctx)]);
-    let st = ProfileState::decode("probe".into(), &n.rt.store.records("p-n")).unwrap();
-    let chain = st.app.acs_chain.last().expect("an account state");
-    let head = om_core::crypto::cbor::decode(&om_core::crypto::unhex(chain).unwrap()).unwrap();
-    let head = Acs::from_body(head.get(1).unwrap().b().unwrap()).unwrap();
-    assert_eq!(head.control.len(), 2, "the phone controls the account too");
-    (f, n)
-}
-
-/// The devices from before the recovery may still hold the code, so it is not passed on until it is replaced. The second
-/// controller holds no kit and never reports the record as ready (ADR-0225).
-#[test]
-fn a_second_controller_never_reports_ready_on_a_used_code() {
-    let (f, n) = second_controller(false);
-    assert_eq!(record_status(&f.rt, "q"), RecoveryRecordStatus::NeedsNewKey);
-    assert_eq!(record_status(&n.rt, "p-n"), RecoveryRecordStatus::Off);
-}
-
-/// Once the code was replaced, the second controller holds the new one and neither asks for another.
-#[test]
-fn a_second_controller_shares_the_code_that_replaced_a_used_one() {
-    let (f, n) = second_controller(true);
+    assert_eq!(controllers(&n.rt, "p-n"), 2, "the phone controls it too");
     for (rt, profile) in [(&f.rt, "q"), (&n.rt, "p-n")] {
         let status = record_status(rt, profile);
         assert!(

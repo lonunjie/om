@@ -34,6 +34,7 @@ export const testDevicesCopy: DevicesCopy = {
     promote: "Make this a main device",
     remove: "Remove with approval",
     promotionBody: "A main device can approve account changes and help you get your account back.",
+    newCodeFirst: "Make a new safety code first",
     removalBody: "Both main devices must approve this removal. Once removed, this device stops receiving new messages and can't be used on this account again.",
     removalHere: "This will remove the device you're using from your account for good.",
     join: "Open a device approval",
