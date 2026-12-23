@@ -30,6 +30,7 @@ mod ceremony;
 pub(crate) mod controller_change;
 mod expressive;
 mod group_links;
+pub(crate) use blobs::{presentation_of, read_attachments};
 pub use expressive::RoomUpload;
 pub(crate) use group_links::link_op;
 mod group_lane;
@@ -1924,45 +1925,48 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         conv: &str,
     ) -> Result<(), CoreError> {
         let kind = "ForwardMessage";
-        let source = self.st.app.relationships.get(source_conv).and_then(|r| {
-            r.messages
-                .iter()
-                .find(|m| m.id == message_id && !m.lane && !m.deleted)
-        });
-        let text = match source {
-            None => {
-                self.record(
-                    op,
-                    kind,
-                    OutcomeClass::Rejected {
-                        reason: RejectReason::NotFound,
-                    },
-                    None,
-                );
-                return Ok(());
-            }
-            // A disappearing or view-once message never outlives its own terms in another chat.
-            Some(m)
-                if !m.attachments.is_empty()
-                    || m.ext.is_some()
-                    || m.text.trim().is_empty()
-                    || matches!(
-                        m.social.retention,
-                        Some(HistoryRetention::Disappearing | HistoryRetention::ViewOnce)
-                    ) =>
-            {
-                self.record(
-                    op,
-                    kind,
-                    OutcomeClass::Rejected {
-                        reason: RejectReason::Invalid,
-                    },
-                    None,
-                );
-                return Ok(());
-            }
-            Some(m) => m.text.clone(),
+        // A disappearing or view-once message never outlives its own terms in another chat.
+        let source = if self.st.app.groups.contains_key(source_conv) {
+            self.st
+                .app
+                .group_forwardable_text(source_conv, message_id)
+                .map(|t| t.map(str::to_owned))
+        } else {
+            self.st
+                .app
+                .relationships
+                .get(source_conv)
+                .and_then(|r| {
+                    r.messages
+                        .iter()
+                        .find(|m| m.id == message_id && !m.lane && !m.deleted)
+                })
+                .map(|m| {
+                    let plain = m.attachments.is_empty()
+                        && m.ext.is_none()
+                        && !m.text.trim().is_empty()
+                        && !matches!(
+                            m.social.retention,
+                            Some(HistoryRetention::Disappearing | HistoryRetention::ViewOnce)
+                        );
+                    if plain { Ok(m.text.clone()) } else { Err(()) }
+                })
         };
+        let text = match source {
+            Some(Ok(text)) => text,
+            refused => {
+                let reason = if refused.is_some() {
+                    RejectReason::Invalid
+                } else {
+                    RejectReason::NotFound
+                };
+                self.record(op, kind, OutcomeClass::Rejected { reason }, None);
+                return Ok(());
+            }
+        };
+        if self.st.app.groups.contains_key(conv) {
+            return self.send_room_text(op, kind, conv, &text, None, &[], None);
+        }
         self.compose(op, kind, conv, Some(&text), vec![], None, None, &[])
     }
 
@@ -2039,12 +2043,16 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         mentions: &[MentionInput],
         input: &LinkPreviewInput,
     ) -> Result<(), CoreError> {
-        let disappearing = self
-            .st
-            .app
-            .relationships
-            .get(conv)
-            .is_some_and(|r| r.disappear.secs > 0);
+        let room = self.st.app.groups.contains_key(conv);
+        let disappearing = if room {
+            h32(conv).is_ok_and(|c| self.st.app.group_has_timer(&c))
+        } else {
+            self.st
+                .app
+                .relationships
+                .get(conv)
+                .is_some_and(|r| r.disappear.secs > 0)
+        };
         let url = input.url.trim();
         let link = (!disappearing
             && present::link_host(url).is_some()
@@ -2076,6 +2084,25 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             link: Some(link),
             ..Default::default()
         };
+        if room {
+            let mentions: Vec<_> = mentions
+                .iter()
+                .map(|m| crate::groups::flow::GroupMention {
+                    start: m.start as usize,
+                    end: m.end as usize,
+                    account: m.account_id.clone(),
+                })
+                .collect();
+            return self.send_room_text(
+                op,
+                "SendMessage",
+                conv,
+                &draft.text,
+                draft.reply_to.as_deref(),
+                &mentions,
+                present::extensions_value(&ext),
+            );
+        }
         self.send_message_mentioning(
             op,
             conv,
@@ -2084,6 +2111,50 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             mentions,
             Some(ext),
         )
+    }
+
+    /// Send a text into a group from a Core intent (a forward, or a message with a link preview).
+    #[allow(clippy::too_many_arguments)]
+    fn send_room_text(
+        &mut self,
+        op: &OperationId,
+        kind: &str,
+        room: &str,
+        text: &str,
+        reply_to: Option<&str>,
+        mentions: &[crate::groups::flow::GroupMention],
+        extension: Option<V>,
+    ) -> Result<(), CoreError> {
+        let conv = h32(room).map_err(|_| CoreError::Invalid("room id"))?;
+        let sent = self.in_room(|app, ctx| {
+            app.group_send_message(
+                ctx,
+                &conv,
+                crate::groups::flow::RoomMessage {
+                    text,
+                    files: vec![],
+                    reply_to,
+                    mentions,
+                    extension,
+                    presentation: None,
+                },
+            )
+        })?;
+        match sent {
+            Ok(id) => self.record(op, kind, OutcomeClass::Committed, Some(id)),
+            Err(e) => {
+                let reason = match e.0 {
+                    "bad_text" | "bad_mention" => RejectReason::Invalid,
+                    "not_found" | "unknown_group" => RejectReason::NotFound,
+                    "not_authorized" => RejectReason::Unauthorized,
+                    "links_not_allowed" => RejectReason::PolicyDenied,
+                    "slow_mode" => RejectReason::RateLimited,
+                    _ => RejectReason::Unavailable,
+                };
+                self.record(op, kind, OutcomeClass::Rejected { reason }, None);
+            }
+        }
+        Ok(())
     }
 
     fn send_message_mentioning(
@@ -3711,7 +3782,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 if let Some((op, conv, msg)) = info {
                     self.set_outcome(&op, OutcomeClass::Rejected { reason });
                     if matches!(entry.purpose, Purpose::PutBlob { .. })
-                        && self.st.app.room_uploads.remove(&op).is_some()
+                        && self.drop_room_upload(&op)
                     {
                         return Ok(());
                     }

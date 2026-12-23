@@ -4904,6 +4904,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/tests/groups_carriage_2b/files.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/tests/groups_carriage_2b/group_links.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -8146,6 +8153,13 @@
     },
     {
       "path": "decisions/ADR-0367-the-creator-can-leave-and-a-group-does-not-stay-split.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0368-group-files.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

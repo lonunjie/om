@@ -1803,9 +1803,12 @@ fn group_message_json(m: &om_core::groups::flow::GroupMsg) -> Value {
     if !m.mentions.is_empty() {
         v["mentions"] = json!(m.mentions);
     }
-    if let Some((id, attachment)) = &m.attachment_view {
+    if let Some((id, attachments)) = &m.attachment_view {
         v["attachmentMessageId"] = json!(id);
-        v["attachments"] = json!([attachment]);
+        v["attachments"] = json!(attachments);
+    }
+    if let Some(p) = &m.presentation {
+        v["presentation"] = json!(p);
     }
     if m.expressive_fallback {
         v["expressiveFallback"] = json!(true);

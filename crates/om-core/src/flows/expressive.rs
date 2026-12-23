@@ -12,8 +12,41 @@ use crate::groups::{
 pub struct RoomUpload {
     pub room: String,
     pub text: String,
+    /// The first file; the others are in `more` (an older record has only this one).
     pub attachment: AttachRec,
     presentation: Option<media::Presentation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    more: Vec<AttachRec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reply_to: Option<String>,
+    /// The key-23 map (hex) to send with the message: the voice-note hint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    extension: Option<Hex>,
+}
+
+impl RoomUpload {
+    pub(crate) fn files(&self) -> impl Iterator<Item = &AttachRec> {
+        std::iter::once(&self.attachment).chain(&self.more)
+    }
+
+    pub(super) fn files_mut(&mut self) -> impl Iterator<Item = &mut AttachRec> {
+        std::iter::once(&mut self.attachment).chain(&mut self.more)
+    }
+}
+
+/// What one group message with files sends.
+pub(super) struct RoomSend {
+    pub text: String,
+    /// At least one.
+    pub files: Vec<AttachRec>,
+    pub reply_to: Option<String>,
+    pub extension: Option<Hex>,
+    pub presentation: Option<media::Presentation>,
+}
+
+/// The outbox name of the uploads of operation `op`.
+pub(super) fn room_upload_mid(op: &OperationId) -> String {
+    format!("room-upload-{op}")
 }
 
 impl<R: RngCore + CryptoRng> Tx<'_, R> {
@@ -177,7 +210,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         if room {
             let text = presentation.fallback().to_owned();
-            return self.start_room_upload(op, KIND, conv, text, rec, Some(presentation));
+            let send = RoomSend {
+                text,
+                files: vec![rec],
+                reply_to: None,
+                extension: None,
+                presentation: Some(presentation),
+            };
+            return self.start_room_upload(op, KIND, conv, send);
         }
         let inline_fallback_fits =
             target.slot() != Some(media::INLINE) || presentation.fallback().chars().count() <= 128;
@@ -274,9 +314,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         op: &OperationId,
         kind: &str,
         room: &str,
-        text: String,
-        attachment: AttachRec,
-        presentation: Option<media::Presentation>,
+        send: RoomSend,
     ) -> Result<(), CoreError> {
         let refuse = |s: &mut Self, reason| {
             s.record(op, kind, OutcomeClass::Rejected { reason }, None);
@@ -294,40 +332,67 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         {
             return refuse(self, RejectReason::Unavailable);
         }
-        if !self.expressive_enabled || attachment.direct {
+        // Stickers, loops and pack files are expressive media; other files are not.
+        let expressive = send.presentation.is_some()
+            || send
+                .files
+                .iter()
+                .any(|a| rec_ref(a).is_some_and(|r| r.media_type == media::PACK_MEDIA_TYPE));
+        if (expressive && !self.expressive_enabled) || send.files.iter().any(|a| a.direct) {
             return refuse(self, RejectReason::Unsupported);
         }
-        if text.len() > MAX_TEXT_BYTES {
+        if send.text.len() > MAX_TEXT_BYTES {
             return refuse(self, RejectReason::Invalid);
         }
-        if !attachment.stored {
-            let size = attachment
-                .ciphertext_len
-                .saturating_sub(crate::attach::TAG_LEN);
+        if send
+            .reply_to
+            .as_deref()
+            .is_some_and(|r| !self.st.app.group_has_message(&conv, r))
+        {
+            return refuse(self, RejectReason::NotFound);
+        }
+        // Checked for the whole message before anything is queued.
+        let (mut bytes, mut count) = (0u64, 0u32);
+        for a in send.files.iter().filter(|a| !a.stored) {
+            let size = a.ciphertext_len.saturating_sub(crate::attach::TAG_LEN);
             if let Err(err) = self.check_blob_size(self.blob_limits, size) {
                 return refuse(self, err.reject_reason());
             }
-            if self
+            (bytes, count) = (bytes + a.ciphertext_len, count + 1);
+        }
+        if count > 0
+            && self
                 .blob_limits
-                .is_some_and(|limits| !self.blob_budget_ok(&limits, attachment.ciphertext_len, 1))
-            {
-                return refuse(self, RejectReason::Quota);
-            }
-            if !self.enqueue_blob_put(op, room, &format!("room-upload-{op}"), &attachment) {
+                .is_some_and(|limits| !self.blob_budget_ok(&limits, bytes, count))
+        {
+            return refuse(self, RejectReason::Quota);
+        }
+        let mut files = send.files.into_iter();
+        let Some(first) = files.next() else {
+            return refuse(self, RejectReason::Invalid);
+        };
+        let upload = RoomUpload {
+            room: room.to_owned(),
+            text: send.text,
+            attachment: first,
+            presentation: send.presentation,
+            more: files.collect(),
+            reply_to: send.reply_to,
+            extension: send.extension,
+        };
+        let mid = room_upload_mid(op);
+        let queued = self.st.app.outbox.len();
+        for a in upload.files().filter(|a| !a.stored) {
+            if !self.enqueue_blob_put(op, room, &mid, a) {
+                self.st.app.outbox.truncate(queued);
                 return refuse(self, RejectReason::Invalid);
             }
         }
-        let stored = attachment.stored;
-        self.st.app.prepared.remove(&attachment.blob_id);
-        self.st.app.room_uploads.insert(
-            op.clone(),
-            RoomUpload {
-                room: room.to_owned(),
-                text,
-                attachment,
-                presentation,
-            },
-        );
+        for a in upload.files() {
+            self.st.app.prepared.remove(&a.blob_id);
+        }
+        let stored = upload.files().all(|a| a.stored);
+        self.st.app.room_uploads.insert(op.clone(), upload);
         self.record(op, kind, OutcomeClass::PendingNetwork, None);
         if stored {
             self.finish_room_upload(op)?;
@@ -335,25 +400,18 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         Ok(())
     }
 
-    pub(super) fn finish_room_upload(&mut self, op: &OperationId) -> Result<(), CoreError> {
-        let upload = self
-            .st
-            .app
-            .room_uploads
-            .remove(op)
-            .ok_or(CoreError::CorruptState("room attachment upload"))?;
-        let conv = h32(&upload.room).map_err(|_| CoreError::CorruptState("room id"))?;
+    /// Run a group step on the committed MLS snapshot and the group's current head, and keep it only if it succeeds:
+    /// the MLS advance, the message and its fan-out are saved together.
+    pub(super) fn in_room<T>(
+        &mut self,
+        f: impl FnOnce(&mut crate::state::AppState, &mut GroupCtx<'_>) -> Result<T, GroupError>,
+    ) -> Result<Result<T, GroupError>, CoreError> {
         let device = self
             .st
             .device
             .as_ref()
             .ok_or(CoreError::CorruptState("room device"))?;
-        // The upload spans transactions. Open the committed MLS snapshot and use the Room head that is
-        // canonical now, then persist the MLS advance, message and fan-out in the receipt transaction.
-        let result = (|| {
-            if !self.expressive_enabled || upload.attachment.expires_ms <= self.now_ms {
-                return Err(GroupError("attachment_unavailable"));
-            }
+        Ok((|| {
             let mut app = self.st.app.clone();
             let snapshot = app
                 .group_crypto
@@ -370,23 +428,60 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 large_rooms: false,
                 home: None,
             };
-            let id = app.group_send_attachment(
-                &mut ctx,
-                &conv,
-                &upload.text,
-                upload.attachment.clone(),
-                upload.presentation.as_ref(),
-            )?;
+            let out = f(&mut app, &mut ctx)?;
             self.st.app = app;
-            Ok(id)
-        })();
+            Ok(out)
+        })())
+    }
+
+    pub(super) fn finish_room_upload(&mut self, op: &OperationId) -> Result<(), CoreError> {
+        let upload = self
+            .st
+            .app
+            .room_uploads
+            .remove(op)
+            .ok_or(CoreError::CorruptState("room attachment upload"))?;
+        let conv = h32(&upload.room).map_err(|_| CoreError::CorruptState("room id"))?;
+        // The upload spans transactions, so the group's head is the one that is canonical now.
+        let now = self.now_ms;
+        let expressive = self.expressive_enabled;
+        let result = self.in_room(|app, ctx| {
+            if (upload.presentation.is_some() && !expressive)
+                || upload.files().any(|a| a.expires_ms <= now)
+            {
+                return Err(GroupError("attachment_unavailable"));
+            }
+            let extension = match upload.extension.as_deref() {
+                None => None,
+                Some(x) => Some(
+                    unhex(x)
+                        .ok()
+                        .and_then(|b| cbor::decode(&b).ok())
+                        .ok_or(GroupError("bad_event"))?,
+                ),
+            };
+            app.group_send_message(
+                ctx,
+                &conv,
+                crate::groups::flow::RoomMessage {
+                    text: &upload.text,
+                    files: upload.files().cloned().collect(),
+                    reply_to: upload.reply_to.as_deref(),
+                    mentions: &[],
+                    extension,
+                    presentation: upload.presentation.as_ref(),
+                },
+            )
+        })?;
         if let Ok(id) = result {
             if let Some(record) = self.st.app.ops.get_mut(op) {
                 record.message_id = Some(id);
             }
             self.set_outcome(op, OutcomeClass::Committed);
         } else {
-            self.delete_stored_blob(&upload.attachment);
+            for a in upload.files() {
+                self.delete_stored_blob(a);
+            }
             self.set_outcome(
                 op,
                 OutcomeClass::Rejected {
@@ -466,5 +561,30 @@ impl Pending {
                 (events::K_REACTION, V::M(fields))
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod room_record_tests {
+    use super::RoomUpload;
+    use crate::groups::flow::RoomAttachment;
+
+    /// Records written while a group message held exactly one file still load (ADR-0368).
+    #[test]
+    fn records_with_one_file_load() {
+        let file = serde_json::json!({
+            "blobId": "01", "reference": "02", "ownerCap": null, "requestId": null,
+            "stored": true, "location": null, "expiresMs": 0, "ciphertextLen": 3, "direct": false,
+        });
+        let stored: RoomAttachment =
+            serde_json::from_value(serde_json::json!({ "attachment": file, "extension": null }))
+                .unwrap();
+        assert_eq!(stored.files().count(), 1);
+        assert!(!stored.plain);
+        let upload: RoomUpload = serde_json::from_value(serde_json::json!({
+            "room": "aa", "text": "", "attachment": file, "presentation": null,
+        }))
+        .unwrap();
+        assert_eq!(upload.files().count(), 1);
     }
 }

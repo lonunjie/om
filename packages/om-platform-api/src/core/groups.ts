@@ -1,5 +1,5 @@
 import type { ConversationId, Brand, MessageId, ProfileExecutionContext, ProfileId } from "./ids";
-import type { AttachmentView } from "./views";
+import type { AttachmentView, PresentationView } from "./views";
 
 /**
  * Ordinary groups (scope `groups`, ADR-0177): the typed steps a client drives and the views it renders.
@@ -564,6 +564,8 @@ export interface GroupMessageView {
   /** Room-scoped id for the attachment API. */
   readonly attachmentMessageId?: MessageId;
   readonly attachments?: readonly AttachmentView[];
+  /** Voice note or link preview, as on a 1:1 message. */
+  readonly presentation?: PresentationView;
   /** The local expressive send committed as a plain image and text. */
   readonly expressiveFallback?: true;
   /** The id of the message this one answers. Whether it is still here is read from the messages the viewer holds. */

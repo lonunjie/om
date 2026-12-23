@@ -1562,7 +1562,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
         if let Source::Attachment(0) = source
             && let Some(room) = app.room_attachment(message_id)
         {
-            let attachment = crate::flows::rec_ref(&room.attachment)?;
+            let attachment = crate::flows::rec_ref(room.files().next()?)?;
             let ext = crate::crypto::cbor::decode(
                 &crate::crypto::unhex(room.extension.as_deref()?).ok()?,
             )
@@ -1689,11 +1689,11 @@ impl<R: RngCore + CryptoRng> Core<R> {
             .or_else(|| {
                 st.room_uploads
                     .values()
-                    .map(|u| &u.attachment)
+                    .flat_map(|u| u.files())
                     .chain(
                         st.group_attachments
                             .values()
-                            .flat_map(|r| r.values().map(|a| &a.attachment)),
+                            .flat_map(|r| r.values().flat_map(|a| a.files())),
                     )
                     .find(|a| a.blob_id == blob_id && a.owner_cap.is_some())
             })
@@ -1716,10 +1716,12 @@ impl<R: RngCore + CryptoRng> Core<R> {
     ) -> Result<crate::attach::AttachmentRef, crate::attach::AttachError> {
         use crate::attach::AttachError;
         let st = &self.slot(ctx).map_err(|_| AttachError::NotFound)?.state.app;
-        if index == 0
-            && let Some(attachment) = st.room_attachment(message_id)
-        {
-            return crate::flows::rec_ref(&attachment.attachment).ok_or(AttachError::NotFound);
+        if let Some(record) = st.room_attachment(message_id) {
+            return record
+                .files()
+                .nth(index)
+                .and_then(crate::flows::rec_ref)
+                .ok_or(AttachError::NotFound);
         }
         st.relationships
             .values()
@@ -3534,7 +3536,17 @@ impl<R: RngCore + CryptoRng> Core<R> {
             }); // exact retry: same logical operation
         }
         let (_, commit) = self.txn(&intent.ctx.profile_id, |tx| tx.apply_intent(intent))?;
+        // These send into a group from Core's own group engine, which ran ahead of the cached one.
         if let IntentBody::SendExpressive {
+            conversation_id, ..
+        }
+        | IntentBody::SendAttachments {
+            conversation_id, ..
+        }
+        | IntentBody::SendMessageWithLinkPreview {
+            conversation_id, ..
+        }
+        | IntentBody::ForwardMessage {
             conversation_id, ..
         } = &intent.body
             && self
