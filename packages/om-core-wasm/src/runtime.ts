@@ -501,6 +501,8 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       const ctx = ctxOf(core.call({ cmd: "context_for", profileId }) as ProfileExecutionContext);
       // ADR-0193: device-enrollment notices that are due go out (a no-op that commits nothing when none is owed).
       if (round === 0) await exclusive(async () => { await commit((core.call({ cmd: "notice_tick", ctx }) as StepJson).commit, ctx); });
+      // A request to join by a link is sealed as soon as the link's record arrives, and needs a Room route ready then.
+      if (groupDriver !== undefined && groupCore.available() && groupCore.invites(ctx).some((i) => i.link !== undefined && i.state === "accepted")) await settleRoomMint(ctx, true);
       const ops = core.call({ cmd: "net_ops", ctx }) as NetOp[];
       let moved = false;
       for (const op of ops) if (await runOp(ctx, op)) moved = true;
@@ -553,7 +555,10 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
   const groupCore: GroupCore = {
     onChange: (listener) => { changeListeners.add(listener); return () => { changeListeners.delete(listener); }; },
     available: () => core.call({ cmd: "groups_available" }) === true,
-    do: (ctx, intent) => exclusive(async () => groupStep(await groupCall({ cmd: "group_do", ctx: ctxOf(ctx), intent }), ctx)),
+    do: (ctx, intent) => exclusive(async () => {
+      await topUpRoutes(); // a group link names this Home, which Core knows from the offers it holds in memory only (none after a restart)
+      return groupStep(await groupCall({ cmd: "group_do", ctx: ctxOf(ctx), intent }), ctx);
+    }),
     receive: (ctx, from, wire) => exclusive(async () => groupStep(await groupCall({ cmd: "group_receive", ctx: ctxOf(ctx), from, wire }), ctx)),
     rejoin: (ctx) => {
       try {
