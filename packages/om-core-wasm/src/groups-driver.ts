@@ -128,7 +128,7 @@ export interface GroupDriver extends GroupApi {
 }
 
 const CUR = "gdrv/cur/";
-/** Deposits reported in one call, so Core writes its state once for all of them (ADR-0369 "Size"). */
+/** The most deposits reported in one call, so Core writes its state once for all of them (ADR-0369 "Size"). */
 const REPORT_BATCH = 64;
 
 const enc = new TextEncoder();
@@ -146,6 +146,12 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
   let disposed = false;
   let dropped = 0;
   let reported = 0;
+  /**
+   * Deposits before the next report: one at first, doubling to {@link REPORT_BATCH} with each report that was stored, and one
+   * again after a report that was not. So a page that closes early keeps most of its progress, and a store that refuses writes
+   * does not make every try repeat a whole batch.
+   */
+  let batch = 1;
   let tail: Promise<unknown> = Promise.resolve();
   let inflight = 0;
   const exclusive = <T>(fn: () => Promise<T>): Promise<T> => {
@@ -255,7 +261,13 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     let retry = false;
     const blocked = new Set<string>();
     const done: number[] = [];
-    const report = async (): Promise<void> => { if (done.length > 0) await core.outboxDone(ctx, done.splice(0)); };
+    const report = async (): Promise<void> => {
+      if (done.length === 0) return;
+      const next = Math.min(batch * 2, REPORT_BATCH);
+      batch = 1;
+      await core.outboxDone(ctx, done.splice(0));
+      batch = next;
+    };
     try {
       for (const item of core.outbox(ctx)) {
         const key = destKey(item.to);
@@ -280,7 +292,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
         }
         if (!ok) { retry = true; blocked.add(key); break; } // the provider is down: every later deposit would fail alike
         done.push(item.id);
-        if (done.length >= REPORT_BATCH) await report();
+        if (done.length >= batch) await report();
         moved = true;
       }
     } finally {

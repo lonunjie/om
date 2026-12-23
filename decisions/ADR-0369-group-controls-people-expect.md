@@ -116,7 +116,7 @@ The device cap with larger Rooms on rises from 256 to **512**. With them off it 
 
 ### What changed
 
-- The host reports up to 64 deposits done in one call, so Core writes its state once for all of them. A report lost to a crash or an error means those deposits (at most 64) are made again, and receivers drop the repeats.
+- The host reports up to 64 deposits done in one call, so Core writes its state once for all of them. It starts at one and doubles with each report that was stored, and starts again at one after a report that was not: a page that closes early keeps most of its progress, and a full disk does not make every try repeat 64 deposits. That is about six more writes per session than the figures below. A report lost to a crash or an error means those deposits (at most 64) are made again, and receivers drop the repeats.
 - Sealing a queued frame to a device no longer runs a transaction, because it changes nothing in the state. Welcome and re-add frames, which can create a route, still do. Batching the reports alone was not enough: the same transaction for each destination cost as much as the report (21 s for a message and 52 s for a change at 500 devices).
 
 ### Measured
