@@ -831,6 +831,7 @@ impl AppState {
                     vec![]
                 };
                 self.group_after_change(conv, &before, &st, &by, ctx.now_ms, rep);
+                self.group_links_profile(ctx, conv)?;
                 self.group_member_invites_lost(ctx, &before, &w.parent.open()?, &st, rep)?;
                 rep.events.push(GroupEvent::CaughtUp {
                     conversation_id: conv.to_vec(),

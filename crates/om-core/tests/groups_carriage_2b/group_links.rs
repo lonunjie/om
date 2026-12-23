@@ -590,6 +590,40 @@ fn a_link_is_shown_only_when_it_can_be_opened_and_an_ended_one_is_not_published_
 }
 
 #[test]
+fn the_link_follows_the_group_to_another_profile() {
+    let (mut ps, conv, _) = links(false);
+    let first = make(&mut ps, 0, &conv, None);
+    ps[0].rt.core.enable_large_rooms();
+    ps[0]
+        .dob(GroupIntent::RaiseLimit {
+            conversation_id: conv.clone(),
+        })
+        .unwrap();
+    run(&mut ps, &[0, 1, 3], 2);
+    let link = text(&ps[0], &conv);
+    assert_ne!(first, link, "a new text");
+    let id = ask(&mut ps[2], &link).unwrap();
+    run(&mut ps, &ALL, 3);
+    ps[0]
+        .dob(GroupIntent::ApproveJoin { invite_id: id })
+        .unwrap();
+    run(&mut ps, &ALL, 2);
+    assert_eq!(members(&ps[2], &conv), 4);
+}
+
+#[test]
+fn an_admin_who_leaves_keeps_nothing_of_the_people_who_asked() {
+    let (mut ps, conv, a) = links(true);
+    let link = make(&mut ps, 3, &conv, None);
+    ask(&mut ps[2], &link).unwrap();
+    run(&mut ps, &ALL, 3);
+    assert_eq!(ps[3].detail(&conv).join_requests.len(), 1);
+    ps[0].dob(person_out(&conv, &a[3])).unwrap();
+    run(&mut ps, &[0, 1, 3], 2);
+    nothing_left(&ps[3], &a[2]);
+}
+
+#[test]
 fn an_older_request_that_comes_late_does_not_replace_the_newer_one() {
     let (mut ps, conv, _) = links(false);
     let link = make(&mut ps, 0, &conv, None);

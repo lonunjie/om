@@ -63,11 +63,11 @@ The requester accepts a Welcome only for a request of theirs that waits, only if
 
 ### 6. Letting people in at once
 
-Under `open` nobody new gains authority: the Commit is still authored by a holder of `room.manage_admission`, whose group chose this beforehand. What replaces their look is the list above plus one more rule: a person whom this device has ever seen removed from the group waits for a yes even then.
+Under `open` nobody new gains authority: the Commit is still authored by a holder of `room.manage_admission`, whose group chose this beforehand. What replaces their look is the list above plus one more rule: a person whom this device remembers as removed from the group waits for a yes even then. It remembers the last 64 changes of the members, so this is a help and not a ban; to keep someone out, block them in the group.
 
 ### 7. Counting
 
-`uses` is in the state, so two admins who let someone in at the same time make two Commits on one parent. ADR-0367 keeps one; the other is made again on the new state, where the reducer refuses it if the uses are spent. On the branch that counts the limit is never exceeded. A person let in only on the branch that lost is not in the group; they leave what they see of it and ask again. A use is not given back when the person leaves.
+`uses` is in the state, so two admins who let someone in at the same time make two Commits on one parent. ADR-0367 keeps one. The other is not made again: that person's KeyPackage is used up, and their request goes with the branch. On the branch that counts the limit is never exceeded. A person let in only on the branch that lost is not in the group; they leave what they see of it and ask again. A use is not given back when the person leaves.
 
 ### 8. What a link can cost a Beacon
 

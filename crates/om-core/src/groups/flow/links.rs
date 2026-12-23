@@ -479,6 +479,16 @@ impl AppState {
         }
     }
 
+    /// The group moved to another profile: a link's text says which KeyPackage a person makes.
+    pub(super) fn group_links_profile(&mut self, ctx: &GroupCtx<'_>, conv: &[u8]) -> R<()> {
+        let profile = mls(ctx.engine.group_profile(&self.group_mls_id(conv)?))?;
+        let key = h(conv);
+        for l in (self.group_links.values_mut()).filter(|l| l.conversation_id == key) {
+            l.profile = profile;
+        }
+        Ok(())
+    }
+
     /// Links of this device that are still to come into the group's state: queued, or asked for again after a branch that
     /// did not count (ADR-0367).
     fn group_links_queued(&self, conv: &str) -> Vec<String> {

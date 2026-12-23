@@ -221,7 +221,7 @@ impl AppState {
         Ok(GroupWire::LinkShare {
             conversation_id: rec.conversation_id.clone(),
             join_ref: rec.join_ref.clone(),
-            share: hex(&share.sign(gctx.signer, &device, rnd)?),
+            share: hex(&share.sign(gctx.signer, &device, rnd)?).into(),
         })
     }
 }

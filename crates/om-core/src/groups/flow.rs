@@ -1295,7 +1295,8 @@ pub enum GroupWire {
     LinkShare {
         conversation_id: String,
         join_ref: String,
-        share: String,
+        /// It may hold the link's key.
+        share: crate::state::SecretHex,
     },
     /// ADR-0372, to one device of an admin: complete this accepted invitation. Carried as the `member_invite` frame
     /// (kind 14).
@@ -2633,6 +2634,13 @@ impl AppState {
         let links = &self.group_links;
         self.group_link_in
             .retain(|a| links.contains_key(&a.join_ref));
+        let asked: Vec<String> = (self.group_invites.values())
+            .filter(|i| i.via_link.is_some() && i.conversation_id == key)
+            .map(|i| i.id.clone())
+            .collect();
+        for id in asked {
+            self.group_member_invite_forget(&id, false);
+        }
     }
 
     fn group_remove(
@@ -2776,6 +2784,7 @@ impl AppState {
                     rep.events.push(GroupEvent::CommitSuperseded { intent_id });
                 }
                 // ADR-0331: a member that was in the Room before the move keeps its leaf; it is not newly joined.
+                self.group_links_profile(ctx, conv)?;
                 self.group_key_known(conv, ctx.now_ms, &mut *ctx.rng);
             }
             ReceiveOutcome::OwnCandidate(id) => self.group_commit_accepted(ctx, &id, rep)?,
@@ -2799,6 +2808,7 @@ impl AppState {
             // ADR-0330, ADR-0331: an accepted in-place move or key update changes no roster, policy or invite; only
             // the epoch moves. Either refreshed this device's own leaf.
             self.group_journal_accept(intent_id, &mut *ctx.engine)?;
+            self.group_links_profile(ctx, &un(&e.conversation_id)?)?;
             self.group_key_refreshed(&un(&e.conversation_id)?, ctx.now_ms, &mut *ctx.rng);
             return Ok(());
         }
