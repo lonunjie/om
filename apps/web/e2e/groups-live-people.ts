@@ -4,7 +4,7 @@
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { chooseOwnRelay, noPasskeys, reopen, toList, walkSetup } from "./helpers.ts";
+import { chooseOwnRelay, noPasskeys, reopen, startNew, toList, walkSetup } from "./helpers.ts";
 
 export const GROUPS_APP = "http://localhost:4180";
 export const RELAY = "http://127.0.0.1:8788";
@@ -74,6 +74,19 @@ async function newPage(browser: Browser, baseURL = GROUPS_APP): Promise<{ page: 
   await noPasskeys(page);
   await page.addInitScript(typingProbe);
   return { page, context };
+}
+
+/** A first-time person who opens a group link (ADR-0373): the ordinary setup, then the groups files are fetched and the join sheet opens. */
+export async function openByGroupLink(browser: Browser, name: string, link: string): Promise<Person> {
+  const { page, context } = await newPage(browser);
+  const p = watch(name, page, context);
+  await page.goto(link);
+  await startNew(page);
+  await page.getByLabel("Your name").fill(name);
+  await page.getByRole("button", { name: "Next: Secure your identity" }).click();
+  // Not `walkSetup`: the join sheet may already cover the empty chat list, and the app restarts once for the groups files.
+  await expect(page.getByRole("dialog", { name: "Join a group" })).toBeVisible({ timeout: 120_000 });
+  return p;
 }
 
 /** A first-time person with no contacts, on the invite screen (their own link is one tap away). */
