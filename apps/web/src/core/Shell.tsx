@@ -693,6 +693,13 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     omnibarTrigger: trigger,
     omnibar: omniOpen ? <Omnibar entries={omniEntries} dynamic={omniDynamic} found={omniFound} copy={omnibarCopy} onClose={() => { setOmniOpen(false); }} /> : undefined,
   } as const;
+  // A channel's code scanned where an invitation is expected opens the same sheet as an opened channel link.
+  const scannedChannel = (text: string): boolean => {
+    if (channels === undefined || parseChannelLink(text, { allowLoopbackHttp: true }) === null) return false;
+    setNewChat(null);
+    channelSurface.openLink(text);
+    return true;
+  };
   const channelEntries = channels === undefined ? null : (
     <div className="om-channel__actions">
       {channelSurface.canCreate ? <Button onClick={() => { setNewChat(null); channelSurface.openCreate(); }}><Icon name="megaphone" size={20} />{channelsCopy.newChannel}</Button> : null}
@@ -703,7 +710,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const newChatSheet = newChat !== null && invite !== undefined ? (
     <Sheet title={t.newConversation.title} closeLabel={t.newConversation.close} onClose={() => { setNewChat(null); }}>
       <InviteFirst
-        services={services} platform={invite.platform} copy={onboardingCopy.invite} renderQr={invite.renderQr} scanQr={inviteScan.scanQr} {...(invite.shareLink ? { shareLink: invite.shareLink } : {})}
+        services={services} platform={invite.platform} copy={onboardingCopy.invite} renderQr={invite.renderQr} scanQr={inviteScan.scanQr} otherCode={scannedChannel} {...(invite.shareLink ? { shareLink: invite.shareLink } : {})}
         focusChoice={newChat.focus} {...(newChat.link === undefined ? {} : { initialLink: newChat.link })}
         onAccepted={() => { setAcceptedAfter(chatIdsAtOpen.current); setNewChat(null); }}
       />
@@ -981,11 +988,10 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               <div className="om-page">
                 <OmMark size="4rem" className="om-empty-mark" />
                 <InviteFirst
-                  services={services} platform={invite.platform} copy={onboardingCopy.invite} renderQr={invite.renderQr} scanQr={inviteScan.scanQr} {...(invite.shareLink ? { shareLink: invite.shareLink } : {})}
+                  services={services} platform={invite.platform} copy={onboardingCopy.invite} renderQr={invite.renderQr} scanQr={inviteScan.scanQr} otherCode={scannedChannel} {...(invite.shareLink ? { shareLink: invite.shareLink } : {})}
                   onAccepted={() => undefined}
                 />
                 {DISCOVERY ? <FindByAddress services={services} copy={discoveryCopy.find} /> : null}
-                {channelEntries}
               </div>
             ) : null}
             {calls && list.status === "ready" ? calls.notices.slice(-1).map((notice) => {

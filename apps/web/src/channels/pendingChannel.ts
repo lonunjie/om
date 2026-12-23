@@ -3,6 +3,7 @@
 // (`invite/pendingInvite.ts`): read once from the address fragment, removed from the address bar and kept for this tab only, so it
 // survives setup or unlocking. Nothing is asked of any Beacon until the channel screens open it.
 import { useSyncExternalStore } from "react";
+import { watchAddressFragment } from "../core/addressFragment";
 import { channelLinkFromFragment } from "./link";
 
 const KEY = "om.pending-channel";
@@ -43,7 +44,5 @@ export function captureChannelFromAddress(win: Win = window): boolean {
 }
 
 export function watchChannelAddress(win: Window = window): void {
-  captureChannelFromAddress(win);
-  // `popstate` too: a browser fires it before `hashchange`, and the router, hearing it, rewrites the address.
-  for (const event of ["popstate", "hashchange"]) win.addEventListener(event, () => { captureChannelFromAddress(win); });
+  watchAddressFragment(win, () => { captureChannelFromAddress(win); });
 }

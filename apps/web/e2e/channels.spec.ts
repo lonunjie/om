@@ -42,7 +42,10 @@ test("the owner posts; a follower from the link sees the post, an edit, a remova
   test.setTimeout(240_000);
   await setUp(page);
 
-  await page.getByRole("button", { name: "New channel" }).click();
+  // New conversation, through search: a first-time chat list shows the invitation only.
+  await page.keyboard.press("Control+k");
+  await page.getByRole("option", { name: /Invite someone to chat/ }).click();
+  await page.getByRole("dialog", { name: "New conversation" }).getByRole("button", { name: "New channel" }).click();
   await page.getByRole("dialog", { name: "New channel" }).getByLabel("Name").fill("Garden news");
   await page.getByRole("button", { name: "Create channel" }).click();
   await expect(page.getByRole("heading", { name: "Garden news", level: 2 })).toBeVisible({ timeout: 30_000 });

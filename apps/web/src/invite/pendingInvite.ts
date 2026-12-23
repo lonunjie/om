@@ -4,6 +4,7 @@
 // the person sets up or unlocks, and is forgotten when the tab closes. Nothing is sent until the person taps Accept.
 import { useSyncExternalStore } from "react";
 import { inviteExtrasFromFragment, inviteTokenFromFragment, type InviteExtras } from "@om/platform-api";
+import { watchAddressFragment } from "../core/addressFragment";
 
 const KEY = "om.pending-invite";
 const EXTRAS_KEY = "om.pending-invite-extras";
@@ -64,8 +65,7 @@ export function captureInviteFromAddress(win: Win = window): boolean {
 
 /** Captures the invitation now and whenever the address fragment changes while the app is open (a link pasted into the same tab). */
 export function watchInviteAddress(win: Window = window): void {
-  captureInviteFromAddress(win);
-  win.addEventListener("hashchange", () => { captureInviteFromAddress(win); });
+  watchAddressFragment(win, () => { captureInviteFromAddress(win); });
 }
 
 // After an invitation is accepted, Core adds the chat straight away (it shows "waiting for them to accept"). The shell opens

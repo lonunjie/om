@@ -312,7 +312,8 @@
       "expressive_media_waiver_adr": "ADR-0347",
       "portability_waiver_adr": "ADR-0347",
       "local_delivery_waiver_adr": "ADR-0347",
-      "communities_publications_waiver_adr": "ADR-0347"
+      "communities_publications_waiver_adr": "ADR-0347",
+      "communities_publications_note": "Channels only (ADR-0365). Spaces, topics and delegated moderation have no screens and are not part of this release."
     }
   ]
 }
