@@ -151,6 +151,11 @@ export type GroupRoomSetting =
   | { readonly admin_rights: { readonly account: string; readonly rights: readonly GroupAdminRight[]; readonly title: string } }
   /** Take `account` out of charge; they keep their role. The last person in charge cannot be taken out. */
   | { readonly remove_owner: { readonly account: string } }
+  /**
+   * Block `account` (hex) from the group, which takes a member out, or lift it (ADR-0371). `until` (seconds) is when an
+   * admin's device lifts it, at most 366 days ahead; without it somebody does.
+   */
+  | { readonly ban: { readonly account: string; readonly banned: boolean; readonly until?: number | null } }
   | { readonly disappearing_timer: number | null };
 
 /** `upload` is photos, voice and files; `change_info` the group's name and description. */
@@ -341,6 +346,16 @@ export interface GroupMemberView {
   /** `successor` is how a second owner is made; `remove_owner` how one is taken out. */
   readonly canMakeOwner?: boolean;
   readonly canRemoveOwner?: boolean;
+  /** This person may block this member now (setting `ban`), which takes them out (ADR-0371). */
+  readonly canBlock?: boolean;
+}
+/** Someone who cannot be let into the group until the block is lifted (ADR-0371). Every member may see it. */
+export interface GroupBlockedView {
+  readonly account: string;
+  readonly display: string | null;
+  /** Seconds; about when an admin's device lifts it. `null`: until somebody does. */
+  readonly until: number | null;
+  readonly canUnblock: boolean;
 }
 /** An account named in the Room's messages or notices that is no longer on its member list (removed or left), so older lines keep their name. */
 export interface GroupFormerView { readonly account: string; readonly display: string | null; readonly you: boolean }
@@ -379,6 +394,9 @@ export interface GroupDetailView {
   /** This person may change what members may do, and remove people (ADR-0369). */
   readonly canManageRoles?: boolean;
   readonly canRemoveMembers?: boolean;
+  /** This person may block people who are not in the group; for a member see `GroupMemberView.canBlock` (ADR-0371). */
+  readonly canBlock?: boolean;
+  readonly blocked?: readonly GroupBlockedView[];
   readonly joinRequests?: readonly GroupJoinRequestView[];
   /** This person's own unfinished invitations into the group (ADR-0372). Missing on older Core builds. */
   readonly invitations?: readonly GroupInvitationView[];

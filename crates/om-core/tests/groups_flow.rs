@@ -5154,3 +5154,111 @@ fn a_persons_recent_messages_go_at_once_and_changes_say_who_made_them() {
         "{b}"
     );
 }
+
+// ---- blocking, pausing, limits and slow mode (ADR-0371) --------------------------------------------------------------
+
+fn hexes() -> [String; 3] {
+    [1u8, 2, 3].map(|n| om_core::crypto::hex(&[n; 32]))
+}
+
+fn ban(account: &str, banned: bool, until: Option<u64>) -> Setting {
+    Setting::Ban {
+        account: account.into(),
+        banned,
+        until,
+    }
+}
+
+fn fields(d: &Dev, conv: &[u8]) -> Vec<(String, String)> {
+    let q = GroupQuery::Notices {
+        conversation_id: conv.to_vec(),
+    };
+    let GroupView::Notices(n) = d.app.group_query(q).unwrap() else {
+        unreachable!()
+    };
+    n.into_iter()
+        .flat_map(|n| n.changes)
+        .map(|c| (c.field, c.to))
+        .collect()
+}
+
+#[test]
+fn a_blocked_member_is_taken_out_and_cannot_be_invited_until_unblocked() {
+    let (mut devs, conv) = room();
+    let [a, b, c] = hexes();
+    // nobody but an admin, and not an owner by anybody
+    assert!(run(&mut devs, 1, room_set(&conv, ban(&c, true, None))).is_err());
+    assert!(!person(&devs[1], &conv, &c).can_block && !seen(&devs[1], &conv).can_block);
+    assert!(run(&mut devs, 0, room_set(&conv, ban(&a, true, None))).is_err());
+    assert!(person(&devs[0], &conv, &b).can_block && !person(&devs[0], &conv, &a).can_block);
+    // an end that is past, or too far ahead
+    for t in [NOW / 1000, NOW / 1000 + 400 * 86_400] {
+        assert_eq!(
+            run(&mut devs, 0, room_set(&conv, ban(&b, true, Some(t)))),
+            Err("bad_time")
+        );
+    }
+
+    run(&mut devs, 0, room_set(&conv, ban(&b, true, None))).unwrap();
+    for i in [1, 2] {
+        assert!(devs[i].app.groups.is_empty(), "both of B's devices are out");
+    }
+    for i in [0, 3] {
+        let v = seen(&devs[i], &conv);
+        assert_eq!(v.summary.members, 2, "device {i}");
+        assert_eq!(v.blocked.len(), 1);
+        assert_eq!((&v.blocked[0].account, v.blocked[0].until), (&b, None));
+        assert_eq!(v.blocked[0].can_unblock, i == 0);
+        assert!(fields(&devs[i], &conv).contains(&("person_blocked".into(), b.clone())));
+    }
+    say(&mut devs, 0, &conv, "without B", None);
+    assert_eq!(texts(&devs[3], &conv).last().unwrap(), "without B");
+
+    let rel = "rel-2".to_string();
+    let invite = || GroupIntent::Invite {
+        conversation_id: conv.clone(),
+        relationship_id: rel.clone(),
+    };
+    assert_eq!(run(&mut devs, 0, invite()), Err("banned"));
+    // twice changes nothing, and unblocking lets them be invited again
+    run(&mut devs, 0, room_set(&conv, ban(&b, true, None))).unwrap();
+    run(&mut devs, 0, room_set(&conv, ban(&b, false, None))).unwrap();
+    assert!(seen(&devs[3], &conv).blocked.is_empty());
+    run(&mut devs, 0, invite()).unwrap();
+}
+
+#[test]
+fn someone_who_is_not_here_can_be_blocked_and_an_open_invitation_ends() {
+    let mut devs = vec![Dev::new(0xa1, 1), Dev::new(0xb1, 2)];
+    let ra = with_rel(&mut devs[0], 2, RelState::Active);
+    with_rel(&mut devs[1], 1, RelState::Active);
+    let create = GroupIntent::Create {
+        name: "Book club".into(),
+        relationship_ids: vec![ra],
+    };
+    let ev = go(&mut devs, 0, create);
+    let inv = ev.iter().find_map(|(_, e)| match e {
+        GroupEvent::InviteReceived { invite_id } => Some(invite_id.clone()),
+        _ => None,
+    });
+    let conv = conv_of(&devs[0]);
+    let b = om_core::crypto::hex(&[2; 32]);
+    run(&mut devs, 0, room_set(&conv, ban(&b, true, None))).unwrap();
+    let v = seen(&devs[0], &conv);
+    assert!(v.invitations.is_empty() && v.people.len() == 1);
+    // the person says yes to the old invitation: nothing is prepared
+    let accept = GroupIntent::Accept {
+        invite_id: inv.unwrap(),
+        siblings: vec![],
+    };
+    let _ = run(&mut devs, 1, accept);
+    let v = seen(&devs[0], &conv);
+    assert_eq!((v.summary.members, v.join_requests.len()), (1, 0));
+    assert!(
+        devs[0]
+            .app
+            .groups
+            .contains_key(&om_core::crypto::hex(&conv))
+    );
+    assert!(devs[1].app.groups.is_empty());
+}

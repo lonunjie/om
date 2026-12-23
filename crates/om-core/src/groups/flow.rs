@@ -926,6 +926,8 @@ pub struct MemberView {
     pub can_give: Vec<room::AdminRight>,
     pub can_make_owner: bool,
     pub can_remove_owner: bool,
+    /// The person using this device may block this member now, which takes them out.
+    pub can_block: bool,
 }
 
 /// An account that appears in a Room's messages or notices but is not on its member list any more (removed or left), so
@@ -960,6 +962,11 @@ pub struct GroupDetail {
     pub can_remove_members: bool,
     /// This person holds `room.pin`.
     pub can_pin: bool,
+    /// This person holds `room.ban_member`: they may block someone who is not in the group, and lift a block. For a
+    /// member see [`MemberView::can_block`].
+    pub can_block: bool,
+    /// Everyone blocked from the group (ADR-0371); every member may see it.
+    pub blocked: Vec<BlockedView>,
     /// This person is the only one in charge and others remain: they choose who takes over
     /// ([`Setting::Successor`]) before they can leave (ADR-0367).
     pub leave_needs_successor: bool,
@@ -970,6 +977,17 @@ pub struct GroupDetail {
     pub join_requests: Vec<JoinRequestView>,
     /// This person's own invitations into the group that are not finished (ADR-0372).
     pub invitations: Vec<InvitationView>,
+}
+
+/// Someone who cannot be let into the group until the block is lifted (ADR-0371).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockedView {
+    pub account: String,
+    pub display: Option<String>,
+    /// Seconds; about when an admin's device lifts it. `None`: until somebody does.
+    pub until: Option<u64>,
+    pub can_unblock: bool,
 }
 
 /// One invitation this person sent, and what it waits for.
@@ -1389,6 +1407,18 @@ fn intent_body(
 ) -> Vec<u8> {
     build_intent_body(parent, id, operation, auth_kind, args, None)
 }
+
+/// Whether a person may choose this end of a block, pause or limit (ADR-0371): ahead, and at most [`MAX_END_S`].
+fn end_ok(until: Option<u64>, now_ms: u64) -> R<()> {
+    let now = now_ms / 1000;
+    match until {
+        Some(t) if t <= now || t > now.saturating_add(MAX_END_S) => err("bad_time"),
+        _ => Ok(()),
+    }
+}
+
+/// 366 days.
+const MAX_END_S: u64 = 366 * 24 * 60 * 60;
 
 fn build_intent_body(
     parent: &GroupState,
@@ -2161,6 +2191,9 @@ impl AppState {
         let peer = self.group_active_peer(rel)?;
         if rejoin.is_none() && g.member(&Principal::account(peer.clone())).is_some() {
             return err("already_member");
+        }
+        if g.moderation().banned(&Principal::account(peer.clone())) {
+            return err("banned");
         }
         let live: Vec<&GroupInviteRec> = self
             .group_invites
@@ -2996,6 +3029,25 @@ impl AppState {
                     ]),
                 ))
             }
+            Setting::Ban {
+                account,
+                banned,
+                until,
+            } => {
+                let who = Principal::account(un(account)?);
+                let now = (g.moderation().bans.into_iter()).find(|b| b.who == who);
+                let args = |t: &Option<u64>| {
+                    let mut a = vec![(0, p_val(&who))];
+                    a.extend(t.map(|t| (1, Value::Uint(t))));
+                    m(a)
+                };
+                match (banned, now) {
+                    (true, Some(b)) if b.until == *until => None,
+                    (true, _) => Some((op::MEMBER_BAN, args(until))),
+                    (false, Some(_)) => Some((op::MEMBER_UNBAN, args(&None))),
+                    (false, None) => None,
+                }
+            }
             Setting::DisappearingTimer(t) => (p.disappearing_timer != *t).then(|| {
                 (
                     op::DISAPPEARING_TIMER_SET,
@@ -3076,6 +3128,12 @@ impl AppState {
         {
             return err("not_a_member");
         }
+        if let Setting::Ban { account, until, .. } = &setting {
+            if un(account)?.len() != 32 {
+                return err("bad_account");
+            }
+            end_ok(*until, ctx.now_ms)?;
+        }
         let mut cur = g.clone();
         for _ in 0..6 {
             let Some((operation, args)) = self.room_next_op(&cur, &setting)? else {
@@ -3144,13 +3202,29 @@ impl AppState {
         };
         let body = intent_body(&g, &rand16(ctx.rng), operation, 1, args);
         let me = ctx.my_account.clone();
-        let id = self.group_prepare_intent(ctx, &body, &CommitPlan::Update, &me, None)?;
+        let plan = self.group_change_plan(&g, &Intent::decode(&body)?)?;
+        let id = self.group_prepare_intent(ctx, &body, &plan, &me, None)?;
         let my_dev = ctx.engine.device_id().to_vec();
         rep.out
             .extend(self.group_commit_wires(conv, &my_dev, &id, &my_dev, vec![])?);
         rep.events
             .push(GroupEvent::CommitPrepared { intent_id: id });
         Ok(())
+    }
+
+    /// What the Commit of a setting does to the group's leaves: nothing, but a ban takes a member out (ADR-0371).
+    pub(super) fn group_change_plan(&self, g: &GroupState, intent: &Intent) -> R<CommitPlan> {
+        if intent.operation == op::MEMBER_BAN {
+            let who = super::moderation::target(&intent.args)?;
+            if g.member(&who).is_some() {
+                let devs = self.group_devices_of(&g.conversation_id, &who.id);
+                if devs.is_empty() {
+                    return err("unknown_member_devices");
+                }
+                return Ok(CommitPlan::Remove(devs));
+            }
+        }
+        Ok(CommitPlan::Update)
     }
 
     fn group_forget_removed_device(&mut self, conv: &[u8], device: &[u8], rep: &mut GroupReply) {
@@ -5406,6 +5480,11 @@ impl AppState {
                             can_remove_owner: allowed(Setting::RemoveOwner {
                                 account: account.clone(),
                             }),
+                            can_block: allowed(Setting::Ban {
+                                account: account.clone(),
+                                banned: true,
+                                until: None,
+                            }),
                             account,
                             roles: mem
                                 .role_ids
@@ -5437,6 +5516,7 @@ impl AppState {
                             can_give: vec![],
                             can_make_owner: false,
                             can_remove_owner: false,
+                            can_block: false,
                         }),
                 );
                 for p in &mut people {
@@ -5466,6 +5546,12 @@ impl AppState {
                         (self.group_member_log.get(&conv).into_iter().flatten())
                             .flat_map(|n| &n.changes)
                             .map(|c| format!("{}{}", c.from, c.to)),
+                    )
+                    .chain(
+                        (self.group_notices.get(&conv).into_iter().flatten())
+                            .flat_map(|n| &n.changes)
+                            .filter(|c| c.field.starts_with("person_"))
+                            .map(|c| c.to.clone()),
                     );
                 for a in seen {
                     if people.iter().any(|p| p.account == a)
@@ -5530,6 +5616,28 @@ impl AppState {
                     can_remove_members: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains("room.remove_member"),
+                    can_block: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains(super::moderation::BAN),
+                    blocked: (g.moderation().bans.iter())
+                        .map(|b| {
+                            let account = h(&b.who.id);
+                            BlockedView {
+                                display: self.group_contact_name(&account),
+                                until: b.until,
+                                can_unblock: self.group_setting_allowed(
+                                    &g,
+                                    &me,
+                                    &Setting::Ban {
+                                        account: account.clone(),
+                                        banned: false,
+                                        until: None,
+                                    },
+                                ),
+                                account,
+                            }
+                        })
+                        .collect(),
                     can_pin: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(CAP_PIN),

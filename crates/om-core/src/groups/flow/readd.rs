@@ -943,7 +943,8 @@ impl AppState {
                     return Ok(());
                 }
                 let mine = ctx.my_account.clone();
-                let id = self.group_prepare_intent(ctx, &body, &CommitPlan::Update, &mine, None)?;
+                let plan = self.group_change_plan(&g, &Intent::decode(&body)?)?;
+                let id = self.group_prepare_intent(ctx, &body, &plan, &mine, None)?;
                 let my_dev = ctx.engine.device_id().to_vec();
                 rep.out
                     .extend(self.group_commit_wires(conv, &my_dev, &id, &my_dev, vec![])?);

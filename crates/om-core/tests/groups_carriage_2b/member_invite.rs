@@ -386,3 +386,41 @@ fn an_add_on_the_losing_branch_is_made_again_from_the_same_yes() {
     }
     one_group(&mut ps, &conv, &ALL, "after the split");
 }
+
+#[test]
+fn a_blocked_person_is_not_let_in_through_a_members_invitation() {
+    let (mut ps, conv, a) = four(false);
+    let block = |banned| GroupIntent::RoomSetting {
+        conversation_id: conv.clone(),
+        setting: Setting::Ban {
+            account: a[2].clone(),
+            banned,
+            until: None,
+        },
+        confirmed: false,
+    };
+    // Alice, who never met Carol, blocks her while her yes to Bob is on its way.
+    bob_invites_carol(&mut ps, &conv);
+    ps[0].dob(block(true)).unwrap();
+    talk_it_out(&mut ps, &ALL);
+    for i in [0, 1, 3] {
+        assert_eq!(members(&ps[i], &conv), 3, "member {i}");
+        assert_eq!(ps[i].detail(&conv).blocked[0].account, a[2]);
+        assert!(ps[i].detail(&conv).invitations.is_empty(), "member {i}");
+        assert!(ps[i].detail(&conv).join_requests.is_empty(), "member {i}");
+    }
+    let rel = ps[1].rels[&2].clone();
+    let invite = || GroupIntent::Invite {
+        conversation_id: conv.clone(),
+        relationship_id: rel.clone(),
+    };
+    assert!(ps[1].dob(invite()).is_err(), "Bob cannot invite her again");
+    // Lifted: a new invitation, and a new yes, let her in.
+    ps[0].dob(block(false)).unwrap();
+    talk_it_out(&mut ps, &ALL);
+    bob_invites_carol(&mut ps, &conv);
+    talk_it_out(&mut ps, &ALL);
+    for i in ALL {
+        assert_eq!(members(&ps[i], &conv), 4, "member {i}");
+    }
+}

@@ -8,7 +8,8 @@
 //! explicit confirmation and to announce the change to every member. The cryptographic floor is not touched by any
 //! profile (SECURITY_PRIVACY_PROFILES section 1).
 
-use super::{GroupError, GroupState, R, RoleDef, err};
+use super::moderation::Moderation;
+use super::{GroupError, GroupState, Principal, R, RoleDef, err};
 use serde::{Deserialize, Serialize};
 
 pub const RECOMMENDED: u64 = 1;
@@ -98,6 +99,14 @@ pub enum Setting {
     /// person in charge leaves.
     Successor {
         account: String,
+    },
+    /// Block `account` (hex) from the group, or let them be invited again (ADR-0371). Blocking a member also takes them
+    /// out. `until` (seconds) is when an admin's device lifts it; without it somebody does.
+    Ban {
+        account: String,
+        banned: bool,
+        #[serde(default)]
+        until: Option<u64>,
     },
     /// The group's name and description (`control.profile.set`); an empty description removes it.
     Profile {
@@ -322,6 +331,7 @@ pub fn custom(g: &GroupState) -> bool {
 pub struct Change {
     /// A stable code: `join_rule`, `new_device_policy`, `history_policy`, `members_may_invite`, `disappearing_timer`,
     /// `security_profile`, and for people `admin_added`, `admin_removed`, `in_charge_added`, `in_charge_removed`.
+    /// `person_...` (ADR-0371): `to` is the account.
     /// `change_not_kept`: a change of this person lost against one made at the same time (ADR-0367); told only here.
     pub field: String,
     pub from: String,
@@ -348,6 +358,8 @@ pub fn label(field: &str) -> &'static str {
         "admin_removed" => "No longer an admin",
         "in_charge_added" => "Now in charge",
         "change_not_kept" => "A change that was not kept",
+        "person_blocked" => "Blocked from the group",
+        "person_unblocked" => "No longer blocked",
         "in_charge_removed" => "No longer in charge",
         "join_rule" => "Do new people need an admin's OK?",
         "history_policy" => "Earlier messages for new people",
@@ -494,7 +506,26 @@ pub fn diff(before: &GroupState, after: &GroupState) -> Vec<Change> {
             loosened,
         );
     }
+    moderation_diff(&before.moderation(), &after.moderation(), &mut ch);
     out
+}
+
+/// What changed about people an admin acted on (ADR-0371): `to` is the account. None of it changes who can join or read
+/// by itself, so none of it is "loosened".
+fn moderation_diff(
+    b: &Moderation,
+    a: &Moderation,
+    ch: &mut impl FnMut(&str, String, String, bool),
+) {
+    let mut person = |field: &str, p: &Principal| {
+        ch(field, String::new(), crate::crypto::hex(&p.id), false);
+    };
+    for x in a.bans.iter().filter(|x| !b.banned(&x.who)) {
+        person("person_blocked", &x.who);
+    }
+    for x in b.bans.iter().filter(|x| !a.banned(&x.who)) {
+        person("person_unblocked", &x.who);
+    }
 }
 
 /// A change refused until the person explicitly confirms it (the typed refusal of an unconfirmed loosening).

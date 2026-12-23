@@ -447,6 +447,27 @@ impl AppState {
     /// The group's members changed: an invitation whose person is in it is finished, whoever added them.
     pub(super) fn group_member_invites_after(&mut self, conv: &[u8], after: &GroupState) {
         let key = h(conv);
+        // Nobody lets a blocked person in, so an invitation of theirs waits for nothing (ADR-0371).
+        let x = after.moderation();
+        let blocked: Vec<(String, bool)> = (self.group_invites.values())
+            .filter(|i| {
+                i.dir == InviteDir::Outgoing
+                    && i.conversation_id == key
+                    && i.intent_id.is_none()
+                    && matches!(i.state, InviteState::Offered | InviteState::Accepted)
+                    && un(&i.peer_account).is_ok_and(|a| x.banned(&Principal::account(a)))
+            })
+            .map(|i| (i.id.clone(), i.invited_by.is_some()))
+            .collect();
+        for (id, relayed) in blocked {
+            if relayed {
+                self.group_member_invite_forget(&id, false);
+            } else {
+                let i = self.group_invites.get_mut(&id).expect("listed");
+                i.state = InviteState::Declined;
+                i.ask = None;
+            }
+        }
         let done: Vec<(String, bool)> = (self.group_invites.values())
             .filter(|i| {
                 i.dir == InviteDir::Outgoing
