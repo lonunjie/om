@@ -52,6 +52,7 @@ your Beacon. That does not change this repository, so bring the files here up to
 Taking release 0.2.0 over 0.1.x adds the temporary file storage (a second Durable Object migration, `v2`); your queues, messages and keys are kept.
 Taking release 0.3.0 over 0.2.x adds three more migrations (`v3` usage counter, `v4` recovery store, `v5` push alerts); your queues, messages, blobs and keys are kept. Alerts need the Home's admission value to be set, as for the other owner features.
 Taking release 0.4.0 over 0.3.x adds one more migration (`v6`, the call room for calls past four devices); everything else is kept.
+Taking release 0.5.0 over 0.4.x adds two more migrations (`v7` guests, `v8` channel storage); everything else is kept.
 
 ## Limits you should know
 
