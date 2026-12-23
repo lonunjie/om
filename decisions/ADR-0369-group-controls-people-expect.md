@@ -55,6 +55,8 @@ The `Admin` role stays "everything". Choosing rights defines a role for that one
 
 ADR-0366 ruled that nobody takes away a role they could not have given. `control.role.define` checked only the new definition, so a holder of `room.manage_roles` could narrow another person's role below their own reach. Core now also requires the existing definition to lie inside the editor's ceiling. This removes authority and adds none.
 
+**What a released client does.** A build from before this accepts such an edit and can send one. No released screen offers it: they edit only the `Member` role, which lies inside an admin's ceiling. It takes an appointed admin with a client that edits a role reaching further. If it happens, a device with this rule refuses the Commit (`role_exceeds_ceiling`) and stays on the state before it, while devices without the rule move on. Later changes are held for a parent it never reaches, it cannot open messages of the new epochs, and it says nothing. The two-branch repair (ADR-0367) does not apply, because a refused Commit is not a branch, and updating does not help. A new invitation alone does not bring the device back either: it still holds the old group and refuses the Welcome (`wrong_conversation`), so the old group would first have to go from that device. This is read from the code, not run.
+
 ### 4. Removing an owner
 
 With a threshold of one, which is all Core collects, any owner can remove any other, the creator included. That is the frozen rule for co-equal governance principals. The last owner cannot be removed.
