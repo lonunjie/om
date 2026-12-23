@@ -44,6 +44,7 @@ An app that does not know this refuses the operation number and the state: it st
 - Nobody does any of this to themself, and nobody lifts their own.
 - Someone in charge of the group can be banned, paused or limited only by someone else in charge (ADR-0122 rule 9). **`member.remove` now follows the same rule**; until now any admin who could remove people could remove the owner.
 - A state in which everyone in charge is paused is refused, as is one that holds a banned member.
+- An admin with chosen rights (ADR-0369) gets all four with the right to remove people. It is one decision for the person who gives it, and in other messengers too it is one right (judgment call).
 - These capabilities are in the `Admin` role of every **new** group. A group made earlier does not get them: nobody there holds them, and adding them would be authority nobody gave. Its screens do not offer the controls.
 
 ### 5. What every receiver enforces
@@ -71,6 +72,19 @@ By a Commit, never by a clock (ADR-0122 rule 10, ADR-0128 rule 12). `until` is w
 An `until` may be at most 366 days ahead on this app's screens (judgment call); without one, a ban or limit stays until somebody lifts it.
 
 A timeout or limit names the person, not one membership. It stays when they leave, so leaving and coming back does not end it.
+
+### 7. Group links: not decided here
+
+A link that lets many people ask to join was to be an ordinary invitation link of one admin, which would name the group. It does not fit, for four reasons:
+
+1. **An ordinary invitation link works once** and for 7 days. It has no use limit to raise. The only reusable form is a published address (ADR-0290), which is a public name, one for a person and not one for each group, with a ticket of at most 16 uses at a time.
+2. **It would be a second rule beside the design's.** ADR-0128 rule 6 has the group itself record a link (`invite_link.issue`): an opaque `join_ref`, its uses counted in the group's state, ended by any admin, and ended when its issuer loses the right. A link known only to one admin's devices has none of that.
+3. **Everyone who opens it becomes a contact of that admin**, because the introduction service leads to a 1:1 conversation and nothing else. Neither side asked for that.
+4. **It stops with one person.** While that admin is offline nobody is answered, and when they leave the group the link leads nowhere, without saying so.
+
+Until this is decided, a person who is not a contact is invited in two steps: the ordinary link, then the group. A stranger who holds such a link learns the admin's chosen name and Home address, and nothing about any group.
+
+Proposed, for a decision of its own: the group records the link as ADR-0128 says; the link carries only the `join_ref`, a key and the introduction services of the admins who serve it; a request is sealed to the key those admins share for that link, proves the requester's account, and becomes a join request that waits for a yes. It needs a new request object, a reusable introduction ticket that is not a published name, and a rule for who holds the link's key when an admin is removed. A blocked account is refused there as everywhere.
 
 ## Consequences
 

@@ -179,6 +179,7 @@ pub fn members_may(g: &GroupState, right: MemberRight) -> bool {
 pub enum AdminRight {
     ChangeInfo,
     DeleteMessages,
+    /// With it come blocking, pausing, limits and slow mode ([`with_remove_people`]).
     RemovePeople,
     /// Invite, and complete the joining of an invited person.
     AddPeople,
@@ -213,6 +214,17 @@ impl AdminRight {
             Self::AddAdmins => &["room.manage_roles"],
         }
     }
+}
+
+/// What the right to remove people brings beside removing (ADR-0371): blocking, pausing, limits and slow mode, where the
+/// group's `Admin` role has them. A group from before them has nobody who could give them.
+pub fn with_remove_people(g: &GroupState) -> Vec<String> {
+    let whole = admin_role(g).map(|r| &r.grants[..]).unwrap_or_default();
+    super::moderation::ADMIN_CAPS
+        .iter()
+        .filter(|c| whole.iter().any(|w| w == *c))
+        .map(|c| c.to_string())
+        .collect()
 }
 
 /// What an admin's own role holds beside the chosen rights, so that an admin can speak when members cannot.

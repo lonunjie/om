@@ -171,7 +171,7 @@ export type GroupMemberRight = "upload" | "react" | "pin" | "change_info";
  * and files; `react`: reactions and votes; `links`: messages and polls with a link (`http://`, `https://`, `www.`).
  */
 export type GroupLimit = "post" | "upload" | "react" | "links";
-/** `add_people` is invite and let in; `add_admins` makes others admins with no more than one's own rights. */
+/** `remove_people` also covers blocking, pausing, limits and slow mode (ADR-0371); `add_people` is invite and let in; `add_admins` makes others admins with no more than one's own rights. */
 export type GroupAdminRight =
   | "change_info" | "delete_messages" | "remove_people" | "add_people" | "pin" | "disappearing_messages" | "topics" | "add_admins";
 /** An invited person who accepted and waits for this person's yes. */

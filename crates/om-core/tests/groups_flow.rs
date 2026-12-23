@@ -5518,3 +5518,71 @@ fn slow_mode_makes_ones_own_app_wait_and_nobody_elses_refuse() {
     say(&mut devs, 3, &conv, "a", None);
     say(&mut devs, 3, &conv, "b", None);
 }
+
+#[test]
+fn the_right_to_remove_people_brings_blocking_and_pausing_and_older_groups_have_neither() {
+    let (mut devs, conv) = room();
+    let [a, b, c] = hexes();
+    let give = |r: &[AdminRight]| rights(&conv, &b, r, "");
+    run(&mut devs, 0, give(&[AdminRight::DeleteMessages])).unwrap();
+    let p = person(&devs[1], &conv, &c);
+    assert!(!p.can_block && !p.can_pause && !p.can_limit);
+    assert!(!seen(&devs[1], &conv).can_slow_mode);
+    run(&mut devs, 0, give(&[AdminRight::RemovePeople])).unwrap();
+    assert_eq!(
+        person(&devs[0], &conv, &b).rights,
+        [AdminRight::RemovePeople]
+    );
+    let p = person(&devs[1], &conv, &c);
+    assert!(p.can_block && p.can_pause && p.can_limit);
+    let owner = person(&devs[1], &conv, &a);
+    assert!(!owner.can_block && !owner.can_pause && !owner.can_limit);
+    assert!(seen(&devs[1], &conv).can_slow_mode && seen(&devs[1], &conv).can_block);
+    let until = Some(NOW / 1000 + 100);
+    run(&mut devs, 1, room_set(&conv, pause(&c, until))).unwrap();
+    assert_eq!(person(&devs[0], &conv, &c).paused_until, until);
+}
+
+#[test]
+fn a_group_from_before_moderation_offers_none_of_it_and_still_removes_people() {
+    let (mut devs, conv) = room();
+    let [_, b, c] = hexes();
+    // Such a group: its Admin role was made without the four capabilities.
+    let g = seen(&devs[0], &conv);
+    assert!(g.can_block);
+    let state = devs[0].app.group(&conv).unwrap().unwrap();
+    let mut role = om_core::groups::room::admin_role(&state).unwrap().clone();
+    role.grants
+        .retain(|c| !om_core::groups::moderation::ADMIN_CAPS.contains(&c.as_str()));
+    let mut old = state.clone();
+    (old.role_definitions.iter_mut())
+        .filter(|r| r.id == role.id)
+        .for_each(|r| *r = role.clone());
+    for d in &mut devs {
+        d.app.groups.insert(
+            om_core::crypto::hex(&conv),
+            om_core::groups::GroupRec::of(&old),
+        );
+    }
+    let v = seen(&devs[0], &conv);
+    assert!(!v.can_block && !v.can_slow_mode);
+    let p = person(&devs[0], &conv, &c);
+    assert!(!p.can_block && !p.can_pause && !p.can_limit);
+    assert!(p.can_give.contains(&AdminRight::RemovePeople));
+    assert_eq!(
+        run(&mut devs, 0, room_set(&conv, Setting::SlowMode(Some(10)))),
+        Err("not_authorized")
+    );
+    run(
+        &mut devs,
+        0,
+        rights(&conv, &b, &[AdminRight::RemovePeople], ""),
+    )
+    .unwrap();
+    let out = GroupIntent::Remove {
+        conversation_id: conv.clone(),
+        account: vec![3; 32],
+    };
+    run(&mut devs, 1, out).unwrap();
+    assert_eq!(seen(&devs[0], &conv).summary.members, 2);
+}

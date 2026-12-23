@@ -2938,6 +2938,9 @@ impl AppState {
                     .chain(rights.iter().flat_map(|r| r.capabilities().iter().copied()))
                     .map(String::from)
                     .collect();
+                if rights.contains(&room::AdminRight::RemovePeople) {
+                    grants.extend(room::with_remove_people(g));
+                }
                 grants.sort();
                 grants.dedup();
                 // Their own role if they have one, else one nobody holds any more, else a new one.
