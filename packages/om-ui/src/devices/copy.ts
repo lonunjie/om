@@ -113,6 +113,8 @@ export interface NoticeCopy {
   readonly accountTooLarge: string;
   /** Said when adding a device is refused because the account was recovered with the code alone (ADR-0374). Nothing changed. */
   readonly recoveredAlone: string;
+  /** Said when adding a device is refused because a new device cannot check the account's history for another reason (ADR-0374). Nothing changed. */
+  readonly historyNotCheckable: string;
 }
 
 export interface ControllerChangeCopy {

@@ -296,16 +296,19 @@ describe("adding a device from the existing device (D24: this device shows the l
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", testDevicesCopy.notice.accountTooLarge);
   });
 
-  it("an account recovered with the code alone says so instead of showing a link", async () => {
+  it.each([
+    ["an account recovered with the code alone says so", "unsupported", testDevicesCopy.notice.recoveredAlone],
+    ["a history a new device cannot check is said without naming the code", "policy_denied", testDevicesCopy.notice.historyNotCheckable],
+  ] as const)("%s instead of showing a link", async (_name, reason, text) => {
     const { h, services } = setup(TWO, ["op-offer"]);
     const refusing: SettingsServices = {
       ...services,
-      client: { ...h, dispatch: (intent) => Promise.resolve({ operationId: intent.operationId, profileId: intent.ctx.profileId }), observe: (_ctx, _op, listener) => (listener({ kind: "Rejected", reason: "unsupported" }), () => undefined) },
+      client: { ...h, dispatch: (intent) => Promise.resolve({ operationId: intent.operationId, profileId: intent.ctx.profileId }), observe: (_ctx, _op, listener) => (listener({ kind: "Rejected", reason }), () => undefined) },
     };
     render(<DevicesScreen services={refusing} copy={testDevicesCopy} />);
     await userEvent.click(await screen.findByRole("button", { name: "Add a device" }));
     await userEvent.click(await screen.findByRole("button", { name: testDevicesCopy.link.show }));
-    expect(await screen.findByRole("alert")).toHaveProperty("textContent", testDevicesCopy.notice.recoveredAlone);
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", text);
   });
 
   it("a device that cannot manage the account is not offered the flow", async () => {

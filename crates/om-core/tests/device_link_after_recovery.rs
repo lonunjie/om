@@ -120,6 +120,36 @@ fn a_recovery_with_the_code_alone_refuses_the_link_before_it_is_shown() {
     assert_eq!(chain_len(&f.rt, &f.ctx), 2, "the account is unchanged");
 }
 
+/// A new device can also be unable to check a chain for another reason: more recoveries than an approval carries, or, as
+/// here, a history that no longer starts at the first state (ADR-0203). That is refused as early, but not blamed on the code.
+#[test]
+fn a_history_a_new_device_cannot_check_is_refused_for_what_it_is() {
+    let (_w, mut f) = recovered_with_approval();
+    let mut st = ProfileState::decode("probe".into(), &f.rt.store.records("q")).unwrap();
+    let signed = st.app.acs_chain.pop().unwrap();
+    let body = om_core::crypto::cbor::decode(&om_core::crypto::unhex(&signed).unwrap()).unwrap();
+    let head = Acs::from_body(body.get(1).unwrap().b().unwrap()).unwrap();
+    st.app.acs_checkpoint = Some(om_core::state::CheckpointRec {
+        account_id: om_core::crypto::hex(&head.account_id),
+        generation: head.generation,
+        acs_hash: om_core::crypto::hex(&head.hash()),
+    });
+    st.app.acs_chain = vec![signed];
+    for (key, value) in st.encode().unwrap() {
+        f.rt.store.replace_record("q", &key, value);
+    }
+    f.ctx = f.rt.restart().remove(0);
+    let before = chain_len(&f.rt, &f.ctx);
+    assert!(offer(&mut f).is_none(), "no link is shown");
+    assert_eq!(
+        f.rt.outcome(&f.ctx, "enr"),
+        Some(OutcomeClass::Rejected {
+            reason: RejectReason::PolicyDenied
+        })
+    );
+    assert_eq!(chain_len(&f.rt, &f.ctx), before, "the account is unchanged");
+}
+
 fn intent(value: serde_json::Value) -> IntentBody {
     serde_json::from_value(value).expect("controller ceremony intent")
 }

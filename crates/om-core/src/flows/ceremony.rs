@@ -512,12 +512,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return rej(Unauthorized);
         }
         // ADR-0374: say it before a link is shown, not after a new device asked.
-        let refused = !new_device_accepts(&chain, &creds, &self.dossier_value(&chain));
+        let refused = new_device_refusal(&chain, &creds, &self.dossier_value(&chain));
         #[cfg(feature = "test-loopback")]
-        let refused = refused
-            && crate::runtime::TEST_LINK_DOSSIER.load(std::sync::atomic::Ordering::SeqCst) != 4;
-        if refused {
-            return rej(Unsupported);
+        let refused = refused.filter(|_| {
+            crate::runtime::TEST_LINK_DOSSIER.load(std::sync::atomic::Ordering::SeqCst) != 4
+        });
+        if let Some(reason) = refused {
+            return rej(reason);
         }
         if self
             .st
@@ -1106,8 +1107,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         // ADR-0374: the evidence for the chain's recovery links goes with the approval, and the new device's own check
         // runs here first. A chain it would refuse is refused now, with the account unchanged.
         let dossier = self.dossier_value(&chain_all);
-        if !new_device_accepts(&chain_all, &creds_all, &dossier) {
-            return Err(Unsupported);
+        if let Some(reason) = new_device_refusal(&chain_all, &creds_all, &dossier) {
+            return Err(reason);
         }
         // ADR-0193: every other device the parent head lists is owed this notice, durably and in this same
         // transaction. A sibling with no path yet is `Waiting`; the approval does not depend on a path now unless the
@@ -2320,11 +2321,25 @@ fn verify_linked_chain(
     .then_some((head, links))
 }
 
-/// Would a new device accept this chain with this evidence? A chain past the protocol's length is left to the size
-/// checks, which have their own answer.
-fn new_device_accepts(chain: &[Vec<u8>], creds: &[Vec<u8>], dossier: &[V]) -> bool {
-    chain.len() > MAX_STATES
-        || verify_linked_chain(chain, creds, Some(&V::A(dossier.to_vec()))).is_some()
+/// Why a new device would refuse this chain with this evidence, or `None` when it accepts. A chain past the protocol's
+/// length is left to the size checks, which have their own answer.
+///
+/// `Unsupported`: only the waiting time is missing, so the account was recovered with the code alone. `PolicyDenied`: a
+/// new device cannot check the history for another reason (ADR-0374, second amendment). The second check credits the
+/// waiting time to tell the two apart. It never accepts anything.
+fn new_device_refusal(chain: &[Vec<u8>], creds: &[Vec<u8>], dossier: &[V]) -> Option<RejectReason> {
+    let dossier = V::A(dossier.to_vec());
+    if chain.len() > MAX_STATES || verify_linked_chain(chain, creds, Some(&dossier)).is_some() {
+        return None;
+    }
+    let only_the_wait_is_missing = recovery_peer::parse_dossier(Some(&dossier))
+        .and_then(|entries| recovery_peer::first_contact_evidence(&entries))
+        .is_some_and(|links| control::verify_chain_with(chain, creds, &links).is_ok());
+    Some(if only_the_wait_is_missing {
+        RejectReason::Unsupported
+    } else {
+        RejectReason::PolicyDenied
+    })
 }
 
 /// ADR-0195: the chain states and then the credentials, in order, packed into chunks of about `CONT_CHUNK_BODY` bytes

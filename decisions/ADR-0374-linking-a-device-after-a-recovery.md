@@ -78,6 +78,15 @@ This adds a refusal and gives no device any authority. The majority rule stays a
 
 **Known limits.** An account that already has two main devices and a used code must remove the second one before it can make a new code. Nothing says so yet. A device whose saved code has no record behind it (status `off`) is not refused, because it may have no place to keep a record. Approving a new code on two main devices would end both limits; it needs its own ceremony.
 
+## Second amendment 2026-12-24: the refusal names the right reason
+
+Section 3 gave one answer for every chain a new device would refuse. It also refuses a chain with more than four recoveries, and one that no longer starts at the account's first state. Those people read that the account came back with the safety code alone, which can be untrue.
+
+- `unsupported` now means only that: the evidence is complete and just the waiting time is missing.
+- Any other chain a new device cannot check is refused with `policy_denied`. The person reads that a new device cannot check the account's full history and that nothing was changed.
+
+To tell the two apart, Core repeats the check with the waiting time credited. The result only chooses the words. The refusal itself comes from the check without that credit, as before.
+
 ## Where did authority go?
 
 Nowhere new. The evidence authorizes nothing by itself, no server's word is taken, and no waiting time is accepted from another device.

@@ -21,7 +21,7 @@ Not read: the listed documents of `client_endpoint_distribution`, `constitution_
 | F-3 | Medium | The "too large" state of ADR-0375 section 3 is not reached from a Home's answer in the web app: the provider turns `payload_too_large` into `invalid` ([`provider.ts`](../../packages/om-provider-http/src/provider.ts), line 249). The person sees "needs attention" and a "Try again" that cannot work, and the same bytes go out daily. Matters only for a Home with a limit below the format's own. From reading; the Core tests inject the answer directly | Fixed the same day: the answer to a record write is now `too_large`. A provider test failed before the fix |
 | F-4 | Low | When a **refresh** is refused as too large, a verified record of the current state still exists, but the status turns to "too large" and refreshing stops until the account changes. With no change, the Home drops the record 400 days after its last write. A probe showed one write in more than 400 days | Fixed the same day: the saved record keeps the status, and refreshing goes on (ADR-0375, amendment). The test failed before the fix with `TooLarge` |
 | F-5 | Low | When the last acknowledged record names a state outside the device's own chain, "Try again" answers as done and sends nothing: the early return in `maintain_recovery_record` comes before both the resend and the read. A probe with an injected state confirmed it; the next account change did not clear it either | Fixed the same day: the device reads the record once a day or when asked, and settles by what it verifies (ADR-0375, second amendment). Four tests failed before the fix |
-| F-6 | Low | Linking is also refused for more than four recoveries in the chain, and for a chain that no longer starts at the first state. The person then reads that the account came back "with your safety code alone", which can be untrue (`recoveredAlone`) | Open. From reading |
+| F-6 | Low | Linking is also refused for more than four recoveries in the chain, and for a chain that no longer starts at the first state. The person then reads that the account came back "with your safety code alone", which can be untrue (`recoveredAlone`) | Fixed the same day: these cases have their own answer and words (ADR-0374, second amendment). The new test covers a chain without its first state; more than four recoveries was not run |
 
 ## Tried without finding a fault
 
@@ -40,5 +40,7 @@ Not read: the listed documents of `client_endpoint_distribution`, `constitution_
 | `vitest run test/recovery.unit.test.ts` in the Cloudflare Home | 37 pass |
 
 ## Limits
+
+The fixes for F-2 to F-6 were made after this review and have not been reviewed.
 
 The author and the reviewer are models of one family and may share blind spots. No browser, real Home or real network was used. The changes for typed drafts in `apps/web/src/core` were read, not run.
