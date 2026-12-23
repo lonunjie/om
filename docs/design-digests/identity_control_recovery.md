@@ -1,6 +1,6 @@
 # Design summary: identity_control_recovery
 
-<!-- sources: 0271666f8cbf4d91f786e6c4f081b8b04bb3de1e5c66f6f4be4cd0ef016444b4 -->
+<!-- sources: ac724495c17dcb55c16313e85f92dd384fad11278082b6f1721d7e895405b1b7 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Code that authorizes account changes or recovery reads the originals in full. These lines are what neighbouring work must not break.
@@ -38,4 +38,4 @@
 - The recovery inbox belongs to a recovery epoch. Refreshing an open request never changes the signed request or any verifier's timer. [ADR-0226 §Decision]
 - A veto board returning 8 or more entries is incomplete evidence, never "no veto"; controller-capability and public posts have separate capacity and hourly limits. [ADR-0226 §Decision; ADR-0234 §Ruling]
 - Kit re-delivery between controllers is gated: emit nothing until its vectors, registries and specialist sign-off exist; only eligible controllers receive it, ACK only after the vault write, debt durable. [ADR-0232 §Decision; ADR-0232 §Gate]
-- The in-session kind 19 reserved there for the kit is already used by the session reset answer; resolve that before emitting a kit. [ADR-0232 §Decision; ADR-0285 §Decision]
+- The kit takes the next unused in-session kind numbers when built: kind 19 is the session reset answer. [ADR-0232 §Amendment 2026-12-23; ADR-0285 §Decision]
