@@ -161,11 +161,32 @@ INVITED_HEAD = M([0, B(v4.ACC_B)], [1, HEAD_BYTES], [2, B(det("account-state-bod
                  [3, [B(det("credential-body-0", 300))]], [4, [B(det("signed-account-state", 400))]])
 BODY_MEMBER_INVITE = M([0, OFFER_BYTES], [1, CONSENT_BYTES], [2, [REL1]], [3, INVITED_HEAD])
 
+# ADR-0373: a group link's text, the request that answers it (a critical extension of an ordinary message request) and
+# the object with which an admin's device asks to help answer it (no key) or is given the key by the issuer's
+JOIN_REF = B(det("group-link-join-ref", 16))
+LINK_SERVER = M([0, B(v4.ACC_A)], [1, B(v4.DEV[0])], [2, "https://home.alice.example/"])
+LINK_SERVER_2 = M([0, B(v4.ACC_B)], [1, B(v4.DEV[3])], [2, "https://home.bob.example/"])
+LINK_KEY = M([0, B(det("group-link-seed", 32))], [1, "Book club"])
+LINK_SHARE = g.top("GroupLinkShare", [2, B(v4.CONV)], [3, JOIN_REF], [4, B(v4.DEV[3])], [5, [LINK_SERVER, LINK_SERVER_2]],
+                   [6, LINK_KEY])
+LINK_HELP = g.top("GroupLinkShare", [2, B(v4.CONV)], [3, JOIN_REF], [4, B(v4.DEV[0])], [5, [LINK_SERVER_2]])
+LINK_SHARE_BYTES = B(py_enc(g.envelope("GroupLinkShare", LINK_SHARE, ["device"])[0]))
+LINK_HELP_BYTES = B(py_enc(g.envelope("GroupLinkShare", LINK_HELP, ["device"])[0]))
+BODY_LINK_SHARE = M([0, LINK_SHARE_BYTES])
+LINK_TEXT = M([0, 1], [1, JOIN_REF], [2, B(det("group-link-key-digest", 32))],
+              [3, ["https://home.alice.example/", "https://home.bob.example/"]], [4, "Book club"], [5, T0 + 7 * 86400], [6, 3])
+LINK_CONSENT = g.top("GroupInviteConsent", [2, v4.fd("group-link")], [3, B(v4.ACC_B)], [4, [B(det("invite-kp-1", 32))]], [5, T0])
+LINK_REQUEST = M([0, JOIN_REF], [1, INVITE_ID], [2, B(py_enc(g.envelope("GroupInviteConsent", LINK_CONSENT, ["device"])[0]))],
+                 [3, [REL1]], [4, INVITED_HEAD])
+LINK_EXT = "om.critical.group-link-request.v1"
+
 KIND = {"commit": 1, "leave_request": 2, "app": 3, "welcome": 4, "admit_request": 5, "route_update": 6, "large": 10,
-        "key_update": 11, "readd_request": 12, "recovery": 13, "member_invite": 14}
+        "key_update": 11, "readd_request": 12, "recovery": 13, "member_invite": 14,
+        "link_share": 15}
 BODIES = {"commit": BODY_COMMIT, "leave_request": BODY_LEAVE, "app": BODY_APP, "welcome": BODY_WELCOME,
           "admit_request": BODY_ADMIT, "route_update": BODY_ROUTE_UPDATE, "large": BODY_LARGE, "key_update": BODY_KEY_UPDATE,
-          "readd_request": BODY_READD, "recovery": BODY_RECOVERY, "member_invite": BODY_MEMBER_INVITE}
+          "readd_request": BODY_READD, "recovery": BODY_RECOVERY, "member_invite": BODY_MEMBER_INVITE,
+          "link_share": BODY_LINK_SHARE}
 
 
 def body_bytes(b):
@@ -178,6 +199,7 @@ def frame(kind, body):
 
 FRAMES = {k: frame(k, b) for k, b in BODIES.items()}
 FRAMES["commit-without-added-devices"] = frame("commit", BODY_COMMIT_MIN)
+FRAMES["link-help"] = frame("link_share", M([0, LINK_HELP_BYTES]))
 FRAMES["large-in-pieces"] = frame("large", BODY_LARGE_PIECES)
 # ADR-0367: the same pointer to a recovery Commit that does not fit one frame
 FRAMES["large-recovery"] = frame("large", mset(BODY_LARGE, 0, 13))
@@ -237,6 +259,9 @@ SEMANTIC = {
 POSITIVES = [("GroupRouteRecord", k, v, ["device"], k == "typical") for k, v in ROUTES.items()]
 POSITIVES += [("GroupReaddRequest", "typical", READD, ["device"], True)]
 POSITIVES += [("GroupInviteOffer", "typical", OFFER, ["device"], True), ("GroupInviteConsent", "typical", CONSENT, ["device"], True)]
+POSITIVES += [("GroupInviteConsent", "of-a-group-link", LINK_CONSENT, ["device"], False),
+              ("GroupLinkShare", "typical", LINK_SHARE, ["device"], True), ("GroupLinkShare", "asks-to-help", LINK_HELP, ["device"], False),
+              ("MessageRequestPayload", "group-link-request", mset(g.MRP_MIN, 23, M([LINK_EXT, M([0, True], [1, LINK_REQUEST])])), ["intro_identity"], False)]
 POSITIVES += [("GroupTransportFrame", k, v, None, k == "commit") for k, v in FRAMES.items()]
 POSITIVES += [("ConversationEvent", "group-" + k, v, None, False) for k, v in EV.items()]
 MINIMALS = {"GroupRouteRecord": ROUTE_MIN, "GroupTransportFrame": FRAME_MIN}
@@ -365,10 +390,25 @@ def gen():
     neg("GroupInviteConsent", "key-packages-17", "value_range", mset(CONSENT, 4, setof([B(det(f"kp-{i}", 32)) for i in range(17)])))
     neg("GroupInviteConsent", "key-package-hash-31-bytes", "value_range", mset(CONSENT, 4, [B(det("kp", 31))]))
     neg("GroupInviteConsent", "given-at-wrong-type", "wrong_type", mset(CONSENT, 5, "today"))
+    L = "GroupLinkShare"
+    for key, field in ((2, "conversation-id"), (3, "join-ref"), (4, "to-device"), (5, "servers")):
+        neg(L, field + "-missing", "missing_field", mdel(LINK_SHARE, key))
+    neg(L, "unknown-key-7", "unknown_field", mset(LINK_SHARE, 7, 1))
+    neg(L, "join-ref-15-bytes", "value_range", mset(LINK_SHARE, 3, B(det("j", 15))))
+    neg(L, "servers-empty", "value_range", mset(LINK_SHARE, 5, []))
+    neg(L, "servers-4", "value_range", mset(LINK_SHARE, 5, [LINK_SERVER] * 4))
+    neg(L, "server-service-empty", "value_range", mset(LINK_SHARE, 5, [mset(LINK_SERVER, 2, "")]))
+    neg(L, "seed-31-bytes", "value_range", mset(LINK_SHARE, 6, mset(LINK_KEY, 0, B(det("s", 31)))))
+    neg(L, "group-name-65-bytes", "value_range", mset(LINK_SHARE, 6, mset(LINK_KEY, 1, "n" * 65)))
+    P = "MessageRequestPayload"
+    ext = lambda critical, value: mset(g.MRP_MIN, 23, M([LINK_EXT, M([0, critical], [1, value])]))
+    neg(P, "group-link-request-not-critical", "value_range", ext(False, LINK_REQUEST), "valid")
+    neg(P, "group-link-request-without-consent", "missing_field", ext(True, mdel(LINK_REQUEST, 2)), "valid")
+    neg(P, "group-link-request-without-release", "value_range", ext(True, mset(LINK_REQUEST, 3, [])), "valid")
     F = "GroupTransportFrame"
     base = FRAMES["leave_request"]
     neg(F, "frame-kind-0", "value_range", mset(base, 2, 0))
-    neg(F, "frame-kind-15", "value_range", mset(base, 2, 15))
+    neg(F, "frame-kind-16", "value_range", mset(base, 2, 16))
     neg(F, "frame-kind-missing", "missing_field", mdel(base, 2))
     neg(F, "frame-kind-wrong-type", "wrong_type", mset(base, 2, "commit"))
     neg(F, "body-empty", "value_range", mset(base, 3, B(b"")))
@@ -439,7 +479,8 @@ STRUCT_ROOT = {"FrameBodyCommit": "frame-body-commit", "FrameBodyWelcome": "fram
                "GroupAccountHead": "group-account-head", "FrameBodyReaddRequest": "frame-body-readd-request",
                "FrameBodyRecovery": "frame-body-recovery", "FrameBodyMemberInvite": "frame-body-member-invite",
                "GroupInviteOfferV1Extension": "ext-group-invite-offer",
-               "GroupInviteConsentV1Extension": "ext-group-invite-consent"}
+               "GroupInviteConsentV1Extension": "ext-group-invite-consent", "FrameBodyLinkShare": "frame-body-link-share",
+               "GroupLinkText": "group-link-text", "GroupLinkRequestV1Extension": "ext-group-link-request"}
 FRAME_BODY_MAX = 131000
 
 
@@ -475,6 +516,22 @@ def struct_vectors():
     add(I, "neg/releases-empty", "reject", "value_range", mset(BODY_MEMBER_INVITE, 2, []), "invalid")
     add(I, "neg/offer-is-the-consent", "reject", "wrong_object_type", mset(BODY_MEMBER_INVITE, 0, CONSENT_BYTES), "invalid")
     add(I, "neg/unknown-key-4", "reject", "unknown_field", mset(BODY_MEMBER_INVITE, 4, 1), "invalid")
+    T, Y, N = "GroupLinkText", "GroupLinkRequestV1Extension", "FrameBodyLinkShare"
+    add(N, "typical", "accept", None, BODY_LINK_SHARE, "valid")
+    add(N, "neg/empty", "reject", "missing_field", M(), "invalid")
+    add(N, "neg/share-is-a-consent", "reject", "wrong_object_type", M([0, CONSENT_BYTES]), "invalid")
+    add(T, "typical", "accept", None, LINK_TEXT, "valid")
+    for key, field in enumerate(("version", "join-ref", "key-digest", "services", "group-name", "expires-at", "group-profile")):
+        add(T, f"neg/{field}-missing", "reject", "missing_field", mdel(LINK_TEXT, key), "invalid")
+    add(T, "neg/version-2", "reject", "value_range", mset(LINK_TEXT, 0, 2), "invalid")
+    add(T, "neg/services-4", "reject", "value_range", mset(LINK_TEXT, 3, ["https://home.example/"] * 4), "invalid")
+    add(T, "neg/group-name-65-bytes", "reject", "value_range", mset(LINK_TEXT, 4, "n" * 65), "invalid")
+    add(T, "neg/unknown-key-7", "reject", "unknown_field", mset(LINK_TEXT, 7, B(v4.CONV)), "invalid")
+    add(Y, "typical", "accept", None, LINK_REQUEST, "valid")
+    for key, field in enumerate(("join-ref", "invite-id", "consent", "releases", "account-head")):
+        add(Y, f"neg/{field}-missing", "reject", "missing_field", mdel(LINK_REQUEST, key), "invalid")
+    add(Y, "neg/releases-5", "reject", "value_range", mset(LINK_REQUEST, 3, [REL1] * 5), "invalid")
+    add(Y, "neg/unknown-key-5", "reject", "unknown_field", mset(LINK_REQUEST, 5, 1), "invalid")
     for x, b in (("GroupInviteOfferV1Extension", OFFER_BYTES), ("GroupInviteConsentV1Extension", CONSENT_BYTES)):
         add(x, "typical", "accept", None, M([0, b]), "valid")
         add(x, "neg/empty", "reject", "missing_field", M(), "invalid")

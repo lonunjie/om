@@ -1,6 +1,6 @@
 # Design summary: groups
 
-<!-- sources: 7e8a05cb4584c8b1afdd8f5eb8e0281cbb67b8f2bacd0741b6a519d68b22d930 -->
+<!-- sources: f2a827b7aa02d796a75e656220aa4aa00f632675aa3cb312c5f2dd3628ac242a -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Group code itself needs the originals in full.
@@ -27,6 +27,7 @@
 - Under `invite_only` the add is still authored by a holder of `room.manage_admission` (an admin), automatically; "waiting for an admin to be online" is expected. [ADR-0189 §Not decided here]
 - A member's invitation completes on two signed objects: the inviter's offer (group only as a commitment) and the invitee's consent (over that offer and its KeyPackages). One admin's device at a time is asked, checks both and adds as itself; the invitee accepts its Welcome only for that group and only if the state holds the inviter and lets the signer admit. [ADR-0372 §Decision]
 - Links carry an opaque rotatable `join_ref`, never the ConversationID; they die when the issuer loses `room.invite`; `max_uses` is counted in group state; admin approval is the default, open only by explicit choice. [GROUP_CHAT_ARCHITECTURE §Invites; ADR-0128 §Decision]
+- An answering admin's device reads a link's requests with its own key and adds as itself. When a holder of the link's seed goes, it ends. [ADR-0373 §Decision]
 - A member's new authorized device joins without approval by default; removing a person removes all their device leaves and advances the epoch. [GROUP_CHAT_ARCHITECTURE §New device for an existing group member; GROUP_CHAT_ARCHITECTURE §Removing a person]
 - On learning a device is revoked or quarantined, a member stops sending until a Commit removes it; any member may commit that removal. In CONTROL_CONFLICT or SAFETY_FREEZE no device of that account is added. [GROUP_COMMIT_AND_STATE_CONVERGENCE §6.1 Account-control events]
 - After owner recovery, "Ask to rejoin" is advisory only: a member reviews it, removes the revoked device, then sends an ordinary invitation. [ADR-0207 §Decision]

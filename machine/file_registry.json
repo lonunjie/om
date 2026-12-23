@@ -8103,6 +8103,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0373-group-links.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",

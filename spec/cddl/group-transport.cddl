@@ -1,5 +1,5 @@
 ; OM later-wave W1 `groups` carriage wire freeze (ADR-0189, 2026-11-14).
-; Object types 32 GroupRouteRecord, 33 GroupTransportFrame, 70 GroupReaddRequest (ADR-0367), 71 GroupInviteOffer and 72 GroupInviteConsent (ADR-0372), and the ConversationEvent kinds 15 to 17 of the
+; Object types 32 GroupRouteRecord, 33 GroupTransportFrame, 70 GroupReaddRequest (ADR-0367), 71 GroupInviteOffer and 72 GroupInviteConsent (ADR-0372), 73 GroupLinkShare (ADR-0373), and the ConversationEvent kinds 15 to 17 of the
 ; relationship lane (group.invite, group.accept, group.decline), plus kind 18 (group.rejoin_request, ADR-0207) and kind 21
 ; (group.route_refresh, ADR-0351). Fields: spec/registries/om-numeric-fields.json
 ; (and om-w1-event-bodies.json for the kind-to-body table); label OM-GROUP-ROUTE-SIG-v1: om-domain-separation.json.
@@ -24,11 +24,11 @@ GroupRouteRecord = {
 
 GroupTransportFrame = {
   0: 33, 1: 1,
-  2: 1..14,                                 ; frame_kind: commit, leave_request, app, welcome, admit_request, route_update,
+  2: 1..15,                                 ; frame_kind: commit, leave_request, app, welcome, admit_request, route_update,
                                             ; migration, migration_welcome, profile_ready (7 to 9: ADR-0286, group-migration.cddl),
                                             ; large (10: ADR-0317), key_update (11: ADR-0331),
                                             ; readd_request (12) and recovery (13: ADR-0367),
-                                            ; member_invite (14: ADR-0372)
+                                            ; member_invite (14: ADR-0372), link_share (15: ADR-0373)
   3: bstr .size (1..131000),                ; body, per kind below
   ? 23: extensions,
 }
@@ -89,7 +89,8 @@ GroupInviteOffer = {
 signed-GroupInviteConsent = { 1: bstr .cbor GroupInviteConsent, 2: [1*16 signature] }
 GroupInviteConsent = {
   0: 72, 1: 1,
-  2: digest,                                ; OM-GROUP-INVITE-OFFER-HASH-v1 of the offer's body
+  2: digest,                                ; OM-GROUP-INVITE-OFFER-HASH-v1 of the offer's body, or for a group link (ADR-0373)
+                                            ; OM-GROUP-LINK-HASH-v1 over [join_ref, link key digest]
   3: account-id,                            ; the invited person, whose device signs
   4: [1*16 bstr .size 32],                  ; set: OM-GROUP-INVITE-KEY-PACKAGE-HASH-v1 of each released KeyPackage
   5: uint,                                  ; given_at, seconds
@@ -103,6 +104,38 @@ frame-body-member-invite = {
   2: [1*16 group-release],                  ; as group.accept carried them
   3: group-account-head,                    ; the invited account, with its lineage (field 4)
 }
+; ADR-0373: group links. The group's record of a link is group-invite (group.cddl, unchanged). group-link-text is what
+; "om:group/" carries, base64url without padding; it is never sent to a server. A request to join is an ordinary
+; MessageRequest whose payload holds the critical extension "om.critical.group-link-request.v1".
+group-link-text = {
+  0: 1,                                     ; version
+  1: bstr .size (16..32),                   ; join_ref
+  2: bstr .size 32,                         ; digest of the link's intro identity public key
+  3: [1*3 tstr .size (1..512)],             ; introduction services, the issuer's first
+  4: tstr .size (1..64),                    ; group name as the link's maker wrote it
+  5: uint,                                  ; expires_at, seconds
+  6: 1..65535,                              ; crypto profile of the group
+}
+ext-group-link-request = {
+  0: bstr .size (16..32),                   ; join_ref
+  1: opaque-id16,                           ; invite_id, random, made by the requester
+  2: bstr .cbor signed-GroupInviteConsent,  ; over [join_ref, link key digest]
+  3: [1*4 group-release],
+  4: group-account-head,                    ; the requester's account, with its lineage (field 4)
+}
+signed-GroupLinkShare = { 1: bstr .cbor GroupLinkShare, 2: [1*16 signature] }
+GroupLinkShare = {
+  0: 73, 1: 1,
+  2: conversation-id,
+  3: bstr .size (16..32),                   ; join_ref
+  4: device-id,                             ; the device this was written for
+  5: [1*3 group-link-server],               ; the issuer first; one entry, the signer, when it asks to help
+  ? 6: group-link-key,                      ; only from the issuer, to a device that asked
+  ? 23: extensions,
+}
+group-link-server = { 0: account-id, 1: device-id, 2: tstr .size (1..512) }
+group-link-key = { 0: bstr .size 32, 1: tstr .size (1..64) }
+frame-body-link-share = { 0: bstr .cbor signed-GroupLinkShare }
 ; ADR-0317: a body too large for one bucket. The body (the canonical struct of the kind field 0 names) is encrypted once with the attachment scheme (ADR-0150) and stored once in a BlobStore; each
 ; destination device gets this small frame, sealed to its route like any other.
 ; ADR-0336: a body may be split into pieces, each a blob of its own (own BlobID, key and digest). Fields 1 and 3 to 6
