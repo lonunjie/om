@@ -66,7 +66,8 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Text typed into a group box lost after a reload (seen twice in iPhone-size WebKit) | open | not reproduced since; a related draft-save race is fixed and failed browser tests now record every person's screen |
 | Android check on a real phone | waiting for a person | the emulator run passes; the phone must be unlocked and the test app downloaded |
 | iPhone check on a real phone | waiting for a person | no iPhone was connected |
-| Recovery record: the optional `anchor_segment` of ADR-0225 | open | designed, not found in the code; a reader that does not know the field refuses such a record, so decide before the first release whether it goes in |
+| Recovery record: the optional `anchor_segment` of ADR-0225 | waiting for a person | not built: [ADR-0230](../../decisions/ADR-0230-second-written-code-anchored-record-evidence-and-restricted-restore.md) gates it on two-codec vectors and a specialist sign-off; the first release fails closed without it ([ADR-0225](../../decisions/ADR-0225-owner-recovery-checkpoint-evidence-lineage-floors-and-relationship-key-custody.md) amendment) |
+| Recovery status can say ready on a controller that received the kit from a device that recovered with a code | open | found by reading, not yet reproduced; the same amendment |
 | A Core test can fail by chance | open | it searches encrypted bytes for the three letters of a name |
 | Someone new who opens a group link does the normal setup, which names Cloudflare | waiting for a person | a link that many may use cannot carry a single-use guest pass (ADR-0354); needs a ruling |
 

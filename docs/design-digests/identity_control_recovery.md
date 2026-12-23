@@ -1,6 +1,6 @@
 # Design summary: identity_control_recovery
 
-<!-- sources: ac724495c17dcb55c16313e85f92dd384fad11278082b6f1721d7e895405b1b7 -->
+<!-- sources: 673bcea0ccd746a27cd3a7f97ee88f6cdfd556dc342787059f42a238f1d7c191 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Code that authorizes account changes or recovery reads the originals in full. These lines are what neighbouring work must not break.
@@ -34,7 +34,7 @@
 - `record_generation` is `(acs_generation << 20) | refresh`: slot 0 only for the device that authored the change, later slots only for the steward (lowest DeviceID among live controllers). A new ACS head stages its sealed record in the same transaction; retries send identical bytes, never re-sealed. [ADR-0199 §Decision]
 - The RecoveryKit can write the record but never recover: DeviceVault only, never in a backup, log or Home. Status is not "on" until the newest head has an acknowledged record. [ADR-0199 §Decision]
 - A version 2 sheet verifies forward from its saved checkpoint, not from genesis; a chain crossing a later recovery link leaves a fresh device restricted. Record floors are per scope and record locator, so one lineage never lowers another. [ADR-0225 §Decision]
-- Maximum Privacy: the relationship key is independent of the RecoveryRoot, shown as a second code; until it exists the snapshot is written empty. The `anchor_segment` of the same decision is not in Core's record code; check before relying on it. [ADR-0225 §Decision]
+- Maximum Privacy: the relationship key is independent of the RecoveryRoot, shown as a second code; until it exists the snapshot is written empty. The `anchor_segment` of the same decision is not built and is gated by ADR-0230, so a saved code stops working alone after 9 account changes and the status asks for a new one. [ADR-0225 §Decision; ADR-0225 §Amendment 2026-12-24]
 - The recovery inbox belongs to a recovery epoch. Refreshing an open request never changes the signed request or any verifier's timer. [ADR-0226 §Decision]
 - A veto board returning 8 or more entries is incomplete evidence, never "no veto"; controller-capability and public posts have separate capacity and hourly limits. [ADR-0226 §Decision; ADR-0234 §Ruling]
 - Kit re-delivery between controllers is gated: emit nothing until its vectors, registries and specialist sign-off exist; only eligible controllers receive it, ACK only after the vault write, debt durable. [ADR-0232 §Decision; ADR-0232 §Gate]
