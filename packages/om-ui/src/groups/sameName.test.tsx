@@ -122,7 +122,7 @@ describe("contact pick list and invitations", () => {
 
   it("an invitation from someone whose name a second contact shares says so before you answer", async () => {
     const inv: GroupInviteView = { id: "i1", conversationId: asGroupId("g9"), groupName: "Family", dir: "incoming", state: "offered", relationshipId: asConversationId("r2"), peerAccount: "acct-2", createdMs: 0 };
-    const { container } = render(<GroupInvites services={services} copy={copy} invites={[inv]} chats={[chat("r1", "Maria"), chat("r2", "Maria")]} onAnswered={() => undefined} />);
+    const { container } = render(<GroupInvites services={services} copy={copy} invites={[inv]} chats={[chat("r1", "Maria"), chat("r2", "Maria")]} groupIds={[]} onAnswered={() => undefined} />);
     expect(screen.getByText("2 of your contacts are named Maria.")).toBeTruthy();
     expect(screen.getByText(/Maria \(2 of 2\)/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Join" })).toBeTruthy();
@@ -174,7 +174,7 @@ describe("lookalike names (ADR-0197): one calm line that says they look similar,
   });
   it("invitation: from a contact whose name looks like another contact's says so before you answer", async () => {
     const inv: GroupInviteView = { id: "i1", conversationId: asGroupId("g9"), groupName: "Family", dir: "incoming", state: "offered", relationshipId: asConversationId("r2"), peerAccount: "acct-2", createdMs: 0 };
-    const { container } = render(<GroupInvites services={services} copy={copy} invites={[inv]} chats={[chat("r1", "Maria"), chat("r2", `M${CYR_A}ria`)]} onAnswered={() => undefined} />);
+    const { container } = render(<GroupInvites services={services} copy={copy} invites={[inv]} chats={[chat("r1", "Maria"), chat("r2", `M${CYR_A}ria`)]} groupIds={[]} onAnswered={() => undefined} />);
     expect(screen.getByText(/look similar to/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Join" })).toBeTruthy();
     expect(await axeViolations(container)).toEqual([]);

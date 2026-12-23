@@ -1,5 +1,5 @@
 import { shownName as nameShown } from "../conversations/shownName";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ConversationSummary, GroupInviteView } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
@@ -10,11 +10,16 @@ import type { GroupsCopy } from "./copy";
 import { runGroupAction } from "./services";
 import "./groups.css";
 
+/** A join that is through this soon shows no waiting card. */
+export const WAITING_CARD_AFTER_MS = 1500;
+
 export interface GroupInvitesProps {
   readonly services: ConversationServices;
   readonly copy: GroupsCopy;
   readonly invites: readonly GroupInviteView[];
   readonly chats: readonly ConversationSummary[];
+  /** The groups this person is in: an accepted invitation is over once its group is among them, and not before. */
+  readonly groupIds: readonly string[];
   /** After an answer went through; `joined` is true when the person said yes. */
   readonly onAnswered: (joined: boolean) => void;
 }
@@ -23,23 +28,40 @@ export interface GroupInvitesProps {
  * Invitations to a group, shown as cards above the chat list like message requests. Joining is a choice: accepting tells the group the
  * person is there, so the card says so first, and an invitation nobody answers changes nothing.
  */
-export function GroupInvites({ services, copy, invites, chats, onAnswered }: GroupInvitesProps) {
+export function GroupInvites({ services, copy, invites, chats, groupIds, onAnswered }: GroupInvitesProps) {
   const c = copy.invites;
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(() => new Map());
   const offered = invites.filter((i) => i.dir === "incoming" && i.state === "offered");
-  // Said yes, not in yet: it stays visible until the add is done, so a person is never left guessing (ADR-0189: "Joining", then the state).
+  // Said yes, not in yet: it stays visible while Core lists it, so a person is never left guessing (ADR-0189: "Joining", then the state).
   const waiting = invites.filter((i) => i.dir === "incoming" && (i.state === "accepted" || i.state === "admitting"));
-  if (offered.length === 0 && waiting.length === 0 && said.size === 0) return null;
+  // The groups there were when each yes was first seen: it ended well if there is a new one when it leaves the list. An invitation
+  // does not name its group's id, and one that ends any other way just goes.
+  const [before, setBefore] = useState<ReadonlyMap<string, ReadonlySet<string>>>(() => new Map());
+  const arrived = [...before].filter(([id, had]) => !invites.some((i) => i.id === id && i.state !== "done") && groupIds.some((g) => !had.has(g))).map(([id]) => id);
+  const remember = (ids: readonly string[]): void => {
+    if (ids.some((id) => !before.has(id))) setBefore((m) => new Map([...ids.map((id) => [id, new Set(groupIds)] as const), ...m]));
+  };
+  const [late, setLate] = useState<ReadonlySet<string>>(() => new Set());
+  const waitingIds = waiting.map((i) => i.id).join();
+  useEffect(() => { remember(waiting.map((i) => i.id)); });
+  useEffect(() => {
+    if (waitingIds === "") return;
+    const t = setTimeout(() => { setLate((l) => new Set([...l, ...waitingIds.split(",")])); }, WAITING_CARD_AFTER_MS);
+    return () => { clearTimeout(t); };
+  }, [waitingIds]);
+  if (offered.length === 0 && waiting.length === 0 && arrived.length === 0 && said.size === 0) return null;
   const names = new Map(chats.map((x) => [x.id as string, nameShown(x)]));
   // An invitation from someone whose name another contact also shows says so before you say yes (section 10).
   const same = findSameNames(chats.map((x) => ({ id: x.id, name: nameShown(x) })));
   const shownName = (id: string): string => { const n = names.get(id) ?? ""; const s = same.of(id); return s === null ? n : copy.sameName.of(n, s.index, s.of); };
   const answer = async (i: GroupInviteView, join: boolean): Promise<void> => {
     setBusy(i.id);
+    if (join) remember([i.id]);
     const r = await runGroupAction(services, join ? "group-accept" : "group-decline", { inviteId: i.id });
     setBusy(null);
-    setSaid((m) => new Map(m).set(i.id, r.ok ? (join ? c.joined : c.declined) : copy.refused(r.refused)));
+    // A yes is not yet being in the group: that is said when the group is here.
+    if (!(r.ok && join)) setSaid((m) => new Map(m).set(i.id, r.ok ? c.declined : copy.refused(r.refused)));
     if (r.ok) onAnswered(join);
   };
   return (
@@ -57,13 +79,14 @@ export function GroupInvites({ services, copy, invites, chats, onAnswered }: Gro
           {said.has(i.id) ? <p role="status">{said.get(i.id)}</p> : null}
         </div>
       ))}
-      {waiting.map((i) => (
+      {waiting.map((i) => !late.has(i.id) ? <p key={i.id} role="status" className="om-group-invite__said">{c.joining}</p> : (
         <div key={i.id} className="om-card om-group-invite" role="status">
           <Text as="p" weight="bold"><bdi>{c.waiting.title(i.groupName)}</bdi></Text>
           <Text as="p" size="sm" tone="secondary">{c.waiting.body}</Text>
         </div>
       ))}
-      {[...said].filter(([id]) => !offered.some((i) => i.id === id) && !waiting.some((i) => i.id === id)).map(([id, text]) => <p key={id} role="status" className="om-group-invite__said">{text}</p>)}
+      {arrived.map((id) => <p key={id} role="status" className="om-group-invite__said">{c.joined}</p>)}
+      {[...said].filter(([id]) => !offered.some((i) => i.id === id) && !arrived.includes(id)).map(([id, text]) => <p key={id} role="status" className="om-group-invite__said">{text}</p>)}
     </section>
   );
 }

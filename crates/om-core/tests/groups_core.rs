@@ -176,6 +176,11 @@ fn group_flow_runs_through_core_with_real_devices_and_survives_a_restart() {
             siblings: vec![],
         })
         .unwrap();
+    // still listed, as accepted, until the group is here
+    match p[1].view(GroupQuery::Invites) {
+        GroupView::Invites(i) => assert_eq!(i[0].state, InviteState::Accepted),
+        _ => unreachable!(),
+    }
     let ev = pump(&mut p, 1, rep);
     assert!(
         ev.iter()
