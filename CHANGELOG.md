@@ -2,6 +2,7 @@
 
 - **Web app 0.4.0:** invite-first joining with guests, group files, links and moderation, channels, the new settings and alerts area, and updating the delivery service from the app. Notes: [`docs/releases/om-web-0.4.0.md`](docs/releases/om-web-0.4.0.md).
 - **Relay 0.5.0, over 0.4.0:** guest passes and hosted guests, with closure notice and cleanup (ADR-0354); counting of the day's free use, holding work back in steps at 80, 90 and 97 percent (ADR-0356); a read, for the owner only, of the release it runs, used by the in-app update (ADR-0358); and storage for the owner's channels (ADR-0365, `OM_PUBLICATIONS=0` switches it off). Two more storage migrations (`v7`, `v8`); queues, messages, blobs and keys are kept.
+- The web app's version is now 0.4.0 (the Android host takes its version from it).
 - Nothing was built, signed, tagged or published. Not independently audited; no security claims.
 
 # 2026-12-22 PHT — Invites add by themselves; the undo countdown (ADR-0361)
