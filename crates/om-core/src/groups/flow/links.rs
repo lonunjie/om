@@ -456,6 +456,7 @@ impl AppState {
         let key = h(conv);
         let here = |join_ref: &String| find_link(after, join_ref).is_some();
         let queued = self.group_links_queued(&key);
+        (self.group_link_ends).retain(|r, (room, _)| *room != key || here(r));
         self.group_links.retain(|r, l| {
             if l.conversation_id != key {
                 return true;
@@ -476,6 +477,42 @@ impl AppState {
             .collect();
         for id in gone {
             self.group_member_invite_forget(&id, false);
+        }
+    }
+
+    /// A revoked device of `account` was taken out of the group. Which of its devices made a link only that device and the
+    /// helpers know, so a device that does not answer the link ends it: the account's others, or, if it has none left, the
+    /// admins', one after the other.
+    pub(super) fn group_links_lose_device(
+        &mut self,
+        ctx: &GroupCtx<'_>,
+        conv: &[u8],
+        account: &str,
+    ) {
+        let Ok(g) = self.group_state(conv) else {
+            return;
+        };
+        let dir = self.group_dir(conv);
+        let left = dir.values().any(|r| r.account == account);
+        let me = h(ctx.engine.device_id());
+        let turn = (dir.iter())
+            .filter(|(_, r)| {
+                if left {
+                    r.account == account
+                } else {
+                    admits(&g, &r.account)
+                }
+            })
+            .position(|(d, _)| *d == me);
+        let Some(turn) = turn else {
+            return;
+        };
+        let at = ctx.now_ms.saturating_add(turn as u64 * MINUTE_MS);
+        for l in g.invites.iter().filter(|l| h(&l.issuer.id) == account) {
+            let join_ref = h(&l.join_ref);
+            if !self.group_links.contains_key(&join_ref) {
+                self.group_link_ends.insert(join_ref, (h(conv), at));
+            }
         }
     }
 
@@ -539,7 +576,10 @@ impl AppState {
         }
         let over = l.expiry <= now_ms / 1000
             || l.max_uses.is_some_and(|m| l.uses >= m)
-            || rec.servers.iter().any(|s| !admits(&g, &s.account));
+            || rec.servers.iter().any(|s| !admits(&g, &s.account))
+            // One of the devices that hold the key was revoked and taken out of the group.
+            || (self.group_devices.get(&rec.conversation_id))
+                .is_some_and(|all| rec.servers.iter().any(|s| !all.contains_key(&s.device)));
         let turn = rec.place as u64 * MINUTE_MS;
         match (over, rec.over_since_ms) {
             (false, None) => Act::Nothing,
@@ -554,6 +594,7 @@ impl AppState {
         self.group_link_in.iter().any(|a| a.next_ms <= now_ms)
             || (self.group_links.values())
                 .any(|l| !matches!(self.group_link_act(l, now_ms), Act::Nothing))
+            || (self.group_link_ends.values()).any(|(_, at)| *at <= now_ms)
             || (self.group_invites.values()).any(|i| join_due(i, now_ms))
     }
 
@@ -597,6 +638,22 @@ impl AppState {
                     }
                 }
             }
+        }
+        for (join_ref, (room, at)) in self.group_link_ends.clone() {
+            if at > ctx.now_ms {
+                continue;
+            }
+            let conv = un(&room)?;
+            if (self.group_state(&conv)).is_ok_and(|g| find_link(&g, &join_ref).is_none()) {
+                self.group_link_ends.remove(&join_ref);
+                continue;
+            }
+            let next = (room, ctx.now_ms.saturating_add(MINUTE_MS));
+            self.group_link_ends.insert(join_ref.clone(), next);
+            let done = self.group_tried(ctx, |s, ctx, rep| {
+                s.group_link_revoke(ctx, &conv, &join_ref, rep)
+            })?;
+            all.extend(done.ok());
         }
         let waiting = std::mem::take(&mut self.group_link_in);
         for mut ask in waiting {

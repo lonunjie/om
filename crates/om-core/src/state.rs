@@ -1552,6 +1552,10 @@ pub struct AppState {
     /// Group links this device answers or has asked to help answer, by `join_ref` (hex) (ADR-0373). Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_links: BTreeMap<Hex, crate::groups::flow::GroupLinkRec>,
+    /// Links whose key may be on a device that was taken out as revoked, by `join_ref` (hex): the group, and when (ms)
+    /// this device ends the link if nobody else has. Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_link_ends: BTreeMap<Hex, (Hex, u64)>,
     /// Requests that came through them and are not decided yet. Additive.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub group_link_in: Vec<crate::groups::flow::LinkAsk>,

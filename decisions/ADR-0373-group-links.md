@@ -43,6 +43,8 @@ Another admin can **help answer** a link, at most two for each link. They choose
 
 When someone who holds the seed is removed, leaves, or loses `room.manage_admission`, **the link is ended**, not renewed: the issuer's device revokes it at once, another answering device a minute later if the issuer's did not. If it was the issuer, the reducer has removed it already. Admins who never helped can go without any effect. An admin makes a new link when one is wanted.
 
+The same holds for a **device**: when one that holds the seed was revoked and is taken out of the group, the link is ended, although its person stays. The other devices that answer the link know who holds the seed. A device that does not answer it cannot tell which of the maker's devices made it, so it ends the link whenever a device of the maker is taken out: the maker's remaining devices one after the other, or, if none is left in the group, the admins' devices, a minute apart. That can end a link whose key was on another device of the maker, which costs a new link and nothing else.
+
 Whoever opens an ended link asks the issuer's service first. "Not found" there means the link is over, and nobody else is asked. So a removed admin gets a new request only if the issuer's Beacon cannot be reached or does not know of the end yet, because the issuer's device has been offline since. What they would then get is the requester's account, their name, and that they asked. They cannot admit anyone.
 
 ### 5. How a request is made and answered
@@ -120,3 +122,13 @@ A person makes at most 16 asks for one link. Made-up accounts cost an attacker l
 - When a group moves to another crypto profile (ADR-0330), text shared before asks with a KeyPackage of the old one, which is refused; the link shows a new text.
 - A device that is not a control device needs the account head its control device gave it (ADR-0189); without it neither asks nor answers.
 - No model was made: the ordering is that of ADR-0367, and nothing here adds an ordering question.
+
+## Known limits
+
+Found in the independent review of 2026-12-23 and left as they are:
+
+- A new link that waits behind another Commit can turn another admin's simultaneous `invite_only` back into `admin_approval`, because making a link sets it (section 1).
+- If the maker's device is offline for more than 14 days, the link's descriptor at the maker's Beacon runs out. Whoever opens the link may then be told that it has ended, although an admin helps to answer it.
+- The app offers links only to admins, but the state takes them from anybody with `room.invite`. Somebody with a changed app can fill the 256 places, until an admin ends those links or takes the right away.
+- All links on one device share one list of 64 requests that arrived and were not looked at yet; a flood through one link can crowd out another.
+- When the maker's revoked device was the only one that answered the link, the group ends the link, but no other device knows the descriptor to take it off the maker's Beacon. It stays there until it runs out, at most 14 days. Whoever opens the link in that time can still leave a request, which nobody can grant; whether the revoked device can read it depends on that Beacon refusing the device.

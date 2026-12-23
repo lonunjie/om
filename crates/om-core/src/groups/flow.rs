@@ -2631,6 +2631,7 @@ impl AppState {
         self.group_room_queue.remove(&key);
         self.group_past.remove(&key);
         self.group_links.retain(|_, l| l.conversation_id != key);
+        self.group_link_ends.retain(|_, (room, _)| *room != key);
         let links = &self.group_links;
         self.group_link_in
             .retain(|a| links.contains_key(&a.join_ref));
@@ -2874,7 +2875,12 @@ impl AppState {
             });
         }
         if intent.operation == op::DEVICE_REMOVE_REVOKED {
-            self.group_forget_removed_device(&conv, &super::b(super::req(&intent.args, 2)?)?, rep);
+            self.group_forget_removed_device(
+                ctx,
+                &conv,
+                &super::b(super::req(&intent.args, 2)?)?,
+                rep,
+            );
             if self.group_rejoin_after_removal(ctx, intent_id, rep) {
                 return Ok(());
             }
@@ -3458,11 +3464,18 @@ impl AppState {
         Ok(CommitPlan::Update)
     }
 
-    fn group_forget_removed_device(&mut self, conv: &[u8], device: &[u8], rep: &mut GroupReply) {
+    fn group_forget_removed_device(
+        &mut self,
+        ctx: &GroupCtx<'_>,
+        conv: &[u8],
+        device: &[u8],
+        rep: &mut GroupReply,
+    ) {
         let room = h(conv);
         let device_id = h(device);
-        if let Some(roster) = self.group_devices.get_mut(&room) {
-            roster.remove(&device_id);
+        let roster = self.group_devices.get_mut(&room);
+        if let Some(gone) = roster.and_then(|r| r.remove(&device_id)) {
+            self.group_links_lose_device(ctx, conv, &gone.account);
         }
         // Keep the removed device's route long enough to deliver the removal Commit. No application frame targets
         // a device outside the current roster.
@@ -5514,6 +5527,7 @@ impl AppState {
                 }
                 if intent_body.operation == op::DEVICE_REMOVE_REVOKED {
                     self.group_forget_removed_device(
+                        ctx,
                         conv,
                         &super::b(super::req(&intent_body.args, 2)?)?,
                         rep,

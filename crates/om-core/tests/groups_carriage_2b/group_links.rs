@@ -647,3 +647,22 @@ fn an_older_request_that_comes_late_does_not_replace_the_newer_one() {
         "it was sent"
     );
 }
+
+#[test]
+fn a_link_ends_when_a_device_that_holds_its_key_is_taken_out() {
+    let (mut ps, conv, a) = links(true);
+    make(&mut ps, 0, &conv, None);
+    let link = dan_helps(&mut ps, &conv);
+    // Dan's device was revoked and taken out; Dan is still in the group with another one.
+    for p in &mut ps[..2] {
+        tamper(p, |s| {
+            let all = s.group_devices.get_mut(&hex(&conv)).expect("the group");
+            all.retain(|_, r| r.account != a[3]);
+        });
+    }
+    run(&mut ps, &[0, 1], 2);
+    assert!(ps[1].detail(&conv).links.is_empty());
+    ask(&mut ps[2], &link).unwrap();
+    run(&mut ps, &[0, 1, 2], 2);
+    assert!(asked(&ps[2])[0].link.as_ref().unwrap().ended);
+}
