@@ -54,6 +54,21 @@ describe("draft store", () => {
     expect(s.hasPending()).toBe(false);
   });
 
+  it("what is typed while the saved draft is still being read is kept, not replaced by the saved one", async () => {
+    const { kv, data } = fakeKv();
+    data.set("ui/draft/c1", new TextEncoder().encode("old words"));
+    let finish = (): void => undefined;
+    const slow: EncryptedKv = { ...kv, get: (k) => new Promise((resolve) => { finish = () => { void kv.get(k).then(resolve); }; }) };
+    const s = createDraftStore(() => slow);
+    const loading = s.load(alice);
+    await vi.advanceTimersByTimeAsync(0); // the read of the saved draft has started
+    s.set(alice, chat("c1"), "new words");
+    finish();
+    expect((await loading).get(chat("c1"))).toBe("new words");
+    await s.flush();
+    expect(new TextDecoder().decode(data.get("ui/draft/c1"))).toBe("new words");
+  });
+
   it("a send (empty text) removes the saved draft", async () => {
     const { kv, data } = fakeKv();
     const s = createDraftStore(() => kv);
