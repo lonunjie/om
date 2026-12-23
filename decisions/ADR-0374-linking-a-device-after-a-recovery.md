@@ -4,8 +4,8 @@
 - **Date:** 2026-12-24
 - **Decided by:** the agent, within the job scope set by the operator: decide by the design, and never weaken what a device checks for a recovery it did not see.
 - **Class:** `additive_noncritical_extension` ([`PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md`](../docs/process/PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md)). One optional field in the device-link approval.
-- **Builds on:** ADR-0190, ADR-0192, ADR-0195, ADR-0202, ADR-0203, ADR-0225, ADR-0302.
-- **Design sources read:** in full, the documents and ADRs the design gate lists for `crypto_1to1`, `identity_control_recovery`, `metadata_privacy` and `ux_accessibility_personalization`, except that for the constitution [`CONSTITUTION_DIGEST.md`](../docs/constitution/CONSTITUTION_DIGEST.md) was read and [`PRIVACY_GOVERNANCE_AUTHORITY.md`](../docs/constitution/PRIVACY_GOVERNANCE_AUTHORITY.md) was not; the summaries of the neighbouring areas; ADR-0190, 0192, 0195, 0202, 0203, 0225, 0238 and 0302. Not read: ADR-0230, 0242, 0243 and 0249.
+- **Builds on:** ADR-0190, ADR-0192, ADR-0195, ADR-0202, ADR-0203, ADR-0207, ADR-0225, ADR-0229, ADR-0302, ADR-0372.
+- **Design sources read:** in full, the documents and ADRs the design gate lists for `crypto_1to1`, `groups`, `identity_control_recovery`, `metadata_privacy` and `ux_accessibility_personalization`, except that for the constitution [`CONSTITUTION_DIGEST.md`](../docs/constitution/CONSTITUTION_DIGEST.md) was read and [`PRIVACY_GOVERNANCE_AUTHORITY.md`](../docs/constitution/PRIVACY_GOVERNANCE_AUTHORITY.md) was not; the summaries of the neighbouring areas; ADR-0190, 0192, 0195, 0202, 0203, 0207, 0225, 0229, 0238, 0302 and 0372. Not read: ADR-0230, 0242, 0243 and 0249.
 
 ## Context
 
@@ -52,6 +52,22 @@ Adding a device stays refused for such an account, and replacing the safety code
 
 ADR-0225 warned that a second controller could report a used safety code as "ready" once linking works. It does not. The devices from before the recovery may still know the code, so the recovered device does not pass the recovery kit on until the code is replaced. Until then the second controller has no kit and reports recovery as off. After the replacement it gets the new kit. Tests cover both.
 
+## Groups after a recovery (known limit)
+
+A group carries no proof that crosses a recovery: ADR-0229 section 2 rules that out, and the account-head field has no place for the evidence. So this is a limit and not a fault to repair here. Core tests show what happens, also when a controller signed the recovery:
+
+- **Someone who never met the recovered person** holds the change that adds them, stays at the earlier state of the group, and sees that a group update waits for more information. The wait ends when the two become contacts. If they do not in time, the update is dropped.
+- **A newcomer** to a group with a recovered member they never met waits in the same way.
+- **People who are contacts** of the recovered person are not affected, and the way back into a group (ADR-0207) is unchanged.
+
+The device that adds a person cannot know who has met whom, so it does not refuse. A refusal would also close the way back of ADR-0207.
+
+One case is refused earlier now. A device kept its old proof of a contact after that contact's recovery and treated it as good, although every receiver ignores it. It could let a newcomer in who then could not open the group. A proof that ends before the state the device holds for that contact no longer counts: the device asks for the whole proof first (ADR-0372 section 3), and lets nobody in through a member's invitation or a group link until it has it. After a recovery that proof does not come, so those two ways in stay closed for that group on that device.
+
+The kept proof also tells a removed device from an unknown one. For devices added and removed after a recovery it cannot, so their messages are held and not refused at once. Nothing is accepted.
+
+A way for groups to carry the evidence of a co-signed recovery would need a change to ADR-0229 and to the account-head field.
+
 ## Where did authority go?
 
 Nowhere new. The evidence authorizes nothing by itself, no server's word is taken, and no waiting time is accepted from another device.
@@ -60,4 +76,5 @@ Nowhere new. The evidence authorizes nothing by itself, no server's word is take
 
 - `device_link_after_recovery.rs`: links after a co-signed recovery; refuses before a link is shown after a recovery with the code alone; the second controller's status before and after the code is replaced.
 - `device_link_bad_dossier.rs`: evidence left out, altered or repeated adopts nothing; the approval refuses by itself, with the account unchanged, when the early check is skipped.
+- `groups_carriage_2b.rs`: the two waiting cases above, and an admin whose proof of a member is behind asks for it first.
 - `devices.test.tsx`: the person sees the plain refusal.

@@ -4062,3 +4062,77 @@ mod moderation;
 
 #[path = "groups_carriage_2b/files.rs"]
 mod files;
+
+/// Bob, a Room Alice made with him, and Carol, whose account crosses a recovery that her surviving controller signed.
+/// Alice met Carol after it. Bob never met her.
+fn with_a_recovered_person(tag: &str) -> Vec<P> {
+    use common::recovery_world::{adopt_via_approval, fresh, world};
+    let mut w = world();
+    let mut f = fresh(&w.net);
+    f.begin(&w.sheet);
+    adopt_via_approval(&mut w, &mut f);
+    assert!(f.view().is_none(), "account recovery finished");
+    let mut ps = vec![
+        mk(&w.net, &format!("alice-{tag}"), "Alice"),
+        mk(&w.net, &format!("bob-{tag}"), "Bob"),
+        P {
+            rt: f.rt,
+            ctx: f.ctx,
+            rels: BTreeMap::new(),
+        },
+    ];
+    connect(&mut ps, 0, 1);
+    connect(&mut ps, 0, 2);
+    ps
+}
+
+fn invite_and_add(ps: &mut [P], conv: &[u8], who: usize) {
+    let relationship_id = ps[0].rels[&who].clone();
+    let invite = ps[0]
+        .dob(GroupIntent::Invite {
+            conversation_id: conv.to_vec(),
+            relationship_id,
+        })
+        .unwrap();
+    ps[0].send_lane(&invite);
+    settle_every(ps);
+    accept_room_invite(&mut ps[who]);
+    settle_every(ps);
+    ps[0].pump_lane();
+    drain(ps, 0);
+}
+
+/// ADR-0374: a group carries no proof that crosses a recovery (ADR-0229 section 2). Whoever never met the person holds the
+/// Add, changes nothing, and follows once the two are contacts.
+#[test]
+fn someone_who_never_met_a_recovered_person_waits_until_they_are_contacts() {
+    let mut ps = with_a_recovered_person("rec-a");
+    let conv = join_all(&mut ps, 0, &[1], room::RECOMMENDED);
+    invite_and_add(&mut ps, &conv, 2);
+    assert_eq!(ps[1].pending(), 1, "Bob holds the Add");
+    assert_eq!(ps[1].detail(&conv).summary.members, 2);
+    assert_eq!(room_heads(&ps[1]), 0, "nothing unproven is kept");
+    connect(&mut ps, 1, 2);
+    ps[1].pending_retry();
+    assert_eq!(ps[1].pending(), 0);
+    all_talk(&mut ps, &conv);
+    for p in &ps {
+        assert_eq!(p.texts(&conv).len(), 3);
+    }
+}
+
+/// The same for a newcomer to a group a recovered person is in.
+#[test]
+fn a_newcomer_waits_until_a_recovered_member_is_a_contact() {
+    let mut ps = with_a_recovered_person("rec-b");
+    let conv = join_all(&mut ps, 0, &[2], room::RECOMMENDED);
+    invite_and_add(&mut ps, &conv, 1);
+    assert_eq!(
+        (ps[1].groups(), ps[1].pending()),
+        (0, 1),
+        "the Welcome waits"
+    );
+    connect(&mut ps, 1, 2);
+    ps[1].pending_retry();
+    assert_eq!((ps[1].groups(), ps[1].pending()), (1, 0));
+}

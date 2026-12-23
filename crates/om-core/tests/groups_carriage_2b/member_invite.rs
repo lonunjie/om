@@ -507,3 +507,39 @@ fn a_blocked_person_is_not_let_in_through_a_members_invitation() {
         assert_eq!(members(&ps[i], &conv), 4, "member {i}");
     }
 }
+
+/// A proof that ends before the state pinned for a member proves nothing to a newcomer. The admin's device asks for the
+/// whole one first, so that nobody is let into a group they cannot open (ADR-0374).
+#[test]
+fn an_admin_whose_proof_of_a_member_is_behind_asks_for_it_before_letting_anyone_in() {
+    let (mut ps, conv, a) = four(false);
+    let dan = ps[3].ctx.clone();
+    ps[3]
+        .rt
+        .dispatch(&dan, "rotate", IntentBody::ReplaceRecoveryKey);
+    let key_operation_id = "rotate".into();
+    ps[3].rt.dispatch(
+        &dan,
+        "save",
+        IntentBody::ConfirmRecoveryKeyStored { key_operation_id },
+    );
+    settle_every(&mut ps);
+    let alice = ps[0].ctx.clone();
+    let step = (ps[0].rt.core)
+        .debug_change_app_state(&alice, |s| {
+            let states = &mut s.group_carriage.peer_chains.get_mut(&a[3]).unwrap().states;
+            assert_eq!(states.len(), 2);
+            states.pop();
+        })
+        .unwrap();
+    assert!(ps[0].rt.settle(&step));
+    bob_invites_carol(&mut ps, &conv);
+    talk_it_out(&mut ps, &ALL);
+    for _ in 0..3 {
+        tick_all(&mut ps, HOUR);
+        talk_it_out(&mut ps, &ALL);
+    }
+    for i in ALL {
+        assert_eq!(members(&ps[i], &conv), 4, "member {i}");
+    }
+}
