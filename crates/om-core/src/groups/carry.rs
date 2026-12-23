@@ -770,18 +770,11 @@ impl AppState {
             }
             (
                 Target::Device { device, .. },
-                GroupWire::Recovery {
-                    conversation_id,
-                    signed_binding,
-                    commit,
-                    request,
+                wire @ GroupWire::Recovery {
+                    conversation_id, ..
                 },
             ) => {
-                let frame = cg::encode_frame(&FrameBody::Recovery {
-                    binding: un(signed_binding)?,
-                    commit: un(commit)?,
-                    request: un(request)?,
-                })?;
+                let frame = cg::encode_frame(&recovery_body(wire)?).map_err(large)?;
                 self.carry_seal_to(env, conversation_id, device, &frame)
             }
             (
@@ -1110,6 +1103,7 @@ impl AppState {
             (Target::Device { .. }, GroupWire::ReaddWelcome { .. }) => {
                 self.carry_readd_welcome_body(env, &out.wire)?
             }
+            (Target::Device { .. }, GroupWire::Recovery { .. }) => recovery_body(&out.wire)?,
             _ => return err("frame_kind_not_large"),
         };
         let sealed = cg::seal_large(&body, env.rng)?;
@@ -1269,6 +1263,9 @@ impl AppState {
                     conversation_id, ..
                 }
                 | GroupWire::ReaddWelcome {
+                    conversation_id, ..
+                }
+                | GroupWire::Recovery {
                     conversation_id, ..
                 },
             ) => self.carry_seal_to(env, conversation_id, device, &frame),
@@ -2868,6 +2865,24 @@ fn large(e: GroupError) -> GroupError {
 fn large_wire_key(wire: &GroupWire) -> R<String> {
     let j = serde_json::to_vec(wire).map_err(|_| GroupError("record_corrupt"))?;
     Ok(hex(&crate::crypto::sha256(&[b"om-large-out", &j])))
+}
+
+/// The `frame-body-recovery` of an outbound recovery Commit (ADR-0367).
+fn recovery_body(wire: &GroupWire) -> R<FrameBody> {
+    let GroupWire::Recovery {
+        signed_binding,
+        commit,
+        request,
+        ..
+    } = wire
+    else {
+        return err("frame_kind_not_wired");
+    };
+    Ok(FrameBody::Recovery {
+        binding: un(signed_binding)?,
+        commit: un(commit)?,
+        request: un(request)?,
+    })
 }
 
 /// The `frame-body-migration` of an outbound in-place move (ADR-0330).

@@ -3862,6 +3862,31 @@ fn a_later_change_by_an_admin_is_not_taken_from_an_ordinary_member() {
     assert_eq!(ps[1].detail(&conv).summary.name, "Later");
 }
 
+/// The host's steps for a body too large for one frame: seal, upload, send the pointer. The wrapper and the blobs.
+fn send_large(p: &mut P, out: &Outbound) -> (Vec<u8>, Vec<Vec<u8>>) {
+    let (r, step) = core!(*p, group_large_prepare, out).unwrap();
+    assert!(p.rt.settle(&step));
+    let (_, pieces) = r.unwrap();
+    assert!(!pieces.is_empty());
+    for (id, ct) in &pieces {
+        let receipt = om_core::host::BlobReceipt {
+            read_cap: vec![1; 32],
+            locations: vec!["https://home.example/v1/blobs/b".into()],
+            digest: om_core::attach::ciphertext_digest(ct),
+            expires_at: None,
+        };
+        let (r, step) = core!(*p, group_large_receipt, id, &receipt).unwrap();
+        assert!(p.rt.settle(&step));
+        r.unwrap();
+    }
+    let (r, step) = core!(*p, group_large_send, out).unwrap();
+    assert!(p.rt.settle(&step));
+    let mut sealed = r.unwrap();
+    assert_eq!(sealed.len(), 1);
+    let blobs = pieces.into_iter().map(|(_, ct)| ct).collect();
+    (sealed.remove(0).wrapper, blobs)
+}
+
 /// ADR-0317, ADR-0336: the Welcome of a big group does not fit in one frame. The answer then goes through a BlobStore
 /// like an invitation's Welcome. The size limit is lowered here instead of building a group of that size.
 #[test]
@@ -3878,37 +3903,16 @@ fn a_recovery_welcome_too_large_for_one_frame_goes_through_a_blob() {
     let out = readd_answer(&ps[0]);
     cg::set_direct_limit_for_test(Some(2_000));
     assert_eq!(ps[0].seal(&out).unwrap_err().0, "large_frame");
-    let (r, step) = core!(ps[0], group_large_prepare, &out).unwrap();
-    assert!(ps[0].rt.settle(&step));
-    let (_, pieces) = r.unwrap();
-    assert!(!pieces.is_empty());
-    for (id, ct) in &pieces {
-        let receipt = om_core::host::BlobReceipt {
-            read_cap: vec![1; 32],
-            locations: vec!["https://home.example/v1/blobs/b".into()],
-            digest: om_core::attach::ciphertext_digest(ct),
-            expires_at: None,
-        };
-        let (r, step) = core!(ps[0], group_large_receipt, id, &receipt).unwrap();
-        assert!(ps[0].rt.settle(&step));
-        r.unwrap();
-    }
-    let (r, step) = core!(ps[0], group_large_send, &out).unwrap();
-    assert!(ps[0].rt.settle(&step));
-    let sealed = r.unwrap();
-    assert_eq!(sealed.len(), 1);
+    let (wrapper, pieces) = send_large(&mut ps[0], &out);
     let before = head(&ps[1], &conv);
-    assert_eq!(
-        ps[1].open(&sealed[0].wrapper).unwrap_err().0,
-        "large_frame_fetch"
-    );
+    assert_eq!(ps[1].open(&wrapper).unwrap_err().0, "large_frame_fetch");
     assert_eq!(
         head(&ps[1], &conv),
         before,
         "without the blob nothing moves"
     );
-    let blobs: Vec<&[u8]> = pieces.iter().map(|(_, ct)| ct.as_slice()).collect();
-    let (r, step) = core!(ps[1], group_frame_receive_large, &sealed[0].wrapper, &blobs).unwrap();
+    let blobs: Vec<&[u8]> = pieces.iter().map(Vec::as_slice).collect();
+    let (r, step) = core!(ps[1], group_frame_receive_large, &wrapper, &blobs).unwrap();
     assert!(ps[1].rt.settle(&step));
     cg::set_direct_limit_for_test(None);
     let r = r.unwrap();
@@ -3919,6 +3923,44 @@ fn a_recovery_welcome_too_large_for_one_frame_goes_through_a_blob() {
     );
     talk_it_out(&mut ps, &[0, 1, 2]);
     one_group(&mut ps, &conv, &[0, 1, 2], "through a blob");
+}
+
+/// ADR-0367: the recovery Commit itself may not fit one frame either. It takes the same path, to the other members too.
+#[test]
+fn a_recovery_commit_too_large_for_one_frame_goes_through_a_blob() {
+    let (mut ps, conv, _) = two_admins();
+    ps[0].dob(rename(&conv, "Sooner")).unwrap();
+    ps[1].dob(admins_invite(&conv)).unwrap();
+    let from_alice = pack(&mut ps, 0);
+    pack(&mut ps, 1);
+    deliver(&mut ps, &from_alice, 1);
+    deliver(&mut ps, &from_alice, 2);
+    let ask = pack(&mut ps, 1);
+    cg::set_direct_limit_for_test(Some(600));
+    deliver(&mut ps, &ask, 0);
+    let third = hex_dev(&ps[2]);
+    let out = (ps[0].outbox().iter())
+        .map(|o| o.to_outbound().unwrap())
+        .find(|o| {
+            matches!(o.wire, GroupWire::Recovery { .. })
+                && matches!(&o.to, Target::Device { device, .. } if *device == third)
+        })
+        .expect("the recovery Commit for the third member");
+    assert_eq!(ps[0].seal(&out).unwrap_err().0, "large_frame");
+    let (wrapper, pieces) = send_large(&mut ps[0], &out);
+    let before = head(&ps[2], &conv);
+    assert_eq!(ps[2].open(&wrapper).unwrap_err().0, "large_frame_fetch");
+    assert_eq!(
+        head(&ps[2], &conv),
+        before,
+        "without the blob nothing moves"
+    );
+    let blobs: Vec<&[u8]> = pieces.iter().map(Vec::as_slice).collect();
+    let (r, step) = core!(ps[2], group_frame_receive_large, &wrapper, &blobs).unwrap();
+    assert!(ps[2].rt.settle(&step));
+    cg::set_direct_limit_for_test(None);
+    r.unwrap();
+    assert_ne!(head(&ps[2], &conv), before, "the Commit was merged");
 }
 
 #[test]

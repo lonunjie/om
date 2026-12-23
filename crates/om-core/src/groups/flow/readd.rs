@@ -307,13 +307,6 @@ impl AppState {
             env!(ctx),
             ctx.signer,
         )?;
-        // Too large for one frame (many devices that never refreshed their leaf): answering would take this device to an
-        // epoch nobody can follow, so the whole step is undone.
-        cg::encode_frame(&cg::FrameBody::Recovery {
-            binding: p.signed_binding.clone(),
-            commit: p.commit.clone(),
-            request: signed.to_vec(),
-        })?;
         let me = h(ctx.engine.device_id());
         for (d, r) in self.group_dir(&conv) {
             if d == me {

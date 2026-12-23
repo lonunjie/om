@@ -106,7 +106,7 @@ pub const FK_LARGE: u64 = 10;
 pub const FK_KEY_UPDATE: u64 = 11;
 /// A device on a losing branch asks to be added again (ADR-0367). Never large.
 pub const FK_READD_REQUEST: u64 = 12;
-/// The Commit that adds such a device again (ADR-0367). Never large.
+/// The Commit that adds such a device again (ADR-0367).
 pub const FK_RECOVERY: u64 = 13;
 /// The largest body a large frame carries (ADR-0336): 32 MiB in at most [`MAX_LARGE_PIECES`] pieces. Before ADR-0336
 /// this was the attachment scheme's one-piece bound, which still bounds each piece ([`MAX_PIECE_BODY`]).
@@ -724,9 +724,9 @@ pub struct LargeBlob {
     pub ciphertext: Vec<u8>,
 }
 
-/// The frame kinds a large frame may carry (ADR-0317; kind 7 by ADR-0322).
+/// The frame kinds a large frame may carry (ADR-0317; kind 7 by ADR-0322, kind 13 by ADR-0367).
 fn large_kind(kind: u64) -> bool {
-    matches!(kind, FK_COMMIT | FK_WELCOME | FK_MIGRATION)
+    matches!(kind, FK_COMMIT | FK_WELCOME | FK_MIGRATION | FK_RECOVERY)
 }
 
 impl core::fmt::Debug for LargeSealed {
@@ -747,7 +747,7 @@ pub struct LargeSealed {
     pub pieces: Vec<LargeBlob>,
 }
 
-/// Encrypt the canonical body of a commit, welcome or migration Commit once, with the attachment scheme, split into
+/// Encrypt the canonical body of a commit, welcome, migration or recovery Commit once, with the attachment scheme, split into
 /// pieces of [`LARGE_PIECE`] bytes (ADR-0336), each with a fresh random key and BlobID. Refused when the body would fit
 /// one frame (it then goes directly) or exceeds [`MAX_LARGE_BODY`].
 pub fn seal_large<Rg: RngCore + CryptoRng>(body: &FrameBody, rng: &mut Rg) -> R<LargeSealed> {
@@ -1193,7 +1193,7 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
         // A key update is never inside a blob: it fits one frame at every Room size (ADR-0331).
         FK_KEY_UPDATE if max == MAX_FRAME_BODY => "FrameBodyKeyUpdate",
         FK_READD_REQUEST if max == MAX_FRAME_BODY => "FrameBodyReaddRequest",
-        FK_RECOVERY if max == MAX_FRAME_BODY => "FrameBodyRecovery",
+        FK_RECOVERY => "FrameBodyRecovery",
         // A migration Welcome is never inside a blob: its tree goes as a blob of its own (ADR-0322).
         FK_MIGRATION_WELCOME if max == MAX_FRAME_BODY => "FrameBodyMigrationWelcome",
         _ => return drop_("frame_invalid"),

@@ -70,18 +70,17 @@ GroupReaddRequest = {
 frame-body-readd-request = { 0: bstr .cbor signed-GroupReaddRequest }
 frame-body-recovery = {
   0: bstr .cbor signed-GroupCommitBinding,  ; type 30 envelope, binding_kind 3; readded_devices names the request's signer
-  1: bstr .size (1..131000),                ; MLS Commit: one Remove and one Add of that device
+  1: bstr .size (1..16777200),              ; MLS Commit: one Remove and one Add of that device (above 131000 only in a blob)
   2: bstr .cbor signed-GroupReaddRequest,   ; the request it answers
 }
-; ADR-0317: a commit or welcome body too large for one bucket. The body (the canonical frame-body-commit or
-; frame-body-welcome) is encrypted once with the attachment scheme (ADR-0150) and stored once in a BlobStore; each
+; ADR-0317: a body too large for one bucket. The body (the canonical struct of the kind field 0 names) is encrypted once with the attachment scheme (ADR-0150) and stored once in a BlobStore; each
 ; destination device gets this small frame, sealed to its route like any other.
 ; ADR-0336: a body may be split into pieces, each a blob of its own (own BlobID, key and digest). Fields 1 and 3 to 6
 ; then describe the first piece and field 7 the rest, in order. Every piece but the last has the first piece's length
 ; (plaintext_size less the lengths in field 7), the last is not longer, each is at most 16777200 bytes, and a body
 ; without field 7 is one piece of at most 16777200 bytes; a receiver drops any other split.
 frame-body-large = {
-  0: 1 / 4 / 7,                             ; inner_kind: commit, welcome or migration (7: ADR-0322)
+  0: 1 / 4 / 7 / 13,                        ; inner_kind: commit, welcome, migration (ADR-0322) or recovery (ADR-0367)
   1: bstr .size 32,                         ; blob_id (of the first piece)
   2: 1..33554432,                           ; plaintext_size (the whole encoded body; ADR-0336: at most 32 MiB)
   3: bstr .size 32,                         ; ciphertext_digest, OM-BLOB-CIPHERTEXT-HASH-v1

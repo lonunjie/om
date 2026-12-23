@@ -117,6 +117,7 @@ fn the_inner_body_is_decoded_strictly_and_must_match_the_frame_kind() {
     // kind mismatch: a Welcome body in a commit frame (and in every other kind)
     for k in [
         FK_COMMIT,
+        FK_RECOVERY,
         FK_LEAVE_REQUEST,
         FK_ADMIT_REQUEST,
         FK_ROUTE_UPDATE,
@@ -1224,6 +1225,31 @@ fn a_large_commit_travels_as_one_blob() {
     assert_eq!(blob.inner_kind, FK_COMMIT);
     assert_eq!(blob.pieces.len(), 1);
     assert_eq!(pointer(&blob).open(&cts(&blob)).unwrap(), body);
+}
+
+/// ADR-0367: a recovery Commit that does not fit one frame takes the same path.
+#[test]
+fn a_large_recovery_commit_travels_as_one_blob() {
+    let mut rng = InsecureTestRng::from_label(b"large-recovery");
+    let FrameBody::Recovery {
+        binding, request, ..
+    } = decode_frame(&frame_vector("GroupTransportFrame/recovery")).unwrap()
+    else {
+        unreachable!()
+    };
+    let body = FrameBody::Recovery {
+        binding,
+        commit: vec![0x33; 313_000],
+        request,
+    };
+    assert_eq!(encode_frame(&body).unwrap_err().0, "room_too_large");
+    let blob = seal_large(&body, &mut rng).unwrap();
+    assert_eq!(blob.inner_kind, FK_RECOVERY);
+    let frame = encode_frame(&FrameBody::Large(pointer(&blob))).unwrap();
+    let FrameBody::Large(r) = decode_frame(&frame).unwrap() else {
+        panic!("a pointer")
+    };
+    assert_eq!(r.open(&cts(&blob)).unwrap(), body);
 }
 
 /// Every way a pointer or its blob can be wrong is a drop before any group state is read.

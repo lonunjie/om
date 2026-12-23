@@ -168,6 +168,8 @@ def frame(kind, body):
 FRAMES = {k: frame(k, b) for k, b in BODIES.items()}
 FRAMES["commit-without-added-devices"] = frame("commit", BODY_COMMIT_MIN)
 FRAMES["large-in-pieces"] = frame("large", BODY_LARGE_PIECES)
+# ADR-0367: the same pointer to a recovery Commit that does not fit one frame
+FRAMES["large-recovery"] = frame("large", mset(BODY_LARGE, 0, 13))
 # a Welcome that also carries the signed head of every account it names (D44 ruling): optional field 4
 ACCOUNT_HEAD = M([0, B(v4.ACC_B)], [1, HEAD_BYTES], [2, B(det("account-state-body", 400))],
                  [3, [B(det("credential-body-0", 300))]])
@@ -435,6 +437,8 @@ def struct_vectors():
     add(V, "neg/commit-empty", "reject", "value_range", mset(BODY_RECOVERY, 1, B(b"")), "invalid")
     add(V, "neg/request-missing", "reject", "missing_field", mdel(BODY_RECOVERY, 2), "invalid")
     add(V, "neg/binding-missing", "reject", "missing_field", mdel(BODY_RECOVERY, 0), "invalid")
+    add(V, "commit-above-one-frame-in-a-blob", "reject", "size_limit", mset(BODY_RECOVERY, 1, B(b"\x00" * 131001)), "n/a",
+        "as a direct frame body this is over 131,000 bytes")
     add(C, "typical", "accept", None, BODY_COMMIT, "valid")
     add(C, "minimal", "accept", None, BODY_COMMIT_MIN, "valid")
     add(C, "with-account-heads", "accept", None, BODY_COMMIT_HEADS, "valid")

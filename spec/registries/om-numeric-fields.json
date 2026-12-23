@@ -7452,11 +7452,11 @@
           "type": {
             "uint": [
               1,
-              7
+              13
             ]
           },
           "req": true,
-          "note": "group_frame_kind of the body in the blob: 1 commit, 4 welcome (ADR-0317) or 7 migration (ADR-0322); any other value is dropped"
+          "note": "group_frame_kind of the body in the blob: 1 commit, 4 welcome (ADR-0317), 7 migration (ADR-0322) or 13 recovery (ADR-0367); any other value is dropped"
         },
         {
           "key": 1,
@@ -13640,11 +13640,11 @@
           "type": {
             "bstr": [
               1,
-              131000
+              16777200
             ]
           },
           "req": true,
-          "note": "one Remove and one Add of the same device; never inside a large frame"
+          "note": "one Remove and one Add of the same device; above 131000 bytes only inside a large frame's blob (ADR-0367)"
         },
         {
           "key": 2,
