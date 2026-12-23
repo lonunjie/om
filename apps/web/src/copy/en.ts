@@ -1064,7 +1064,7 @@ export const groupsCopy: GroupsCopy = {
   profile: { heading: "Name and description", nameLabel: "Group name", descriptionLabel: "Description (optional)", save: "Save", saved: "Saved" },
   page: {
     back: "Back", people: "People", more: "More controls", requests: "Waiting to join",
-    letIn: (n) => `Let ${n} in`, letInShort: "Let in", dontLetIn: (n) => `Do not let ${n} in`, dontLetInShort: "Not now",
+    letIn: (n) => `Let in ${n}`, letInShort: "Let in", dontLetIn: (n) => `Decline ${n}`, dontLetInShort: "Decline",
     secondOwner: "Make a second person an owner, so the group is never left without one.",
     admins: "Admins", membersCan: "What members can do", joining: "Joining", safety: "Safety", recent: "Recent changes", noRecent: "No changes yet", nameAndDescription: "Name and description",
   },

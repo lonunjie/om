@@ -69,8 +69,8 @@ describe("the group's page on a phone", () => {
     expect(navRows(sheet)).toEqual(["People", "Who can send messages", "Who can add people", "Mute this group", "More controls"]);
     expect(within(sheet).getByText("Make a second person an owner.")).toBeTruthy();
     expect(await axeViolations(view.container)).toEqual([]);
-    await userEvent.click(within(sheet).getByRole("button", { name: "Let Joe in" }));
-    await userEvent.click(within(sheet).getByRole("button", { name: "Do not let Joe in" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Let in Joe" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Decline Joe" }));
     expect(asked).toEqual([{ kind: "approve_join", inviteId: "inv-1" }, { kind: "decline_join", inviteId: "inv-1" }]);
   });
 
