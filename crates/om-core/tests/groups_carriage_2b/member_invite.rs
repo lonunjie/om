@@ -45,7 +45,11 @@ fn bob_invites_carol(ps: &mut [P], conv: &[u8]) -> String {
         })
         .unwrap();
     talk_it_out(ps, &[1, 2]);
-    let id = invites(&ps[2])[0].id.clone();
+    // An earlier one she said yes to is listed as well, until the group is there.
+    let id = (invites(&ps[2]).into_iter())
+        .find(|i| i.state == InviteState::Offered)
+        .expect("a new invitation")
+        .id;
     ps[2]
         .dob(GroupIntent::Accept {
             invite_id: id.clone(),
@@ -385,6 +389,70 @@ fn an_add_on_the_losing_branch_is_made_again_from_the_same_yes() {
         assert_eq!(ps[i].detail(&conv).summary.name, "Sooner", "member {i}");
     }
     one_group(&mut ps, &conv, &ALL, "after the split");
+}
+
+#[test]
+fn whoever_joins_by_a_second_invitation_waits_for_no_earlier_one() {
+    let (mut ps, conv, a) = four(false);
+    let block = |banned| GroupIntent::RoomSetting {
+        conversation_id: conv.clone(),
+        setting: Setting::Ban {
+            account: a[2].clone(),
+            banned,
+            until: None,
+        },
+        confirmed: false,
+    };
+    // The first yes comes to nothing: Carol is blocked, and then no longer.
+    let first = bob_invites_carol(&mut ps, &conv);
+    ps[0].dob(block(true)).unwrap();
+    talk_it_out(&mut ps, &ALL);
+    ps[0].dob(block(false)).unwrap();
+    talk_it_out(&mut ps, &ALL);
+    // She also waits for another group, of Bob alone, whose invitation does not say which group it is.
+    let rels = vec![ps[1].rels[&2].clone()];
+    ps[1]
+        .dob(GroupIntent::Create {
+            name: "Other".into(),
+            relationship_ids: rels,
+        })
+        .unwrap();
+    talk_it_out(&mut ps, &[1, 2]);
+    let other = (invites(&ps[2]).into_iter())
+        .find(|i| i.group_name == "Other")
+        .unwrap()
+        .id;
+    ps[2]
+        .dob(GroupIntent::Accept {
+            invite_id: other,
+            siblings: vec![],
+        })
+        .unwrap();
+    let second = {
+        let rel = ps[1].rels[&2].clone();
+        let step = ps[1].dob(GroupIntent::Invite {
+            conversation_id: conv.clone(),
+            relationship_id: rel,
+        });
+        step.unwrap();
+        talk_it_out(&mut ps, &[1, 2]);
+        (invites(&ps[2]).into_iter())
+            .find(|i| i.state == InviteState::Offered)
+            .unwrap()
+            .id
+    };
+    assert!(invites(&ps[2]).iter().any(|i| i.id == first));
+    ps[2]
+        .dob(GroupIntent::Accept {
+            invite_id: second,
+            siblings: vec![],
+        })
+        .unwrap();
+    talk_it_out(&mut ps, &ALL);
+    assert_eq!(members(&ps[2], &conv), 4);
+    let left: Vec<String> = invites(&ps[2]).into_iter().map(|i| i.id).collect();
+    assert!(!left.contains(&first), "she is in that group");
+    assert_eq!(ps[2].groups(), 2, "the other invitation still counted");
 }
 
 #[test]

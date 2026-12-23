@@ -5181,6 +5181,7 @@ impl AppState {
         let done = self.group_invites.get_mut(invite_id).expect("found");
         done.state = InviteState::Done;
         done.conversation_id = h(&st.conversation_id);
+        self.group_member_invites_joined(&st.conversation_id, ctx.now_ms / 1000);
         rep.events.push(GroupEvent::Joined {
             conversation_id: st.conversation_id,
         });
