@@ -481,6 +481,10 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     ...(media === undefined ? [] : [{ label: media.copy.picker, icon: "smile" as const, disabled: busy, onSelect: () => { setStickersOpen(true); } }]),
   ];
   const packName = pack === null || attachmentCopy === undefined ? null : safeFileName(pack.name, attachmentCopy.file);
+  // Whoever may not write gets no box; GroupChat says why. A host may place this apart from GroupChat, so it asks Core itself.
+  if (detail !== null && (detail.canPost === false || detail.people.some((p) => p.you && p.pausedUntil != null))) {
+    return trailing === undefined ? null : <div className="om-composer">{trailing}</div>;
+  }
   return (
     <>
     <form className="om-composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>

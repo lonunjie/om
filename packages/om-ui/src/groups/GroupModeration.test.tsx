@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Pause, limits, block, slow mode and members' invitations (ADR-0371, ADR-0372) at phone size. As in GroupDetails.test.tsx, a wrapper
 // over the harness adds what Core would report and records what was asked.
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -159,6 +159,23 @@ describe("group moderation", () => {
     render(<GroupChat services={limited.services} copy={copy} groupId={other} chats={[]} onLeft={() => undefined} footer={<p>composer</p>} />);
     expect(screen.getByText("You cannot react")).toBeTruthy();
     expect(screen.getByText("composer")).toBeTruthy();
+  });
+
+  it("takes the message box away as soon as Core says they are paused, even apart from the group view", async () => {
+    let pausedUntil: number | null = null;
+    const s = setup((d) => ({ ...d, people: [{ ...owner, owner: false, pausedUntil }, ana], canPost: pausedUntil === null }));
+    await s.base.do(s.services.ctx, { kind: "accept", inviteId: s.base.invites(s.services.ctx)[0]?.id ?? "" });
+    const gid = s.base.list(s.services.ctx)[0]?.conversationId;
+    if (gid === undefined) throw new Error("no group");
+    const composer = () => <GroupComposer services={s.services} copy={copy} groupId={gid} draft="hello" onDraftChange={() => undefined} trailing={<button type="button">more places</button>} />;
+    const view = render(composer());
+    expect(screen.getByRole("textbox", { name: "Message the group" })).toBeTruthy();
+    pausedUntil = SOON;
+    // Core tells the screen through its change feed; the same composer reads again.
+    await act(async () => { await s.base.do(s.services.ctx, { kind: "send_text", conversationId: gid, text: "x" }); });
+    view.rerender(composer());
+    await waitFor(() => { expect(screen.queryByRole("textbox", { name: "Message the group" })).toBeNull(); });
+    expect(screen.getByRole("button", { name: "more places" })).toBeTruthy();
   });
 
   it("counts down the wait of slow mode before the next message", async () => {
