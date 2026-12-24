@@ -346,7 +346,7 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (setting === null) return null;
     return { group: { kind: "room_setting", conversationId: asGroupId(g), setting, ...(c === true ? { confirmed: true } : {}) } };
   } },
-  // Group calls (ADR-0293, ADR-0300), engineering builds only: Core refuses them `unsupported` unless the host turned them on. Joining
+  // Group calls (ADR-0293, ADR-0300): Core refuses them `unsupported` unless the host turned them on. Joining
   // shows this device to the Room's joined devices, so only a person's own tap joins; `video` asks for the camera too (media flag 2).
   "group-join-call": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]); const c = p["callId"]; const v = p["video"];

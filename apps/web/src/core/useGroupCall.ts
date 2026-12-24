@@ -1,5 +1,5 @@
 // The host side of a Room call (ADR-0293, ADR-0300): one joined call per profile, driven by Core's call view and key changes,
-// carried by the direct mesh, or past 4 devices by the forwarding room of a host this device knows (ADR-0305). Engineering builds only (VITE_OM_GROUP_CALLS); Core refuses every call step otherwise.
+// carried by the direct mesh, or past 4 devices by the forwarding room of a host this device knows (ADR-0305). Core refuses every call step where the build has group calls off (canary.ts).
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GroupCallKeyChange, GroupCallView, GroupId } from "@om/platform-api";
 import type { CallMediaProvider, SfuOwnerClient } from "@om/provider-http";
@@ -42,6 +42,8 @@ export interface GroupCallState {
   readonly video: boolean;
   readonly muted: boolean;
   readonly cameraOn: boolean;
+  /** This device joined muted because this account was already in the call on another one. */
+  readonly mutedForOtherDevice: boolean;
   readonly join: (groupId: GroupId, video: boolean) => void;
   readonly leave: () => void;
   readonly toggle: (kind: CallMediaKind) => void;
@@ -84,6 +86,7 @@ export function useGroupCall(services: ConversationServices, driver: GroupCallDr
   const [error, setError] = useState<GroupCallError | null>(null);
   const [muted, setMuted] = useState(false);
   const [cameraOn, setCameraOn] = useState(true);
+  const [mutedForOtherDevice, setMutedForOtherDevice] = useState(false);
   const privacy = useRef<"direct" | "private">("private");
   const ownMedia = useRef<OwnMedia>(undefined);
   const ownRooms = useRef<SfuOwnerClient | undefined>(undefined);
@@ -185,6 +188,7 @@ export function useGroupCall(services: ConversationServices, driver: GroupCallDr
     setError(null);
     setPending(true);
     setMuted(false);
+    setMutedForOtherDevice(false);
     setCameraOn(video);
     // Core's flag, never a display name: a name can come from a pending, closed or blocked relationship (ADR-0300 rule 2).
     const contactOf = (device: string): boolean => {
@@ -226,6 +230,13 @@ export function useGroupCall(services: ConversationServices, driver: GroupCallDr
     void (async () => {
       try {
         await mesh.start(video ? "video" : "audio");
+        // A second device of this person in one room would echo: it joins with its microphone off, before anything is sent.
+        const you = groupApiOf(services)?.get(ctx, groupId)?.people.find((p) => p.you)?.account;
+        if (live.current === entry && you !== undefined && latest.current.get(groupId)?.accounts.includes(you) === true) {
+          mesh.setEnabled("audio", false);
+          setMuted(true);
+          setMutedForOtherDevice(true);
+        }
         const callId = latest.current.get(groupId)?.callId;
         const r = await runGroupAction(services, "group-join-call", { conversationId: groupId, ...(callId === undefined ? {} : { callId }), ...(video ? { video: true } : {}) });
         if (live.current !== entry) return;
@@ -248,7 +259,10 @@ export function useGroupCall(services: ConversationServices, driver: GroupCallDr
   const toggle = useCallback((kind: CallMediaKind) => {
     const mesh = live.current?.mesh;
     if (!mesh) return;
-    if (kind === "audio") setMuted((m) => { mesh.setEnabled("audio", m); return !m; });
+    if (kind === "audio") {
+      setMutedForOtherDevice(false); // the person has chosen: a later mute is theirs, not this reason
+      setMuted((m) => { mesh.setEnabled("audio", m); return !m; });
+    }
     else setCameraOn((on) => { mesh.setEnabled("video", !on); return !on; });
   }, []);
 
@@ -267,6 +281,6 @@ export function useGroupCall(services: ConversationServices, driver: GroupCallDr
   return {
     liveGroup,
     view: (groupId) => { watched.current.add(groupId); return views.get(groupId); },
-    peers, pending, error, video: live.current?.video ?? false, muted, cameraOn, join, leave, toggle,
+    peers, pending, error, video: live.current?.video ?? false, muted, cameraOn, mutedForOtherDevice, join, leave, toggle,
   };
 }

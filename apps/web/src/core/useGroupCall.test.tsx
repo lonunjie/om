@@ -23,8 +23,8 @@ const STRANGER = "cc".repeat(16);
 const CALL = "11".repeat(16);
 const room = "g1" as GroupId;
 
-function setup() {
-  let calls: GroupCallView[] = [];
+function setup(running: GroupCallView[] = []) {
+  let calls: GroupCallView[] = running;
   let keys: GroupCallKeyChange[] = [];
   const done: unknown[] = [];
   const order: number[] = [];
@@ -41,7 +41,7 @@ function setup() {
         if (intent.kind === "join_call") calls = [{ callId: CALL, joined: true, others: [PEER, STRANGER], accounts: ["acct-peer", "acct-stranger"], contacts: [true, false] }];
         return Promise.resolve({ ok: true, out: [], events: [] });
       }),
-      get: () => ({ people: [{ account: "acct-peer", display: "Pat", you: false }, { account: "acct-stranger", display: "Sam", you: false }] }),
+      get: () => ({ people: [{ account: "acct-me", display: "Maya", you: true }, { account: "acct-peer", display: "Pat", you: false }, { account: "acct-stranger", display: "Sam", you: false }] }),
     },
   };
   const registry = { resolve: ({ actionId, params }: { actionId: string; params: Record<string, unknown> }) => ({
@@ -65,6 +65,7 @@ describe("useGroupCall", () => {
     act(() => { h.result.current?.join(room, false); });
     await waitFor(() => { expect(s.done).toContainEqual(expect.objectContaining({ kind: "join_call" })); });
     expect(mesh.start.mock.invocationCallOrder[0]).toBeLessThan(s.firstDo());
+    expect(mesh.setEnabled).not.toHaveBeenCalled();
     expect(sessionBusy()).toBe(true);
     const mine = new Uint8Array(32).fill(1);
     const other = new Uint8Array(32).fill(2);
@@ -87,6 +88,24 @@ describe("useGroupCall", () => {
     await waitFor(() => { expect(s.done).toContainEqual(expect.objectContaining({ kind: "leave_call", callId: CALL })); });
     expect(mesh.close).toHaveBeenCalled();
     expect(sessionBusy()).toBe(false);
+    h.unmount();
+  });
+
+  it("joins muted when this account's other device is already in the call, and says why until the person chooses", async () => {
+    const s = setup([{ callId: CALL, joined: false, others: [PEER], accounts: ["acct-me"], contacts: [true] }]);
+    const h = renderHook(() => useGroupCall(s.services, s.driver, undefined));
+    await waitFor(() => { expect(h.result.current).toBeDefined(); });
+    await new Promise((r) => setTimeout(r, 20));
+    act(() => { h.result.current?.view(room); });
+    await waitFor(() => { expect(h.result.current?.view(room)).toBeDefined(); }, { timeout: 3000 });
+    act(() => { h.result.current?.join(room, false); });
+    await waitFor(() => { expect(s.done).toContainEqual(expect.objectContaining({ kind: "join_call" })); });
+    expect(mesh.setEnabled).toHaveBeenCalledWith("audio", false);
+    expect(mesh.setEnabled.mock.invocationCallOrder[0]).toBeLessThan(s.firstDo());
+    expect(h.result.current).toMatchObject({ muted: true, mutedForOtherDevice: true });
+    act(() => { h.result.current?.toggle("audio"); });
+    expect(mesh.setEnabled).toHaveBeenLastCalledWith("audio", true);
+    expect(h.result.current).toMatchObject({ muted: false, mutedForOtherDevice: false });
     h.unmount();
   });
 

@@ -2949,7 +2949,7 @@ export const displayCopy = {
   motion: { heading: "Motion", system: "Match this device", reduced: "Less motion" },
 } as const;
 
-/** A Room's call line (ADR-0300), engineering builds only. */
+/** A Room's call line (ADR-0300). */
 export const groupCallCopy: GroupCallCopy = {
   region: "Group call",
   start: "Start a call",
@@ -2965,8 +2965,15 @@ export const groupCallCopy: GroupCallCopy = {
   cameraOn: "Turn camera on",
   cameraOff: "Turn camera off",
   someone: "Someone",
+  you: "You",
+  otherDevice: "Other device",
+  yourOtherDeviceVideo: "Video from your other device",
+  youElsewhere: (n: number) => n === 0 ? "You’re in this call on your other device"
+    : `You’re in this call on your other device, with ${n === 1 ? "1 other person" : `${String(n)} other people`}`,
+  aloneOnTwoDevices: "You’re in the call on two devices. Waiting for others to join.",
+  mutedForOtherDevice: "Your microphone is off here because your other device is already in this call. Unmute it if you want to talk from this one.",
   preparing: "Getting your call ready…",
-  tooMany: "More people are here than a direct call can connect. You’re connected to the first 3.",
+  tooMany: "This call is too big for everyone to connect directly, so some can’t be reached.",
   peer: {
     connecting: "Connecting…",
     active: "Connected",

@@ -24,6 +24,16 @@ export interface GroupCallCopy {
   readonly cameraOn: string;
   readonly cameraOff: string;
   readonly someone: string;
+  /** This person, on a tile of their own other device. */
+  readonly you: string;
+  /** Marks a person's further device. Never a device name. */
+  readonly otherDevice: string;
+  /** The label of the video from this account's own other device. */
+  readonly yourOtherDeviceVideo: string;
+  /** The call is running and this account's other device is in it; `n` is how many other people are. */
+  readonly youElsewhere: (n: number) => string;
+  readonly aloneOnTwoDevices: string;
+  readonly mutedForOtherDevice: string;
   readonly preparing: string;
   readonly tooMany: string;
   readonly peer: Readonly<Record<GroupCallPeerState, string>>;
@@ -36,20 +46,26 @@ export interface GroupCallPeer {
   /** The name this device's contacts give the person, or null ("Someone"); never read from the Room. */
   readonly name: string | null;
   readonly state: GroupCallPeerState;
+  /** Set on a further device of a person: `yours` is this account's own other device, `theirs` another person's second one. */
+  readonly other?: "yours" | "theirs";
   /** The host's player for this peer's media, when it has any. */
   readonly media?: ReactNode;
 }
 
 export interface GroupCallBarProps {
   readonly copy: GroupCallCopy;
-  /** Devices already in the Room's call that this device has not joined (0: no call yet). */
+  /** People other than this one already in the Room's call, while this device has not joined it. */
   readonly waiting: number;
+  /** This account's other device is in the Room's call, while this one has not joined it. */
+  readonly onOtherDevice?: boolean;
+  /** This device joined muted because this account was already in the call. */
+  readonly mutedForOtherDevice?: boolean;
   readonly joined: boolean;
   readonly pending: boolean;
   readonly video: boolean;
   readonly muted: boolean;
   readonly cameraOn: boolean;
-  /** More devices are in the call than a direct call connects (ADR-0300 rule 1); forwarding is not built yet. */
+  /** More devices are in the call than are connected (ADR-0300 rule 1, ADR-0305). */
   readonly overLimit: boolean;
   readonly peers: readonly GroupCallPeer[];
   readonly error: GroupCallError | null;
@@ -58,8 +74,8 @@ export interface GroupCallBarProps {
   readonly onToggle: (kind: "audio" | "video") => void;
 }
 
-/** The call line at the top of a Room: start or join, then who is there and the controls. Engineering builds only. */
-export function GroupCallBar({ copy, waiting, joined, pending, video, muted, cameraOn, overLimit, peers, error, onJoin, onLeave, onToggle }: GroupCallBarProps) {
+/** The call line at the top of a Room: start or join, then who is there and the controls. */
+export function GroupCallBar({ copy, waiting, onOtherDevice = false, mutedForOtherDevice = false, joined, pending, video, muted, cameraOn, overLimit, peers, error, onJoin, onLeave, onToggle }: GroupCallBarProps) {
   const titleId = useId();
   // Start or Join is replaced by the call's controls, and Leave by Start again: keep the keyboard on the bar.
   const root = useRef<HTMLElement>(null);
@@ -68,7 +84,12 @@ export function GroupCallBar({ copy, waiting, joined, pending, video, muted, cam
     if (was.current !== joined && focusLost()) root.current?.querySelector<HTMLElement>(".om-call__controls button")?.focus({ preventScroll: true });
     was.current = joined;
   }, [joined]);
-  const title = joined ? (peers.length === 0 ? copy.alone : copy.joinedTitle(peers.length + 1)) : waiting > 0 ? copy.inCall(waiting) : null;
+  // People, not devices: this one, plus each peer that is not someone's further device.
+  const people = 1 + peers.filter((p) => p.other === undefined).length;
+  const running = waiting > 0 || onOtherDevice;
+  const title = joined
+    ? (people > 1 ? copy.joinedTitle(people) : peers.length === 0 ? copy.alone : copy.aloneOnTwoDevices)
+    : onOtherDevice ? copy.youElsewhere(waiting) : waiting > 0 ? copy.inCall(waiting) : null;
   return (
     <section ref={root} className="om-call om-group-call" aria-label={title === null ? copy.region : undefined} aria-labelledby={title === null ? undefined : titleId}>
       {title === null ? null : (
@@ -78,13 +99,15 @@ export function GroupCallBar({ copy, waiting, joined, pending, video, muted, cam
         </div>
       )}
       {error === null ? null : <p role="alert">{copy.errors[error]}</p>}
+      {joined && muted && mutedForOtherDevice ? <Text as="p">{copy.mutedForOtherDevice}</Text> : null}
       {joined && overLimit ? <Text as="p">{copy.tooMany}</Text> : null}
       {joined && peers.length > 0 ? (
         <ul className="om-group-call__peers">
           {peers.map((peer) => (
             <li key={peer.device} className="om-group-call__peer">
               {peer.media}
-              <Text as="span" weight="bold"><bdi>{peer.name ?? copy.someone}</bdi></Text>
+              <Text as="span" weight="bold"><bdi>{peer.other === "yours" ? copy.you : peer.name ?? copy.someone}</bdi></Text>
+              {peer.other === undefined ? null : <Text as="span" size="sm">{copy.otherDevice}</Text>}
               <Text as="span" size="sm">{copy.peer[peer.state]}</Text>
             </li>
           ))}
@@ -96,8 +119,8 @@ export function GroupCallBar({ copy, waiting, joined, pending, video, muted, cam
           {video ? <Button variant="quiet" onClick={() => { onToggle("video"); }}><Icon name="video" />{cameraOn ? copy.cameraOff : copy.cameraOn}</Button> : null}
           <Button variant="quiet" onClick={onLeave}>{copy.leave}</Button>
         </> : <>
-          <Button variant="quiet" disabled={pending} onClick={() => { onJoin(false); }}><Icon name="phone" />{waiting > 0 ? copy.join : copy.start}</Button>
-          <Button variant="quiet" disabled={pending} onClick={() => { onJoin(true); }}><Icon name="video" />{waiting > 0 ? copy.joinVideo : copy.startVideo}</Button>
+          <Button variant="quiet" disabled={pending} onClick={() => { onJoin(false); }}><Icon name="phone" />{running ? copy.join : copy.start}</Button>
+          <Button variant="quiet" disabled={pending} onClick={() => { onJoin(true); }}><Icon name="video" />{running ? copy.joinVideo : copy.startVideo}</Button>
         </>}
       </div>
       <Text as="p" size="sm">{copy.notAudited}</Text>

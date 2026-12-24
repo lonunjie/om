@@ -1,7 +1,7 @@
 // The host's side of a forwarded Room call (ADR-0305 rules 1, 4 and 5, and "Whose forwarder"): past the direct cap, the device
 // first in the host order that can (its own Home offers om.media.sfu.v1 and this device holds the admission secret) creates a
 // forwarding room, seats only its own devices and accepted contacts' devices, seals each its seat through Core, revokes the seats of
-// those who leave, and deletes the room when it stops. Engineering builds only; group calls stay off in every release.
+// those who leave, and deletes the room when it stops. Built where group calls are on (canary.ts).
 import type { GroupCallForwardSeat, GroupCallView } from "@om/platform-api";
 import type { SfuOwnerClient } from "@om/provider-http";
 
