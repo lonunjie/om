@@ -16,7 +16,7 @@ import { homeScreenFirstSkipped, isIosBrowserTab, skipHomeScreenFirst } from "..
 import { usePendingGroupLink } from "../invite/pendingGroupLink";
 import { getPendingInviteExtras, clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, homeScreenFirstCopy, joinInviteCopy, loadingLines, mixLines, ownershipLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy } from "../copy/en";
+import { appStrings as t, homeScreenFirstCopy, joinInviteCopy, loadingLines, mixLines, ownershipLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, invitedRelayCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
@@ -525,8 +525,10 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   // iPhone and iPad in a browser tab: the Home Screen app keeps its own storage, so an account made here would not be there (ADR-UIUX-0020).
   // Not on an invite: the invitation lives in this tab's address and would be lost on the way.
   if (homeScreenFirst) return <HomeScreenFirst copy={homeScreenFirstCopy} frame={onboardingCopy.frame} onContinueAnyway={() => { skipHomeScreenFirst(); setHomeScreenFirst(false); }} />;
+  // ADR-0376: someone who came by an invitation or a group link has not chosen to set up their own yet, so no Beacon or Cloudflare.
+  const invited = !normalSetup && (token !== null || groupLink !== null);
   // ADR-0186: nobody starts without a delivery service of their own, not even someone who opened an invite link.
-  if (first && waitingServices !== undefined) return <RelaySetup services={waitingServices} copy={onboardingCopy.relay} frame={onboardingCopy.frame} platform={platform} registry={registry} ctx={pending.ctx} />;
+  if (first && waitingServices !== undefined) return <RelaySetup services={waitingServices} copy={invited ? invitedRelayCopy : onboardingCopy.relay} frame={onboardingCopy.frame} platform={platform} registry={registry} ctx={pending.ctx} {...(invited ? {} : { explainer: beaconExplainerCopy })} />;
   return (
     <>
       <OnboardingFlow

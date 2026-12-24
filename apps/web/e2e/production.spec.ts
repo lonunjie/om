@@ -10,10 +10,10 @@ test("without a delivery service first run stops at the setup page, and says so 
   await noPasskeys(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Say hi" }).click();
-  await expect(page.getByRole("heading", { name: "Let’s get you set up" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Let’s set up your Beacon" })).toBeVisible();
   // The web build carries the Cloudflare sign-in (ADR-0349), reaching Cloudflare's API through the site's setup pass-through
   // (ADR-0353): it leads, and the deploy-button way stays beside it.
-  await expect(page.getByRole("button", { name: "Continue with Google or Apple" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue to Cloudflare" })).toBeVisible();
   await page.getByRole("button", { name: "Other ways" }).click();
   await expect(page.getByRole("button", { name: "Set up with Cloudflare and GitHub" })).toBeVisible();
   // The other ways are listed, not offered: no control for them exists.

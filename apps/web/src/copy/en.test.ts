@@ -1,7 +1,7 @@
 import type { AccountControlStateCode, DeviceCautionCode, DeviceRole, DeviceStateCode, LastSeenClass, LinkOfferState, LinkRequestState, RecoveryCustodianCode, RecoveryPolicyState, RecoveryRequestState, RecoveryScope } from "@om/platform-api";
 import type { ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { describe, expect, it } from "vitest";
-import { appStrings, channelsCopy, loadingLines, mixLines, ownershipLines, backupCopy, conversationCopy, deviceScannerCopy, expressiveCopy, groupsCopy, landingCopy, devicesCopy, homeCopy, joinCopy, onboardingCopy, protectionCopy, recoveryCopy, scannerCopy, shellLabels, switcherLabels, unlockCopy } from "./en";
+import { appStrings, channelsCopy, loadingLines, mixLines, ownershipLines, backupCopy, conversationCopy, deviceScannerCopy, expressiveCopy, groupsCopy, landingCopy, devicesCopy, homeCopy, joinCopy, beaconExplainerCopy, invitedRelayCopy, invitedSignInCopy, onboardingCopy, protectionCopy, recoveryCopy, scannerCopy, shellLabels, switcherLabels, unlockCopy } from "./en";
 
 /** Every leaf must be a non-empty string; functions are called with sample arguments. */
 function leaves(v: unknown, path: string, out: [string, string][]): void {
@@ -106,8 +106,8 @@ describe("English copy catalog", () => {
     const allowed = people.filter(([path]) => NAMING_ALLOWED.some((a) => path.startsWith(a)));
     expect(allowed.length).toBeGreaterThan(0);
     expect(allowed.some(([, s]) => /\bCloudflare\b/.test(s))).toBe(true);
-    // The one button says "Continue with Google or Apple" (operator, 2026-12-21: that is what the vendor's page offers); nothing else may name them.
-    const noButton = allowed.map(([, s]) => s.replaceAll("Continue with Google or Apple", "")).join("\n");
+    // The line under the one button names what the vendor's page offers (operator, 2026-12-24, ADR-0376); nothing else may name them.
+    const noButton = allowed.map(([, s]) => s.replaceAll("Free. You can sign in there with Google or Apple", "")).join("\n");
     expect(noButton).not.toMatch(/\b(?:Google|Apple|Microsoft|WebAuthn|PRF|IndexedDB)\b/);
     expect(allowed.map(([, s]) => s).join("\n")).not.toMatch(MACHINE_CODES);
     // The choice itself, and everything around it, says "delivery service" and never the technical names.
@@ -136,9 +136,17 @@ describe("English copy catalog", () => {
     expect(c.accounts.git.shareAdvice).toMatch(/GitLab has not been tested yet/);
     expect(c.openAgain).toMatch(/Check what the new tab asks you to do/);
     expect(c.signIn.permission).toMatch(/every Worker .* in your account, not only OM's/); // ADR-0130 rule 2, behind the info button
-    expect(c.signIn.line.length).toBeLessThan(40); // operator, 2026-12-20: short, nothing technical on the card
+    expect(c.signIn.line.length).toBeLessThan(50); // operator, 2026-12-20: short, nothing technical on the card
+    expect(c.signIn.start).toBe("Continue to Cloudflare");
     // Operator, 2026-12-19 ("too many words"): one short line on page one, the rest behind Learn more.
-    expect(onboardingCopy.relay.heading).toBe("Let’s get you set up");
+    expect(onboardingCopy.relay.heading).toBe("Let’s set up your Beacon");
+    // ADR-0376: an invited person still meets no Cloudflare and no Beacon on the face of the page or the bar.
+    expect([invitedRelayCopy.heading, invitedSignInCopy.heading, invitedSignInCopy.start, invitedSignInCopy.line].join(" ")).not.toMatch(/Cloudflare|Beacon|GitHub/);
+    // The explainer claims ownership, never secrecy from the host or an audit.
+    const explainer = beaconExplainerCopy.lines.join(" ");
+    expect(explainer).toMatch(/Cloudflare runs it, so it can see/);
+    expect(explainer).not.toMatch(/audited|nobody can see|anonymous/i);
+    expect(beaconExplainerCopy.url).toMatch(/\/om\/blob\/main\/docs\/HOW_OM_WORKS\.md$/);
     expect(c.otherWay).toMatch(/GitHub/);
     expect(c.otherWayInfo.join(" ")).toMatch(/GitLab may work too, but we have not tried it yet/); // never promised
     expect(c.signIn.failed.refused).toMatch(/not yours/);

@@ -3,7 +3,7 @@
 import type { SettingKey, SettingsPageId } from "../core/settingsRegistry.ts";
 import type { AddressErrorCode, ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { createElement, Fragment } from "react";
-import type { PhotoPickerCopy, BeaconUpdateCopy, BridgeCopy, CommunitiesCopy, HomeScreenFirstCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
+import type { BeaconExplainerCopy, PhotoPickerCopy, BeaconUpdateCopy, BridgeCopy, CommunitiesCopy, HomeScreenFirstCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
 
 /** Names of the offered disappearing timers (ADR-0318), by seconds. */
 const DISAPPEAR_NAMES: Readonly<Record<number, string>> = { 300: "5 minutes", 3600: "1 hour", 28800: "8 hours", 86400: "1 day", 604800: "1 week", 2419200: "4 weeks" };
@@ -491,6 +491,7 @@ const HOME_RESULT: HomeCopy["result"] = {
   noMailbox: "This delivery service does not deliver messages, so it cannot be used here.",
 };
 
+const https = (hostAndPath: string): string => ["https", hostAndPath].join("://");
 const OBSERVER: Readonly<Record<HomeObserverCode, string>> = {
   sponsor_sees_metadata: "The person or group running your delivery service can see who talks to whom and when, but not what is said.",
   host_sees_metadata: "The service that delivers your messages can see who talks to whom and when, but not what is said.",
@@ -663,7 +664,7 @@ const onboardingBase: OnboardingCopy = {
   },
   relay: {
     // Operator, 2026-12-19: "the onboarding should be clean": a title and big choices, explanations only behind each choice's info button.
-    heading: "Let\u2019s get you set up",
+    heading: "Let\u2019s set up your Beacon",
     otherWays: "Other ways",
     learnMore: "Learn more",
     advancedIntro: "Coming later",
@@ -711,13 +712,13 @@ const onboardingBase: OnboardingCopy = {
       // ADR-0349: setup with a Cloudflare sign-in and no GitHub or GitLab account. ADR-0130 rule 2: the permission is described as
       // covering every Worker in the account; operator 2026-12-20: that goes behind the info button, the card stays short.
       signIn: {
-        heading: "Continue with Google or Apple",
-        line: "Free. It takes a minute.",
+        heading: "Continue to Cloudflare",
+        line: "Free. You can sign in there with Google or Apple",
         intro: "OM sets up your delivery service in your own free Cloudflare account. You do not need GitHub.",
         permission: "While it sets up, Cloudflare lets OM manage every Worker (small online program) in your account, not only OM's. OM changes nothing you already have, and hands the permission back when it is done. Cloudflare only lets OM's own website talk to it, so the setup steps pass through OM's website for that minute. It keeps nothing.",
         account: "No Cloudflare account yet? You can make a free one on the sign-in page. Stop if Cloudflare asks for payment details.",
         learnMore: "More about this sign-in",
-        start: "Continue with Google or Apple",
+        start: "Continue to Cloudflare",
         // Shown on the loading screen while it works (operator, 2026-12-20): light wording, one line per real step, no jargon.
         opening: "Taking you to the sign-in page",
         steps: {
@@ -2303,7 +2304,6 @@ export interface CopyNoticeCopy { readonly text: string; readonly linkLabel: str
 
 // The two fixed project links. Built from a scheme and a host so the "no hard-coded remote URL" lint, which protects
 // provider endpoints, is not weakened for them; these are navigation links only, never fetched by the app.
-const https = (hostAndPath: string): string => ["https", hostAndPath].join("://");
 /** The private report form named in the beta privacy notice (abuse and security reports). */
 export const privateReportForm = https("github.com/lonunjie/om/security/advisories/new");
 
@@ -3754,6 +3754,41 @@ export const joinInviteCopy = {
   failed: "That didn\u2019t work. Check your connection and try again.",
   retry: "Try again",
 } as const;
+
+/**
+ * The setup page as an invited person meets it, before they choose to set up their own (ADR-0354, kept by ADR-0376): no
+ * Cloudflare and no Beacon on its face, the heading and the button as they were. The guest's finish-setting-up bar uses the same
+ * sign-in words.
+ */
+export const invitedSignInCopy = {
+  ...onboardingCopy.relay.cloudflare.signIn,
+  heading: "Continue with Google or Apple",
+  line: "Free. It takes a minute.",
+  start: "Continue with Google or Apple",
+};
+export const invitedRelayCopy = {
+  ...onboardingCopy.relay,
+  heading: "Let\u2019s get you set up",
+  cloudflare: { ...onboardingCopy.relay.cloudflare, signIn: invitedSignInCopy },
+};
+
+/** "What is a Beacon?" under the setup heading, for someone setting up their own (ADR-0376). Plain enough for a child, and true. */
+export const beaconExplainerCopy: BeaconExplainerCopy = {
+  open: "What is a Beacon?",
+  heading: "What is a Beacon?",
+  close: "Close",
+  picture: "Your own mailbox, with your key",
+  lines: [
+    "Phones are not always on. When a friend writes, something has to hold the letter until you pick it up. That is your Beacon.",
+    "Think of a mailbox. With many apps, everyone\u2019s mail goes through one company\u2019s post office. With OM, you get your own mailbox.",
+    "Friends drop locked letters in it, and only your devices have the key.",
+    "It sits in your own free Cloudflare account. It is yours. We do not own it, and we have no key to your letters.",
+    "Cloudflare runs it, so it can see when letters come and go, how big they are and where from, and may work out who writes to whom. It cannot read them.",
+  ],
+  link: "How OM works",
+  url: https("github.com/lonunjie/om/blob/main/docs/HOW_OM_WORKS.md"),
+  opensNewTab: "(opens in a new tab)",
+};
 
 /** The gentle bar a guest sees after an hour, and what replaces the writing box after a day (reading always works). */
 export const guestCopy = {

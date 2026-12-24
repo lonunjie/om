@@ -78,6 +78,8 @@ and only an address that answers as a delivery service **and advertises `om.admi
 - **Say "delivery service", never "Home" or "relay" to a person** (2026-11-02: "Home" read as a street address). It is the small online service that carries your messages: it holds each one, still locked, until the
   other person's device picks it up; it cannot read it, and chats and keys stay on the devices. Settings calls it "Message delivery". Code, ADRs and docs keep "Home" as the technical name.
 
+> **Setup words (operator, 2026-12-24; [ADR-0376](../../decisions/ADR-0376-setup-names-cloudflare-and-explains-the-beacon.md)).** For someone setting up their own, page one's heading is **"Let's set up your Beacon"**, with **"What is a Beacon?"** under it (a sheet: a drawing, a few plain lines, a link to [`HOW_OM_WORKS.md`](../HOW_OM_WORKS.md)), and the one card says **"Continue to Cloudflare"**, Google or Apple named on the line under it. Someone who came by an invitation or a group link keeps "Let's get you set up" and "Continue with Google or Apple" until they choose to set up their own, as does the guest's bar. Where the paragraphs above differ, this note wins.
+
 ## 4a. Invitations are web links (2026-11-02)
 
 What a person sends, shows as a QR code or copies is `https://<this app's own address>/#invite/<token>`, never Core's `om:invite/<token>` (a phone camera

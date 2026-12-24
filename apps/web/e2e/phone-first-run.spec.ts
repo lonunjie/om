@@ -17,7 +17,7 @@ test("an iPhone browser tab is asked for the Home Screen first, can carry on, an
   await expect(step).toHaveCount(0);
   await start();
   // Straight on to setup: its first page depends on what the build carries, so any of them will do.
-  const setup = page.getByRole("heading", { name: "Let’s get you set up" }).or(page.getByRole("button", { name: "Start new" })).or(page.getByLabel("Your name"));
+  const setup = page.getByRole("heading", { name: /^Let’s (get you set up|set up your Beacon)$/ }).or(page.getByRole("button", { name: "Start new" })).or(page.getByLabel("Your name"));
   await expect(setup.first()).toBeVisible({ timeout: 30_000 });
   await expect(step).toHaveCount(0);
 });

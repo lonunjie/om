@@ -12,6 +12,7 @@ export * from "./OnboardingFlow";
 export * from "./UnlockVault";
 export * from "./OnboardingFrame";
 export * from "./passphrase";
+export * from "./BeaconExplainer";
 export * from "./RelaySetup";
 export * from "./CloudflareSignIn";
 export * from "./FirstRunChoice";

@@ -145,3 +145,10 @@
 .om-onb__auto span span { display: block; }
 .om-onb__auto-label { font-weight: var(--om-weight-bold); }
 .om-onb__auto-hint { font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }
+
+/* "What is a Beacon?" under the setup heading, and the sheet it opens (ADR-0376). */
+.om-onb__explain { align-self: center; min-block-size: var(--om-target-min); padding-inline: var(--om-space-3); border: 0; background: none; color: var(--om-color-accent); font: inherit; font-weight: var(--om-weight-medium); text-decoration: underline; cursor: pointer; }
+.om-onb__beacon { display: flex; flex-direction: column; gap: var(--om-space-3); color: var(--om-color-text-primary); }
+.om-onb__beacon > a { align-self: flex-start; display: inline-flex; align-items: center; min-block-size: var(--om-target-min); color: var(--om-color-accent); }
+.om-onb__beacon-art { align-self: center; inline-size: min(12rem, 70%); block-size: auto; flex: none; color: var(--om-color-text-primary); }
+.om-onb__beacon-art [data-accent] { color: var(--om-color-accent); stroke: currentColor; }

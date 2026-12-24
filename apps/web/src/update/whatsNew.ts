@@ -4,6 +4,7 @@
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
   "0.4.1": [
     "Words you type are now kept in several cases where they could be lost, such as while OM locks or a channel post is being sent.",
+    "Setup now says where the button goes, Continue to Cloudflare, and explains what a Beacon is.",
   ],
   "0.4.0": [
     "Invite someone and they can start chatting before they set up anything of their own.",

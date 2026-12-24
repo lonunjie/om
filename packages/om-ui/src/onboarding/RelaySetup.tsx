@@ -14,6 +14,7 @@ import type { OnboardingPlatform } from "./platform";
 import { StepHeading } from "./StepHeading";
 import { CloudflareSignIn, type CloudflareSignInServices } from "./CloudflareSignIn";
 import { SetupChoice } from "./SetupChoice";
+import { BeaconExplainer, type BeaconExplainerCopy } from "./BeaconExplainer";
 
 /** What the page needs from its host: it never fetches, stores or generates anything itself. */
 export interface RelaySetupServices {
@@ -42,6 +43,8 @@ export interface RelaySetupProps {
   readonly platform: OnboardingPlatform;
   readonly registry: ActionRegistry;
   readonly ctx: ProfileExecutionContext;
+  /** "What is a Beacon?" under the first page's heading (ADR-0376). Left out for an invited person. */
+  readonly explainer?: BeaconExplainerCopy;
 }
 
 /** A typed address without a scheme ("om-relay.you.workers.dev", as some pages show it) gets https:// in front. Anything with a scheme is left as typed, so http:// is still refused with its own reason. */
@@ -81,7 +84,7 @@ function describe(copy: RelaySetupCopy, r: HomeProbeResult): string {
  * (each its own step with an "I have it" confirmation, so nobody reaches the vendor's page without them); the person comes back, types the address, and the host probes,
  * stores it and carries on. Nothing is stored before the address has answered as a delivery service.
  */
-export function RelaySetup({ services, copy, frame, platform, registry, ctx }: RelaySetupProps) {
+export function RelaySetup({ services, copy, frame, platform, registry, ctx, explainer }: RelaySetupProps) {
   const [phase, setPhase] = useState<"choose" | "accounts" | "setup">("choose");
   const [otherWays, setOtherWays] = useState(false);
   const toast = useToast();
@@ -185,6 +188,7 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx }: R
       <OnboardingFrame copy={frame} stepKey="relay-choose">
         <section className="om-onb__step" aria-labelledby="om-onb-relay-h">
           <StepHeading id="om-onb-relay-h">{copy.heading}</StepHeading>
+          {explainer === undefined || kind !== "idle" ? null : <BeaconExplainer copy={explainer} />}
           <div className="om-onb__choices">{body}</div>
           {kind === "idle" ? others : null}
         </section>

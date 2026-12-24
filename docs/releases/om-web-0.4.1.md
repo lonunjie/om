@@ -6,6 +6,11 @@ These notes are written ahead of the release. Nothing has been signed or publish
 
 ## What changed since 0.4.0
 
+### Setting up your own
+
+- The setup button now says **Continue to Cloudflare**, with Google or Apple named under it. The heading is **Let's set up your Beacon**, and **What is a Beacon?** under it opens a short explanation with a link to [`HOW_OM_WORKS.md`](../HOW_OM_WORKS.md).
+- Someone who came by an invitation or a group link sees the same words as before until they choose to set up their own.
+
 ### Typed words are kept
 
 - **Changing your delivery service** restarts the app in place. Words typed just before are still in the message box afterwards.

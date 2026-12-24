@@ -1,6 +1,7 @@
 # 2026-12-24 PHT — Web app 0.4.1: typed words are kept (not released)
 
 - **Web app 0.4.1, over 0.4.0:** typed text is no longer lost in cases found where the app or a message box is replaced, a channel post is sending, or OM is locking. Notes: [`docs/releases/om-web-0.4.1.md`](docs/releases/om-web-0.4.1.md).
+- Setup for your own Beacon says "Continue to Cloudflare" and explains what a Beacon is ([ADR-0376](decisions/ADR-0376-setup-names-cloudflare-and-explains-the-beacon.md)); a new plain article, [`docs/HOW_OM_WORKS.md`](docs/HOW_OM_WORKS.md). Invited people see no change.
 - The web app's version is now 0.4.1 (the Android host takes its version from it). The relay stays at 0.5.0.
 - Nothing was signed or published as 0.4.1. Not independently audited; no security claims.
 

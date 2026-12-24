@@ -118,7 +118,7 @@ test("a link whose pass is used up or unknown sends the person to normal setup",
   await guest.getByRole("button", { name: "Join" }).click();
   await expect(guest.getByText("This invite can’t take a new person right now. Ask Lena for a new one.")).toBeVisible({ timeout: 60_000 });
   await guest.getByRole("button", { name: "Set up on my own instead" }).click();
-  await expect(guest.getByRole("heading", { name: "Let’s get you set up" })).toBeVisible({ timeout: 30_000 });
+  await expect(guest.getByRole("heading", { name: "Let’s set up your Beacon" })).toBeVisible({ timeout: 30_000 });
 });
 
 test("someone who already uses OM is asked to accept, and no guest place is taken", async ({ page, browser }) => {
