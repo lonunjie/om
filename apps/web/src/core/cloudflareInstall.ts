@@ -483,7 +483,8 @@ export async function deployRelay(
   if (doomed) {
     replace?.deleting?.(scriptName);
     const gone = await call("DELETE", `${acct}/scripts/${scriptName}?force=true`);
-    if (!ok(gone) && gone.status !== 404) return { kind: "failed", step: "delete", status: gone.status };
+    // It was in the list just read, so a "not found" is not "already gone" (a pass-through without the delete call answers so).
+    if (!ok(gone)) return { kind: "failed", step: "delete", status: gone.status };
   }
 
   // 5. upload the verified Worker with the signed configuration and the setup value
