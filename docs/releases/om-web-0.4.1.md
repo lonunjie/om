@@ -10,6 +10,7 @@ These notes are written ahead of the release. Nothing has been signed or publish
 
 - The setup button now says **Continue to Cloudflare**, with Google or Apple named under it. The heading is **Let's set up your Beacon**, and **What is a Beacon?** under it opens a short explanation with a link to [`HOW_OM_WORKS.md`](../HOW_OM_WORKS.md).
 - Someone who came by an invitation or a group link sees the same words as before until they choose to set up their own.
+- **Setting up your own from an invitation:** someone who chose this instead of joining now finishes it after the Cloudflare sign-in, instead of landing back on the Join screen.
 
 ### Typed words are kept
 

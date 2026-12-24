@@ -492,9 +492,10 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   const { theme } = useTheme();
   // An invite that came with a guest pass opens a one-field join screen instead of the landing page and setup (ADR-0354).
   const joinHost = getJoinHost();
-  const [normalSetup, setNormalSetup] = useState(false);
-  const [joinedAs] = useState(() => takeJoin()?.name);
   const pass = getPendingInviteExtras().pass;
+  // The Cloudflare sign-in comes back to a page loaded afresh. The Join screen has no sign-in, so a pass holder with one under way had chosen "Set up on my own instead".
+  const [normalSetup, setNormalSetup] = useState(() => pass !== null && (relaySetup?.cloudflare?.isReturn() === true || relaySetup?.cloudflare?.startPending?.() === true));
+  const [joinedAs] = useState(() => takeJoin()?.name);
   const inviterBeacon = token !== null && joinHost !== undefined ? joinHost.beacon(token) : null;
   const joinMode = first && relaySetup !== undefined && joinHost !== undefined && pass !== null && inviterBeacon !== null && !normalSetup && joinedAs === undefined;
   const playfulLines = loadingLines[theme.loader ?? "calm"];
