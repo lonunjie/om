@@ -977,6 +977,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/existing-beacon.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/existing-om.spec.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",

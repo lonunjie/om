@@ -70,10 +70,12 @@ test("turned down, or reloaded on the way: the second device is back at the firs
   // Playwright's WebKit can load the page afresh here (no unload event, and no reload call of the app's runs), which opens the landing page.
   const landing = second.getByRole("button", { name: "Say hi" });
   const choice = second.getByRole("button", { name: "I already use OM" });
-  await expect(choice.or(landing)).toBeVisible({ timeout: 60_000 });
-  if (await landing.isVisible()) await landing.click();
-  await expect(choice).toBeVisible({ timeout: 60_000 });
-  await expect(second.getByRole("heading", { name: "Let’s set up your Beacon" })).toBeVisible();
+  // That load can also come after the choice was already on screen, so the step is taken again until it holds.
+  await expect(async () => {
+    if (await landing.isVisible()) await landing.click();
+    await expect(choice).toBeVisible({ timeout: 2_000 });
+    await expect(second.getByRole("heading", { name: "Let’s set up your Beacon" })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
 
   const third = await freshDevice(browser);
   await joinWith(third, await showLink(owner));
