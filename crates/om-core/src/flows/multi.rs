@@ -731,6 +731,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let r = self.st.app.relationships.get_mut(conv)?;
         r.peer_acs_body = hex(&head.body());
         r.peer_credentials = kept.iter().map(|c| hex(c)).collect();
+        self.st.app.group_own.look_again();
         // A signer the new head no longer lists stops counting at once (K9).
         Self::refresh_peer_relays(r);
         Some(())

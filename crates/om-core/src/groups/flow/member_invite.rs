@@ -25,7 +25,12 @@ pub(in crate::groups) struct MemberInvite {
 pub(super) fn passes(reason: &str) -> bool {
     matches!(
         reason,
-        "journal_busy" | "join_needs_approval" | "commit_in_flight" | "outbox_full"
+        "journal_busy"
+            | "join_needs_approval"
+            | "commit_in_flight"
+            | "outbox_full"
+            | "waiting_for_apps"
+            | "revoked_leaf_pending"
     )
 }
 
@@ -134,6 +139,12 @@ impl AppState {
         if i.invited_by.is_some() {
             return old && i.state != InviteState::Admitting;
         }
+        if i.own_device.is_some() {
+            // Its other steps are `group_own_step`'s (ADR-0380).
+            return i.state == InviteState::Accepted
+                && i.ask
+                    .is_some_and(|a| a.next_ms <= now_ms && self.carry_member_invite_ready(i));
+        }
         match i.state {
             InviteState::Offered => old,
             InviteState::Accepted => i
@@ -177,9 +188,15 @@ impl AppState {
         }
         let conv = un(&inv.conversation_id)?;
         let current = (inv.given_at).is_some_and(|t| consent_current(t, ctx.now_ms / 1000));
-        let g = (self.group_state(&conv).ok())
-            .filter(|_| current && self.group_active_peer(&inv.relationship_id).is_ok());
+        let g = (self.group_state(&conv).ok()).filter(|_| {
+            let peer = self.group_invite_peer(&ctx.my_account, &inv.relationship_id);
+            current && peer.is_ok()
+        });
         let Some(g) = g else {
+            if inv.own_device.is_some() {
+                self.group_own_again(id, ctx.now_ms);
+                return Ok(());
+            }
             let i = self.group_invites.get_mut(id).expect("found");
             i.state = InviteState::Expired;
             i.ask = None;
@@ -190,6 +207,16 @@ impl AppState {
             return Ok(());
         };
         let caps = g.capabilities_of(&Principal::account(ctx.my_account.clone()));
+        let own = inv.own_device.is_some();
+        if own
+            && (caps.contains(CAP_ADMIT)
+                || g.policy.new_device_policy != crate::groups::own_device::ADMIN_APPROVAL)
+        {
+            // No admin is needed any more.
+            self.group_invites.get_mut(id).expect("found").ask = None;
+            self.group_own.look_again();
+            return Ok(());
+        }
         if caps.contains(CAP_ADMIT) {
             // This person became an admin meanwhile, and adds them as any admin does.
             self.group_invites.get_mut(id).expect("found").ask = None;
@@ -212,6 +239,10 @@ impl AppState {
                         .is_err_and(|e| e.0 == "key_package_expired")
                 })
             });
+        if stale && own {
+            self.group_own_again(id, ctx.now_ms);
+            return Ok(());
+        }
         if stale {
             return self.group_member_invite_renew(id, rep);
         }
@@ -223,9 +254,9 @@ impl AppState {
             ..ask
         });
         // Without a usable proof of the person's account just now, or anyone to ask, this turn passes.
-        if caps.contains("room.invite")
+        if (own || caps.contains("room.invite"))
             && !to.is_empty()
-            && let Ok(frame) = self.carry_member_invite_frame(&inv)
+            && let Ok(frame) = self.carry_member_invite_frame(ctx, &inv)
         {
             let (device, account) = &to[ask.tries as usize % to.len()];
             rep.out.push(Outbound {
@@ -309,6 +340,15 @@ impl AppState {
         if !consent_current(given_at, now_s) {
             return err("invite_expired");
         }
+        if inv.own_device.is_some() {
+            let who = Principal::account(un(by)?);
+            let asked = g.policy.new_device_policy == crate::groups::own_device::ADMIN_APPROVAL;
+            return if asked && g.member(&who).is_some() {
+                Ok(())
+            } else {
+                err("inviter_not_authorized")
+            };
+        }
         if !(g.capabilities_of(&Principal::account(un(by)?))).contains("room.invite") {
             return err("inviter_not_authorized");
         }
@@ -343,9 +383,18 @@ impl AppState {
         let (id, key) = (h(&offer.invite_id), h(conv));
         let (by, peer) = (h(&offer.inviter), h(&offer.invitee));
         let g = self.group_state(conv)?;
-        if g.member(&Principal::account(offer.invitee.to_vec()))
-            .is_some()
-        {
+        // A member asks for another device of their own (ADR-0380), or for a person who is not here yet.
+        let own = offer.inviter == offer.invitee;
+        let own_device = match req.releases.as_slice() {
+            [r] if own => Some(r.device.clone()),
+            _ if own => return err("release_mismatch"),
+            _ => None,
+        };
+        let there = match &own_device {
+            Some(d) => self.group_dir(conv).contains_key(d),
+            None => (g.member(&Principal::account(offer.invitee.to_vec()))).is_some(),
+        };
+        if there {
             return Ok(None); // another admin was first
         }
         let me = Principal::account(ctx.my_account.clone());
@@ -370,10 +419,9 @@ impl AppState {
             i.id != id && i.conversation_id == key && i.state == InviteState::Accepted
         };
         // This admin's own invitation of the same person is further along.
-        if (self.group_invites.values())
-            .filter(waiting)
-            .any(|i| i.peer_account == peer && i.dir == InviteDir::Outgoing)
-        {
+        if (self.group_invites.values()).filter(waiting).any(|i| {
+            i.peer_account == peer && i.dir == InviteDir::Outgoing && i.own_device == own_device
+        }) {
             return Ok(None);
         }
         if (self.group_invites.values())
@@ -407,9 +455,11 @@ impl AppState {
             invited_by: Some(by),
             link: None,
             via_link: None,
+            own_device,
         };
         self.group_member_invite_current(&inv, &g, ctx.now_ms / 1000)?;
         self.group_invites.insert(id.clone(), inv);
+        self.group_own.look |= own;
         if let Err(x) = self.group_admit(ctx, &id, rep) {
             rep.events.push(GroupEvent::AdmitBlocked {
                 invite_id: id.clone(),
@@ -440,6 +490,11 @@ impl AppState {
         };
         let c = &mut self.group_carriage;
         c.peers.remove(&crate::groups::carry::invite_room(id));
+        let member = member
+            || (self.groups.get(&i.conversation_id))
+                .and_then(|g| g.open().ok())
+                .zip(un(&i.peer_account).ok())
+                .is_some_and(|(g, a)| g.member(&Principal::account(a)).is_some());
         if !member {
             c.room_heads.remove(&crate::groups::carriage::room_head_key(
                 &i.conversation_id,
@@ -479,6 +534,7 @@ impl AppState {
                 i.dir == InviteDir::Outgoing
                     && i.conversation_id == key
                     && i.given_at.is_some()
+                    && i.own_device.is_none()
                     && i.intent_id.is_none()
                     && matches!(i.state, InviteState::Offered | InviteState::Accepted)
                     && un(&i.peer_account)
@@ -586,6 +642,7 @@ impl AppState {
                 i.dir == InviteDir::Outgoing
                     && i.conversation_id == conv
                     && i.offer.is_some()
+                    && i.own_device.is_none()
                     && i.invited_by.is_none()
                     && i.intent_id.is_none()
                     && matches!(i.state, InviteState::Accepted | InviteState::Done)
@@ -606,6 +663,7 @@ impl AppState {
                     && i.conversation_id == key
                     && i.invited_by.is_none()
                     && i.rejoin.is_none()
+                    && i.own_device.is_none()
                     && un(&i.peer_account).is_ok_and(|a| g.member(&Principal::account(a)).is_none())
             })
             .collect();

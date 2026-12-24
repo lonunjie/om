@@ -1,8 +1,16 @@
+# 2026-12-24 PHT — Groups reach all of a person's devices (not released)
+
+- **A group now appears on a person's other linked devices by itself**, whether it was joined before or after linking ([ADR-0380](decisions/ADR-0380-a-persons-other-device-joins-their-groups.md)). Nobody has to approve it, except in groups where an admin approves new devices.
+- **Everyone in the group needs this version first.** Until then the group stays as it is, and its page says whose app it waits for.
+- A device that was removed from an account now also leaves its groups by itself.
+- Messages from before the device joined a group do not come with it.
+- Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-24 PHT — New chats reach all of a person's devices (not released)
 
 - **A chat begun after linking now appears on the other linked devices**, with its messages, in both directions ([ADR-0378](decisions/ADR-0378-a-chat-begun-after-linking-reaches-the-other-devices.md)). Both devices need this version. Devices linked earlier catch up if they share a chat; two that share none must be linked again.
 - A removed device gets no new chats or messages.
-- Groups still appear only on the device that made or joined them (ADR-0378, section 5, is open).
+- Groups follow in the entry above.
 - Nothing was signed or published. Not independently audited; no security claims.
 
 # 2026-12-24 PHT — One Beacon for all of a person's devices; relay 0.6.0 (not released)

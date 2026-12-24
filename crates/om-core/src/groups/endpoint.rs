@@ -143,7 +143,7 @@ pub fn active_in(acs: &Acs, cred: &Credential) -> bool {
             .any(|(x, hh)| *x == d && *hh == cred.hash())
 }
 
-fn endpoint_in(acs: &Acs, creds: &[Credential], ep: &Endpoint) -> Option<Bound> {
+pub(super) fn endpoint_in(acs: &Acs, creds: &[Credential], ep: &Endpoint) -> Option<Bound> {
     let did: [u8; 16] = ep.device.as_slice().try_into().ok()?;
     let cred = creds
         .iter()

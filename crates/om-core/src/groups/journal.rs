@@ -390,6 +390,7 @@ impl crate::state::AppState {
                 CommitPlan::Add(kps) if kps.len() == 1 => {
                     let endpoint = mls(engine.key_package_endpoint(&kps[0]))?;
                     let (target, _) = super::target_of(&intent.args)?;
+                    // The newest state counts for a change of this device's own making.
                     endpoint.device == device
                         && self
                             .group_bind(&hex(&conv), &[endpoint], Some(&target.id))
@@ -796,12 +797,10 @@ impl crate::state::AppState {
         Ok(match intent.operation {
             op::DEVICE_ADD => {
                 let device = b(req(&intent.args, 2)?)?;
-                let (target, _) = super::target_of(&intent.args)?;
+                let named = super::own_device::device_op(intent)?;
                 ci.removed.is_empty()
-                    && matches!(ci.added.as_slice(), [leaf] if leaf.device == device)
-                    && self
-                        .group_bind(&hex(conv), &ci.added, Some(&target.id))
-                        .is_ok()
+                    && matches!((ci.added.as_slice(), &named), ([leaf], Some(o))
+                        if leaf.device == device && self.group_bind_named(&hex(conv), o, leaf).is_ok())
             }
             op::DEVICE_REMOVE_REVOKED => {
                 let device = b(req(&intent.args, 2)?)?;

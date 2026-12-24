@@ -83,6 +83,10 @@ fn mailbox_of_deposit(mailbox: &[u8], relay_uri: Option<&str>) -> Vec<u8> {
 #[cfg(feature = "test-loopback")]
 thread_local! {
     pub static TEST_ROOM_HEADS: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    /// TEST ONLY: devices (hex) that behave as an app from before ADR-0380: they neither say nor hear which rules an app
+    /// accepts, and bring no device of theirs into a group.
+    pub static TEST_OLD_GROUP_APPS: std::cell::RefCell<std::collections::BTreeSet<String>> =
+        const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
 }
 
 /// TEST ONLY: while set, an approving Core leaves the enrollment notice out of the approval (the new device must refuse).

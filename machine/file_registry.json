@@ -4302,6 +4302,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/groups/carry/own_device.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/groups/carry/readd.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4359,6 +4366,13 @@
     },
     {
       "path": "crates/om-core/src/groups/flow/members.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/groups/flow/own_devices.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -4429,6 +4443,13 @@
     },
     {
       "path": "crates/om-core/src/groups/openmls.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/groups/own_device.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -5136,6 +5157,13 @@
     },
     {
       "path": "crates/om-core/tests/groups_carriage_2b/moderation.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/groups_carriage_2b/own_devices.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -8440,6 +8468,13 @@
     },
     {
       "path": "decisions/ADR-0378-a-chat-begun-after-linking-reaches-the-other-devices.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0380-a-persons-other-device-joins-their-groups.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

@@ -193,6 +193,7 @@ impl P {
     fn send_lane(&mut self, rep: &GroupReply) {
         for o in &rep.out {
             if let Target::Relationship(rel) = &o.to
+                && rel != OWN_DEVICES // Core sends these from its own lane
                 && matches!(
                     *o.wire,
                     GroupWire::Invite { .. } | GroupWire::Accept { .. } | GroupWire::Decline { .. }
@@ -1630,6 +1631,8 @@ impl P {
             match r {
                 Ok(true) => n += 1,
                 Ok(false) => return n,
+                // another device of the same account that has no way in yet: it is tried again
+                Err(GroupError("relationship_unavailable")) => return n,
                 Err(e) => panic!("lane flush: {e}"),
             }
         }
@@ -4069,6 +4072,9 @@ mod moderation;
 
 #[path = "groups_carriage_2b/files.rs"]
 mod files;
+
+#[path = "groups_carriage_2b/own_devices.rs"]
+mod own_devices;
 
 /// Bob, a Room Alice made with him, and Carol, whose account crosses a recovery that her surviving controller signed.
 /// Alice met Carol after it. Bob never met her.

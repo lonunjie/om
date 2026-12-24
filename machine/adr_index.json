@@ -2425,7 +2425,8 @@
       "path": "decisions/ADR-0207-room-rejoin-after-owner-recovery.md",
       "amends": [],
       "amended_by": [
-        "ADR-0351"
+        "ADR-0351",
+        "ADR-0380"
       ]
     },
     {
@@ -4245,10 +4246,24 @@
     {
       "id": "ADR-0378",
       "title": "A chat begun after linking reaches the other devices",
-      "status": "Accepted for engineering for sections 1 to 4 (additive; no frozen object changed). Section 5 is an open question: nothing is built for it.",
+      "status": "Accepted for engineering for sections 1 to 4 (additive; no frozen object changed). Section 5 was an open question; it is decided by [ADR-038",
       "date": "2026-12-24",
       "path": "decisions/ADR-0378-a-chat-begun-after-linking-reaches-the-other-devices.md",
       "amends": [],
+      "amended_by": [
+        "ADR-0380"
+      ]
+    },
+    {
+      "id": "ADR-0380",
+      "title": "A person's other device joins their groups",
+      "status": "Accepted for engineering (additive wire, no frozen object changed; one new validity rule, used only where every member's app has said that i",
+      "date": "2026-12-24",
+      "path": "decisions/ADR-0380-a-persons-other-device-joins-their-groups.md",
+      "amends": [
+        "ADR-0207",
+        "ADR-0378"
+      ],
       "amended_by": []
     }
   ]

@@ -1052,6 +1052,17 @@
       "max_bytes": 8192,
       "source": "ADR-0373 section 4 (CDDL: spec/cddl/group-transport.cddl); additive W1 object, carried only by GroupTransportFrame kind 15",
       "logical_schema": null
+    },
+    {
+      "type_id": 74,
+      "name": "GroupRuleSupport",
+      "wave": "W1",
+      "scope": "groups",
+      "signed": null,
+      "hash": null,
+      "max_bytes": 1024,
+      "source": "ADR-0380 section 1 (CDDL: spec/cddl/group-transport.cddl); additive W1 object, unsigned: it travels only as the plaintext of a Room MLS application message, so MLS authenticates the device that sends it, and a client that does not know it drops it",
+      "logical_schema": null
     }
   ]
 }

@@ -1,5 +1,5 @@
 ; OM later-wave W1 `groups` carriage wire freeze (ADR-0189, 2026-11-14).
-; Object types 32 GroupRouteRecord, 33 GroupTransportFrame, 70 GroupReaddRequest (ADR-0367), 71 GroupInviteOffer and 72 GroupInviteConsent (ADR-0372), 73 GroupLinkShare (ADR-0373), and the ConversationEvent kinds 15 to 17 of the
+; Object types 32 GroupRouteRecord, 33 GroupTransportFrame, 70 GroupReaddRequest (ADR-0367), 71 GroupInviteOffer and 72 GroupInviteConsent (ADR-0372), 73 GroupLinkShare (ADR-0373), 74 GroupRuleSupport (ADR-0380), and the ConversationEvent kinds 15 to 17 of the
 ; relationship lane (group.invite, group.accept, group.decline), plus kind 18 (group.rejoin_request, ADR-0207) and kind 21
 ; (group.route_refresh, ADR-0351). Fields: spec/registries/om-numeric-fields.json
 ; (and om-w1-event-bodies.json for the kind-to-body table); label OM-GROUP-ROUTE-SIG-v1: om-domain-separation.json.
@@ -136,6 +136,15 @@ GroupLinkShare = {
 group-link-server = { 0: account-id, 1: device-id, 2: tstr .size (1..512) }
 group-link-key = { 0: bstr .size 32, 1: tstr .size (1..64) }
 frame-body-link-share = { 0: bstr .cbor signed-GroupLinkShare }
+; ADR-0380: which rules a device's app accepts. Never signed and never in a frame of its own: it is the plaintext of an app
+; frame's PrivateMessage, so MLS authenticates the device that says it.
+GroupRuleSupport = {
+  0: 74, 1: 1,
+  2: conversation-id,
+  3: [1*32 (1..65535)],                     ; rules: 1 = a member's own device brings or takes out another device of theirs
+  4: bool,                                  ; asks: the sender wants the receiver's statement in return
+  ? 23: extensions,
+}
 ; ADR-0317: a body too large for one bucket. The body (the canonical struct of the kind field 0 names) is encrypted once with the attachment scheme (ADR-0150) and stored once in a BlobStore; each
 ; destination device gets this small frame, sealed to its route like any other.
 ; ADR-0336: a body may be split into pieces, each a blob of its own (own BlobID, key and digest). Fields 1 and 3 to 6

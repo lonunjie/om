@@ -9,6 +9,9 @@ architecture, the Room capability registry and the shared UX brief. The remainin
 and CDDL sources were not all read in full.
 
 - **Status:** Accepted by delegation, 2026-11-18.
+- **Amended by:** [ADR-0380](ADR-0380-a-persons-other-device-joins-their-groups.md): where every member's app accepts it, a member's own
+  device, or an administrator's in a group that approves new devices, may also commit `device.add` and
+  `device.remove_revoked`, and the coordinator removes a revoked device without a rejoin request.
 - **Scope:** D157, the Room portion of ADR-0206. Q-REL-5 through Q-REL-7 supersede the earlier
   Room re-add and KeyPackage-reference proposals. The new contact event is additive with safe
   old-client failure. Existing invite, accept and Welcome bytes and consent rules apply.
