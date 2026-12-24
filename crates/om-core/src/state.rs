@@ -302,6 +302,9 @@ pub enum RelState {
     /// (inviter side) or the inviter's Hello has not arrived (invitee side). Nothing but binding material moves.
     AcceptedUnbound,
     Active,
+    /// Not a chat (ADR-0378): the lane between this account's own devices. It has no contact, no messages and is never
+    /// shown; its `multi.siblings` hold the other devices' routes. Everything written for `Active` chats passes it by.
+    OwnDevices,
 }
 
 /// Intro-identity context of a first contact that is not yet bound (ADR-0181). Dropped once `Active`.
@@ -553,6 +556,12 @@ pub struct PeerDev {
     /// A bundle fetch for this device is in the outbox.
     #[serde(default)]
     pub fetching: bool,
+    /// One of our own devices that has not taken this chat yet (ADR-0378): when it is offered again, and how often it
+    /// was. Meaningless once its routes are known.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub offer_at_ms: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offers: u32,
 }
 
 /// Per-conversation multi-device state (additive to the first-contact fields of [`Relationship`]).
@@ -732,6 +741,68 @@ pub struct Relationship {
     /// (POSIX seconds). Their delivery routes are dropped with it, so nothing more is sent to them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub peer_closed_at: Option<u64>,
+}
+
+impl Relationship {
+    /// The record of the lane between our own devices (ADR-0378). It names no account: `tag` (random) stands where a
+    /// contact's account would be, so nothing that looks up a contact ever matches it.
+    pub fn own_devices(id: String, tag: Hex, now_ms: u64) -> Self {
+        Self {
+            id,
+            person_id: String::new(),
+            display_name: String::new(),
+            nickname: None,
+            state: RelState::OwnDevices,
+            peer_account_id: tag.clone(),
+            peer_device_id: String::new(),
+            peer_ik: String::new(),
+            peer_acs_body: String::new(),
+            peer_credentials: vec![],
+            my_mailbox: String::new(),
+            my_relays: RelaySet::default(),
+            peer_relays: RelaySet::default(),
+            my_boxes: vec![],
+            my_lineage: Lineage::default(),
+            peer_lineage: Lineage::default(),
+            peer_keys: vec![],
+            route_health: BTreeMap::new(),
+            disappear: DisappearRec::default(),
+            joined_by_invite: false,
+            blocked: false,
+            integrity_failures: 0,
+            created_at: now_ms,
+            messages: vec![],
+            seen_envelopes: vec![],
+            my_delivery: vec![],
+            set_resend: None,
+            peer_delivery: None,
+            bootstrap: None,
+            replay: BTreeMap::new(),
+            canon_id: Some(tag),
+            hlc_ms: 0,
+            hlc_logical: 0,
+            equivocated: BTreeSet::new(),
+            pending_bind: None,
+            held: vec![],
+            head_asked_ms: 0,
+            head_dirty: false,
+            head_sent_ms: 0,
+            multi: Multi::default(),
+            peer_recovery: vec![],
+            peer_links: vec![],
+            relink: None,
+            relinked_from: None,
+            reconnect_account: None,
+            recovery_bind: None,
+            reset: ResetState::default(),
+            peer_closed_at: None,
+        }
+    }
+
+    /// Can this record carry a control message now: a chat in use, or the lane between our own devices?
+    pub fn carries_control(&self) -> bool {
+        !self.blocked && matches!(self.state, RelState::Active | RelState::OwnDevices)
+    }
 }
 
 /// ADR-0285 state of one relationship, on both sides of a session reset. Local, never sent; bounded throughout.

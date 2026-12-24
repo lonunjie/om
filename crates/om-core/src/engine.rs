@@ -4358,6 +4358,8 @@ impl<R: RngCore + CryptoRng> Core<R> {
         self.slot(ctx)?;
         let (_, commit) = self.txn(&ctx.profile_id, |tx| {
             tx.owed_tick();
+            // Before the preferences: a nickname names a chat the other device must hold first.
+            tx.maintain_own_devices();
             tx.maintain_preferences();
             // The sender's repeats of ceremony evidence are due by the clock, not by an inbound batch (ADR-0226 section 5).
             tx.run_evidence_repeats();
@@ -5154,7 +5156,7 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
             RelState::AwaitingAcceptance => RelationshipStateCode::AwaitingAcceptance,
             RelState::AcceptedUnbound => RelationshipStateCode::AcceptedUnbound,
             RelState::Establishing => RelationshipStateCode::Establishing,
-            RelState::Active => RelationshipStateCode::Active,
+            RelState::Active | RelState::OwnDevices => RelationshipStateCode::Active,
         },
     }
 }
@@ -5395,6 +5397,7 @@ fn conversation_list(st: &ProfileState) -> Vec<ConversationSummary> {
         .app
         .relationships
         .values()
+        .filter(|r| r.state != RelState::OwnDevices) // never a chat (ADR-0378)
         .map(|r| {
             let view = summary(r, &st.app);
             (view.last_message_at.unwrap_or(r.created_at), view)

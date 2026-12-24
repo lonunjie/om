@@ -563,6 +563,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
         }
         scrub_terminal_links(&mut self.st.app);
+        self.open_lane(); // ADR-0378; without a mailbox to spare the link goes on without it
         let secret = self.rand16();
         self.st.app.link_offers.insert(
             op.clone(),
@@ -959,10 +960,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
         }
         scrub_terminal_links(&mut self.st.app);
-        self.flush_waiting(&conv);
-        self.start_missing_sessions(&conv);
-        // The contact learns the new device's routes and where to fetch its keys, authenticated by our head.
-        self.send_account_update(&conv, None, &[intro_bytes]);
+        self.announce_own_device(&conv, intro_bytes);
     }
 
     // ------------------------------------------------------------------------------------------ existing device: decide
@@ -1188,6 +1186,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         // The approval message and the roster (conversations handed over). Built before anything is committed, so a
         // payload that does not fit refuses the approval instead of linking a device that cannot finish.
         let roster = self.roster_entries();
+        // ADR-0378: the lane between our own devices goes with the approval itself, so two devices with no chat yet can
+        // still tell each other about the first one.
+        let lane = self.lane_entry();
         let approval_notice = self.approval_notice(notice);
         let approval_notice_bytes = approval_notice.clone();
         let approval = cbor::encode(&V::M(vec![
@@ -1212,7 +1213,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         // without the chain and credentials, carrying a manifest of them, followed by indexed chunks.
         let dossier = (!dossier.is_empty()).then(|| V::A(self.approval_dossier(dossier)));
         let dossier_len = dossier.as_ref().map_or(0, |d| cbor::encode(d).len());
-        let use_cont = approval.len() + dossier_len > INLINE_APPROVAL_MAX;
+        let lane_len = lane.as_ref().map_or(0, Vec::len);
+        let use_cont = approval.len() + dossier_len + lane_len > INLINE_APPROVAL_MAX;
         let (chunk_msgs, manifest) = if use_cont {
             let chunks = cont_chunks(&chain_all, &creds_all).ok_or(TooLarge)?;
             let digest = lc::manifest_digest(&chain_all, &creds_all);
@@ -1269,6 +1271,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 }
                 if let Some(d) = dossier {
                     m.push((14, d));
+                }
+                if let Some(entry) = lane {
+                    m.push((15, V::B(entry)));
                 }
             }
             cbor::encode(&v)
@@ -1415,21 +1420,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         ))
     }
 
-    /// Put `payload` into the session with our other device `dev`, through any active conversation that reaches it.
+    /// Put `payload` into the session with our other device `dev`, through the lane
+    /// between our own devices or any active conversation that reaches it.
     pub(super) fn deliver_enrolled(&mut self, dev: &str, payload: &[u8]) -> bool {
         self.deliver_sibling(dev, payload, false)
     }
 
     pub(super) fn deliver_sibling(&mut self, dev: &str, payload: &[u8], preference: bool) -> bool {
-        let convs: Vec<String> = self
-            .st
-            .app
-            .relationships
-            .values()
-            .filter(|r| r.state == RelState::Active && !r.blocked)
-            .map(|r| r.id.clone())
-            .collect();
-        for conv in convs {
+        for conv in self.sibling_paths() {
             if !self.ensure_dev(&conv, dev, true) {
                 continue;
             }
@@ -1471,56 +1469,17 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             let (Some(me), Some((signed, records))) = (me, self.current_set(&rel)) else {
                 continue;
             };
-            let intro = cbor::encode(&V::M(vec![
+            let mut intro = vec![
                 (0, V::B(me.to_vec())),
                 (1, V::B(signed)),
                 (2, V::A(records.into_iter().map(V::B).collect())),
-            ]));
-            let mut stripped = rel.clone();
-            stripped.messages.clear();
-            stripped.seen_envelopes.clear();
-            stripped.replay.clear();
-            stripped.held.clear();
-            stripped.my_boxes.clear();
-            stripped.my_delivery.clear();
-            stripped.my_relays = RelaySet::default();
-            stripped.my_lineage = Lineage::default();
-            stripped.my_mailbox = String::new();
-            stripped.bootstrap = None;
-            stripped.pending_bind = None;
-            stripped.nickname = None; // ADR-0215 preferences have their own causal records.
-            stripped.route_health.clear();
-            stripped.head_asked_ms = 0;
-            stripped.head_dirty = false;
-            stripped.head_sent_ms = 0;
-            stripped.hlc_ms = 0;
-            stripped.hlc_logical = 0;
-            stripped.equivocated.clear();
-            // ADR-0285: failures, kept copies and answers are this device's; only the floors carry over (never lower).
-            stripped.reset = ResetState {
-                floor: rel.reset.floor.clone(),
-                ..ResetState::default()
-            };
-            stripped.multi.waiting = false;
-            stripped.multi.in_view = false;
-            for d in stripped
-                .multi
-                .extra
-                .values_mut()
-                .chain(stripped.multi.siblings.values_mut())
-            {
-                d.fetching = false;
-                d.route_health.clear();
+            ];
+            let earlier = self.earlier_sets(&rel);
+            if !earlier.is_empty() {
+                intro.push((5, V::A(earlier)));
             }
-            let Ok(json) = serde_json::to_vec(&stripped) else {
-                continue;
-            };
-            let entry = cbor::encode(&V::M(vec![
-                (1, V::T(rel.id.clone())),
-                (2, V::B(json)),
-                (3, V::B(intro)),
-            ]));
-            if entry.len() + 64 <= MAX_MSG {
+            let intro = cbor::encode(&V::M(intro));
+            if let Some(entry) = own_devices::handover_entry(&rel, intro) {
                 out.push(entry);
             }
         }
@@ -1529,7 +1488,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     /// Our current signed RelaySet (the effective node of our lineage, re-signed unchanged) and the signed key records
     /// of its routes. Nothing is added to the lineage: this is what the peers already hold, for a new sibling.
-    fn current_set(&mut self, rel: &Relationship) -> Option<(Vec<u8>, Vec<Vec<u8>>)> {
+    pub(super) fn current_set(&mut self, rel: &Relationship) -> Option<(Vec<u8>, Vec<Vec<u8>>)> {
         let (head, ..) = self.acs_head()?;
         let node = rel
             .my_lineage
@@ -1987,121 +1946,23 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             j.approver = hex(&approver);
             self.finish_join(LinkState::Linked);
         }
+        // ADR-0378. An approver that sends no lane, or one that does not check out, leaves the link as it always was.
+        if let Some(entry) = v.opt(15).and_then(|x| x.b().ok()) {
+            self.take_lane(entry, &hex(&approver), count > 0);
+        }
         true
     }
 
-    /// One conversation handed over: set up our side of it as a device of the account and introduce ourselves to the
-    /// approving device (which tells the contact). Fail closed per conversation: anything off skips it entirely.
+    /// One conversation handed over: take it as a device of the account and introduce ourselves to the approving device
+    /// (which tells the contact). Fail closed per conversation: anything off skips it entirely.
     fn adopt_roster(&mut self, entry: &[u8], join: &LinkJoin) -> bool {
-        let Ok(v) = cbor::decode(entry) else {
+        let Some(conv) = self.take_handover(entry, &join.approver, RelState::Active) else {
             return false;
         };
-        let (Ok(conv), Ok(json), Ok(intro_bytes)) = (
-            v.get(1).and_then(|x| x.t()).map(String::from),
-            v.get(2).and_then(|x| x.b()),
-            v.get(3).and_then(|x| x.b()),
-        ) else {
-            return false;
-        };
-        let (Ok(mut rel), Ok(intro)) = (
-            serde_json::from_slice::<Relationship>(json),
-            cbor::decode(intro_bytes),
-        ) else {
-            return false;
-        };
-        if conv.is_empty()
-            || conv.len() > 64
-            || rel.id != conv
-            || rel.state != RelState::Active
-            || rel.blocked
-            || self.st.app.relationships.contains_key(&conv)
-            || intro.get(0).and_then(|x| x.b()).map(hex).ok().as_deref()
-                != Some(join.approver.as_str())
-        {
-            return false;
-        }
-        // The peer's head is pinned exactly like a first contact's: K7, verified against its own credentials.
-        let (Ok(body), Some(creds)) = (
-            hb(&rel.peer_acs_body),
-            rel.peer_credentials
-                .iter()
-                .map(|c| unhex(c).ok())
-                .collect::<Option<Vec<_>>>(),
-        ) else {
-            return false;
-        };
-        if self
-            .st
-            .device
-            .as_mut()
-            .is_none_or(|d| d.trust_peer(body, creds).is_err())
-        {
-            return false;
-        }
-        let Some((mailbox, route)) = self.take_route() else {
-            return false;
-        };
-        let key = self.new_delivery_key(&route, DELIVERY_KEY_TTL_S);
-        let Ok(record) = self.signed_key_record(&key) else {
-            return false;
-        };
-        let Some(set) = Record::new(1, None, vec![route.clone()]) else {
-            return false;
-        };
-        let Some(signed_set) = self.sign_set(&set) else {
-            return false;
-        };
-        let Some(device_id) = self.st.device.as_ref().map(|d| d.device_id) else {
-            return false;
-        };
-        rel.my_mailbox = hex(&mailbox);
-        rel.my_relays = RelaySet::single(route.clone());
-        rel.my_boxes = vec![MyBox {
-            mailbox: hex(&mailbox),
-            route: route.clone(),
-            retired_at_ms: None,
-            drain_until_ms: 0,
-            retired_version: 0,
-            acked: false,
-            closed: false,
-        }];
-        rel.my_lineage = Lineage {
-            nodes: vec![Node::from_record(&set, &device_id)],
-            pending: vec![],
-        };
-        rel.my_delivery = vec![key];
-        rel.created_at = self.now_ms;
-        rel.messages = vec![];
-        rel.reset = ResetState {
-            floor: std::mem::take(&mut rel.reset.floor),
-            ..ResetState::default()
-        };
-        // The approving device is a sibling in this conversation; its introduction is verified against our head.
-        rel.multi.siblings.remove(&join.approver);
-        self.st.app.relationships.insert(conv.clone(), rel);
-        self.sync_own_head();
-        if !self.adopt_intro(&conv, &intro, true) {
+        let Some(my_intro) = self.my_intro(&conv) else {
             self.st.app.relationships.remove(&conv);
             return false;
-        }
-        // Where peers fetch our key bundle for this conversation, and the capability that lets them.
-        let fetch_cap = arr32(self.rng);
-        self.enqueue(
-            NetCall::GrantKeyFetch {
-                device_id: device_id.to_vec(),
-                capability: fetch_cap.to_vec(),
-            },
-            Purpose::GrantKeyFetch {
-                conversation_id: conv.clone(),
-            },
-        );
-        let my_intro = cbor::encode(&V::M(vec![
-            (0, V::B(device_id.to_vec())),
-            (1, V::B(signed_set)),
-            (2, V::A(vec![V::B(record)])),
-            (3, V::T(route.relay_uri.clone())),
-            (4, V::B(fetch_cap.to_vec())),
-        ]));
+        };
         let msg = cbor::encode(&V::M(vec![
             (0, V::U(M_INTRO)),
             (1, V::T(conv)),

@@ -18,6 +18,8 @@ capability envelopes, not clear sender identity or Double Ratchet headers.
 
 **One Beacon for one person's devices (ADR-0377).** A linked device may use the Beacon its siblings use. It makes its own provider admission and the approving device has the Beacon admit it inside the link ceremony; no provider credential is sent or synced, and the admission ends when the account's authenticated state no longer lists the device.
 
+**A chat begun after linking (ADR-0378).** A device owes every other eligible device of the account each 1:1 chat it holds, until it knows that device's routes in that chat; which device began it does not matter. The chat is handed over between the account's own devices only, in an authenticated session. They can also reach each other when they share no chat, through a record of their own that is never shown as a conversation. A handover grants no authority: eligibility is checked against the verified account state on both sides, and a removed device is handed nothing. Groups are not covered.
+
 ## Account-private sync
 
 Preferences and account-local state that should appear on multiple devices are synchronized through a separate encrypted account-private mechanism, not by making chat events globally authoritative for every UI preference.

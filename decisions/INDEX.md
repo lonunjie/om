@@ -384,3 +384,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0375 — What the recovery status may say](ADR-0375-what-the-recovery-status-may-say.md)
 - [ADR-0376 — Setup names Cloudflare and explains the Beacon](ADR-0376-setup-names-cloudflare-and-explains-the-beacon.md)
 - [ADR-0377 — One Beacon per person, and nothing left behind](ADR-0377-one-beacon-per-person-and-nothing-left-behind.md)
+- [ADR-0378 — A chat begun after linking reaches the other devices](ADR-0378-a-chat-begun-after-linking-reaches-the-other-devices.md)

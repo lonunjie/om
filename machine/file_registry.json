@@ -4092,6 +4092,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/flows/own_devices.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/flows/photo.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4757,6 +4764,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/tests/common/linked_world.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/tests/common/mod.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4849,6 +4863,20 @@
     },
     {
       "path": "crates/om-core/tests/device_link_vectors.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/device_new_chats.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/device_new_chats_no_lane.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -8335,6 +8363,13 @@
     },
     {
       "path": "decisions/ADR-0377-one-beacon-per-person-and-nothing-left-behind.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0378-a-chat-begun-after-linking-reaches-the-other-devices.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

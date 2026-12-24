@@ -41,6 +41,7 @@ pub(crate) mod lan_delivery;
 pub(crate) mod lan_grant;
 mod multi;
 mod owed;
+mod own_devices;
 pub(crate) mod photo;
 pub(crate) mod preferences;
 mod recovery_approval;
@@ -2754,6 +2755,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// extends. `None` when it is not acceptable (unknown or ineligible signer, bad signature, malformed record, or a
     /// continuity violation); a record whose parent has not arrived is accepted as pending.
     fn accept_peer_set(rel: &mut Relationship, signed: &[u8]) -> Option<Offer> {
+        let (rec, signer) = Self::verified_peer_set(rel, signed)?;
+        match rel.peer_lineage.offer(Node::from_record(&rec, &signer)) {
+            Offer::Rejected(_) => None,
+            o => Some(o),
+        }
+    }
+
+    /// The record in a peer's signed RelaySet and its signer, verified and with nothing kept.
+    fn verified_peer_set(rel: &Relationship, signed: &[u8]) -> Option<(Record, [u8; 16])> {
         let signer = relayset::claimed_signer(signed)?;
         let acs = Acs::from_body(&hb(&rel.peer_acs_body).ok()?).ok()?;
         if !acs.device_active(&signer) {
@@ -2766,10 +2776,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .filter_map(|c| binding::Credential::from_body(&c).ok())
             .find(|c| c.device_id == signer)?;
         let rec = relayset::open(signed, &signer, &cred.signing_pk).ok()?;
-        match rel.peer_lineage.offer(Node::from_record(&rec, &signer)) {
-            Offer::Rejected(_) => None,
-            o => Some(o),
-        }
+        Some((rec, signer))
     }
 
     /// The peer's routes become the effective record of its lineage (highest version, then smallest hash, among
@@ -2855,10 +2862,21 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             },
         );
         // Every other device of the conversation (the peer's and ours) learns the new routes too.
-        self.send_to_other_devices(conv, &payload, || Purpose::DepositRelaySet {
+        let others = self.send_to_other_devices(conv, &payload, || Purpose::DepositRelaySet {
             conversation_id: conv.to_string(),
         });
-        primary
+        // The lane between our own devices has no first-contact device (ADR-0378).
+        let lane = |r: &Relationship| r.state == RelState::OwnDevices;
+        primary || (others > 0 && self.st.app.relationships.get(conv).is_some_and(lane))
+    }
+
+    /// Is there someone to send a RelaySet of ours to now: the first-contact device, or in the lane between our own
+    /// devices (ADR-0378) any of them?
+    fn set_reaches(&self, rel: &Relationship) -> bool {
+        match rel.state {
+            RelState::OwnDevices => rel.multi.siblings.values().any(|d| !d.relays.is_empty()),
+            _ => self.peer_target(rel).is_ok(),
+        }
     }
 
     /// Encrypt `payload` in the relationship's session, seal it for the peer's best route and enqueue it.
@@ -2901,10 +2919,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let Some(rel) = self.st.app.relationships.get(conv).cloned() else {
             return false;
         };
-        if rel.state != RelState::Active
-            || rel.blocked
-            || rel.my_relays.entries.len() >= relayset::MAX_ENTRIES
-        {
+        if !rel.carries_control() || rel.my_relays.entries.len() >= relayset::MAX_ENTRIES {
             return false;
         }
         let used: Vec<String> = rel
@@ -2912,7 +2927,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .iter()
             .map(|b| b.route.relay_uri.clone())
             .collect();
-        if self.peer_target(&rel).is_err()
+        if !self.set_reaches(&rel)
             || !self
                 .offers
                 .iter()
@@ -2975,11 +2990,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let Some(rel) = self.st.app.relationships.get(conv).cloned() else {
             return false;
         };
-        if rel.state != RelState::Active
-            || rel.blocked
+        if !rel.carries_control()
             || rel.my_relays.is_empty()
             || !self.renewal_due(&rel)
-            || self.peer_target(&rel).is_err()
+            || !self.set_reaches(&rel)
         {
             return false;
         }
@@ -3036,10 +3050,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let Some(rs) = rel.set_resend.clone() else {
             return;
         };
-        if rel.state != RelState::Active
-            || rel.blocked
-            || self.now_ms < rs.sent_ms.saturating_add(SET_RESEND_MS)
-        {
+        if !rel.carries_control() || self.now_ms < rs.sent_ms.saturating_add(SET_RESEND_MS) {
             return;
         }
         let now_s = self.now_s();
@@ -3074,7 +3085,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if !live {
             return self.clear_resend(conv);
         }
-        if self.peer_target(&rel).is_ok() && self.send_set(conv, &signed, &records) {
+        if self.set_reaches(&rel) && self.send_set(conv, &signed, &records) {
             let now = self.now_ms;
             if let Some(r) = self.st.app.relationships.get_mut(conv)
                 && let Some(x) = r.set_resend.as_mut()
@@ -3139,7 +3150,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 .filter(|e| e.relay_uri != relay_uri)
                 .cloned()
                 .collect();
-            if entries.is_empty() || rel.state != RelState::Active {
+            if entries.is_empty() || !matches!(rel.state, RelState::Active | RelState::OwnDevices) {
                 stuck += 1;
                 continue;
             }
@@ -3227,7 +3238,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .app
             .relationships
             .values()
-            .filter(|r| r.state == RelState::Active && !r.blocked)
+            .filter(|r| r.carries_control())
             .map(|r| r.id.clone())
             .collect();
         for conv in &active {
@@ -3243,7 +3254,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .app
             .relationships
             .values()
-            .filter(|r| r.state == RelState::Active && !r.blocked)
+            .filter(|r| r.carries_control())
             .map(|r| r.id.clone())
             .collect();
         for conv in convs {
@@ -4952,8 +4963,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         });
         // K12 (ONE_TO_ONE_SESSION_MANAGEMENT section 3): an envelope from a device the held head does not list may
         // come from a device linked after that head. That is not a verdict: hold it until the head is refreshed.
+        let lane = rel.state == RelState::OwnDevices;
         if known.is_none()
-            && rel.state == RelState::Active
+            && (rel.state == RelState::Active || lane)
             && let Some(ik) = sender_ik
         {
             return if self.peer_ik_revoked(&rel, &ik) {
@@ -4966,9 +4978,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let sibling = account == my_account && account != peer_account;
         // ADR-0285: who may be asked to re-send. Only an active device the held head lists, in a live, current,
         // unblocked relationship; never anyone the envelope merely names.
-        let reportable = known.filter(|k| {
-            k.3 && rel.state == RelState::Active && !rel.blocked && self.relink_is_current(&rel)
-        });
+        let reportable =
+            known.filter(|k| k.3 && rel.carries_control() && self.relink_is_current(&rel));
         // Section 6 (K3): a new session from a device is admitted only at or above its floor, in every relationship
         // state. A relationship started again by invitation is still Establishing when its first session arrives, and
         // that is the case ADR-0289 item 5 keeps the restored floor for (AI crypto review 2026-12-12, finding F2-1).
@@ -5067,7 +5078,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if call {
             // Even an unsupported or inadmissible authenticated call consumes its ratchet slot.
             // Never interpret plaintext authenticated with the call label as an ordinary message.
-            if self.calls_enabled {
+            if self.calls_enabled && !lane {
                 self.receive_call(conv, sender, &pt, wrapper_exp);
             }
             if let Some(r) = self.st.app.relationships.get_mut(conv) {
@@ -5080,8 +5091,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return Inner::Rejected;
         };
         let kind = p.get(0).and_then(|x| x.u()).unwrap_or(0);
-        let live = matches!(rel.state, RelState::Establishing | RelState::Active);
+        let live = lane || matches!(rel.state, RelState::Establishing | RelState::Active);
         let ok = match kind {
+            // The lane between our own devices holds no conversation: an event in it has no meaning (ADR-0378).
+            events::OBJECT_TYPE if lane => true,
             crate::calls::OBJECT_TYPE => true, // type 44 requires the authenticated call context
             // The Hello is the first session message after both bindings verified; it activates the requester.
             KIND_HELLO => !sibling && self.on_hello(conv, &p),
@@ -5113,6 +5126,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     && match self.on_enrolled(&p) {
                         Some(notices) => {
                             self.ack_enrolled(conv, sender, &notices);
+                            self.retry_held_after_own_head();
                             true
                         }
                         None => false,
@@ -5120,6 +5134,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             KIND_ENROLLED_ACK => sibling && self.on_enrolled_ack(&sender, &p),
             preferences::KIND_PREFERENCE => sibling && self.on_preference(&sender, &p),
+            own_devices::KIND_OWN_DEVICES => sibling && self.on_own_devices(&sender, &p).is_some(),
             events::OBJECT_TYPE if crate::groups::carriage::is_lane_event(&pt) => {
                 match self.on_group_lane(conv, &pt, sender, sibling) {
                     Inner::Accepted => true,

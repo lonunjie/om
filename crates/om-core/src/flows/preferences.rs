@@ -48,7 +48,7 @@ enum Delivery {
     Acked,
 }
 
-fn eligible(head: &Acs, device: &[u8; 16]) -> bool {
+pub(super) fn eligible(head: &Acs, device: &[u8; 16]) -> bool {
     (head.control.contains(device) || head.messaging.contains(device))
         && !head.quarantined.contains(device)
 }

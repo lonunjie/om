@@ -736,6 +736,21 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         Some(())
     }
 
+    /// Our own head now lists another device of ours: what that device already sent, in any chat, waited for this.
+    pub(super) fn retry_held_after_own_head(&mut self) {
+        let held: Vec<String> = self
+            .st
+            .app
+            .relationships
+            .values()
+            .filter(|r| r.carries_control() && !r.held.is_empty())
+            .map(|r| r.id.clone())
+            .collect();
+        for conv in held {
+            self.retry_held(&conv);
+        }
+    }
+
     /// The head was refreshed: process what waited for it, oldest first. A wrapper that is still unknown holds again.
     pub(super) fn retry_held(&mut self, conv: &str) {
         let now = self.now_ms;
@@ -1117,19 +1132,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         Ok(Some(unconfirmed))
     }
 
-    /// Send a control payload to every other device of the conversation that can take it now.
+    /// Send a control payload to every other device of the conversation that can take it now; returns how many did.
     pub(super) fn send_to_other_devices(
         &mut self,
         conv: &str,
         payload: &[u8],
         purpose: impl Fn() -> Purpose,
-    ) {
+    ) -> usize {
         let Some(rel) = self.st.app.relationships.get(conv).cloned() else {
-            return;
+            return 0;
         };
         if rel.multi.in_view {
-            return;
+            return 0;
         }
+        let mut sent = 0;
         for (dev, sibling) in self.conv_devices(&rel) {
             if !self.ensure_dev(conv, &dev, sibling) {
                 continue;
@@ -1145,10 +1161,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         .is_some_and(|(ik, d)| d.has_session(&ik))
                 })
                 .unwrap_or(false);
-            if has_session {
-                self.with_dev(conv, &dev, |tx| tx.send_control(conv, payload, purpose()));
+            if has_session
+                && self.with_dev(conv, &dev, |tx| tx.send_control(conv, payload, purpose()))
+                    == Some(true)
+            {
+                sent += 1;
             }
         }
+        sent
     }
 
     // ------------------------------------------------------------------------------------------------ sessions
@@ -1311,7 +1331,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if d.start_session(&items, &view, self.rng).is_err() {
             return;
         }
-        self.introduce_to(conv, dev);
+        if !self.introduce_in_lane(conv, dev) {
+            self.introduce_to(conv, dev);
+        }
         self.flush_waiting(conv);
         self.pay_reset_answers(conv, dev);
     }
@@ -1698,7 +1720,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     // ------------------------------------------------------------------------------------------------ introductions
 
     /// A device's introduction into a conversation: `{0: device id, 1: its signed RelaySet, 2: [its signed key
-    /// records], 3: key service, 4: fetch capability}`. The RelaySet and the key records are signed by that device and
+    /// records], 3: key service, 4: fetch capability, 5: [the RelaySet bodies before that one]}`. The RelaySet and the key records are signed by that device and
     /// verified against the head, like anything it would send itself; the service and capability are not signed (a
     /// wrong one only makes our fetch fail). Returns whether the device's routes were adopted.
     pub(super) fn adopt_intro(&mut self, conv: &str, intro: &V, sibling: bool) -> bool {
@@ -1725,8 +1747,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             (1, V::B(signed)),
             (2, V::A(records.into_iter().map(V::B).collect())),
         ]);
+        let earlier = bytes_list(intro.opt(5).ok_or(crypto::Error::Decode("introduction")));
         let adopted = self
-            .with_dev(conv, &dev, |tx| tx.on_relayset(conv, &p))
+            .with_dev(conv, &dev, |tx| {
+                tx.adopt_earlier_sets(conv, &p, &earlier.unwrap_or_default());
+                tx.on_relayset(conv, &p)
+            })
             .unwrap_or(false);
         if !adopted {
             return false;
@@ -1753,6 +1779,36 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             d.fetch_service = service;
         }
         true
+    }
+
+    /// The records before the one an introduction carries (field 5, oldest first), which its receiver may never have had:
+    /// without them a RelaySet past version 1 waits for its parent for good (MULTI_RELAY 2.1). They carry no signature
+    /// of their own. The signed record names its parent's hash, that one the next, so each is what the device signed for.
+    fn adopt_earlier_sets(&mut self, conv: &str, p: &V, earlier: &[Vec<u8>]) {
+        let Some(rel) = self.st.app.relationships.get_mut(conv) else {
+            return;
+        };
+        let Some((tip, signer)) =
+            (p.get(1).and_then(|x| x.b()).ok()).and_then(|s| Self::verified_peer_set(rel, s))
+        else {
+            return;
+        };
+        let (mut child, mut line) = (tip, vec![]);
+        for body in earlier.iter().rev().take(relayset::MAX_NODES) {
+            let Ok(rec) = Record::from_body(body) else {
+                return;
+            };
+            if child.previous != Some(rec.hash())
+                || rec.version.checked_add(1) != Some(child.version)
+            {
+                return;
+            }
+            line.push(Node::from_record(&rec, &signer));
+            child = rec;
+        }
+        for node in line.into_iter().rev() {
+            rel.peer_lineage.offer(node);
+        }
     }
 
     /// The introductions in an account update (field 4), after the head they depend on has been refreshed.

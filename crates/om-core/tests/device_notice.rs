@@ -539,17 +539,18 @@ fn an_approval_the_home_refuses_for_good_leaves_a_device_shown_as_not_set_up_tha
 
 #[test]
 fn a_sibling_with_no_path_is_owed_by_default_and_refused_when_strict() {
-    // Default: the approval does not wait. The phone has no conversation to be reached through, so it is owed.
+    // The phone never got its approval, so nothing reaches it: no conversation, and no lane between the devices.
+    // Default: the approval does not wait, and the phone is owed.
     let mut f = Fleet::bare("g1");
-    let (phone, _) = f.link(0, "phone");
+    f.link_with(0, "phone", Some(Fault::Refused));
     let (_tablet, out) = f.link(0, "tablet");
     assert_eq!(out, Some(OutcomeClass::Committed));
-    assert_eq!(f.state_of(0, phone).0, DeviceNoticeState::Owed);
+    assert_eq!(f.owed(0).len(), 1);
     assert_eq!(f.owed(0)[0].1, "waiting");
 
     // Strict: the same situation is refused and nothing changes.
     let mut f = Fleet::bare("g2");
-    let (_phone, _) = f.link(0, "phone");
+    f.link_with(0, "phone", Some(Fault::Refused));
     f.rts[0].dispatch(
         &f.ctxs[0],
         "strict",
@@ -575,6 +576,19 @@ fn a_sibling_with_no_path_is_owed_by_default_and_refused_when_strict() {
         IntentBody::SetStrictDeviceNotice { enabled: false },
     );
     assert!(!f.devices(0).strict_notice);
+}
+
+#[test]
+fn devices_with_no_conversation_still_reach_each_other_in_their_own_lane() {
+    // ADR-0378: the phone has no chat to be reached through and is told all the same.
+    let mut f = Fleet::bare("lane");
+    let (phone, _) = f.link(0, "phone");
+    let (_tablet, out) = f.link(0, "tablet");
+    assert_eq!(out, Some(OutcomeClass::Committed));
+    f.settle();
+    assert_eq!(f.state_of(0, phone).0, DeviceNoticeState::Told);
+    assert!(f.owed(0).is_empty());
+    assert_eq!(f.devices(phone).devices.len(), 3);
 }
 
 fn ack_payload(digest: &[u8]) -> Vec<u8> {

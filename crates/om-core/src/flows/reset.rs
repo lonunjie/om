@@ -323,7 +323,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     /// The capability with which the contact fetches our bundle: granted once per relationship at our own Home and
     /// reused (section 3).
-    fn reset_fetch(&mut self, conv: &str) -> Option<ResetFetch> {
+    pub(super) fn reset_fetch(&mut self, conv: &str) -> Option<ResetFetch> {
         let rel = self.st.app.relationships.get(conv)?;
         if let Some(f) = &rel.reset.fetch {
             return Some(f.clone());
@@ -472,7 +472,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// A `SessionReset` arrived as the inner plaintext (section 4). Verified against the reporter's credential in the
     /// head we hold; anything that does not verify, or names another device, relationship or an old reset, is dropped.
     pub(super) fn on_session_reset(&mut self, conv: &str, rel: &Relationship, env: &[u8]) -> Inner {
-        if rel.state != RelState::Active || rel.blocked || !self.relink_is_current(rel) {
+        if !rel.carries_control() || !self.relink_is_current(rel) {
             return Inner::Rejected;
         }
         if registry().check("SessionReset", env, false).is_err() {
