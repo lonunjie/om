@@ -63,5 +63,5 @@ For the minutes of the sign-in, the permission also covers Realtime in the whole
 - Credentials already handed out when the monthly stop is reached work until they expire, at most 10 minutes.
 - Cloudflare Realtime is the only forwarder built.
 - **One-to-one calls** have an end-to-end test in real browsers with the real Core and a local Beacon (`apps/web/e2e/calls.spec.ts`; not run again for this change). A relayed call through a local TURN server is a separate run that is left out by default.
-- **Forwarded group calls** have one with five real browser pages, the real Beacon program and a local forwarder, with the keys handed in by the test instead of Core (`apps/web/e2e/forward-call`). **It failed on 2026-12-25**, with and without this change: the first device never saw the fifth one's media. It passed on 2026-12-18 (ADR-0338); the cause is open.
+- **Forwarded group calls** have one with five real browser pages, the real Beacon program and a local forwarder, with the keys handed in by the test instead of Core (`apps/web/e2e/forward-call`). It failed on 2026-12-25 because the test handed out the devices' permits one after the other: the fifth got its own after the 20 seconds a device waits before it gives up. The test now hands them out together, as a call does, and passes in Chromium.
 - Nothing has been tested through Cloudflare's own servers.

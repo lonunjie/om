@@ -84,9 +84,9 @@ test("a five-device group call is forwarded through the host's Home, end to end 
       for (const o of devices) if (o !== d && !(d === listener && o.seat === 1)) await take(d.page, { kind: "receive", sender: o.id, kid: o.kid, base: o.key });
       await sync(d.page, ids.filter((x) => x !== d.id));
     }
-    for (const d of devices) {
-      await take(d.page, { kind: "forward", sender: host.id, home: HOME, roomId: hex(room.roomId), capability: hex(room.capabilities[d.seat] as Uint8Array), index: d.seat, roster });
-    }
+    // Every device takes its grant on its own, as in a call. One after the other they add up: the local forwarder needs up to 5 s to
+    // gather its addresses for each, and a device past the direct cap ends the call after 20 s without a grant (FORWARD_WAIT_MS).
+    await Promise.all(devices.map((d) => take(d.page, { kind: "forward", sender: host.id, home: HOME, roomId: hex(room.roomId), capability: hex(room.capabilities[d.seat] as Uint8Array), index: d.seat, roster })));
 
     // Every device sees every other as active: the forwarded connection is up, it is keyed, and a frame from that device opened.
     for (const d of devices) {
