@@ -78,7 +78,8 @@ interface AccountSim {
   scopes: readonly RecoveryScope[];
   delayMs: number;
   keySaved: boolean;
-  record: NonNullable<RecoveryStatusView["record"]>;
+  /** Absent, as in Core, where the account was given no recovery setup of its own. */
+  record: RecoveryStatusView["record"];
   reconnectionLimited: boolean;
   recoveries: Map<string, RecoveryRec>;
 }
@@ -129,7 +130,7 @@ export function createDeviceSim(clock: () => number) {
     accounts.set(profileId, {
       devices, controlState: s.controlState ?? "normal", linkNeedsAuthorization: s.linkNeedsAuthorization ?? false, strict: false, requests: new Map(), notices: [],
       policy: r.policy ?? "on", custodians: r.custodians ?? ["recovery_key"], scopes: r.scopes ?? ["identity", "history", "provider"], delayMs,
-      keySaved: r.recoveryKeySaved ?? true, record: r.record ?? "ready", reconnectionLimited: r.reconnectionLimited ?? false, recoveries,
+      keySaved: r.recoveryKeySaved ?? true, record: r.record ?? (s.recovery === undefined ? undefined : "ready"), reconnectionLimited: r.reconnectionLimited ?? false, recoveries,
     });
   }
 
@@ -212,7 +213,7 @@ export function createDeviceSim(clock: () => number) {
         scopes: a.scopes,
         activationDelayMs: a.delayMs,
         recoveryKeySaved: a.keySaved,
-        record: a.record,
+        ...(a.record === undefined ? {} : { record: a.record }),
         ...(a.reconnectionLimited ? { reconnectionLimited: true } : {}),
         requests: [...a.recoveries.values()].map((r) => ({ ...r, canStop: r.state === "waiting" && (r.direction === "outgoing" || canVeto) })),
       };
