@@ -101,6 +101,14 @@ export const markLinking = (): void => { try { globalThis.sessionStorage.setItem
 export const isLinking = (): boolean => { try { return globalThis.sessionStorage.getItem(LINK_KEY) === "1"; } catch { return false; } };
 export const clearLinking = (): void => { try { globalThis.sessionStorage.removeItem(LINK_KEY); } catch { /* nothing */ } };
 
+/**
+ * "Set up on my own instead" (ADR-0354). Kept for this tab, against the pass it was chosen for: a reload (a phone drops a tab left in the
+ * background) then stays on their own setup instead of showing the Join screen again.
+ */
+const OWN_KEY = "om.guest-own-setup-v1";
+export const markOwnSetup = (pass: string): void => { try { globalThis.sessionStorage.setItem(OWN_KEY, pass); } catch { /* a reload then shows the Join screen */ } };
+export const choseOwnSetup = (pass: string): boolean => { try { return globalThis.sessionStorage.getItem(OWN_KEY) === pass; } catch { return false; } };
+
 export interface JoinEnv { readonly indexedDB: IDBFactory; readonly fetch?: typeof fetch; readonly allowLoopbackHttp?: boolean }
 
 /** Redeems the pass and binds this device's admission secret to the inviter's Beacon. `joined` means the address can be saved as this install's service. */

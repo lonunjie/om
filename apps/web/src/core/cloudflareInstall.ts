@@ -5,7 +5,8 @@
 // roots as the web release (R-261: no method activates code that is not a verified release).
 //
 // The grant is account-wide (Workers Scripts Write covers every Worker in the account), so the UI must never call it limited to
-// OM (ADR-0130 rule 2), and setup never overwrites a Worker: it picks a free script name. Only `updateRelay` (ADR-0358) replaces one, and
+// OM (ADR-0130 rule 2), and setup never overwrites a Worker: it picks a free script name, and stops to ask when the account already has
+// an OM Beacon this device did not make (ADR-0376). Only `updateRelay` (ADR-0358) replaces one, and
 // only the person's own Beacon, found by its own address and holding this device's setup secret.
 //
 // Nothing here is vendor protocol semantics: the profile (client id, endpoints, scopes, release location) comes from the build's
@@ -329,9 +330,12 @@ export type DeployResult =
   | { readonly kind: "choose_account"; readonly accounts: readonly CloudflareAccount[] }
   | { readonly kind: "no_account" }
   | { readonly kind: "no_free_name" }
+  /** The account already has an OM Beacon this device did not make (ADR-0376). Nothing was created. */
+  | { readonly kind: "existing" }
   | { readonly kind: "failed"; readonly step: "accounts" | "subdomain" | "scripts" | "upload" | "enable"; readonly status: number };
 
 const SCRIPT_BASE = "om-relay";
+const SCRIPT_NAME = /^om-relay(?:-[2-9])?$/;
 const ADMISSION = /^[0-9a-f]{64}$/;
 // The person's own address on their account's workers.dev name: composed, not a hard-coded endpoint.
 const SECURE = "https";
@@ -369,7 +373,14 @@ export async function deployRelay(
   api: ApiAccess,
   release: VerifiedRelease,
   admissionHex: string,
-  opts: { readonly accountId?: string; readonly randomName?: () => string } = {},
+  opts: {
+    readonly accountId?: string;
+    readonly randomName?: () => string;
+    /** Stop with `existing`, creating nothing, when the account has an OM Beacon that `madeHere` does not know. */
+    readonly stopIfPresent?: boolean;
+    /** The Beacons this device uploaded itself ("account/script"), so a setup it did not finish is not taken for another device's. */
+    readonly madeHere?: { readonly has: (key: string) => boolean; readonly add: (key: string) => void };
+  } = {},
 ): Promise<DeployResult> {
   if (!ADMISSION.test(admissionHex)) throw new Error("setup value must be 64 lowercase hex characters");
   const call = caller(api);
@@ -388,7 +399,15 @@ export async function deployRelay(
   if (!/^[0-9a-f]{32}$/.test(accountId)) return { kind: "failed", step: "accounts", status: 0 };
   const acct = `/accounts/${accountId}/workers`;
 
-  // 2. the account's workers.dev name, made if missing (PROVISIONING_AND_BOOTSTRAP section 9)
+  // 2. a script name nobody uses in this account, read before anything is created
+  const list = await call("GET", `${acct}/scripts`);
+  if (!ok(list) || !Array.isArray(list.body?.result)) return { kind: "failed", step: "scripts", status: list.status };
+  const used = new Set((list.body.result as unknown[]).map((s) => (isRecord(s) && typeof s.id === "string" ? s.id : "")));
+  if (opts.stopIfPresent === true && [...used].some((n) => SCRIPT_NAME.test(n) && opts.madeHere?.has(`${accountId}/${n}`) !== true)) return { kind: "existing" };
+  const scriptName = [SCRIPT_BASE, ...Array.from({ length: 8 }, (_, i) => `${SCRIPT_BASE}-${String(i + 2)}`)].find((n) => !used.has(n));
+  if (scriptName === undefined) return { kind: "no_free_name" };
+
+  // 3. the account's workers.dev name, made if missing (PROVISIONING_AND_BOOTSTRAP section 9)
   let sub: string | undefined;
   const got = await call("GET", `${acct}/subdomain`);
   const have = isRecord(got.body?.result) ? got.body.result.subdomain : undefined;
@@ -405,14 +424,8 @@ export async function deployRelay(
   }
   if (sub === undefined || !/^[a-z0-9-]{1,63}$/.test(sub)) return { kind: "failed", step: "subdomain", status: 0 };
 
-  // 3. a script name nobody uses in this account
-  const list = await call("GET", `${acct}/scripts`);
-  if (!ok(list) || !Array.isArray(list.body?.result)) return { kind: "failed", step: "scripts", status: list.status };
-  const used = new Set((list.body.result as unknown[]).map((s) => (isRecord(s) && typeof s.id === "string" ? s.id : "")));
-  const scriptName = [SCRIPT_BASE, ...Array.from({ length: 8 }, (_, i) => `${SCRIPT_BASE}-${String(i + 2)}`)].find((n) => !used.has(n));
-  if (scriptName === undefined) return { kind: "no_free_name" };
-
   // 4. upload the verified Worker with the signed configuration and the setup value
+  opts.madeHere?.add(`${accountId}/${scriptName}`); // before the upload: a lost answer may still have made it
   const up = await call("PUT", `${acct}/scripts/${scriptName}`, uploadForm(uploadMetadata(release.config, admissionHex), release.worker), false);
   if (!ok(up)) return { kind: "failed", step: "upload", status: up.status };
 

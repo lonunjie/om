@@ -1,8 +1,8 @@
 // The gentle "Finish setting up" bar for someone who chatted first on an inviter's delivery service (ADR-0354), and the same words in
 // place of the writing box once sending waits. The one button is the ordinary sign-in setup; when it is done the host moves this
 // install to the new service (homeSettings.ts) and the bar goes away.
-import { CloudflareSignIn, type CloudflareSignInServices, type CloudflareSignInCopy } from "@om/ui";
-import { guestCopy } from "../copy/en";
+import { BeaconExplainer, CloudflareSignIn, type CloudflareSignInServices, type CloudflareSignInCopy } from "@om/ui";
+import { beaconExplainerCopy, guestCopy } from "../copy/en";
 
 export interface GuestBarProps {
   readonly variant: "bar" | "composer";
@@ -32,7 +32,12 @@ export function GuestBar({ variant, signIn, copy, onFinished, closesAt, now }: G
   return (
     <div className={`om-guest om-guest--${variant}`} role="region" aria-label={guestCopy.bar}>
       {lines.map((line) => <p key={line} className="om-guest__text" role="status">{line}</p>)}
-      {signIn === undefined || signIn.isReturn() ? null : <CloudflareSignIn services={signIn} copy={copy} idPrefix="om-guest" onConnected={onFinished} />}
+      {signIn === undefined || signIn.isReturn() ? null : (
+        <>
+          <BeaconExplainer copy={beaconExplainerCopy} />
+          <CloudflareSignIn services={signIn} copy={copy} idPrefix="om-guest" onConnected={onFinished} />
+        </>
+      )}
     </div>
   );
 }

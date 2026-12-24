@@ -30,7 +30,7 @@ import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
-import { invitedSignInCopy, appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy } from "../copy/en";
+import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { CopyNotice } from "../CopyNotice";
@@ -985,7 +985,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               repair={home?.repair} onRepair={() => { openSettings("beacon", "delivery", "beacon.repair"); }}
               guest={guest !== undefined && (guest.stage === "bar" || (guest.closesAt !== undefined && guest.stage !== "send_waits")) ? {
                 closing: guest.closesAt !== undefined, occurrence: String(guest.closesAt ?? "setup"),
-                body: <GuestBar variant="bar" signIn={guestSignIn} copy={invitedSignInCopy} onFinished={guest.onFinished} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />,
+                body: <GuestBar variant="bar" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />,
               } : undefined}
             />
             {expressive === undefined ? null : <div className="om-page"><ExpressivePackImport services={services} surface={expressive} /></div>}
@@ -1106,7 +1106,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             trailing={<OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />}
           />
         ) : guest?.stage === "send_waits" && selected !== null ? (
-          <GuestBar variant="composer" signIn={guestSignIn} copy={invitedSignInCopy} onFinished={guest.onFinished} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />
+          <GuestBar variant="composer" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />
         ) : selected === null || (list.status === "ready" && list.value.some((c) => c.id === selected && c.relationship === "restored")) ? undefined : (
           <Composer
             key={selected} services={services} conversationId={selected} copy={conversationCopy} {...(peerName === undefined ? {} : { peerName })} {...(peerAccount === undefined ? {} : { peerAccount })} {...(scheduleControl === undefined ? {} : { schedule: scheduleControl })} draft={drafts.get(selected) ?? ""}

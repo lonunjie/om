@@ -755,6 +755,17 @@ const onboardingBase: OnboardingCopy = {
         again: "Try signing in again",
         back: "Back",
         details: "Details",
+        // ADR-0376: the account already has an OM Beacon this device did not make.
+        existing: {
+          heading: "You already use OM",
+          body: "Your Cloudflare account already has an OM Beacon, so nothing new was made. Add this device to the OM you already use. You\u2019ll sign in once more, and this device gets its own Beacon in the same account.",
+          addHint: "Have your other device with you. On it, open Settings, Devices, then Add a device.",
+          add: "Add this device",
+          lost: "I lost my other device",
+          separate: "Start a separate one",
+          guestBody: "Your Cloudflare account already has an OM Beacon, so you may already use OM on another device. This device has its own new OM, and it can\u2019t be added to the other one as it is. Finishing here keeps the two separate.",
+          guestFinish: "Finish this one separately",
+        },
       },
       otherWay: "Set up with Cloudflare and GitHub",
       otherWayLine: "Free. Needs a free GitHub account too.",
@@ -3755,24 +3766,7 @@ export const joinInviteCopy = {
   retry: "Try again",
 } as const;
 
-/**
- * The setup page as an invited person meets it, before they choose to set up their own (ADR-0354, kept by ADR-0376): no
- * Cloudflare and no Beacon on its face, the heading and the button as they were. The guest's finish-setting-up bar uses the same
- * sign-in words.
- */
-export const invitedSignInCopy = {
-  ...onboardingCopy.relay.cloudflare.signIn,
-  heading: "Continue with Google or Apple",
-  line: "Free. It takes a minute.",
-  start: "Continue with Google or Apple",
-};
-export const invitedRelayCopy = {
-  ...onboardingCopy.relay,
-  heading: "Let\u2019s get you set up",
-  cloudflare: { ...onboardingCopy.relay.cloudflare, signIn: invitedSignInCopy },
-};
-
-/** "What is a Beacon?" under the setup heading, for someone setting up their own (ADR-0376). Plain enough for a child, and true. */
+/** "What is a Beacon?" under the setup heading, for everyone who reaches setup (ADR-0376). Plain enough for a child, and true. */
 export const beaconExplainerCopy: BeaconExplainerCopy = {
   open: "What is a Beacon?",
   heading: "What is a Beacon?",

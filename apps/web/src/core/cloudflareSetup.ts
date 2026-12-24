@@ -2,12 +2,12 @@
 // CloudflareSignIn block of @om/ui, for first run and for Settings > Message delivery (adding a backup). The access token lives
 // only in this closure for one setup and is handed back as soon as the deployment is done or has failed; the address is stored
 // only after it answered as a delivery service that asks for this device's setup value, exactly like a typed address.
-import type { CloudflareSetupOutcome, CloudflareSetupStep, CloudflareSignInServices, HomeProbeResult } from "@om/ui";
+import type { CloudflareSetupOutcome, CloudflareSetupStep, CloudflareSignInServices, ExistingChoice, HomeProbeResult } from "@om/ui";
 import { hostBridge } from "@om/web-platform";
 import type { TrustRoot } from "../update/signature";
 import { APP_STATE_PREFIX } from "./appReturn";
 import {
-  beginSignIn, deployRelay, fetchVerifiedRelease, finishSignIn, isSignInReturn, pendingOrigin, readInstallProfile, revokeToken,
+  SIGNIN_MAX_MS, beginSignIn, deployRelay, fetchVerifiedRelease, finishSignIn, isSignInReturn, pendingOrigin, readInstallProfile, revokeToken,
   type CloudflareInstallEnv, type CloudflareInstallProfile, type PendingStore, type SignInOrigin, type VerifiedRelease,
 } from "./cloudflareInstall";
 
@@ -46,7 +46,21 @@ export interface CloudflareSetupInput extends SignInInput {
   readonly wait?: (ms: number) => Promise<void>;
   /** How many times a just-made address is asked before the page offers "Check again". */
   readonly tries?: number;
+  /**
+   * Whether to stop and ask when the account already has an OM Beacon (ADR-0376): `new_device` before anything exists here, `guest` when
+   * this device already has its own new OM. Left out, or `undefined` (adding a backup Beacon), another one is made.
+   */
+  readonly checkExisting?: () => "new_device" | "guest" | undefined;
 }
+
+/** What was picked at "You already use OM", kept over the sign-in that follows. */
+const CHOICE = "om-cf-existing-choice-v1";
+/** The Beacons this device uploaded ("account/script"). */
+const MADE = "om-cf-made-v1";
+
+const readMade = (store: PendingStore): string[] => {
+  try { const v: unknown = JSON.parse(store.getItem(MADE) ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; }
+};
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
@@ -113,6 +127,19 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
   const session = createSignInSession(input);
   const { giveBack } = session;
   let release: VerifiedRelease | undefined;
+  const { store } = input;
+  const chosen = (): ExistingChoice | undefined => {
+    try {
+      const p = JSON.parse(store.getItem(CHOICE) ?? "null") as { choice?: unknown; origin?: unknown; at?: unknown } | null;
+      if (p === null || p.origin !== input.origin || typeof p.at !== "number" || Date.now() < p.at || Date.now() - p.at > SIGNIN_MAX_MS) return undefined;
+      return p.choice === "link" || p.choice === "recover" || p.choice === "separate" ? p.choice : undefined;
+    } catch { return undefined; }
+  };
+  const forgetChoice = (): void => { try { store.removeItem(CHOICE); } catch { /* it lapses on its own */ } };
+  const madeHere = {
+    has: (key: string): boolean => readMade(store).includes(key),
+    add: (key: string): void => { try { store.setItem(MADE, JSON.stringify([...readMade(store).filter((k) => k !== key), key].slice(-16))); } catch { /* a retry then asks, and "Start a separate one" carries on */ } },
+  };
 
   const check = async (baseUrl: string, progress: (s: CloudflareSetupStep) => void, revokeFailed: boolean): Promise<CloudflareSetupOutcome> => {
     progress("checking");
@@ -133,6 +160,9 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
     start: session.start,
     startPending: session.startPending,
     isReturn: session.isReturn,
+    choose: (choice) => { try { store.setItem(CHOICE, JSON.stringify({ choice, origin: input.origin, at: Date.now() })); } catch { /* the next sign-in asks again */ } },
+    chosen,
+    forgetChoice,
     async finish(progress, accountId) {
       if (!session.held() && accountId !== undefined) return { kind: "failed", reason: "expired", revokeFailed: false };
       const token = await session.permission(progress);
@@ -146,11 +176,13 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
       let hex: string;
       try { hex = await input.prepare(); } catch { return { kind: "failed", reason: "save", revokeFailed: await giveBack() }; }
       progress("deploying");
-      const d = await deployRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, release, hex, accountId === undefined ? {} : { accountId });
+      const ask = chosen() === undefined ? input.checkExisting?.() : undefined;
+      const d = await deployRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, release, hex, { ...(accountId === undefined ? {} : { accountId }), stopIfPresent: ask !== undefined, madeHere });
       // A choice of account keeps the permission for the next step; every other answer ends it.
       if (d.kind === "choose_account") return { kind: "choose_account", accounts: d.accounts };
       const revokeFailed = await giveBack();
       switch (d.kind) {
+        case "existing": return { kind: "existing", guest: ask === "guest", revokeFailed };
         case "deployed": return check(d.baseUrl, progress, revokeFailed);
         case "no_account": return { kind: "failed", reason: "no_account", revokeFailed };
         case "no_free_name": return { kind: "failed", reason: "no_free_name", revokeFailed };

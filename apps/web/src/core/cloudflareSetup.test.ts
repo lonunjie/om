@@ -77,7 +77,7 @@ describe("Sign in to Cloudflare setup (ADR-0349)", () => {
     expect((await r.services.finish(() => undefined)).kind).toBe("choose_account");
     expect(r.calls.filter((u) => u === profile.revokeUrl)).toHaveLength(0);
     expect(await r.services.finish(() => undefined, "b".repeat(32))).toEqual({ kind: "connected", revokeFailed: false });
-    expect(deploy.mock.calls[1]?.[3]).toEqual({ accountId: "b".repeat(32) });
+    expect(deploy.mock.calls[1]?.[3]).toEqual(expect.objectContaining({ accountId: "b".repeat(32), stopIfPresent: false }));
     expect(r.calls.filter((u) => u === profile.revokeUrl)).toHaveLength(1);
   });
 
@@ -174,5 +174,40 @@ describe("Sign in to Cloudflare setup (ADR-0349)", () => {
     const replace = vi.fn();
     routeSignInReturn(r.store, { href: "https://app.example/?code=c&state=s", pathname: "/", search: "?code=c&state=s" }, replace);
     expect(replace).toHaveBeenCalledWith("/settings/beacon?code=c&state=s");
+  });
+
+  it("says the account already has a Beacon, hands the permission back and stores nothing; after a choice the next sign-in does not ask (ADR-0376)", async () => {
+    vi.spyOn(engine, "fetchVerifiedRelease").mockResolvedValue({ ok: true, release });
+    const deploy = vi.spyOn(engine, "deployRelay").mockImplementation((_a, _r, _h, opts) => Promise.resolve(opts?.stopIfPresent === true ? { kind: "existing" } : { kind: "deployed", baseUrl: BASE, scriptName: "om-relay-2" }));
+    const r = await rig("first_run", { checkExisting: () => "new_device" });
+    expect(await r.services.finish(() => undefined)).toEqual({ kind: "existing", guest: false, revokeFailed: false });
+    expect(r.calls.filter((u) => u === profile.revokeUrl)).toHaveLength(1);
+    expect(r.save).not.toHaveBeenCalled();
+    expect(r.services.chosen?.()).toBeUndefined();
+
+    r.services.choose?.("link");
+    let opened = "";
+    const again = createCloudflareSetup({
+      profile, origin: "first_run", store: r.store, fetch: (() => Promise.resolve(new Response(JSON.stringify({ access_token: "tok" }), { status: 200 }))),
+      trustRoot: {} as TrustRoot, pageUrl: () => `https://app.example/?code=c&state=${new URL(opened).searchParams.get("state") ?? ""}`, go: (u) => { opened = u; }, clearReturn: () => undefined,
+      prepare: () => Promise.resolve(HEX), probe: () => Promise.resolve(locked), save: r.save, checkExisting: () => "new_device",
+    });
+    await again.start();
+    expect((await again.finish(() => undefined)).kind).toBe("connected");
+    expect(deploy.mock.calls[1]?.[3]).toEqual(expect.objectContaining({ stopIfPresent: false }));
+    expect(again.chosen?.()).toBe("link"); // first run then opens on the linking page
+    again.forgetChoice?.();
+    expect(again.chosen?.()).toBeUndefined();
+  });
+
+  it("asks a guest, and not someone adding a backup", async () => {
+    vi.spyOn(engine, "fetchVerifiedRelease").mockResolvedValue({ ok: true, release });
+    const deploy = vi.spyOn(engine, "deployRelay").mockResolvedValue({ kind: "existing" });
+    const guest = await rig("settings", { checkExisting: () => "guest" });
+    expect(await guest.services.finish(() => undefined)).toEqual({ kind: "existing", guest: true, revokeFailed: false });
+    deploy.mockResolvedValue({ kind: "deployed", baseUrl: BASE, scriptName: "om-relay-2" });
+    const backup = await rig("settings", { checkExisting: () => undefined });
+    await backup.services.finish(() => undefined);
+    expect(deploy.mock.calls[1]?.[3]).toEqual(expect.objectContaining({ stopIfPresent: false }));
   });
 });

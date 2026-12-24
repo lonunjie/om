@@ -226,4 +226,24 @@ describe("deployment into the person's own account", () => {
     expect(denied.calls.some((c) => c.path.endsWith("/subdomain") && c.method === "POST")).toBe(false);
     await expect(deployRelay({ apiBase: "https://api.example/client/v4", token: "t", fetch: denied.fetchFn }, RELEASE, "not-hex")).rejects.toThrow();
   });
+
+  it("stops and creates nothing when the account already has an OM Beacon this device did not make, and carries on past its own (ADR-0376)", async () => {
+    const account = () => api((c) => {
+      if (c.path.endsWith("/workers/scripts") && c.method === "GET") return json({ success: true, result: [{ id: "my-site" }, { id: "om-relay" }] });
+      if (c.path.endsWith("/workers/subdomain")) return json({ success: true, result: { subdomain: "mine" } });
+      if (c.method === "PUT" || c.method === "POST") return json({ success: true, result: {} });
+      return undefined;
+    });
+    const at = { apiBase: "https://api.example/client/v4", token: "t" };
+    const made = new Set<string>();
+    const madeHere = { has: (k: string) => made.has(k), add: (k: string) => { made.add(k); } };
+    const theirs = account();
+    expect(await deployRelay({ ...at, fetch: theirs.fetchFn }, RELEASE, HEX, { accountId: ACCT, stopIfPresent: true, madeHere })).toEqual({ kind: "existing" });
+    expect(theirs.calls.every((c) => c.method === "GET")).toBe(true);
+    // A setup this device started and did not finish is its own: trying again is not "You already use OM".
+    made.add(`${ACCT}/om-relay`);
+    const own = account();
+    expect((await deployRelay({ ...at, fetch: own.fetchFn }, RELEASE, HEX, { accountId: ACCT, stopIfPresent: true, madeHere })).kind).toBe("deployed");
+    expect(made.has(`${ACCT}/om-relay-2`)).toBe(true);
+  });
 });

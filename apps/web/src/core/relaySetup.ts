@@ -64,7 +64,7 @@ export function createRelaySetup({ env, deployUrl, reconnect, signIn }: RelaySet
   };
   if (signIn === undefined) return services;
   const cloudflare = createCloudflareSetup({
-    ...signIn, origin: "first_run",
+    ...signIn, origin: "first_run", checkExisting: () => "new_device",
     prepare: () => pendingAdmissionHash(secrets),
     probe: (baseUrl) => services.probe(baseUrl),
     save: async (baseUrl) => ((await services.connect(baseUrl)) ? "ok" : "failed"),

@@ -62,11 +62,14 @@ export interface OnboardingFlowProps {
   readonly onRecoveryRestart?: () => void;
   /** The invitee already gave a name on the join screen: protect this device with it straight away (ADR-0354). */
   readonly joinedAs?: string;
+  /** The person already chose at "You already use OM": open on that page instead of the choice (also offered then with an invitation). */
+  readonly startWith?: "link" | "recover" | "new";
 }
 
-export function OnboardingFlow({ client, registry, ctx, vault, copy, onDone, onExistingVault, scanLinkQr, scanApprovalQr, incomingInvite = null, skipWelcome = false, slowPromptMs, addingIdentity, allowJoin = false, onJoinRestart, onRecoveryRestart, joinedAs }: OnboardingFlowProps) {
-  const joinCopy = allowJoin && addingIdentity === undefined && incomingInvite === null ? copy.join : undefined;
-  const [flow, dispatch] = useReducer(flowReducer, joinCopy !== undefined ? choosingFlow : skipWelcome ? flowReducer(initialFlow, { type: "start" }) : initialFlow);
+export function OnboardingFlow({ client, registry, ctx, vault, copy, onDone, onExistingVault, scanLinkQr, scanApprovalQr, incomingInvite = null, skipWelcome = false, slowPromptMs, addingIdentity, allowJoin = false, onJoinRestart, onRecoveryRestart, joinedAs, startWith }: OnboardingFlowProps) {
+  const joinCopy = allowJoin && addingIdentity === undefined && (incomingInvite === null || startWith !== undefined) ? copy.join : undefined;
+  const [flow, dispatch] = useReducer(flowReducer, joinCopy === undefined ? (skipWelcome ? flowReducer(initialFlow, { type: "start" }) : initialFlow)
+    : startWith === undefined ? choosingFlow : flowReducer(choosingFlow, { type: startWith === "link" ? "choose_join" : startWith === "recover" ? "choose_recover" : "choose_new" }));
   const services: ConversationServices = { client, registry, ctx };
 
   const total = skipWelcome ? 1 : 2;

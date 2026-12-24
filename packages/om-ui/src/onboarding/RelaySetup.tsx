@@ -43,8 +43,10 @@ export interface RelaySetupProps {
   readonly platform: OnboardingPlatform;
   readonly registry: ActionRegistry;
   readonly ctx: ProfileExecutionContext;
-  /** "What is a Beacon?" under the first page's heading (ADR-0376). Left out for an invited person. */
+  /** "What is a Beacon?" under the first page's heading (ADR-0376). */
   readonly explainer?: BeaconExplainerCopy;
+  /** Who invited this person, for someone who came by an invitation or a group link. */
+  readonly invitedBy?: string;
 }
 
 /** A typed address without a scheme ("om-relay.you.workers.dev", as some pages show it) gets https:// in front. Anything with a scheme is left as typed, so http:// is still refused with its own reason. */
@@ -84,7 +86,7 @@ function describe(copy: RelaySetupCopy, r: HomeProbeResult): string {
  * (each its own step with an "I have it" confirmation, so nobody reaches the vendor's page without them); the person comes back, types the address, and the host probes,
  * stores it and carries on. Nothing is stored before the address has answered as a delivery service.
  */
-export function RelaySetup({ services, copy, frame, platform, registry, ctx, explainer }: RelaySetupProps) {
+export function RelaySetup({ services, copy, frame, platform, registry, ctx, explainer, invitedBy }: RelaySetupProps) {
   const [phase, setPhase] = useState<"choose" | "accounts" | "setup">("choose");
   const [otherWays, setOtherWays] = useState(false);
   const toast = useToast();
@@ -184,10 +186,11 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx, exp
         </div>
       </div>
     );
-    const page = (kind: "idle" | "attention", body: ReactNode): ReactNode => (
+    const page = (kind: "idle" | "attention" | "existing", body: ReactNode): ReactNode => (
       <OnboardingFrame copy={frame} stepKey="relay-choose">
         <section className="om-onb__step" aria-labelledby="om-onb-relay-h">
-          <StepHeading id="om-onb-relay-h">{copy.heading}</StepHeading>
+          <StepHeading id="om-onb-relay-h">{kind === "existing" ? copy.cloudflare.signIn.existing.heading : copy.heading}</StepHeading>
+          {invitedBy === undefined ? null : <Text as="p">{invitedBy}</Text>}
           {explainer === undefined || kind !== "idle" ? null : <BeaconExplainer copy={explainer} />}
           <div className="om-onb__choices">{body}</div>
           {kind === "idle" ? others : null}

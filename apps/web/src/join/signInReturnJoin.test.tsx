@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHarness } from "@om/core-harness";
 import type { EncryptedKv, ProfileId } from "@om/platform-api";
-import { invitedSignInCopy, joinInviteCopy, onboardingCopy } from "../copy/en";
+import { beaconExplainerCopy, joinInviteCopy, onboardingCopy } from "../copy/en";
 import { createCloudflareSetup } from "../core/cloudflareSetup";
 import { RealApp } from "../core/RealApp";
 import { setPendingInvite } from "../invite/pendingInvite";
@@ -30,7 +30,6 @@ vi.mock("../core/loadCore", () => ({
 }));
 
 const words = onboardingCopy.relay.cloudflare.signIn;
-const invitedWords = invitedSignInCopy.start;
 
 /** One load of the page: a fresh setup object over the storage that outlives it, as `browserSignInHost` makes on every load. */
 function load(kept: Map<string, string>, pageUrl: string) {
@@ -46,7 +45,7 @@ function load(kept: Map<string, string>, pageUrl: string) {
   return { view, go, fetchFn };
 }
 
-beforeEach(() => { setJoinHost({ beacon: () => "https://inviter.example", join: () => Promise.resolve("unavailable"), save: () => Promise.resolve(false), reconnect: () => undefined }); });
+beforeEach(() => { sessionStorage.clear(); setJoinHost({ beacon: () => "https://inviter.example", join: () => Promise.resolve("unavailable"), save: () => Promise.resolve(false), reconnect: () => undefined }); });
 afterEach(() => { cleanup(); setJoinHost(undefined); setPendingInvite(null); setPendingGroupLink(null); });
 
 async function roundTrip(button: string, chooseOwn: boolean): Promise<void> {
@@ -71,10 +70,40 @@ it("a guest pass holder who chose their own setup finishes it after the sign-in,
 
 it("an invite without a pass finishes the setup after the sign-in", async () => {
   setPendingInvite("token", { pass: null, name: null });
-  await roundTrip(invitedWords, false);
+  await roundTrip(words.start, false);
 });
 
 it("a group link finishes the setup after the sign-in", async () => {
   setPendingGroupLink("https://app.example/#group/x");
-  await roundTrip(invitedWords, false);
+  await roundTrip(words.start, false);
+});
+
+it("a pass holder who chose their own setup is not sent back to the Join screen by a reload on the Other ways path", async () => {
+  const user = userEvent.setup();
+  setPendingInvite("token", { pass: "pass", name: "Ann" });
+  const kept = new Map<string, string>();
+  const first = load(kept, "https://app.example/");
+  await user.click(await screen.findByRole("button", { name: joinInviteCopy.normalSetup }));
+  await user.click(await screen.findByRole("button", { name: onboardingCopy.relay.otherWays }));
+  first.view.unmount();
+
+  load(kept, "https://app.example/");
+  expect(await screen.findByRole("button", { name: words.start })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: joinInviteCopy.join })).toBeNull();
+});
+
+// ADR-0376: what was picked on "You already use OM" decides the page first run opens on once this device's Beacon is made.
+it.each([["link", onboardingCopy.join?.protectHeading ?? "?"], ["recover", onboardingCopy.join?.recover?.protectHeading ?? "?"]] as const)("opens on the chosen page after connecting (%s), also for an invited person", async (choice, heading) => {
+  setPendingInvite("token", { pass: null, name: null });
+  render(<RealApp provider={{} as never} relaySetup={{ deployUrl: undefined, prepare: () => Promise.resolve(""), probe: () => Promise.resolve({ kind: "unreachable" }), connect: () => Promise.resolve(false), done: () => undefined, cloudflare: { start: () => Promise.resolve(true), isReturn: () => false, finish: () => Promise.resolve({ kind: "connected", revokeFailed: false }), check: () => Promise.resolve({ kind: "connected", revokeFailed: false }), chosen: () => choice } }} />);
+  expect(await screen.findByRole("heading", { name: heading })).toBeTruthy();
+});
+
+it("everyone who reaches setup sees the same words, and an invited person is told who invited them", async () => {
+  setPendingInvite("token", { pass: null, name: "Ann" });
+  load(new Map(), "https://app.example/");
+  expect(await screen.findByRole("heading", { name: onboardingCopy.relay.heading })).toBeTruthy();
+  expect(screen.getByText(joinInviteCopy.heading("Ann"))).toBeTruthy();
+  expect(screen.getByRole("button", { name: beaconExplainerCopy.open })).toBeTruthy();
+  expect(screen.getByRole("button", { name: words.start })).toBeTruthy();
 });

@@ -16,7 +16,7 @@ import { homeScreenFirstSkipped, isIosBrowserTab, skipHomeScreenFirst } from "..
 import { usePendingGroupLink } from "../invite/pendingGroupLink";
 import { getPendingInviteExtras, clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, homeScreenFirstCopy, joinInviteCopy, loadingLines, mixLines, ownershipLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, invitedRelayCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy } from "../copy/en";
+import { appStrings as t, homeScreenFirstCopy, joinInviteCopy, loadingLines, mixLines, ownershipLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
@@ -27,7 +27,7 @@ import { ROOMS_OFFERED } from "./roomsRelease";
 import { relayJustConnected } from "./relaySetup";
 import { getJoinHost } from "../join/host";
 import { BeaconDown } from "./BeaconDown";
-import { clearGuest, clearLinking, isLinking, markLinking, forgetJoin, guestStage, readGuest, rememberJoin, takeJoin, writeGuest, passFor } from "../join/guest";
+import { choseOwnSetup, clearGuest, clearLinking, isLinking, markLinking, markOwnSetup, forgetJoin, guestStage, readGuest, rememberJoin, takeJoin, writeGuest, passFor } from "../join/guest";
 import type { HomeHost } from "./homeSettings";
 import type { CallMediaProvider } from "@om/provider-http";
 import { pushQuieter, unavailableProvider, type ConfiguredProvider } from "./provider";
@@ -313,13 +313,18 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
       setPending(null);
       if ((await vault.deleteProfileVault(pending.id)).ok) begin(); else setError(true);
     };
+    // What this person picked on "You already use OM", before the sign-in that made this device's Beacon.
+    const chosen = relaySetup?.cloudflare?.chosen?.();
+    const startWith = chosen === "separate" ? "new" as const : chosen;
     return (
       <Onboard
-        rt={rt} vault={vault} platform={platform} pending={pending} first={known.length === 0} allowJoin={connected && known.length === 0} onJoinRestart={() => { setPending(null); begin(); }} onRecoveryRestart={() => { void restartRecovery().catch(() => { setError(true); }); }} {...(connected || relaySetup === undefined ? {} : { relaySetup })} onCancel={() => { setPending(null); navigate({ kind: "settings", page: "menu" }, { replace: true }); }}
+        rt={rt} vault={vault} platform={platform} pending={pending} first={known.length === 0} allowJoin={connected && known.length === 0} onJoinRestart={() => { relaySetup?.cloudflare?.forgetChoice?.(); setPending(null); begin(); }} onRecoveryRestart={() => { relaySetup?.cloudflare?.forgetChoice?.(); void restartRecovery().catch(() => { setError(true); }); }} {...(connected || relaySetup === undefined ? {} : { relaySetup })} onCancel={() => { setPending(null); navigate({ kind: "settings", page: "menu" }, { replace: true }); }}
+        {...(startWith === undefined ? {} : { startWith })}
         onDone={(result) => {
           if (result.safetyCodePending !== null) savePendingSafetyCode(pending.id, result.safetyCodePending);
           if (result.inviteAccepted) { clearPendingInvite(); expectNewChat([]); }
           clearLinking();
+          relaySetup?.cloudflare?.forgetChoice?.();
           const joined = takeJoin();
           if (joined !== null) { writeGuest({ beacon: joined.beacon, since: Date.now(), name: joined.name }); forgetJoin(); }
           navigate(CHATS, { replace: true }); // first run can start at any address; the app proper starts at the root
@@ -475,9 +480,9 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
   );
 }
 
-interface OnboardProps { readonly onCancel: () => void; readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly platform: OnboardingPlatform; readonly pending: { readonly id: ProfileId; readonly ctx: ProfileExecutionContext }; readonly first: boolean; readonly allowJoin: boolean; readonly onJoinRestart: () => void; readonly onRecoveryRestart: () => void; readonly relaySetup?: RelaySetupServices; readonly onDone: (result: OnboardingResult) => void }
+interface OnboardProps { readonly onCancel: () => void; readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly platform: OnboardingPlatform; readonly pending: { readonly id: ProfileId; readonly ctx: ProfileExecutionContext }; readonly first: boolean; readonly allowJoin: boolean; readonly onJoinRestart: () => void; readonly onRecoveryRestart: () => void; readonly relaySetup?: RelaySetupServices; readonly onDone: (result: OnboardingResult) => void; readonly startWith?: "link" | "recover" | "new" }
 
-function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart, onRecoveryRestart, relaySetup, onDone, onCancel }: OnboardProps) {
+function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart, onRecoveryRestart, relaySetup, onDone, onCancel, startWith }: OnboardProps) {
   const linkScan = useQrScanner(deviceScannerCopy);
   const approvalScan = useQrScanner(recoveryScannerCopy);
   const token = usePendingInvite();
@@ -494,7 +499,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   const joinHost = getJoinHost();
   const pass = getPendingInviteExtras().pass;
   // The Cloudflare sign-in comes back to a page loaded afresh. The Join screen has no sign-in, so a pass holder with one under way had chosen "Set up on my own instead".
-  const [normalSetup, setNormalSetup] = useState(() => pass !== null && (relaySetup?.cloudflare?.isReturn() === true || relaySetup?.cloudflare?.startPending?.() === true));
+  const [normalSetup, setNormalSetup] = useState(() => pass !== null && (choseOwnSetup(pass) || relaySetup?.cloudflare?.isReturn() === true || relaySetup?.cloudflare?.startPending?.() === true));
   const [joinedAs] = useState(() => takeJoin()?.name);
   const inviterBeacon = token !== null && joinHost !== undefined ? joinHost.beacon(token) : null;
   const joinMode = first && relaySetup !== undefined && joinHost !== undefined && pass !== null && inviterBeacon !== null && !normalSetup && joinedAs === undefined;
@@ -505,7 +510,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
     return (
       <JoinInvite
         copy={joinInviteCopy} frame={onboardingCopy.frame} inviter={getPendingInviteExtras().name}
-        onNormalSetup={() => { setNormalSetup(true); }}
+        onNormalSetup={() => { markOwnSetup(pass); setNormalSetup(true); }}
         onOtherDevice={() => {
           // The link page needs a service to talk through: take a guest place, then open the "I already use OM" page. No second account is made.
           markLinking();
@@ -526,17 +531,17 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   // iPhone and iPad in a browser tab: the Home Screen app keeps its own storage, so an account made here would not be there (ADR-UIUX-0020).
   // Not on an invite: the invitation lives in this tab's address and would be lost on the way.
   if (homeScreenFirst) return <HomeScreenFirst copy={homeScreenFirstCopy} frame={onboardingCopy.frame} onContinueAnyway={() => { skipHomeScreenFirst(); setHomeScreenFirst(false); }} />;
-  // ADR-0376: someone who came by an invitation or a group link has not chosen to set up their own yet, so no Beacon or Cloudflare.
-  const invited = !normalSetup && (token !== null || groupLink !== null);
+  // ADR-0376: everyone who reaches setup sees the same words; someone who came by a link is also still told who invited them.
+  const invitedBy = pass !== null || token !== null || groupLink !== null ? joinInviteCopy.heading(getPendingInviteExtras().name) : undefined;
   // ADR-0186: nobody starts without a delivery service of their own, not even someone who opened an invite link.
-  if (first && waitingServices !== undefined) return <RelaySetup services={waitingServices} copy={invited ? invitedRelayCopy : onboardingCopy.relay} frame={onboardingCopy.frame} platform={platform} registry={registry} ctx={pending.ctx} {...(invited ? {} : { explainer: beaconExplainerCopy })} />;
+  if (first && waitingServices !== undefined) return <RelaySetup services={waitingServices} copy={onboardingCopy.relay} frame={onboardingCopy.frame} platform={platform} registry={registry} ctx={pending.ctx} explainer={beaconExplainerCopy} {...(invitedBy === undefined ? {} : { invitedBy })} />;
   return (
     <>
       <OnboardingFlow
         key={pending.id} client={rt} registry={registry} ctx={pending.ctx} vault={vault} platform={platform} copy={onboardingCopy}
         scanLinkQr={linkScan.scanQr} scanApprovalQr={approvalScan.scanQr} incomingInvite={first && !isLinking() ? token : null}
         allowJoin={allowJoin} onJoinRestart={onJoinRestart} onRecoveryRestart={onRecoveryRestart}
-        skipWelcome {...(joinedAs === undefined ? {} : { joinedAs })} onDone={onDone} {...(first ? {} : { addingIdentity: { backLabel: t.backToSettings, onBack: onCancel } })}
+        skipWelcome {...(startWith === undefined ? {} : { startWith })} {...(joinedAs === undefined ? {} : { joinedAs })} onDone={onDone} {...(first ? {} : { addingIdentity: { backLabel: t.backToSettings, onBack: onCancel } })}
       />
       {linkScan.dialog}
       {approvalScan.dialog}

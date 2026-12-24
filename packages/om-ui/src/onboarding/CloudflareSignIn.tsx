@@ -7,6 +7,9 @@ import { SetupChoice } from "./SetupChoice";
 /** The steps of a sign-in setup, in order, so the page can say what is happening. */
 export type CloudflareSetupStep = "signing_in" | "release" | "deploying" | "checking" | "saving";
 
+/** What a person who already has an OM Beacon in the signed-in account picked: add this device to that OM, get it back, or make another. */
+export type ExistingChoice = "link" | "recover" | "separate";
+
 /** Why a sign-in setup stopped. Nothing is stored on this device in any of these cases. */
 export type CloudflareSetupFailure =
   | "declined" // the person did not allow it on the vendor's page
@@ -27,6 +30,11 @@ export type CloudflareSetupOutcome =
   /** Stored on this device. `revokeFailed`: the permission could not be handed back; the person is told where to remove it. */
   | { readonly kind: "connected"; readonly revokeFailed: boolean }
   | { readonly kind: "choose_account"; readonly accounts: readonly { readonly id: string; readonly name: string }[] }
+  /**
+   * The account already has an OM Beacon this device did not make, so nothing was made: the person says what they meant.
+   * `guest`: this device already has its own new OM, which cannot be added to another one.
+   */
+  | { readonly kind: "existing"; readonly guest: boolean; readonly revokeFailed: boolean }
   /** Set up, but it did not answer yet (a new address can take a minute or two). The permission is already handed back. */
   | { readonly kind: "not_answering"; readonly baseUrl: string; readonly revokeFailed: boolean }
   /** `detail`: what the vendor's page said, already made safe to show (no codes or tokens), offered under "Details" for a bug report. */
@@ -48,6 +56,23 @@ export interface CloudflareSignInServices {
   readonly finish: (progress: (step: CloudflareSetupStep) => void, accountId?: string) => Promise<CloudflareSetupOutcome>;
   /** Asks a just-made delivery service again and stores it if it answers. No sign-in is needed. */
   readonly check: (baseUrl: string, progress: (step: CloudflareSetupStep) => void) => Promise<CloudflareSetupOutcome>;
+  /** Remembers the choice over the next sign-in, which then makes a Beacon without asking again. */
+  readonly choose?: (choice: ExistingChoice) => void;
+  /** The choice made before that sign-in, while it is fresh. */
+  readonly chosen?: () => ExistingChoice | undefined;
+  readonly forgetChoice?: () => void;
+}
+
+/** "You already use OM". */
+export interface ExistingBeaconCopy {
+  readonly heading: string;
+  readonly body: string;
+  readonly addHint: string;
+  readonly add: string;
+  readonly lost: string;
+  readonly separate: string;
+  readonly guestBody: string;
+  readonly guestFinish: string;
 }
 
 /** Wording. Lives in the vendor group of the copy, the only place a vendor may be named (ADR-0186 decision 2). */
@@ -82,6 +107,7 @@ export interface CloudflareSignInCopy {
   readonly back: string;
   /** Opens what the vendor's page said, for a bug report. */
   readonly details: string;
+  readonly existing: ExistingBeaconCopy;
 }
 
 export interface CloudflareSignInProps {
@@ -97,7 +123,7 @@ export interface CloudflareSignInProps {
    * an answer that needs the person when not) in the page. Left out (Settings), the block stays inline with a plain status line.
    */
   readonly waiting?: { readonly lines: readonly string[]; readonly label: string };
-  readonly layout?: (kind: "idle" | "attention", body: ReactNode) => ReactNode;
+  readonly layout?: (kind: "idle" | "attention" | "existing", body: ReactNode) => ReactNode;
 }
 
 type State =
@@ -105,6 +131,7 @@ type State =
   | { readonly k: "working"; readonly step: CloudflareSetupStep | "opening" }
   | { readonly k: "choose"; readonly accounts: readonly { readonly id: string; readonly name: string }[] }
   | { readonly k: "not_answering"; readonly baseUrl: string; readonly revokeFailed: boolean }
+  | { readonly k: "existing"; readonly guest: boolean; readonly revokeFailed: boolean }
   | { readonly k: "ready_revoke_failed" }
   | { readonly k: "failed"; readonly reason: CloudflareSetupFailure; readonly revokeFailed: boolean; readonly detail?: string };
 
@@ -122,6 +149,7 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
         switch (o.kind) {
           case "connected": if (o.revokeFailed) setState({ k: "ready_revoke_failed" }); else onConnected(); return;
           case "choose_account": setState({ k: "choose", accounts: o.accounts }); return;
+          case "existing": setState({ k: "existing", guest: o.guest, revokeFailed: o.revokeFailed }); return;
           case "not_answering": setState({ k: "not_answering", baseUrl: o.baseUrl, revokeFailed: o.revokeFailed }); return;
           case "failed": setState({ k: "failed", reason: o.reason, revokeFailed: o.revokeFailed, ...(o.detail === undefined ? {} : { detail: o.detail }) });
         }
@@ -146,6 +174,7 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
     );
   }
 
+  const pick = (choice: ExistingChoice): void => { services.choose?.(choice); start(); };
   const h = `${idPrefix}-cf-h`;
   const startButton = (label: string) => <Button variant="primary" onClick={start}>{label}</Button>;
   if (state.k === "working" && waiting !== undefined) {
@@ -155,7 +184,7 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
     <section className="om-onb__easy" aria-labelledby={h} data-cloudflare-signin="">
       <h3 id={h} className="om-visually-hidden">{copy.heading}</h3>
       {state.k === "idle" ? (
-        <SetupChoice primary label={copy.start} line={copy.line} info={[copy.intro, copy.permission, copy.account]} infoLabel={copy.learnMore} onChoose={start} />
+        <SetupChoice primary label={copy.start} line={copy.line} info={[copy.intro, copy.permission, copy.account]} infoLabel={copy.learnMore} onChoose={() => { services.forgetChoice?.(); start(); }} />
       ) : null}
       {state.k === "working" ? <Text as="p" role="status">{state.step === "opening" ? copy.opening : copy.steps[state.step]}</Text> : null}
       {state.k === "choose" ? (
@@ -166,6 +195,23 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
               <li key={a.id}><Button onClick={() => { setState({ k: "working", step: "deploying" }); settle(services.finish(progress, a.id)); }}>{copy.use(a.name)}</Button></li>
             ))}
           </ul>
+        </>
+      ) : null}
+      {state.k === "existing" ? (
+        <>
+          {layout === undefined ? <Text as="h3" size="md" weight="bold">{copy.existing.heading}</Text> : null}
+          <Text as="p" role="status">{state.guest ? copy.existing.guestBody : copy.existing.body}</Text>
+          {state.guest ? (
+            <div className="om-onb__actions"><Button variant="primary" onClick={() => { pick("separate"); }}>{copy.existing.guestFinish}</Button></div>
+          ) : (
+            <>
+              <Text as="p" size="sm" tone="secondary">{copy.existing.addHint}</Text>
+              <div className="om-onb__actions"><Button variant="primary" onClick={() => { pick("link"); }}>{copy.existing.add}</Button></div>
+              <div className="om-onb__actions"><Button variant="quiet" onClick={() => { pick("recover"); }}>{copy.existing.lost}</Button></div>
+              <div className="om-onb__actions"><button type="button" className="om-onb__others-toggle" onClick={() => { pick("separate"); }}>{copy.existing.separate}</button></div>
+            </>
+          )}
+          {state.revokeFailed ? <Text as="p" role="note">{copy.revokeFailed}</Text> : null}
         </>
       ) : null}
       {state.k === "not_answering" ? (
@@ -202,5 +248,5 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
       ) : null}
     </section>
   );
-  return layout === undefined ? body : layout(state.k === "idle" ? "idle" : "attention", body);
+  return layout === undefined ? body : layout(state.k === "idle" ? "idle" : state.k === "existing" ? "existing" : "attention", body);
 }

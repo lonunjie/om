@@ -72,6 +72,8 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
   // One instance per screen setup, so a choice of account carries on with the same short-lived permission.
   const cloudflare = signIn === undefined || homes === null ? undefined : createCloudflareSetup({
     ...signIn, origin: "settings",
+    // A guest finishing setup is asked about an OM Beacon already in the account (ADR-0376); adding a backup means to make another.
+    checkExisting: () => (readGuest() === null ? undefined : "guest"),
     prepare: () => pendingAdmissionHash(secrets),
     probe: (baseUrl) => probeHome(baseUrl, env.fetch === undefined ? {} : { fetch: env.fetch }),
     save: async (baseUrl) => (addRef !== undefined && (await addRef(baseUrl)) === "added" ? "ok" : "failed"),

@@ -17,6 +17,7 @@ function rig(over: Partial<CloudflareSignInServices> & { outcomes?: CloudflareSe
     finish: over.finish ?? finish,
     check: over.check ?? vi.fn(() => Promise.resolve({ kind: "connected", revokeFailed: false } as const)),
     ...(over.startPending === undefined ? {} : { startPending: over.startPending }),
+    ...(over.choose === undefined ? {} : { choose: over.choose }),
   };
   const onConnected = vi.fn();
   render(<CloudflareSignIn services={services} copy={copy} onConnected={onConnected} idPrefix="t" />);
@@ -101,5 +102,30 @@ describe("CloudflareSignIn (ADR-0349)", () => {
     const { onConnected } = rig({ isReturn: () => true, outcomes: [{ kind: "connected", revokeFailed: true }] });
     await userEvent.click(await screen.findByRole("button", { name: copy.continue }));
     expect(onConnected).toHaveBeenCalledOnce();
+  });
+
+  it("says You already use OM and signs in again with what the person picked (ADR-0376)", async () => {
+    const press = async (name: string): Promise<unknown> => {
+      const choose = vi.fn();
+      const start = vi.fn(() => Promise.resolve(true));
+      rig({ isReturn: () => true, start, choose, outcomes: [{ kind: "existing", guest: false, revokeFailed: false }] });
+      await screen.findByRole("heading", { name: copy.existing.heading });
+      await userEvent.click(screen.getByRole("button", { name }));
+      expect(start).toHaveBeenCalledOnce();
+      cleanup();
+      return choose.mock.calls[0]?.[0];
+    };
+    expect(await press(copy.existing.add)).toBe("link");
+    expect(await press(copy.existing.lost)).toBe("recover");
+    expect(await press(copy.existing.separate)).toBe("separate");
+  });
+
+  it("offers a guest only finishing its own, never adding or recovering", async () => {
+    rig({ isReturn: () => true, outcomes: [{ kind: "existing", guest: true, revokeFailed: true }] });
+    expect(await screen.findByText(copy.existing.guestBody)).toBeTruthy();
+    expect(screen.getByRole("button", { name: copy.existing.guestFinish })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: copy.existing.add })).toBeNull();
+    expect(screen.queryByRole("button", { name: copy.existing.lost })).toBeNull();
+    expect(screen.getByText(copy.revokeFailed)).toBeTruthy();
   });
 });
