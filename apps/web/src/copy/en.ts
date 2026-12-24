@@ -759,6 +759,7 @@ const onboardingBase: OnboardingCopy = {
           release: "OM could not check that its files are signed, so nothing was set up. Try again later, or use Other ways.",
           no_account: "The sign-in did not show an account to set it up in. Sign in at cloudflare.com once, then try again.",
           no_free_name: "Your account already has many OM delivery services. Remove one you do not use at cloudflare.com, then try again.",
+          not_confirmed: "Nothing was changed. Sign in again with the account you want to use.",
           wrong_account: "That sign-in is for a different Cloudflare account. Sign in with the one your Beacon is in.",
           cannot_update: "This can't be updated from here, so nothing was changed.",
           same_account: "Your main Beacon is in this Cloudflare account. A backup here would stop with it, so nothing was made. Sign in with another account.",
@@ -801,6 +802,14 @@ const onboardingBase: OnboardingCopy = {
             },
           },
           which: "You have more than one Beacon here. Which one do you mean?",
+          act: { recover: (script: string) => `Take over ${script}`, start_over: (script: string) => `Delete ${script} and start over` },
+          // The second sign-in is for another account or Beacon than the one confirmed: both are named, and nothing happened yet.
+          other: {
+            heading: "This is a different Beacon",
+            body: (here: { readonly account: string; readonly script: string }, before?: { readonly account: string; readonly script?: string }) =>
+              `You are now signed in to ${here.account}, and the Beacon there is ${here.script}. ${before === undefined ? "OM can\u2019t tell which one you chose before." : `Before, you chose ${before.script === undefined ? "a Beacon" : before.script} in ${before.account}.`} Nothing was changed.`,
+            no: "Stop, change nothing",
+          },
         },
       },
       otherWay: "Set up with Cloudflare and GitHub",
@@ -2733,6 +2742,7 @@ export const leftBehindCopy = {
     release: "Your Beacon is still there.",
     no_account: "Your Beacon is still there.",
     no_free_name: "Your Beacon is still there.",
+    not_confirmed: "Your Beacon is still there.",
     same_account: "Your Beacon is still there.",
     maybe_changed: "OM can't tell whether your Beacon is gone. Try again: OM looks first.",
     deleted_not_made: "OM can't tell whether your Beacon is gone. Try again: OM looks first.",

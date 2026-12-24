@@ -49,3 +49,11 @@ Constitution (digest C-02, C-04 to C-06): it is a convenience of one distributio
 - Built: the function and its tests with a mock of Cloudflare's API (`apps/web/src/core/cfSetupPassthrough.test.ts`); `readInstallProfile` accepts a same-origin path; the web build turns the sign-in back on; release and site-stage carry `functions/`.
 - **Unchecked from the agent workspace** (it cannot reach Cloudflare): that the website's Pages project picks up `functions/` at the repository root (it should: Pages compiles `functions/` from the project root for git-connected projects, and `wrangler pages deploy` reads `./functions` beside `site/`), and the whole setup against a real account through it. The first live run on a preview of the website is that check.
 - If Cloudflare's API later answers web pages, the web build can point `VITE_OM_CF_API_URL` back to the API and the function can be removed.
+
+## Amendment 2026-12-24: a seventh call, deleting a Beacon
+
+"Start over on this Beacon" and "Remove my Beacon too" ([ADR-0377](ADR-0377-one-beacon-per-person-and-nothing-left-behind.md) decisions 2 and 3) need one more call, so the pass-through forwards seven, not six. Wherever the text above says six calls, read seven.
+
+- **Delete a Worker:** `DELETE /accounts/{id}/workers/scripts/{name}?force=true`. Exactly that query, no body. `{id}` and `{name}` are limited as in decision 2, so it can only name a Worker with one of the installer's names. Any other delete is refused before anything leaves.
+- **What it adds to the risk.** A person's token already allowed deleting Workers, so no scope was added. A mistaken or misused call through the function can now delete a Beacon and what is stored on it, where before it could only replace its program. The page therefore deletes only the account and Beacon the person confirmed by name (ADR-0377 decision 2).
+- The other rules hold unchanged for it: OM's own page only, stateless, nothing kept or logged. The pass-through test covers the accepted form and the refused ones.

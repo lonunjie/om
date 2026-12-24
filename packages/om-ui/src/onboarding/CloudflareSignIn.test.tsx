@@ -18,6 +18,7 @@ function rig(over: Partial<CloudflareSignInServices> & { outcomes?: CloudflareSe
     check: over.check ?? vi.fn(() => Promise.resolve({ kind: "connected", revokeFailed: false } as const)),
     ...(over.startPending === undefined ? {} : { startPending: over.startPending }),
     ...(over.choose === undefined ? {} : { choose: over.choose }),
+    ...(over.decline === undefined ? {} : { decline: over.decline }),
   };
   const onConnected = vi.fn();
   render(<CloudflareSignIn services={services} copy={copy} onConnected={onConnected} idPrefix="t" />);
@@ -124,6 +125,28 @@ describe("CloudflareSignIn (ADR-0349)", () => {
     expect(await press(copy.existing.lost, copy.existing.confirm.recover.yes)).toBe("recover");
     expect(await press(copy.existing.startOver, copy.existing.confirm.start_over.yes)).toBe("start_over");
     expect(await press(copy.existing.separate)).toBe("separate");
+  });
+
+  it("says on the button what happens to one of several Beacons", async () => {
+    const { finish } = rig({ isReturn: () => true, outcomes: [{ kind: "choose_beacon", action: "start_over", accountId: "a1", scripts: ["om-relay", "om-relay-2"] }] });
+    await userEvent.click(await screen.findByRole("button", { name: copy.existing.act.start_over("om-relay-2") }));
+    expect(finish.mock.calls[1]?.slice(1)).toEqual(["a1", "om-relay-2"]);
+    expect(screen.queryByText(copy.use("om-relay-2"))).toBeNull();
+  });
+
+  it("names both Beacons and asks again when the sign-in is for another one", async () => {
+    const other: CloudflareSetupOutcome = { kind: "confirm_other", action: "start_over", accountId: "b1", script: "om-relay", here: { account: "Work", script: "om-relay" }, before: { account: "Home", script: "om-relay" } };
+    const decline = vi.fn(() => Promise.resolve<CloudflareSetupOutcome>({ kind: "failed", reason: "not_confirmed", revokeFailed: false }));
+    const no = rig({ isReturn: () => true, decline, outcomes: [other] });
+    expect(await screen.findByText(copy.existing.other.body({ account: "Work", script: "om-relay" }, { account: "Home", script: "om-relay" }))).toBeTruthy();
+    expect(screen.getByText(copy.existing.confirm.start_over.body)).toBeTruthy(); // what is lost, again
+    await userEvent.click(screen.getByRole("button", { name: copy.existing.other.no }));
+    expect((await screen.findByRole("alert")).textContent).toBe(copy.failed.not_confirmed);
+    expect(no.finish).toHaveBeenCalledOnce();
+    cleanup();
+    const yes = rig({ isReturn: () => true, decline, outcomes: [other] });
+    await userEvent.click(await screen.findByRole("button", { name: copy.existing.act.start_over("om-relay") }));
+    expect(yes.finish.mock.calls[1]?.slice(1)).toEqual(["b1", "om-relay", true]);
   });
 
   it("offers a guest only finishing its own, never adding or recovering", async () => {

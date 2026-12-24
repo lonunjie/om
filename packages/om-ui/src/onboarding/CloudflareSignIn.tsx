@@ -13,6 +13,11 @@ export type CloudflareSetupStep = "signing_in" | "release" | "deploying" | "chec
  */
 export type ExistingChoice = "link" | "recover" | "start_over" | "separate";
 
+/** The two choices that change a Beacon that is there already. */
+export type ReplaceAction = "recover" | "start_over";
+/** A Beacon by the names the vendor shows. No `script`: the account has several and none was named. */
+export interface NamedBeacon { readonly account: string; readonly script?: string }
+
 /** Why a sign-in setup stopped. Nothing is stored on this device in any of these cases. */
 export type CloudflareSetupFailure =
   | "declined" // the person did not allow it on the vendor's page
@@ -25,6 +30,7 @@ export type CloudflareSetupFailure =
   | "no_free_name"
   | "wrong_account" // an update (ADR-0358): the sign-in is not for the account the Beacon is in
   | "cannot_update" // an update: this Beacon cannot take the release safely, so nothing was changed
+  | "not_confirmed" // the sign-in was for another account or Beacon than the one confirmed before, and the person said no to it
   | "same_account" // a backup: the sign-in is for the account the main Beacon is in (ADR-0377 decision 5)
   | "maybe_changed" // recovery or "start over": the answer was lost, so the Beacon may or may not have changed
   | "deleted_not_made" // "start over": the old Beacon is gone and the new one was not finished
@@ -37,7 +43,12 @@ export type CloudflareSetupOutcome =
   | { readonly kind: "connected"; readonly revokeFailed: boolean }
   | { readonly kind: "choose_account"; readonly accounts: readonly { readonly id: string; readonly name: string }[] }
   /** Recovery or "start over" in an account with several Beacons: the person says which. */
-  | { readonly kind: "choose_beacon"; readonly accountId: string; readonly scripts: readonly string[] }
+  | { readonly kind: "choose_beacon"; readonly action: ReplaceAction; readonly accountId: string; readonly scripts: readonly string[] }
+  /**
+   * Recovery or "start over", but this sign-in is not for what the person confirmed before it. Nothing was changed: both are named and the
+   * person is asked again. `before` is left out when it is not known.
+   */
+  | { readonly kind: "confirm_other"; readonly action: ReplaceAction; readonly accountId: string; readonly script: string; readonly here: NamedBeacon & { readonly script: string }; readonly before?: NamedBeacon }
   /**
    * The account already has an OM Beacon this device did not make, so nothing was made: the person says what they meant.
    * `guest`: this device already has its own new OM, which cannot be added to another one.
@@ -60,8 +71,10 @@ export interface CloudflareSignInServices {
   readonly isReturn: () => boolean;
   /** True when the page just reloaded into a newer version of the app for a sign-in the person already pressed: the block starts it again by itself. */
   readonly startPending?: () => boolean;
-  /** Finishes the return (no `accountId`) or carries on after the person chose an account, or one of its Beacons. */
-  readonly finish: (progress: (step: CloudflareSetupStep) => void, accountId?: string, scriptName?: string) => Promise<CloudflareSetupOutcome>;
+  /** Finishes the return (no `accountId`) or carries on after the person chose an account, or one of its Beacons; `confirmed` after `confirm_other`. */
+  readonly finish: (progress: (step: CloudflareSetupStep) => void, accountId?: string, scriptName?: string, confirmed?: boolean) => Promise<CloudflareSetupOutcome>;
+  /** The person said no at `confirm_other`: hands the permission back, changes nothing. */
+  readonly decline?: () => Promise<CloudflareSetupOutcome>;
   /** Asks a just-made delivery service again and stores it if it answers. No sign-in is needed. */
   readonly check: (baseUrl: string, progress: (step: CloudflareSetupStep) => void) => Promise<CloudflareSetupOutcome>;
   /** Remembers the choice over the next sign-in, which then makes a Beacon without asking again. */
@@ -85,9 +98,17 @@ export interface ExistingBeaconCopy {
   /** Closes this new OM and links the device to the one the person already has (ADR-0377 decision 4). */
   readonly guestUseExisting: string;
   /** Asked before the old setup value ends, and before anything is deleted: each says what is lost. */
-  readonly confirm: Readonly<Record<"recover" | "start_over", { readonly heading: string; readonly body: string; readonly yes: string; readonly no: string }>>;
+  readonly confirm: Readonly<Record<ReplaceAction, { readonly heading: string; readonly body: string; readonly yes: string; readonly no: string }>>;
   /** The account has several Beacons: which one is meant. */
   readonly which: string;
+  /** The button for one of them says what happens to it. */
+  readonly act: Readonly<Record<ReplaceAction, (script: string) => string>>;
+  /** The sign-in is for another account or Beacon than the one confirmed. */
+  readonly other: {
+    readonly heading: string;
+    readonly body: (here: NamedBeacon & { readonly script: string }, before?: NamedBeacon) => string;
+    readonly no: string;
+  };
 }
 
 /** Wording. Lives in the vendor group of the copy, the only place a vendor may be named (ADR-0186 decision 2). */
@@ -150,8 +171,9 @@ type State =
   | { readonly k: "working"; readonly step: CloudflareSetupStep | "opening" }
   | { readonly k: "choose"; readonly accounts: readonly { readonly id: string; readonly name: string }[] }
   | { readonly k: "not_answering"; readonly baseUrl: string; readonly revokeFailed: boolean }
-  | { readonly k: "existing"; readonly guest: boolean; readonly revokeFailed: boolean; readonly confirm?: "recover" | "start_over" }
-  | { readonly k: "choose_beacon"; readonly accountId: string; readonly scripts: readonly string[] }
+  | { readonly k: "existing"; readonly guest: boolean; readonly revokeFailed: boolean; readonly confirm?: ReplaceAction }
+  | { readonly k: "choose_beacon"; readonly action: ReplaceAction; readonly accountId: string; readonly scripts: readonly string[] }
+  | { readonly k: "confirm_other"; readonly ask: Extract<CloudflareSetupOutcome, { readonly kind: "confirm_other" }> }
   | { readonly k: "ready_revoke_failed" }
   | { readonly k: "failed"; readonly reason: CloudflareSetupFailure; readonly revokeFailed: boolean; readonly detail?: string };
 
@@ -169,7 +191,8 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
         switch (o.kind) {
           case "connected": if (o.revokeFailed) setState({ k: "ready_revoke_failed" }); else onConnected(); return;
           case "choose_account": setState({ k: "choose", accounts: o.accounts }); return;
-          case "choose_beacon": setState({ k: "choose_beacon", accountId: o.accountId, scripts: o.scripts }); return;
+          case "choose_beacon": setState({ k: "choose_beacon", action: o.action, accountId: o.accountId, scripts: o.scripts }); return;
+          case "confirm_other": setState({ k: "confirm_other", ask: o }); return;
           case "existing": setState({ k: "existing", guest: o.guest, revokeFailed: o.revokeFailed }); return;
           case "not_answering": setState({ k: "not_answering", baseUrl: o.baseUrl, revokeFailed: o.revokeFailed }); return;
           case "failed": setState({ k: "failed", reason: o.reason, revokeFailed: o.revokeFailed, ...(o.detail === undefined ? {} : { detail: o.detail }) });
@@ -223,9 +246,18 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
           <Text as="p">{copy.existing.which}</Text>
           <ul className="om-onb__accounts" aria-label={copy.existing.which}>
             {state.scripts.map((name) => (
-              <li key={name}><Button onClick={() => { setState({ k: "working", step: "deploying" }); settle(services.finish(progress, state.accountId, name)); }}>{copy.use(name)}</Button></li>
+              <li key={name}><Button variant={state.action === "start_over" ? "danger" : "secondary"} onClick={() => { setState({ k: "working", step: "deploying" }); settle(services.finish(progress, state.accountId, name)); }}>{copy.existing.act[state.action](name)}</Button></li>
             ))}
           </ul>
+        </>
+      ) : null}
+      {state.k === "confirm_other" ? (
+        <>
+          <Text as="h3" size="md" weight="bold">{copy.existing.other.heading}</Text>
+          <Text as="p" role="status">{copy.existing.other.body(state.ask.here, state.ask.before)}</Text>
+          <Text as="p">{copy.existing.confirm[state.ask.action].body}</Text>
+          <div className="om-onb__actions"><Button variant={state.ask.action === "start_over" ? "danger" : "primary"} onClick={() => { const { accountId, script } = state.ask; setState({ k: "working", step: "deploying" }); settle(services.finish(progress, accountId, script, true)); }}>{copy.existing.act[state.ask.action](state.ask.script)}</Button></div>
+          {services.decline === undefined ? null : <div className="om-onb__actions"><Button variant="quiet" onClick={() => { const no = services.decline; if (no !== undefined) settle(no()); }}>{copy.existing.other.no}</Button></div>}
         </>
       ) : null}
       {state.k === "existing" && state.confirm !== undefined ? (

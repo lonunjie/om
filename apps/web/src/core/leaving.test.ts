@@ -13,10 +13,13 @@ const NONE: Unfinished = { untold: false, channels: 0, mailboxes: 0, devices: { 
 const FINE = { othersHere: 0, friendUntold: false, copyHere: false, whose: "mine" } as const;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
+/** A guest's row; `days`: how far away the end of the 30-day grant is. */
+const guest = (state: string, days: number) => ({ guest_id: "9".repeat(32), state, redeemed_at: 1, expires_at: Math.floor(Date.now() / 1000) + days * 86_400 });
+
 async function rig(o: { backup?: boolean } = {}) {
   const secrets = createMemorySecretStore();
   for (const b of [BASE, ...(o.backup === true ? [BACKUP] : [])]) { await pendingAdmissionHash(secrets); await adoptAdmission(secrets, b); }
-  const net = { up: true, main: 200, sent: [] as string[], refuse: "", scripts: ["om-relay"] };
+  const net = { up: true, main: 200, sent: [] as string[], refuse: "", scripts: ["om-relay"], guests: [guest("live", 20), guest("expired", -40), guest("removed", -31)] as unknown[] | undefined };
   const fetchFn = ((url: string, init: RequestInit = {}) => {
     const u = new URL(url);
     net.sent.push(`${init.method ?? "GET"} ${u.host}${u.pathname}${u.search}`);
@@ -30,7 +33,8 @@ async function rig(o: { backup?: boolean } = {}) {
     if (net.main !== 200) return Promise.resolve(json({}, net.main));
     if (init.method === "DELETE") return Promise.resolve(new Response(null, { status: net.refuse !== "" && url.endsWith(net.refuse) ? 503 : 204 }));
     if (u.pathname === "/v1/devices") return Promise.resolve(json({ devices: [{ admission_hash: A, state: "live" }, { admission_hash: B, state: "live" }, { admission_hash: OLD, state: "removed" }] }));
-    return Promise.resolve(json([{ guest_id: "1", state: "live" }, { guest_id: "2", state: "expired" }, { guest_id: "3", state: "removed" }]));
+    if (net.guests === undefined) return Promise.resolve(json({}, 404));
+    return Promise.resolve(json(net.guests));
   }) as unknown as typeof fetch;
   const m = new Map<string, string>();
   const store: PendingStore = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } };
@@ -61,6 +65,19 @@ describe("who uses the Beacon", () => {
     expect(await r.leaving().look()).toEqual({ whose: "mine", guests: null, devices: null });
     r.net.up = true; r.net.main = 401;
     expect(await r.leaving().look()).toEqual({ whose: "shared", guests: null, devices: null });
+  });
+});
+
+describe("guests who may still have a mailbox there", () => {
+  it("counts a removed or expired guest until the 30 days are over", async () => {
+    const r = await rig();
+    r.net.guests = [guest("expired", -29), guest("removed", 10), guest("removed", -5), guest("expired", -31)];
+    expect(await r.leaving().look()).toEqual({ whose: "mine", guests: 3, devices: 2 });
+  });
+  it("does not take \"not found\" for nobody: a Beacon that stopped hosting guests answers so too", async () => {
+    const r = await rig();
+    r.net.guests = undefined;
+    expect(await r.leaving().look()).toEqual({ whose: "mine", guests: null, devices: 2 });
   });
 });
 

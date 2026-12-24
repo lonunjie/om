@@ -23,6 +23,8 @@ const release: engine.VerifiedRelease = { version: "0.4.0", worker: new Uint8Arr
 const memStore = (): engine.PendingStore => { const m = new Map<string, string>(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const locked: HomeProbeResult = { kind: "ok", baseUrl: BASE, providerId: "om", health: "healthy", admission: true };
 
+const EXISTING: engine.DeployResult = { kind: "existing", account: { id: "a".repeat(32), name: "Home" }, scripts: ["om-relay"] };
+
 /** A rig with the sign-in page "visited": start() records the authorize address, and the return address carries its state. */
 async function rig(origin: "first_run" | "settings", over: Partial<CloudflareSetupInput> = {}) {
   const store = memStore();
@@ -47,6 +49,18 @@ async function rig(origin: "first_run" | "settings", over: Partial<CloudflareSet
   const state = new URL(opened).searchParams.get("state") ?? "";
   page = `https://app.example/?code=c0de&state=${state}`;
   return { services, store, calls, save, probe, clearReturn, opened, setPage: (p: string) => { page = p; } };
+}
+
+/** A first run whose sign-in met a Beacon that is there already, so a choice is for that one. */
+async function meets() {
+  const r = await rig("first_run", { checkExisting: () => "new_device" });
+  expect((await r.services.finish(() => undefined)).kind).toBe("existing");
+  return r;
+}
+async function signInAgain(r: Awaited<ReturnType<typeof rig>>): Promise<void> {
+  await r.services.start();
+  const { state } = JSON.parse(r.store.getItem("om-cf-signin-v1") ?? "{}") as { state: string };
+  r.setPage(`https://app.example/?code=c1&state=${state}`);
 }
 
 describe("Sign in to Cloudflare setup (ADR-0349)", () => {
@@ -178,7 +192,7 @@ describe("Sign in to Cloudflare setup (ADR-0349)", () => {
 
   it("says the account already has a Beacon, hands the permission back and stores nothing; after a choice the next sign-in does not ask (ADR-0376)", async () => {
     vi.spyOn(engine, "fetchVerifiedRelease").mockResolvedValue({ ok: true, release });
-    const deploy = vi.spyOn(engine, "deployRelay").mockImplementation((_a, _r, _h, opts) => Promise.resolve(opts?.stopIfPresent === true ? { kind: "existing" } : { kind: "deployed", baseUrl: BASE, scriptName: "om-relay-2" }));
+    const deploy = vi.spyOn(engine, "deployRelay").mockImplementation((_a, _r, _h, opts) => Promise.resolve(opts?.stopIfPresent === true ? EXISTING : { kind: "deployed", baseUrl: BASE, scriptName: "om-relay-2" }));
     const r = await rig("first_run", { checkExisting: () => "new_device" });
     expect(await r.services.finish(() => undefined)).toEqual({ kind: "existing", guest: false, revokeFailed: false });
     expect(r.calls.filter((u) => u === profile.revokeUrl)).toHaveLength(1);
@@ -202,32 +216,57 @@ describe("Sign in to Cloudflare setup (ADR-0349)", () => {
 
   it("recovery and starting over act on the Beacon that is there, and a second try after \"start over\" deletes nothing (ADR-0377)", async () => {
     vi.spyOn(engine, "fetchVerifiedRelease").mockResolvedValue({ ok: true, release });
-    const deploy = vi.spyOn(engine, "deployRelay").mockResolvedValue({ kind: "deployed", baseUrl: BASE, scriptName: "om-relay" });
+    const deploy = vi.spyOn(engine, "deployRelay").mockImplementation((_a, _r, _h, opts) => Promise.resolve(opts?.stopIfPresent === true ? EXISTING : { kind: "deployed", baseUrl: BASE, scriptName: "om-relay" }));
     const run = async (choice: "recover" | "start_over") => {
-      const r = await rig("first_run", { checkExisting: () => "new_device" });
+      const r = await meets();
       r.services.choose?.(choice);
+      await signInAgain(r);
       await r.services.finish(() => undefined);
     };
+    const confirmed = { accountId: "a".repeat(32), script: "om-relay" };
     await run("recover");
-    expect(deploy.mock.calls.at(-1)?.[3]).toEqual(expect.objectContaining({ stopIfPresent: false, replace: expect.objectContaining({ mode: "new_secret" }) as unknown }));
+    expect(deploy.mock.calls.at(-1)?.[3]).toEqual(expect.objectContaining({ stopIfPresent: false, replace: expect.objectContaining({ mode: "new_secret", confirmed }) as unknown }));
     await run("start_over");
-    expect(deploy.mock.calls.at(-1)?.[3]).toEqual(expect.objectContaining({ replace: expect.objectContaining({ mode: "start_over" }) as unknown }));
+    expect(deploy.mock.calls.at(-1)?.[3]).toEqual(expect.objectContaining({ replace: expect.objectContaining({ mode: "start_over", confirmed }) as unknown }));
 
-    const r = await rig("first_run", { checkExisting: () => "new_device" });
+    const r = await meets();
     r.services.choose?.("start_over");
+    await signInAgain(r);
     await r.services.finish(() => undefined);
-    await r.services.start();
-    const state = (JSON.parse(r.store.getItem("om-cf-signin-v1") ?? "{}") as { state: string }).state;
-    r.setPage(`https://app.example/?code=c1&state=${state}`);
+    await signInAgain(r);
     await r.services.finish(() => undefined);
     expect(deploy.mock.calls.at(-1)?.[3]).toEqual(expect.objectContaining({ replace: expect.objectContaining({ mode: "new_secret", script: "om-relay" }) as unknown }));
   });
 
+  it("asks again, naming both, when the second sign-in is for another account, and only a yes to that one goes on", async () => {
+    vi.spyOn(engine, "fetchVerifiedRelease").mockResolvedValue({ ok: true, release });
+    const WORK = "b".repeat(32);
+    const deploy = vi.spyOn(engine, "deployRelay").mockImplementation((_a, _r, _h, opts) => Promise.resolve(
+      opts?.stopIfPresent === true ? EXISTING
+        : opts?.replace?.confirmed?.accountId === WORK && opts.replace.confirmed.script === "om-relay" ? { kind: "deployed", baseUrl: BASE, scriptName: "om-relay" }
+          : { kind: "confirm", account: { id: WORK, name: "Work" }, script: "om-relay" }));
+    const ask = { kind: "confirm_other", action: "start_over", accountId: WORK, script: "om-relay", here: { account: "Work", script: "om-relay" }, before: { account: "Home", script: "om-relay" } };
+    const r = await meets();
+    r.services.choose?.("start_over");
+    await signInAgain(r);
+    const revoked = () => r.calls.filter((u) => u === profile.revokeUrl).length;
+    expect(await r.services.finish(() => undefined)).toEqual(ask);
+    expect(revoked()).toBe(1); // the permission is kept for the answer
+    // No: the permission goes back, and the first choice still stands for its own account.
+    expect(await r.services.decline?.()).toEqual({ kind: "failed", reason: "not_confirmed", revokeFailed: false });
+    expect(revoked()).toBe(2);
+    await signInAgain(r);
+    expect(await r.services.finish(() => undefined)).toEqual(ask);
+    expect((await r.services.finish(() => undefined, WORK, "om-relay", true)).kind).toBe("connected");
+    expect(deploy.mock.calls.at(-1)?.[3]).toEqual(expect.objectContaining({ replace: expect.objectContaining({ mode: "start_over", confirmed: { accountId: WORK, script: "om-relay" } }) as unknown }));
+  });
+
   it("says when the old Beacon is gone and the new one is not finished, and when a change may have happened", async () => {
     vi.spyOn(engine, "fetchVerifiedRelease").mockResolvedValue({ ok: true, release });
-    const deploy = vi.spyOn(engine, "deployRelay").mockImplementation((_a, _r, _h, opts) => { opts?.replace?.deleting?.("om-relay"); return Promise.resolve({ kind: "failed", step: "upload", status: 403 }); });
-    const over = await rig("first_run");
+    const deploy = vi.spyOn(engine, "deployRelay").mockImplementation((_a, _r, _h, opts) => { if (opts?.stopIfPresent === true) return Promise.resolve(EXISTING); opts?.replace?.deleting?.("om-relay"); return Promise.resolve({ kind: "failed", step: "upload", status: 403 }); });
+    const over = await meets();
     over.services.choose?.("start_over");
+    await signInAgain(over);
     expect(await over.services.finish(() => undefined)).toEqual({ kind: "failed", reason: "deleted_not_made", revokeFailed: false });
     deploy.mockResolvedValue({ kind: "failed", step: "upload", status: 0 });
     const lost = await rig("first_run");
@@ -237,7 +276,7 @@ describe("Sign in to Cloudflare setup (ADR-0349)", () => {
 
   it("asks a guest, and not someone adding a backup", async () => {
     vi.spyOn(engine, "fetchVerifiedRelease").mockResolvedValue({ ok: true, release });
-    const deploy = vi.spyOn(engine, "deployRelay").mockResolvedValue({ kind: "existing" });
+    const deploy = vi.spyOn(engine, "deployRelay").mockResolvedValue(EXISTING);
     const guest = await rig("settings", { checkExisting: () => "guest" });
     expect(await guest.services.finish(() => undefined)).toEqual({ kind: "existing", guest: true, revokeFailed: false });
     deploy.mockResolvedValue({ kind: "deployed", baseUrl: BASE, scriptName: "om-relay-2" });

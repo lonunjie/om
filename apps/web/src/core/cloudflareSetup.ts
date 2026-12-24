@@ -66,8 +66,17 @@ const readMade = (store: PendingStore): string[] => {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-/** What the person picked on "You already use OM", and how far a "start over" got. */
-interface Picked { readonly choice: ExistingChoice; readonly at: number; readonly script?: string; readonly done?: true }
+/** The account and Beacon a choice was confirmed for. No `script`: the account had several and the person has not said which yet. */
+interface Target { readonly accountId: string; readonly accountName?: string; readonly script?: string }
+/** What the person picked on "You already use OM", for which Beacon, and how far a "start over" got (`deleted`, then `done`). */
+interface Picked { readonly choice: ExistingChoice; readonly at: number; readonly target?: Target; readonly deleted?: true; readonly done?: true }
+
+const readTarget = (v: unknown): Target | undefined => {
+  if (typeof v !== "object" || v === null) return undefined;
+  const t = v as { accountId?: unknown; accountName?: unknown; script?: unknown };
+  return typeof t.accountId !== "string" ? undefined
+    : { accountId: t.accountId, ...(typeof t.accountName === "string" ? { accountName: t.accountName } : {}), ...(typeof t.script === "string" ? { script: t.script } : {}) };
+};
 
 /** Set while the page reloads into a newer release that `freshen` put in place: the sign-in then starts by itself, once. */
 const START_AFTER_UPDATE = "om-cf-start-after-update-v1";
@@ -135,15 +144,24 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
   const { store } = input;
   const picked = (): Picked | undefined => {
     try {
-      const p = JSON.parse(store.getItem(CHOICE) ?? "null") as { choice?: unknown; origin?: unknown; at?: unknown; script?: unknown; done?: unknown } | null;
+      const p = JSON.parse(store.getItem(CHOICE) ?? "null") as { choice?: unknown; origin?: unknown; at?: unknown; target?: unknown; deleted?: unknown; done?: unknown } | null;
       if (p === null || p.origin !== input.origin || typeof p.at !== "number" || Date.now() < p.at || Date.now() - p.at > SIGNIN_MAX_MS) return undefined;
       if (p.choice !== "link" && p.choice !== "recover" && p.choice !== "separate" && p.choice !== "start_over") return undefined;
-      return { choice: p.choice, at: p.at, ...(typeof p.script === "string" ? { script: p.script } : {}), ...(p.done === true ? { done: true } : {}) };
+      const target = readTarget(p.target);
+      return { choice: p.choice, at: p.at, ...(target === undefined ? {} : { target }), ...(p.deleted === true ? { deleted: true } : {}), ...(p.done === true ? { done: true } : {}) };
     } catch { return undefined; }
   };
   const remember = (p: Picked): void => { try { store.setItem(CHOICE, JSON.stringify({ ...p, origin: input.origin })); } catch { /* the next sign-in asks again */ } };
   const chosen = (): ExistingChoice | undefined => picked()?.choice;
   const forgetChoice = (): void => { try { store.removeItem(CHOICE); } catch { /* it lapses on its own */ } };
+  /** The names of the accounts this sign-in listed, and what it found: a choice made now is for exactly that. */
+  const names = new Map<string, string>();
+  let found: Target | undefined;
+  /** What the person reads: the account's name, or its ID when the name is unknown or shared by both. */
+  const named = (t: Target, other?: Target): { readonly account: string; readonly script?: string } => ({
+    account: t.accountName === undefined ? t.accountId : t.accountName === other?.accountName && t.accountId !== other.accountId ? `${t.accountName} (${t.accountId})` : t.accountName,
+    ...(t.script === undefined ? {} : { script: t.script }),
+  });
   const madeHere = {
     has: (key: string): boolean => readMade(store).includes(key),
     add: (key: string): void => { try { store.setItem(MADE, JSON.stringify([...readMade(store).filter((k) => k !== key), key].slice(-16))); } catch { /* a retry then asks, and "Start a separate one" carries on */ } },
@@ -168,10 +186,11 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
     start: session.start,
     startPending: session.startPending,
     isReturn: session.isReturn,
-    choose: (choice) => { remember({ choice, at: Date.now() }); },
+    choose: (choice) => { remember({ choice, at: Date.now(), ...(found === undefined ? {} : { target: found }) }); },
     chosen,
     forgetChoice,
-    async finish(progress, accountId, scriptName) {
+    decline: async () => ({ kind: "failed", reason: "not_confirmed", revokeFailed: await giveBack() }),
+    async finish(progress, accountId, scriptName, confirmed) {
       if (!session.held() && accountId !== undefined) return { kind: "failed", reason: "expired", revokeFailed: false };
       const token = await session.permission(progress);
       if (typeof token !== "string") return token;
@@ -184,24 +203,47 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
       let hex: string;
       try { hex = await input.prepare(); } catch { return { kind: "failed", reason: "save", revokeFailed: await giveBack() }; }
       progress("deploying");
-      const pick = picked();
+      let pick = picked();
+      // The person was shown this account and this Beacon by name and said yes: from here on the choice is for it and nothing else.
+      if (confirmed === true && pick !== undefined && accountId !== undefined && scriptName !== undefined && (pick.target?.accountId !== accountId || pick.target.script !== scriptName)) {
+        const accountName = names.get(accountId);
+        pick = { choice: pick.choice, at: pick.at, target: { accountId, script: scriptName, ...(accountName === undefined ? {} : { accountName }) } };
+        remember(pick);
+      }
       // Only "someone else uses this account" (and a guest finishing) makes a second Beacon.
       const ask = pick?.choice === "separate" || pick?.choice === "recover" || pick?.choice === "start_over" ? undefined : input.checkExisting?.();
       // Once "start over" has made the new Beacon, another try must not delete it: it is only given this device's setup value again.
       const mode: ReplaceBeacon["mode"] | undefined = pick?.choice === "recover" || (pick?.choice === "start_over" && pick.done === true) ? "new_secret" : pick?.choice === "start_over" ? "start_over" : undefined;
-      const script = scriptName ?? pick?.script;
-      let deleted = pick?.choice === "start_over" && pick.done !== true && pick.script !== undefined;
+      const script = scriptName ?? (pick?.deleted === true ? pick.target?.script : undefined);
+      let deleted = pick?.choice === "start_over" && pick.done !== true && pick.deleted === true;
+      const target = pick?.target;
+      // Pressing one of several Beacons, on a button that says what happens to it, is the yes for that one; the account must match all the same.
+      const yes = target === undefined ? undefined : { accountId: target.accountId, ...((scriptName ?? target.script) === undefined ? {} : { script: scriptName ?? target.script }) };
       const replace: ReplaceBeacon | undefined = mode === undefined ? undefined : {
-        mode, ...(script === undefined ? {} : { script }),
-        deleting: (name) => { deleted = true; if (pick !== undefined) remember({ ...pick, script: name }); },
+        mode, ...(script === undefined ? {} : { script }), ...(yes === undefined ? {} : { confirmed: yes }),
+        deleting: (name) => { deleted = true; if (pick !== undefined && target !== undefined) remember({ ...pick, target: { ...target, script: name }, deleted: true }); },
       };
       const otherThan = input.otherThan?.();
       const d = await deployRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, release, hex, { ...(accountId === undefined ? {} : { accountId }), stopIfPresent: ask !== undefined, madeHere, ...(replace === undefined ? {} : { replace }), ...(otherThan === undefined ? {} : { otherThan }) });
       // A choice of account or Beacon keeps the permission for the next step; every other answer ends it.
-      if (d.kind === "choose_account") return { kind: "choose_account", accounts: d.accounts };
-      if (d.kind === "choose_beacon") return { kind: "choose_beacon", accountId: d.accountId, scripts: d.scripts };
+      if (d.kind === "choose_account") {
+        for (const a of d.accounts) names.set(a.id, a.name);
+        return { kind: "choose_account", accounts: d.accounts };
+      }
+      const action = pick?.choice === "start_over" ? "start_over" : "recover";
+      if (d.kind === "choose_beacon") return { kind: "choose_beacon", action, accountId: d.accountId, scripts: d.scripts };
+      if (d.kind === "confirm") {
+        const accountName = d.account.name ?? names.get(d.account.id);
+        if (accountName !== undefined) names.set(d.account.id, accountName);
+        const here: Target = { accountId: d.account.id, script: d.script, ...(accountName === undefined ? {} : { accountName }) };
+        return { kind: "confirm_other", action, accountId: here.accountId, script: d.script, here: { ...named(here, target), script: d.script }, ...(target === undefined ? {} : { before: named(target, here) }) };
+      }
       const revokeFailed = await giveBack();
-      if (pick?.choice === "start_over" && d.kind === "deployed") remember({ ...pick, script: d.scriptName, done: true });
+      if (pick?.choice === "start_over" && d.kind === "deployed") remember({ ...pick, ...(target === undefined ? {} : { target: { ...target, script: d.scriptName } }), deleted: true, done: true });
+      if (d.kind === "existing") {
+        const accountName = d.account.name ?? names.get(d.account.id);
+        found = { accountId: d.account.id, ...(accountName === undefined ? {} : { accountName }), ...(d.scripts.length === 1 ? { script: d.scripts[0] as string } : {}) };
+      }
       switch (d.kind) {
         case "existing": return { kind: "existing", guest: ask === "guest", revokeFailed };
         case "deployed": return check(d.baseUrl, progress, revokeFailed);

@@ -17,7 +17,10 @@ export type BeaconOwner = "mine" | "shared" | "friend";
 
 export interface BeaconUse {
   readonly whose: BeaconOwner;
-  /** People and devices admitted now; `null`: this device could not find out. */
+  /**
+   * People whose mailbox may still be on it, and devices admitted now; `null`: this device could not find out. A guest whose place ended keeps
+   * the mailbox for another 30 days (R-266), so it still counts until then.
+   */
   readonly guests: number | null;
   readonly devices: number | null;
 }
@@ -106,6 +109,11 @@ export interface LeavingInput {
   readonly wait?: (ms: number) => Promise<void>;
 }
 
+/** How long a guest's mailbox goes on working after the place ended (R-266, home-api.md section 3.4 rule 7). */
+const GUEST_FLOOR_S = 30 * 86_400;
+/** The list does not say when a place was ended early, only when it would have run out at the latest: until 30 days after that the mailbox may be there. */
+const mayHaveMailbox = (x: Record<string, unknown>): boolean => x.state === "live" || typeof x.expires_at !== "number" || Date.now() / 1000 < x.expires_at + GUEST_FLOOR_S;
+
 const count = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
 export function createLeaving({ env, set, reconnect, signIn, secrets = createIndexedDbSecretStore(env.indexedDB), store = browserSignInStore(), wait }: LeavingInput): Leaving {
@@ -115,19 +123,19 @@ export function createLeaving({ env, set, reconnect, signIn, secrets = createInd
 
   const ask = (base: string, admission: Uint8Array, path: string, method = "GET"): Promise<Response> =>
     doFetch(`${base}${path}`, { method, headers: { [ADMISSION_HEADER]: toBase64Url(admission) }, credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(ASK_MS) });
-  /** The live entries of one of the main secret's lists. `refused`: this device's secret is not the main one. `null`: no answer. */
-  async function live(base: string, admission: Uint8Array, path: string, rows: (body: unknown) => unknown): Promise<readonly Record<string, unknown>[] | "refused" | null> {
+  /** The entries of one of the main secret's lists that `counts`. `refused`: this device's secret is not the main one. `null`: no answer. `none`: what a "not found" means. */
+  async function listed(base: string, admission: Uint8Array, path: string, rows: (body: unknown) => unknown, counts: (row: Record<string, unknown>) => boolean, none: [] | null): Promise<readonly Record<string, unknown>[] | "refused" | null> {
     try {
       const r = await ask(base, admission, path);
-      if (r.status === 404) return []; // an older Beacon, which has none
+      if (r.status === 404) return none;
       if (r.status === 401 || r.status === 403) return "refused";
       if (!r.ok) return null;
       const list = rows(await r.json());
-      return Array.isArray(list) ? (list as Record<string, unknown>[]).filter((x) => x.state === "live") : null;
+      return Array.isArray(list) ? (list as Record<string, unknown>[]).filter(counts) : null;
     } catch { return null; }
   }
-  const devicesOf = (base: string, admission: Uint8Array) => live(base, admission, DEVICES_PATH, (b) => (b as { devices?: unknown }).devices);
-  const guestsOf = (base: string, admission: Uint8Array) => live(base, admission, "/v1/sponsorship/guests", (b) => b);
+  const devicesOf = (base: string, admission: Uint8Array) => listed(base, admission, DEVICES_PATH, (b) => (b as { devices?: unknown }).devices, (x) => x.state === "live", []); // "not found": an older Beacon, which admits none
+  const guestsOf = (base: string, admission: Uint8Array) => listed(base, admission, "/v1/sponsorship/guests", (b) => b, mayHaveMailbox, null); // "not found" is also the answer while hosting guests is turned off, so it says nothing about guests already there
 
   async function look(): Promise<BeaconUse | undefined> {
     if (main === undefined) return undefined;
