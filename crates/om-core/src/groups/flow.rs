@@ -174,6 +174,10 @@ pub struct GroupInviteRec {
     /// Outgoing, on an admin's device: the person asked through this link; `invited_by` is who made it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_link: Option<ViaLink>,
+    /// Between the devices of one account (ADR-0380), the other device (hex): the one invited on an outgoing record, an
+    /// admin's included, and the one that invited this device on an incoming one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_device: Option<String>,
 }
 
 /// Requests made so far, and when the next one is due.
@@ -1066,6 +1070,8 @@ pub struct GroupDetail {
     /// The group's links (ADR-0373), and whether this person may make one now.
     pub links: Vec<LinkView>,
     pub can_make_link: bool,
+    /// Another device of this person is not in the group yet, and why (ADR-0380).
+    pub own_device: Option<OwnDeviceView>,
 }
 
 /// Someone who cannot be let into the group until the block is lifted (ADR-0371).
@@ -1116,6 +1122,8 @@ pub struct JoinRequestView {
     /// They asked through this link (ADR-0373), and call themselves `claimed_name`: nobody has checked that.
     pub link: Option<String>,
     pub claimed_name: Option<String>,
+    /// Not a new person: a member wants to use the group on another device of theirs (ADR-0380).
+    pub own_device: bool,
 }
 
 /// A service or bridge member of a Room: it reads everything said in the Room.
@@ -1493,8 +1501,11 @@ macro_rules! env {
     };
 }
 
+/// A person's other device joins their groups (ADR-0380). After `env!`, which it uses.
+mod own_devices;
 /// Coming back to the branch that counts (ADR-0367). After `env!`, which it uses.
 mod readd;
+pub use own_devices::{OWN_DEVICES, OwnDeviceState, OwnDeviceView, OwnDeviceWait, OwnDevices};
 
 // ---- intent bodies -----------------------------------------------------------------------------------------------
 
@@ -1582,20 +1593,17 @@ fn build_intent_body(
     ]))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn device_intent_body(
     parent: &GroupState,
     rng: &mut dyn RngCore,
     operation: u64,
+    auth: u64,
     who: &Principal,
     incarnation: &[u8],
     device: &[u8],
     head: &crate::crypto::binding::Acs,
 ) -> Vec<u8> {
-    let auth = if operation == op::DEVICE_REMOVE_REVOKED {
-        4
-    } else {
-        1
-    };
     build_intent_body(
         parent,
         &rand16(rng),
@@ -2398,6 +2406,7 @@ impl AppState {
                 invited_by: None,
                 link: None,
                 via_link: None,
+                own_device: None,
             },
         );
         rep.events.push(GroupEvent::InviteSent {
@@ -2432,7 +2441,8 @@ impl AppState {
             return err("bad_invite_state");
         }
         // The relationship must still be Active and still be the inviter.
-        if self.group_active_peer(&inv.relationship_id)? != un(&inv.peer_account)? {
+        if self.group_invite_peer(&ctx.my_account, &inv.relationship_id)? != un(&inv.peer_account)?
+        {
             return err("relationship_not_active");
         }
         let kp = mls(ctx.engine.key_package_for(env!(ctx), inv.profile))?;
@@ -2446,7 +2456,9 @@ impl AppState {
         let consent = (inv.offer.as_deref())
             .map(|o| {
                 // A repeated answer still says when the person said yes, not when their device repeated it.
-                let given_at = inv.given_at.unwrap_or(ctx.now_ms / 1000);
+                let given_at = (inv.given_at)
+                    .filter(|_| inv.own_device.is_none())
+                    .unwrap_or(ctx.now_ms / 1000);
                 Ok((self.group_consent(ctx, o, &releases, given_at)?, given_at))
             })
             .transpose()?;
@@ -2527,7 +2539,9 @@ impl AppState {
                 return err("release_mismatch");
             }
         }
-        let body = if inv.rejoin.is_some() {
+        let body = if inv.own_device.is_some() {
+            self.group_own_add(ctx, &g, &inv)?
+        } else if inv.rejoin.is_some() {
             if self.group_carriage.outbox.len() + self.group_dir(&conv).len().saturating_sub(1)
                 > super::carriage::MAX_OUTBOX
             {
@@ -2558,10 +2572,12 @@ impl AppState {
             .iter()
             .map(|r| un(&r.key_package))
             .collect::<R<Vec<_>>>()?;
-        // A returning member's own devices are never refused by the leaf limit (ADR-0284 rule 3).
+        // A returning member's own devices are never refused by the leaf limit (ADR-0284 rule 3), and another device of a
+        // member only by the one every member's device checks.
         let gid = self.group_mls_id(&conv)?;
         let cap = product_leaf_cap(ctx.large_rooms);
-        if inv.rejoin.is_none() && !leaves_fit(&*ctx.engine, &gid, kps.len(), Some(cap))? {
+        let cap = (inv.rejoin.is_none() && inv.own_device.is_none()).then_some(cap);
+        if inv.rejoin.is_none() && !leaves_fit(&*ctx.engine, &gid, kps.len(), cap)? {
             return err("group_full");
         }
         if !adds_fit(&*ctx.engine, &gid, kps.len())? {
@@ -2660,6 +2676,13 @@ impl AppState {
         self.group_leaving.remove(&key);
         self.group_room_queue.remove(&key);
         self.group_past.remove(&key);
+        let own: Vec<String> = (self.group_invites.values())
+            .filter(|i| i.own_device.is_some() && i.conversation_id == key)
+            .map(|i| i.id.clone())
+            .collect();
+        for id in own {
+            self.group_member_invite_forget(&id, false);
+        }
         self.group_links.retain(|_, l| l.conversation_id != key);
         self.group_link_ends.retain(|_, (room, _)| *room != key);
         let links = &self.group_links;
@@ -2855,11 +2878,10 @@ impl AppState {
         let actor = un(&e.actor_account)?;
         let intent = Intent::decode(&un(&e.intent_body)?)?;
         if matches!(intent.operation, op::DEVICE_ADD | op::DEVICE_REMOVE_REVOKED) {
-            self.rejoin_coordinator(
-                &before,
-                ctx.engine.device_id(),
-                &Principal::account(actor.clone()),
-            )?;
+            let who = Principal::account(actor.clone());
+            self.group_device_committer(&before, &intent, ctx.engine.device_id(), &who)?;
+            // An account state that arrived since the Commit was prepared may have taken the added device out.
+            self.group_own_change_current(&conv, &before, &intent, &who)?;
         }
         let after = self.group_journal_accept(intent_id, &mut *ctx.engine)?;
         self.group_after_change(&conv, &before, &after, &actor, ctx.now_ms, rep);
@@ -2887,8 +2909,9 @@ impl AppState {
                 .collect();
             self.group_invites.get_mut(&inv.id).expect("found").state = InviteState::Done;
             // A member's invitee has no relationship with this device: the Welcome goes to the device they released.
-            let to = match (&inv.invited_by, inv.releases.first()) {
-                (Some(_), Some(r)) => Target::Device {
+            let direct = inv.invited_by.is_some() || inv.own_device.is_some();
+            let to = match (direct, inv.releases.first()) {
+                (true, Some(r)) => Target::Device {
                     account: un(&inv.peer_account)?,
                     device: un(&r.device)?,
                 },
@@ -2948,6 +2971,7 @@ impl AppState {
                     && i.state == InviteState::Accepted
                     && i.conversation_id == key
                     && i.intent_id.is_none()
+                    && i.own_device.is_none() // `group_own_step`
                     && !self.group_needs_yes(i, &g)
             })
             .map(|i| i.id.clone());
@@ -3551,6 +3575,7 @@ impl AppState {
         };
         let (b, a) = (acc(before), acc(after));
         self.group_member_invites_after(conv, after);
+        self.group_own_changed(conv, !a.is_subset(&b));
         self.group_links_after(conv, after);
         let person = |field: &str, p: &Principal| {
             let (from, to) = match field {
@@ -5156,7 +5181,7 @@ impl AppState {
                 },
                 Sender::Relationship(rel),
             ) => {
-                let peer = self.group_active_peer(&rel)?;
+                let peer = self.group_invite_peer(&ctx.my_account, &rel)?;
                 if self.group_invited_again(&invite_id, &rel, profile) {
                     // The person said yes to this very invitation; only its Commit was on a losing branch (ADR-0367).
                     let i = self.group_invites.get_mut(&invite_id).expect("found");
@@ -5166,6 +5191,10 @@ impl AppState {
                     }
                     i.state = InviteState::Offered;
                     self.group_accept(ctx, &invite_id, vec![], &mut rep)?;
+                    return Ok(rep);
+                }
+                if rel == OWN_DEVICES {
+                    self.group_own_invited(ctx, &invite_id, &name, profile, offer, &mut rep)?;
                     return Ok(rep);
                 }
                 let open = self
@@ -5205,6 +5234,7 @@ impl AppState {
                         invited_by: None,
                         link: None,
                         via_link: None,
+                        own_device: None,
                     },
                 );
                 rep.events.push(GroupEvent::InviteReceived { invite_id });
@@ -5233,6 +5263,12 @@ impl AppState {
                 i.given_at = (i.consent.as_deref())
                     .and_then(|x| un(x).ok())
                     .and_then(|x| crate::groups::member_invite::InviteConsent::given(&x));
+                if i.own_device.is_some() {
+                    // Another device of this account: `group_own_step` goes on from here.
+                    i.ask = None;
+                    self.group_own.look_again();
+                    return Ok(rep);
+                }
                 rep.events.push(GroupEvent::InviteAccepted {
                     invite_id: invite_id.clone(),
                 });
@@ -5457,6 +5493,7 @@ impl AppState {
         done.state = InviteState::Done;
         done.conversation_id = h(&st.conversation_id);
         self.group_member_invites_joined(&st.conversation_id, ctx.now_ms / 1000);
+        self.group_own_changed(&st.conversation_id, true);
         rep.events.push(GroupEvent::Joined {
             conversation_id: st.conversation_id,
         });
@@ -5527,7 +5564,16 @@ impl AppState {
         let bound = if ci.added.is_empty() || scope_admit.is_some() {
             vec![]
         } else {
-            match self.group_bind(&h(conv), &ci.added, None) {
+            let bound = match (
+                super::own_device::device_op(&intent_body)?,
+                ci.added.as_slice(),
+            ) {
+                (Some(o), [leaf]) => {
+                    (self.group_bind_named(&h(conv), &o, leaf)).map(|bound| vec![bound])
+                }
+                _ => self.group_bind(&h(conv), &ci.added, None),
+            };
+            match bound {
                 Ok(b) => b,
                 Err(_) => {
                     rep.events
@@ -5578,7 +5624,8 @@ impl AppState {
             if committer != actor_device {
                 return err("not_authorized");
             }
-            self.rejoin_coordinator(&before, committer, &Principal::account(account.clone()))?;
+            let who = Principal::account(account.clone());
+            self.group_device_committer(&before, &intent_body, committer, &who)?;
         }
         let profile = ctx.engine.group_profile(&self.group_mls_id(conv)?).ok();
         let out = self.group_receive_commit(
@@ -5667,6 +5714,9 @@ impl AppState {
         let caps = g.capabilities_of(&Principal::account(account.clone()));
         if crate::calls::group_call::is_call_signal(&d.plaintext) {
             return self.group_call_in(ctx, conv, &d.sender, d.epoch, &d.plaintext, &caps, rep);
+        }
+        if own_devices::is_support(&d.plaintext) {
+            return self.group_support_in(ctx, conv, &d.sender, &d.plaintext, rep);
         }
         let no_links = (g.moderation()).no_links(&Principal::account(account.clone()));
         let typed = d.plaintext.first() != Some(&b'{');
@@ -5999,6 +6049,7 @@ impl AppState {
                             && self.group_needs_yes(i, &g)
                     })
                     .map(|i| JoinRequestView {
+                        own_device: i.own_device.is_some(),
                         invite_id: i.id.clone(),
                         account: i.peer_account.clone(),
                         display: self.group_contact_name(&i.peer_account),
@@ -6011,6 +6062,7 @@ impl AppState {
                     })
                     .collect();
                 Ok(GroupView::Group(Box::new(GroupDetail {
+                    own_device: self.group_own_view(&g, &me),
                     invitations: self.group_invitations(&g, admits),
                     links: self.group_link_views(&g, &me),
                     can_make_link: admits
@@ -6117,6 +6169,7 @@ impl AppState {
                     .values()
                     .filter(|i| {
                         i.dir == InviteDir::Incoming
+                            && i.own_device.is_none()
                             && (matches!(i.state, InviteState::Offered | InviteState::Accepted)
                                 || (i.link.is_some() && i.state == InviteState::Expired))
                     })

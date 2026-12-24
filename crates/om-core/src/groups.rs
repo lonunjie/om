@@ -119,6 +119,7 @@ pub mod member_invite;
 pub mod migration;
 pub mod mls;
 pub mod moderation;
+mod own_device;
 pub mod rejoin;
 pub mod room;
 pub mod store;

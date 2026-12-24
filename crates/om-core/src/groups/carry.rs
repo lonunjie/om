@@ -16,7 +16,7 @@ use super::flow::{
     DeviceRelease, GroupCtx, GroupEvent, GroupReply, GroupWire, InviteDir, InviteState, Outbound,
     Sender, Target,
 };
-use super::{GroupError, GroupState, R, err};
+use super::{GroupError, GroupState, Intent, Principal, R, err};
 use crate::control;
 use crate::crypto::binding::{Acs, Credential};
 use crate::crypto::delivery;
@@ -29,6 +29,7 @@ use std::collections::BTreeSet;
 
 mod link;
 mod member_invite;
+mod own_device;
 mod readd;
 pub(super) use link::{LinkAskDone, release_hashes};
 
@@ -868,7 +869,7 @@ impl AppState {
         for (d, _, _) in added {
             let d = un(d)?;
             let pr = self
-                .carry_invite_peer(&d)
+                .carry_invite_peer(conversation_id, &d)
                 .ok_or(GroupError("member_evidence_missing"))?;
             evidence.push(DeviceEvidence {
                 device: d
@@ -882,10 +883,15 @@ impl AppState {
         // D93: the signed head of each added account this device can evidence goes with the Commit, as it goes
         // with a Welcome, so a member that never met the new person can still prove the new leaves. The
         // committer's own account is left out: every receiver already holds a head for it, or it could not
-        // verify the committer at all.
+        // verify the committer at all. A change to a member's devices brings that member's newest state, which
+        // a receiver may not hold yet (ADR-0380).
         let me = hex(&env.account_id);
-        let others: Vec<(String, String, String)> =
+        let changed = self.carry_device_change_account(&intent);
+        let mut others: Vec<(String, String, String)> =
             added.iter().filter(|(_, a, _)| *a != me).cloned().collect();
+        if let Some(a) = changed.filter(|a| !others.iter().any(|(_, x, _)| x == a)) {
+            others.push((String::new(), a, String::new()));
+        }
         let heads = self.carry_heads_for(env, conversation_id, &others, true)?;
         let body = FrameBody::Commit {
             intent,
@@ -919,8 +925,21 @@ impl AppState {
         }])
     }
 
-    /// The route the invitee released for a device, kept under the invite's room until the Welcome gives the Room.
-    fn carry_invite_peer(&self, device: &[u8]) -> Option<&cg::PeerRoute> {
+    /// The route the invitee released for a device, kept under the invite's room until the Welcome gives the Room. A
+    /// device invited to several groups released another route for each.
+    fn carry_invite_peer(&self, conv: &str, device: &[u8]) -> Option<&cg::PeerRoute> {
+        let d = hex(device);
+        let of_group = (self.group_invites.values())
+            .filter(|i| {
+                i.dir == InviteDir::Outgoing
+                    && i.conversation_id == conv
+                    && i.releases.iter().any(|r| r.device == d)
+            })
+            .max_by_key(|i| (i.intent_id.is_some(), i.created_ms))
+            .and_then(|i| self.group_carriage.peer(&invite_room(&i.id), device));
+        if of_group.is_some() {
+            return of_group;
+        }
         self.group_carriage
             .peers
             .iter()
@@ -1573,16 +1592,19 @@ impl AppState {
         {
             return RoomHeadVerdict::Ignore;
         }
+        let states: Vec<Acs> = (h.chain.iter())
+            .filter_map(|s| {
+                Acs::from_body(crate::crypto::cbor::decode(s).ok()?.get(1).ok()?.b().ok()?).ok()
+            })
+            .collect();
         let creds: Vec<Credential> = h
             .credentials
             .iter()
             .filter_map(|b| Credential::from_body(b).ok())
             .filter(|c| {
+                // Those of devices taken out since are kept: the chain does not verify without them.
                 c.account_id == acs.account_id
-                    && acs
-                        .credentials
-                        .iter()
-                        .any(|(d, x)| *d == c.device_id && *x == c.hash())
+                    && (states.iter()).any(|a| a.credentials.contains(&(c.device_id, c.hash())))
             })
             .collect();
         let rh = super::carriage::RoomHead {
@@ -1601,11 +1623,7 @@ impl AppState {
         else {
             return RoomHeadVerdict::Ignore;
         };
-        let at_generation = h.chain.iter().find_map(|s| {
-            let a =
-                Acs::from_body(crate::crypto::cbor::decode(s).ok()?.get(1).ok()?.b().ok()?).ok()?;
-            (a.generation == pinned.generation).then_some(a)
-        });
+        let at_generation = states.iter().find(|a| a.generation == pinned.generation);
         match at_generation {
             Some(a) if a.hash() != pinned.hash() => RoomHeadVerdict::Conflict,
             Some(_) if !held.conflict && acs.generation > pinned.generation => {
@@ -1989,6 +2007,7 @@ impl AppState {
                             if invite.intent_id.as_deref() == Some(&id) {
                                 invite.intent_id = None;
                                 invite.state = InviteState::Accepted;
+                                self.group_own.look_again();
                             }
                         }
                     }
@@ -2001,6 +2020,10 @@ impl AppState {
             };
             self.carry_outbox_add(&rep, gctx.now_ms / 1000)?;
             all.push(rep);
+        }
+        // What was just settled may be what a group waited for.
+        if self.group_own_due(gctx.now_ms) {
+            all.extend(self.group_own_step(gctx)?);
         }
         Ok(all)
     }
@@ -2033,7 +2056,11 @@ impl AppState {
             .find_map(|b| Credential::from_body(&b).ok())
             .map(|c| c.account_id);
         if own == Some(cred.account_id) {
-            return err("credential_not_committed");
+            // Perhaps a device linked since: this account's own newer state, on its way here, tells (ADR-0380).
+            return Ok(Trust::Hold {
+                refresh: vec![],
+                unanchored: vec![hex(&cred.account_id)],
+            });
         }
         let acct = hex(&cred.account_id);
         let rels: Vec<&crate::state::Relationship> = self
@@ -2609,7 +2636,8 @@ impl AppState {
                 .filter(|i| i.dir == InviteDir::Incoming && i.state == InviteState::Accepted)
                 .ok_or(GroupError("welcome_without_accepted_invite"))?;
             // After a request through a link nobody there is known yet (ADR-0373): the Welcome decides.
-            if invite.link.is_some() {
+            // Another device of this account says nothing about others there either (ADR-0380).
+            if invite.link.is_some() || invite.own_device.is_some() {
                 return self.carry_hold(held, "welcome_missing", vec![], vec![]);
             }
             let rel = self
@@ -2645,6 +2673,17 @@ impl AppState {
             return self.carry_hold(held, "welcome_missing", vec![], vec![]);
         }
         let conv = un(room)?;
+        let change = self.carry_device_change_in(room, &conv, &intent, &heads);
+        if let Some(c) = change.as_ref().filter(|c| c.missing) {
+            let account = hex(&c.op.who.id);
+            let refresh = self.group_contacts_of(&account);
+            let unanchored = if refresh.is_empty() {
+                vec![account]
+            } else {
+                vec![]
+            };
+            return self.carry_hold(held, "account_head_missing", refresh, unanchored);
+        }
         let claim = Claim {
             signed_binding: &binding,
             commit: &commit,
@@ -2717,6 +2756,7 @@ impl AppState {
                 }
                 RoomHeadVerdict::Advance(rh) => {
                     self.group_carriage.room_heads.insert(k, rh);
+                    self.group_own.look_again();
                 }
                 RoomHeadVerdict::Conflict => {
                     if let Some(rh) = self.group_carriage.room_heads.get_mut(&k) {
@@ -2729,7 +2769,14 @@ impl AppState {
         // Evidence for added devices: every credential chains to a validated head, every route verifies.
         let (mut ok, mut refresh, mut unanchored) = (vec![], vec![], vec![]);
         for e in &added {
-            match self.carry_trust(room, &e.credential)? {
+            let named = (change.as_ref())
+                .filter(|c| c.own_rule)
+                .and_then(|c| self.carry_trust_named(room, &c.op, &e.credential));
+            let trust = match named {
+                Some(cred) => Trust::Ok(cred),
+                None => self.carry_trust(room, &e.credential)?,
+            };
+            match trust {
                 Trust::Ok(cred) => {
                     if cred.device_id != e.device {
                         return err("route_for_another_device");
@@ -2828,6 +2875,7 @@ impl AppState {
                 }
                 RoomHeadVerdict::Advance(rh) => {
                     self.group_carriage.room_heads.insert(k, rh);
+                    self.group_own.look_again();
                 }
                 RoomHeadVerdict::Conflict => {
                     if let Some(rh) = self.group_carriage.room_heads.get_mut(&k) {
@@ -2869,7 +2917,7 @@ impl AppState {
             .relationships
             .get(&rel)
             .is_some_and(|r| r.state == RelState::Active && !r.blocked);
-        if !rel_ok && inv.link.is_none() {
+        if !rel_ok && inv.link.is_none() && inv.own_device.is_none() {
             return err("relationship_not_active");
         }
         let added_heads = self.carry_take_heads(room, &heads, &routes);
@@ -3127,6 +3175,36 @@ mod room_pin_tests {
         Acs::from_body(&unhex(&rh.state).unwrap())
             .unwrap()
             .generation
+    }
+
+    #[test]
+    fn a_device_of_this_account_that_is_not_known_yet_is_waited_for_and_a_revoked_one_refused() {
+        use crate::crypto::cbor::{V, encode};
+        let mut rng = InsecureTestRng::from_label(b"own-sibling");
+        let dev = Device::new(&mut rng);
+        let (account, dev_id) = (hex(&dev.account_id), dev.device_id);
+        let c = chain(&mut rng, dev, 3, true);
+        let knows = |states: usize, creds: usize| AppState {
+            acs_chain: c.signed[..states].iter().map(|s| hex(s)).collect(),
+            acs_credentials: c.creds[..creds].iter().map(|b| hex(b)).collect(),
+            ..AppState::default()
+        };
+        let signed = |i: usize| encode(&V::M(vec![(1, V::B(c.creds[i].clone()))]));
+        // before the news of the new device: nothing is accepted and nothing is lost
+        match knows(1, 1).carry_trust("room", &signed(1)) {
+            Ok(Trust::Hold { unanchored, .. }) => assert_eq!(unanchored, vec![account]),
+            _ => panic!("held until this account's own news comes"),
+        }
+        assert!(matches!(
+            knows(2, 2).carry_trust("room", &signed(1)),
+            Ok(Trust::Ok(_))
+        ));
+        // after the news that it was taken out
+        assert!(knows(3, 2).carry_trust("room", &signed(1)).is_err());
+        assert!(matches!(
+            knows(3, 2).carry_trust("room", &signed(0)),
+            Ok(Trust::Ok(cred)) if cred.device_id == dev_id
+        ));
     }
 
     #[test]

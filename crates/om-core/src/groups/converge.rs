@@ -517,7 +517,7 @@ impl AppState {
                     }
                     let mut then = self.clone();
                     then.group_devices.insert(conv, devices.clone());
-                    then.rejoin_coordinator(parent, &committer, &who)?;
+                    then.group_device_committer(parent, &intent, &committer, &who)?;
                     then.group_apply_at(parent, &intent, &who, parent.mls_epoch_ref + 1)?
                 } else {
                     self.group_apply_at(parent, &intent, &who, parent.mls_epoch_ref + 1)?

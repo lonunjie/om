@@ -386,3 +386,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0377 — One Beacon per person, and nothing left behind](ADR-0377-one-beacon-per-person-and-nothing-left-behind.md)
 - [ADR-0378 — A chat begun after linking reaches the other devices](ADR-0378-a-chat-begun-after-linking-reaches-the-other-devices.md)
 - [ADR-0379 — Easy for people, without giving up security or efficiency](ADR-0379-easy-for-people-without-giving-up-security.md)
+- [ADR-0380 — A person's other device joins their groups](ADR-0380-a-persons-other-device-joins-their-groups.md)

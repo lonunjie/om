@@ -8,6 +8,7 @@ use super::flow::{
     Outbound, Target, device_intent_body,
 };
 use super::journal::CommitPlan;
+use super::own_device::own_device_rule;
 use super::{GroupError, GroupState, Intent, Principal, R, b, err, op, req, target_of, u};
 use crate::crypto::binding::{Acs, Credential};
 use crate::crypto::{hex, sha256, unhex};
@@ -77,6 +78,13 @@ pub struct RejoinReview {
     removal: Option<String>,
     invite: Option<String>,
     declined: bool,
+}
+
+impl RejoinReview {
+    /// Whether this is about that account (hex) in that group (hex).
+    pub(super) fn is_of(&self, room: &str, account: &str) -> bool {
+        self.room == room && self.account == account
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -399,6 +407,7 @@ impl AppState {
                 &room,
                 ctx.rng,
                 op::DEVICE_REMOVE_REVOKED,
+                4,
                 &who,
                 &r.incarnation,
                 &old,
@@ -523,6 +532,7 @@ impl AppState {
             &room,
             ctx.rng,
             op::DEVICE_REMOVE_REVOKED,
+            4,
             &who,
             &member.incarnation,
             &old,
@@ -573,11 +583,26 @@ impl AppState {
             room,
             ctx.rng,
             op::DEVICE_ADD,
+            1,
             &who,
             &r.incarnation,
             &bytes(&r.device)?,
             &acs,
         ))
+    }
+
+    /// Who may make this change to a member's devices: the group's coordinator (ADR-0207), or whoever ADR-0380 names.
+    pub(super) fn group_device_committer(
+        &self,
+        room: &GroupState,
+        intent: &Intent,
+        device: &[u8],
+        account: &Principal,
+    ) -> R<()> {
+        if own_device_rule(room, intent, account) {
+            return Ok(());
+        }
+        self.rejoin_coordinator(room, device, account)
     }
 
     pub(super) fn rejoin_coordinator(
@@ -640,7 +665,9 @@ impl AppState {
         new_epoch: u64,
     ) -> R<GroupState> {
         let device_op = matches!(intent.operation, op::DEVICE_ADD | op::DEVICE_REMOVE_REVOKED);
-        if device_op {
+        if own_device_rule(parent, intent, actor) {
+            self.group_own_device_ok(parent, intent)?;
+        } else if device_op {
             let (target, _) = target_of(&intent.args)?;
             let device = b(req(&intent.args, 2)?)?;
             let generation = u(req(&intent.args, 3)?)?;
@@ -752,7 +779,7 @@ impl AppState {
     }
 }
 
-fn device_in(set: &std::collections::BTreeSet<[u8; 16]>, device: &[u8]) -> bool {
+pub(super) fn device_in(set: &std::collections::BTreeSet<[u8; 16]>, device: &[u8]) -> bool {
     <&[u8; 16]>::try_from(device).is_ok_and(|d| set.contains(d))
 }
 

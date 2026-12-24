@@ -148,6 +148,9 @@ A revoked device cannot regain future group secrets merely because an old KeyPac
    still proceed.
 4. Automatic new-device adds are GroupControlIntents deduplicated by `(AccountID, device_id, ACS generation)`, so
    several members racing to add the same device produce one add.
+5. A device change under ADR-0380 names a verified state of the member's account, the newest a receiver holds or an
+   earlier one on the way to it. A receiver that already knows a later state does not refuse the change for that: it
+   accepts it as every member does, and a device taken out since is then removed under rule 1.
 
 ## 7. Freeze gate
 

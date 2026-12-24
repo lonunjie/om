@@ -167,6 +167,11 @@ Default low-friction behavior:
 
 High-assurance groups may set `new_device_policy = admin_approval`.
 
+How it happens (ADR-0380): the member's device that is in the group invites the other one over the lane between the
+account's own devices, and commits `device.add` itself; with `admin_approval` an admin's device does, after that admin's
+yes. It is done only when every device in the group has said, inside the group's encryption, that its app accepts the
+rule. Until then the group stays as it is, and the member's page of the group says what it waits for.
+
 ## Device revocation
 
 ```text

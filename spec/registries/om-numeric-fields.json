@@ -7564,6 +7564,50 @@
         }
       ]
     },
+    "GroupRuleSupport": {
+      "top_level": true,
+      "fields": [
+        {
+          "key": 2,
+          "name": "conversation_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "the group it is said in; a receiver drops one that names another"
+        },
+        {
+          "key": 3,
+          "name": "rules",
+          "type": {
+            "array": {
+              "uint": [
+                1,
+                65535
+              ]
+            },
+            "n": [
+              1,
+              32
+            ]
+          },
+          "req": true,
+          "note": "the rules the sender's app accepts: 1 = a member's own device brings or takes out another device of that member (ADR-0380); unknown numbers are ignored"
+        },
+        {
+          "key": 4,
+          "name": "asks",
+          "type": {
+            "bool": null
+          },
+          "req": true,
+          "note": "the sender wants the receiver's own statement in return"
+        }
+      ]
+    },
     "GroupLinkServer": {
       "fields": [
         {

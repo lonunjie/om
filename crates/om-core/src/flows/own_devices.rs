@@ -8,6 +8,8 @@
 //! that same head lists it.
 
 use super::*;
+use crate::groups::GroupError;
+use crate::groups::carriage::{self, LaneBody};
 
 /// The in-session payload kind of these records, accepted only from another device of our own account. A client that does
 /// not know it ignores it.
@@ -25,6 +27,9 @@ const OP_TAKEN: u64 = 2;
 /// Our introduction into the lane, repeated until it is answered, and the answer: `{.., 4: 3 or 4, 5: lane, 6: introduction}`.
 const OP_HELLO: u64 = 3;
 const OP_HELLO_BACK: u64 = 4;
+/// A step of bringing another device into a group (ADR-0380): `{.., 4: 5, 5: event}`. The event is a group invitation or
+/// its answer as between contacts (kinds 15 to 17), with the account's own id in place of the conversation's.
+const OP_GROUP: u64 = 5;
 /// `offer_at_ms` of a device in the lane that answered: nothing is owed to it there.
 const MET: u64 = u64::MAX;
 const MAX_PER_PASS: usize = 4;
@@ -451,9 +456,53 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
     }
 
-    fn send_record(&mut self, dev: &str, fields: Vec<(u64, V)>) {
+    /// Hand a group invitation or its answer to the device of ours it is for. `relationship_unavailable`: there is no way
+    /// to it now, and nothing was sent.
+    pub(crate) fn own_group_lane(&mut self, dev: &str, body: &LaneBody) -> Result<(), GroupError> {
+        let no = GroupError("relationship_unavailable");
+        let (account, me) =
+            (self.st.device.as_ref()).map_or(Err(no), |d| Ok((d.account_id, d.device_id)))?;
+        let reached = (self.acs_head())
+            .is_some_and(|(head, ..)| h16(dev).is_ok_and(|d| preferences::eligible(&head, &d)));
+        if !reached {
+            return Err(no);
+        }
+        let clock = Hlc::next(
+            Hlc {
+                physical_ms: 0,
+                logical: 0,
+            },
+            self.now_ms,
+        );
+        let event = carriage::lane_event(self.rand16(), account, account, me, clock, body)?;
+        if self.send_record(dev, vec![(4, V::U(OP_GROUP)), (5, V::B(event))]) {
+            Ok(())
+        } else {
+            Err(no)
+        }
+    }
+
+    fn on_own_group(&mut self, sender: &[u8; 16], account: [u8; 32], bytes: &[u8]) -> Option<()> {
+        let (ev, body) = carriage::parse_lane_event(bytes).ok()?;
+        if ev.conversation_id != account
+            || ev.author_account != account
+            || ev.author_device != *sender
+        {
+            return None;
+        }
+        // What the group layer refuses is dropped whole; the other device repeats what still matters.
+        let before = self.st.app.group_carriage.clone();
+        let now_s = self.now_s();
+        let done = (self.st.app).carry_own_lane_in(&ev.event_id, sender, body, now_s);
+        if done.is_err() {
+            self.st.app.group_carriage = before;
+        }
+        Some(())
+    }
+
+    fn send_record(&mut self, dev: &str, fields: Vec<(u64, V)>) -> bool {
         let Some(account) = self.st.device.as_ref().map(|d| d.account_id) else {
-            return;
+            return false;
         };
         let mut m = vec![
             (0, V::U(KIND_OWN_DEVICES)),
@@ -462,7 +511,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             (3, V::B(account.to_vec())),
         ];
         m.extend(fields);
-        self.deliver_sibling(dev, &cbor::encode(&V::M(m)), true);
+        self.deliver_sibling(dev, &cbor::encode(&V::M(m)), true)
     }
 
     /// A record from another device of ours. `None` refuses it: it is malformed, or the sender or this device is not an
@@ -513,6 +562,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     }
                 }
                 self.send_intro(OP_TAKEN, &conv, &dev);
+            }
+            OP_GROUP => {
+                let event = p.get(5).ok()?.b().ok()?;
+                self.on_own_group(sender, head.account_id, event)?;
             }
             op @ (OP_TAKEN | OP_HELLO | OP_HELLO_BACK) => {
                 let conv = p.get(5).ok()?.t().ok()?.to_string();

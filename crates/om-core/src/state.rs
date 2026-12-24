@@ -1664,6 +1664,9 @@ pub struct AppState {
     /// Requests that came through them and are not decided yet. Additive.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub group_link_in: Vec<crate::groups::flow::LinkAsk>,
+    /// How far the account's other devices are on their way into this device's groups (ADR-0380). Additive.
+    #[serde(default)]
+    pub group_own: crate::groups::flow::OwnDevices,
     /// When this device looks again at what is due to end in a group (ms; ADR-0371). Not kept: looking early is harmless.
     #[serde(skip)]
     pub group_ends_next: BTreeMap<Hex, u64>,

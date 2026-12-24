@@ -836,6 +836,7 @@ impl AppState {
                 join_ref: rec.join_ref.clone(),
                 name: ask.name.clone(),
             }),
+            own_device: None,
         };
         self.group_member_invite_current(&inv, &g, ctx.now_ms / 1000)?;
         self.group_invites.insert(id.into(), inv);
@@ -856,6 +857,11 @@ impl AppState {
     pub(super) fn group_needs_yes(&self, inv: &GroupInviteRec, g: &GroupState) -> bool {
         if inv.rejoin.is_some() || inv.approved {
             return false;
+        }
+        if inv.own_device.is_some() {
+            // A member's further device (ADR-0380), asked for by the member.
+            return inv.invited_by.is_some()
+                && g.policy.new_device_policy == crate::groups::own_device::ADMIN_APPROVAL;
         }
         g.policy.join_rule == 2
             || (inv.via_link.is_some()
@@ -982,6 +988,7 @@ impl AppState {
                 ended: false,
             }),
             via_link: None,
+            own_device: None,
         };
         self.group_link_release(ctx, &mut inv)?;
         self.group_invites.insert(id.clone(), inv);

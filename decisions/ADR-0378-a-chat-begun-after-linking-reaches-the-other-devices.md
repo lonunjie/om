@@ -1,6 +1,7 @@
 # ADR-0378 — A chat begun after linking reaches the other devices
 
-- **Status:** Accepted for engineering for sections 1 to 4 (additive; no frozen object changed). Section 5 is an open question: nothing is built for it.
+- **Status:** Accepted for engineering for sections 1 to 4 (additive; no frozen object changed). Section 5 was an open question; it is decided by [ADR-0380](ADR-0380-a-persons-other-device-joins-their-groups.md).
+- **Amended by:** [ADR-0380](ADR-0380-a-persons-other-device-joins-their-groups.md) (section 5: option A).
 - **Date:** 2026-12-24
 - **Decided by:** the agent, within the job scope set by the operator: every linked device gets new chats and their messages, and the authority rules stay as they are.
 - **Class:** `additive_noncritical_extension` ([`PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md`](../docs/process/PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md)). One optional field in the device-link approval, one optional field in a device's introduction, one new in-session payload kind between an account's own devices.
@@ -55,6 +56,8 @@ Messages from before the handover come as history does today. A message that a d
 - **What a Beacon sees.** Each device of an account with linked devices has one more mailbox. It looks like the mailbox of a chat. As with a chat, a Beacon that serves several of the devices can guess from timing that they belong together.
 
 ### 5. Open: groups
+
+> **Decided since** by [ADR-0380](ADR-0380-a-persons-other-device-joins-their-groups.md): option A. The text below is the question as it stood.
 
 A group still appears only on the device that made or joined it, whether that was before or after the link. Nothing is built for it here.
 

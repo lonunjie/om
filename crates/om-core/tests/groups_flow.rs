@@ -5275,20 +5275,21 @@ fn pause(account: &str, until: Option<u64>) -> Setting {
 /// What device `i` commits by itself at `later_s` seconds, delivered everywhere.
 fn by_itself(devs: &mut [Dev], i: usize, later_s: u64) -> bool {
     let d = &mut devs[i];
-    let mut reps = d.app.group_converge(ctx_at!(d, later_s)).unwrap();
-    let Some(rep) = reps.pop() else {
-        return false;
-    };
-    let ev = pump(devs, i, rep);
+    let reps = d.app.group_converge(ctx_at!(d, later_s)).unwrap();
+    let ev: Vec<_> = (reps.into_iter())
+        .flat_map(|rep| pump(devs, i, rep))
+        .collect();
+    let mut committed = false;
     for (at, e) in ev {
         if let (true, GroupEvent::CommitPrepared { intent_id }) = (at == i, e) {
             let d = &mut devs[i];
             let step = GroupIntent::CommitAccepted { intent_id };
             let rep = d.app.group_do(ctx_at!(d, later_s), step).unwrap();
             pump(devs, i, rep);
+            committed = true;
         }
     }
-    true
+    committed
 }
 
 #[test]

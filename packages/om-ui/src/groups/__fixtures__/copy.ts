@@ -116,7 +116,10 @@ export const groupsTestCopy: GroupsCopy = {
   },
   page: {
     back: "Back", people: "People", more: "More controls", requests: "Waiting to join",
-    letIn: (n) => `Let in ${n}`, letInShort: "Let in", dontLetIn: (n) => `Decline ${n}`, dontLetInShort: "Decline", newPerson: "A new person", invitedBy: (n) => `Invited by ${n}`, secondOwner: "Make a second person an owner.",
+    letIn: (n) => `Let in ${n}`, letInShort: "Let in", dontLetIn: (n) => `Decline ${n}`, dontLetInShort: "Decline", newPerson: "A new person", invitedBy: (n) => `Invited by ${n}`,
+    deviceRequest: "Wants to use this group on another device",
+    ownDevice: { title: "Your other device", adding: "It joins by itself.", apps: (names, you) => `Waiting for ${[...names, ...(you ? ["your own device"] : [])].join(", ")} to update.`, admin: "An admin has to approve it.", service: "A service is in this group.", device: "It has not answered." },
+    secondOwner: "Make a second person an owner.",
     admins: "Admins", membersCan: "What members can do", joining: "Joining", safety: "Safety", recent: "Recent changes", noRecent: "No changes yet", nameAndDescription: "Name and description",
   },
   person: {

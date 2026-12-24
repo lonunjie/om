@@ -10,13 +10,15 @@ use crate::groups::member_invite::{InviteConsent, InviteOffer, key_package_hash}
 impl AppState {
     /// Whether this device holds the proof of the invited person's account (it asks their device for it, ADR-0229).
     pub(in crate::groups) fn carry_member_invite_ready(&self, inv: &GroupInviteRec) -> bool {
-        self.group_carriage
-            .peer_heads
-            .contains_key(&inv.peer_account)
-            && self
+        inv.own_device.is_some()
+            || self
                 .group_carriage
-                .peer_chains
+                .peer_heads
                 .contains_key(&inv.peer_account)
+                && self
+                    .group_carriage
+                    .peer_chains
+                    .contains_key(&inv.peer_account)
     }
 
     /// Whether this device can prove every member of `room` to a newcomer. The contacts whose proof it lacks are
@@ -83,7 +85,11 @@ impl AppState {
         Some(hex(signed))
     }
 
-    pub(in crate::groups) fn carry_member_invite_frame(&self, inv: &GroupInviteRec) -> R<Vec<u8>> {
+    pub(in crate::groups) fn carry_member_invite_frame(
+        &self,
+        ctx: &mut GroupCtx<'_>,
+        inv: &GroupInviteRec,
+    ) -> R<Vec<u8>> {
         let signed = |x: &Option<String>| un(x.as_deref().ok_or(GroupError("record_corrupt"))?);
         let room = invite_room(&inv.id);
         let releases = (inv.releases.iter())
@@ -99,13 +105,27 @@ impl AppState {
                 })
             })
             .collect::<R<_>>()?;
+        let head = if inv.own_device.is_some() {
+            let device =
+                (ctx.engine.device_id().try_into()).map_err(|_| GroupError("record_corrupt"))?;
+            let tip = self.carry_own_tip()?;
+            let head = if tip.control.contains(&device) && !tip.quarantined.contains(&device) {
+                let rnd = crate::crypto::rng::arr32(&mut *ctx.rng);
+                let (account, hash) = (&tip.account_id, tip.hash());
+                cg::sign_account_head(ctx.signer, &device, account, tip.generation, &hash, rnd)
+            } else {
+                (self.carry_cached_own_head()).ok_or(GroupError("no_controller_head"))?
+            };
+            self.carry_own_proof(head)?
+        } else {
+            self.carry_contact_head(&inv.peer_account)
+                .ok_or(GroupError("member_evidence_missing"))?
+        };
         cg::encode_frame(&FrameBody::MemberInvite {
             offer: signed(&inv.offer)?,
             consent: signed(&inv.consent)?,
             releases,
-            head: self
-                .carry_contact_head(&inv.peer_account)
-                .ok_or(GroupError("member_evidence_missing"))?,
+            head,
         })
     }
 

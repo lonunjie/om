@@ -29,6 +29,11 @@ describe("the alerts area", () => {
     expect(await passes(container)).toEqual([]);
   });
 
+  it("calls a member's other device a device, not a person (ADR-0380)", () => {
+    render(<SystemAlerts onUpdate={() => undefined} joins={{ count: 1, devices: true, group: "Family", occurrence: "d", open: () => undefined }} />);
+    expect(screen.getByText(c.joinDeviceLine("Family"))).toBeTruthy();
+  });
+
   it("says nothing when nothing is true", async () => {
     const { container } = render(<SystemAlerts onUpdate={() => undefined} freeUse={use(view(10, "healthy"))} update={update(() => false)} />);
     await new Promise((r) => setTimeout(r, 20));

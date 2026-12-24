@@ -49,6 +49,7 @@ impl AppState {
             .any(|(conv, p)| self.group_past_due(conv, p, now_ms))
             || self.group_member_invites_due(now_ms)
             || self.group_links_due(now_ms)
+            || self.group_own_due(now_ms)
             || (self.groups.iter()).any(|(conv, g)| self.group_ends_due(conv, g, now_ms))
     }
 
@@ -209,6 +210,9 @@ impl AppState {
         }
         if self.group_links_due(ctx.now_ms) {
             all.extend(self.group_links_step(ctx)?);
+        }
+        if self.group_own_due(ctx.now_ms) {
+            all.extend(self.group_own_step(ctx)?);
         }
         Ok(all)
     }
@@ -988,6 +992,16 @@ impl AppState {
                     return Ok(());
                 };
                 inv.intent_id = None;
+                if inv.own_device.is_some() {
+                    // Looked at afresh on this branch (ADR-0380).
+                    let id = inv.id.clone();
+                    if inv.invited_by.is_some() {
+                        self.group_member_invite_forget(&id, true);
+                    } else {
+                        self.group_own_again(&id, ctx.now_ms);
+                    }
+                    return Ok(());
+                }
                 // The member whose invitation it was asks again, with a new KeyPackage if it is needed (ADR-0372).
                 if inv.invited_by.is_some() {
                     let id = inv.id.clone();

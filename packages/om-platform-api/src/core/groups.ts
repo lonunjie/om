@@ -199,6 +199,17 @@ export interface GroupJoinRequestView {
   /** They asked through this link of the group (its `joinRef`), and call themselves `claimedName`: nobody has checked that. */
   readonly link?: string | null;
   readonly claimedName?: string | null;
+  /** A member's other device, not a new person (ADR-0380). Missing on older Core builds. */
+  readonly ownDevice?: boolean;
+}
+
+/**
+ * Why another device of this person is not in the group yet (ADR-0380): it is being added, `waitingFor` have apps that are too old or
+ * were not opened since, an admin has to approve it, a service is in the group, or that device has not answered.
+ */
+export interface GroupOwnDeviceView {
+  readonly state: "adding" | "apps" | "admin" | "service" | "device";
+  readonly waitingFor: readonly { readonly account: string; readonly display: string | null; readonly you: boolean }[];
 }
 
 /** One link of the group (ADR-0373), as every member sees it. */
@@ -480,6 +491,8 @@ export interface GroupDetailView {
   /** When this person may send their next message (ms, may be past); sending earlier is refused with `slow_mode`. `null`: now. */
   readonly nextMessageMs?: number | null;
   readonly joinRequests?: readonly GroupJoinRequestView[];
+  /** `null` when every device of this person is in the group. Missing on older Core builds. */
+  readonly ownDevice?: GroupOwnDeviceView | null;
   /** This person's own unfinished invitations into the group (ADR-0372). Missing on older Core builds. */
   readonly invitations?: readonly GroupInvitationView[];
   /** The group's links, and whether this person may make one (ADR-0373). Missing on older Core builds. */

@@ -1,6 +1,6 @@
 # Design summary: groups
 
-<!-- sources: c446018d1a20fd65881fdb2eac94672c24823fa60223789d9437c67162ed3e9c -->
+<!-- sources: 1c75e083039e0f057f8bb565588ed8140cf53f1024290b4c016f659828fb92cd -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Group code itself needs the originals in full.
@@ -24,11 +24,12 @@
 ## Joining, links, leaving
 - Nobody is added without consent: invite over the 1:1 relationship, invitee accepts and releases KeyPackages for this group, then the MLS Add. A Welcome with no accepted invitation is dropped. [GROUP_CHAT_ARCHITECTURE §Adding a person; ADR-0128 §Decision]
 - The invite card shows name, inviter and count, never member names before the one-tap Join. Members see each other: no "hide member list". [ADR-0189 §3 Room defaults]
-- Under `invite_only` the add is still authored by a holder of `room.manage_admission` (an admin), automatically; "waiting for an admin to be online" is expected. [ADR-0189 §Not decided here]
+- Under `invite_only` the add is still authored by a holder of `room.manage_admission` (an admin), automatically. [ADR-0189 §Not decided here]
 - A member's invitation needs the inviter's signed offer (group only as a commitment) and the invitee's signed consent over it and its KeyPackages. One admin device at a time checks both and adds as itself; the invitee accepts that group's Welcome only if the state holds the inviter and lets the signer admit. [ADR-0372 §Decision]
 - Links carry an opaque rotatable `join_ref`, never the ConversationID; they die when the issuer loses `room.invite`; `max_uses` counted in group state; admin approval by default. [GROUP_CHAT_ARCHITECTURE §Invites; ADR-0128 §Decision]
 - An answering admin's device reads a link's requests with its own key and adds as itself. When a seed-holding person or device goes, it ends. [ADR-0373 §Decision]
 - A member's new authorized device joins without approval by default; removing a person removes all their device leaves and advances the epoch. [GROUP_CHAT_ARCHITECTURE §New device for an existing group member; GROUP_CHAT_ARCHITECTURE §Removing a person]
+- Their own device adds it, once every device accepts it inside MLS. [ADR-0380 §Decision]
 - On learning a device is revoked or quarantined, a member stops sending until a Commit removes it; any member may commit that removal. In CONTROL_CONFLICT or SAFETY_FREEZE no device of that account is added. [GROUP_COMMIT_AND_STATE_CONVERGENCE §6.1 Account-control events]
 - After owner recovery, "Ask to rejoin" is advisory: a member reviews, removes the revoked device, then invites normally. [ADR-0207 §Decision]
 

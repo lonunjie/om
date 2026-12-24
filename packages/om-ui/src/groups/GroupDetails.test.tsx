@@ -74,6 +74,26 @@ describe("the group's page on a phone", () => {
     expect(asked).toEqual([{ kind: "approve_join", inviteId: "inv-1" }, { kind: "decline_join", inviteId: "inv-1" }]);
   });
 
+  it("says whose app keeps the group from this person's other device, and shows a member's device as one (ADR-0380)", async () => {
+    const waitingFor = [{ account: "acct-ana", display: "Ana", you: false }, { account: "acct-me", display: null, you: true }];
+    const { sheet, view } = await open(manager([owner, ana], { ownDevice: { state: "apps", waitingFor }, joinRequests: [{ inviteId: "inv-1", account: "acct-ana", display: "Ana", ownDevice: true }] }));
+    const own = within(sheet).getByRole("region", { name: "Your other device" });
+    expect(within(own).getByText("Waiting for Ana, your own device to update.")).toBeTruthy();
+    expect(within(sheet).getByText("Wants to use this group on another device")).toBeTruthy();
+    expect(within(sheet).getByRole("button", { name: "Let in Ana, Wants to use this group on another device" })).toBeTruthy();
+    expect(await axeViolations(view.container)).toEqual([]);
+  });
+
+  it.each([["adding", "It joins by itself."], ["admin", "An admin has to approve it."], ["service", "A service is in this group."], ["device", "It has not answered."]] as const)("says why the other device is not in the group: %s", async (state, text) => {
+    const { sheet } = await open(manager([owner, ana], { ownDevice: { state, waitingFor: [] } }));
+    expect(within(sheet).getByText(text)).toBeTruthy();
+  });
+
+  it("says nothing about other devices when all of them are in the group", async () => {
+    const { sheet } = await open(manager([owner, ana], { ownDevice: null }));
+    expect(within(sheet).queryByRole("region", { name: "Your other device" })).toBeNull();
+  });
+
   it("shows a person who may change nothing only what they can read", async () => {
     const me = person("acct-me", null, { you: true, rights: [] });
     const plain = person("acct-ana", "Ana", { owner: true, admin: true });

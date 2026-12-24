@@ -74,6 +74,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
   const group = detail.summary.name;
   const may = mayOf(detail);
   const p = detail.protection;
+  const own = detail.ownDevice;
   const list = peopleRows(copy, detail, names, invites, chats);
   const person = view.k === "person" ? list.rows.find((r) => r.p.account === view.account) : undefined;
   const owners = detail.people.filter((x) => x.status === "member" && x.owner === true).length;
@@ -125,16 +126,24 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
                     // Someone who asked by link says their own name; nobody has checked it (ADR-0373).
                     const claim = r.link != null && r.display === null ? r.claimedName ?? null : null;
                     const name = r.display ?? claim ?? (by === null && r.link == null ? label(r.account) : c.newPerson);
-                    const spoken = claim !== null ? copy.links.claimedSpoken(name) : r.display === null && by !== null ? `${name}, ${c.invitedBy(by)}` : name;
+                    const spoken = claim !== null ? copy.links.claimedSpoken(name) : r.display === null && by !== null ? `${name}, ${c.invitedBy(by)}` : r.ownDevice === true ? `${name}, ${c.deviceRequest}` : name;
                     return (
                       <li key={r.inviteId} className="om-group-members__row">
-                        <span className="om-group-members__who"><bdi className="om-group-members__name">{name}</bdi>{by === null ? null : <span className="om-group-members__sub"><bdi>{c.invitedBy(by)}</bdi></span>}{r.link == null ? null : <span className="om-group-members__sub">{copy.links.claimed}</span>}</span>
+                        <span className="om-group-members__who"><bdi className="om-group-members__name">{name}</bdi>{by === null ? null : <span className="om-group-members__sub"><bdi>{c.invitedBy(by)}</bdi></span>}{r.link == null ? null : <span className="om-group-members__sub">{copy.links.claimed}</span>}{r.ownDevice === true ? <span className="om-group-members__sub">{c.deviceRequest}</span> : null}</span>
                         <Button variant="quiet" disabled={busy} aria-label={c.dontLetIn(spoken)} onClick={() => { void answer("group-decline-join", r.inviteId); }}>{c.dontLetInShort}</Button>
                         <Button variant="secondary" disabled={busy} aria-label={c.letIn(spoken)} onClick={() => { void answer("group-approve-join", r.inviteId); }}>{c.letInShort}</Button>
                       </li>
                     );
                   })}
                 </ul>
+              </section>
+            )}
+            {own == null ? null : (
+              <section aria-label={c.ownDevice.title}>
+                <Text as="h3" size="md" weight="bold">{c.ownDevice.title}</Text>
+                <Text as="p" size="sm" tone="secondary"><bdi>{own.state === "apps"
+                  ? c.ownDevice.apps(own.waitingFor.filter((w) => !w.you).map((w) => w.display ?? label(w.account)), own.waitingFor.some((w) => w.you))
+                  : c.ownDevice[own.state]}</bdi></Text>
               </section>
             )}
             {detail.canManageProfile === true || !detail.description ? null : <Text as="p"><bdi>{detail.description}</bdi></Text>}

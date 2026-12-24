@@ -877,7 +877,10 @@ impl<R: RngCore + CryptoRng> Core<R> {
         let mut blocked: Vec<String> = vec![];
         let mut last: Option<GroupError> = None;
         for item in items {
-            if blocked.contains(&item.relationship) {
+            // The devices of one account share a lane; one that cannot be reached does not hold up the others.
+            let own = self.slot(ctx)?.state.app.group_own_lane(&item);
+            let lane = own.clone().unwrap_or_else(|| item.relationship.clone());
+            if blocked.contains(&lane) {
                 continue;
             }
             let mut refused: Option<GroupError> = None;
@@ -906,7 +909,11 @@ impl<R: RngCore + CryptoRng> Core<R> {
                         return Err(CoreError::Invalid("group_refused"));
                     }
                 };
-                match tx.group_lane_queue(&item.relationship, &body)? {
+                let queued = match &own {
+                    Some(dev) => tx.own_group_lane(dev, &body),
+                    None => tx.group_lane_queue(&item.relationship, &body)?,
+                };
+                match queued {
                     Ok(()) => {
                         tx.st
                             .app
@@ -940,7 +947,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                         "no_route_offer" | "relationship_unavailable" | "no_controller_head"
                     );
                     if transient && !expired {
-                        blocked.push(item.relationship.clone());
+                        blocked.push(lane);
                         last = Some(why);
                         continue;
                     }

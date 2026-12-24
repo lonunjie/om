@@ -1,6 +1,6 @@
 # Design summary: crypto_1to1
 
-<!-- sources: 8e560790f3db171ae54dbf0577deac611095b320ab855454ac2814f071e16e4a -->
+<!-- sources: 3ec256b8a65fb92c62757304e71d71960b279c540ca4ec995e0a21885a420fbe -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Code that holds 1:1 keys or sessions reads the originals in full. These lines are what neighbouring work must not break.
@@ -27,4 +27,4 @@
 - Linking a device always notifies the other devices. [MULTI_DEVICE_SYNC §2026-09-24 device-link visibility]
 - Account-private sync carries drafts and listed preferences only, never authority, keys or floors; a removed device gets nothing new. [MULTI_DEVICE_SYNC §Account-private sync]
 - A linked device makes its own provider admission; no provider credential is sent or synced, and it ends when the device is removed. [MULTI_DEVICE_SYNC §Delivery; ADR-0377]
-- A device owes every other eligible device each 1:1 chat it holds until it knows that device's routes there; handed over only between own devices, never to a removed one. Groups are not covered. [MULTI_DEVICE_SYNC §Delivery; ADR-0378]
+- A device owes every other eligible device each 1:1 chat it holds until it knows that device's routes there; handed over only between own devices, never to a removed one. Groups follow over the same lane once every member's app accepts it (ADR-0380). [MULTI_DEVICE_SYNC §Delivery; ADR-0378]

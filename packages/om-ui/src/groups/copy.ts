@@ -259,6 +259,18 @@ export interface GroupsCopy {
     /** Someone another member invited, whom this person has never met. */
     readonly newPerson: string;
     readonly invitedBy: (name: string) => string;
+    /** Under the name of a member whose other device waits for an admin (ADR-0380). */
+    readonly deviceRequest: string;
+    /** Why another device of this person is not in the group yet (ADR-0380). */
+    readonly ownDevice: {
+      readonly title: string;
+      readonly adding: string;
+      /** `names` are other people; `you` when another device of this person has an older app too. */
+      readonly apps: (names: readonly string[], you: boolean) => string;
+      readonly admin: string;
+      readonly service: string;
+      readonly device: string;
+    };
     /** With one owner only, a quiet line suggests a second. */
     readonly secondOwner: string;
     readonly admins: string;

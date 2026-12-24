@@ -20,7 +20,7 @@ sys.path.insert(0, str(V5GEN))
 import cddl_check as cc  # noqa: E402  (the V-005 helpers; importing runs nothing)
 
 FILES = ["common", "account", "keys", "events", "discovery", "delivery", "group", "group-transport"]
-GROUP_TYPES = ["GroupRouteRecord", "GroupTransportFrame", "GroupReaddRequest", "GroupInviteOffer", "GroupInviteConsent", "GroupLinkShare"]
+GROUP_TYPES = ["GroupRouteRecord", "GroupTransportFrame", "GroupReaddRequest", "GroupInviteOffer", "GroupInviteConsent", "GroupLinkShare", "GroupRuleSupport"]
 STRUCT_ROOT = {"FrameBodyCommit": "frame-body-commit", "FrameBodyWelcome": "frame-body-welcome", "FrameBodyKeyUpdate": "frame-body-key-update",
                "GroupAccountHead": "group-account-head", "FrameBodyReaddRequest": "frame-body-readd-request",
                "FrameBodyRecovery": "frame-body-recovery", "FrameBodyMemberInvite": "frame-body-member-invite",

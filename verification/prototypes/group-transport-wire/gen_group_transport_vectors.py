@@ -180,6 +180,10 @@ LINK_REQUEST = M([0, JOIN_REF], [1, INVITE_ID], [2, B(py_enc(g.envelope("GroupIn
                  [3, [REL1]], [4, INVITED_HEAD])
 LINK_EXT = "om.critical.group-link-request.v1"
 
+# ADR-0380: which rules a device's app accepts; unsigned, the plaintext of an application message of the group
+SUPPORT = g.top("GroupRuleSupport", [2, B(v4.CONV)], [3, [1]], [4, True])
+SUPPORT_ANSWER = g.top("GroupRuleSupport", [2, B(v4.CONV)], [3, [1, 2]], [4, False])
+
 KIND = {"commit": 1, "leave_request": 2, "app": 3, "welcome": 4, "admit_request": 5, "route_update": 6, "large": 10,
         "key_update": 11, "readd_request": 12, "recovery": 13, "member_invite": 14,
         "link_share": 15}
@@ -262,6 +266,7 @@ POSITIVES += [("GroupInviteOffer", "typical", OFFER, ["device"], True), ("GroupI
 POSITIVES += [("GroupInviteConsent", "of-a-group-link", LINK_CONSENT, ["device"], False),
               ("GroupLinkShare", "typical", LINK_SHARE, ["device"], True), ("GroupLinkShare", "asks-to-help", LINK_HELP, ["device"], False),
               ("MessageRequestPayload", "group-link-request", mset(g.MRP_MIN, 23, M([LINK_EXT, M([0, True], [1, LINK_REQUEST])])), ["intro_identity"], False)]
+POSITIVES += [("GroupRuleSupport", "asks", SUPPORT, None, True), ("GroupRuleSupport", "answers-with-an-unknown-rule", SUPPORT_ANSWER, None, False)]
 POSITIVES += [("GroupTransportFrame", k, v, None, k == "commit") for k, v in FRAMES.items()]
 POSITIVES += [("ConversationEvent", "group-" + k, v, None, False) for k, v in EV.items()]
 MINIMALS = {"GroupRouteRecord": ROUTE_MIN, "GroupTransportFrame": FRAME_MIN}
@@ -400,6 +405,14 @@ def gen():
     neg(L, "server-service-empty", "value_range", mset(LINK_SHARE, 5, [mset(LINK_SERVER, 2, "")]))
     neg(L, "seed-31-bytes", "value_range", mset(LINK_SHARE, 6, mset(LINK_KEY, 0, B(det("s", 31)))))
     neg(L, "group-name-65-bytes", "value_range", mset(LINK_SHARE, 6, mset(LINK_KEY, 1, "n" * 65)))
+    U = "GroupRuleSupport"
+    for key, field in ((2, "conversation-id"), (3, "rules"), (4, "asks")):
+        neg(U, field + "-missing", "missing_field", mdel(SUPPORT, key))
+    neg(U, "unknown-key-5", "unknown_field", mset(SUPPORT, 5, 1))
+    neg(U, "rules-empty", "value_range", mset(SUPPORT, 3, []))
+    neg(U, "rules-33", "value_range", mset(SUPPORT, 3, list(range(1, 34))))
+    neg(U, "rule-0", "value_range", mset(SUPPORT, 3, [0]))
+    neg(U, "asks-wrong-type", "wrong_type", mset(SUPPORT, 4, 1))
     P = "MessageRequestPayload"
     ext = lambda critical, value: mset(g.MRP_MIN, 23, M([LINK_EXT, M([0, critical], [1, value])]))
     neg(P, "group-link-request-not-critical", "value_range", ext(False, LINK_REQUEST), "valid")

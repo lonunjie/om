@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { asConversationId, asGroupId, asOperationId, asProfileId, captureProfileContext } from "@om/platform-api";
-import type { ConversationId, GroupEvent, GroupStep, GroupTarget, GroupWire, HomeSummary, ProfileExecutionContext, ProfileId } from "@om/platform-api";
+import type { ConfirmationToken, ConversationId, GroupEvent, GroupStep, GroupTarget, GroupWire, HomeSummary, ProfileExecutionContext, ProfileId } from "@om/platform-api";
 import { createCoreRuntime, instantiateCore } from "./index";
 import type { WasmCoreClient } from "./index";
 import { createGroupDriver } from "./groups-driver";
@@ -432,6 +432,35 @@ describe.skipIf(!existsSync(WITH_GROUPS))("the driver over two real wasm Cores w
     const again = await boot(faults.provider("alice"), alice.id, alice.kv); // a link's mailbox is read every few minutes; a restart reads it now
     await settle(again);
     expect(again.rt.groups.get(again.ctx, conversationId)?.joinRequests).toMatchObject([{ claimedName: "Rex" }]);
+  });
+
+  it("a group reaches the other device a member links later, and both can talk in it (ADR-0380)", async () => {
+    const { alice, bob, faults } = await connect();
+    expect((await alice.rt.groups.do(alice.ctx, { kind: "create", name: "Walkers", relationshipIds: [alice.rel] })).ok).toBe(true);
+    await settle(alice, bob);
+    expect((await bob.rt.groups.do(bob.ctx, { kind: "accept", inviteId: bob.rt.groups.invites(bob.ctx)[0]?.id ?? "" })).ok).toBe(true);
+    await settle(alice, bob);
+    const conversationId = asGroupId(bob.rt.groups.list(bob.ctx)[0]?.conversationId ?? "");
+
+    const phone = await boot(faults.provider("bob-phone"), asProfileId("bob-phone"));
+    await bob.rt.dispatch({ kind: "OfferDeviceLink", ctx: bob.ctx, operationId: op("offer") });
+    await settle(bob);
+    const offer = await bob.rt.query({ kind: "GetLinkOffer", ctx: bob.ctx, operationId: op("offer") });
+    await phone.rt.dispatch({ kind: "RequestDeviceLink", ctx: phone.ctx, operationId: op("ask"), link: offer?.link ?? "" });
+    await settle(phone, bob);
+    const requestId = (await bob.rt.query({ kind: "GetDevices", ctx: bob.ctx })).linkRequests[0]?.requestId ?? "";
+    await bob.rt.dispatch({ kind: "IssueConfirmation", ctx: bob.ctx, operationId: op("sure"), intentKind: "ApproveDeviceLink", target: requestId });
+    const nonce = await bob.rt.query({ kind: "GetConfirmation", ctx: bob.ctx, operationId: op("sure") });
+    await bob.rt.dispatch({ kind: "ApproveDeviceLink", ctx: bob.ctx, operationId: op("ok"), requestId, confirmation: { nonce: nonce?.nonce ?? "" } as unknown as ConfirmationToken });
+    for (let i = 0; i < 4; i++) await settle(alice, bob, phone);
+
+    expect(phone.rt.groups.list(phone.ctx).map((g) => [g.name, g.members])).toEqual([["Walkers", 2]]);
+    for (const p of [alice, bob, phone]) expect(p.rt.groups.get(p.ctx, conversationId)?.ownDevice).toBeNull();
+    for (const [p, text] of [[phone, "from the phone"], [alice, "from Alice"], [bob, "from the laptop"]] as const) {
+      expect((await p.rt.groups.do(p.ctx, { kind: "send_text", conversationId, text })).ok).toBe(true);
+      await settle(alice, bob, phone);
+    }
+    for (const p of [alice, bob, phone]) expect(texts(p, conversationId)).toEqual(["from the phone", "from Alice", "from the laptop"]);
   });
 
   it("create, invite over the 1:1, join, Welcome, text both ways, an outage, a duplicate, a timeout, a restart and a removal", async () => {
