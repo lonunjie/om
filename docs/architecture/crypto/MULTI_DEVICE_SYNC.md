@@ -16,6 +16,8 @@ scoped to its active relay routes; relay deposits carry only the corresponding `
 removal/quarantine or route revocation invalidates future use of the affected records. Relays hold per-device opaque
 capability envelopes, not clear sender identity or Double Ratchet headers.
 
+**One Beacon for one person's devices (ADR-0377).** A linked device may use the Beacon its siblings use. It makes its own provider admission and the approving device has the Beacon admit it inside the link ceremony; no provider credential is sent or synced, and the admission ends when the account's authenticated state no longer lists the device.
+
 ## Account-private sync
 
 Preferences and account-local state that should appear on multiple devices are synchronized through a separate encrypted account-private mechanism, not by making chat events globally authoritative for every UI preference.

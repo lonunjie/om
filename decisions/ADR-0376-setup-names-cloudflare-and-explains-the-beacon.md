@@ -34,6 +34,8 @@ People take one Cloudflare account to mean one OM. Setup used to pick the next f
 4. A **guest finishing setup** already has a new identity on this device, and linking takes an empty one. They are told that the two cannot be joined as they are, and may finish this one separately. Nothing is deleted.
 5. **Not asked:** adding a backup Beacon in Settings, and updating or repairing one's own Beacon.
 
+**Amended by [ADR-0377](ADR-0377-one-beacon-per-person-and-nothing-left-behind.md) (2026-12-24):** linked devices share one Beacon through an admission of their own, so point 3's last three sentences no longer hold, and points 2, 4 and 5 change as its decisions 2, 4 and 5 are built.
+
 ## Where did authority go?
 
 Nowhere. Only words and a link change; what is set up, where, and who holds keys are as before.

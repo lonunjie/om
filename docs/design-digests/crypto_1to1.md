@@ -1,6 +1,6 @@
 # Design summary: crypto_1to1
 
-<!-- sources: 9a3508dc828a79c63d9d904573f70527cb7a13d2b14a4207a519c0a235503d4e -->
+<!-- sources: ba2bb55c8141db88691c8f021fd818b5106e974e948988b65bc91c6c7abfac9b -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Code that holds 1:1 keys or sessions reads the originals in full. These lines are what neighbouring work must not break.
@@ -26,3 +26,4 @@
 - One-time keys are fetched only with a capability the owner issued. [ASYNC_KEY_MATERIAL §2.1]
 - Linking a device always notifies the other devices. [MULTI_DEVICE_SYNC §2026-09-24 device-link visibility]
 - Account-private sync carries drafts and listed preferences only, never authority, keys or floors; a removed device gets nothing new. [MULTI_DEVICE_SYNC §Account-private sync]
+- A linked device makes its own provider admission; no provider credential is sent or synced, and it ends when the device is removed. [MULTI_DEVICE_SYNC §Delivery; ADR-0377]

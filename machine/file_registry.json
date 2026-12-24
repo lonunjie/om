@@ -8292,6 +8292,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0377-one-beacon-per-person-and-nothing-left-behind.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
