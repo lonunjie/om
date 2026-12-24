@@ -111,7 +111,7 @@ export interface ShellProps {
   /** What another app shared to OM (ADR-0364); the page's own inbox when absent. */
   readonly shareStore?: ShareStore;
   readonly callDriver?: CallDriver | undefined;
-  /** Room calls (ADR-0300), present only in engineering builds that turned group calls on. */
+  /** Room calls (ADR-0300), present where the build turned group calls on. */
   readonly groupCallDriver?: GroupCallDriver | undefined;
   readonly callMedia?: CallMediaProvider | undefined;
   /** Present while this device has not loaded the groups module: groups are then offered, and the first use fetches it (ADR-0187). */

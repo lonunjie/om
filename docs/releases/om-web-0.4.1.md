@@ -19,6 +19,7 @@ These notes are written ahead of the release. Nothing has been signed or publish
 
 - **New chats** started after linking now appear on your other devices too. Two devices linked earlier that share no chat have to be linked again (remove one, then add it).
 - **Groups** follow to your other devices once every device in the group has confirmed that its app supports it; until then the group page says who it is waiting for. A group that asks for an administrator's approval still waits for it.
+- **Group calls** show one person as one person: your other device (or someone else's) is marked as such under the same name, the call counts people, and a second device of yours joins with its microphone off.
 - **Removing a device** also ends its use of your Beacon, once the device you set the Beacon up on is online.
 - After updating, a profile cannot be opened by an older version of OM.
 
