@@ -48,7 +48,8 @@ These notes are written ahead of the release. Nothing has been built, signed or 
 
 ## Known limits after recovering with a safety code
 
-- If you recovered with the safety code alone, linking another device is refused for now (ADR-0374). Recovery that another of your devices also approved is not affected.
+- If you recovered with the safety code alone, linking another device is refused for now (ADR-0374). Recovery that another of your devices also approved can link devices.
+- After recovering, replace your safety code before adding a second main device.
 - People in a group who never met you as a contact may wait for a group update until you are each other's contacts.
 
 ## Not in this release
