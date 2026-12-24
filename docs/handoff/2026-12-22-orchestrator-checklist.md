@@ -63,7 +63,7 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Not planned before the first release: presence, chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
 | Read receipts | open | optional in the baseline; would start off |
 
-| Typed text lost on the iPhone-size browser (a group box after a reload; once the name in New group) | open | three loss paths and the New group remount are fixed, but neither failure seen in a test is proven to be one of them; failed tests record every screen |
+| Typed text lost on the iPhone-size browser (a group box after a reload; once the name in New group) | open | three loss paths and the New group remount are fixed, though neither failure is proven to be one of them; 960 later repeats of the New group test lost nothing; failed tests record every screen |
 | Android check on a real phone | waiting for a person | the emulator run passes; the phone must be unlocked and the test app downloaded |
 | iPhone check on a real phone | waiting for a person | no iPhone was connected |
 | Recovery record: the optional `anchor_segment` of ADR-0225 | waiting for a person | not built: [ADR-0230](../../decisions/ADR-0230-second-written-code-anchored-record-evidence-and-restricted-restore.md) gates it on a specialist sign-off (the two-codec vectors are written; [notes and open questions](../../verification/vectors/recovery-extension-v5.NOTES.md)); the first release fails closed without it ([ADR-0225](../../decisions/ADR-0225-owner-recovery-checkpoint-evidence-lineage-floors-and-relationship-key-custody.md) amendment) |
