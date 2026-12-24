@@ -63,8 +63,8 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Not planned before the first release: presence, chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
 | Read receipts | open | optional in the baseline; would start off |
 
-| Typed text lost on the iPhone-size browser (a group box after a reload; once the name in New group) | open | three loss paths and the New group remount are fixed, though neither failure is proven to be one of them; 960 later repeats of the New group test lost nothing; failed tests record every screen |
-| Android check on a real phone | waiting for a person | the emulator run passes; the phone must be unlocked and the test app downloaded |
+| Typed text lost on the iPhone-size browser (a group box after a reload; once the name in New group) | open | five loss paths and the New group remount are fixed (the last five go out in web 0.4.1), though neither failure is proven to be one of them; 960 later repeats of the New group test lost nothing; failed tests record every screen |
+| Android check on a real phone | done in part | 2026-12-24, debug build of `b75f1175`: installs, first screen, Back and the file picker work; sign-in, alerts, saving files and sharing to OM need an account and a person |
 | iPhone check on a real phone | waiting for a person | no iPhone was connected |
 | Recovery record: the optional `anchor_segment` of ADR-0225 | waiting for a person | not built: [ADR-0230](../../decisions/ADR-0230-second-written-code-anchored-record-evidence-and-restricted-restore.md) gates it on a specialist sign-off (the two-codec vectors are written; [notes and open questions](../../verification/vectors/recovery-extension-v5.NOTES.md)); the first release fails closed without it ([ADR-0225](../../decisions/ADR-0225-owner-recovery-checkpoint-evidence-lineage-floors-and-relationship-key-custody.md) amendment) |
 | Linking a device after a recovery that a surviving device also approved | done | [ADR-0374](../../decisions/ADR-0374-linking-a-device-after-a-recovery.md) |
