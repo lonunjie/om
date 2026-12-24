@@ -1,7 +1,8 @@
 // A device that has not been told about a newly linked device is listed as "Not told yet" on the approving device (ADR-0193).
-// Real Core in two or three browser contexts over the local reference Home. The account has no conversation, so the first
-// linked device has no route to be told through: the second link is approved anyway (the default), and the first device
-// stays listed until it can be told. The strict option is a plain checkbox that Core reports back.
+// Real Core in two or three browser contexts over the local reference Home. Linked devices can reach each other even
+// without a conversation (the lane of ADR-0378), so the first linked device is closed before the second link: that link is
+// approved anyway (the default), and the closed device stays listed until it answers. The strict option is a plain
+// checkbox that Core reports back.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { newDevice } from "./invite-flow.ts";
 import { walkSetup } from "./helpers.ts";
@@ -43,11 +44,12 @@ test("a device that cannot be told yet shows Not told yet, with Try now, and the
   await first.getByRole("button", { name: "Devices" }).filter({ hasText: "The phones" }).click();
 
   // The first link: there is no other device to tell.
-  await joinAndApprove(browser, first, await showLink(first));
+  const second = await joinAndApprove(browser, first, await showLink(first));
   await first.getByRole("button", { name: "Back to devices" }).first().click();
   await expect(first.getByText("Not told yet")).toHaveCount(0);
 
-  // The second link is approved even though the first new device has no route to hear about it.
+  // The second link is approved even though the first new device is closed and cannot hear about it.
+  await second.context().close();
   await joinAndApprove(browser, first, await showLink(first));
   await first.getByRole("button", { name: "Back to devices" }).first().click();
   const owed = first.getByRole("button").filter({ hasText: "Not told yet" });
