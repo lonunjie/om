@@ -3399,7 +3399,8 @@
       "path": "decisions/ADR-0293-group-call-key-delivery-reviewed-by-ai.md",
       "amends": [],
       "amended_by": [
-        "ADR-0382"
+        "ADR-0382",
+        "ADR-0383"
       ]
     },
     {
@@ -3467,7 +3468,9 @@
       "date": "2026-12-12",
       "path": "decisions/ADR-0300-group-call-media-routes-direct-first-then-self-hosted-sfu.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0383"
+      ]
     },
     {
       "id": "ADR-0301",
@@ -3518,7 +3521,9 @@
       "date": "2026-12-12",
       "path": "decisions/ADR-0305-group-call-forwarding-message-shapes.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0383"
+      ]
     },
     {
       "id": "ADR-0306",
@@ -4290,7 +4295,8 @@
         "ADR-0378"
       ],
       "amended_by": [
-        "ADR-0382"
+        "ADR-0382",
+        "ADR-0383"
       ]
     },
     {
@@ -4319,6 +4325,23 @@
         "ADR-0369",
         "ADR-0371",
         "ADR-0380"
+      ],
+      "amended_by": [
+        "ADR-0383"
+      ]
+    },
+    {
+      "id": "ADR-0383",
+      "title": "A device that comes late, or restarts, finds a running group call",
+      "status": "Accepted for engineering (no wire change, no new validity rule).",
+      "date": "2026-12-25",
+      "path": "decisions/ADR-0383-a-running-group-call-is-found-by-late-devices.md",
+      "amends": [
+        "ADR-0293",
+        "ADR-0300",
+        "ADR-0305",
+        "ADR-0380",
+        "ADR-0382"
       ],
       "amended_by": []
     }

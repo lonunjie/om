@@ -1,5 +1,6 @@
 // A real group call with two devices of one person (ADR-0300, ADR-0377): the second device joins muted and says why, each device keeps its
-// own tile marked as the same person's, and the call counts people. Chromium only: it needs the fake microphone.
+// own tile marked as the same person's, and the call counts people. The call runs before the second device is linked and while the first one
+// reloads, and both see it afterwards (ADR-0383). Chromium only: it needs the fake microphone.
 import { expect, test, type Page } from "@playwright/test";
 import {
   closeAll, createGroup, firstLink, GROUPS_APP, joinByLink, joinGroup, openGroup, readyGroups, startPerson, type Person,
@@ -29,7 +30,15 @@ test("two devices of one person in a group call read as one person", async ({ br
   await createGroup(nora, GROUP, ["Ben"]);
   await joinGroup(ben, GROUP, "Nora");
 
-  // Nora links a second device.
+  // Nora starts a call and Ben joins it.
+  await openGroup(nora, GROUP);
+  await bar(nora.page).getByRole("button", { name: "Start a call" }).click();
+  await expect(bar(nora.page).getByRole("button", { name: "Mute microphone" })).toBeVisible({ timeout: 60_000 });
+  await openGroup(ben, GROUP);
+  await bar(ben.page).getByRole("button", { name: "Join the call" }).click({ timeout: 90_000 });
+  await expect(bar(ben.page).getByRole("heading", { name: "In the call, 2 people" })).toBeVisible({ timeout: 90_000 });
+
+  // Nora links a second device. The app loads again on the way, which takes her out of the call: Ben sees nobody else in it.
   await nora.page.goto("/settings/devices");
   await nora.page.getByRole("button", { name: "Add a device" }).click();
   await nora.page.getByRole("button", { name: "Show the code and link" }).click();
@@ -46,6 +55,7 @@ test("two devices of one person in a group call read as one person", async ({ br
   await phone.getByLabel("Link from your other device").fill(link);
   await phone.getByRole("button", { name: "Continue" }).click();
   await nora.page.getByRole("button", { name: "The codes match. Link it" }).click({ timeout: 60_000 });
+  await expect(tiles(ben.page)).toHaveCount(0, { timeout: 90_000 });
   await expect(nora.page.getByText("The new device is linked.").first()).toBeVisible({ timeout: 60_000 });
   await expect(phone.getByRole("button", { name: "Settings" })).toBeVisible({ timeout: 90_000 });
   await toList(phone);
@@ -57,14 +67,20 @@ test("two devices of one person in a group call read as one person", async ({ br
   if (await join.isVisible()) await join.click();
   await expect(listed).toBeVisible({ timeout: 120_000 });
 
-  // Nora starts the call on her first device.
+  // Both of Nora's devices see the call that Ben is still in: the one that started again, and the one that came while it ran.
   await nora.page.goto("/");
-  await openGroup(nora, GROUP);
-  await bar(nora.page).getByRole("button", { name: "Start a call" }).click();
+  for (const p of [nora, second]) {
+    await openGroup(p, GROUP);
+    await expect(bar(p.page).getByRole("button", { name: "Join the call" })).toBeVisible({ timeout: 90_000 });
+  }
+
+  // Nora joins again on her first device, and Ben leaves for now.
+  await bar(nora.page).getByRole("button", { name: "Join the call" }).click();
   await expect(bar(nora.page).getByRole("button", { name: "Mute microphone" })).toBeVisible({ timeout: 60_000 });
+  await expect(bar(ben.page).getByRole("heading", { name: "In the call, 2 people" })).toBeVisible({ timeout: 90_000 });
+  await bar(ben.page).getByRole("button", { name: "Leave" }).click();
 
   // The phone sees that the call is its own, joins, and is muted with the reason.
-  await openGroup(second, GROUP);
   await expect(bar(phone).getByText("You’re in this call on your other device")).toBeVisible({ timeout: 90_000 });
   await bar(phone).getByRole("button", { name: "Join the call" }).click();
   await expect(bar(phone).getByRole("button", { name: "Unmute microphone" })).toBeVisible({ timeout: 60_000 });
@@ -77,7 +93,7 @@ test("two devices of one person in a group call read as one person", async ({ br
     await expect(tiles(page).getByText("Connected", { exact: true })).toBeVisible({ timeout: 90_000 });
   }
 
-  // Ben joins: two people, and Nora's second tile is marked under her name.
+  // Ben joins again: two people, and Nora's second tile is marked under her name.
   await openGroup(ben, GROUP);
   await bar(ben.page).getByRole("button", { name: "Join the call" }).click();
   await expect(bar(ben.page).getByRole("button", { name: "Mute microphone" })).toBeVisible({ timeout: 60_000 });

@@ -1,0 +1,34 @@
+# ADR-0383 — A device that comes late, or restarts, finds a running group call
+
+- **Status:** Accepted for engineering (no wire change, no new validity rule).
+- **Date:** 2026-12-25
+- **Decided by:** the agent, under ADR-0379 (P-09).
+- **Class:** `additive_noncritical_extension` ([`PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md`](../docs/process/PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md)).
+- **Amends:** ADR-0293 (build notes: what is kept over a restart), ADR-0382 (Limits). **Builds on:** ADR-0300, ADR-0305, ADR-0380.
+- **Design sources read:** in full, the documents and ADRs the design gate lists for `groups`, `crypto_1to1`, `identity_control_recovery`, `metadata_privacy` and `time_ordering_events`, and [`CALLS_AND_REALTIME_MEDIA.md`](../docs/architecture/calls/CALLS_AND_REALTIME_MEDIA.md); the summaries of `client_endpoint_distribution`, `discovery_first_contact`, `relay_reachability` and `ux_accessibility_personalization`; ADR-0293, 0300, 0305, 0379, 0380 and 0382.
+
+## Context
+
+Joining a running call needs membership only. But a device learns of a call only from the joins it receives, and nobody says them twice. A new member, a newly linked device and an app that was closed for a moment showed no call to join. Call signalling is not part of the chat (ADR-0293, ADR-0300), so a message in the chat is not a way out.
+
+## Decision
+
+1. **Whoever is in the call tells the newcomer.** When a device comes to the group, each device in the call sends it, and only it, its own join again: the same join number and the same public join key, as an ordinary encrypted call signal. It does so at once and again after 5 seconds, 1 minute and 10 minutes, because a signal that overtakes the newcomer's Welcome is lost. It says it once more when the newcomer joins the call.
+2. **A repeated join starts nothing.** A device that knows the join drops it as a repeat, as before. A newcomer does not take the sender for the one who started the call, and orders forwarding hosts by DeviceID (ADR-0305 rule 5).
+3. **A restart keeps which calls run.** The profile keeps, for at most 64 running calls, who is in the call, their join numbers, last sequence numbers and public join keys, and who started it. Own join keys, chains and media keys stay in memory only. The record goes when the call ends, and is not used when nobody was heard in the call for 12 hours.
+4. **A restart still leaves the call.** The next start tells the others so, once. They no longer show a device that is not there, and the person can join again.
+
+## Where did authority go?
+
+Nowhere. Every device speaks for itself, authenticated by the group. The receiver applies the same checks as to a first join, and knowing of a call opens no media: keys go only to devices that joined.
+
+## Privacy
+
+The newcomer learns what every member can see: which devices are in the call. A provider sees up to five more sealed envelopes per newcomer and device in the call. The kept record is inside the encrypted profile and holds nothing secret.
+
+## Limits
+
+- An app from before this decision tells newcomers nothing. A newcomer that has such an app does see the call.
+- A newcomer drops the join of a member who may not start calls (ADR-0293), so a call with only such members in it stays hidden from it.
+- A device that is added just before somebody joins may miss that one join if it arrives before the Welcome.
+- Where an app stops during a call and is never opened again, the others keep counting its device as in the call until they restart after the 12 hours, or it is removed from the group.

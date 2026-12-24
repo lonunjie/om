@@ -31,4 +31,4 @@ Nowhere new. Whoever may send messages to a group could already get everybody's 
 
 - An admin whose app is from before this decision, and who turns sending off and on again in a new group, gives back sending without calls. Doing it again from an updated app gives both.
 - An admin with chosen rights who got them from such an app cannot change what members may do in a new group until somebody sets their rights again from an updated app.
-- A device that joins the group, or an app that restarts, while a call is running does not learn of that call. Call state is kept in memory and nobody repeats it.
+- ~~A device that joins the group, or an app that restarts, while a call is running does not learn of that call. Call state is kept in memory and nobody repeats it.~~ Solved by ADR-0383.

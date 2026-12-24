@@ -8,7 +8,7 @@ const MINUTE: u64 = 60_000;
 const HOUR: u64 = 60 * MINUTE;
 
 /// Let `of`'s device link an empty one, which gets the next index.
-fn link(ps: &mut Vec<P>, net: &LoopbackNetwork, of: usize, name: &str) -> usize {
+pub(super) fn link(ps: &mut Vec<P>, net: &LoopbackNetwork, of: usize, name: &str) -> usize {
     let mut rt = Runtime::new(name, net);
     rt.clock.set(ps[of].rt.clock.get());
     let ctx = rt.open(&format!("p-{name}"));
@@ -81,7 +81,7 @@ fn revoke(ps: &mut [P], of: usize, gone: usize) {
     settle_every(ps);
 }
 
-fn world(name: &str) -> (LoopbackNetwork, Vec<P>) {
+pub(super) fn world(name: &str) -> (LoopbackNetwork, Vec<P>) {
     let net = LoopbackNetwork::default();
     let mut ps: Vec<P> = ["alice", "bob", "carol"]
         .iter()
@@ -94,7 +94,7 @@ fn world(name: &str) -> (LoopbackNetwork, Vec<P>) {
 }
 
 /// What people do between two looks at their phones: everybody talks, and a few minutes pass.
-fn a_while(ps: &mut [P], online: &[usize]) -> Vec<(usize, String)> {
+pub(super) fn a_while(ps: &mut [P], online: &[usize]) -> Vec<(usize, String)> {
     let mut refused = vec![];
     for _ in 0..4 {
         refused.extend(talk_it_out(ps, online));
@@ -110,7 +110,7 @@ fn devices_in(p: &P, conv: &[u8]) -> Vec<String> {
     dir.map(|d| d.keys().cloned().collect()).unwrap_or_default()
 }
 
-fn has(p: &P, conv: &[u8], device: &str) -> bool {
+pub(super) fn has(p: &P, conv: &[u8], device: &str) -> bool {
     devices_in(p, conv).iter().any(|d| d == device)
 }
 

@@ -389,3 +389,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0380 — A person's other device joins their groups](ADR-0380-a-persons-other-device-joins-their-groups.md)
 - [ADR-0381 — Setup turns on help for calls in the person's own account](ADR-0381-setup-turns-on-help-for-calls.md)
 - [ADR-0382 — Who may start a group call](ADR-0382-who-may-start-a-group-call.md)
+- [ADR-0383 — A device that comes late, or restarts, finds a running group call](ADR-0383-a-running-group-call-is-found-by-late-devices.md)

@@ -1634,6 +1634,10 @@ pub struct AppState {
     /// key id or look like a replay (ADR-0293 rules 1 and 6). Nothing secret; at most `GROUP_CALL_COUNTERS` calls.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_call_counters: BTreeMap<Hex, crate::groups::flow::CallCounters>,
+    /// Group-call id (hex) -> who is in a running call, so a restart still shows it (ADR-0383). Public keys only; gone
+    /// when the call ends. At most `GROUP_CALL_COUNTERS` calls. Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_calls_open: BTreeMap<Hex, crate::calls::group_call::OpenCall>,
     /// Room attachment secrets are held separately from the message projection returned to the host.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_attachments: BTreeMap<Hex, BTreeMap<Hex, crate::groups::flow::RoomAttachment>>,

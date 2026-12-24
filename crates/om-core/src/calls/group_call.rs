@@ -11,6 +11,9 @@ use super::group_keys::{
 };
 use super::group_wire::{GroupBody, GroupSignal, Wrap};
 use crate::crypto::rng::RngCore;
+use crate::crypto::{hex, unhex};
+use crate::state::Hex;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
@@ -20,6 +23,8 @@ pub(crate) const SIGNAL_MAX_BYTES: usize = 32_768;
 pub(crate) enum Effect {
     /// Send this CallSignal as a Room MLS application message.
     Send(Vec<u8>),
+    /// Send this CallSignal to one device of the Room only (ADR-0383): the others have it.
+    SendTo { to: [u8; 16], signal: Vec<u8> },
     /// Encrypt own media from now on with this SFrame key id and base key (rule 6).
     SendKey { kid: u64, base: Zeroizing<[u8; 32]> },
     /// Frames from `sender` with this key id open with this base key.
@@ -48,6 +53,7 @@ impl std::fmt::Debug for Effect {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Effect::Send(b) => write!(f, "Send({} bytes)", b.len()),
+            Effect::SendTo { signal, .. } => write!(f, "SendTo({} bytes)", signal.len()),
             Effect::SendKey { kid, .. } => write!(f, "SendKey({kid:x})"),
             Effect::ReceiveKey { kid, .. } => write!(f, "ReceiveKey({kid:x})"),
             Effect::ForgetSender(_) => f.write_str("ForgetSender"),
@@ -70,10 +76,65 @@ struct Peer {
     keys: ReceivedKeys,
 }
 
+impl Peer {
+    fn new(p: Participation, join_key: Vec<u8>) -> Self {
+        Peer {
+            p,
+            join_key,
+            out: None,
+            inbound: None,
+            keys: ReceivedKeys::default(),
+        }
+    }
+}
+
 struct Me {
     p: Participation,
     join_key: JoinKey,
+    media_flags: Option<u8>,
     sender: SenderKeys,
+}
+
+/// When a joined device tells a newcomer to the Room of the call, in ms after it saw it come (ADR-0383): a frame that
+/// overtakes the newcomer's Welcome is lost, so it is said again.
+const TELL_AFTER_MS: [u64; 4] = [0, 5_000, 60_000, 600_000];
+
+/// A call nobody was heard in for this long is not brought back after a restart (ADR-0305: a forwarding room lasts 12 h).
+const QUIET_MS: u64 = 12 * 60 * 60 * 1000;
+
+/// How often a joined device notes that its call still runs.
+const HEARD_STEP_MS: u64 = 60 * 60 * 1000;
+
+/// What a restart needs to know of a running call (ADR-0383, `AppState.group_calls_open`): who is in it and their public
+/// join keys. Never a private key, a chain or a media key.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenCall {
+    pub conversation: Hex,
+    /// When a signal of this call last arrived, or this device was last in it.
+    pub heard_ms: u64,
+    /// This device's join number while it is in the call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joined: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starter: Option<Hex>,
+    /// Every other device that was ever in the call.
+    pub seats: BTreeMap<Hex, OpenSeat>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenSeat {
+    /// The highest join number and the last seq seen from this device.
+    pub join: u8,
+    pub seq: u32,
+    /// Its join key while it is in the call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<Hex>,
+}
+
+fn device(hex: &str) -> Option<[u8; 16]> {
+    unhex(hex).ok()?.try_into().ok()
 }
 
 struct Held {
@@ -112,6 +173,13 @@ pub(crate) struct GroupCall {
     /// Devices whose forwarding grant this device may follow: its own other devices and accepted contacts' devices,
     /// as the engine last marked them (ADR-0305 "Whose forwarder", call review C-2). Empty follows nobody.
     may_host: BTreeSet<[u8; 16]>,
+    /// The Room's devices as last seen, and those that came while this device was in the call: how often each was told
+    /// of the call, and when it was seen (ADR-0383).
+    room: BTreeSet<[u8; 16]>,
+    newcomers: BTreeMap<[u8; 16], (usize, u64)>,
+    heard_ms: u64,
+    /// The join number a restart cut short: the others still count this device in until it says it left (ADR-0383).
+    cut_short: Option<u8>,
 }
 
 fn kid_prefix(call: &[u8; 16], device: [u8; 16]) -> u64 {
@@ -143,7 +211,108 @@ impl GroupCall {
             starter: None,
             host: None,
             may_host: BTreeSet::new(),
+            room: BTreeSet::new(),
+            newcomers: BTreeMap::new(),
+            heard_ms: 0,
+            cut_short: None,
         }
+    }
+
+    /// The running call as it is kept over a restart.
+    fn open_call(&self) -> OpenCall {
+        let mut seats: BTreeMap<Hex, OpenSeat> = BTreeMap::new();
+        for (d, join) in self.last_join.iter().filter(|(d, _)| **d != self.device) {
+            seats.entry(hex(d)).or_default().join = *join;
+        }
+        for (d, seq) in &self.last_seq {
+            seats.entry(hex(d)).or_default().seq = *seq;
+        }
+        for (d, peer) in &self.peers {
+            seats.entry(hex(d)).or_default().key = Some(hex(&peer.join_key));
+        }
+        OpenCall {
+            conversation: hex(&self.conversation),
+            heard_ms: self.heard_ms,
+            joined: self.me.as_ref().map(|m| m.p.join).or(self.cut_short),
+            starter: self.starter.as_ref().map(|d| hex(d)),
+            seats,
+        }
+    }
+
+    /// The call as this device knew it before a restart, observed: its own part in it ended with the restart. The MLS
+    /// epoch is unknown (0) until the next sync with the Room.
+    fn reopen(call: [u8; 16], device: [u8; 16], open: &OpenCall, now_ms: u64) -> Option<Self> {
+        let mut c = Self::observe(call, unhex(&open.conversation).ok()?, device, 0);
+        c.heard_ms = open.heard_ms;
+        c.cut_short = open.joined;
+        c.starter = open.starter.as_deref().and_then(self::device);
+        let quiet = now_ms.saturating_sub(open.heard_ms) > QUIET_MS;
+        for (d, seat) in &open.seats {
+            let device = self::device(d)?;
+            c.last_seq.insert(device, seat.seq);
+            if seat.join == 0 {
+                continue;
+            }
+            c.last_join.insert(device, seat.join);
+            for join in 1..=seat.join {
+                let p = Participation::new(device, join).ok()?;
+                match &seat.key {
+                    Some(key) if join == seat.join && !quiet => {
+                        c.peers.insert(device, Peer::new(p, unhex(key).ok()?));
+                    }
+                    _ => {
+                        c.gone.insert(p);
+                    }
+                }
+            }
+        }
+        Some(c)
+    }
+
+    /// Tell the others that a restart took this device out of the call, once (ADR-0383).
+    pub(crate) fn left_by_restart(&mut self) -> Vec<Effect> {
+        let Some(join) = self.cut_short.take() else {
+            return Vec::new();
+        };
+        vec![Effect::Send(
+            self.signal(join, GroupBody::Left { media_flags: None }),
+        )]
+    }
+
+    /// The Room's devices now. One that came while this device is in the call has not heard of the call: it is told
+    /// by [`Self::tick`] (ADR-0383).
+    pub(crate) fn room_devices(&mut self, room: BTreeSet<[u8; 16]>, now_ms: u64) {
+        if self.me.is_some() {
+            for d in room.difference(&self.room) {
+                if *d != self.device && !self.peers.contains_key(d) {
+                    self.newcomers.insert(*d, (0, now_ms));
+                }
+            }
+        }
+        self.newcomers.retain(|d, _| room.contains(d));
+        self.room = room;
+    }
+
+    /// The call runs at this time: somebody in it was heard, or this device is in it.
+    pub(crate) fn heard(&mut self, now_ms: u64) {
+        self.heard_ms = self.heard_ms.max(now_ms);
+    }
+
+    /// This device's own join, said again to one device: the same participation and the same public join key, so a
+    /// device that knows it drops it as a repeat.
+    fn tell(&mut self, to: [u8; 16]) -> Option<Effect> {
+        let me = self.me.as_ref()?;
+        let (join, body) = (
+            me.p.join,
+            GroupBody::Joined {
+                join_key: me.join_key.public().to_vec(),
+                media_flags: me.media_flags,
+            },
+        );
+        Some(Effect::SendTo {
+            to,
+            signal: self.signal(join, body),
+        })
     }
 
     /// Mark whether `device` may be this device's forwarding host: its own other device or an accepted contact's
@@ -170,6 +339,10 @@ impl GroupCall {
         }
     }
 
+    pub(crate) fn conversation(&self) -> &[u8] {
+        &self.conversation
+    }
+
     pub(crate) fn joined(&self) -> bool {
         self.me.is_some()
     }
@@ -192,7 +365,10 @@ impl GroupCall {
 
     /// Nobody this device knows of is in the call, and it is not in it either: the call has ended for it.
     pub(crate) fn idle(&self) -> bool {
-        self.me.is_none() && self.peers.is_empty() && self.held.is_empty()
+        self.me.is_none()
+            && self.peers.is_empty()
+            && self.held.is_empty()
+            && self.cut_short.is_none()
     }
 
     pub(crate) fn devices(&self) -> impl Iterator<Item = &[u8; 16]> {
@@ -267,6 +443,7 @@ impl GroupCall {
         self.me = Some(Me {
             p,
             join_key,
+            media_flags,
             sender: SenderKeys::default(),
         });
         out.push(Effect::Send(self.signal(p.join, body)));
@@ -281,6 +458,7 @@ impl GroupCall {
         };
         self.gone.insert(me.p);
         self.last_sent.clear();
+        self.newcomers.clear();
         for peer in self.peers.values_mut() {
             peer.out = None;
             peer.inbound = None;
@@ -405,7 +583,8 @@ impl GroupCall {
         out
     }
 
-    /// Drop held key_epochs whose join never arrived, and the previous generation's keys past their grace.
+    /// Drop held key_epochs whose join never arrived, and the previous generation's keys past their grace. Tell the
+    /// Room's newcomers of the call when it is time.
     pub(crate) fn tick(&mut self, now_ms: u64) -> Vec<Effect> {
         let before = self.held.len();
         let (expired, kept): (Vec<Held>, Vec<Held>) = std::mem::take(&mut self.held)
@@ -423,9 +602,27 @@ impl GroupCall {
         for peer in self.peers.values_mut() {
             peer.keys.sweep(now_ms);
         }
-        (self.held.len()..before)
+        let mut out: Vec<Effect> = (self.held.len()..before)
             .map(|_| Effect::Dropped("held_join_never_arrived"))
-            .collect()
+            .collect();
+        if self.me.is_some() && now_ms >= self.heard_ms.saturating_add(HEARD_STEP_MS) {
+            self.heard(now_ms);
+        }
+        let due: Vec<[u8; 16]> = self
+            .newcomers
+            .iter()
+            .filter(|(_, (told, seen))| now_ms >= seen.saturating_add(TELL_AFTER_MS[*told]))
+            .map(|(d, _)| *d)
+            .collect();
+        for d in due {
+            out.extend(self.tell(d));
+            let (told, _) = self.newcomers.get_mut(&d).expect("due");
+            *told += 1;
+            if *told == TELL_AFTER_MS.len() {
+                self.newcomers.remove(&d);
+            }
+        }
+        out
     }
 
     /// A Room MLS application plaintext that is a CallSignal of this call, from `sender` at `mls_epoch`.
@@ -457,6 +654,7 @@ impl GroupCall {
             return vec![Effect::Dropped("epoch_mismatch")];
         }
         self.last_seq.insert(sender, signal.seq);
+        self.heard(now_ms);
         let Ok(p) = Participation::new(sender, signal.join) else {
             return vec![Effect::Dropped("malformed")];
         };
@@ -470,7 +668,9 @@ impl GroupCall {
         out.extend(match signal.body {
             GroupBody::Joined { ref join_key, .. } => {
                 let join_key = join_key.clone();
-                self.on_joined(p, join_key, now_ms, rng)
+                // A call starts with somebody's first signal; a join said again to a newcomer names no starter.
+                let starts = signal.seq == 0;
+                self.on_joined(p, join_key, starts, now_ms, rng)
             }
             GroupBody::Left { .. } => self.on_left(p, rng),
             GroupBody::KeyEpoch { .. } => {
@@ -560,6 +760,7 @@ impl GroupCall {
         &mut self,
         p: Participation,
         join_key: Vec<u8>,
+        starts: bool,
         now_ms: u64,
         rng: &mut R,
     ) -> Vec<Effect> {
@@ -577,7 +778,7 @@ impl GroupCall {
             return vec![Effect::Dropped("key_id_prefix_clash")];
         }
         self.last_join.insert(p.device, p.join);
-        if self.starter.is_none() && self.peers.is_empty() && self.me.is_none() {
+        if starts && self.starter.is_none() && self.peers.is_empty() && self.me.is_none() {
             self.starter = Some(p.device);
         }
         let mut out = Vec::new();
@@ -586,16 +787,11 @@ impl GroupCall {
             self.drop_host(p.device);
             out.push(Effect::ForgetSender(p.device));
         }
-        self.peers.insert(
-            p.device,
-            Peer {
-                p,
-                join_key,
-                out: None,
-                inbound: None,
-                keys: ReceivedKeys::default(),
-            },
-        );
+        self.peers.insert(p.device, Peer::new(p, join_key));
+        // A newcomer must know this device's join before the keys that name it.
+        if self.newcomers.remove(&p.device).is_some() {
+            out.extend(self.tell(p.device));
+        }
         out.extend(self.rekey(rng));
         // Key epochs that waited for this join (rule 4, F2).
         let held = std::mem::take(&mut self.held);
@@ -930,6 +1126,13 @@ mod tests {
                                 }
                             }
                         }
+                        Effect::SendTo { to, signal } => {
+                            let (epoch, now) = (self.epoch, self.now);
+                            let j = (0..self.calls.len()).find(|j| dev(*j) == to).unwrap();
+                            let out =
+                                self.calls[j].receive(dev(i), epoch, &signal, now, &mut rng());
+                            queue.insert(0, (j, out));
+                        }
                         Effect::SendKey { kid, base } => self.send_keys[i] = Some((kid, *base)),
                         Effect::ReceiveKey { sender, kid, base } => {
                             self.recv_keys[i].insert((sender, kid), *base);
@@ -1111,6 +1314,138 @@ mod tests {
         room.forward(2, 1, &all);
         room.forward(0, 1, &all);
         assert_eq!(room.granted[1].len(), 1);
+    }
+
+    /// Everybody in `room` sees the devices of `room`; joined devices tell the newcomers what is due.
+    fn look(room: &mut Room, at: u64) {
+        room.now = at;
+        let all: BTreeSet<[u8; 16]> = (0..room.calls.len()).map(dev).collect();
+        for i in 0..room.calls.len() {
+            room.calls[i].room_devices(all.clone(), at);
+            let out = room.calls[i].tick(at);
+            room.apply(i, out);
+        }
+    }
+
+    #[test]
+    fn a_newcomer_to_the_room_learns_of_the_call_and_joins_it() {
+        let mut room = Room::new(3);
+        look(&mut room, 1_000);
+        room.join(0);
+        room.join(1);
+        room.calls
+            .push(GroupCall::observe([9; 16], vec![5; 32], dev(3), 3));
+        room.send_keys.push(None);
+        room.recv_keys.push(BTreeMap::new());
+        room.described.push(Vec::new());
+        room.granted.push(Vec::new());
+        look(&mut room, 2_000);
+        let known: Vec<_> = room.calls[3].devices().copied().collect();
+        assert_eq!(known, vec![dev(0), dev(1)]);
+        assert_eq!(
+            room.calls[3].starter, None,
+            "it came late and does not guess who started"
+        );
+        // The device that was there all along is told nothing: it saw both joins.
+        assert_eq!(room.calls[2].last_seq[&dev(0)], 1);
+        room.join(3);
+        for i in [0, 1, 3] {
+            for j in [0, 1, 3] {
+                assert!(i == j || room.opens(j, i), "{j} opens {i}");
+            }
+        }
+        assert!(room.calls[0].newcomers.is_empty() && room.calls[1].newcomers.is_empty());
+        assert_eq!(room.calls[3].peers.len(), 2);
+    }
+
+    #[test]
+    fn a_newcomer_is_told_a_few_times_and_then_no_more() {
+        let mut a = GroupCall::observe([9; 16], vec![5; 32], dev(0), 3);
+        let both: BTreeSet<[u8; 16]> = [dev(0), dev(1)].into();
+        a.room_devices([dev(0)].into(), 0);
+        a.join(Some(1), &mut rng()).unwrap();
+        a.room_devices(both.clone(), 1_000);
+        let told: Vec<u64> = (0..800)
+            .map(|s| s * 1_000)
+            .filter(|now| {
+                a.room_devices(both.clone(), *now);
+                let out = a.tick(*now);
+                out.iter()
+                    .any(|e| matches!(e, Effect::SendTo { to, .. } if *to == dev(1)))
+            })
+            .collect();
+        assert_eq!(told, vec![1_000, 6_000, 61_000, 601_000]);
+        // One that left the Room again, or after this device left the call, hears nothing.
+        a.room_devices([dev(0), dev(2)].into(), 900_000);
+        a.room_devices([dev(0)].into(), 900_000);
+        assert!(a.tick(900_000).is_empty());
+        a.room_devices(both, 900_000);
+        a.leave();
+        assert!(a.tick(900_000).is_empty());
+    }
+
+    #[test]
+    fn a_restart_keeps_the_call_and_what_it_must_not_accept_again() {
+        let mut room = Room::new(3);
+        room.join(0);
+        room.join(1);
+        room.join(2);
+        room.leave(2);
+        let open = room.calls[1].open_call();
+        assert_eq!(open.joined, Some(1));
+        let (_, seq) = room.calls[1].counters();
+        let mut back = GroupCall::reopen([9; 16], dev(1), &open, room.now).unwrap();
+        back.resume(1, seq);
+        assert!(!back.joined());
+        assert_eq!(back.devices().copied().collect::<Vec<_>>(), vec![dev(0)]);
+        assert_eq!(
+            (back.starter, &back.gone),
+            (Some(dev(0)), &room.calls[1].gone)
+        );
+        assert_eq!(back.last_seq, room.calls[1].last_seq);
+        assert_eq!(back.open_call(), open, "a second restart loses nothing");
+        // The one that left is not brought back by its old join number.
+        let out = back.on_joined(
+            Participation::new(dev(2), 1).unwrap(),
+            vec![0; 1216],
+            false,
+            0,
+            &mut rng(),
+        );
+        assert!(matches!(out[..], [Effect::Dropped("stale_join")]));
+        // It says once that it left; then the others hold no seat for it, and it joins again.
+        back.epoch_changed(3, &mut rng());
+        room.calls[1] = back;
+        room.recv_keys[1].clear();
+        room.send_keys[1] = None;
+        let out = room.calls[1].left_by_restart();
+        assert_eq!(out.len(), 1);
+        room.apply(1, out);
+        assert!(room.calls[1].left_by_restart().is_empty());
+        assert!(!room.calls[0].devices().any(|d| *d == dev(1)));
+        room.join(1);
+        assert_eq!(room.p(1).join, 2);
+        assert!(room.opens(0, 1) && room.opens(1, 0));
+    }
+
+    #[test]
+    fn a_call_quiet_for_half_a_day_is_not_brought_back() {
+        let mut room = Room::new(2);
+        room.join(0);
+        let open = room.calls[1].open_call();
+        assert_eq!(open.heard_ms, room.now);
+        let back = |now| GroupCall::reopen([9; 16], dev(1), &open, now).unwrap();
+        assert!(!back(room.now + QUIET_MS).idle());
+        assert!(back(room.now + QUIET_MS + 1).idle());
+        // Its own part is still ended with a word.
+        let mine = OpenCall {
+            joined: Some(1),
+            ..open.clone()
+        };
+        let mut c = GroupCall::reopen([9; 16], dev(1), &mine, room.now + 2 * QUIET_MS).unwrap();
+        assert!(c.peers.is_empty() && !c.idle());
+        c.left_by_restart();
+        assert!(c.idle());
     }
 
     #[test]
@@ -1429,7 +1764,7 @@ pub struct CallView {
 }
 
 /// Every group call this device observes, per Room, and the key changes waiting for the host. Held in memory beside
-/// the Room engines and never written to the profile: a restart leaves every call (only the counters persist).
+/// the Room engines. The profile keeps only [`OpenCall`]: a restart leaves every call, and still knows which run.
 #[derive(Default)]
 pub struct RoomCalls {
     calls: BTreeMap<(Vec<u8>, [u8; 16]), GroupCall>,
@@ -1464,6 +1799,38 @@ impl RoomCalls {
 
     pub(crate) fn rooms(&self) -> BTreeSet<Vec<u8>> {
         self.calls.keys().map(|(c, _)| c.clone()).collect()
+    }
+
+    /// The running calls, for the profile: at most `max`, those heard last.
+    pub(crate) fn open_calls(&self, max: usize) -> BTreeMap<Hex, OpenCall> {
+        let mut open: Vec<(Hex, OpenCall)> = self
+            .calls
+            .iter()
+            .filter(|(_, c)| !c.idle())
+            .map(|((_, id), c)| (hex(id), c.open_call()))
+            .collect();
+        open.sort_by_key(|(_, c)| std::cmp::Reverse(c.heard_ms));
+        open.truncate(max);
+        open.into_iter().collect()
+    }
+
+    /// The calls that ran when the app was last open (ADR-0383).
+    pub(crate) fn reopen(
+        open: &BTreeMap<Hex, OpenCall>,
+        device: [u8; 16],
+        now_ms: u64,
+    ) -> Vec<([u8; 16], GroupCall)> {
+        open.iter()
+            .filter_map(|(id, o)| {
+                let id = self::device(id)?;
+                Some((id, GroupCall::reopen(id, device, o, now_ms)?))
+            })
+            .collect()
+    }
+
+    /// This device is no longer in the Room.
+    pub(crate) fn forget_room(&mut self, conversation: &[u8]) {
+        self.calls.retain(|(c, _), _| c != conversation);
     }
 
     /// Forget calls that have ended for this device.

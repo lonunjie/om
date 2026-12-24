@@ -585,11 +585,18 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 )
         });
         let now_ms = self.clock.now_ms();
-        if !open && !self.slot(ctx)?.state.app.group_converge_due(now_ms) {
+        // A call this device was in when the app stopped: the others hear at the next start that it left (ADR-0383).
+        let cut_short = self.group_calls_enabled
+            && !self.room_calls.contains_key(&ctx.profile_id)
+            && self.slot(ctx)?.state.app.group_calls_cut_short();
+        if !open && !cut_short && !self.slot(ctx)?.state.app.group_converge_due(now_ms) {
             return Ok((Ok(vec![]), Step::default()));
         }
         self.group_step(ctx, |app, gctx| {
-            let reps = app.group_settle(gctx)?;
+            let mut reps = app.group_settle(gctx)?;
+            if cut_short {
+                reps.push(app.group_calls_left(gctx)?);
+            }
             for r in &reps {
                 note_removals(app, r, gctx.now_ms / 1000);
             }
@@ -727,6 +734,17 @@ impl<R: RngCore + CryptoRng> Core<R> {
         })
     }
 
+    /// The group calls the profile kept over a restart (ADR-0383).
+    fn group_calls_reopened(&self, profile: &str) -> crate::calls::group_call::RoomCalls {
+        self.profiles
+            .get(profile)
+            .and_then(|s| {
+                let device = s.state.device.as_ref()?.device_id;
+                Some((s.state.app).group_calls_reopen(device, self.clock.now_ms()))
+            })
+            .unwrap_or_default()
+    }
+
     fn group_step<T>(
         &mut self,
         ctx: &ProfileExecutionContext,
@@ -739,9 +757,13 @@ impl<R: RngCore + CryptoRng> Core<R> {
             Err(e) => return Ok((Err(e), Step::default())),
         };
         let mut refused: Option<GroupError> = None;
-        let mut calls = self
-            .group_calls_enabled
-            .then(|| self.room_calls.remove(&profile).unwrap_or_default());
+        let mut reopened = false;
+        let mut calls = self.group_calls_enabled.then(|| {
+            self.room_calls.remove(&profile).unwrap_or_else(|| {
+                reopened = true;
+                self.group_calls_reopened(&profile)
+            })
+        });
         let large_rooms = self.large_rooms_enabled;
         let res = self.txn(&profile, |tx| {
             let now_ms = tx.now_ms;
@@ -767,6 +789,9 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 Ok(r) => {
                     // A step may have moved a Room's epoch: queued application frames follow it (ADR-0173 rule 3).
                     st.app.group_outbox_rekey(&mut gctx);
+                    if let Some(calls) = gctx.calls {
+                        st.app.group_calls_keep(calls);
+                    }
                     Ok(r)
                 }
                 Err(e) => {
@@ -775,7 +800,8 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 }
             }
         });
-        if let Some(calls) = calls {
+        // Calls reopened by a step that was refused are read again from the profile: what they had to say was not said.
+        if let Some(calls) = calls.filter(|_| res.is_ok() || !reopened) {
             self.room_calls.insert(profile.clone(), calls);
         }
         match res {
@@ -4009,11 +4035,13 @@ impl<R: RngCore + CryptoRng> Core<R> {
         ctx: &ProfileExecutionContext,
         conversation_id: &[u8],
     ) -> Vec<crate::calls::group_call::CallView> {
-        let mut views = self
-            .room_calls
-            .get(&ctx.profile_id)
-            .map(|c| c.view(conversation_id))
-            .unwrap_or_default();
+        let mut views = match self.room_calls.get(&ctx.profile_id) {
+            Some(c) => c.view(conversation_id),
+            None if self.group_calls_enabled => self
+                .group_calls_reopened(&ctx.profile_id)
+                .view(conversation_id),
+            None => vec![],
+        };
         if let Ok(slot) = self.slot(ctx) {
             for v in &mut views {
                 v.accounts = slot

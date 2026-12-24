@@ -6301,13 +6301,49 @@ impl AppState {
         }
     }
 
-    /// Send one CallSignal as a Room MLS application message to every other device in the Room. Not a
-    /// ConversationEvent: nothing is stored or shown.
+    /// The calls that ran when the app was last open (ADR-0383). `calls` holds none yet.
+    pub(crate) fn group_calls_reopen(
+        &self,
+        device: [u8; 16],
+        now_ms: u64,
+    ) -> crate::calls::group_call::RoomCalls {
+        use crate::calls::group_call::RoomCalls;
+        let mut calls = RoomCalls::default();
+        for (id, mut call) in RoomCalls::reopen(&self.group_calls_open, device, now_ms) {
+            self.group_call_resume(&mut call, &id);
+            let conv = call.conversation().to_vec();
+            calls.insert(&conv, id, call);
+        }
+        calls.prune();
+        calls
+    }
+
+    /// Whether a restart cut this device's own part in a call short: the others are told at the next start.
+    pub(crate) fn group_calls_cut_short(&self) -> bool {
+        self.group_calls_open.values().any(|c| c.joined.is_some())
+    }
+
+    /// Keep which calls run, so that a restart still knows them (ADR-0383).
+    pub(crate) fn group_calls_keep(&mut self, calls: &crate::calls::group_call::RoomCalls) {
+        self.group_calls_open = calls.open_calls(GROUP_CALL_COUNTERS);
+    }
+
+    /// Say in every call a restart cut short that this device left it.
+    pub(crate) fn group_calls_left(&mut self, ctx: &mut GroupCtx<'_>) -> R<GroupReply> {
+        let mut rep = GroupReply::default();
+        self.group_calls_sync_all(ctx, &mut rep);
+        self.carry_outbox_add(&rep, ctx.now_ms / 1000)?;
+        Ok(rep)
+    }
+
+    /// Send one CallSignal as a Room MLS application message to every other device in the Room, or to `only` one of
+    /// them. Not a ConversationEvent: nothing is stored or shown.
     fn group_call_send(
         &mut self,
         ctx: &mut GroupCtx<'_>,
         conv: &[u8],
         plain: &[u8],
+        only: Option<[u8; 16]>,
         rep: &mut GroupReply,
     ) -> R<()> {
         if crate::flows::registry()
@@ -6324,8 +6360,9 @@ impl AppState {
             conversation_id: h(conv),
             ciphertext: h(&ct),
         });
+        let only = only.map(|d| h(&d));
         for (d, r) in self.group_dir(conv) {
-            if d != my_dev {
+            if d != my_dev && only.as_ref().is_none_or(|o| *o == d) {
                 rep.out.push(Outbound {
                     to: Target::Device {
                         account: un(&r.account)?,
@@ -6352,7 +6389,10 @@ impl AppState {
         let mut changed = false;
         for e in effects {
             match e {
-                Effect::Send(bytes) => self.group_call_send(ctx, conv, &bytes, rep)?,
+                Effect::Send(bytes) => self.group_call_send(ctx, conv, &bytes, None, rep)?,
+                Effect::SendTo { to, signal } => {
+                    self.group_call_send(ctx, conv, &signal, Some(to), rep)?;
+                }
                 Effect::SendKey { kid, base } => {
                     calls.push_key(conv, *id, KeyChange::Send { kid, base })
                 }
@@ -6394,6 +6434,13 @@ impl AppState {
         Ok(())
     }
 
+    fn group_call_devices(&self, conv: &[u8]) -> BTreeSet<[u8; 16]> {
+        self.group_dir(conv)
+            .into_keys()
+            .filter_map(|d| un(&d).ok()?.try_into().ok())
+            .collect()
+    }
+
     /// Bring every call in this Room up to the Room's MLS epoch and device list (ADR-0293 rule 5).
     fn group_calls_sync_in(
         &mut self,
@@ -6420,23 +6467,25 @@ impl AppState {
                     }
                 }
             }
-            calls.prune();
+            calls.forget_room(conv);
             return Ok(());
         };
         let epoch = mls(ctx.engine.epoch(&gid))?;
-        let dir: BTreeSet<String> = self.group_dir(conv).into_keys().collect();
+        let dir = self.group_call_devices(conv);
         for id in ids {
             let mut effects = Vec::new();
             if let Some(call) = calls.get_mut(conv, &id) {
                 let gone: Vec<[u8; 16]> = call
                     .devices()
-                    .filter(|d| !dir.contains(&h(&d[..])))
+                    .filter(|d| !dir.contains(*d))
                     .copied()
                     .collect();
                 for d in gone {
                     effects.extend(call.device_removed(d, &mut *ctx.rng));
                 }
                 effects.extend(call.epoch_changed(epoch, &mut *ctx.rng));
+                effects.extend(call.left_by_restart());
+                call.room_devices(dir.clone(), ctx.now_ms);
                 effects.extend(call.tick(ctx.now_ms));
             }
             self.group_call_effects(ctx, calls, conv, &id, effects, rep)?;
@@ -6584,6 +6633,7 @@ impl AppState {
                         epoch,
                     );
                     self.group_call_resume(&mut call, &id);
+                    call.room_devices(self.group_call_devices(conv), ctx.now_ms);
                     calls.insert(conv, id, call);
                     id
                 }
@@ -6592,6 +6642,7 @@ impl AppState {
             let effects = call
                 .join(media_flags, &mut *ctx.rng)
                 .map_err(|_| GroupError("call_join_refused"))?;
+            call.heard(ctx.now_ms);
             self.group_call_effects(ctx, calls, conv, &id, effects, rep)?;
             rep.events.push(GroupEvent::CallChanged {
                 conversation_id: conv.to_vec(),

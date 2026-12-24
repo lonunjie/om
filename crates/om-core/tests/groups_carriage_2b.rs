@@ -4076,6 +4076,9 @@ mod files;
 #[path = "groups_carriage_2b/own_devices.rs"]
 mod own_devices;
 
+#[path = "groups_carriage_2b/mid_call.rs"]
+mod mid_call;
+
 /// Bob, a Room Alice made with him, and Carol, whose account crosses a recovery that her surviving controller signed.
 /// Alice met Carol after it. Bob never met her.
 fn with_a_recovered_person(tag: &str) -> Vec<P> {
