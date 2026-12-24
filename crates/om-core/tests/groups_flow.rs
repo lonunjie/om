@@ -1883,6 +1883,35 @@ fn only_the_author_can_edit_or_delete() {
     }
 }
 
+/// The group's clock follows what this device saw (EVENT_MODEL "EventClock"): an answer to a change wins over that
+/// change, even from a device whose own clock is behind. A clock five minutes ahead or more is not followed.
+#[test]
+fn a_change_made_after_another_devices_change_wins_even_with_a_slower_clock() {
+    let (mut devs, conv) = room();
+    let id = say(&mut devs, 0, &conv, "hello", None);
+    let edit = |text: &str| V::M(vec![(0, target(&id)), (1, events::rich_text(text))]);
+    let change = |devs: &mut [Dev], from: usize, ahead: u64, text: &str| {
+        let wire = craft(
+            devs,
+            from,
+            &conv,
+            1,
+            (NOW + ahead, 7),
+            events::K_EDIT,
+            edit(text),
+        );
+        deliver(devs, from, &wire);
+    };
+    let clock = |d: &Dev| d.app.group_hlc[&om_core::crypto::hex(&conv)];
+    change(&mut devs, 0, 60_000, "from a fast clock");
+    assert_eq!(clock(&devs[1]), (NOW + 60_000, 7));
+    say(&mut devs, 1, &conv, "answer", None);
+    assert_eq!(clock(&devs[1]), (NOW + 60_000, 8), "later than what it saw");
+    assert_eq!(clock(&devs[3]), (NOW + 60_000, 8), "and everybody follows");
+    change(&mut devs, 0, 300_001, "from the future");
+    assert_eq!(clock(&devs[1]), (NOW + 60_000, 8), "too far ahead");
+}
+
 #[test]
 fn registers_converge_under_reorder_and_repeat() {
     let (mut devs, conv) = room();

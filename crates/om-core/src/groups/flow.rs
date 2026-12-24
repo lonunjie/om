@@ -5757,6 +5757,7 @@ impl AppState {
                 rep.events.push(GroupEvent::Dropped("links_not_allowed"));
                 return Ok(());
             }
+            self.group_hlc_seen(conv, ev.clock, ctx.now_ms);
             let author = Author {
                 account: rec.account,
                 device: h(&d.sender),
@@ -5824,6 +5825,16 @@ impl AppState {
             sender_account: account,
         });
         Ok(())
+    }
+
+    /// What this device does after it saw an event comes after that event, whatever the two clocks say (EVENT_MODEL
+    /// "EventClock"). A clock further ahead than the accepted skew is not followed (ADR-0149).
+    fn group_hlc_seen(&mut self, conv: &[u8], seen: events::Hlc, now_ms: u64) {
+        if seen.physical_ms > now_ms.saturating_add(crate::crypto::delivery::CLOCK_SKEW * 1000) {
+            return;
+        }
+        let last = self.group_hlc.entry(h(conv)).or_insert((0, 0));
+        *last = (*last).max((seen.physical_ms, seen.logical));
     }
 
     /// The name this device's contact list gives an account, as the 1:1 chat shows it. An active contact wins over any other

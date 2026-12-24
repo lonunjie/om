@@ -1639,7 +1639,8 @@ pub struct AppState {
     pub group_attachments: BTreeMap<Hex, BTreeMap<Hex, crate::groups::flow::RoomAttachment>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub room_uploads: BTreeMap<OperationId, crate::flows::RoomUpload>,
-    /// ConversationID (hex) -> the last event clock (physical ms, logical) this device gave an event it sent in the Room. Additive.
+    /// ConversationID (hex) -> the last event clock (physical ms, logical) this device sent or received in the Room; a
+    /// received clock too far ahead is left out. Additive.
     #[serde(default)]
     pub group_hlc: BTreeMap<Hex, (u64, u32)>,
     /// Group carriage (ADR-0189): this device's per-Room routes, other devices' verified routes and the lane inbox.
