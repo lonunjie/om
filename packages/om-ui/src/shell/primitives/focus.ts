@@ -23,6 +23,32 @@ export function usePanelFocus<T extends HTMLElement>(selector: string): RefObjec
   return panel;
 }
 
+/** The writing box that is being taken away right now, with its caret; it lasts only until the screen update that removes it is done. */
+let leaving: { readonly chat: string; readonly start: number; readonly end: number } | null = null;
+
+/**
+ * For the writing box of a chat: when one box is replaced by another for the same chat in one update (a chat turns out to be a
+ * group), the new box takes over focus and caret, or the next keys would go nowhere. Opening another chat takes no focus.
+ */
+export function useKeepWriting(chat: string, input: RefObject<HTMLTextAreaElement | null>): void {
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (el !== null && leaving?.chat === chat) {
+      el.focus({ preventScroll: true });
+      el.setSelectionRange(leaving.start, leaving.end);
+    }
+    leaving = null;
+    return () => {
+      // Runs before the box leaves the page, so it still has focus here.
+      const at = input.current;
+      if (at === null || document.activeElement !== at) return;
+      const mine = { chat, start: at.selectionStart, end: at.selectionEnd };
+      leaving = mine;
+      queueMicrotask(() => { if (leaving === mine) leaving = null; });
+    };
+  }, [chat, input]);
+}
+
 const FOCUSABLE = "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1'])";
 
 /** Open modal surfaces, newest last: only the top one answers Escape and Tab. */

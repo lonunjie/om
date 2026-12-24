@@ -17,7 +17,7 @@ import type { ExpressiveSurface } from "../expressive/host";
 import type { ReplyTarget } from "./ConversationView";
 import { ReplyChip } from "./chatContext";
 import { LinkDraft, useLinkDraft } from "./LinkDraft";
-import { focusLost } from "../shell/primitives/focus";
+import { focusLost, useKeepWriting } from "../shell/primitives/focus";
 import "./conversations.css";
 
 export type { ComposerCapture, StagedItem } from "./staging";
@@ -33,7 +33,9 @@ export interface ComposerProps {
   readonly peerName?: string;
   /** Controlled draft: the parent owns it, so it survives mode transitions and remounts. */
   readonly draft: string;
-  readonly onDraftChange: (next: string) => void;
+  /** `sent` comes with the emptying after a send: empty the box only if it still holds exactly that text. The send may be answered after
+   *  this box was replaced by another one, and newer words are not this box's to remove. */
+  readonly onDraftChange: (next: string, sent?: string) => void;
   readonly inputPrivacy?: InputPrivacy;
   readonly onSent?: (handle: OperationHandle) => void;
   /** Controls placed immediately before Send, in the strong lower-trailing reach area (the Omnibar trigger; OMNIBAR_TRIGGER_AND_TRANSITION.md s2). */
@@ -80,6 +82,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  useKeepWriting(conversationId, input);
   const [scheduling, setScheduling] = useState(false);
   const mentions = useMentions({ candidates: peerAccount !== undefined && peerName !== undefined && peerName.trim() !== "" ? [{ id: peerAccount, name: peerName }] : NO_CANDIDATES, copy: copy.mentions, draft, onDraftChange, input });
   const draftRef = useRef(draft);
@@ -211,10 +214,10 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
         inflight.current = { key, intent };
       }
       const { handle, outcome } = await settle(intent);
-      if (!alive()) { if (clearsDraft(outcome) && draftRef.current === text) onDraftChange(""); return; }
+      if (!alive()) { if (clearsDraft(outcome) && draftRef.current === text) onDraftChange("", text); return; }
       if (clearsDraft(outcome)) {
         inflight.current = null;
-        if (draftRef.current === text) { onDraftChange(""); mentions.reset(); }
+        if (draftRef.current === text) { onDraftChange("", text); mentions.reset(); }
         if (card !== null) link.setPreview(null);
         onCancelReply?.();
         if (resolved.length > 0) setItems(itemsRef.current.filter((i) => !resolved.some((r) => r.id === i.id)));

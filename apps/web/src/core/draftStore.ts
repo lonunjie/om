@@ -110,10 +110,12 @@ export function reloadKeepingDrafts(drafts: Pick<DraftStore, "flush">, reload: (
   return drafts.flush().then(reload, reload);
 }
 
-export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): DraftStore {
+/** `after`: the last writes of the store this one takes over from (the app restarting against another Home without a page load). Nothing is read
+ *  or written before they are done, or the new store would miss the last words, and the old one could write over newer ones. */
+export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, after: Promise<void> = Promise.resolve()): DraftStore {
   const entries = new Map<ProfileId, Entry>();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let writing: Promise<void> = Promise.resolve();
+  let writing: Promise<void> = after;
 
   const entry = (profileId: ProfileId): Entry => {
     let e = entries.get(profileId);
@@ -123,6 +125,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv): 
 
   const readAll = async (profileId: ProfileId, e: Entry): Promise<void> => {
     try {
+      await after;
       const kv = kvFor(profileId);
       const listed = await kv.list();
       if (!listed.ok) return;

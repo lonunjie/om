@@ -6,7 +6,7 @@ import { textWithMentions } from "../conversations/mentions";
 import { useMentions } from "../conversations/MentionPicker";
 import type { MentionCandidate } from "../conversations/mentions";
 import { useMemo } from "react";
-import { focusLost } from "../shell/primitives/focus";
+import { focusLost, useKeepWriting } from "../shell/primitives/focus";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { asConversationId, asMessageId } from "@om/platform-api";
@@ -371,7 +371,8 @@ export interface GroupComposerProps {
   readonly copy: GroupsCopy;
   readonly groupId: GroupId;
   readonly draft: string;
-  readonly onDraftChange: (next: string) => void;
+  /** `sent` as in a chat's composer: empty the box only if it still holds exactly that text. */
+  readonly onDraftChange: (next: string, sent?: string) => void;
   /** Controls placed before Send (the Omnibar trigger), as in a chat. */
   readonly trailing?: ReactNode;
   readonly onSent?: () => void;
@@ -407,6 +408,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const input = useRef<HTMLTextAreaElement>(null);
+  useKeepWriting(groupId, input);
   // Who can be mentioned: the people in the Room now, other than the person using this device, by the names the people list shows (ADR-0222).
   // Read again after a send, so that the wait of slow mode starts at once.
   const [sent, setSent] = useState(0);
@@ -450,7 +452,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
       fileSends.delete(send.key);
       if (outcome.kind === "Committed") {
         setItems(itemsRef.current.filter((i) => !send.ids.includes(i.id)));
-        if (draftRef.current === send.text) { onDraftChange(""); mentions.reset(); }
+        if (draftRef.current === send.text) { onDraftChange("", send.text); mentions.reset(); }
         if (send.replyTo !== undefined) onCancelReply?.();
         setNotice(null);
         setSent((n) => n + 1);
@@ -536,7 +538,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     setBusy(false);
     setSent((n) => n + 1);
     if (refused === null) {
-      if (draftRef.current === text) { onDraftChange(""); mentions.reset(); }
+      if (draftRef.current === text) { onDraftChange("", text); mentions.reset(); }
       if (card !== null) link.setPreview(null);
       onCancelReply?.();
       onSent?.();

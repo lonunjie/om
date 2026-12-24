@@ -189,6 +189,14 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // Showing a new safety code is a ceremony: a reload before it is confirmed saved would lose the only copy, so an update waits.
   useEffect(() => (replacingKey === null ? undefined : addBusyProbe(() => true)), [replacingKey]);
   const [drafts, setDrafts] = useState<ReadonlyMap<ConversationId, string>>(() => new Map());
+  // The drafts as they are now, not as of the last draw: a send can be answered after its composer was replaced.
+  const draftsNow = useRef(drafts);
+  const showDrafts = (next: ReadonlyMap<ConversationId, string>): void => { draftsNow.current = next; setDrafts(next); };
+  const writeDraft = (id: ConversationId, next: string, sent?: string): void => {
+    if (sent !== undefined && (draftsNow.current.get(id) ?? "") !== sent) return; // newer words are in the box
+    showDrafts(new Map(draftsNow.current).set(id, next));
+    draftSync?.save(id, next);
+  };
   // Files and voice notes waiting to be sent. Memory only: they survive switching chats but never reach disk, and locking or switching identity drops them.
   const [replies, setReplies] = useState<ReadonlyMap<ConversationId, ReplyTarget>>(() => new Map());
   const [staged, setStaged] = useState<ReadonlyMap<ConversationId, readonly StagedItem[]>>(() => new Map());
@@ -215,7 +223,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   useEffect(() => {
     if (draftSync === undefined) return;
     let live = true;
-    draftSync.load().then((saved) => { if (live && saved.size > 0) setDrafts((now) => new Map([...saved, ...now])); }, () => undefined);
+    draftSync.load().then((saved) => { if (live && saved.size > 0) showDrafts(new Map([...saved, ...draftsNow.current])); }, () => undefined);
     return () => { live = false; };
   }, [draftSync]);
   const list = useConversationList(services);
@@ -598,8 +606,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     if (share.text !== "") {
       const before = drafts.get(selected) ?? "";
       const next = before === "" ? share.text : `${before}\n${share.text}`;
-      setDrafts((d) => new Map(d).set(selected, next));
-      draftSync?.save(selected, next);
+      writeDraft(selected, next);
     }
     if (share.files.length > 0) setShared((m) => new Map(m).set(selected, share.files));
     clearShare();
@@ -1093,7 +1100,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             expressive={expressive} attachmentCopy={conversationCopy.attachments}
             {...(capture === undefined ? {} : { capture })} staged={staged.get(selected) ?? NO_STAGED}
             onStagedChange={(next) => { setStaged((m) => new Map(m).set(selected, next)); }} linkPreviews={linkPreviews}
-            onDraftChange={(next) => { setDrafts((d) => new Map(d).set(selected, next)); draftSync?.save(selected, next); }}
+            onDraftChange={(next, sent) => { writeDraft(selected, next, sent); }}
             onSent={() => { setGroupTick((n) => n + 1); groups.refresh(); }}
             replyTo={replies.get(selected) ?? null} onCancelReply={() => { setReplies((m) => { const n = new Map(m); n.delete(selected); return n; }); }}
             trailing={<OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />}
@@ -1103,7 +1110,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         ) : selected === null || (list.status === "ready" && list.value.some((c) => c.id === selected && c.relationship === "restored")) ? undefined : (
           <Composer
             key={selected} services={services} conversationId={selected} copy={conversationCopy} {...(peerName === undefined ? {} : { peerName })} {...(peerAccount === undefined ? {} : { peerAccount })} {...(scheduleControl === undefined ? {} : { schedule: scheduleControl })} draft={drafts.get(selected) ?? ""}
-            onDraftChange={(next) => { setDrafts((d) => new Map(d).set(selected, next)); draftSync?.save(selected, next); }}
+            onDraftChange={(next, sent) => { writeDraft(selected, next, sent); }}
             {...(capture === undefined ? {} : { capture })} staged={staged.get(selected) ?? NO_STAGED}
             onStagedChange={(next) => { setStaged((m) => new Map(m).set(selected, next)); }}
             {...(shared.has(selected) ? { incoming: shared.get(selected) as readonly PickedFile[], onIncomingTaken: () => { setShared((m) => { const n = new Map(m); n.delete(selected); return n; }); } } : {})}
