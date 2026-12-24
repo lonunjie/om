@@ -10,9 +10,25 @@ These notes are written ahead of the release. Nothing has been signed or publish
 
 - The setup button now says **Continue to Cloudflare**, with Google or Apple named under it. The heading is **Let's set up your Beacon**, and **What is a Beacon?** under it opens a short explanation with a link to [`HOW_OM_WORKS.md`](../HOW_OM_WORKS.md).
 - Someone who came by an invitation or a group link and reaches setup sees these same words, and is still told who invited them. A guest still chats first.
-- **You already use OM:** when the sign-in finds an OM Beacon already in the Cloudflare account, nothing is made. The person can add this device to the OM they use (the code and six digits), get it back if the other device is lost, or start a separate one. An added device uses the same Beacon, with no further sign-in. A guest is told that their new OM on this device cannot be added to the other one as it is.
+- **You already use OM:** when the sign-in finds an OM Beacon already in the Cloudflare account, nothing is made by itself. The person can add this device to the OM they use (the code and six digits), recover it on the same Beacon if the other device is lost, start over on it after an explicit confirmation, or say someone else uses that Cloudflare account.
 - **I already use OM**, on the first setup page: scan or type the code from your other device, compare the six digits, and the new device uses your Beacon. No sign-in, and nothing to set up. The device you set your Beacon up on is the one that has to approve. Update OM on that device first: an older app adds the new device without letting it into the Beacon.
+- **An invited person who already uses OM** is asked before a new account is made, and can still switch to their existing OM afterwards.
+- **A backup Beacon** is refused in the same Cloudflare account as the main one, because both would fail together.
+
+### Your devices
+
+- **New chats** started after linking now appear on your other devices too. Two devices linked earlier that share no chat have to be linked again (remove one, then add it).
+- **Groups** follow to your other devices once every device in the group has confirmed that its app supports it; until then the group page says who it is waiting for. A group that asks for an administrator's approval still waits for it.
 - **Removing a device** also ends its use of your Beacon, once the device you set the Beacon up on is online.
+- After updating, a profile cannot be opened by an older version of OM.
+
+### Deleting a profile
+
+- Deleting a profile now removes its channels and mailboxes and ends your other devices' access to the Beacon. When nothing else uses the Beacon, OM offers to remove it too. When something cannot be removed, the page says what is left.
+- Channels made on another device have to be deleted on that device.
+
+### Fixes to setup
+
 - **Reloading on the way to your own setup:** an invited person who chose it is no longer shown the Join screen again after a reload.
 - **Setting up your own from an invitation:** someone who chose this instead of joining now finishes it after the Cloudflare sign-in, instead of landing back on the Join screen.
 
