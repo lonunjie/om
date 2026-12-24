@@ -54,6 +54,8 @@ OM minimizes the information any one party can learn. It prefers pairwise/opaque
 
 Normal users should experience a messenger, not a distributed-systems control panel. Strong defaults and automatic safe migration are preferred. Advanced controls exist without making ordinary users understand relays, ciphers, stores, or governance.
 
+**Make it easy for people, without giving up security or efficiency.** People are the goal. Anything that confuses them is a defect to fix. Where a security rule makes something awkward, the work is to find a secure way that is also easy: not to weaken the rule, and not to leave the burden on the person.
+
 ### P-10 — Measure repeatedly; cut once
 
 Architecture is hardened before product engineering. Ambiguity at security, authority, wire, recovery, or migration boundaries is treated as unfinished architecture, not something to improvise in implementation.

@@ -9,6 +9,8 @@
 > 2. Do not invent product, architecture, naming, UI patterns, tiers, defaults or spending. If the design is silent or looks
 >    wrong, write the question in a report and stop. Invent only when it is critical or clearly improves the system, say so
 >    plainly, and get the operator's yes first. An ADR "by delegation" never amends audited text.
+>    A choice that follows from constitution P-09 (easy for people, without giving up security or efficiency; ADR-0379) is not a
+>    question: make it, and say so. A weaker security rule never follows from it.
 > 3. Say which design documents you read, and which you did not, in every plan and report.
 > Details: "Design gate" below. Last audit of drift: [`docs/reports/2026-11-03-return-to-the-audited-design.md`](docs/reports/2026-11-03-return-to-the-audited-design.md).
 
