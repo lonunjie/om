@@ -2,6 +2,9 @@
 // about, and nowhere else: release news is not put in front of anyone's chats (ADR-0360). Each release adds its version's lines here; a
 // test fails when the version in package.json has none. The technical notes stay in docs/releases/.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
+  "0.4.1": [
+    "Words you type are now kept in several cases where they could be lost, such as while OM locks or a channel post is being sent.",
+  ],
   "0.4.0": [
     "Invite someone and they can start chatting before they set up anything of their own.",
     "Groups can share photos, files and voice notes, have links to join, and give admins more control.",
