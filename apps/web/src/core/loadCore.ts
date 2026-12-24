@@ -7,7 +7,7 @@
 // uses groups (`prepareGroups`), after which the app restarts onto it (a Core instance cannot be swapped under open profiles: every context
 // they hold is bound to the instance, D67). A device that has used groups starts on the groups module from then on.
 import { createCoreRuntime, instantiateCore, type CoreRuntimeOptions, type Provider, type WasmCore, type WasmCoreClient } from "@om/core-wasm";
-import type { DeviceVault, ProfileId } from "@om/platform-api";
+import type { DeviceVault, ProfileExecutionContext, ProfileId } from "@om/platform-api";
 import type { ExpressiveHost } from "@om/ui";
 import { createEncryptedKv } from "@om/web-platform";
 import baseUrl from "@om/core-wasm/om_wasm.wasm?url";
@@ -66,6 +66,8 @@ export type WebCoreClient = WasmCoreClient & {
   /** Same-Wi-Fi delivery (ADR-0343): the release module's raw instance for the LAN commands, when this build offers it and the module
    *  carries them. The engineering entry composes its own over the scope module, so it never gets this one. */
   readonly sameWifiCore?: Pick<WasmCore, "call">;
+  /** How many requests Core still has to get through to a Beacon for this identity: none left means that every notice was handed over. */
+  readonly unsent: (ctx: ProfileExecutionContext) => number;
 };
 
 export async function startCore(opts: { readonly vault: DeviceVault; readonly indexedDB: IDBFactory; readonly provider: Provider; readonly pollMs: number | (() => number); /** Direct file transfer: the open same-Wi-Fi channel in release builds (ADR-0343), or the e2e and engineering builds' own. */ readonly directDriver?: CoreRuntimeOptions["directDriver"];
@@ -117,7 +119,8 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
   });
   const history = PORTABILITY_ON && opts.engineeringModule === undefined ? releaseHistoryEngine(core) : undefined;
   const sameWifiCore = LOCAL_DELIVERY_ON && opts.engineeringModule === undefined && carriesSameWifi(core) ? core : undefined;
-  const extras = { ...(history === undefined ? {} : { history }), ...(sameWifiCore === undefined ? {} : { sameWifiCore }) };
+  const unsent = (ctx: ProfileExecutionContext): number => (core.call({ cmd: "net_ops", ctx }) as readonly unknown[]).length;
+  const extras = { unsent, ...(history === undefined ? {} : { history }), ...(sameWifiCore === undefined ? {} : { sameWifiCore }) };
   if (!runtime.expressive.available()) return Object.assign(runtime, extras);
   // The existing bridge exposes a local plan query. Keep the plan inside the host and
   // do not perform its provider call here. The visible Open control uses CoreClient.decode.

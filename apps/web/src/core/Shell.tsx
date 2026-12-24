@@ -49,6 +49,7 @@ import { HelpScreen } from "./HelpScreen";
 import { MadeOf, SupportOm } from "./SupportScreen";
 import { supportUrl } from "./supportShare";
 import { DeleteIdentityScreen } from "./DeleteIdentityScreen";
+import type { BeaconUse } from "./leaving";
 import { BackupScreen } from "./BackupScreen";
 import type { BackupServices } from "./backupServices";
 import { LockScreen } from "./LockScreen";
@@ -126,7 +127,9 @@ export interface ShellProps {
   /** Offers "Add identity" next to the profile switcher when provided. */
   readonly onAddProfile?: () => void;
   /** After Core closed the active identity (ADR-0294): retire its Home queues and wipe it from this device. */
-  readonly onIdentityClosed?: () => Promise<void>;
+  readonly onIdentityClosed?: () => void;
+  /** For the same page: other profiles on this device, and who uses the person's Beacon (ADR-0377 decision 3). */
+  readonly deleting?: { readonly othersHere: number; readonly beaconUse: () => Promise<BeaconUse | undefined> };
   /** Settings > Your Home, when the host can configure its Home (the production entry; not the dev harness). */
   readonly home?: HomeSettingsServices & { readonly freeUse?: FreeUseServices; readonly update?: BeaconUpdateServices; readonly repair?: BeaconUpdateServices };
   readonly safetyCode?: SafetyCodeOffer;
@@ -168,7 +171,7 @@ export function Shell(props: ShellProps) {
   return <PhotoSourceContext.Provider value={photos}><ShellBody {...props} /></PhotoSourceContext.Provider>;
 }
 
-function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest, channels }: ShellProps) {
+function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, deleting, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest, channels }: ShellProps) {
   useAlertsRefresh(services, alerts); // renews the Home's registration at start when alerts are on (ADR-0210)
   const inviteScan = useQrScanner(scannerCopy);
   const mine = useMyPhoto(services);
@@ -871,7 +874,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         case "storageUsed": return <Tiered setting="storage.used"><StorageUsed /></Tiered>;
         case "diagnostics": return <Tiered setting="advanced.diagnostics"><Diagnostics {...(display === undefined ? {} : { theme: display.value.appearance })} {...(invite === undefined ? {} : { copyText })} /></Tiered>;
         case "rawEditor": return <Tiered setting="advanced.editAll"><EditAllSettings isOn={keyOn} values={rawValues} onOpen={(key) => { const e = settingEntry(key); if (e !== undefined) openSettings(e.page, e.section, key); }} /></Tiered>;
-        case "delete": return onIdentityClosed === undefined ? null : <Tiered setting="profile.delete"><DeleteIdentityScreen services={services} onClosed={onIdentityClosed} guest={guest !== undefined} /></Tiered>;
+        case "delete": return onIdentityClosed === undefined ? null : <Tiered setting="profile.delete"><DeleteIdentityScreen services={services} onClosed={onIdentityClosed} guest={guest !== undefined} ownChannels={channels?.getSnapshot().channels.filter((ch) => ch.own).length ?? 0} {...deleting} /></Tiered>;
         case "photo": return null; // on the profile card (ADR-0357)
         case "addProfile": return onAddProfile === undefined ? null : (
           <ul className="om-menu__list">

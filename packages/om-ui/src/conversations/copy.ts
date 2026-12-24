@@ -110,6 +110,8 @@ export interface ConversationCopy {
   };
   /** Said in the chat of someone added without asking (ADR-0361). The name is the one they typed. */
   readonly joinedByInvite: (name: string) => string;
+  /** Above the conversation, once this contact closed their profile (ADR-0294). */
+  readonly closed: (name: string) => string;
   readonly contact: {
     /** Opens the private report form; nothing from the chat goes with it. */
     readonly report: string;

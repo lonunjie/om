@@ -52,6 +52,10 @@ import { readIdleMinutes, writeIdleMinutes, type IdleMinutes } from "./lockPrefs
 import { readDisplay, writeDisplay, type DisplayPrefs } from "./displayPrefs";
 import { DisplayContext, type DisplayServices } from "./DisplayScreen";
 import { useIdleLock } from "./useIdleLock";
+import { ClosingProfile } from "./ClosingProfile";
+import type { ClosePorts } from "./closeProfile";
+import { LeftBehind } from "./LeftBehind";
+import { within, type Leaving, type Unfinished } from "./leaving";
 import { addBusyProbe } from "../sw/busy";
 
 export interface RealAppProps {
@@ -76,6 +80,8 @@ export interface RealAppProps {
   readonly engineering?: EngineeringScope;
   /** How Beacons are reached, for channels (ADR-0365); channels are offered only with it and with `CHANNELS_ON`. */
   readonly providerEnv?: ProviderEnv | undefined;
+  /** What a deleted profile leaves on a Beacon, and removing it too (ADR-0377 decision 3); the production entry. */
+  readonly leaving?: Leaving;
 }
 
 /** Starts Core on the engineering module (verified by the engineering entry) and builds the scoped services for each identity. */
@@ -147,9 +153,10 @@ const newProfileId = (): ProfileId => asProfileId("p-" + Array.from(globalThis.c
 /** The last draft writes of the app that was here before: changing the Home restarts RealApp in the same page. */
 let draftsLeft: Promise<void> = Promise.resolve();
 
-export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, directDriver, onCore, engineering, providerEnv }: RealAppProps) {
+export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, directDriver, onCore, engineering, providerEnv, leaving }: RealAppProps) {
   const [boot, setBoot] = useState<Boot>({ k: "loading" });
   const [display, setDisplayState] = useState<DisplayPrefs>(readDisplay);
+  const [left] = useState(() => leaving?.read());
   const displayServices = useMemo<DisplayServices>(() => ({ value: display, set: (next) => { writeDisplay(next); setDisplayState(next); } }), [display]);
   useEffect(() => {
     const life = { live: true };
@@ -199,12 +206,14 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
       <div className="om-app">
       {banner}
       <BeaconDown provider={provider} />
+      {left !== undefined && leaving !== undefined ? <LeftBehind leaving={leaving} left={left} onDone={leaving.reconnect} /> : <>
       {boot.k === "loading" ? <Starting /> : null}
       {boot.k === "no_vault" ? <Notice heading={t.vaultUnavailable.heading} body={t.vaultUnavailable.body} /> : null}
       {boot.k === "failed" ? <Notice heading={t.coreFailed.heading} body={t.coreFailed.body} /> : null}
       {boot.k === "ready" ? (
-        <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} {...(boot.scopeFor === undefined ? {} : { scopeFor: boot.scopeFor })} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} quietAlerts={pushQuieter(provider)} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} providerEnv={providerEnv} />
+        <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} {...(boot.scopeFor === undefined ? {} : { scopeFor: boot.scopeFor })} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} quietAlerts={pushQuieter(provider)} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} providerEnv={providerEnv} {...(leaving === undefined ? {} : { leaving })} />
       ) : null}
+      </>}
       </div>
       </ToastProvider>
       </DisplayContext.Provider>
@@ -225,10 +234,10 @@ function Notice({ heading, body }: { readonly heading: string; readonly body: st
   return <main className="om-dev-fail"><Text as="h1">{heading}</Text><Text as="p">{body}</Text></main>;
 }
 
-interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices; readonly scopeFor?: ScopeFor; readonly providerEnv: ProviderEnv | undefined }
+interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices; readonly scopeFor?: ScopeFor; readonly providerEnv: ProviderEnv | undefined; readonly leaving?: Leaving }
 
 /** Which identities exist, which are unlocked, and which one is being created. */
-function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, quietAlerts, home, alerts, relaySetup, scopeFor, providerEnv }: ProfilesProps) {
+function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, quietAlerts, home, alerts, relaySetup, scopeFor, providerEnv, leaving }: ProfilesProps) {
   const [known, setKnown] = useState<readonly ProfileId[]>(initial);
   const [landOn, setLandOn] = useState<ProfileId | null>(null);
   const [open, setOpen] = useState<ReadonlySet<ProfileId>>(() => new Set());
@@ -277,17 +286,22 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
     return () => { document.removeEventListener("visibilitychange", now); globalThis.removeEventListener("online", now); };
   }, [rt]);
 
-  /** After Core closed an identity (ADR-0294): forget it on this device, then start again from the list that is left. */
-  const forgetIdentity = useCallback(async (id: ProfileId): Promise<void> => {
-    await boundAlerts?.disable().catch(() => undefined); // alerts serve one identity only, so they were this one's
+  /** After Core closed an identity (ADR-0294) and the Beacon was cleared up: forget it on this device, then start again from the list that is left. */
+  const forgetIdentity = useCallback(async (id: ProfileId, left: Unfinished): Promise<void> => {
+    const othersHere = known.length - 1;
+    const whose = (await leaving?.look().catch(() => undefined))?.whose ?? "mine";
+    const friendTold = (await leaving?.leaveFriend(othersHere).catch(() => false)) ?? true;
+    // Alerts serve one identity only, so they were this one's. Bounded: a browser without a working service worker never answers.
+    if (boundAlerts !== undefined) await within(5000, boundAlerts.disable(), undefined);
     rt.closeProfile(id);
     drafts.forget(id);
     const wiped = await vault.deleteProfileVault(id);
     await registryRef.current.remove(id);
+    leaving?.record(left, { othersHere, friendUntold: !friendTold, copyHere: !wiped.ok, whose });
     navigate(CHATS, { replace: true });
     await reloadKeepingDrafts(drafts); // the remaining identities (or first-run setup) start fresh
     if (!wiped.ok) throw new Error("vault not deleted");
-  }, [rt, drafts, vault, boundAlerts]);
+  }, [rt, drafts, vault, boundAlerts, known, leaving]);
   const begin = useCallback((): void => {
     const id = newProfileId();
     rt.openProfile(id).then((ctx) => { setPending({ id, ctx }); }, () => { setError(true); });
@@ -357,7 +371,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
   return (
     <ProfileProvider client={rt} contexts={rt} store={store} {...((landOn ?? known[0]) === undefined ? {} : { initialProfileId: landOn ?? known[0] })}>
       {connected ? null : <p role="status" className="om-notice-bar">{t.providerStatus.none}</p>}
-      <Connected rt={rt} vault={vault} drafts={drafts} searchKv={searchKv} platform={platform} capture={capture} callMedia={callMedia} quietAlerts={quietAlerts} onAddProfile={begin} forgetIdentity={forgetIdentity} {...(boundAlerts === undefined ? {} : { alerts: boundAlerts })} lockOpen={lockOpen} idle={idle} setIdle={setIdle} {...(boundHome === undefined ? {} : { home: boundHome })} {...(scopeFor === undefined ? {} : { scopeFor })} providerEnv={providerEnv} />
+      <Connected rt={rt} vault={vault} drafts={drafts} searchKv={searchKv} platform={platform} capture={capture} callMedia={callMedia} quietAlerts={quietAlerts} onAddProfile={begin} forgetIdentity={forgetIdentity} {...(boundAlerts === undefined ? {} : { alerts: boundAlerts })} lockOpen={lockOpen} idle={idle} setIdle={setIdle} {...(boundHome === undefined ? {} : { home: boundHome })} {...(scopeFor === undefined ? {} : { scopeFor })} providerEnv={providerEnv} othersHere={known.length - 1} {...(leaving === undefined ? {} : { leaving })} />
     </ProfileProvider>
   );
 }
@@ -368,7 +382,9 @@ interface ConnectedProps {
   readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined;
   readonly alerts?: AlertsServices;
   readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly onAddProfile: () => void; readonly home?: HomeSettingsServices;
-  readonly forgetIdentity: (id: ProfileId) => Promise<void>;
+  readonly forgetIdentity: (id: ProfileId, left: Unfinished) => Promise<void>;
+  readonly othersHere: number;
+  readonly leaving?: Leaving;
   readonly providerEnv: ProviderEnv | undefined;
   readonly lockOpen: () => Promise<void>; readonly idle: IdleMinutes; readonly setIdle: (minutes: IdleMinutes) => void;
   readonly scopeFor?: ScopeFor;
@@ -380,7 +396,7 @@ function quietMuted(rt: WebCoreClient, ctx: ProfileExecutionContext, muted: Read
   rt.query({ kind: "GetConversationMailboxes", ctx, conversationIds: [...muted] }).then((boxes) => { quiet(new Set(boxes)); }, () => undefined);
 }
 
-function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platform, capture: composerTools, onAddProfile, forgetIdentity, home, alerts, lockOpen, idle, setIdle, scopeFor, providerEnv }: ConnectedProps) {
+function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platform, capture: composerTools, onAddProfile, forgetIdentity, home, alerts, lockOpen, idle, setIdle, scopeFor, providerEnv, othersHere, leaving }: ConnectedProps) {
   const registry = useMemo(() => createActionRegistry(), []);
   const expressiveHost = useMemo(() => {
     if (rt.describeExpressive === undefined) return undefined;
@@ -463,19 +479,39 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
   const nearby = useMemo(() => withNearbyScanner(scoped.nearby, nearbyScan.scanQr), [scoped.nearby, nearbyScan.scanQr]);
   const shellServices = useMemo(() => (settingsServices === null || (nearby === undefined && scoped.typing === undefined) ? settingsServices
     : { ...settingsServices, ...(nearby === undefined ? {} : { nearby }), ...(scoped.typing === undefined ? {} : { typing: scoped.typing }) }), [settingsServices, nearby, scoped.typing]);
-  // Retire this identity's Home queues (a queue that won't retire expires there on its own), then wipe it here.
-  const onIdentityClosed = useCallback(async (): Promise<void> => {
+  // Once Core closed this identity, its own page clears up on the Beacon and then wipes it here (ADR-0377 decision 3). A closed identity that
+  // is still on this device (the page was reloaded half way) goes back to that page.
+  const [closing, setClosing] = useState<ProfileId | null>(null);
+  const onIdentityClosed = useCallback((): void => { setClosing(activeId); }, [activeId]);
+  useEffect(() => {
     if (activeId === null || ctx === null) return;
-    await rt.purgeClosedIdentity(ctx).catch(() => 0);
-    await forgetIdentity(activeId);
-  }, [rt, ctx, activeId, forgetIdentity]);
+    let live = true;
+    rt.pendingOperations(ctx).then((ops) => { if (live && ops.some((o) => o.intentKind === "CloseIdentity" && o.outcome.kind === "Committed")) setClosing(activeId); }, () => undefined);
+    return () => { live = false; };
+  }, [rt, ctx, activeId]);
+  const closePorts = useMemo<ClosePorts | null>(() => (activeId === null || ctx === null ? null : {
+    flush: () => rt.flush(activeId),
+    unsent: () => rt.unsent(ctx),
+    channels: async () => {
+      if (channels === undefined) return [];
+      if (!channels.getSnapshot().ready) await channels.resume();
+      return channels.getSnapshot().channels.filter((c) => c.own).map((c) => c.id);
+    },
+    removeChannel: async (id) => (await channels?.remove(id))?.problem === undefined,
+    endDevices: () => leaving?.endDevices(othersHere) ?? Promise.resolve({ ended: 0, failed: 0, unread: false, unsure: 0 }),
+    retireQueues: () => rt.purgeClosedIdentity(ctx),
+    wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+  }), [rt, ctx, activeId, channels, leaving, othersHere]);
+  const finishClosing = useCallback((left: Unfinished): Promise<void> => (activeId === null ? Promise.resolve() : forgetIdentity(activeId, left)), [activeId, forgetIdentity]);
+  const deleting = useMemo(() => (leaving === undefined ? undefined : { othersHere, beaconUse: leaving.look }), [leaving, othersHere]);
   if (activeId === null || ctx === null || lock === null || backup === null || draftSync === null || searchStore === null || settingsServices === null || shellServices === null) return <Text>{t.loading}</Text>;
+  if (closing === activeId && closePorts !== null) return <ClosingProfile key={activeId} ports={closePorts} onReady={finishClosing} />;
   const resolve = (): void => { clearPendingSafetyCode(activeId); setResolved((n) => n + 1); };
   return (
     <>
     <DeviceNotices services={settingsServices} copy={devicesCopy} />
     <Shell
-      key={`${activeId}:${ctx.generation}`} services={shellServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} lock={lock} backup={backup} channels={channels} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(portability === undefined ? {} : { portability })}
+      key={`${activeId}:${ctx.generation}`} services={shellServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} {...(deleting === undefined ? {} : { deleting })} lock={lock} backup={backup} channels={channels} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(portability === undefined ? {} : { portability })}
       guest={{ stage: guestStageNow, replied: guestRec?.replyAt !== undefined, ...(guestRec?.closesAt === undefined ? {} : { closesAt: guestRec.closesAt }), onFinished: () => { clearGuest(); setGuestRec(null); }, onReply: (at) => { const g = readGuest(); if (g !== null && g.replyAt === undefined) { const next = { ...g, replyAt: at }; writeGuest(next); setGuestRec(next); } } }}
       incoming={{ token, newChatAfter, autoAccept: guestRec !== null, onAccepted: (known) => { clearPendingInvite(); expectNewChat(known); }, onDeclined: clearPendingInvite, onNewChatOpened: clearExpectedNewChat }}
       {...(pending === null ? {} : { safetyCode: { keyOperationId: pending, platform, onResolved: resolve } })}

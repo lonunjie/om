@@ -385,6 +385,17 @@ describe("first contact states (ADR-0181)", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("a contact who closed their profile is said to have done so, above a chat that stays readable", async () => {
+    const { services } = setup();
+    const closed: ConversationServices = { ...services, client: { ...services.client, query: (async (q: Parameters<CoreClient["query"]>[0]) => {
+      const r = await services.client.query(q);
+      return q.kind === "GetConversationView" ? { ...(r as object), summary: { ...(r as { summary: object }).summary, closed: true } } : r;
+    }) as CoreClient["query"] } };
+    render(<ConversationView services={closed} conversationId={CONV_A} copy={testCopy} />);
+    expect((await screen.findByRole("status")).textContent).toMatch(/closed this profile/);
+    expect(screen.getByText("hello alice")).toBeTruthy();
+  });
+
   it("the stranger-pressure notice is one aggregated line, shown only while requests are being dropped", async () => {
     const quiet = setup();
     const { container } = render(<StrangerPressure services={quiet.services} copy={testCopy.pressure} />);

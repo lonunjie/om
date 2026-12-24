@@ -1,6 +1,6 @@
 # ADR-0377 — One Beacon per person, and nothing left behind (operator decision)
 
-- **Status:** Accepted by the operator (Majal, 2026-12-24). Decisions 1, 2 and 5 are built; decisions 3 and 4 are decided and not built yet. No security claim: the beta keeps saying "not independently audited; no security claims".
+- **Status:** Accepted by the operator (Majal, 2026-12-24). Decisions 1, 2, 3 and 5 are built; decision 4 is decided and not built yet. No security claim: the beta keeps saying "not independently audited; no security claims".
 - **Date:** 2026-12-24
 - **Decided by:** operator (one shared Beacon, cleanup on delete); the mechanism follows the design documents below.
 - **Amends:** [ADR-0376](ADR-0376-setup-names-cloudflare-and-explains-the-beacon.md) "You already use OM" points 2 to 5; [ADR-0192](ADR-0192-device-link-ceremony-transcript-mac-and-notice-signer.md) (one optional field in the link request); [ADR-0354](ADR-0354-invite-first-join-on-the-inviters-beacon-and-one-button-setup.md) (the guest registry also keeps device admissions); [ADR-0294](ADR-0294-delete-this-identity-engineering.md) (what deleting a profile offers).
@@ -24,7 +24,7 @@ The reason was the admission secret. Whoever holds it can create anything on the
 6. **An older Beacon** (0.5.0 and before) does not offer the feature. Nothing is guessed: the new device says that the Beacon must be updated from the other device first (ADR-0358), and can still set up its own as before. Linking a device that already has its own Beacon works as it did.
 7. The wire operations are in [`home-api.md`](../spec/protocol/home-api.md) section 3.7. The registry reuses the guest registry's object, so the update needs no new storage class.
 
-### 2. Setup never makes a second Beacon by itself (decided, not built)
+### 2. Setup never makes a second Beacon by itself
 
 When the sign-in finds a Beacon this device did not make, the page offers:
 
@@ -33,18 +33,20 @@ When the sign-in finds a Beacon this device did not make, the page offers:
 - **Start over on this Beacon:** deletes it and everything on it, after a separate confirmation that names what is lost: undelivered messages, guests' mailboxes, channel pages and the recovery record.
 - **Someone else uses this Cloudflare account** (small): the only path that makes a second Beacon.
 
-### 3. Deleting a profile leaves nothing behind (decided, not built)
+### 3. Deleting a profile leaves nothing behind
 
 1. The account closes first (ADR-0294). Its channels' pages are deleted and its queues retired while the credentials still exist.
 2. If no other linked device, profile on this device, or guest uses the Beacon, the person is offered **Remove my Beacon too**. This needs a Cloudflare sign-in and deletes the Worker and its stored data. It waits until the closing notices have been handed over or the person chooses not to wait.
 3. If guests use it, the page says how many and that they lose their mailbox. It never removes silently. A device that cannot tell who uses it says so instead of claiming nobody does.
 4. If declined, refused or failed, the page names what is left and how to remove it in Cloudflare. A removal with an unknown outcome is checked before it is reported as done.
 
+As built: the closing notices go first, then the channels, the other devices' admissions and the mailboxes, and only then this device's copy. If a channel or an admission would stay, the page says so and asks before the keys that could still remove it are wiped; a reload returns to it. The Beacon is called removed only when the account's list no longer names it. The offer is made only on the device that holds the main secret, when no other profile there uses the Beacon. A device admission carries no account, so with another profile on the device OM cannot tell whose an admission is: it leaves them and says so. A channel made on another device can be deleted only there, and copies that followers hold stay; the page says both before the confirm. A linked device that closed because its sibling did keeps its own copy until its person clears it.
+
 ### 4. An invited person who already uses OM (decided, not built)
 
 The join path asks first, before anything is created: "Already use OM on another device?" Someone who has already made a new OM may choose **Use my existing OM instead**. That closes the new account through decision 3, so the inviter is told, and then links this device. The page says first that chats begun in the new OM do not move. Two accounts are never merged.
 
-### 5. A backup in the same Cloudflare account is not a backup (decided, not built)
+### 5. A backup in the same Cloudflare account is not a backup
 
 One account problem would stop both. The setup says so and creates nothing there; it asks for another account. Existing backups of that kind keep working and are labelled.
 

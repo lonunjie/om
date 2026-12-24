@@ -9,7 +9,9 @@
 
 - **A second device uses the first one's Beacon** ([ADR-0377](decisions/ADR-0377-one-beacon-per-person-and-nothing-left-behind.md), decision 1), with no Cloudflare sign-in: on the first setup page choose "I already use OM" and scan the other device's code. The new device makes its own admission secret and sends only its hash, sealed; the approving device has the Beacon admit it. Removing the device from the account ends it there.
 - **Relay 0.6.0, over 0.5.0:** device admissions (`om.devices.v1`, `/v1/devices`, [home-api 3.7](spec/protocol/home-api.md)). No storage migration. An owner updates their Beacon once before another device can share it; an older one is recognised and said to need the update.
-- Decisions 2 to 5 of ADR-0377 are recorded and not built.
+- **Setup never makes a second Beacon by itself**, and a backup in the same Cloudflare account is refused (decisions 2 and 5).
+- **Deleting a profile leaves nothing behind** (decision 3): its channels, its other devices' access and its mailboxes go from the Beacon before the copy on the device, and "Remove my Beacon too" follows when nothing else uses it. What could not be removed is named, with how to do it by hand. A contact now sees that a profile was closed. Deleting no longer stops half way in a browser without a working service worker.
+- Decision 4 of ADR-0377 is recorded and not built.
 - Nothing was signed or published. Not independently audited; no security claims.
 
 # 2026-12-24 PHT — Web app 0.4.1: typed words are kept (not released)

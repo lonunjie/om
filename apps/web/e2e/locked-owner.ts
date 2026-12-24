@@ -3,7 +3,11 @@ import { expect, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
 import { chooseOwnRelay, noPasskeys, walkSetup } from "./helpers.ts";
 
-async function seedPending(page: Page): Promise<void> {
+/** A locked Home as the owner reaches it, and the setup value it was started with. */
+export interface OwnBeacon { readonly address: string; readonly secret: Buffer }
+const LOCAL: OwnBeacon = { address: LOCKED_RELAY, secret: E2E_ADMISSION_SECRET };
+
+async function seedPending(page: Page, secret: Buffer): Promise<void> {
   await page.evaluate((hex) => new Promise<void>((resolve, reject) => {
     const open = indexedDB.open("om-provider-secrets", 1);
     open.onupgradeneeded = () => { open.result.createObjectStore("secrets"); };
@@ -13,25 +17,25 @@ async function seedPending(page: Page): Promise<void> {
       tx.objectStore("secrets").put(Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16)), "admission-pending-v1");
       tx.oncomplete = () => { open.result.close(); resolve(); };
     };
-  }), E2E_ADMISSION_SECRET.toString("hex"));
+  }), secret.toString("hex"));
 }
 
-/** The owner: first run on their own locked Home, name "Lena". */
-export async function lockedOwner(page: Page): Promise<void> {
+/** The owner: first run on their own locked Home, name "Lena". Another Home: cloudflare-fixture.ts. */
+export async function lockedOwner(page: Page, beacon = LOCAL): Promise<void> {
   await noPasskeys(page);
   await page.goto("/");
-  await seedPending(page);
+  await seedPending(page, beacon.secret);
   await page.getByRole("button", { name: "Say hi" }).click();
   await chooseOwnRelay(page);
-  await page.getByLabel("Address of your delivery service").fill(LOCKED_RELAY);
+  await page.getByLabel("Address of your delivery service").fill(beacon.address);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 });
   await walkSetup(page, { name: "Lena" });
 }
 
 /** The owner, and the invite link their app shows. */
-export async function ownerWithInvite(page: Page): Promise<string> {
-  await lockedOwner(page);
+export async function ownerWithInvite(page: Page, beacon = LOCAL): Promise<string> {
+  await lockedOwner(page, beacon);
   await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = ((await page.locator("code[translate=no]").first().textContent()) ?? "").trim();

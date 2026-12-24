@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { NOW, delegate, mkOnline, mkRoot, pinOf, signWith } from "../../build/testkit";
 import type { BundleManifest } from "../update/manifest";
 import type { TrustRoot } from "../update/signature";
-import { beginSignIn, deployRelay, fetchVerifiedRelease, finishSignIn, isSignInReturn, signInErrorDetail, pkceChallenge, readInstallProfile, revokeToken, uploadMetadata, type CloudflareInstallEnv, type PendingStore, type VerifiedRelease } from "./cloudflareInstall";
+import { beginSignIn, deployRelay, fetchVerifiedRelease, finishSignIn, isSignInReturn, signInErrorDetail, pkceChallenge, readInstallProfile, removeRelay, revokeToken, uploadMetadata, type CloudflareInstallEnv, type PendingStore, type VerifiedRelease } from "./cloudflareInstall";
 
 const ENV: CloudflareInstallEnv = {
   VITE_OM_CF_OAUTH_CLIENT_ID: "om-client",
@@ -294,5 +294,52 @@ describe("deployment into the person's own account", () => {
     const own = account();
     expect((await deployRelay({ ...at, fetch: own.fetchFn }, RELEASE, HEX, { accountId: ACCT, stopIfPresent: true, madeHere })).kind).toBe("deployed");
     expect(made.has(`${ACCT}/om-relay-2`)).toBe(true);
+  });
+});
+
+describe("removing the person's own Beacon (ADR-0377 decision 3)", () => {
+  const ACCT = "a".repeat(32);
+  const BASE = "https://om-relay.mine.workers.dev";
+  /** `del`: what the delete call answers, and whether the Worker is gone afterwards. */
+  const cloud = (o: { sub?: string; scripts?: string[]; del?: { status: number; gone: boolean }; listAfter?: number } = {}) => {
+    const scripts = new Set(o.scripts ?? ["om-relay", "my-site"]);
+    const deleted: string[] = [];
+    let tried = false;
+    const f = ((url: string, init: RequestInit) => {
+      const path = url.replace("https://api.example/client/v4", "");
+      if (init.method === "DELETE") {
+        tried = true;
+        deleted.push(path);
+        const d = o.del ?? { status: 200, gone: true };
+        if (d.gone) scripts.delete("om-relay");
+        return d.status === 0 ? Promise.reject(new Error("lost")) : Promise.resolve(json({ success: d.status < 300 }, d.status));
+      }
+      if (path.startsWith("/accounts?")) return Promise.resolve(json({ success: true, result: [{ id: ACCT, name: "Mine" }] }));
+      if (path.endsWith("/workers/subdomain")) return Promise.resolve(json({ success: true, result: { subdomain: o.sub ?? "mine" } }));
+      if (tried && o.listAfter !== undefined) return Promise.resolve(json({}, o.listAfter));
+      return Promise.resolve(json({ success: true, result: [...scripts].map((id) => ({ id })) }));
+    }) as unknown as typeof fetch;
+    return { deleted, run: (base = BASE) => removeRelay({ apiBase: "https://api.example/client/v4", token: "t", fetch: f }, base, () => Promise.resolve()) };
+  };
+
+  it("deletes only the Worker in the address, with its data, and checks the account's list before saying so", async () => {
+    const c = cloud();
+    expect(await c.run()).toEqual({ kind: "removed" });
+    expect(c.deleted).toEqual([`/accounts/${ACCT}/workers/scripts/om-relay?force=true`]);
+  });
+  it("touches nothing in another account, at another kind of address, or when it is already gone", async () => {
+    const other = cloud({ sub: "someone" });
+    expect(await other.run()).toEqual({ kind: "wrong_account" });
+    expect(await other.run("https://home.example")).toEqual({ kind: "cannot_remove" });
+    const gone = cloud({ scripts: ["my-site"] });
+    expect(await gone.run()).toEqual({ kind: "removed" });
+    expect([...other.deleted, ...gone.deleted]).toEqual([]);
+  });
+  it("settles a lost answer by looking, and never calls it removed while the account still lists it", async () => {
+    expect(await cloud({ del: { status: 0, gone: true } }).run()).toEqual({ kind: "removed" });
+    expect(await cloud({ del: { status: 0, gone: false } }).run()).toEqual({ kind: "failed", step: "delete", status: 0 });
+    expect(await cloud({ del: { status: 0, gone: true }, listAfter: 503 }).run()).toEqual({ kind: "unknown" });
+    expect(await cloud({ del: { status: 200, gone: false } }).run()).toEqual({ kind: "unknown" });
+    expect(await cloud({ del: { status: 404, gone: false } }).run()).toEqual({ kind: "failed", step: "delete", status: 404 });
   });
 });

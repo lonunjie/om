@@ -6,14 +6,14 @@ import { createHarness } from "@om/core-harness";
 import { asProfileId } from "@om/platform-api";
 import type { CoreQuery } from "@om/platform-api";
 import { createActionRegistry } from "@om/ui";
-import { DeleteIdentityScreen } from "./DeleteIdentityScreen";
+import { DeleteIdentityScreen, type DeleteIdentityProps } from "./DeleteIdentityScreen";
 import { deleteIdentityCopy as c } from "../copy/en";
 
 afterEach(cleanup);
 
 const account = "ab".repeat(32);
 
-function mount(canClose: boolean) {
+function mount(canClose: boolean, extra: Partial<DeleteIdentityProps> = {}) {
   const profileId = asProfileId("me");
   const harness = createHarness({ env: {}, clock: () => 1000 });
   harness.seedProfile({ profileId, label: "Me", conversations: [], introductions: [] });
@@ -32,8 +32,8 @@ function mount(canClose: boolean) {
     },
   });
   const services = { client, registry: createActionRegistry(), ctx: harness.contextFor(profileId) };
-  const onClosed = vi.fn(() => Promise.resolve());
-  render(<DeleteIdentityScreen services={services} onClosed={onClosed} />);
+  const onClosed = vi.fn();
+  render(<DeleteIdentityScreen services={services} onClosed={onClosed} {...extra} />);
   return { dispatched, onClosed };
 }
 
@@ -53,5 +53,17 @@ describe("Delete this identity", () => {
     mount(false);
     expect(await screen.findByText(c.notHere)).toBeTruthy();
     expect(screen.queryByRole("button", { name: c.action })).toBeNull();
+  });
+
+  it("says beforehand what happens to channels, other devices and guests, and never that nobody uses a Beacon it can't ask", async () => {
+    mount(true, { ownChannels: 2, beaconUse: () => Promise.resolve({ whose: "mine", guests: 3, devices: 1 }) });
+    for (const line of [c.channels(2), c.devices, c.beaconMine, c.beaconGuests(3)]) expect(await screen.findByText(line)).toBeTruthy();
+    cleanup();
+    mount(true, { beaconUse: () => Promise.resolve({ whose: "shared", guests: null, devices: null }) });
+    expect(await screen.findByText(c.beaconShared)).toBeTruthy();
+    cleanup();
+    mount(true, { othersHere: 1, beaconUse: () => Promise.resolve({ whose: "mine", guests: 0, devices: 1 }) });
+    expect(await screen.findByText(c.beaconInUse)).toBeTruthy();
+    expect(screen.queryByText(c.devices)).toBeNull();
   });
 });

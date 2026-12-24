@@ -114,14 +114,14 @@ export async function beginSignIn(profile: CloudflareInstallProfile, store: Pend
   return u.href;
 }
 
-/** What started the sign-in, so the return reopens it: first run, Settings > Your Beacon (adding a backup), or its "Update your Beacon" and "Repair your Beacon" cards (ADR-0358). */
-export type SignInOrigin = "first_run" | "settings" | "beacon_update" | "beacon_repair";
+/** What started the sign-in, so the return reopens it: first run, Settings > Your Beacon (adding a backup), or its "Update your Beacon" and "Repair your Beacon" cards (ADR-0358), or "Remove my Beacon too" after a profile was deleted (ADR-0377 decision 3). */
+export type SignInOrigin = "first_run" | "settings" | "beacon_update" | "beacon_repair" | "beacon_remove";
 
 /** The screen that started the sign-in waiting in `store`, or `undefined` when none is waiting. Read only: the entry stays for `finishSignIn`. */
 export function pendingOrigin(store: PendingStore): SignInOrigin | undefined {
   const raw = store.getItem(PENDING);
   if (raw === null) return undefined;
-  try { const p: unknown = JSON.parse(raw); return isRecord(p) && (p.origin === "settings" || p.origin === "beacon_update" || p.origin === "beacon_repair") ? p.origin : "first_run"; } catch { return undefined; }
+  try { const p: unknown = JSON.parse(raw); return isRecord(p) && (p.origin === "settings" || p.origin === "beacon_update" || p.origin === "beacon_repair" || p.origin === "beacon_remove") ? p.origin : "first_run"; } catch { return undefined; }
 }
 
 /**
@@ -517,6 +517,26 @@ export type UpdateResult =
   /** `upload` with status 0 or 5xx: the answer was lost, so the new release may be in place all the same; ask the Beacon. */
   | { readonly kind: "failed"; readonly step: "accounts" | "subdomain" | "scripts" | "upload"; readonly status: number };
 
+/** The account whose workers.dev name is the one in a Beacon's address, so a sign-in to another account never acts on anything. */
+async function accountOf(call: ReturnType<typeof caller>, subdomain: string): Promise<
+  | { readonly kind: "ok"; readonly acct: string }
+  | { readonly kind: "wrong_account" }
+  | { readonly kind: "failed"; readonly step: "accounts" | "subdomain"; readonly status: number }
+> {
+  const listed = await call("GET", "/accounts?per_page=50");
+  const accounts = accountsIn(listed);
+  if (accounts === null) return { kind: "failed", step: "accounts", status: listed.status };
+  let unread: number | undefined;
+  for (const a of accounts) {
+    if (!/^[0-9a-f]{32}$/.test(a.id)) continue;
+    const r = await call("GET", `/accounts/${a.id}/workers/subdomain`);
+    if (isOk(r) && isRecord(r.body?.result) && r.body.result.subdomain === subdomain) return { kind: "ok", acct: `/accounts/${a.id}/workers` };
+    if (r.status === 0 || r.status >= 500) unread = r.status;
+  }
+  // An account that could not be read is not "the wrong account": the person is told to try again.
+  return unread === undefined ? { kind: "wrong_account" } : { kind: "failed", step: "subdomain", status: unread };
+}
+
 /**
  * Replaces the code of the Worker that answers at `baseUrl` with the verified release. The account is found by its workers.dev name,
  * which must be the one in the address, so a sign-in to another account changes nothing. The upload is one step at the provider: it is
@@ -526,19 +546,9 @@ export async function updateRelay(api: ApiAccess, release: VerifiedRelease, base
   const at = relayAddress(baseUrl);
   if (at === undefined) return { kind: "cannot_update" };
   const call = caller(api);
-  const listed = await call("GET", "/accounts?per_page=50");
-  const accounts = accountsIn(listed);
-  if (accounts === null) return { kind: "failed", step: "accounts", status: listed.status };
-  let acct: string | undefined;
-  let unread: number | undefined;
-  for (const a of accounts) {
-    if (!/^[0-9a-f]{32}$/.test(a.id)) continue;
-    const r = await call("GET", `/accounts/${a.id}/workers/subdomain`);
-    if (isOk(r) && isRecord(r.body?.result) && r.body.result.subdomain === at.subdomain) { acct = `/accounts/${a.id}/workers`; break; }
-    if (r.status === 0 || r.status >= 500) unread = r.status;
-  }
-  // An account that could not be read is not "the wrong account": the person is told to try again.
-  if (acct === undefined) return unread === undefined ? { kind: "wrong_account" } : { kind: "failed", step: "subdomain", status: unread };
+  const found = await accountOf(call, at.subdomain);
+  if (found.kind !== "ok") return found;
+  const { acct } = found;
   const scripts = await call("GET", `${acct}/scripts`);
   if (!isOk(scripts) || !Array.isArray(scripts.body?.result)) return { kind: "failed", step: "scripts", status: scripts.status };
   const script = (scripts.body.result as unknown[]).find((x) => isRecord(x) && x.id === at.scriptName);
@@ -547,4 +557,46 @@ export async function updateRelay(api: ApiAccess, release: VerifiedRelease, base
   if (metadata === null) return { kind: "cannot_update" };
   const up = await call("PUT", `${acct}/scripts/${at.scriptName}`, uploadForm(metadata, release.worker), false);
   return isOk(up) ? { kind: "uploaded" } : { kind: "failed", step: "upload", status: up.status };
+}
+
+// ---- Removing the person's own Beacon after a profile was deleted (ADR-0377 decision 3) ----
+
+export type RemoveResult =
+  /** The account no longer lists it. */
+  | { readonly kind: "removed" }
+  | { readonly kind: "wrong_account" }
+  /** Its address is not one setup makes, so there is nothing OM can name to the provider. */
+  | { readonly kind: "cannot_remove" }
+  /** It may or may not be gone: the answer was lost, or the account still lists it after saying yes. */
+  | { readonly kind: "unknown" }
+  /** It is still there. */
+  | { readonly kind: "failed"; readonly step: "accounts" | "subdomain" | "scripts" | "delete"; readonly status: number };
+
+/**
+ * Deletes the Worker that answers at `baseUrl` with everything stored on it. What the delete call says is not enough: the account is asked
+ * again what it holds, and only its list without the Beacon counts as removed (or a clear yes, when the list cannot be read afterwards).
+ */
+export async function removeRelay(api: ApiAccess, baseUrl: string, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<RemoveResult> {
+  const at = relayAddress(baseUrl);
+  if (at === undefined) return { kind: "cannot_remove" };
+  const call = caller(api);
+  const found = await accountOf(call, at.subdomain);
+  if (found.kind !== "ok") return found;
+  const { acct } = found;
+  const look = async (): Promise<{ readonly there: boolean | undefined; readonly status: number }> => {
+    const r = await call("GET", `${acct}/scripts`);
+    if (!isOk(r) || !Array.isArray(r.body?.result)) return { there: undefined, status: r.status };
+    return { there: (r.body.result as unknown[]).some((x) => isRecord(x) && x.id === at.scriptName), status: r.status };
+  };
+  const before = await look();
+  if (before.there === undefined) return { kind: "failed", step: "scripts", status: before.status };
+  if (!before.there) return { kind: "removed" }; // an earlier try did it, or the person did it there
+  const gone = await call("DELETE", `${acct}/scripts/${at.scriptName}?force=true`);
+  const said = isOk(gone) ? "yes" : gone.status === 0 || gone.status >= 500 ? "lost" : "no";
+  let after = await look();
+  // The list can lag a moment behind a delete that went through.
+  for (let i = 0; i < 3 && after.there !== false && said !== "no"; i++) { await wait(2_000); after = await look(); }
+  if (after.there === false) return { kind: "removed" };
+  if (after.there === undefined) return said === "yes" ? { kind: "removed" } : { kind: "unknown" };
+  return said === "yes" ? { kind: "unknown" } : { kind: "failed", step: "delete", status: gone.status };
 }

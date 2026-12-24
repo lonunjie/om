@@ -7,6 +7,7 @@ import { browserVaultEnv } from "@om/web-platform";
 import { Text } from "@om/ui";
 import { appStrings as t } from "../copy/en";
 import { forgetAbandonedBeacon } from "./existingBeacon";
+import { createLeaving } from "./leaving";
 import { createHomeSettings } from "./homeSettings";
 import { createHomesProviderFor, resolveHomeSet, type HomeSet, type HomesProvider, type ProviderChoice, type ProviderEnv } from "./providerConfig";
 import { RealApp } from "./RealApp";
@@ -73,6 +74,10 @@ export function ConfiguredApp({ banner, pollMs }: { readonly banner?: ReactNode 
     () => (state.k === "ready" && state.env !== undefined ? createRelaySetup({ env: state.env, baseUrl: state.choice?.config.baseUrl, deployUrl: import.meta.env.VITE_OM_RELAY_DEPLOY_URL, reconnect, signIn: browserSignInHost(import.meta.env, TRUST_ROOT, updateBeforeLeaving) }) : undefined),
     [state, reconnect],
   );
+  const leaving = useMemo(
+    () => (state.k === "ready" && state.env !== undefined ? createLeaving({ env: state.env, set: state.set, reconnect, signIn: browserSignInHost(import.meta.env, TRUST_ROOT, updateBeforeLeaving) }) : undefined),
+    [state, reconnect],
+  );
   // A push told the page to look (the service worker's opaque wake, ADR-0210): collect now, as a wake from the Home would.
   useEffect(() => {
     if (state.k !== "ready" || state.provider === null || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
@@ -87,5 +92,5 @@ export function ConfiguredApp({ banner, pollMs }: { readonly banner?: ReactNode 
     return (profileCount: () => number) => browserAlerts(p, profileCount);
   }, [state]);
   if (state.k === "pending") return <Text>{t.coreLoading}</Text>;
-  return <RealApp provider={state.provider} providerEnv={state.env} {...(banner === undefined ? {} : { banner })} {...(pollMs === undefined ? {} : { pollMs })} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} />;
+  return <RealApp provider={state.provider} providerEnv={state.env} {...(banner === undefined ? {} : { banner })} {...(pollMs === undefined ? {} : { pollMs })} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} {...(leaving === undefined ? {} : { leaving })} />;
 }

@@ -185,12 +185,14 @@ export const resetGuestPassesForTest = (): void => { linkPasses = new Map(); nam
 /**
  * Tells the inviter's service this person has left (their own secret, nothing else), after their routes moved to their own service: `moved=1`
  * makes the old mailbox answer a typed `moved`, so contacts that missed the new route send there instead (R-266, PC-D06). A failure is
- * harmless: the place ends by itself after 30 days.
+ * harmless: the place ends by itself after 30 days. `moved` is false when the profile was deleted: there is no new route to send to then.
+ * Resolves to whether the service said yes.
  */
-export async function releaseGuestPlace(env: JoinEnv, secrets: ReturnType<typeof createIndexedDbSecretStore>, beacon: string): Promise<void> {
+export async function releaseGuestPlace(env: JoinEnv, secrets: Pick<ReturnType<typeof createIndexedDbSecretStore>, "get" | "put">, beacon: string, moved = true): Promise<boolean> {
   try {
     const secret = await readAdmission(secrets, beacon);
-    if (secret === undefined) return;
-    await (env.fetch ?? globalThis.fetch.bind(globalThis))(`${beacon}/v1/sponsorship/self?moved=1`, { method: "DELETE", headers: { "om-admission": toBase64Url(secret) } });
-  } catch { /* see above */ }
+    if (secret === undefined) return false;
+    const r = await (env.fetch ?? globalThis.fetch.bind(globalThis))(`${beacon}/v1/sponsorship/self${moved ? "?moved=1" : ""}`, { method: "DELETE", headers: { "om-admission": toBase64Url(secret) } });
+    return r.ok;
+  } catch { return false; }
 }

@@ -28,6 +28,7 @@ export const testCopy: ConversationCopy = {
     chip: (k, n, mine) => (mine ? `${k} ${String(n)}, including you. Remove your reaction` : `${k} ${String(n)}. Add yours`), failed: "The reaction could not be sent.",
   },
   joinedByInvite: (name) => `${name} joined with your invite. They chose that name`,
+  closed: (name) => `${name} closed this profile.`,
   contact: {
     report: "Report this person", reportHint: "Nothing from your chat is sent.",
     open: (n) => `About ${n}`, title: (n) => `About ${n}`, close: "Close", theirName: "Their name", nicknameLabel: "Your name for them", allowCalls: "Allow calls", allowCallsFailed: "Couldn’t change this setting.",

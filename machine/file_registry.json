@@ -914,6 +914,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/cloudflare-fixture.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/communities.config.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -936,6 +943,13 @@
     },
     {
       "path": "apps/web/e2e/cross.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/e2e/delete-profile.spec.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -1684,6 +1698,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/ClosingProfile.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/ClosingProfile.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/ConfiguredApp.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1741,6 +1769,13 @@
     },
     {
       "path": "apps/web/src/core/HelpScreen.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/LeftBehind.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -1943,6 +1978,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/closeProfile.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/cloudflareInstall.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -2098,6 +2140,20 @@
     },
     {
       "path": "apps/web/src/core/hostSave.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/leaving.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/leaving.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
