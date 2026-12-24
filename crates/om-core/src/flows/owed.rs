@@ -463,12 +463,8 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
         ]));
         let mut convs: Vec<String> = first.map(str::to_string).into_iter().collect();
         convs.extend(
-            self.st
-                .app
-                .relationships
-                .values()
-                .filter(|r| r.state == RelState::Active && !r.blocked)
-                .map(|r| r.id.clone())
+            self.sibling_paths()
+                .into_iter()
                 .filter(|id| Some(id.as_str()) != first),
         );
         for conv in convs {
@@ -493,15 +489,7 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
     /// acknowledgement of a digest that is not owed to it, or traffic before it has been told). Not reachable in production.
     #[cfg(feature = "test-loopback")]
     pub fn debug_send_to_sibling(&mut self, device: &str, payload: &[u8]) -> bool {
-        let convs: Vec<String> = self
-            .st
-            .app
-            .relationships
-            .values()
-            .filter(|r| r.state == RelState::Active && !r.blocked)
-            .map(|r| r.id.clone())
-            .collect();
-        for conv in convs {
+        for conv in self.sibling_paths() {
             if !self.ensure_dev(&conv, device, true) {
                 continue;
             }

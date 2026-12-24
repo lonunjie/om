@@ -95,6 +95,10 @@ pub static TEST_OMIT_NOTICE: std::sync::atomic::AtomicBool =
 /// Process-global: a test binary of its own.
 pub static TEST_LINK_DOSSIER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
+/// TEST ONLY: while set, no lane between an account's own devices is opened (ADR-0378), as before that decision.
+/// Process-global: a test binary of its own.
+pub static TEST_NO_LANE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// TEST ONLY: while set, an approving Core corrupts the approval binding (the new device must adopt nothing).
 /// Process-global: its test lives in a test binary of its own.
 /// Test switch of the recovery approval reply (a controller that misbehaves): 1 changed target, 2 other request digest,

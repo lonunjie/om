@@ -1,3 +1,10 @@
+# 2026-12-24 PHT — New chats reach all of a person's devices (not released)
+
+- **A chat begun after linking now appears on the other linked devices**, with its messages, in both directions ([ADR-0378](decisions/ADR-0378-a-chat-begun-after-linking-reaches-the-other-devices.md)). Both devices need this version. Devices linked earlier catch up if they share a chat; two that share none must be linked again.
+- A removed device gets no new chats or messages.
+- Groups still appear only on the device that made or joined them (ADR-0378, section 5, is open).
+- Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-24 PHT — One Beacon for all of a person's devices; relay 0.6.0 (not released)
 
 - **A second device uses the first one's Beacon** ([ADR-0377](decisions/ADR-0377-one-beacon-per-person-and-nothing-left-behind.md), decision 1), with no Cloudflare sign-in: on the first setup page choose "I already use OM" and scan the other device's code. The new device makes its own admission secret and sends only its hash, sealed; the approving device has the Beacon admit it. Removing the device from the account ends it there.

@@ -4241,6 +4241,15 @@
       ],
       "index_title": "One Beacon per person, and nothing left behind",
       "amended_by": []
+    },
+    {
+      "id": "ADR-0378",
+      "title": "A chat begun after linking reaches the other devices",
+      "status": "Accepted for engineering for sections 1 to 4 (additive; no frozen object changed). Section 5 is an open question: nothing is built for it.",
+      "date": "2026-12-24",
+      "path": "decisions/ADR-0378-a-chat-begun-after-linking-reaches-the-other-devices.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
