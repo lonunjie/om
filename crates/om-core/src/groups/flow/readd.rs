@@ -459,7 +459,7 @@ impl AppState {
             .get(&h(device))
             .cloned()
             .ok_or(GroupError("non_roster_sender"))?;
-        let bound = self.group_bind(
+        let bound = self.group_commit_bind(
             &h(conv),
             std::slice::from_ref(&leaf),
             Some(&un(&rec.account)?),
@@ -599,7 +599,7 @@ impl AppState {
             .get(&h(&committer))
             .ok_or(GroupError("non_roster_sender"))?;
         let pk = un(&rec.pk)?;
-        if !self.group_device_authorized(&h(conv), &un(&rec.account)?, &committer, &pk) {
+        if !self.group_commit_authorized(&h(conv), &un(&rec.account)?, &committer, &pk) {
             return err("committer_not_authorized");
         }
         if committer == device {

@@ -368,6 +368,10 @@ fn a_change_made_at_the_same_time_does_not_keep_the_device_out() {
 
 /// Everything until Bob's device has made the Commit that adds `device`; its frames, not delivered.
 fn add_under_way(ps: &mut [P], conv: &[u8], device: usize) -> Vec<(usize, Vec<u8>)> {
+    add_under_way_by(ps, conv, 1, device)
+}
+
+fn add_under_way_by(ps: &mut [P], conv: &[u8], by: usize, device: usize) -> Vec<(usize, Vec<u8>)> {
     let (id, online) = (ps[device].device_hex(), [0, 1, 2, device]);
     for _ in 0..40 {
         for from in online {
@@ -375,7 +379,7 @@ fn add_under_way(ps: &mut [P], conv: &[u8], device: usize) -> Vec<(usize, Vec<u8
             ps[from].renew_routes();
             ps[from].flush_lane();
             let frames = pack(ps, from);
-            if from == 1 && has(&ps[1], conv, &id) {
+            if from == by && has(&ps[by], conv, &id) {
                 return frames;
             }
             for (to, w) in frames {
@@ -475,4 +479,78 @@ fn a_device_that_has_not_heard_of_its_new_sibling_waits_for_that_news() {
     assert!(!has(&ps[phone], &conv, &id), "not on trust");
     a_while(&mut ps, &[0, 1, 2, pad, phone]);
     all_in(&mut ps, &conv, &[0, 1, 2, pad, phone], "after the news");
+}
+
+/// Carol's account crossed a recovery. Alice and Bob hold no proof of her account they could show, only what they
+/// checked themselves, and know her next state before the Commit that names the one before it arrives.
+#[test]
+fn members_follow_a_recovered_person_whose_account_moved_on() {
+    let mut ps = with_a_recovered_person("moved-on");
+    connect(&mut ps, 1, 2);
+    let net = ps[0].rt.net.clone();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let phone = link(&mut ps, &net, 2, "carol-phone-moved");
+    let frames = add_under_way_by(&mut ps, &conv, 2, phone);
+    let id = ps[phone].device_hex();
+    let pad = link(&mut ps, &net, 2, "carol-pad-moved");
+    for (to, w) in frames {
+        ps[to].open(&w).unwrap();
+    }
+    for i in [0, 1] {
+        assert!(has(&ps[i], &conv, &id), "device {i} followed at once");
+    }
+    a_while(&mut ps, &[0, 1, 2, phone, pad]);
+    all_in(&mut ps, &conv, &[0, 1, 2, phone, pad], "recovered");
+}
+
+fn block(ps: &mut [P], who: usize, whom: usize) {
+    let (ctx, rel) = (ps[who].ctx.clone(), ps[who].rels[&whom].clone());
+    let person_id = (ps[who].rt)
+        .query::<Vec<ConversationSummary>>(Query::GetConversationList { ctx: ctx.clone() })
+        .into_iter()
+        .find(|c| c.id == rel)
+        .unwrap()
+        .person_id;
+    let confirmation = common::confirmation(&mut ps[who].rt, &ctx, "BlockPerson", &person_id);
+    let body = IntentBody::BlockPerson {
+        person_id,
+        scope: BlockScope::Local,
+        confirmation,
+    };
+    ps[who].rt.dispatch(&ctx, "block", body);
+    assert_eq!(
+        ps[who].rt.outcome(&ctx, "block"),
+        Some(OutcomeClass::Committed)
+    );
+}
+
+#[test]
+fn a_member_who_blocks_somebody_still_follows_the_changes_they_make() {
+    let (net, mut ps) = world("blocked");
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let phone = link(&mut ps, &net, 1, "bob-phone-blocked");
+    let id = ps[phone].device_hex();
+    // Alice's app said yes; then she blocks Bob, and his Commit arrives
+    let frames = add_under_way(&mut ps, &conv, phone);
+    block(&mut ps, 0, 1);
+    for (to, w) in frames {
+        ps[to].open(&w).unwrap();
+    }
+    for i in [0, 2] {
+        assert!(has(&ps[i], &conv, &id), "device {i} followed");
+    }
+    // and somebody who blocks an admin still sees what the admin changes
+    block(&mut ps, 2, 0);
+    ps[0].dob(rename(&conv, "Still one group")).unwrap();
+    a_while(&mut ps, &[0, 1, 2, phone]);
+    assert_eq!(ps[2].detail(&conv).summary.name, "Still one group");
+    let want = head(&ps[0], &conv);
+    for i in [1, 2, phone] {
+        assert_eq!(head(&ps[i], &conv), want, "device {i}");
+    }
+    // the contact itself stays blocked
+    let rel = ps[0].rels[&1].clone();
+    let ctx = ps[0].ctx.clone();
+    let list: Vec<ConversationSummary> = (ps[0].rt).query(Query::GetConversationList { ctx });
+    assert!(list.iter().any(|c| c.id == rel && c.blocked));
 }

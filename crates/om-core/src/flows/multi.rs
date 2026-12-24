@@ -47,6 +47,8 @@ pub(super) struct PeerPlan {
     /// Some adopted state revoked or quarantined a device that was active in the head replaced (ADR-0268 item 2).
     /// Any state on the way counts, so a quarantine lifted by a later state is still seen.
     pub touched: bool,
+    /// The states verified after the head replaced, and every credential seen on the way.
+    pub passed: (Vec<Acs>, Vec<Vec<u8>>),
 }
 
 /// True when any of `next` revokes or quarantines a device that was active in `old` (control or messaging, not
@@ -551,6 +553,16 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         else {
             return;
         };
+        // The chain leads to the pin, which this device checked with all it holds, a completed recovery included. What
+        // the pin does not name as its past, state by state, is not kept.
+        let first = (1..=end)
+            .rev()
+            .find(|i| states[*i].previous != Some(states[*i - 1].hash()))
+            .unwrap_or(0);
+        (self.st.app.group_carriage.passed_states)
+            .entry(rel.peer_account_id.clone())
+            .or_default()
+            .add(&states[first..=end], creds);
         let slot = &mut self.st.app.group_carriage.peer_chains;
         let mut proof = if states[0].generation == 1 {
             crate::groups::carriage::PeerChain {
@@ -685,6 +697,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
         }
         let (head, _) = control::verify_extension_partial(old.clone(), rest, 0, &all, &[]).ok()?;
+        let passed: Vec<Acs> = (chain_states(rest)?.into_iter())
+            .filter(|a| a.generation <= head.generation)
+            .collect();
+        let passed = (passed, all.clone());
         // Keep exactly the credentials the new head commits; one it does not commit never authenticates anyone.
         let kept: Vec<Vec<u8>> = all
             .into_iter()
@@ -703,6 +719,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             head,
             kept,
             touched,
+            passed,
         })
     }
 
@@ -712,6 +729,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             head,
             kept,
             touched,
+            passed: (mut states, mut seen),
         } = plan;
         let dev = self.st.device.as_mut()?;
         dev.trust_peer(head.body(), kept.clone()).ok()?;
@@ -729,6 +747,18 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
         }
         let r = self.st.app.relationships.get_mut(conv)?;
+        // An earlier state still answers a Commit that names it, also one from before a recovery.
+        states.extend(
+            hb(&r.peer_acs_body)
+                .ok()
+                .and_then(|b| Acs::from_body(&b).ok()),
+        );
+        states.push(head.clone());
+        seen.extend(r.peer_credentials.iter().filter_map(|c| unhex(c).ok()));
+        (self.st.app.group_carriage.passed_states)
+            .entry(r.peer_account_id.clone())
+            .or_default()
+            .add(&states, &seen);
         r.peer_acs_body = hex(&head.body());
         r.peer_credentials = kept.iter().map(|c| hex(c)).collect();
         self.st.app.group_own.look_again();

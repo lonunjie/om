@@ -485,7 +485,7 @@ impl AppState {
                 .get(&hex(d))
                 .ok_or(GroupError("non_roster_sender"))?;
             let (account, pk) = (un(&rec.account)?, un(&rec.pk)?);
-            if !self.group_device_authorized(&conv, &account, d, &pk) {
+            if !self.group_commit_authorized(&conv, &account, d, &pk) {
                 return err("committer_not_authorized");
             }
             Ok((account, pk))

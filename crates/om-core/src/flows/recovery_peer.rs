@@ -1295,6 +1295,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if !all.contains(&cred) {
             all.push(cred);
         }
+        let passed = (vec![], all.clone());
         let kept: Vec<Vec<u8>> = all
             .into_iter()
             .filter(|c| {
@@ -1328,6 +1329,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     head: child,
                     kept,
                     touched,
+                    passed,
                 },
             )
             .is_none()

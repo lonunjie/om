@@ -237,6 +237,16 @@ impl AppState {
     /// still list a device a newer one revoked); two different heads at the same generation are a fork and the
     /// account then has no head at all (fail closed).
     pub(super) fn group_heads(&self, room: &str) -> Vec<(Acs, Vec<Credential>)> {
+        self.group_heads_of(room, false)
+    }
+
+    /// [`Self::group_heads`] for checking a Commit. A chat block is this person's own and no part of the group's rules:
+    /// a member who left blocked people out here would refuse what everybody else accepts, and stay behind.
+    pub(super) fn group_commit_heads(&self, room: &str) -> Vec<(Acs, Vec<Credential>)> {
+        self.group_heads_of(room, true)
+    }
+
+    fn group_heads_of(&self, room: &str, blocked_too: bool) -> Vec<(Acs, Vec<Credential>)> {
         let mut all: Vec<(Acs, Vec<Credential>)> = vec![];
         if let Ok(tip) = self.carry_own_tip() {
             let creds = self
@@ -248,7 +258,7 @@ impl AppState {
             all.push((tip, creds));
         }
         for r in self.relationships.values() {
-            if r.state != RelState::Active || r.blocked {
+            if r.state != RelState::Active || (r.blocked && !blocked_too) {
                 continue;
             }
             let Some(acs) = unhex(&r.peer_acs_body)
@@ -315,12 +325,18 @@ impl AppState {
         device: &[u8],
         pk: &[u8],
     ) -> bool {
-        self.group_heads(room).iter().any(|(a, creds)| {
-            a.account_id == account
-                && creds
-                    .iter()
-                    .any(|c| c.device_id == device && c.signing_pk == pk && active_in(a, c))
-        })
+        lists(&self.group_heads(room), account, device, pk)
+    }
+
+    /// [`Self::group_device_authorized`] for whoever made a Commit, blocked here or not.
+    pub(super) fn group_commit_authorized(
+        &self,
+        room: &str,
+        account: &[u8],
+        device: &[u8],
+        pk: &[u8],
+    ) -> bool {
+        lists(&self.group_commit_heads(room), account, device, pk)
     }
 
     /// Prove every endpoint against the validated heads, restricted to `only` (one account) when given. Refuses an
@@ -331,27 +347,53 @@ impl AppState {
         eps: &[Endpoint],
         only: Option<&[u8]>,
     ) -> R<Vec<Bound>> {
-        if eps.is_empty() {
-            return err("endpoint_unbound");
-        }
-        let mut devs = BTreeSet::new();
-        let mut keys = BTreeSet::new();
-        for e in eps {
-            if !devs.insert(e.device.clone()) || !keys.insert(e.signature_key.clone()) {
-                return err("endpoint_duplicate");
-            }
-        }
-        let heads = self.group_heads(room);
-        eps.iter()
-            .map(|e| {
-                heads
-                    .iter()
-                    .filter(|(a, _)| only.is_none_or(|o| o == a.account_id))
-                    .find_map(|(a, c)| endpoint_in(a, c, e))
-                    .ok_or(GroupError("endpoint_unbound"))
-            })
-            .collect()
+        bind_all(&self.group_heads(room), eps, only)
     }
+
+    /// [`Self::group_bind`] for the leaves of a Commit, whoever is blocked here.
+    pub(super) fn group_commit_bind(
+        &self,
+        room: &str,
+        eps: &[Endpoint],
+        only: Option<&[u8]>,
+    ) -> R<Vec<Bound>> {
+        bind_all(&self.group_commit_heads(room), eps, only)
+    }
+}
+
+fn lists(heads: &[(Acs, Vec<Credential>)], account: &[u8], device: &[u8], pk: &[u8]) -> bool {
+    heads.iter().any(|(a, creds)| {
+        a.account_id == account
+            && creds
+                .iter()
+                .any(|c| c.device_id == device && c.signing_pk == pk && active_in(a, c))
+    })
+}
+
+fn bind_all(
+    heads: &[(Acs, Vec<Credential>)],
+    eps: &[Endpoint],
+    only: Option<&[u8]>,
+) -> R<Vec<Bound>> {
+    if eps.is_empty() {
+        return err("endpoint_unbound");
+    }
+    let mut devs = BTreeSet::new();
+    let mut keys = BTreeSet::new();
+    for e in eps {
+        if !devs.insert(e.device.clone()) || !keys.insert(e.signature_key.clone()) {
+            return err("endpoint_duplicate");
+        }
+    }
+    eps.iter()
+        .map(|e| {
+            heads
+                .iter()
+                .filter(|(a, _)| only.is_none_or(|o| o == a.account_id))
+                .find_map(|(a, c)| endpoint_in(a, c, e))
+                .ok_or(GroupError("endpoint_unbound"))
+        })
+        .collect()
 }
 
 #[cfg(test)]
