@@ -136,6 +136,7 @@ function ServiceRow({ index, item, role, probe, copy, move, canMove, onAsk, onCa
   return (
     <li className="om-home__service">
       <Text as="h3" size="md" weight="bold" id={`${id}-role`}>{a.role[role]}</Text>
+      {item.sameAccount === true && role === "backup" ? <Text as="p" role="note">{a.sameAccount}</Text> : null}
       {probe === "checking" ? <Text as="p" role="status">{copy.checkingCurrent}</Text> : null}
       {said === undefined ? null : <Text as="p" role={said.problem ? "alert" : "status"} data-problem={said.problem ? "true" : undefined}>{said.text}</Text>}
       <div className="om-home__address">
@@ -228,7 +229,7 @@ function AddBackup({ services, more, copy, copyText, onAdded }: AddProps) {
         more.add(p.baseUrl).then(
           (res) => {
             if (res === "added") { if (ticket.current === mine && mounted.current) { setBusy(false); setOpen(false); setReturning(false); setText(""); onAdded(); } return; }
-            finish({ text: res === "already" ? a.already : res === "full" ? a.full : r.setup.saveFailed, problem: true });
+            finish({ text: res === "already" ? a.already : res === "full" ? a.full : res === "same_account" ? a.sameAccount : r.setup.saveFailed, problem: true });
           },
           () => { finish({ text: r.setup.saveFailed, problem: true }); },
         );

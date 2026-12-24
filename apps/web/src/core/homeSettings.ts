@@ -13,6 +13,7 @@ import { MAX_HOMES, addBackupHome, hasBuildDefault, markHomeLeaving, resolveHome
 import { httpsOnly } from "./relaySetup";
 import { clearGuest, readGuest, releaseGuestPlace } from "../join/guest";
 import { createCloudflareSetup, type SignInHost } from "./cloudflareSetup";
+import { relayAddress } from "./cloudflareInstall";
 import { createBeaconRepair, createBeaconUpdate } from "./beaconUpdate";
 
 /** Core's `retire_home` for the route name of one service, over every unlocked identity: how many chats had no other service and so stay on it. */
@@ -69,12 +70,18 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
   const secrets = createIndexedDbSecretStore(env.indexedDB);
   const homes = set ?? (choice === null ? null : { source: choice.source, homes: [{ config: choice.config, leaving: false }] } satisfies HomeSet);
 
+  // The account a Beacon is in shows as its workers.dev name; another host or a custom domain cannot be told apart.
+  const accountOf = (baseUrl: string): string | undefined => relayAddress(baseUrl)?.subdomain;
+  const mainUrl = homes?.homes.find((h) => !h.leaving)?.config.baseUrl;
+  const mainAccount = mainUrl === undefined ? undefined : accountOf(mainUrl);
   let addRef: ((baseUrl: string) => Promise<string>) | undefined;
   // One instance per screen setup, so a choice of account carries on with the same short-lived permission.
   const cloudflare = signIn === undefined || homes === null ? undefined : createCloudflareSetup({
     ...signIn, origin: "settings",
     // A guest finishing setup is asked about an OM Beacon already in the account (ADR-0376); adding a backup means to make another.
     checkExisting: () => (readGuest() === null ? undefined : "guest"),
+    // A guest finishing setup moves to a Beacon of their own: that is not a backup.
+    otherThan: () => (readGuest() === null ? mainAccount : undefined),
     prepare: () => pendingAdmissionHash(secrets),
     probe: (baseUrl) => probeHome(baseUrl, env.fetch === undefined ? {} : { fetch: env.fetch }),
     save: async (baseUrl) => (addRef !== undefined && (await addRef(baseUrl)) === "added" ? "ok" : "failed"),
@@ -82,7 +89,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
 
   const more = (retire: RetireHome | undefined): MoreHomesServices | undefined => {
     if (homes === null) return undefined;
-    const services: DeliveryServiceItem[] = homes.homes.map((h, i) => ({ baseUrl: h.config.baseUrl, role: h.leaving ? "leaving" : i === 0 ? "main" : "backup" }));
+    const services: DeliveryServiceItem[] = homes.homes.map((h, i) => ({ baseUrl: h.config.baseUrl, role: h.leaving ? "leaving" : i === 0 ? "main" : "backup", ...(!h.leaving && i > 0 && mainAccount !== undefined && accountOf(h.config.baseUrl) === mainAccount ? { sameAccount: true } : {}) }));
     const out: MoreHomesServices = {
       services,
       setup: {
@@ -102,6 +109,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
         if (!url.ok) return "failed";
         const base = url.config.baseUrl;
         if (homes.homes.some((h) => h.config.baseUrl === base)) return "already";
+        if (readGuest() === null && mainAccount !== undefined && accountOf(base) === mainAccount) return "same_account";
         if (homes.homes.length >= MAX_HOMES) return "full";
         try {
           // A secret already bound to this address (an earlier attempt that stored nothing else) is kept: the pending one was used up making it.

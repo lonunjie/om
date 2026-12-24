@@ -81,6 +81,8 @@ export interface HomeCopy {
     readonly listHeading: string;
     readonly listIntro: string;
     readonly role: { readonly main: string; readonly backup: string; readonly leaving: string };
+    /** Said beside a backup that sits in the main one's account. */
+    readonly sameAccount: string;
     readonly add: {
       readonly toggle: string;
       readonly intro: string;
@@ -90,6 +92,7 @@ export interface HomeCopy {
       readonly cancel: string;
       readonly already: string;
       readonly full: string;
+      readonly sameAccount: string;
       readonly added: string;
     };
     readonly move: {

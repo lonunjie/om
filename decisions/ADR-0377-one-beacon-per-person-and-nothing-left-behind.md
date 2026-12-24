@@ -1,6 +1,6 @@
 # ADR-0377 — One Beacon per person, and nothing left behind (operator decision)
 
-- **Status:** Accepted by the operator (Majal, 2026-12-24). Decision 1 is built with this ADR; decisions 2 to 5 are decided and not built yet. No security claim: the beta keeps saying "not independently audited; no security claims".
+- **Status:** Accepted by the operator (Majal, 2026-12-24). Decisions 1, 2 and 5 are built; decisions 3 and 4 are decided and not built yet. No security claim: the beta keeps saying "not independently audited; no security claims".
 - **Date:** 2026-12-24
 - **Decided by:** operator (one shared Beacon, cleanup on delete); the mechanism follows the design documents below.
 - **Amends:** [ADR-0376](ADR-0376-setup-names-cloudflare-and-explains-the-beacon.md) "You already use OM" points 2 to 5; [ADR-0192](ADR-0192-device-link-ceremony-transcript-mac-and-notice-signer.md) (one optional field in the link request); [ADR-0354](ADR-0354-invite-first-join-on-the-inviters-beacon-and-one-button-setup.md) (the guest registry also keeps device admissions); [ADR-0294](ADR-0294-delete-this-identity-engineering.md) (what deleting a profile offers).

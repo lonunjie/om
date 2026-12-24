@@ -88,9 +88,9 @@ describe("no link-based way to set the Home", () => {
 describe("Settings > Message delivery > Advanced over the real configuration", () => {
   const retired: string[] = [];
   /** A person with a main service and one backup, as the app resolves them at start. */
-  async function rig(opts: { retire?: (uri: string) => Promise<number>; backups?: readonly string[] } = {}) {
+  async function rig(opts: { retire?: (uri: string) => Promise<number>; main?: string; backups?: readonly string[] } = {}) {
     const env: ProviderEnv = { indexedDB: new IDBFactory(), fetch: homeFetch([]) };
-    await saveRelayUrl(env, "https://main.example");
+    await saveRelayUrl(env, opts.main ?? "https://main.example");
     for (const b of opts.backups ?? ["https://backup.example"]) await addBackupHome(env, b);
     const set = await resolveHomeSet(env);
     if (set === null) throw new Error("no set");
@@ -145,6 +145,14 @@ describe("Settings > Message delivery > Advanced over the real configuration", (
     expect(await readAdmission(createIndexedDbSecretStore(env.indexedDB), "https://backup.example")).toBeUndefined(); // an existing service's secret is never overwritten
     expect(await more.add("https://fresh.example")).toBe("failed"); // prepare() was never called: no secret to bind, so nothing is stored
     expect((await resolveHomeSet(env))?.homes).toHaveLength(2);
+  });
+
+  it("refuses a typed backup in the main Beacon's account (ADR-0377 decision 5)", async () => {
+    const { more } = await rig({ main: "https://om-relay.mine.workers.dev", backups: ["https://om-relay-2.mine.workers.dev"] });
+    expect(more.services[1]).toEqual(expect.objectContaining({ sameAccount: true })); // one that already exists keeps working and is labelled
+    await more.setup.prepare();
+    expect(await more.add("https://om-relay-3.mine.workers.dev")).toBe("same_account");
+    expect(await more.add("https://om-relay.theirs.workers.dev")).toBe("added");
   });
 
   it("a second attempt for an address whose secret was already bound still succeeds", async () => {

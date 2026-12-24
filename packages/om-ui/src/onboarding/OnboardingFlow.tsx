@@ -20,6 +20,8 @@ export interface OnboardingResult {
   readonly safetyCodePending: OperationId | null;
   /** An invitation was accepted during setup (the other person still has to approve it). */
   readonly inviteAccepted: boolean;
+  /** The account was got back on this device, which is now its only one (ADR-0377 decision 2: old device admissions then end). */
+  readonly recovered?: true;
   /** How this device's data is protected (shown on request by `ProtectionSummary`); absent when the device was linked or recovered rather than protected here. */
   readonly wrapping?: VaultWrappingInfo;
 }
@@ -134,7 +136,7 @@ export function OnboardingFlow({ client, registry, ctx, vault, copy, onDone, onE
         <OnboardingFrame copy={copy.frame} stepKey={flow.step} progress={{ n: 2, total: 2 }}>
           <LostDevices
             services={services} copy={rc.lost} {...(scanApprovalQr ? { scanLink: scanApprovalQr } : {})}
-            onRecovered={() => { onDone({ safetyCodePending: null, inviteAccepted: false }); }}
+            onRecovered={() => { onDone({ safetyCodePending: null, inviteAccepted: false, recovered: true }); }}
             onCancel={() => { (onRecoveryRestart ?? onJoinRestart)?.(); }}
           />
         </OnboardingFrame>

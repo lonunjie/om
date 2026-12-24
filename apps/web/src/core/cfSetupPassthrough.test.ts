@@ -42,6 +42,7 @@ describe("setup pass-through", () => {
       ["GET", `/accounts/${ACCT}/workers/scripts`],
       ["PUT", `/accounts/${ACCT}/workers/scripts/om-relay-2`, { "content-type": mpType }, mpBody],
       ["POST", `/accounts/${ACCT}/workers/scripts/om-relay/subdomain`, { "content-type": "application/json" }, '{"enabled":true}'],
+      ["DELETE", `/accounts/${ACCT}/workers/scripts/om-relay?force=true`],
     ];
     for (const [method, path, headers, body] of cases) {
       const u = upstream();
@@ -74,7 +75,8 @@ describe("setup pass-through", () => {
       ["GET", "/accounts?per_page=50&x=1"],
       ["GET", "/user/tokens"],
       ["GET", "/zones"],
-      ["DELETE", `/accounts/${ACCT}/workers/scripts/om-relay`],
+      ["DELETE", `/accounts/${ACCT}/workers/scripts/om-relay`], // only the one query
+      ["DELETE", `/accounts/${ACCT}/workers/scripts/someone-elses-worker?force=true`],
       ["PUT", `/accounts/${ACCT}/workers/scripts/someone-elses-worker`, { "content-type": "application/json" }, "{}"], // only OM's names
       ["PUT", `/accounts/${ACCT}/workers/scripts/om-relay-10`, { "content-type": "application/json" }, "{}"],
       ["GET", `/accounts/${ACCT}/workers/scripts/om-relay/content`],

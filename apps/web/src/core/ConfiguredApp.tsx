@@ -70,7 +70,7 @@ export function ConfiguredApp({ banner, pollMs }: { readonly banner?: ReactNode 
     if (main !== undefined) void topUpPasses({ baseUrl: main, indexedDB: state.env.indexedDB, ...(state.env.fetch === undefined ? {} : { fetch: state.env.fetch }) }).catch(() => undefined);
   }, [state, reconnect]);
   const relaySetup = useMemo(
-    () => (state.k === "ready" && state.env !== undefined ? createRelaySetup({ env: state.env, deployUrl: import.meta.env.VITE_OM_RELAY_DEPLOY_URL, reconnect, signIn: browserSignInHost(import.meta.env, TRUST_ROOT, updateBeforeLeaving) }) : undefined),
+    () => (state.k === "ready" && state.env !== undefined ? createRelaySetup({ env: state.env, baseUrl: state.choice?.config.baseUrl, deployUrl: import.meta.env.VITE_OM_RELAY_DEPLOY_URL, reconnect, signIn: browserSignInHost(import.meta.env, TRUST_ROOT, updateBeforeLeaving) }) : undefined),
     [state, reconnect],
   );
   // A push told the page to look (the service worker's opaque wake, ADR-0210): collect now, as a wake from the Home would.

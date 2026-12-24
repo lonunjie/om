@@ -315,7 +315,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
     };
     // What this person picked on "You already use OM", before the sign-in that made this device's Beacon.
     const chosen = relaySetup?.cloudflare?.chosen?.();
-    const startWith = chosen === "separate" ? "new" as const : chosen;
+    const startWith = chosen === "separate" || chosen === "start_over" ? "new" as const : chosen;
     // The link of the other device was already taken, and this device uses the Beacon it names (ADR-0377).
     const existing = relaySetup?.existing;
     const linkRequest = known.length === 0 ? existing?.request() : undefined;
@@ -328,6 +328,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
           if (result.inviteAccepted) { clearPendingInvite(); expectNewChat([]); }
           clearLinking();
           relaySetup?.cloudflare?.forgetChoice?.();
+          if (result.recovered) relaySetup?.recovered?.();
           const joined = takeJoin();
           if (joined !== null) { writeGuest({ beacon: joined.beacon, since: Date.now(), name: joined.name }); forgetJoin(); }
           navigate(CHATS, { replace: true }); // first run can start at any address; the app proper starts at the root

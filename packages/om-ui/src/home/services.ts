@@ -17,10 +17,15 @@ export type HomeProbeResult =
 
 /** What a delivery service is to this person: the one OM mainly uses, a backup it falls back to, or one the person is moving away from. */
 export type DeliveryRole = "main" | "backup" | "leaving";
-export interface DeliveryServiceItem { readonly baseUrl: string; readonly role: DeliveryRole }
+export interface DeliveryServiceItem {
+  readonly baseUrl: string;
+  readonly role: DeliveryRole;
+  /** A backup in the same account as the main one: one account problem would stop both (ADR-0377 decision 5). */
+  readonly sameAccount?: boolean;
+}
 
-/** `added`: stored with its setup secret; `already`: this address is already in the list (nothing changed); `full`: the list is at its limit; `failed`: nothing was stored. */
-export type AddBackupResult = "added" | "already" | "full" | "failed";
+/** `added`: stored with its setup secret; `already`: this address is already in the list (nothing changed); `full`: the list is at its limit; `same_account`: it is in the main one's account, so it is no backup; `failed`: nothing was stored. */
+export type AddBackupResult = "added" | "already" | "full" | "same_account" | "failed";
 
 /**
  * Moving away from a service. `moved`: Core published a new set of services to every chat that has another; `stuck` is how many chats

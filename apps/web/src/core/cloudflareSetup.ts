@@ -8,7 +8,7 @@ import type { TrustRoot } from "../update/signature";
 import { APP_STATE_PREFIX } from "./appReturn";
 import {
   SIGNIN_MAX_MS, beginSignIn, deployRelay, fetchVerifiedRelease, finishSignIn, isSignInReturn, pendingOrigin, readInstallProfile, revokeToken,
-  type CloudflareInstallEnv, type CloudflareInstallProfile, type PendingStore, type SignInOrigin, type VerifiedRelease,
+  type CloudflareInstallEnv, type CloudflareInstallProfile, type PendingStore, type ReplaceBeacon, type SignInOrigin, type VerifiedRelease,
 } from "./cloudflareInstall";
 
 /** How storing a checked address went: first run saves the main service, Settings adds a backup. */
@@ -51,6 +51,8 @@ export interface CloudflareSetupInput extends SignInInput {
    * this device already has its own new OM. Left out, or `undefined` (adding a backup Beacon), another one is made.
    */
   readonly checkExisting?: () => "new_device" | "guest" | undefined;
+  /** Settings, adding a backup: the workers.dev name of the main Beacon's account, which the sign-in must not be for (ADR-0377 decision 5). */
+  readonly otherThan?: () => string | undefined;
 }
 
 /** What was picked at "You already use OM", kept over the sign-in that follows. */
@@ -63,6 +65,9 @@ const readMade = (store: PendingStore): string[] => {
 };
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** What the person picked on "You already use OM", and how far a "start over" got. */
+interface Picked { readonly choice: ExistingChoice; readonly at: number; readonly script?: string; readonly done?: true }
 
 /** Set while the page reloads into a newer release that `freshen` put in place: the sign-in then starts by itself, once. */
 const START_AFTER_UPDATE = "om-cf-start-after-update-v1";
@@ -128,13 +133,16 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
   const { giveBack } = session;
   let release: VerifiedRelease | undefined;
   const { store } = input;
-  const chosen = (): ExistingChoice | undefined => {
+  const picked = (): Picked | undefined => {
     try {
-      const p = JSON.parse(store.getItem(CHOICE) ?? "null") as { choice?: unknown; origin?: unknown; at?: unknown } | null;
+      const p = JSON.parse(store.getItem(CHOICE) ?? "null") as { choice?: unknown; origin?: unknown; at?: unknown; script?: unknown; done?: unknown } | null;
       if (p === null || p.origin !== input.origin || typeof p.at !== "number" || Date.now() < p.at || Date.now() - p.at > SIGNIN_MAX_MS) return undefined;
-      return p.choice === "link" || p.choice === "recover" || p.choice === "separate" ? p.choice : undefined;
+      if (p.choice !== "link" && p.choice !== "recover" && p.choice !== "separate" && p.choice !== "start_over") return undefined;
+      return { choice: p.choice, at: p.at, ...(typeof p.script === "string" ? { script: p.script } : {}), ...(p.done === true ? { done: true } : {}) };
     } catch { return undefined; }
   };
+  const remember = (p: Picked): void => { try { store.setItem(CHOICE, JSON.stringify({ ...p, origin: input.origin })); } catch { /* the next sign-in asks again */ } };
+  const chosen = (): ExistingChoice | undefined => picked()?.choice;
   const forgetChoice = (): void => { try { store.removeItem(CHOICE); } catch { /* it lapses on its own */ } };
   const madeHere = {
     has: (key: string): boolean => readMade(store).includes(key),
@@ -160,10 +168,10 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
     start: session.start,
     startPending: session.startPending,
     isReturn: session.isReturn,
-    choose: (choice) => { try { store.setItem(CHOICE, JSON.stringify({ choice, origin: input.origin, at: Date.now() })); } catch { /* the next sign-in asks again */ } },
+    choose: (choice) => { remember({ choice, at: Date.now() }); },
     chosen,
     forgetChoice,
-    async finish(progress, accountId) {
+    async finish(progress, accountId, scriptName) {
       if (!session.held() && accountId !== undefined) return { kind: "failed", reason: "expired", revokeFailed: false };
       const token = await session.permission(progress);
       if (typeof token !== "string") return token;
@@ -176,18 +184,41 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
       let hex: string;
       try { hex = await input.prepare(); } catch { return { kind: "failed", reason: "save", revokeFailed: await giveBack() }; }
       progress("deploying");
-      const ask = chosen() === undefined ? input.checkExisting?.() : undefined;
-      const d = await deployRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, release, hex, { ...(accountId === undefined ? {} : { accountId }), stopIfPresent: ask !== undefined, madeHere });
-      // A choice of account keeps the permission for the next step; every other answer ends it.
+      const pick = picked();
+      // Only "someone else uses this account" (and a guest finishing) makes a second Beacon.
+      const ask = pick?.choice === "separate" || pick?.choice === "recover" || pick?.choice === "start_over" ? undefined : input.checkExisting?.();
+      // Once "start over" has made the new Beacon, another try must not delete it: it is only given this device's setup value again.
+      const mode: ReplaceBeacon["mode"] | undefined = pick?.choice === "recover" || (pick?.choice === "start_over" && pick.done === true) ? "new_secret" : pick?.choice === "start_over" ? "start_over" : undefined;
+      const script = scriptName ?? pick?.script;
+      let deleted = pick?.choice === "start_over" && pick.done !== true && pick.script !== undefined;
+      const replace: ReplaceBeacon | undefined = mode === undefined ? undefined : {
+        mode, ...(script === undefined ? {} : { script }),
+        deleting: (name) => { deleted = true; if (pick !== undefined) remember({ ...pick, script: name }); },
+      };
+      const otherThan = input.otherThan?.();
+      const d = await deployRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, release, hex, { ...(accountId === undefined ? {} : { accountId }), stopIfPresent: ask !== undefined, madeHere, ...(replace === undefined ? {} : { replace }), ...(otherThan === undefined ? {} : { otherThan }) });
+      // A choice of account or Beacon keeps the permission for the next step; every other answer ends it.
       if (d.kind === "choose_account") return { kind: "choose_account", accounts: d.accounts };
+      if (d.kind === "choose_beacon") return { kind: "choose_beacon", accountId: d.accountId, scripts: d.scripts };
       const revokeFailed = await giveBack();
+      if (pick?.choice === "start_over" && d.kind === "deployed") remember({ ...pick, script: d.scriptName, done: true });
       switch (d.kind) {
         case "existing": return { kind: "existing", guest: ask === "guest", revokeFailed };
         case "deployed": return check(d.baseUrl, progress, revokeFailed);
         case "no_account": return { kind: "failed", reason: "no_account", revokeFailed };
         case "no_free_name": return { kind: "failed", reason: "no_free_name", revokeFailed };
-        // Status 0 on the first call: the browser never got an answer (a page that may not call the vendor's API directly).
-        case "failed": return { kind: "failed", reason: d.status === 0 && d.step === "accounts" ? "blocked" : "deploy", revokeFailed };
+        case "no_beacon": return { kind: "failed", reason: "wrong_account", revokeFailed };
+        case "cannot_update": return { kind: "failed", reason: "cannot_update", revokeFailed };
+        case "same_account": return { kind: "failed", reason: "same_account", revokeFailed };
+        case "failed": {
+          // Status 0 on the first call: the browser never got an answer (a page that may not call the vendor's API directly).
+          if (d.status === 0 && d.step === "accounts") return { kind: "failed", reason: "blocked", revokeFailed };
+          const lost = d.status === 0 || d.status >= 500;
+          // "Nothing you already had was changed" must stay true.
+          const reason = deleted && (d.step === "upload" || d.step === "enable") ? "deleted_not_made"
+            : (mode === "new_secret" && (d.step === "enable" || (d.step === "upload" && lost))) || (d.step === "delete" && lost) ? "maybe_changed" : "deploy";
+          return { kind: "failed", reason, revokeFailed };
+        }
       }
     },
     check: (baseUrl, progress) => check(baseUrl, progress, false),

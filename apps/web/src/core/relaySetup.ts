@@ -7,6 +7,7 @@ import { adoptAdmission, checkProviderUrl, hasPendingAdmission, createIndexedDbS
 import type { RelaySetupServices } from "@om/ui";
 import { saveRelayUrl, type ProviderEnv } from "./providerConfig";
 import { createExistingBeacon, triedExistingBeacon } from "./existingBeacon";
+import { createRecoveredBeacon } from "./recoveredBeacon";
 import { createCloudflareSetup, type SignInHost } from "./cloudflareSetup";
 
 export interface RelaySetupInput {
@@ -17,6 +18,8 @@ export interface RelaySetupInput {
   readonly reconnect: () => void;
   /** The "Sign in to Cloudflare" setup (ADR-0349), when this build carries a complete profile. */
   readonly signIn?: SignInHost | undefined;
+  /** The main Beacon in use, when there is one. */
+  readonly baseUrl?: string | undefined;
 }
 
 /** True once the person has set up a delivery service on this page load: first run then continues past the landing page they already saw. */
@@ -31,10 +34,14 @@ export const httpsOnly = (url: string | undefined): string | undefined => {
 /** Set when the setup step has shown this device's setup value, cleared when an address is connected: a returning person (a phone that reloaded the tab while they were deploying) reopens on the setup step. A pending secret alone is not enough, because it can exist without the person ever having seen the step. */
 const SETUP_SHOWN = "relay-setup-shown-v1";
 
-export function createRelaySetup({ env, deployUrl, reconnect, signIn }: RelaySetupInput): RelaySetupServices {
+export function createRelaySetup({ env, deployUrl, reconnect, signIn, baseUrl }: RelaySetupInput): RelaySetupServices {
   const loopback = env.allowLoopbackHttp === true;
   const secrets = createIndexedDbSecretStore(env.indexedDB);
   const link = httpsOnly(deployUrl);
+  const recovered = createRecoveredBeacon({ secrets, ...(env.fetch === undefined ? {} : { fetch: env.fetch }) });
+  // Finishes a clean-up that could not be done when the account was recovered (offline, a page closed too soon).
+  void recovered.finish();
+  let main = baseUrl;
   const services: RelaySetupServices = {
     deployUrl: link,
     async prepare() {
@@ -58,11 +65,13 @@ export function createRelaySetup({ env, deployUrl, reconnect, signIn }: RelaySet
         if (!(await saveRelayUrl(env, url.config.baseUrl))) return false;
         await secrets.put(SETUP_SHOWN, new Uint8Array(0)).catch(() => undefined);
         connectedThisLoad = true;
+        main = url.config.baseUrl;
         return true;
       } catch { return false; }
     },
     existing: createExistingBeacon(env, reconnect),
     done: reconnect,
+    recovered: () => { if (main !== undefined) void recovered.start(main); },
   };
   if (signIn === undefined) return services;
   const cloudflare = createCloudflareSetup({

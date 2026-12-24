@@ -6,8 +6,9 @@
 //
 // The grant is account-wide (Workers Scripts Write covers every Worker in the account), so the UI must never call it limited to
 // OM (ADR-0130 rule 2), and setup never overwrites a Worker: it picks a free script name, and stops to ask when the account already has
-// an OM Beacon this device did not make (ADR-0376). Only `updateRelay` (ADR-0358) replaces one, and
-// only the person's own Beacon, found by its own address and holding this device's setup secret.
+// an OM Beacon this device did not make (ADR-0376). A Worker is replaced only by `updateRelay` (ADR-0358: the
+// person's own Beacon, found by its own address) and, when the person says so after being told what is lost, by recovery and "Start
+// over" (ADR-0377 decision 2: `replace`).
 //
 // Nothing here is vendor protocol semantics: the profile (client id, endpoints, scopes, release location) comes from the build's
 // configuration, so another distribution swaps it or leaves it unset (then only the deploy-button path is offered).
@@ -332,7 +333,28 @@ export type DeployResult =
   | { readonly kind: "no_free_name" }
   /** The account already has an OM Beacon this device did not make (ADR-0376). Nothing was created. */
   | { readonly kind: "existing" }
-  | { readonly kind: "failed"; readonly step: "accounts" | "subdomain" | "scripts" | "upload" | "enable"; readonly status: number };
+  /** `replace`: the account has several Beacons and the person has not said which. Nothing was changed. */
+  | { readonly kind: "choose_beacon"; readonly accountId: string; readonly scripts: readonly string[] }
+  /** `replace`: there is no such Beacon in this account. Nothing was changed. */
+  | { readonly kind: "no_beacon" }
+  /** `replace` with a new secret: the Beacon's stored data is not something this release can take over safely. Nothing was changed. */
+  | { readonly kind: "cannot_update" }
+  /** `otherThan`: this is the account the person's main Beacon is in (ADR-0377 decision 5). Nothing was created. */
+  | { readonly kind: "same_account" }
+  | { readonly kind: "failed"; readonly step: "accounts" | "subdomain" | "scripts" | "delete" | "upload" | "enable"; readonly status: number };
+
+/** What to do with a Beacon that is already there, instead of making one (ADR-0377 decision 2). */
+export interface ReplaceBeacon {
+  /**
+   * `new_secret`: the program is uploaded again under the same name with this device's setup value, which ends the old one; stored data
+   * stays. `start_over`: the Worker and everything on it is deleted, then a new one is made under the same name.
+   */
+  readonly mode: "new_secret" | "start_over";
+  /** Which Beacon, when the account has several or one was already deleted by this setup. */
+  readonly script?: string;
+  /** Told just before the old Beacon is deleted, so a setup that stops half way can finish under the same name. */
+  readonly deleting?: (script: string) => void;
+}
 
 const SCRIPT_BASE = "om-relay";
 const SCRIPT_NAME = /^om-relay(?:-[2-9])?$/;
@@ -366,8 +388,8 @@ const uploadForm = (metadata: Record<string, unknown>, worker: Uint8Array): Form
 };
 
 /**
- * Deploys the verified release under a script name not already used in the account (never replacing a Worker it did not make),
- * creates the account's workers.dev name if it has none, and turns the Worker on there. The token is only passed through.
+ * Deploys the verified release under a script name not already used in the account (never replacing a Worker it did not make,
+ * unless `replace` names what the person chose), creates the account's workers.dev name if it has none, and turns the Worker on there. The token is only passed through.
  */
 export async function deployRelay(
   api: ApiAccess,
@@ -380,6 +402,10 @@ export async function deployRelay(
     readonly stopIfPresent?: boolean;
     /** The Beacons this device uploaded itself ("account/script"), so a setup it did not finish is not taken for another device's. */
     readonly madeHere?: { readonly has: (key: string) => boolean; readonly add: (key: string) => void };
+    /** Act on a Beacon that is already in the account instead of making another. */
+    readonly replace?: ReplaceBeacon;
+    /** The workers.dev name of the account that must not be used: a backup beside the main Beacon is not a backup. */
+    readonly otherThan?: string;
   } = {},
 ): Promise<DeployResult> {
   if (!ADMISSION.test(admissionHex)) throw new Error("setup value must be 64 lowercase hex characters");
@@ -399,13 +425,42 @@ export async function deployRelay(
   if (!/^[0-9a-f]{32}$/.test(accountId)) return { kind: "failed", step: "accounts", status: 0 };
   const acct = `/accounts/${accountId}/workers`;
 
+  if (opts.otherThan !== undefined) {
+    const r = await call("GET", `${acct}/subdomain`);
+    // Not knowing is not "another account": nothing is made until the answer is in.
+    if (r.status === 0 || r.status >= 500) return { kind: "failed", step: "subdomain", status: r.status };
+    if (ok(r) && isRecord(r.body?.result) && r.body.result.subdomain === opts.otherThan) return { kind: "same_account" };
+  }
+
   // 2. a script name nobody uses in this account, read before anything is created
   const list = await call("GET", `${acct}/scripts`);
   if (!ok(list) || !Array.isArray(list.body?.result)) return { kind: "failed", step: "scripts", status: list.status };
   const used = new Set((list.body.result as unknown[]).map((s) => (isRecord(s) && typeof s.id === "string" ? s.id : "")));
   if (opts.stopIfPresent === true && [...used].some((n) => SCRIPT_NAME.test(n) && opts.madeHere?.has(`${accountId}/${n}`) !== true)) return { kind: "existing" };
-  const scriptName = [SCRIPT_BASE, ...Array.from({ length: 8 }, (_, i) => `${SCRIPT_BASE}-${String(i + 2)}`)].find((n) => !used.has(n));
-  if (scriptName === undefined) return { kind: "no_free_name" };
+  const replace = opts.replace;
+  let scriptName: string;
+  let replaced: Record<string, unknown> | undefined;
+  let doomed = false;
+  if (replace === undefined) {
+    const free = [SCRIPT_BASE, ...Array.from({ length: 8 }, (_, i) => `${SCRIPT_BASE}-${String(i + 2)}`)].find((n) => !used.has(n));
+    if (free === undefined) return { kind: "no_free_name" };
+    scriptName = free;
+  } else {
+    const present = [...used].filter((n) => SCRIPT_NAME.test(n)).sort();
+    if (replace.script === undefined && present.length > 1) return { kind: "choose_beacon", accountId, scripts: present };
+    const target = replace.script ?? present[0];
+    // A missing Beacon is made again only after "start over" deleted it (`script` names it then).
+    if (target === undefined || !SCRIPT_NAME.test(target) || (!used.has(target) && (replace.mode !== "start_over" || replace.script === undefined))) return { kind: "no_beacon" };
+    scriptName = target;
+    if (replace.mode === "start_over") doomed = used.has(target);
+    else {
+      const script = (list.body.result as unknown[]).find((x) => isRecord(x) && x.id === target);
+      const kept = isRecord(script) && typeof script.migration_tag === "string" ? updateMetadata(release.config, script.migration_tag) : null;
+      if (kept === null) return { kind: "cannot_update" };
+      // The owner's own settings are kept as an update keeps them; only the setup value is set anew.
+      replaced = { ...kept, bindings: [...(kept.bindings as Record<string, unknown>[]), { type: "secret_text", name: "OM_ADMISSION", text: admissionHex }] };
+    }
+  }
 
   // 3. the account's workers.dev name, made if missing (PROVISIONING_AND_BOOTSTRAP section 9)
   let sub: string | undefined;
@@ -424,12 +479,19 @@ export async function deployRelay(
   }
   if (sub === undefined || !/^[a-z0-9-]{1,63}$/.test(sub)) return { kind: "failed", step: "subdomain", status: 0 };
 
-  // 4. upload the verified Worker with the signed configuration and the setup value
+  // 4. "start over": the old Beacon and everything on it goes, then the same name is made afresh
+  if (doomed) {
+    replace?.deleting?.(scriptName);
+    const gone = await call("DELETE", `${acct}/scripts/${scriptName}?force=true`);
+    if (!ok(gone) && gone.status !== 404) return { kind: "failed", step: "delete", status: gone.status };
+  }
+
+  // 5. upload the verified Worker with the signed configuration and the setup value
   opts.madeHere?.add(`${accountId}/${scriptName}`); // before the upload: a lost answer may still have made it
-  const up = await call("PUT", `${acct}/scripts/${scriptName}`, uploadForm(uploadMetadata(release.config, admissionHex), release.worker), false);
+  const up = await call("PUT", `${acct}/scripts/${scriptName}`, uploadForm(replaced ?? uploadMetadata(release.config, admissionHex), release.worker), false);
   if (!ok(up)) return { kind: "failed", step: "upload", status: up.status };
 
-  // 5. reachable on workers.dev, no preview addresses
+  // 6. reachable on workers.dev, no preview addresses
   const on = await call("POST", `${acct}/scripts/${scriptName}/subdomain`, JSON.stringify({ enabled: true, previews_enabled: false }));
   if (!ok(on)) return { kind: "failed", step: "enable", status: on.status };
   return { kind: "deployed", scriptName, baseUrl: `${SECURE}://${scriptName}.${sub}.workers.dev` };

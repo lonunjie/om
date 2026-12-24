@@ -66,6 +66,7 @@ export const testHomeCopy: HomeCopy = {
     listHeading: "Your services",
     listIntro: "More than one can be used.",
     role: { main: "Main", backup: "Backup", leaving: "Moving away" },
+    sameAccount: "same account",
     add: {
       toggle: "Add a backup",
       intro: "A backup is a second service.",
@@ -73,7 +74,7 @@ export const testHomeCopy: HomeCopy = {
       check: "Check and add",
       cancel: "Cancel",
       already: "Already in your list",
-      full: "No room for more",
+      full: "No room for more", sameAccount: "same account",
       added: "Added as a backup",
     },
     move: {

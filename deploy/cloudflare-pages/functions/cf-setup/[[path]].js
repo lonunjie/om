@@ -24,6 +24,8 @@ const ROUTES = [
   ["GET", new RegExp(`^/accounts/${ACCOUNT}/workers/subdomain$`), "", ""],
   ["PUT", new RegExp(`^/accounts/${ACCOUNT}/workers/subdomain$`), "", "json"],
   ["GET", new RegExp(`^/accounts/${ACCOUNT}/workers/scripts$`), "", ""],
+  // "Start over on this Beacon" (ADR-0377 decision 2): the person's own choice, after being told what is lost.
+  ["DELETE", new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}$`), "force=true", ""],
   ["PUT", new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}$`), "", "multipart"],
   ["POST", new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}/subdomain$`), "", "json"],
 ];

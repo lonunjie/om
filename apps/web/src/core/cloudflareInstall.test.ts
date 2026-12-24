@@ -227,6 +227,55 @@ describe("deployment into the person's own account", () => {
     await expect(deployRelay({ apiBase: "https://api.example/client/v4", token: "t", fetch: denied.fetchFn }, RELEASE, "not-hex")).rejects.toThrow();
   });
 
+  const present = (scripts: unknown[]) => api((c) => {
+    if (c.path.endsWith("/workers/scripts") && c.method === "GET") return json({ success: true, result: scripts });
+    if (c.path.endsWith("/workers/subdomain")) return json({ success: true, result: { subdomain: "mine" } });
+    if (c.method === "PUT" || c.method === "POST" || c.method === "DELETE") return json({ success: true, result: {} });
+    return undefined;
+  });
+  const at = { apiBase: "https://api.example/client/v4", token: "t" };
+  const writes = (calls: Call[]) => calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.path.replace(`/accounts/${ACCT}/workers/scripts/`, "")}`);
+  const metadata = async (calls: Call[]) => JSON.parse(await ((calls.find((c) => c.method === "PUT")?.body as FormData).get("metadata") as Blob).text()) as Record<string, unknown>;
+
+  it("recovery uploads the same Beacon with a new setup value and keeps its data and settings (ADR-0377)", async () => {
+    const a = present([{ id: "om-relay", migration_tag: "v2" }]);
+    expect((await deployRelay({ ...at, fetch: a.fetchFn }, RELEASE, HEX, { accountId: ACCT, replace: { mode: "new_secret" } })).kind).toBe("deployed");
+    expect(writes(a.calls)).toEqual(["PUT om-relay", "POST om-relay/subdomain"]);
+    const sent = await metadata(a.calls);
+    expect(sent.bindings).toContainEqual({ type: "secret_text", name: "OM_ADMISSION", text: HEX });
+    expect(sent.keep_bindings).toContain("secret_text");
+    expect(sent.migrations).toBeUndefined(); // already at the last step: nothing is migrated again
+    const unknown = present([{ id: "om-relay" }]);
+    expect(await deployRelay({ ...at, fetch: unknown.fetchFn }, RELEASE, HEX, { accountId: ACCT, replace: { mode: "new_secret" } })).toEqual({ kind: "cannot_update" });
+    expect(writes(unknown.calls)).toEqual([]);
+  });
+
+  it("starting over deletes that Beacon and then makes it again, and nothing else", async () => {
+    const a = present([{ id: "my-site" }, { id: "om-relay-2" }]);
+    const told: string[] = [];
+    expect(await deployRelay({ ...at, fetch: a.fetchFn }, RELEASE, HEX, { accountId: ACCT, replace: { mode: "start_over", deleting: (n) => { told.push(n); } } })).toEqual(expect.objectContaining({ kind: "deployed", scriptName: "om-relay-2" }));
+    expect(writes(a.calls)).toEqual(["DELETE om-relay-2?force=true", "PUT om-relay-2", "POST om-relay-2/subdomain"]);
+    expect(told).toEqual(["om-relay-2"]);
+    const gone = present([]);
+    expect((await deployRelay({ ...at, fetch: gone.fetchFn }, RELEASE, HEX, { accountId: ACCT, replace: { mode: "start_over", script: "om-relay" } })).kind).toBe("deployed");
+    expect(writes(gone.calls)).toEqual(["PUT om-relay", "POST om-relay/subdomain"]);
+  });
+
+  it("changes nothing when there are several Beacons and none is named, or none at all", async () => {
+    const two = present([{ id: "om-relay-2" }, { id: "om-relay" }]);
+    expect(await deployRelay({ ...at, fetch: two.fetchFn }, RELEASE, HEX, { accountId: ACCT, replace: { mode: "start_over" } })).toEqual({ kind: "choose_beacon", accountId: ACCT, scripts: ["om-relay", "om-relay-2"] });
+    const none = present([{ id: "my-site" }]);
+    expect(await deployRelay({ ...at, fetch: none.fetchFn }, RELEASE, HEX, { accountId: ACCT, replace: { mode: "new_secret" } })).toEqual({ kind: "no_beacon" });
+    expect(writes([...two.calls, ...none.calls])).toEqual([]);
+  });
+
+  it("makes no backup in the account of the main Beacon (ADR-0377 decision 5)", async () => {
+    const a = present([{ id: "om-relay" }]);
+    expect(await deployRelay({ ...at, fetch: a.fetchFn }, RELEASE, HEX, { accountId: ACCT, otherThan: "mine" })).toEqual({ kind: "same_account" });
+    expect(writes(a.calls)).toEqual([]);
+    expect((await deployRelay({ ...at, fetch: present([]).fetchFn }, RELEASE, HEX, { accountId: ACCT, otherThan: "other" })).kind).toBe("deployed");
+  });
+
   it("stops and creates nothing when the account already has an OM Beacon this device did not make, and carries on past its own (ADR-0376)", async () => {
     const account = () => api((c) => {
       if (c.path.endsWith("/workers/scripts") && c.method === "GET") return json({ success: true, result: [{ id: "my-site" }, { id: "om-relay" }] });

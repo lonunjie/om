@@ -105,18 +105,24 @@ describe("CloudflareSignIn (ADR-0349)", () => {
   });
 
   it("says You already use OM and signs in again with what the person picked (ADR-0376)", async () => {
-    const press = async (name: string): Promise<unknown> => {
+    const press = async (name: string, confirm?: string): Promise<unknown> => {
       const choose = vi.fn();
       const start = vi.fn(() => Promise.resolve(true));
       rig({ isReturn: () => true, start, choose, outcomes: [{ kind: "existing", guest: false, revokeFailed: false }] });
       await screen.findByRole("heading", { name: copy.existing.heading });
       await userEvent.click(screen.getByRole("button", { name }));
+      // Recovery and starting over say what is lost before anything happens (ADR-0377).
+      if (confirm !== undefined) {
+        expect(start).not.toHaveBeenCalled();
+        await userEvent.click(screen.getByRole("button", { name: confirm }));
+      }
       expect(start).toHaveBeenCalledOnce();
       cleanup();
       return choose.mock.calls[0]?.[0];
     };
     expect(await press(copy.existing.add)).toBe("link");
-    expect(await press(copy.existing.lost)).toBe("recover");
+    expect(await press(copy.existing.lost, copy.existing.confirm.recover.yes)).toBe("recover");
+    expect(await press(copy.existing.startOver, copy.existing.confirm.start_over.yes)).toBe("start_over");
     expect(await press(copy.existing.separate)).toBe("separate");
   });
 

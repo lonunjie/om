@@ -185,7 +185,7 @@ describe("Sign in to Cloudflare setup (ADR-0349)", () => {
     expect(r.save).not.toHaveBeenCalled();
     expect(r.services.chosen?.()).toBeUndefined();
 
-    r.services.choose?.("link");
+    r.services.choose?.("separate");
     let opened = "";
     const again = createCloudflareSetup({
       profile, origin: "first_run", store: r.store, fetch: (() => Promise.resolve(new Response(JSON.stringify({ access_token: "tok" }), { status: 200 }))),
@@ -195,9 +195,44 @@ describe("Sign in to Cloudflare setup (ADR-0349)", () => {
     await again.start();
     expect((await again.finish(() => undefined)).kind).toBe("connected");
     expect(deploy.mock.calls[1]?.[3]).toEqual(expect.objectContaining({ stopIfPresent: false }));
-    expect(again.chosen?.()).toBe("link"); // first run then opens on the linking page
+    expect(again.chosen?.()).toBe("separate"); // first run then opens on making a new account
     again.forgetChoice?.();
     expect(again.chosen?.()).toBeUndefined();
+  });
+
+  it("recovery and starting over act on the Beacon that is there, and a second try after \"start over\" deletes nothing (ADR-0377)", async () => {
+    vi.spyOn(engine, "fetchVerifiedRelease").mockResolvedValue({ ok: true, release });
+    const deploy = vi.spyOn(engine, "deployRelay").mockResolvedValue({ kind: "deployed", baseUrl: BASE, scriptName: "om-relay" });
+    const run = async (choice: "recover" | "start_over") => {
+      const r = await rig("first_run", { checkExisting: () => "new_device" });
+      r.services.choose?.(choice);
+      await r.services.finish(() => undefined);
+    };
+    await run("recover");
+    expect(deploy.mock.calls.at(-1)?.[3]).toEqual(expect.objectContaining({ stopIfPresent: false, replace: expect.objectContaining({ mode: "new_secret" }) as unknown }));
+    await run("start_over");
+    expect(deploy.mock.calls.at(-1)?.[3]).toEqual(expect.objectContaining({ replace: expect.objectContaining({ mode: "start_over" }) as unknown }));
+
+    const r = await rig("first_run", { checkExisting: () => "new_device" });
+    r.services.choose?.("start_over");
+    await r.services.finish(() => undefined);
+    await r.services.start();
+    const state = (JSON.parse(r.store.getItem("om-cf-signin-v1") ?? "{}") as { state: string }).state;
+    r.setPage(`https://app.example/?code=c1&state=${state}`);
+    await r.services.finish(() => undefined);
+    expect(deploy.mock.calls.at(-1)?.[3]).toEqual(expect.objectContaining({ replace: expect.objectContaining({ mode: "new_secret", script: "om-relay" }) as unknown }));
+  });
+
+  it("says when the old Beacon is gone and the new one is not finished, and when a change may have happened", async () => {
+    vi.spyOn(engine, "fetchVerifiedRelease").mockResolvedValue({ ok: true, release });
+    const deploy = vi.spyOn(engine, "deployRelay").mockImplementation((_a, _r, _h, opts) => { opts?.replace?.deleting?.("om-relay"); return Promise.resolve({ kind: "failed", step: "upload", status: 403 }); });
+    const over = await rig("first_run");
+    over.services.choose?.("start_over");
+    expect(await over.services.finish(() => undefined)).toEqual({ kind: "failed", reason: "deleted_not_made", revokeFailed: false });
+    deploy.mockResolvedValue({ kind: "failed", step: "upload", status: 0 });
+    const lost = await rig("first_run");
+    lost.services.choose?.("recover");
+    expect(await lost.services.finish(() => undefined)).toEqual({ kind: "failed", reason: "maybe_changed", revokeFailed: false });
   });
 
   it("asks a guest, and not someone adding a backup", async () => {

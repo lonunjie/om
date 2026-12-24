@@ -37,6 +37,8 @@ export interface RelaySetupServices {
   readonly cloudflare?: CloudflareSignInServices;
   /** Uses the Beacon of the person's other device, found through the link that device shows (ADR-0377). */
   readonly existing?: ExistingBeaconServices;
+  /** The account was recovered on this device: admissions of the devices it no longer has are ended on the Beacon (ADR-0377 decision 2). */
+  readonly recovered?: () => void;
   /** The theme's playful waiting lines, shown under the real step while the sign-in setup works. */
   readonly waitingLines?: readonly string[];
 }
