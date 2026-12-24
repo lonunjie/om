@@ -44,6 +44,10 @@ The committer need not be the group's coordinator. The change names a signed sta
 
 ADR-0207 asked for exactly the newest state. That would split a group whenever an account moves on while a change travels. A receiver that already knows that the added device was taken out since accepts the add as everybody does, and the device is then removed. The device that makes the change always uses the newest state it holds, and drops its change if a newer one arrives first.
 
+A receiver keeps the latest 16 states of each contact's account that it checked itself, also those from before a recovery it accepted. They only answer which earlier state a change names, and only if the newest state it holds names them, step by step, as its past. They are never shown to anyone as a proof, so no group carries a proof that crosses a recovery (ADR-0229).
+
+Blocking a contact changes nothing about which changes are valid. A member's device checks every group change against the state it holds of a blocked person's account as well. Otherwise it would refuse what everybody else accepts and stay behind.
+
 The change carries the account's newest signed state. A receiver that still cannot check the named state holds the change and asks for it. It never guesses. A change or Welcome that names a device of the receiver's own account that it has not heard of yet waits the same way.
 
 ### 3. The handover between the two devices
@@ -79,7 +83,7 @@ A group with a device that never answers keeps waiting. The alternative is to go
 
 - A changed app could make the change without waiting for everybody. Only members with older apps are affected: they stay behind, as with any change they cannot read.
 - An app that goes back to an older version after its statement is such a member too.
-- Someone who cannot verify the asking person's account does not answer, so the group waits. A block does the same.
+- Someone who cannot verify the asking person's account does not answer, so the group waits. A block does the same: a blocked person's question gets no answer. A change that person made is still checked and followed (section 2).
 - New messages only: what was said in the group before the device joined does not come with it ([`GROUP_CHAT_ARCHITECTURE.md`](../docs/architecture/groups/GROUP_CHAT_ARCHITECTURE.md), history policy).
 - If the only device of a member in a group is taken out before it could add another, that member has to be removed and invited again.
 - Devices linked by an old version that share no chat have no lane (ADR-0378, "Limits").
@@ -91,4 +95,4 @@ Members already see each other's devices in the group's encryption. A statement 
 
 ## Tests
 
-`crates/om-core/tests/groups_carriage_2b/own_devices.rs`: groups joined before and after linking; several groups; approval, refusal, and an administrator's own device; one member with an older app who then updates; a device taken out before, during and after its add; two devices linked in quick succession; other changes at the same time.
+`crates/om-core/tests/groups_carriage_2b/own_devices.rs`: groups joined before and after linking; several groups; approval, refusal, and an administrator's own device; one member with an older app who then updates; a device taken out before, during and after its add; two devices linked in quick succession; other changes at the same time; an account that moved on after a recovery; a member who blocked the person who made the change.

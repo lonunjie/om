@@ -78,8 +78,8 @@ impl AppState {
     ) -> Option<(Acs, Vec<Credential>)> {
         let is =
             |a: &Acs| a.account_id == account && a.generation == generation && a.hash() == hash[..];
-        let (tip, creds) =
-            (self.group_heads(room).into_iter()).find(|(head, _)| head.account_id == account)?;
+        let (tip, creds) = (self.group_commit_heads(room).into_iter())
+            .find(|(head, _)| head.account_id == account)?;
         if is(&tip) {
             return Some((tip, creds));
         }
@@ -97,12 +97,21 @@ impl AppState {
         }
         let peer = (self.group_carriage.peer_chains.get(&key)).map(|p| (&p.states, &p.credentials));
         let pin = (self.group_carriage.room_head(room, &key)).map(|p| (&p.chain, &p.credentials));
-        (peer.into_iter().chain(pin)).find_map(|(states, creds)| {
-            (states.iter().rev())
-                .filter_map(|s| signed_state(s))
-                .find(is)
-                .map(|a| (a, credentials(creds)))
-        })
+        (peer.into_iter().chain(pin))
+            .find_map(|(states, creds)| {
+                (states.iter().rev())
+                    .filter_map(|s| signed_state(s))
+                    .find(is)
+                    .map(|a| (a, credentials(creds)))
+            })
+            .or_else(|| {
+                // No kept proof crosses a recovery, but this device checked the states itself.
+                let passed = self.group_carriage.passed_states.get(&key)?;
+                passed
+                    .before(&tip)
+                    .find(is)
+                    .map(|a| (a, credentials(&passed.credentials)))
+            })
     }
 
     /// Whether a device operation of ADR-0380 names an account state this device cannot check yet.

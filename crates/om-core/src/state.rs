@@ -2470,6 +2470,9 @@ pub struct DeviceAdmission {
     pub state: AdmissionState,
     #[serde(default)]
     pub ask_after_ms: u64,
+    /// The approval it was made for failed: it ends whatever devices the account lists.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unused: bool,
 }
 
 /// The existing device's side of a ceremony: two queues on its own Home (request: it drains; response: it deposits).

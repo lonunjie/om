@@ -1,6 +1,6 @@
 # Design summary: provider_deployment_supply_chain
 
-<!-- sources: 3bd97b06860a174113ed3ec48745ffcd754c8c8f4d4ae710d22b6ddda46de547 -->
+<!-- sources: 73e4405ca4e016cd4c46478fc9e18321bb1c1171bf084211e282706e0249ff43 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the originals in full when you change a provider contract, setup, update or release code.

@@ -165,7 +165,7 @@ impl AppState {
             return Ok(());
         };
         let pk = un(&rec.pk)?;
-        if !self.group_device_authorized(&h(conv), &un(&rec.account)?, &committer, &pk) {
+        if !self.group_commit_authorized(&h(conv), &un(&rec.account)?, &committer, &pk) {
             rep.events
                 .push(GroupEvent::Dropped("committer_not_authorized"));
             return Ok(());

@@ -672,7 +672,7 @@ impl AppState {
             let device = b(req(&intent.args, 2)?)?;
             let generation = u(req(&intent.args, 3)?)?;
             let (head, creds) = self
-                .group_heads(&hex(&parent.conversation_id))
+                .group_commit_heads(&hex(&parent.conversation_id))
                 .into_iter()
                 .find(|(head, _)| {
                     target.id == head.account_id
@@ -695,7 +695,6 @@ impl AppState {
                 let recovery = self.relationships.values().any(|r| {
                     r.peer_account_id == hex(&target.id)
                         && r.state == RelState::Active
-                        && !r.blocked
                         && r.peer_links
                             .last()
                             .is_some_and(|l| recovered_device(l, &head, &device))

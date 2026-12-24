@@ -2036,6 +2036,16 @@ impl AppState {
     /// that would commit it may be stale (a relationship exists, so the existing K7 refresh can supply it) or unknown
     /// (no relationship: nothing in the design says where to anchor it, report question Q5).
     fn carry_trust(&self, room: &str, signed: &[u8]) -> R<Trust> {
+        self.carry_trust_of(room, signed, false)
+    }
+
+    /// [`Self::carry_trust`] for a device a Commit adds, whether its person is blocked here or not
+    /// ([`Self::group_commit_heads`]).
+    fn carry_trust_commit(&self, room: &str, signed: &[u8]) -> R<Trust> {
+        self.carry_trust_of(room, signed, true)
+    }
+
+    fn carry_trust_of(&self, room: &str, signed: &[u8], blocked_too: bool) -> R<Trust> {
         let body = cg::envelope_body(signed)?;
         let cred = Credential::from_body(&body).map_err(|_| GroupError("malformed"))?;
         let hb = hex(&body);
@@ -2066,7 +2076,11 @@ impl AppState {
         let rels: Vec<&crate::state::Relationship> = self
             .relationships
             .values()
-            .filter(|r| r.peer_account_id == acct && r.state == RelState::Active && !r.blocked)
+            .filter(|r| {
+                r.peer_account_id == acct
+                    && r.state == RelState::Active
+                    && (blocked_too || !r.blocked)
+            })
             .collect();
         if rels
             .iter()
@@ -2078,7 +2092,7 @@ impl AppState {
         if rels.iter().any(|r| r.peer_credentials.contains(&hb)) {
             return err("credential_not_active");
         }
-        if rels.is_empty() {
+        if rels.iter().all(|r| r.blocked) {
             // no head of ours for this account: a head the Welcome carried and this device verified may prove it
             if self
                 .group_carriage
@@ -2713,8 +2727,8 @@ impl AppState {
             let actor_rec = dir
                 .get(&hex(&actor))
                 .ok_or(GroupError("non_roster_sender"))?;
-            if !self.group_device_authorized(room, &un(&pk.account)?, &committer, &committer_pk)
-                || !self.group_device_authorized(
+            if !self.group_commit_authorized(room, &un(&pk.account)?, &committer, &committer_pk)
+                || !self.group_commit_authorized(
                     room,
                     &un(&actor_rec.account)?,
                     &actor,
@@ -2774,7 +2788,7 @@ impl AppState {
                 .and_then(|c| self.carry_trust_named(room, &c.op, &e.credential));
             let trust = match named {
                 Some(cred) => Trust::Ok(cred),
-                None => self.carry_trust(room, &e.credential)?,
+                None => self.carry_trust_commit(room, &e.credential)?,
             };
             match trust {
                 Trust::Ok(cred) => {

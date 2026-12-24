@@ -1102,16 +1102,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             ik: h32(&req.ik).map_err(|_| Invalid)?,
             capabilities: vec![],
         };
-        let known = head
-            .control
-            .iter()
-            .chain(&head.messaging)
-            .chain(&head.quarantined)
-            .chain(&head.revoked)
-            .chain(head.credentials.iter().map(|(d, _)| d))
-            .any(|d| *d == cred.device_id);
-        if known || head.messaging.len() >= 256 || head.credentials.len() >= 320 {
-            return Err(Conflict); // a DeviceID is never reused (terminal revocation); limits are the protocol's
+        if device_admission::cannot_add(&head, &cred.device_id) {
+            return Err(Conflict);
         }
         let mut child = head.clone();
         child.generation = head.generation + 1;

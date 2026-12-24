@@ -18,6 +18,7 @@
 //! A drop is a [`GroupError`] naming the reason; the caller changes no state when it gets one.
 
 use super::{GroupError, R, err};
+use crate::crypto::binding::{Acs, Credential};
 use crate::crypto::cbor::{self, V};
 use crate::crypto::delivery::{self, KeyMaterial};
 use crate::crypto::rng::{CryptoRng, RngCore};
@@ -1918,6 +1919,10 @@ pub struct GroupCarriageRec {
     /// Verified ordinary ACS lineages retained from contact binding and head refresh, for Room release evidence.
     #[serde(default)]
     pub peer_chains: BTreeMap<String, PeerChain>,
+    /// The latest states of each contact's account this device verified itself, a completed recovery included (account
+    /// hex). They answer which earlier state a Commit names (ADR-0380) and are never shown to anyone as a proof.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub passed_states: BTreeMap<String, PassedStates>,
     /// Frames held while an account proof or Room transition is missing (ADR-0212).
     #[serde(default)]
     pub pending: Vec<PendingFrame>,
@@ -1975,6 +1980,59 @@ pub struct RoomHead {
 pub struct PeerChain {
     pub states: Vec<String>,
     pub credentials: Vec<String>,
+}
+
+/// How many states of one account are kept in [`PassedStates`]. A Commit waits days, not longer.
+const MAX_PASSED_STATES: usize = 16;
+
+/// Account states (bodies, oldest first) and the credentials they commit to.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PassedStates {
+    states: Vec<String>,
+    pub credentials: Vec<String>,
+}
+
+impl PassedStates {
+    fn read(states: &[String]) -> Vec<Acs> {
+        (states.iter())
+            .filter_map(|s| Acs::from_body(&unhex(s).ok()?).ok())
+            .collect()
+    }
+
+    /// Add verified states and credentials; the oldest beyond the limit go.
+    pub(crate) fn add(&mut self, states: &[Acs], credentials: &[Vec<u8>]) {
+        let mut all = Self::read(&self.states);
+        for a in states {
+            if !all.contains(a) {
+                all.push(a.clone());
+            }
+        }
+        all.sort_by_key(|a| a.generation);
+        all.drain(..all.len().saturating_sub(MAX_PASSED_STATES));
+        self.credentials.extend(credentials.iter().map(|c| hex(c)));
+        self.credentials.sort();
+        self.credentials.dedup();
+        self.credentials.retain(|c| {
+            (unhex(c).ok())
+                .and_then(|b| Credential::from_body(&b).ok())
+                .is_some_and(|c| {
+                    let entry = (c.device_id, c.hash());
+                    all.iter().any(|a| a.credentials.contains(&entry))
+                })
+        });
+        self.states = all.iter().map(|a| hex(&a.body())).collect();
+    }
+
+    /// The kept states on the way to `tip`, newest first: each is the one the next names as its predecessor.
+    pub(crate) fn before(&self, tip: &Acs) -> impl Iterator<Item = Acs> {
+        let all = Self::read(&self.states);
+        let mut at = tip.previous;
+        std::iter::from_fn(move || {
+            let a = all.iter().find(|a| Some(a.hash()) == at)?.clone();
+            at = a.previous;
+            Some(a)
+        })
+    }
 }
 
 impl GroupCarriageRec {

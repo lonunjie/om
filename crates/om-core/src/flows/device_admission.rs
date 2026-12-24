@@ -17,6 +17,20 @@ pub(super) fn parse_hash(h: &str) -> Option<[u8; 32]> {
         .then(|| h32(h).ok())?
 }
 
+/// Whether the account can take no device with this id: a DeviceID is never reused (terminal revocation), and the
+/// limits are the protocol's.
+pub(super) fn cannot_add(head: &Acs, device: &[u8; 16]) -> bool {
+    head.control
+        .iter()
+        .chain(&head.messaging)
+        .chain(&head.quarantined)
+        .chain(&head.revoked)
+        .chain(head.credentials.iter().map(|(d, _)| d))
+        .any(|d| d == device)
+        || head.messaging.len() >= 256
+        || head.credentials.len() >= 320
+}
+
 impl<R: CryptoRng + RngCore> Tx<'_, R> {
     /// The approval waits for the Beacon: `true` when it was asked, `false` when the request brought no hash (the new
     /// device has a Beacon of its own, or this one admits anyone).
@@ -46,14 +60,20 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
         let (device_id, hash) = (req.device_id.clone(), req.admission_hash.clone());
         // Only an active control device approves; asked before anything reaches the Beacon.
         let me = self.st.device.as_ref().map(|d| d.device_id);
-        let may = self.acs_head().is_some_and(|(head, ..)| {
+        let Some((head, ..)) = self.acs_head().filter(|(head, ..)| {
             me.is_some_and(|m| head.control.contains(&m) && !head.quarantined.contains(&m))
-        });
-        if !may {
+        }) else {
             return Err(RejectReason::Unauthorized);
-        }
-        if self.st.app.device_admissions.contains_key(&device_id) {
-            return Err(RejectReason::Conflict); // already being approved
+        };
+        // The approval would refuse a device the account knows or knew, so the Beacon is not asked for it either. Two
+        // devices never share one admission: ending one would end the other's.
+        let new_id = h16(&device_id).map_err(|_| RejectReason::Invalid)?;
+        let held = &self.st.app.device_admissions;
+        if cannot_add(&head, &new_id)
+            || held.contains_key(&device_id) // already being approved
+            || held.values().any(|a| a.hash == hash)
+        {
+            return Err(RejectReason::Conflict);
         }
         let admission_hash = unhex(&hash).map_err(|_| RejectReason::Invalid)?;
         self.st.app.device_admissions.insert(
@@ -63,6 +83,7 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
                 relay_uri: relay_uri.clone(),
                 state: AdmissionState::Asking,
                 ask_after_ms: 0,
+                unused: false,
             },
         );
         self.enqueue(
@@ -85,6 +106,11 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
             a.state = AdmissionState::Live;
         }
         let outcome = self.approve_now(request_id);
+        if outcome != OutcomeClass::Committed
+            && let Some(a) = self.st.app.device_admissions.get_mut(device_id)
+        {
+            a.unused = true;
+        }
         self.set_outcome(&op.to_string(), outcome);
         self.reconcile_device_admissions();
     }
@@ -108,8 +134,8 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
         self.set_outcome(&op.to_string(), OutcomeClass::Rejected { reason });
     }
 
-    /// Ends the admission of every device the verified head does not list. A suspended device keeps its own: it may
-    /// come back. Run with the other per-tick reconciliations.
+    /// Ends the admission of every device the verified head does not list, and any whose approval failed. A suspended
+    /// device keeps its own: it may come back. Run with the other per-tick reconciliations.
     pub(super) fn reconcile_device_admissions(&mut self) {
         if self.st.app.device_admissions.is_empty() {
             return;
@@ -124,13 +150,14 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
             .device_admissions
             .iter()
             .filter(|(_, a)| a.state == AdmissionState::Live && a.ask_after_ms <= now)
-            .filter(|(id, _)| {
-                h16(id).map_or(true, |d| {
-                    head.revoked.contains(&d)
-                        || !(head.control.contains(&d)
-                            || head.messaging.contains(&d)
-                            || head.quarantined.contains(&d))
-                })
+            .filter(|(id, a)| {
+                a.unused
+                    || h16(id).map_or(true, |d| {
+                        head.revoked.contains(&d)
+                            || !(head.control.contains(&d)
+                                || head.messaging.contains(&d)
+                                || head.quarantined.contains(&d))
+                    })
             })
             .map(|(id, a)| (id.clone(), a.hash.clone(), a.relay_uri.clone()))
             .collect();

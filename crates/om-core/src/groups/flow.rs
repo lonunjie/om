@@ -1854,7 +1854,7 @@ impl AppState {
                 }
                 !ci.added.is_empty()
                     && self
-                        .group_bind(&h(conv), &ci.added, Some(&target.id))
+                        .group_commit_bind(&h(conv), &ci.added, Some(&target.id))
                         .is_ok()
             }
             op::MEMBER_REMOVE | op::MEMBER_LEAVE => {
@@ -2818,7 +2818,7 @@ impl AppState {
             rep.events.push(GroupEvent::Dropped("unknown_committer"));
             return Ok(());
         };
-        if !self.group_device_authorized(&h(conv), &un(&rec.account)?, &committer, &un(&rec.pk)?) {
+        if !self.group_commit_authorized(&h(conv), &un(&rec.account)?, &committer, &un(&rec.pk)?) {
             rep.events
                 .push(GroupEvent::Dropped("committer_not_authorized"));
             return Ok(());
@@ -5526,8 +5526,8 @@ impl AppState {
         let ci = mls(ctx.engine.inspect_commit(&self.group_mls_id(conv)?, commit))?;
         // The authors are re-checked now, against the heads as they are at apply time: a device revoked or quarantined
         // since the Commit was created (or since it joined) is refused, and so is one no validated head lists.
-        if !self.group_device_authorized(&h(conv), &un(&rec.account)?, committer, &pk)
-            || !self.group_device_authorized(&h(conv), &account, actor_device, &un(&act.pk)?)
+        if !self.group_commit_authorized(&h(conv), &un(&rec.account)?, committer, &pk)
+            || !self.group_commit_authorized(&h(conv), &account, actor_device, &un(&act.pk)?)
         {
             rep.events
                 .push(GroupEvent::Dropped("committer_not_authorized"));
@@ -5571,7 +5571,7 @@ impl AppState {
                 (Some(o), [leaf]) => {
                     (self.group_bind_named(&h(conv), &o, leaf)).map(|bound| vec![bound])
                 }
-                _ => self.group_bind(&h(conv), &ci.added, None),
+                _ => self.group_commit_bind(&h(conv), &ci.added, None),
             };
             match bound {
                 Ok(b) => b,

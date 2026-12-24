@@ -52,7 +52,7 @@ test("I lost my other device: the one Beacon that was chosen takes this device's
   await atSignIn(page, "Allow");
   await expect(page.getByText("You have more than one Beacon here. Which one do you mean?")).toBeVisible({ timeout: 60_000 });
   expect(cloud.changes).toEqual([]);
-  await page.getByRole("button", { name: /\bom-relay\b(?!-)/ }).click();
+  await page.getByRole("button", { name: "Take over om-relay", exact: true }).click();
   await page.getByRole("button", { name: "Next: Secure this device" }).click({ timeout: 60_000 });
   await expect(page.getByLabel("Your recovery key")).toBeVisible({ timeout: 60_000 });
   expect(cloud.changes.map((c) => c.replace(/\/accounts\/a+\/workers/, ""))).toEqual(["PUT /scripts/om-relay", "POST /scripts/om-relay/subdomain"]);
