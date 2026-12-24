@@ -144,6 +144,9 @@ const shareLink = (coreLink: string): string => webInviteLink(coreLink, globalTh
 
 const newProfileId = (): ProfileId => asProfileId("p-" + Array.from(globalThis.crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""));
 
+/** The last draft writes of the app that was here before: changing the Home restarts RealApp in the same page. */
+let draftsLeft: Promise<void> = Promise.resolve();
+
 export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, directDriver, onCore, engineering, providerEnv }: RealAppProps) {
   const [boot, setBoot] = useState<Boot>({ k: "loading" });
   const [display, setDisplayState] = useState<DisplayPrefs>(readDisplay);
@@ -152,13 +155,15 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
     const life = { live: true };
     let rt: WebCoreClient | undefined;
     let unbusy: (() => void) | undefined;
+    let kept: DraftStore | undefined;
     void (async () => {
       const env = browserVaultEnv("OM");
       if (env === undefined) { if (life.live) setBoot({ k: "no_vault" }); return; } // fail closed: no durable boundary, nothing starts
       try {
         const vault = createWebDeviceVault(env);
         const registry = createProfileRegistry(env.indexedDB);
-        const drafts = createDraftStore((id) => createEncryptedKv(vault, { indexedDB: env.indexedDB }, id));
+        const drafts = createDraftStore((id) => createEncryptedKv(vault, { indexedDB: env.indexedDB }, id), draftsLeft);
+        kept = drafts;
         unbusy = addBusyProbe(() => drafts.hasPending()); // an update waits while a draft or the scheduled queue is not yet sealed
         const searchKv = (id: ProfileId): EncryptedKv => createEncryptedKv(vault, { indexedDB: env.indexedDB }, id, "search-index");
         let instance: Pick<WasmCore, "call"> | undefined;
@@ -184,7 +189,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
         if (life.live) setBoot({ k: "failed" });
       }
     })();
-    return () => { life.live = false; unbusy?.(); rt?.dispose(); };
+    return () => { life.live = false; unbusy?.(); if (kept !== undefined) draftsLeft = kept.flush(); rt?.dispose(); };
   }, [provider, pollMs, directDriver, onCore, engineering]);
 
   return (
@@ -244,6 +249,8 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
     }
     if (lockable.length === 0) return;
     await drafts.flush(); // a locked vault cannot seal, so what was typed is written first and comes back on unlock
+    // Words typed during that write need another. Only a few: storage that fails, or someone who keeps typing, must not hold up the lock.
+    for (let more = 0; more < 3 && drafts.hasPending(); more++) await drafts.flush();
     for (const id of lockable) { rt.closeProfile(id); vault.lock(id); drafts.forget(id); }
     setOpen((o) => { const n = new Set(o); for (const id of lockable) n.delete(id); return n; });
   }, [rt, vault, drafts]);

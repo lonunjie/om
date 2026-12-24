@@ -97,6 +97,33 @@ describe("channels at phone size (ADR-0365)", () => {
     expect((await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } })).violations).toEqual([]);
   });
 
+  it("keeps words typed while a post or a change is still being sent", async () => {
+    const user = userEvent.setup();
+    const store = createFakeChannelStore([fakeChannel({ name: "Garden news", own: true, posts: [post(1, "Seeds")], lastPost: post(1, "Seeds") })]);
+    const answers: (() => void)[] = [];
+    const held = <A extends unknown[], R>(run: (...a: A) => Promise<R>) => (...a: A): Promise<R> => new Promise((resolve) => { answers.push(() => { void run(...a).then(resolve); }); });
+    mount({ ...store, post: held((id: string, text: string) => store.post(id, text)), edit: held((id: string, postId: string, text: string) => store.edit(id, postId, text)) });
+    await user.click(await screen.findByRole("option", { name: /Garden news/ }));
+    const box = (): HTMLTextAreaElement => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "New post" });
+    const log = screen.getByRole("log", { name: "Posts" });
+    await user.type(box(), "First");
+    await user.click(screen.getByRole("button", { name: "Post" }));
+    await user.type(box(), " and more");
+    answers.shift()?.();
+    expect(await within(log).findByText("First")).toBeTruthy();
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>("button", { name: "Post" }).disabled).toBe(false); });
+    expect(box().value).toBe("First and more");
+
+    await user.click(within(within(log).getAllByRole("listitem")[0] ?? log).getByRole("button", { name: "Edit" }));
+    await user.type(box(), " in");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.type(box(), " today");
+    answers.shift()?.();
+    expect(await within(log).findByText("Seeds in")).toBeTruthy();
+    expect(box().value).toBe("Seeds in today");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+  });
+
   it("marks a missing channel name on the field and goes back to it", async () => {
     const user = userEvent.setup();
     mount(createFakeChannelStore());

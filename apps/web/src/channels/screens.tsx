@@ -148,8 +148,9 @@ export function useChannelSurface({ store, selected, sharing, onSelect, onBack, 
       send={async (text) => {
         const result = edit === null ? await store.post(current.id, text) : await store.edit(current.id, edit.post.postId, text);
         if (result.kind === "refused") return result.problem;
-        if (edit === null) setTexts((m) => new Map(m).set(current.id, ""));
-        else setEditing(null);
+        // The box stays open while this is sent: words typed further are not part of what went out, so they stay.
+        if (edit === null) setTexts((m) => ((m.get(current.id) ?? "").trim() === text ? new Map(m).set(current.id, "") : m));
+        else setEditing((e) => (e?.id === edit.id && e.post.postId === edit.post.postId && e.text.trim() === text ? null : e));
         return undefined;
       }}
     />
