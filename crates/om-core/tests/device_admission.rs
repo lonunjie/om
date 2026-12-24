@@ -42,18 +42,45 @@ impl World {
         settle_all(&mut [(&mut self.laptop, &self.l), (&mut self.phone, &self.p)]);
     }
 
-    fn ask(&mut self, admission_hash: Option<String>) -> LinkRequestView {
+    fn offer(&mut self, op: &str) -> String {
         self.laptop
-            .dispatch(&self.l, "offer", IntentBody::OfferDeviceLink);
+            .dispatch(&self.l, op, IntentBody::OfferDeviceLink);
         self.laptop.flush_net(&self.l);
-        let link = self
-            .laptop
+        self.laptop
             .query::<Option<LinkOfferView>>(Query::GetLinkOffer {
                 ctx: self.l.clone(),
-                operation_id: "offer".into(),
+                operation_id: op.into(),
             })
             .expect("an offer")
-            .link;
+            .link
+    }
+
+    /// Another request from the phone's DeviceID: a second install drawing the same test randomness.
+    fn ask_as_the_same_device(&mut self, admission_hash: Option<String>) -> LinkRequestView {
+        // Sorts before "offer": the two requests share an id, and the approval takes the first one it finds.
+        let link = self.offer("another-offer");
+        let mut twin = Runtime::new("phone-adm", &self.net);
+        let t = twin.open("p-p");
+        twin.dispatch(
+            &t,
+            "ask",
+            IntentBody::RequestDeviceLink {
+                link,
+                admission_hash,
+            },
+        );
+        // Not until all is quiet: a Beacon that cannot be reached is asked again and again.
+        for _ in 0..6 {
+            twin.pump(&t);
+            self.laptop.pump(&self.l);
+        }
+        let mut asked = self.requests();
+        assert_eq!(asked.len(), 1, "the newer link replaced the first");
+        asked.remove(0)
+    }
+
+    fn ask(&mut self, admission_hash: Option<String>) -> LinkRequestView {
+        let link = self.offer("offer");
         self.phone.dispatch(
             &self.p,
             "ask",
@@ -192,6 +219,57 @@ fn an_approval_that_fails_after_the_admission_takes_it_back() {
     ));
     assert_eq!(w.devices().len(), 1);
     assert!(w.net.device_admissions().is_empty());
+    assert!(w.known().is_null());
+}
+
+#[test]
+fn a_device_id_the_account_knows_is_refused_before_the_beacon_is_asked() {
+    let mut w = World::new();
+    let r = w.ask(None);
+    w.approve(&r.request_id, "ok");
+    w.settle();
+    assert_eq!(w.devices().len(), 2);
+    let again = w.ask_as_the_same_device(Some(hash_hex()));
+    assert_eq!(
+        w.approve(&again.request_id, "ok2"),
+        Some(OutcomeClass::Rejected {
+            reason: RejectReason::Conflict
+        })
+    );
+    w.settle();
+    assert!(w.net.device_admissions().is_empty());
+    assert!(w.known().is_null());
+}
+
+#[test]
+fn an_admission_ends_with_a_failed_approval_also_when_the_account_lists_the_device() {
+    let mut w = World::new();
+    let r = w.ask(Some(hash_hex()));
+    // The Beacon cannot be reached yet; meanwhile another request adds that DeviceID to the account.
+    w.net.refuse_admissions(Some(NetError::Unavailable));
+    assert_eq!(
+        w.approve(&r.request_id, "first"),
+        Some(OutcomeClass::PendingNetwork)
+    );
+    let second = w.ask_as_the_same_device(None);
+    assert_eq!(
+        w.approve(&second.request_id, "second"),
+        Some(OutcomeClass::Committed)
+    );
+    w.net.refuse_admissions(None);
+    for n in 0..3 {
+        let later = w.laptop.clock.get() + 60 * 60 * 1000;
+        w.laptop.clock.set(later);
+        w.laptop
+            .dispatch(&w.l, &format!("tick{n}"), IntentBody::CreateInvite);
+        w.settle();
+    }
+    assert!(matches!(
+        w.laptop.outcome(&w.l, "first"),
+        Some(OutcomeClass::Rejected { .. })
+    ));
+    assert_eq!(w.devices().len(), 2);
+    assert!(w.net.device_admissions().is_empty(), "taken back");
     assert!(w.known().is_null());
 }
 
