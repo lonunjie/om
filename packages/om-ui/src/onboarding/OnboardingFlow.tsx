@@ -6,7 +6,7 @@ import type { ConversationServices } from "../conversations/services";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import type { OnboardingCopy } from "./copy";
-import { JoinWithLink } from "../devices/JoinWithLink";
+import { JoinWithLink, type DeviceLinkRequest } from "../devices/JoinWithLink";
 import { LostDevices } from "../recovery/LostDevices";
 import { choosingFlow, flowReducer, initialFlow } from "./flow";
 import { FirstRunChoice } from "./FirstRunChoice";
@@ -64,9 +64,12 @@ export interface OnboardingFlowProps {
   readonly joinedAs?: string;
   /** The person already chose at "You already use OM": open on that page instead of the choice (also offered then with an invitation). */
   readonly startWith?: "link" | "recover" | "new";
+  /** The link was already taken, and this device uses the Beacon it names (ADR-0377): protect the device, then ask at once. Turning back starts first run over. */
+  readonly linkRequest?: DeviceLinkRequest;
 }
 
-export function OnboardingFlow({ client, registry, ctx, vault, copy, onDone, onExistingVault, scanLinkQr, scanApprovalQr, incomingInvite = null, skipWelcome = false, slowPromptMs, addingIdentity, allowJoin = false, onJoinRestart, onRecoveryRestart, joinedAs, startWith }: OnboardingFlowProps) {
+export function OnboardingFlow({ client, registry, ctx, vault, copy, onDone, onExistingVault, scanLinkQr, scanApprovalQr, incomingInvite = null, skipWelcome = false, slowPromptMs, addingIdentity, allowJoin = false, onJoinRestart, onRecoveryRestart, joinedAs, startWith: chosen, linkRequest }: OnboardingFlowProps) {
+  const startWith = linkRequest === undefined ? chosen : "link";
   const joinCopy = allowJoin && addingIdentity === undefined && (incomingInvite === null || startWith !== undefined) ? copy.join : undefined;
   const [flow, dispatch] = useReducer(flowReducer, joinCopy === undefined ? (skipWelcome ? flowReducer(initialFlow, { type: "start" }) : initialFlow)
     : startWith === undefined ? choosingFlow : flowReducer(choosingFlow, { type: startWith === "link" ? "choose_join" : startWith === "recover" ? "choose_recover" : "choose_new" }));
@@ -104,7 +107,7 @@ export function OnboardingFlow({ client, registry, ctx, vault, copy, onDone, onE
             {...(onExistingVault ? { onExistingVault } : {})} {...(slowPromptMs !== undefined ? { slowPromptMs } : {})}
             onProtected={() => undefined} onVaultReady={() => { dispatch({ type: "vault_ready" }); }}
           />
-          <div className="om-onb__actions"><Button variant="quiet" onClick={() => { dispatch({ type: "back_to_choice" }); }}>{joinCopy.back}</Button></div>
+          <div className="om-onb__actions"><Button variant="quiet" onClick={() => { if (linkRequest === undefined) dispatch({ type: "back_to_choice" }); else onJoinRestart?.(); }}>{joinCopy.back}</Button></div>
         </OnboardingFrame>
       );
     }
@@ -141,7 +144,7 @@ export function OnboardingFlow({ client, registry, ctx, vault, copy, onDone, onE
       return joinCopy === undefined ? null : (
         <OnboardingFrame copy={copy.frame} stepKey={flow.step} progress={{ n: 2, total: 2 }}>
           <JoinWithLink
-            services={services} copy={joinCopy.link} {...(scanLinkQr ? { scanQr: scanLinkQr } : {})}
+            services={services} copy={joinCopy.link} {...(linkRequest === undefined ? {} : { request: linkRequest })} {...(scanLinkQr ? { scanQr: scanLinkQr } : {})}
             onLinked={() => { onDone({ safetyCodePending: null, inviteAccepted: false }); }}
             onCancel={() => { onJoinRestart?.(); }}
           />

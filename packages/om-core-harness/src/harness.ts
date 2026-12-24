@@ -100,7 +100,7 @@ export interface Harness extends CoreClient {
   /** That device approves or rejects a request a seeded new device made. `false`: there was none. */
   simulateExistingDeviceDecision(link: string, decision: "approve" | "reject"): boolean;
   /** A new device outside every seeded profile opens a seeded existing device's offer (to test the existing device's screens). */
-  simulateNewDeviceRequest(link: string, label: string): boolean;
+  simulateNewDeviceRequest(link: string, label: string, sharesBeacon?: boolean): boolean;
 }
 
 export interface HarnessOptions {
@@ -896,7 +896,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
 
     simulateExistingDeviceOffer: () => sim.simulateExistingDeviceOffer(),
     simulateExistingDeviceDecision: (link, decision) => { const ok = sim.simulateExistingDeviceDecision(link, decision); flushTouched(); return ok; },
-    simulateNewDeviceRequest: (link, label) => { const ok = sim.simulateNewDeviceRequest(link, label); flushTouched(); return ok; },
+    simulateNewDeviceRequest: (link, label, sharesBeacon) => { const ok = sim.simulateNewDeviceRequest(link, label, sharesBeacon); flushTouched(); return ok; },
 
     simulateRestart() {
       observers = new Map();

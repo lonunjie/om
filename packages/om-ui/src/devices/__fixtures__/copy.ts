@@ -59,7 +59,7 @@ export const testDevicesCopy: DevicesCopy = {
     offerState: { waiting_for_scan: "Waiting for the new device", awaiting_approval: "The new device is asking", linked: "Device added", rejected: "Declined", expired: "Expired" },
     tryAgain: "Try again",
     reviewHeading: "Check the new device", who: (l) => `${l} wants to join your account`, codeLabel: "Code", codeHint: "Must match the new device",
-    warning: "Only link a device you are holding", announce: "All your other devices will be told", approve: "The codes match, link it", reject: "Not mine, reject",
+    warning: "Only link a device you are holding", announce: "All your other devices will be told", sharesBeacon: "It will use your Beacon", beaconFull: "Too many devices", approve: "The codes match, link it", reject: "Not mine, reject",
     requestState: { awaiting_approval: "Waiting for your decision", pending_authorization: "Waiting for your other devices", approved: "Linked", rejected: "Rejected", expired: "Expired" },
     linked: "Device linked", rejectedDone: "Link rejected", done: "Done",
   },

@@ -1145,6 +1145,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/locked-owner.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/lost-devices-full.spec.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1321,6 +1328,13 @@
     },
     {
       "path": "apps/web/e2e/services.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/e2e/shared-beacon.spec.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -1993,6 +2007,20 @@
     },
     {
       "path": "apps/web/src/core/draftStore.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/existingBeacon.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/existingBeacon.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -4008,6 +4036,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/flows/device_admission.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/flows/expressive.rs",
       "class": "product_code",
       "domain": "expressive_media_content_packs",
@@ -4751,6 +4786,13 @@
     },
     {
       "path": "crates/om-core/tests/delivery_quiet_months.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/device_admission.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -15285,6 +15327,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "infra/cloudflare-home/test/devices.test.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
       "path": "infra/cloudflare-home/test/files.e2e.test.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
@@ -15447,6 +15496,13 @@
     },
     {
       "path": "infra/cloudflare-home/test/sfu.unit.test.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "infra/cloudflare-home/test/shared-beacon.e2e.test.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
       "license": "AGPL-3.0-or-later",
@@ -16454,6 +16510,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-home-wire/src/devices.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-home-wire/src/errors.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -16623,6 +16686,13 @@
     },
     {
       "path": "packages/om-platform-api/src/core/client.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-platform-api/src/core/device-link-beacon.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -16986,6 +17056,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-provider-http/src/device-admission.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-provider-http/src/free-use.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -17022,6 +17099,13 @@
     },
     {
       "path": "packages/om-provider-http/src/index.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-provider-http/src/main-admission.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -17981,6 +18065,13 @@
     },
     {
       "path": "packages/om-ui/src/devices/JoinWithLink.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/devices/LinkForm.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

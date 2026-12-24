@@ -74,7 +74,7 @@ interface I {
 interface R {
   mint(pass: string, expiresAt: number, now: number): unknown;
   redeem(pass: string, adm: string, now: number): Promise<{ ok: boolean }>;
-  admit(adm: string, key: string, now: number): string | false;
+  admit(adm: string, key: string, now: number): { id: string; guest: boolean } | false;
   remove(id: string, now: number): Promise<void>;
   release(adm: string, now: number, moved?: boolean): Promise<void>;
   list(now: number): { guest_id: string }[];
@@ -130,9 +130,10 @@ async function world(opts: { unreachable?: number } = {}) {
     const q = new MailboxQueue(context(new DatabaseSync(":memory:"), alarm), {});
     const c = newCaps();
     const key = `q:${hex(c.receive.slice(0, 16))}`;
-    const maker = guest ? reg.admit(adm, key, nowS()) : "";
-    expect(maker).not.toBe(false);
-    expect((await q.create({ requestId: rand(16), receiveCap: c.receive, depositCap: c.deposit, adminCap: c.admin }, guest, maker || "")).ok).toBe(true);
+    const who = guest ? reg.admit(adm, key, nowS()) : undefined;
+    expect(who).not.toBe(false);
+    const maker = who === undefined || who === false ? "" : who.id;
+    expect((await q.create({ requestId: rand(16), receiveCap: c.receive, depositCap: c.deposit, adminCap: c.admin }, guest, maker)).ok).toBe(true);
     queues.set(key, { q, alarm });
     return { q, c, alarm };
   };
@@ -144,14 +145,19 @@ async function world(opts: { unreachable?: number } = {}) {
     const id = reg.list(nowS())[0]?.guest_id ?? "";
     return { adm, id };
   };
-  return { reg, regAlarm, regDb, restart, guestQueue, join, queues, keys, descriptors, intro };
+  /** The id of the guest the registry counts this resource for, or `false`. */
+  const admit = (adm: string, key: string): string | false => {
+    const who = reg.admit(adm, key, nowS());
+    return who === false ? false : who.id;
+  };
+  return { admit, reg, regAlarm, regDb, restart, guestQueue, join, queues, keys, descriptors, intro };
 }
 
 /** A key pool, a descriptor and an introduction service, each written by the guest `adm` (or by the owner when `adm` is undefined). */
 async function made(w: Awaited<ReturnType<typeof world>>, adm: string | undefined, name = hex(rand(16))) {
   const who = (key: string): string => {
     if (adm === undefined) return "";
-    const id = w.reg.admit(adm, key, nowS());
+    const id = w.admit(adm, key);
     expect(id).not.toBe(false);
     return id as string;
   };
@@ -239,11 +245,11 @@ it("what the owner or a later guest wrote is not closed by an earlier guest's en
   // a guest is counted for a key it could not write (the capability is not its own): the owner's resource stays
   const probe = hex(rand(16));
   const theirs = await made(w, undefined, probe);
-  expect(w.reg.admit(first.adm, `d:${probe}`, nowS())).not.toBe(false);
+  expect(w.admit(first.adm, `d:${probe}`)).not.toBe(false);
   const shared = hex(rand(16));
   const before = await made(w, first.adm, shared);
   const again = await w.join();
-  const later = w.reg.admit(again.adm, `k:${shared}`, nowS()) as string;
+  const later = w.admit(again.adm, `k:${shared}`) as string;
   expect((await before.publish(later)).ok).toBe(true); // the same person, back on a new pass before the floor ended
   await w.reg.remove(first.id, nowS());
   vi.setSystemTime(Date.now() + (30 * DAY + 2) * 1000);
@@ -401,7 +407,7 @@ it("a guest who names another guest's queue cannot close it by leaving", async (
   const { q, c } = await w.guestQueue(victim.adm);
   const other = await w.join();
   // Counted for the address (contacts know it), though the queue itself refuses the create.
-  const otherId = w.reg.admit(other.adm, `q:${hex(c.receive.slice(0, 16))}`, nowS());
+  const otherId = w.admit(other.adm, `q:${hex(c.receive.slice(0, 16))}`);
   await w.reg.remove(otherId as string, nowS());
   await w.reg.alarm();
   expect(closesHeader(await q.drain({ requestId: rand(16), cap: c.receive }))).toBeUndefined();

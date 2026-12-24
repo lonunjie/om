@@ -8,7 +8,7 @@ import type { CoreQuery, DevicesView, QueryResult } from "@om/platform-api";
 import { createHarness, type SeedDevices } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import { testDevicesCopy, testJoinCopy } from "./__fixtures__/copy";
-import { DeviceNotices, DevicesScreen, JoinWithLink, type SettingsServices } from "./index";
+import { DeviceNotices, DevicesScreen, JoinWithLink, LinkReview, type SettingsServices } from "./index";
 
 afterEach(cleanup);
 const axeViolations = async (el: Element): Promise<string[]> => {
@@ -379,6 +379,58 @@ describe("joining from the new device (D24: this device types or scans the link)
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Rejected: conflict");
     expect(screen.queryByText("Approve on your other device")).toBeNull();
+  });
+});
+
+describe("a device that uses this person's Beacon (ADR-0377)", () => {
+  const fresh = () => {
+    const h = createHarness({ env: {}, clock: () => 1000 });
+    h.seedProfile({ profileId: NEW, label: "New" });
+    const services: SettingsServices = { client: h, registry: createActionRegistry(), ctx: h.contextFor(NEW) };
+    return { h, services };
+  };
+
+  it("asks at once with the link taken before, hands over only the hash, and never shows the form", async () => {
+    const { h, services } = fresh();
+    const offer = h.simulateExistingDeviceOffer();
+    const dispatch = vi.spyOn(h, "dispatch");
+    const onLinked = vi.fn();
+    const request = { link: offer.link, admissionHash: "ab".repeat(32) };
+    const { container, rerender } = render(<JoinWithLink services={services} copy={testJoinCopy} request={request} onLinked={onLinked} onCancel={vi.fn()} />);
+    expect(await screen.findByText(offer.verificationCode, { selector: "output" })).toBeTruthy();
+    rerender(<JoinWithLink services={services} copy={testJoinCopy} request={{ ...request }} onLinked={onLinked} onCancel={vi.fn()} />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(dispatch.mock.calls.map(([i]) => i)).toEqual([expect.objectContaining({ kind: "RequestDeviceLink", ...request })]);
+    expect(await axeViolations(container)).toEqual([]);
+    h.simulateExistingDeviceDecision(offer.link, "approve");
+    await waitFor(() => { expect(onLinked).toHaveBeenCalledTimes(1); });
+  });
+
+  it("a link that no longer works leaves one way on: start again", async () => {
+    const { h, services } = fresh();
+    const onCancel = vi.fn();
+    const { container } = render(<JoinWithLink services={services} copy={testJoinCopy} request={{ link: `om:link/${"A".repeat(22)}` }} onLinked={vi.fn()} onCancel={onCancel} />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(await axeViolations(container)).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Start again" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(h).toBeTruthy();
+  });
+
+  it("the approving device says that its Beacon will be used, and only then", async () => {
+    for (const shares of [true, false]) {
+      const { h, services } = setup(TWO, ["op-offer"]);
+      const op = asOperationId("op-offer");
+      await h.dispatch({ kind: "OfferDeviceLink", ctx: services.ctx, operationId: op });
+      const offer = await h.query({ kind: "GetLinkOffer", ctx: services.ctx, operationId: op });
+      h.simulateNewDeviceRequest(offer?.link ?? "", "Phone", shares);
+      const { container } = render(<LinkReview services={services} copy={testDevicesCopy} operationId={op} ops={[]} onDone={vi.fn()} />);
+      await screen.findByText("Only link a device you are holding");
+      expect(screen.queryByText("It will use your Beacon") !== null).toBe(shares);
+      expect(await axeViolations(container)).toEqual([]);
+      cleanup();
+    }
   });
 });
 

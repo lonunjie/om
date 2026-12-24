@@ -37,6 +37,8 @@ export const communitiesTestCopy: CommunitiesCopy = {
     not_found: "This item is no longer available.",
     too_large: "This item exceeds the size limit.",
     peer_recovering: "The other person is recovering their account.",
+    beacon_too_old: "Update your Beacon first: open Settings, then Your Beacon.",
+    not_beacon_owner: "Only the device you set your Beacon up on can do this.",
   },
   needsAction: {
     authorize_with_device: "Use another authorized device to continue.",

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { browserVaultEnv } from "@om/web-platform";
 import { Text } from "@om/ui";
 import { appStrings as t } from "../copy/en";
+import { forgetAbandonedBeacon } from "./existingBeacon";
 import { createHomeSettings } from "./homeSettings";
 import { createHomesProviderFor, resolveHomeSet, type HomeSet, type HomesProvider, type ProviderChoice, type ProviderEnv } from "./providerConfig";
 import { RealApp } from "./RealApp";
@@ -39,6 +40,7 @@ export function ConfiguredApp({ banner, pollMs }: { readonly banner?: ReactNode 
           allowLoopbackHttp: import.meta.env.VITE_OM_ALLOW_LOOPBACK_RELAY === "1",
         };
         try {
+          await forgetAbandonedBeacon(env);
           set = await resolveHomeSet(env);
           const main = set?.homes[0];
           choice = set === null || main === undefined ? null : { config: main.config, source: set.source };

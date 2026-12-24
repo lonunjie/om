@@ -136,7 +136,10 @@ impl World {
         self.phone.dispatch(
             &self.n,
             "ask",
-            IntentBody::RequestDeviceLink { link: offer.link },
+            IntentBody::RequestDeviceLink {
+                link: offer.link,
+                admission_hash: None,
+            },
         );
         self.settle();
         let pending: DevicesView = self.alice.query(Query::GetDevices {

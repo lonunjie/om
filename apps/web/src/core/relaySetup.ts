@@ -6,6 +6,7 @@
 import { adoptAdmission, checkProviderUrl, hasPendingAdmission, createIndexedDbSecretStore, pendingAdmissionHash, probeHome } from "@om/provider-http";
 import type { RelaySetupServices } from "@om/ui";
 import { saveRelayUrl, type ProviderEnv } from "./providerConfig";
+import { createExistingBeacon, triedExistingBeacon } from "./existingBeacon";
 import { createCloudflareSetup, type SignInHost } from "./cloudflareSetup";
 
 export interface RelaySetupInput {
@@ -20,7 +21,7 @@ export interface RelaySetupInput {
 
 /** True once the person has set up a delivery service on this page load: first run then continues past the landing page they already saw. */
 let connectedThisLoad = false;
-export const relayJustConnected = (): boolean => connectedThisLoad;
+export const relayJustConnected = (): boolean => connectedThisLoad || triedExistingBeacon();
 
 export const httpsOnly = (url: string | undefined): string | undefined => {
   if (url === undefined || url === "") return undefined;
@@ -60,6 +61,7 @@ export function createRelaySetup({ env, deployUrl, reconnect, signIn }: RelaySet
         return true;
       } catch { return false; }
     },
+    existing: createExistingBeacon(env, reconnect),
     done: reconnect,
   };
   if (signIn === undefined) return services;

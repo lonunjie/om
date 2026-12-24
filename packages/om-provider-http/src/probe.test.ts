@@ -34,7 +34,7 @@ describe("probeHome", () => {
 
   it("reports a healthy Home with the id it gives itself; the request carries nothing identifying", async () => {
     const { f, calls } = asks(json(doc()));
-    expect(await probeHome(BASE, { fetch: f })).toEqual({ kind: "ok", baseUrl: BASE, providerId: "om-reference-home", health: "healthy", admission: false });
+    expect(await probeHome(BASE, { fetch: f })).toEqual({ kind: "ok", baseUrl: BASE, providerId: "om-reference-home", health: "healthy", admission: false, devices: false });
     expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toBe(`${BASE}/.well-known/om-provider-capabilities`);
     expect(calls[0]?.init).toMatchObject({ method: "GET", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });

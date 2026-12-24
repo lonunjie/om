@@ -8,7 +8,7 @@ import {
   DeviceNotices, HomeScreenFirst, JoinInvite, Loader, OnboardingFlow, ToastProvider, OnboardingFrame, ProfileProvider, RelaySetup, Text, ThemeProvider, UnlockVault, createActionRegistry, createMemoryKeyValue, createProfileScopedState, createSearchStore,
   useActiveProfile, useCaptureContext, useTheme, type ActionRegistry, type HomeSettingsServices, type OnboardingPlatform, type OnboardingResult, type RelaySetupServices,
 } from "@om/ui";
-import type { AlertsServices, ComposerCapture, PluginsService, PortabilityService } from "@om/ui";
+import type { AlertsServices, ComposerCapture, DeviceLinkRequest, PluginsService, PortabilityService } from "@om/ui";
 import type { NearbyLinkService, NearbyService } from "../../../../packages/om-ui/src/conversations/nearby";
 import type { TypingService } from "../../../../packages/om-ui/src/conversations/typing";
 import { InstallAffordance } from "../install/InstallAffordance";
@@ -16,7 +16,7 @@ import { homeScreenFirstSkipped, isIosBrowserTab, skipHomeScreenFirst } from "..
 import { usePendingGroupLink } from "../invite/pendingGroupLink";
 import { getPendingInviteExtras, clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, homeScreenFirstCopy, joinInviteCopy, loadingLines, mixLines, ownershipLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy } from "../copy/en";
+import { appStrings as t, homeScreenFirstCopy, joinCopy, joinInviteCopy, loadingLines, mixLines, ownershipLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
@@ -316,10 +316,13 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
     // What this person picked on "You already use OM", before the sign-in that made this device's Beacon.
     const chosen = relaySetup?.cloudflare?.chosen?.();
     const startWith = chosen === "separate" ? "new" as const : chosen;
+    // The link of the other device was already taken, and this device uses the Beacon it names (ADR-0377).
+    const existing = relaySetup?.existing;
+    const linkRequest = known.length === 0 ? existing?.request() : undefined;
     return (
       <Onboard
-        rt={rt} vault={vault} platform={platform} pending={pending} first={known.length === 0} allowJoin={connected && known.length === 0} onJoinRestart={() => { relaySetup?.cloudflare?.forgetChoice?.(); setPending(null); begin(); }} onRecoveryRestart={() => { relaySetup?.cloudflare?.forgetChoice?.(); void restartRecovery().catch(() => { setError(true); }); }} {...(connected || relaySetup === undefined ? {} : { relaySetup })} onCancel={() => { setPending(null); navigate({ kind: "settings", page: "menu" }, { replace: true }); }}
-        {...(startWith === undefined ? {} : { startWith })}
+        rt={rt} vault={vault} platform={platform} pending={pending} first={known.length === 0} allowJoin={connected && known.length === 0} onJoinRestart={() => { relaySetup?.cloudflare?.forgetChoice?.(); if (linkRequest !== undefined) { void existing?.leave(); return; } setPending(null); begin(); }} onRecoveryRestart={() => { relaySetup?.cloudflare?.forgetChoice?.(); void restartRecovery().catch(() => { setError(true); }); }} {...(connected || relaySetup === undefined ? {} : { relaySetup })} onCancel={() => { setPending(null); navigate({ kind: "settings", page: "menu" }, { replace: true }); }}
+        {...(startWith === undefined ? {} : { startWith })} {...(linkRequest === undefined ? {} : { linkRequest })}
         onDone={(result) => {
           if (result.safetyCodePending !== null) savePendingSafetyCode(pending.id, result.safetyCodePending);
           if (result.inviteAccepted) { clearPendingInvite(); expectNewChat([]); }
@@ -329,6 +332,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
           if (joined !== null) { writeGuest({ beacon: joined.beacon, since: Date.now(), name: joined.name }); forgetJoin(); }
           navigate(CHATS, { replace: true }); // first run can start at any address; the app proper starts at the root
           registryRef.current.add(pending.id).then(() => {
+            existing?.finish(); // only now: until an account is on record here, an unfinished link means the Beacon is forgotten
             setLandOn(pending.id); // setup ends in this identity's Chats, not in the first identity's
             setKnown((k) => [...k, pending.id]);
             setOpen((o) => new Set(o).add(pending.id));
@@ -480,9 +484,9 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
   );
 }
 
-interface OnboardProps { readonly onCancel: () => void; readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly platform: OnboardingPlatform; readonly pending: { readonly id: ProfileId; readonly ctx: ProfileExecutionContext }; readonly first: boolean; readonly allowJoin: boolean; readonly onJoinRestart: () => void; readonly onRecoveryRestart: () => void; readonly relaySetup?: RelaySetupServices; readonly onDone: (result: OnboardingResult) => void; readonly startWith?: "link" | "recover" | "new" }
+interface OnboardProps { readonly onCancel: () => void; readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly platform: OnboardingPlatform; readonly pending: { readonly id: ProfileId; readonly ctx: ProfileExecutionContext }; readonly first: boolean; readonly allowJoin: boolean; readonly onJoinRestart: () => void; readonly onRecoveryRestart: () => void; readonly relaySetup?: RelaySetupServices; readonly onDone: (result: OnboardingResult) => void; readonly startWith?: "link" | "recover" | "new"; readonly linkRequest?: DeviceLinkRequest }
 
-function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart, onRecoveryRestart, relaySetup, onDone, onCancel, startWith }: OnboardProps) {
+function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart, onRecoveryRestart, relaySetup, onDone, onCancel, startWith, linkRequest }: OnboardProps) {
   const linkScan = useQrScanner(deviceScannerCopy);
   const approvalScan = useQrScanner(recoveryScannerCopy);
   const token = usePendingInvite();
@@ -534,14 +538,19 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   // ADR-0376: everyone who reaches setup sees the same words; someone who came by a link is also still told who invited them.
   const invitedBy = pass !== null || token !== null || groupLink !== null ? joinInviteCopy.heading(getPendingInviteExtras().name) : undefined;
   // ADR-0186: nobody starts without a delivery service of their own, not even someone who opened an invite link.
-  if (first && waitingServices !== undefined) return <RelaySetup services={waitingServices} copy={onboardingCopy.relay} frame={onboardingCopy.frame} platform={platform} registry={registry} ctx={pending.ctx} explainer={beaconExplainerCopy} {...(invitedBy === undefined ? {} : { invitedBy })} />;
+  if (first && waitingServices !== undefined) return (
+    <>
+      <RelaySetup services={waitingServices} linkPage={{ copy: joinCopy, scanQr: linkScan.scanQr }} copy={onboardingCopy.relay} frame={onboardingCopy.frame} platform={platform} registry={registry} ctx={pending.ctx} explainer={beaconExplainerCopy} {...(invitedBy === undefined ? {} : { invitedBy })} />
+      {linkScan.dialog}
+    </>
+  );
   return (
     <>
       <OnboardingFlow
         key={pending.id} client={rt} registry={registry} ctx={pending.ctx} vault={vault} platform={platform} copy={onboardingCopy}
         scanLinkQr={linkScan.scanQr} scanApprovalQr={approvalScan.scanQr} incomingInvite={first && !isLinking() ? token : null}
         allowJoin={allowJoin} onJoinRestart={onJoinRestart} onRecoveryRestart={onRecoveryRestart}
-        skipWelcome {...(startWith === undefined ? {} : { startWith })} {...(joinedAs === undefined ? {} : { joinedAs })} onDone={onDone} {...(first ? {} : { addingIdentity: { backLabel: t.backToSettings, onBack: onCancel } })}
+        skipWelcome {...(linkRequest === undefined ? {} : { linkRequest })} {...(startWith === undefined ? {} : { startWith })} {...(joinedAs === undefined ? {} : { joinedAs })} onDone={onDone} {...(first ? {} : { addingIdentity: { backLabel: t.backToSettings, onBack: onCancel } })}
       />
       {linkScan.dialog}
       {approvalScan.dialog}

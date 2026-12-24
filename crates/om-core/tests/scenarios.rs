@@ -717,6 +717,7 @@ fn destructive_and_unbuilt_intents_fail_closed() {
         "link",
         IntentBody::RequestDeviceLink {
             link: "om:link/aaaaaaaaaaaaaaaaaaaa".into(),
+            admission_hash: None,
         },
     );
     assert_eq!(

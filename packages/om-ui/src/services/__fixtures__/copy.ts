@@ -131,6 +131,8 @@ export const servicesCopy: ServicesCopy = {
     not_found: "OM couldn’t find that service request.",
     too_large: "The selected content is too large to share.",
     peer_recovering: "This person is recovering their account.",
+    beacon_too_old: "Update your Beacon first: open Settings, then Your Beacon.",
+    not_beacon_owner: "Only the device you set your Beacon up on can do this.",
   },
   needsAction: {
     authorize_with_device: "Approve this on another device you already use.",

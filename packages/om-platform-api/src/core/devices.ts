@@ -48,6 +48,8 @@ export interface LinkRequestView {
   readonly verificationCode: string;
   readonly expiresAt: number;
   readonly state: LinkRequestState;
+  /** The new device asks to use this person's Beacon instead of one of its own (ADR-0377). */
+  readonly sharesBeacon: boolean;
 }
 
 export type LinkOfferState = "waiting_for_scan" | "awaiting_approval" | "linked" | "rejected" | "expired";
@@ -205,6 +207,7 @@ export interface RecoveryApprovalOfferView {
 
 // Strict `om:link/` grammar for device-link offers. Parsing never fetches or resolves anything.
 export const DEVICE_LINK_MAX_LENGTH = 256;
+const LINK_VERSION = 2;
 const DEVICE_LINK = /^om:link\/([A-Za-z0-9_-]{16,200})$/;
 
 export type DeviceLinkResult =
@@ -217,4 +220,26 @@ export function parseDeviceLink(input: string): DeviceLinkResult {
   if (s.length > DEVICE_LINK_MAX_LENGTH) return { ok: false, reason: "too_long" };
   const m = DEVICE_LINK.exec(s);
   return m?.[1] === undefined ? { ok: false, reason: "malformed" } : { ok: true, token: m[1] };
+}
+
+/**
+ * The address of the Beacon a device link names, as the other device wrote it: the new device may then use that same Beacon (ADR-0377).
+ * It is only read here. The caller checks it like any typed address before asking anything of it. `undefined`: not a link of this version.
+ */
+export function deviceLinkBeacon(input: string): string | undefined {
+  const parsed = parseDeviceLink(input);
+  if (!parsed.ok) return undefined;
+  try {
+    const bytes = Uint8Array.from(atob(parsed.token.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
+    if (bytes[0] !== LINK_VERSION) return undefined;
+    // version (1), expiry (4), one-time secret (16), then two capabilities, each with its length in front, then the address.
+    let at = 21;
+    for (let i = 0; i < 2; i++) {
+      const length = bytes[at];
+      if (length === undefined) return undefined;
+      at += 1 + length;
+    }
+    const uri = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(at));
+    return uri === "" ? undefined : uri;
+  } catch { return undefined; }
 }

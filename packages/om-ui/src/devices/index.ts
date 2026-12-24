@@ -4,5 +4,6 @@ export * from "./FocusHeading";
 export * from "./DevicesScreen";
 export * from "./AddDevice";
 export * from "./JoinWithLink";
+export * from "./LinkForm";
 export * from "./LinkReview";
 export * from "./DeviceNotices";

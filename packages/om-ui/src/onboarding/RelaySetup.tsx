@@ -14,6 +14,9 @@ import type { OnboardingPlatform } from "./platform";
 import { StepHeading } from "./StepHeading";
 import { CloudflareSignIn, type CloudflareSignInServices } from "./CloudflareSignIn";
 import { SetupChoice } from "./SetupChoice";
+import type { DeviceLinkRequest } from "../devices/JoinWithLink";
+import { LinkForm } from "../devices/LinkForm";
+import type { JoinCopy } from "../devices/copy";
 import { BeaconExplainer, type BeaconExplainerCopy } from "./BeaconExplainer";
 
 /** What the page needs from its host: it never fetches, stores or generates anything itself. */
@@ -32,8 +35,23 @@ export interface RelaySetupServices {
   readonly resume?: () => Promise<boolean>;
   /** Setup with a vendor sign-in and no code-host account (ADR-0349). Offered first when present; the deploy button stays as the other way. */
   readonly cloudflare?: CloudflareSignInServices;
+  /** Uses the Beacon of the person's other device, found through the link that device shows (ADR-0377). */
+  readonly existing?: ExistingBeaconServices;
   /** The theme's playful waiting lines, shown under the real step while the sign-in setup works. */
   readonly waitingLines?: readonly string[];
+}
+
+export type ExistingBeaconOutcome = "ready" | keyof RelaySetupCopy["useExisting"]["failed"];
+
+export interface ExistingBeaconServices {
+  /** Reads the Beacon's address from the link, asks it whether it can serve another device, and keeps address and link for the next page. `ready`: the host may reconnect. */
+  readonly open: (link: string) => Promise<ExistingBeaconOutcome>;
+  /** The link taken by `open`, while this page load has it. Never stored: it carries a one-time secret. */
+  readonly request: () => DeviceLinkRequest | undefined;
+  /** The other device approved: the link is used up and the Beacon stays. */
+  readonly finish: () => void;
+  /** Refused, timed out or given up: forgets the link and the Beacon and starts first run over. */
+  readonly leave: () => Promise<void>;
 }
 
 export interface RelaySetupProps {
@@ -45,6 +63,8 @@ export interface RelaySetupProps {
   readonly ctx: ProfileExecutionContext;
   /** "What is a Beacon?" under the first page's heading (ADR-0376). */
   readonly explainer?: BeaconExplainerCopy;
+  /** The page that takes the other device's link. Needed for `services.existing`. */
+  readonly linkPage?: { readonly copy: JoinCopy; readonly scanQr?: () => Promise<string | null> };
   /** Who invited this person, for someone who came by an invitation or a group link. */
   readonly invitedBy?: string;
 }
@@ -86,8 +106,8 @@ function describe(copy: RelaySetupCopy, r: HomeProbeResult): string {
  * (each its own step with an "I have it" confirmation, so nobody reaches the vendor's page without them); the person comes back, types the address, and the host probes,
  * stores it and carries on. Nothing is stored before the address has answered as a delivery service.
  */
-export function RelaySetup({ services, copy, frame, platform, registry, ctx, explainer, invitedBy }: RelaySetupProps) {
-  const [phase, setPhase] = useState<"choose" | "accounts" | "setup">("choose");
+export function RelaySetup({ services, copy, frame, platform, registry, ctx, explainer, invitedBy, linkPage }: RelaySetupProps) {
+  const [phase, setPhase] = useState<"choose" | "existing" | "accounts" | "setup">("choose");
   const [otherWays, setOtherWays] = useState(false);
   const toast = useToast();
   const [have, setHave] = useState<{ readonly cloudflare: boolean; readonly git: boolean }>({ cloudflare: false, git: false });
@@ -166,6 +186,14 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx, exp
   }
 
   const s = copy.setup;
+  const existing = linkPage === undefined ? undefined : services.existing;
+  if (phase === "existing" && existing !== undefined && linkPage !== undefined) {
+    return (
+      <OnboardingFrame copy={frame} stepKey="relay-existing">
+        <ExistingBeacon services={existing} copy={copy.useExisting} page={linkPage} onReady={services.done} onCancel={() => { setPhase("choose"); }} />
+      </OnboardingFrame>
+    );
+  }
   if (phase === "choose") {
     // Operator, 2026-12-19 and 2026-12-20: clean, no explanations on the screen, one big card; the other ways sit under a small link.
     const githubWay = (primary: boolean) => (
@@ -193,6 +221,9 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx, exp
           {invitedBy === undefined ? null : <Text as="p">{invitedBy}</Text>}
           {explainer === undefined || kind !== "idle" ? null : <BeaconExplainer copy={explainer} />}
           <div className="om-onb__choices">{body}</div>
+          {kind === "idle" && existing !== undefined ? (
+            <div className="om-onb__choices"><SetupChoice label={copy.useExisting.choice} line={copy.useExisting.line} onChoose={() => { setPhase("existing"); }} /></div>
+          ) : null}
           {kind === "idle" ? others : null}
         </section>
       </OnboardingFrame>
@@ -202,6 +233,7 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx, exp
       <CloudflareSignIn
         services={services.cloudflare} copy={copy.cloudflare.signIn} onConnected={services.done} idPrefix="om-onb"
         waiting={{ lines: services.waitingLines ?? [], label: copy.cloudflare.signIn.heading }} layout={page}
+        {...(existing === undefined ? {} : { onAddDevice: () => { setPhase("existing"); } })}
       />
     );
   }
@@ -298,5 +330,29 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx, exp
         </form>
       </section>
     </OnboardingFrame>
+  );
+}
+
+function ExistingBeacon({ services, copy, page, onReady, onCancel }: { readonly services: ExistingBeaconServices; readonly copy: RelaySetupCopy["useExisting"]; readonly page: NonNullable<RelaySetupProps["linkPage"]>; readonly onReady: () => void; readonly onCancel: () => void }) {
+  const [state, setState] = useState<"idle" | "checking" | Exclude<ExistingBeaconOutcome, "ready">>("idle");
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const remember = useReturnAfterBusy(state === "checking");
+  const open = (link: string): void => {
+    remember();
+    setState("checking");
+    services.open(link).then(
+      (r) => {
+        // Turned back while the Beacon was being asked: nothing of that link may stay.
+        if (!mounted.current) { if (r === "ready") void services.leave(); return; }
+        if (r === "ready") onReady(); else setState(r);
+      },
+      () => { if (mounted.current) setState("failed"); },
+    );
+  };
+  return (
+    <LinkForm copy={page.copy} {...(page.scanQr === undefined ? {} : { scanQr: page.scanQr })} busy={state === "checking"} onLink={open} onCancel={onCancel}>
+      {state === "idle" ? null : state === "checking" ? <Text as="p" role="status">{copy.checking}</Text> : <Text as="p" role="alert">{copy.failed[state]}</Text>}
+    </LinkForm>
   );
 }

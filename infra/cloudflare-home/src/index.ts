@@ -4,7 +4,7 @@
 // It never reads a network address or any identifying header, writes no log, and sets no cookie.
 import {
   CborError, HomeError, MEDIA_TURN_PATH, MEDIA_MAX_REPLY_BYTES, parseTurnLease, decodeTurnRequest, encodeTurnLease, decodeAckRequest, decodeDepositRequest, decodeDescriptorPut, decodeDrainRequest, decodeIntroDrainRequest, decodeIntroTicketRequest, decodeKeyFetch, decodeKeyFetchGrant,
-  ADMISSION_HEADER, BLOB_DIGEST_HEADER, RECOVERY_CAP_BYTES, RECOVERY_RECORD_MAX_BYTES, RECOVERY_SIGNED_OBJECT_MAX_BYTES, REQUEST_ID_HEADER, checkRecordEnvelope, checkSignedRequest, checkSignedVeto, decodeFanout, decodeInboxAck, decodeInboxDrain, decodeInboxRegister, decodeRecordPut, toBase64Url, RELEASE_PATH, releaseBody, USAGE_PATH, quotaDetail, type UsageStateName, admissionHash, blobLocatorPattern, decodeBlobPutRequest, parseBlobDigestHeader, fromBase64Url, decodeKeyPublish, decodeMintRequest, decodeQueueCreate, decodeQueueRetireRequest, decodeRotateRequest, parseWakeProtocols, encodeKeyFetchResponse, decodeKeyFetchResponse, PUSH_PATHS, parsePushRequest, fromHex, decode, Obj, type HomeErrorName,
+  ADMISSION_HEADER, BLOB_DIGEST_HEADER, RECOVERY_CAP_BYTES, RECOVERY_RECORD_MAX_BYTES, RECOVERY_SIGNED_OBJECT_MAX_BYTES, REQUEST_ID_HEADER, checkRecordEnvelope, checkSignedRequest, checkSignedVeto, decodeFanout, decodeInboxAck, decodeInboxDrain, decodeInboxRegister, decodeRecordPut, toBase64Url, RELEASE_PATH, releaseBody, DEVICES_PATH, isAdmissionHash, USAGE_PATH, quotaDetail, type UsageStateName, admissionHash, blobLocatorPattern, decodeBlobPutRequest, parseBlobDigestHeader, fromBase64Url, decodeKeyPublish, decodeMintRequest, decodeQueueCreate, decodeQueueRetireRequest, decodeRotateRequest, parseWakeProtocols, encodeKeyFetchResponse, decodeKeyFetchResponse, PUSH_PATHS, parsePushRequest, fromHex, decode, Obj, type HomeErrorName,
   MEDIA_SFU_PATHS, MEDIA_SFU_ROOM_HEADER, decodeSfuAdd, decodeSfuClose, decodeSfuPull, decodeSfuRenegotiate, decodeSfuRevoke, decodeSfuRoomRef,
   decodeSfuRoomRequest, decodeSfuSession, sha256,
   PUBLICATIONS_PATH, PUBLICATION_CAP_BYTES, PUBLICATION_PAGE_MAX_BYTES, PUBLICATION_PAGE_TYPE, parsePublicationPath,
@@ -12,7 +12,7 @@ import {
 } from "@om/home-wire";
 import { version as RELEASE } from "../package.json";
 import { mediaOwnerHash } from "./media-owner";
-import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, mediaCapabilities, publicationsOn, pushOn, recoveryOn, sfuOn, sponsorshipOn, wakeOn } from "./capabilities";
+import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, devicesOn, mediaCapabilities, publicationsOn, pushOn, recoveryOn, sfuOn, sponsorshipOn, wakeOn } from "./capabilities";
 import type { Env } from "./env";
 import { bearer, fail, fromReply, json, notModified, ok, okEtag, preflight, privateJson, readBody } from "./http";
 import { DAY, GUEST_LIMITS, LIMITS } from "./limits";
@@ -20,7 +20,7 @@ import { UsageMeter, ceilings, classify, shedLevel, usageDocument, usageOn, type
 import { UsageBatch, batchSizeOf } from "./usage-batch";
 import type { Reply } from "./util";
 import { BlobSpool } from "./blobs";
-import { GuestRegistry } from "./guests";
+import { GuestRegistry, type Admitted } from "./guests";
 import { DescriptorStore } from "./descriptors";
 import { IntroGate } from "./intro";
 import { KeyPool } from "./keys";
@@ -87,6 +87,15 @@ function sameHex(a: string, b: string): boolean {
   return d === 0;
 }
 
+/** The hash of the admission secret this request carries, if it carries a well-formed one. */
+async function presented(request: Request): Promise<string | undefined> {
+  const h = request.headers.get(ADMISSION_HEADER);
+  if (h === null) return undefined;
+  let secret: Uint8Array;
+  try { secret = fromBase64Url(h.trim()); } catch { return undefined; }
+  return secret.length === 32 ? admissionHash(secret) : undefined;
+}
+
 /**
  * Owner admission (om.admission.v1). Where the deployment lists admission hashes, creating a resource (queue, descriptor, key
  * pool, intro service) needs the matching secret in the `om-admission` header; otherwise the answer is the same `unauthorized`
@@ -95,31 +104,38 @@ function sameHex(a: string, b: string): boolean {
 async function admitted(request: Request, env: Env, only?: readonly string[]): Promise<boolean> {
   const hashes = only ?? admissionHashes(env);
   if (hashes.length === 0) return !admissionConfigured(env); // set but unusable closes creation; only an unset variable leaves it open
-  const h = request.headers.get(ADMISSION_HEADER);
-  if (h === null) return false;
-  let secret: Uint8Array;
-  try { secret = fromBase64Url(h.trim()); } catch { return false; }
-  if (secret.length !== 32) return false;
-  const got = await admissionHash(secret);
+  const got = await presented(request);
+  if (got === undefined) return false;
   let ok = false;
   for (const want of hashes) ok = sameHex(got, want) || ok;
   return ok;
 }
 
+const OWNER: Admitted = { id: "", guest: false };
+const registryOf = (env: Env): DurableObjectStub<GuestRegistry> | undefined => env.GUESTS?.get(env.GUESTS.idFromName("guests"));
+
 /**
- * Owner admission, or a hosted guest's (ADR-0354). A guest's secret is accepted only to create the resource named by `key` (a queue,
- * key pool, descriptor or introduction service), only while the guest's grant is live, and it counts against the guest's resource
- * budget. Everything else keeps asking for the owner (`admitted`). Returns who was admitted: the guest's id, or "" for the owner.
+ * Owner admission, or that of one of the owner's linked devices (om.devices.v1, ADR-0377): the owner's everyday acts. Ending or listing
+ * devices and guests, and the media spending setting, ask for `admitted`: the main secret alone. Answers the device's id, or "" for the owner.
  */
-async function admittedAs(request: Request, env: Env, key: string): Promise<string | false> {
+async function admittedOwn(request: Request, env: Env): Promise<string | false> {
   if (await admitted(request, env)) return "";
-  if (!sponsorshipOn(env) || env.GUESTS === undefined) return false;
-  const h = request.headers.get(ADMISSION_HEADER);
-  if (h === null) return false;
-  let secret: Uint8Array;
-  try { secret = fromBase64Url(h.trim()); } catch { return false; }
-  if (secret.length !== 32) return false;
-  return env.GUESTS.get(env.GUESTS.idFromName("guests")).admit(await admissionHash(secret), key, nowS());
+  const reg = devicesOn(env) ? registryOf(env) : undefined;
+  const got = reg === undefined ? undefined : await presented(request);
+  return reg === undefined || got === undefined ? false : reg.deviceOf(got);
+}
+
+/**
+ * Owner admission, that of one of the owner's devices (ADR-0377), or a hosted guest's (ADR-0354). A guest's secret is accepted only to create the resource named by `key` (a queue,
+ * key pool, descriptor or introduction service), only while the guest's grant is live, and it counts against the guest's resource
+ * budget. Everything else keeps asking for the owner. A device's secret creates with the owner's ordinary limits; what it made is
+ * noted, so that it ends with the device. Returns who was admitted, with the id "" for the main secret.
+ */
+async function admittedAs(request: Request, env: Env, key: string): Promise<Admitted | false> {
+  if (await admitted(request, env)) return OWNER;
+  const reg = devicesOn(env) ? registryOf(env) : undefined; // guest hosting needs the same registry and owner admission
+  const got = reg === undefined ? undefined : await presented(request);
+  return reg === undefined || got === undefined ? false : reg.admit(got, key, nowS(), sponsorshipOn(env));
 }
 const nowS = (): number => Math.floor(Date.now() / 1000);
 
@@ -169,19 +185,21 @@ async function guests(request: Request, env: Env, path: string): Promise<Respons
     await reg.release(await admissionHash(secret), nowS(), moved);
     return ok(new Uint8Array(0));
   }
-  // Everything else is the owner's.
-  if (!(await admitted(request, env))) return fail("unauthorized");
   if (path === "/v1/sponsorship/passes") {
+    const maker = await admittedOwn(request, env); // inviting is an everyday act, so any of the owner's devices may
+    if (maker === false) return fail("unauthorized");
     if (m !== "POST") return fail("invalid_request");
     const b = await jsonBody(request, 512);
     const expires = b["expires_at"];
     if (typeof expires !== "number" || !Number.isSafeInteger(expires)) return fail("invalid_request");
     const pass = new Uint8Array(24);
     crypto.getRandomValues(pass);
-    const minted = await reg.mint(hex(await sha256(pass)), expires, nowS());
+    const minted = await reg.mint(hex(await sha256(pass)), expires, nowS(), maker);
     if (!minted.ok) return fail(minted.error);
     return privateJson({ pass: toBase64Url(pass) });
   }
+  // Everything else is the main secret's alone.
+  if (!(await admitted(request, env))) return fail("unauthorized");
   if (path === "/v1/sponsorship/guests") return m === "GET" ? privateJson(await reg.list(nowS())) : fail("invalid_request");
   const one = /^\/v1\/sponsorship\/guests\/([0-9a-f]{32})$/.exec(path);
   if (one !== null && GUEST_ID.test(one[1] ?? "")) {
@@ -190,6 +208,26 @@ async function guests(request: Request, env: Env, path: string): Promise<Respons
     return ok(new Uint8Array(0));
   }
   return fail("not_found");
+}
+
+/** Device admissions (om.devices.v1, home-api.md 3.7, ADR-0377). The main secret alone: a device admission cannot admit, list or end devices. */
+async function devices(request: Request, env: Env, path: string): Promise<Response> {
+  const reg = devicesOn(env) ? registryOf(env) : undefined;
+  if (reg === undefined) return fail("not_found");
+  if (!(await admitted(request, env))) return fail("unauthorized");
+  if (path === DEVICES_PATH) {
+    if (request.method === "GET") return privateJson({ devices: await reg.devices() });
+    if (request.method !== "POST") return fail("invalid_request");
+    const hash = (await jsonBody(request, 256))["admission_hash"];
+    if (!isAdmissionHash(hash)) return fail("invalid_request");
+    const o = await reg.admitDevice(hash, nowS());
+    return o.ok ? ok(new Uint8Array(0)) : fail(o.error);
+  }
+  const hash = path.slice(DEVICES_PATH.length + 1);
+  if (!isAdmissionHash(hash)) return fail("not_found");
+  if (request.method !== "DELETE") return fail("invalid_request");
+  await reg.removeDevice(hash, nowS());
+  return ok(new Uint8Array(0));
 }
 
 const SFU_BODY_MAX = 20_000;
@@ -203,7 +241,7 @@ async function sfuRoute(request: Request, env: Env, path: string): Promise<Respo
   const m = request.method;
   if (SFU_OWNER_PATHS.has(path)) {
     if (m !== "POST") return fail("invalid_request");
-    if (!(await admitted(request, env))) return fail("unauthorized");
+    if ((await admittedOwn(request, env)) === false) return fail("unauthorized");
     const b = await body(request, 256);
     if (path === MEDIA_SFU_PATHS.rooms) {
       const r = parse(decodeSfuRoomRequest, b);
@@ -323,7 +361,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     const backend = turnBackendOf(env);
     if (!backend || !mediaCapabilities(env)) return fail("not_found");
     if (m !== "POST") return fail("invalid_request");
-    if (!(await admitted(request, env))) return fail("unauthorized");
+    if ((await admittedOwn(request, env)) === false) return fail("unauthorized");
     const id = hex(parse(decodeTurnRequest, await body(request, 128)));
     // ADR-0228 s4: an attempt the Home has seen is answered from its own table and never gated by the budget again, so a
     // reservation made before the meter turned hard stays retrievable by its exact retry and costs nothing further.
@@ -386,7 +424,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     // (ADR-0354) cannot read the Beacon's figures; a Home without admission takes the admin capability of any queue it holds.
     if (!usageOn(env)) return fail("not_found");
     if (m !== "GET") return fail("invalid_request");
-    if (admissionHashes(env).length > 0) return (await admitted(request, env)) ? privateJson(usageDocument(env, counted?.snapshot)) : fail("unauthorized");
+    if (admissionHashes(env).length > 0) return (await admittedOwn(request, env)) !== false ? privateJson(usageDocument(env, counted?.snapshot)) : fail("unauthorized");
     const admin = bearer(request);
     if (!admin || !wellFormed(admin, 16)) return fail("unauthorized");
     const r = await queueOf(env, admin).adminCheck(admin);
@@ -397,12 +435,13 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     // the one the signed relay manifest carries (release/build.mjs), so the two cannot differ.
     if (admissionHashes(env).length === 0) return fail("not_found");
     if (m !== "GET") return fail("invalid_request");
-    return (await admitted(request, env)) ? privateJson(releaseBody(RELEASE)) : fail("unauthorized");
+    return (await admittedOwn(request, env)) !== false ? privateJson(releaseBody(RELEASE)) : fail("unauthorized");
   }
   if (path === "/" || path === "/healthz") return m === "GET" ? ok(new TextEncoder().encode("OM reference Home\n"), "text/plain; charset=utf-8") : fail("invalid_request");
 
   // ----------------------------------------------------------------------------------------------- relay
   if (path.startsWith("/v1/sponsorship/")) return guests(request, env, path);
+  if (path === DEVICES_PATH || path.startsWith(`${DEVICES_PATH}/`)) return devices(request, env, path);
   if (path === "/v1/relay/queues") {
     if (m !== "POST") return fail("invalid_request");
     // The body is 1 KiB at most; a guest's resource key comes from it, so it is read before the guest is counted (the owner is still checked first).
@@ -410,11 +449,11 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     const who = await admittedAs(request, env, `q:${hex(req.receiveCap.slice(0, 16))}`);
     if (who === false) return fail("unauthorized");
     // From 90% only a guest's first setup (ADR-0354, an invite) may still make a queue; the front door holds every new queue from 97%.
-    if (who === "" && (counted?.level ?? 0) >= 2) return held();
+    if (!who.guest && (counted?.level ?? 0) >= 2) return held();
     if (![req.receiveCap, req.depositCap, ...(req.adminCap ? [req.adminCap] : [])].every((c) => wellFormed(c, 16))) return fail("invalid_request");
     const prefix = hex(req.receiveCap.slice(0, 16));
     if (hex(req.depositCap.slice(0, 16)) !== prefix || (req.adminCap && hex(req.adminCap.slice(0, 16)) !== prefix)) return fail("invalid_request");
-    return fromReply(await queueOf(env, req.receiveCap).create(req, who !== "", who));
+    return fromReply(await queueOf(env, req.receiveCap).create(req, who.guest, who.id));
   }
   if (path === "/v1/relay/wake") {
     // The queue is named by a routing label in the subprotocol header, never by the URL; authority arrives in the first frame.
@@ -468,7 +507,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     if (!spool) return fail("not_found"); // not offered here (no binding, switched off, or no owner admission)
     if (path === "/v1/blobs") {
       if (m !== "POST") return fail("invalid_request");
-      if (!(await admitted(request, env))) return fail("unauthorized"); // before the body is read: a stranger costs no memory
+      if ((await admittedOwn(request, env)) === false) return fail("unauthorized"); // before the body is read: a stranger costs no memory
       const expected = parseBlobDigestHeader(request.headers.get(BLOB_DIGEST_HEADER));
       if (!expected) return fail("invalid_request");
       const req = parse(decodeBlobPutRequest, await body(request, BLOB_BODY_MAX));
@@ -502,7 +541,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     if (m !== "PUT" && m !== "DELETE") return fail("invalid_request");
     // Registering is an owner act (admission) by the holder of the mailbox's receive capability; removing needs the capability only, so a device can always leave.
     const cap = bearer(request);
-    if (!cap || !wellFormed(cap, 16) || (m === "PUT" && !(await admitted(request, env)))) return fail("unauthorized");
+    if (!cap || !wellFormed(cap, 16) || (m === "PUT" && (await admittedOwn(request, env)) === false)) return fail("unauthorized");
     const raw = await readBody(request, 1024);
     if (raw === undefined) return fail("payload_too_large");
     const endpoint = parsePushRequest(new TextDecoder().decode(raw));
@@ -531,8 +570,8 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     if (m !== "PUT" && m !== "DELETE") return fail("invalid_request");
     const who = await admittedAs(request, env, `d:${desc[1] ?? ""}`);
     if (who === false) return fail("unauthorized");
-    if (m === "DELETE") return fromReply(await stub.revoke(cap, who));
-    return fromReply(await stub.put(cap, parse(decodeDescriptorPut, await body(request, LIMITS.maxDescriptorBytes + 1024)), who));
+    if (m === "DELETE") return fromReply(await stub.revoke(cap, who.id));
+    return fromReply(await stub.put(cap, parse(decodeDescriptorPut, await body(request, LIMITS.maxDescriptorBytes + 1024)), who.id));
   }
 
   // ----------------------------------------------------------------------------------------------- keys
@@ -543,7 +582,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     const who = await admittedAs(request, env, `k:${bundle[1] ?? ""}`);
     if (who === false) return fail("unauthorized");
     const device = fromHex(bundle[1] ?? "");
-    return fromReply(await env.KEYS.get(env.KEYS.idFromName(`k:${bundle[1] ?? ""}`)).publish(cap, device, parse(decodeKeyPublish, await body(request, 4 * LIMITS.maxBundleBytes)), who));
+    return fromReply(await env.KEYS.get(env.KEYS.idFromName(`k:${bundle[1] ?? ""}`)).publish(cap, device, parse(decodeKeyPublish, await body(request, 4 * LIMITS.maxBundleBytes)), who.id));
   }
   const grant = /^\/v1\/keys\/bundles\/([0-9a-f]{32})\/fetch-caps$/.exec(path);
   if (grant) {
@@ -585,7 +624,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     if (!cap || !wellFormed(cap, 8)) return fail("unauthorized");
     const who = await admittedAs(request, env, `i:${hex(cap.slice(0, 8))}`);
     if (who === false) return fail("unauthorized");
-    return fromReply(await introOf(env, cap).issueTickets(cap, parse(decodeIntroTicketRequest, await body(request, 1024)), who));
+    return fromReply(await introOf(env, cap).issueTickets(cap, parse(decodeIntroTicketRequest, await body(request, 1024)), who.id));
   }
   // Revoking an invite revokes its ticket at this gate, so a request that still holds the link fails closed (INVITES_INTROGATE_AND_SPAM 3, 10).
   const ticket = /^\/v1\/intro\/tickets\/([0-9a-f]{32})$/.exec(path);
@@ -668,7 +707,7 @@ async function recovery(request: Request, path: string, store: DurableObjectStub
       let ifMatch: Uint8Array | undefined;
       if (inm !== null) {
         if (inm.trim() !== "*") return fail("invalid_request");
-        if (!(await admitted(request, env))) return fail("admission_denied"); // before the body is read: a stranger costs no memory
+        if ((await admittedOwn(request, env)) === false) return fail("admission_denied"); // before the body is read: a stranger costs no memory
       } else {
         ifMatch = parseEtag(im ?? "");
         if (!ifMatch) return fail("invalid_request");
@@ -713,7 +752,7 @@ async function recovery(request: Request, path: string, store: DurableObjectStub
     const sub = inbox[2];
     if (sub === undefined) {
       if (m !== "PUT") return fail("invalid_request");
-      if (!(await admitted(request, env))) return fail("admission_denied");
+      if ((await admittedOwn(request, env)) === false) return fail("admission_denied");
       const req = parse(decodeInboxRegister, await body(request, 512));
       if (req.cap.length !== RECOVERY_CAP_BYTES) return fail("invalid_request");
       return fromReply(await store.registerInbox(inboxId, req.cap, req.requestId));
@@ -748,7 +787,7 @@ async function publication(request: Request, path: string, mirror: DurableObject
   }
   if (m !== ("page" in at ? "PUT" : "DELETE")) return fail("invalid_request");
   const cap = bearer(request);
-  if (!(await admitted(request, env)) || cap?.length !== PUBLICATION_CAP_BYTES) return fail("unauthorized"); // before the body is read
+  if ((await admittedOwn(request, env)) === false || cap?.length !== PUBLICATION_CAP_BYTES) return fail("unauthorized"); // before the body is read
   if (!("page" in at)) return fromReply(await mirror.remove(at.id, cap));
   const page = await body(request, PUBLICATION_PAGE_MAX_BYTES);
   if (page.length === 0) return fail("invalid_request");

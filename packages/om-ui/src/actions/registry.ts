@@ -626,8 +626,11 @@ const SPECS: Readonly<Record<string, Spec>> = {
   "offer-device-link": { destructive: false, parse: (p) => (exactly(p, []) ? { intent: (ctx, op) => ({ kind: "OfferDeviceLink", ctx, operationId: op }) } : null) },
   "request-device-link": { destructive: false, parse: (p) => {
     const link = p["link"];
-    if (!exactly(p, ["link"]) || typeof link !== "string" || !parseDeviceLink(link).ok) return null;
-    return { intent: (ctx, op) => ({ kind: "RequestDeviceLink", ctx, operationId: op, link: link.trim() }) };
+    // The hash of an admission secret this device made for itself (ADR-0377); public, and never the secret.
+    const hash = p["admissionHash"];
+    if (!exactly(p, hash === undefined ? ["link"] : ["link", "admissionHash"]) || typeof link !== "string" || !parseDeviceLink(link).ok) return null;
+    if (hash !== undefined && (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash))) return null;
+    return { intent: (ctx, op) => ({ kind: "RequestDeviceLink", ctx, operationId: op, link: link.trim(), ...(hash === undefined ? {} : { admissionHash: hash }) }) };
   } },
   "offer-controller-change": { destructive: false, parse: (p) => {
     const deviceId = id(p["deviceId"]);

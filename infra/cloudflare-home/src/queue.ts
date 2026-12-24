@@ -80,7 +80,7 @@ export class MailboxQueue extends DurableObject<Env> {
     return (day + 1) * DAY + Math.max(IDLE_SECONDS, metaNumber(this.sql, "grant_horizon", 0) + 14 * DAY);
   }
 
-  /** A guest's queue whose place ended closes at the end of the 30-day floor (R-266); any other queue never closes this way. */
+  /** A queue whose maker's place ended (a guest, or a removed device: ADR-0377) closes at the end of the 30-day floor (R-266); any other queue never closes this way. */
   private closesAt(): number | undefined {
     const at = metaNumber(this.sql, "closes_at", -1);
     return at < 0 || !this.exists() ? undefined : at;
@@ -90,13 +90,14 @@ export class MailboxQueue extends DurableObject<Env> {
    * The guest registry says this guest's place ended at `endedAt` (removed, left, or the grant ran out). The queue keeps taking deposits and
    * serving drains until the 30-day floor is over, says so on every drain, and then retires (the typed closed answer, `revoked`). `moved`:
    * the guest finished setting up elsewhere, so deposits are answered `moved` and the sender uses the newer route the contact already sent it
-   * (never a pointer from here: a Home's word is not a route). Only a queue a guest made listens: an owner's queue is never closed this way.
+   * (never a pointer from here: a Home's word is not a route). A queue made under a device admission (ADR-0377) ends the same way when the
+   * device is removed, always as `moved`: it takes nothing more, at once. A queue made with the main secret is never closed this way.
    */
   async guestEnded(endedAt: number, moved: boolean, guestId?: string): Promise<void> {
-    if (!this.guest || this.retired() || !this.exists()) return;
+    if (this.retired() || !this.exists()) return;
     // A queue's address is known to contacts, so another guest can be counted for it without having made it: only its maker's end closes it.
     const maker = metaString(this.sql, "maker");
-    if (maker !== undefined && maker !== guestId) return;
+    if (maker === undefined ? !this.guest : maker !== guestId) return;
     const known = metaNumber(this.sql, "ended_at", -1);
     const at = known < 0 ? endedAt : Math.min(known, endedAt);
     setMeta(this.sql, "ended_at", at);

@@ -164,7 +164,13 @@ fn an_enrollment_link_is_never_an_approval_link_nor_the_reverse() {
     // And an approval link given to the enrollment entry point.
     let link = offer(&mut w, "off").link.unwrap();
     assert_eq!(
-        f.go("j2", IntentBody::RequestDeviceLink { link: link.clone() }),
+        f.go(
+            "j2",
+            IntentBody::RequestDeviceLink {
+                link: link.clone(),
+                admission_hash: None
+            }
+        ),
         Some(OutcomeClass::Rejected {
             reason: RejectReason::Invalid
         })
@@ -226,7 +232,14 @@ fn enroll_phone(w: &mut World) {
         })
         .unwrap()
         .link;
-    phone.dispatch(&n, "ask", IntentBody::RequestDeviceLink { link });
+    phone.dispatch(
+        &n,
+        "ask",
+        IntentBody::RequestDeviceLink {
+            link,
+            admission_hash: None,
+        },
+    );
     settle_all(&mut [(&mut w.alice, &w.a), (&mut phone, &n)]);
     let pending: DevicesView = w.alice.query(Query::GetDevices { ctx: w.a.clone() });
     let rid = pending.link_requests[0].request_id.clone();

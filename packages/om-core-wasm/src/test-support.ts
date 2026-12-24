@@ -86,6 +86,7 @@ export function createMemoryProvider(): MemoryProvider {
   const tickets = new Map<string, string>(); // a published address's ticket id -> the address id it routes to
   const wellKnown = new Map<string, string>([[TEST_RELAY_HOST, JSON.stringify({ om_discovery: 1, directory: `${TEST_RELAY_SCHEME}://${TEST_RELAY_HOST}` })]]);
   const grants = new Map<string, Set<string>>(); // device id -> fetch capabilities its owner granted
+  const admissions = new Set<string>(); // device admissions (ADR-0377)
   const boxes = new Map<string, { next: number; items: { seq: number; bytes: string }[] }>();
   const faults: Fault[] = [];
   const revoked = new Set<string>();
@@ -251,6 +252,8 @@ export function createMemoryProvider(): MemoryProvider {
           r = { result: "bytes", bytes: `${"d5".repeat(16)}${call.mailbox}${"5d".repeat(16)}` };
           break;
         }
+        case "admit_device": { admissions.add(call.admissionHash); break; }
+        case "remove_device_admission": { admissions.delete(call.admissionHash); break; }
         case "recovery_put": {
           if (place === null) { r = { result: "err", error: { kind: "rejected", reason: "unsupported" } }; break; }
           const held = records.get(call.locator);

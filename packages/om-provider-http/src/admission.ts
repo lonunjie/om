@@ -41,3 +41,13 @@ export async function readAdmission(store: SecretStore, baseUrl: string): Promis
   const secret = await store.get(bound(baseUrl));
   return valid(secret) ? secret : undefined;
 }
+
+/**
+ * A new secret for a Beacon that another of the person's devices set up (ADR-0377), bound to its address at once. Returns the hash for that
+ * device to have admitted. Always new: a Beacon never admits a removed hash again. The pending setup value is left alone, it is for a Beacon of this device's own.
+ */
+export async function newDeviceAdmission(store: SecretStore, baseUrl: string): Promise<string> {
+  const secret = crypto.getRandomValues(new Uint8Array(ADMISSION_SECRET_BYTES));
+  await store.put(bound(baseUrl), secret);
+  return admissionHash(secret);
+}

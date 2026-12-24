@@ -1051,6 +1051,16 @@ pub enum Purpose {
     OpenCeremonyQueue {
         operation_id: OperationId,
     },
+    /// The Beacon is asked to admit a new device before its link request is approved (ADR-0377).
+    AdmitDevice {
+        operation_id: OperationId,
+        request_id: String,
+        device_id: Hex,
+    },
+    /// The Beacon is asked to end the admission of a device the account no longer lists.
+    RemoveDeviceAdmission {
+        device_id: Hex,
+    },
     /// Device-link ceremony: a sealed message on the ceremony's request or response queue.
     DepositCeremony {
         operation_id: OperationId,
@@ -1410,6 +1420,9 @@ pub struct AppState {
     /// Device-link ceremonies this (existing) device offered, by operation id (D24).
     #[serde(default)]
     pub link_offers: BTreeMap<OperationId, LinkOffer>,
+    /// Admissions at the Beacon this device had made for linked devices, by DeviceID (ADR-0377).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub device_admissions: BTreeMap<Hex, DeviceAdmission>,
     /// The ceremony this (new) device is waiting on; while present, the profile is a device that has not joined yet.
     #[serde(default)]
     pub link_join: Option<LinkJoin>,
@@ -2358,6 +2371,31 @@ pub struct LinkRequestRec {
     pub resp_x25519: Hex,
     #[serde(default)]
     pub resp_kem: Hex,
+    /// ADR-0377: the hash of the new device's own admission secret, when it asks to share this Beacon. Public.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub admission_hash: Hex,
+}
+
+/// Where a device admission at the Beacon is (ADR-0377).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdmissionState {
+    /// Asked for, the approval waits.
+    Asking,
+    Live,
+    /// The Beacon was asked to end it.
+    Ending,
+}
+
+/// An admission this device had the Beacon make for a linked device. Hashes only: the secret is that device's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceAdmission {
+    pub hash: Hex,
+    pub relay_uri: String,
+    pub state: AdmissionState,
+    #[serde(default)]
+    pub ask_after_ms: u64,
 }
 
 /// The existing device's side of a ceremony: two queues on its own Home (request: it drains; response: it deposits).
@@ -2473,6 +2511,9 @@ pub struct LinkJoin {
     pub resp_kem_seed: SecretHex,
     #[serde(default)]
     pub resp_key: SecretHex,
+    /// ADR-0377: the request carried the hash of this device's own admission secret.
+    #[serde(default)]
+    pub shares_beacon: bool,
 }
 
 /// The new device's buffer for a continuation approval: the approval as received, its manifest, and the chunks so far.

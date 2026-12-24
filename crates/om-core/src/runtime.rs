@@ -242,6 +242,9 @@ struct NetState {
     faults: Vec<Fault>,
     /// Loopback Homes that are down: deposits to them are `unavailable`, and nothing can be drained from them.
     blocked: Vec<String>,
+    /// Hashes of the device admissions the loopback Beacon holds (ADR-0377), and why it refuses to change them, if it does.
+    device_admissions: std::collections::BTreeSet<Vec<u8>>,
+    admission_refusal: Option<NetError>,
     revoked_room_grants: std::collections::BTreeSet<(String, String)>,
     /// When set, the loopback Home's wall clock (POSIX seconds): it refuses a sealed wrapper past its own `expires_at`
     /// as `expired`, as a real Home does (SEALED_SENDER_DELIVERY_PROFILE section 7). Unset, expiry is not checked.
@@ -256,6 +259,14 @@ struct NetState {
 pub struct LoopbackNetwork(Rc<RefCell<NetState>>);
 
 impl LoopbackNetwork {
+    /// The device admissions the loopback Beacon holds, by hash (ADR-0377).
+    pub fn device_admissions(&self) -> Vec<Vec<u8>> {
+        self.0.borrow().device_admissions.iter().cloned().collect()
+    }
+    /// Refuse every admission change from now on (an older Beacon: `NotFound`; not the main secret: `unauthorized`).
+    pub fn refuse_admissions(&self, error: Option<NetError>) {
+        self.0.borrow_mut().admission_refusal = error;
+    }
     /// Queue a fault for the next network call of any kind.
     pub fn inject(&self, f: Fault) {
         self.0.borrow_mut().faults.push(f);
@@ -692,6 +703,20 @@ impl LoopbackNetwork {
                     bytes: queue_receive_cap(mailbox),
                 }
             }
+            NetCall::AdmitDevice { admission_hash, .. } => match s.admission_refusal {
+                Some(error) => NetResult::Err { error },
+                None => {
+                    s.device_admissions.insert(admission_hash.clone());
+                    NetResult::Ok
+                }
+            },
+            NetCall::RemoveDeviceAdmission { admission_hash, .. } => match s.admission_refusal {
+                Some(error) => NetResult::Err { error },
+                None => {
+                    s.device_admissions.remove(admission_hash);
+                    NetResult::Ok
+                }
+            },
             NetCall::PutBlob {
                 blob_id,
                 owner_cap,

@@ -25,7 +25,7 @@ export interface Env {
   readonly PUSH?: DurableObjectNamespace<PushHub>;
   /** The self-kept usage counter of the personal profile (one object for the whole Home). Absent: the usage read is neither advertised nor served and nothing is shed. */
   readonly USAGE?: DurableObjectNamespace<UsageMeter>;
-  /** The guest registry (om.sponsorship.v1, ADR-0354): one object for the whole Home. Absent in a deployment whose configuration predates it: guests are then neither advertised nor hosted. */
+  /** The guest registry (om.sponsorship.v1, ADR-0354): one object for the whole Home. Absent in a deployment whose configuration predates it: guests are then neither advertised nor hosted. The same object keeps the owner's device admissions (om.devices.v1, ADR-0377). */
   readonly GUESTS?: DurableObjectNamespace<GuestRegistry>;
   /** `0` turns guest hosting off even where it is bound and admission is configured. */
   readonly OM_SPONSORSHIP?: string;

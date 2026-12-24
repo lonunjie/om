@@ -24,6 +24,8 @@ const REJECT: Readonly<Record<RejectReason, string>> = {
   not_found: "OM could not find that anymore.",
   too_large: "This file is too big to send right now.",
   peer_recovering: "This person is recovering their account. You can message them once it finishes.",
+  beacon_too_old: "Update your Beacon first: open Settings, then Your Beacon.",
+  not_beacon_owner: "Only the device you set your Beacon up on can do this.",
 };
 const withPrefix = (prefix: string): Readonly<Record<RejectReason, string>> =>
   Object.fromEntries(Object.entries(REJECT).map(([k, v]) => [k, `${prefix} ${v}`])) as Record<RejectReason, string>;
@@ -646,6 +648,8 @@ const onboardingBase: OnboardingCopy = {
       not_found: "This invite was not found. It may have been used or cancelled. Ask the person to send a new one.",
       too_large: "This invite is too big to use. Ask the person to send a new one.",
       peer_recovering: "This person is recovering their account. Try again once it finishes.",
+      beacon_too_old: "Update your Beacon first: open Settings, then Your Beacon.",
+      not_beacon_owner: "Only the device you set your Beacon up on can do this.",
     },
     failed: "Something went wrong. Try again.",
     queued: "Still sending. Keep this page open.",
@@ -666,6 +670,17 @@ const onboardingBase: OnboardingCopy = {
     // Operator, 2026-12-19: "the onboarding should be clean": a title and big choices, explanations only behind each choice's info button.
     heading: "Let\u2019s set up your Beacon",
     otherWays: "Other ways",
+    useExisting: {
+      choice: "I already use OM",
+      line: "Add this device to your account",
+      checking: "Looking for your Beacon\u2026",
+      failed: {
+        not_a_link: "This link does not work here. Show a new code on your other device and try again.",
+        unreachable: "Your Beacon did not answer. Check your connection and try again.",
+        too_old: "Your Beacon needs an update before another device can use it. On your other device, open Settings, then Your Beacon, and update it. Then try again here.",
+        failed: "This device could not save your Beacon. Try again.",
+      },
+    },
     learnMore: "Learn more",
     advancedIntro: "Coming later",
     later: { items: ["Install on your own server"] },
@@ -758,7 +773,7 @@ const onboardingBase: OnboardingCopy = {
         // ADR-0376: the account already has an OM Beacon this device did not make.
         existing: {
           heading: "You already use OM",
-          body: "Your Cloudflare account already has an OM Beacon, so nothing new was made. Add this device to the OM you already use. You\u2019ll sign in once more, and this device gets its own Beacon in the same account.",
+          body: "Your Cloudflare account already has an OM Beacon, so nothing new was made. Add this device to the OM you already use, and it will use the same Beacon.",
           addHint: "Have your other device with you. On it, open Settings, Devices, then Add a device.",
           add: "Add this device",
           lost: "I lost my other device",
@@ -1874,6 +1889,8 @@ export const devicesCopy: DevicesCopy = {
     codeHint: "The new device shows a code too. Link it only if both codes are exactly the same.",
     warning: "Only link a device you are holding yourself. A linked device can read your new messages and gets a copy of your older chats, newest first. Photos and files are not copied.",
     announce: "All your other devices will be told about this new device. That cannot be turned off.",
+    sharesBeacon: "It will use your Beacon, so there is nothing more to set up. If you remove the device later, it stops working there too.",
+    beaconFull: "Your account or your Beacon has too many devices right now. Remove one you no longer use, then try again.",
     approve: "The codes match. Link it",
     reject: "This is not my device",
     requestState: {
@@ -3018,6 +3035,8 @@ export const bridgeCopy: BridgeCopy = {
     not_found: "OM couldn’t find the bridge for this change.",
     too_large: "The bridge details exceed the size limit.",
     peer_recovering: "A participant is recovering their OM identity.",
+    beacon_too_old: "Update your Beacon first: open Settings, then Your Beacon.",
+    not_beacon_owner: "Only the device you set your Beacon up on can do this.",
   },
   needsAction: {
     authorize_with_device: "Approve this change on an authorized device.",
@@ -3400,6 +3419,8 @@ export const servicesCopy: ServicesCopy = {
     not_found: "OM couldn’t find that service request.",
     too_large: "The selected content is too large to share.",
     peer_recovering: "This person is recovering their account.",
+    beacon_too_old: "Update your Beacon first: open Settings, then Your Beacon.",
+    not_beacon_owner: "Only the device you set your Beacon up on can do this.",
   },
   needsAction: {
     authorize_with_device: "Approve this on another device you already use.",
@@ -3445,6 +3466,8 @@ export const communitiesCopy: CommunitiesCopy = {
     not_found: "This item is no longer available.",
     too_large: "This item exceeds the size limit.",
     peer_recovering: "The other person is recovering their account.",
+    beacon_too_old: "Update your Beacon first: open Settings, then Your Beacon.",
+    not_beacon_owner: "Only the device you set your Beacon up on can do this.",
   },
   needsAction: {
     authorize_with_device: "Use another authorized device to continue.",

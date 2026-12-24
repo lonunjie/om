@@ -28,6 +28,7 @@ pub(crate) use address::{address_views, lookup_view};
 mod blobs;
 mod ceremony;
 pub(crate) mod controller_change;
+mod device_admission;
 mod expressive;
 mod group_links;
 pub(crate) use blobs::{presentation_of, read_attachments};
@@ -1184,7 +1185,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 self.cancel_controller_change(request_id)
             }
             IntentBody::OfferDeviceLink => self.offer_device_link(op),
-            IntentBody::RequestDeviceLink { link } => self.request_device_link(op, link),
+            IntentBody::RequestDeviceLink {
+                link,
+                admission_hash,
+            } => self.request_device_link(op, link, admission_hash.as_deref()),
             IntentBody::BeginRecovery {
                 recovery_key,
                 home,
@@ -1202,7 +1206,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             IntentBody::CheckRecoveryAgain => self.check_recovery_again(),
             IntentBody::ResendRecoveryRequest => self.resend_recovery_request(),
             IntentBody::ApproveDeviceLink { request_id, .. } => {
-                self.approve_device_link(request_id)
+                self.approve_device_link(op, request_id)
             }
             IntentBody::RejectDeviceLink { request_id } => self.reject_device_link(request_id),
             IntentBody::RetryDeviceNotice { device_id } => self.retry_device_notice(device_id),
@@ -3560,6 +3564,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 }
                 NetCall::DeleteBlob { .. }
                 | NetCall::RevokeKeyGeneration { .. }
+                | NetCall::RemoveDeviceAdmission { .. }
                 | NetCall::RecoveryDelete { .. } => {
                     K::Done(None, vec![]) // already gone is success
                 }
@@ -3631,6 +3636,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     Some(message_id.clone()),
                 )),
                 Purpose::OpenCeremonyQueue { operation_id }
+                | Purpose::AdmitDevice { operation_id, .. }
                 | Purpose::DepositCeremony { operation_id, .. } => {
                     Some((operation_id.clone(), None, None))
                 }
@@ -3645,6 +3651,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 | Purpose::PeerRecoveryBoard { .. }
                 | Purpose::RecoveryInbox { .. }
                 | Purpose::RevokeKeyGeneration
+                | Purpose::RemoveDeviceAdmission { .. }
                 | Purpose::Ack
                 | Purpose::DeleteBlob { .. }
                 | Purpose::FetchDeviceKeys { .. }
@@ -3754,6 +3761,18 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     }
                     Purpose::PutInvite { operation_id } => {
                         self.group_link_put_refused(operation_id);
+                    }
+                    Purpose::AdmitDevice {
+                        operation_id,
+                        device_id,
+                        ..
+                    } => {
+                        self.device_admission_refused(operation_id, device_id, reason);
+                        return Ok(());
+                    }
+                    Purpose::RemoveDeviceAdmission { device_id } => {
+                        self.device_admission_ended(device_id, false);
+                        return Ok(());
                     }
                     p if self.group_link_refused(p, reason) => return Ok(()),
                     _ => {}
@@ -3894,6 +3913,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             )?,
             Purpose::OpenCeremonyQueue { operation_id } => {
                 self.on_open_queue(&operation_id, bytes);
+            }
+            Purpose::AdmitDevice {
+                operation_id,
+                request_id,
+                device_id,
+            } => self.device_admitted(&operation_id, &request_id, &device_id),
+            Purpose::RemoveDeviceAdmission { device_id } => {
+                self.device_admission_ended(&device_id, true);
             }
             Purpose::DepositCeremony { operation_id, .. } => {
                 if self

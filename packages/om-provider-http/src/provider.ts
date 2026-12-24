@@ -24,7 +24,7 @@ import type { BlobLimits, RecoveryPlace, Inbound, MailboxKind, NetCall, NetError
 import {
   API_MAJOR, BLOB_DIGEST_HEADER, blobLocator, blobMatches, decodeBlobPutResponse, encodeBlobDigestHeader, encodeBlobPutRequest, decodeDescriptorGet, decodeDrainResponse, decodeDepositCapabilityRecord, decodeKeyFetchResponse, encodeAckRequest, encodeDepositRequest, encodeDescriptorPut,
   encodeDrainRequest, encodeIntroTicketRequest, encodeKeyFetch, encodeKeyFetchGrant, encodeKeyPublish, encodeMintRequest, encodeQueueCreate, encodeQueueRetireRequest, encodeTicketParams, fromHex, toHex, fromBase64Url, toBase64Url,
-  FEATURES, MEDIA_SFU_FEATURE, type MediaCapabilities, type TurnLease, UNKNOWN_USAGE, USAGE_PATH, encode, map, parseUsageState, type HomeErrorBody, type ProviderUsageState, type RelayEntry,
+  DEVICES_PATH, FEATURES, isAdmissionHash, MEDIA_SFU_FEATURE, type MediaCapabilities, type TurnLease, UNKNOWN_USAGE, USAGE_PATH, encode, map, parseUsageState, type HomeErrorBody, type ProviderUsageState, type RelayEntry,
 } from "@om/home-wire";
 import type { SfuOwnerClient } from "./media-sfu";
 import { exchange, type Exchange, type HttpOptions } from "./http";
@@ -465,6 +465,23 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     return { result: "bytes", bytes: toHex((await mailboxCaps(await secret(), mailbox)).receive) };
   }
 
+  /**
+   * Has our own Home admit, or stop admitting, one of the person's other devices (ADR-0377). Only with this device's own admission secret, and
+   * only at the Home the call names: another Home never learns that a device was linked.
+   */
+  async function deviceAdmission(relayUri: string, hash: string, admit: boolean): Promise<NetResult> {
+    const t = homeOf(relayUri);
+    if (!t || !t.own) return rejected("unsupported");
+    if (!isAdmissionHash(hash)) return rejected("invalid");
+    const r = admit
+      ? await mutate(`${base}${DEVICES_PATH}`, { method: "POST", headers: { "content-type": "application/json" }, body: new TextEncoder().encode(JSON.stringify({ admission_hash: hash })) })
+      : await mutate(`${base}${DEVICES_PATH}/${hash}`, { method: "DELETE" });
+    if (isResult(r)) return r;
+    if (r.kind !== "home") return { result: "ok" };
+    // Full: the person has to remove a device, so asking again by itself would never end.
+    return admit && r.error.name === "quota" ? rejected("quota") : mapError(r.error);
+  }
+
   async function poll(mailboxHex: string, after: number, kind: MailboxKind = "relay", relayUri?: string, capability?: string): Promise<readonly Inbound[]> {
     if (kind === "intro") return (await introDrain(mailboxHex, after)).items;
     if (capability !== undefined && capability !== "") return pollWithCapability(mailboxHex, after, relayUri, capability);
@@ -854,6 +871,8 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
         case "deposit": return await deposit(call.mailbox, call.bytes, call.relayUri);
         case "ack": return await ack(call.mailbox, call.seq, call.kind, call.relayUri, call.capability);
         case "open_queue": return await openQueue(call);
+        case "admit_device": return await deviceAdmission(call.relayUri, call.admissionHash, true);
+        case "remove_device_admission": return await deviceAdmission(call.relayUri, call.admissionHash, false);
         case "publish_key_material": return await publishKeys(call);
         case "revoke_key_generation": return await revokeKeyGeneration(call);
         case "grant_key_fetch": return await grantKeyFetch(call);

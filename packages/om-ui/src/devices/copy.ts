@@ -51,6 +51,10 @@ export interface LinkCopy {
   /** Always shown before approval: only link a device you hold; every other device is told (R-166). */
   readonly warning: string;
   readonly announce: string;
+  /** The new device asked to use this person's Beacon (ADR-0377). */
+  readonly sharesBeacon: string;
+  /** The Beacon already serves as many devices as it can, or too many devices are still to be told: either way, remove one first. */
+  readonly beaconFull: string;
   readonly approve: string;
   readonly reject: string;
   readonly requestState: Readonly<Record<LinkRequestState, string>>;

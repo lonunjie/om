@@ -26,7 +26,7 @@ describe("first-run delivery-service setup over the real configuration", () => {
     expect(await resolveProviderChoice(env)).toBeNull();
 
     const probed = await s.probe("https://mine.example/");
-    expect(probed).toEqual({ kind: "ok", baseUrl: "https://mine.example", providerId: "mine", health: "healthy", admission: true });
+    expect(probed).toEqual({ kind: "ok", baseUrl: "https://mine.example", providerId: "mine", health: "healthy", admission: true, devices: false });
     expect(await resolveProviderChoice(env)).toBeNull(); // probing stores nothing
 
     expect(relayJustConnected()).toBe(false);

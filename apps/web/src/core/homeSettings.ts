@@ -8,6 +8,7 @@
 import { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX, freeUsePercent, readFreeUse, readRelease, adoptAdmission, hasPendingAdmission, checkProviderUrl, createIndexedDbSecretStore, createMediaSettingsClient, pendingAdmissionHash, probeHome, readAdmission, type HttpProvider, type MediaSettingsResult, type RunningRelease } from "@om/provider-http";
 import { toBase64Url } from "@om/home-wire";
 import type { BeaconUpdateServices, DeliveryServiceItem, FreeUseMetric, FreeUseResult, FreeUseServices, FreeUseView, GuestItem, GuestsServices, HomeSettingsServices, MediaChoiceServices, MoreHomesServices } from "@om/ui";
+import { usesSharedBeacon } from "./existingBeacon";
 import { MAX_HOMES, addBackupHome, hasBuildDefault, markHomeLeaving, resolveHomeSet, saveRelayUrl, type HomeSet, type ProviderChoice, type ProviderEnv } from "./providerConfig";
 import { httpsOnly } from "./relaySetup";
 import { clearGuest, readGuest, releaseGuestPlace } from "../join/guest";
@@ -149,7 +150,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
   async function withMedia(base: string, act: (c: ReturnType<typeof createMediaSettingsClient>) => Promise<MediaSettingsResult>): Promise<MediaSettingsResult> {
     try {
       const admission = await readAdmission(secrets, base);
-      if (admission === undefined) return { kind: "unavailable" };
+      if (admission === undefined || await usesSharedBeacon(secrets, base)) return { kind: "unavailable" };
       return await act(createMediaSettingsClient(base, { fetch: env.fetch ?? globalThis.fetch.bind(globalThis), timeoutMs: 8000, admission }));
     } catch { return { kind: "failed" }; }
   }
@@ -193,7 +194,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
     async list() {
       try {
         const admission = await readAdmission(secrets, main);
-        if (admission === undefined) return "unavailable";
+        if (admission === undefined || await usesSharedBeacon(secrets, main)) return "unavailable";
         const r = await (env.fetch ?? globalThis.fetch.bind(globalThis))(`${main}/v1/sponsorship/guests`, { headers: { "om-admission": toBase64Url(admission) } });
         if (r.status !== 200) return r.status === 404 ? "unavailable" : null;
         const rows = (await r.json()) as { guest_id: string; redeemed_at: number; expires_at: number; state: GuestItem["state"] }[];

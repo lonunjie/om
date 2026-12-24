@@ -1,6 +1,6 @@
 # Design summary: crypto_1to1
 
-<!-- sources: ba2bb55c8141db88691c8f021fd818b5106e974e948988b65bc91c6c7abfac9b -->
+<!-- sources: cdc28cb2c3a71eb3cfba40253cf85348ea854982f6b8ced086fd24350b653864 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Code that holds 1:1 keys or sessions reads the originals in full. These lines are what neighbouring work must not break.

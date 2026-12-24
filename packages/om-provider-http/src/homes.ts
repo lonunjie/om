@@ -96,6 +96,8 @@ export function createHomesProvider(offered: readonly HttpProvider[], draining: 
         case "put_blob": return first.perform(call, extra);
         case "deposit": return (call.relayUri === undefined ? first : homeFor(call.relayUri)).perform(call);
         case "ack": return (call.kind === "intro" ? first : homeFor(call.relayUri)).perform(call);
+        case "admit_device":
+        case "remove_device_admission":
         case "open_queue": return homeFor(call.relayUri).perform(call);
         // Owner recovery calls name the Home they are for (the record's place, the Home an inbox was registered at). The Home's own client
         // performs them: it holds that Home's admission secret and treats it as its own store. After a move the record's Home may no longer

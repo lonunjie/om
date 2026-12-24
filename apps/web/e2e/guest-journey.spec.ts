@@ -2,41 +2,10 @@
 // a fresh browser profile opens the link with a real navigation, types a name, taps Join, and both people send and read a message. The guest
 // never sees a vendor name, a delivery service or a setup page on the way in.
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { chooseOwnRelay, noPasskeys, walkSetup, appUp } from "./helpers.ts";
+import { noPasskeys, appUp } from "./helpers.ts";
+import { ownerWithInvite } from "./locked-owner.ts";
 
 test.use({ baseURL: "http://localhost:4179" });
-
-async function seedPending(page: Page): Promise<void> {
-  await page.evaluate((hex) => new Promise<void>((resolve, reject) => {
-    const open = indexedDB.open("om-provider-secrets", 1);
-    open.onupgradeneeded = () => { open.result.createObjectStore("secrets"); };
-    open.onerror = () => { reject(new Error("seed failed")); };
-    open.onsuccess = () => {
-      const tx = open.result.transaction("secrets", "readwrite");
-      tx.objectStore("secrets").put(Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16)), "admission-pending-v1");
-      tx.oncomplete = () => { open.result.close(); resolve(); };
-    };
-  }), E2E_ADMISSION_SECRET.toString("hex"));
-}
-
-/** The owner: first run on their own locked Home, name "Lena", and the invite link their app shows. */
-export async function ownerWithInvite(page: Page): Promise<string> {
-  await noPasskeys(page);
-  await page.goto("/");
-  await seedPending(page);
-  await page.getByRole("button", { name: "Say hi" }).click();
-  await chooseOwnRelay(page);
-  await page.getByLabel("Address of your delivery service").fill(LOCKED_RELAY);
-  await page.getByRole("button", { name: "Check and continue" }).click();
-  await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 });
-  await walkSetup(page, { name: "Lena" });
-  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
-  await page.getByRole("button", { name: "Show my QR" }).click();
-  const link = ((await page.locator("code[translate=no]").first().textContent()) ?? "").trim();
-  expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+~[A-Za-z0-9_-]{32}/); // a guest pass rides in the link
-  return link;
-}
 
 async function freshGuest(browser: Browser): Promise<Page> {
   const context = await browser.newContext({ baseURL: "http://localhost:4179" });

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // GET /.well-known/om-provider-capabilities (spec/protocol/provider-capabilities.logical.schema.json). Public, no secrets,
 // no per-user data: the same document for every caller.
-import { FEATURES, PUBLICATION_PAGE_MAX_BYTES, PUSH_LIMITS, WAKE_AUTH_SECONDS, parseMediaCapabilities, type MediaCapabilities } from "@om/home-wire";
+import { FEATURES, MAX_DEVICE_ADMISSIONS, PUBLICATION_PAGE_MAX_BYTES, PUSH_LIMITS, WAKE_AUTH_SECONDS, parseMediaCapabilities, type MediaCapabilities } from "@om/home-wire";
 import type { Env } from "./env";
 import { forwarderOf } from "./sfu";
 import { turnBackendOf } from "./turn-backend";
@@ -11,6 +11,9 @@ import { usageOn } from "./usage";
 
 /** Guest hosting (om.sponsorship.v1, ADR-0354) is offered only where all three hold: the deployment bound the registry, the owner did not switch it off, and the Home has owner admission (minting a pass is an owner act). */
 export const sponsorshipOn = (env: Env): boolean => env.GUESTS !== undefined && env.OM_SPONSORSHIP !== "0" && admissionHashes(env).length > 0;
+
+/** Device admissions (om.devices.v1, ADR-0377): bound registry and owner admission. Switching guest hosting off does not switch these off. */
+export const devicesOn = (env: Env): boolean => env.GUESTS !== undefined && admissionHashes(env).length > 0;
 
 /** The optional wake channel is on unless the deployment sets OM_WAKE=0. */
 export const wakeOn = (env: Env): boolean => env.OM_WAKE !== "0";
@@ -65,7 +68,7 @@ export function capabilitiesDocument(env: Env, recoveryScopeId?: string): Record
     provider_id: env.OM_PROVIDER_ID ?? "om-reference-home",
     provider_kinds: ["relay", "key_material", "discovery_relay", "intro_gate", ...(blobsOn(env) ? ["blob"] : []), ...(recoveryOn(env) ? ["recovery"] : []), ...(media === undefined ? [] : ["media"])],
     durability_class: "durable",
-    features: Object.values(FEATURES).filter((f) => (f !== FEATURES.relayWake || wakeOn(env)) && ((f !== FEATURES.admission && f !== FEATURES.relayRelease) || admissionHashes(env).length > 0) && (f !== FEATURES.blobSpool || blobsOn(env)) && (f !== FEATURES.relayPush || pushOn(env)) && (f !== FEATURES.relayUsage || usageOn(env)) && (f !== FEATURES.recoveryStore || recoveryOn(env)) && (f !== FEATURES.mediaTurn || media !== undefined) && (f !== FEATURES.mediaSfu || sfuOn(env)) && (f !== FEATURES.sponsorship || sponsorshipOn(env)) && (f !== FEATURES.publicationMirror || publicationsOn(env))).sort(),
+    features: Object.values(FEATURES).filter((f) => (f !== FEATURES.relayWake || wakeOn(env)) && ((f !== FEATURES.admission && f !== FEATURES.relayRelease) || admissionHashes(env).length > 0) && (f !== FEATURES.blobSpool || blobsOn(env)) && (f !== FEATURES.relayPush || pushOn(env)) && (f !== FEATURES.relayUsage || usageOn(env)) && (f !== FEATURES.recoveryStore || recoveryOn(env)) && (f !== FEATURES.mediaTurn || media !== undefined) && (f !== FEATURES.mediaSfu || sfuOn(env)) && (f !== FEATURES.sponsorship || sponsorshipOn(env)) && (f !== FEATURES.deviceAdmissions || devicesOn(env)) && (f !== FEATURES.publicationMirror || publicationsOn(env))).sort(),
     ...(media === undefined ? {} : { media }),
     api_versions: ["1"],
     health: "healthy",
@@ -82,6 +85,7 @@ export function capabilitiesDocument(env: Env, recoveryScopeId?: string): Record
       max_descriptor_bytes: LIMITS.maxDescriptorBytes,
       max_ticket_uses: LIMITS.maxTicketUses,
       ...(sponsorshipOn(env) ? { max_guests: GUEST_LIMITS.maxGuests, max_passes_per_day: GUEST_LIMITS.passesPerDay, guest_grant_seconds: GUEST_LIMITS.grantSeconds, guest_max_queue_items: GUEST_LIMITS.maxQueueItems, guest_max_queue_bytes: GUEST_LIMITS.maxQueueBytes, guest_max_deposit_bytes: GUEST_LIMITS.maxDepositBytes, guest_resources: GUEST_LIMITS.resources } : {}),
+      ...(devicesOn(env) ? { max_device_admissions: MAX_DEVICE_ADMISSIONS } : {}),
       ...(blobsOn(env) ? { max_blob_spool_bytes: L.maxBlobSpoolBytes, max_blob_bytes: LIMITS.maxBlobBytes, max_blobs: L.maxBlobs, blob_default_retention_seconds: LIMITS.defaultRetentionSeconds } : {}),
       ...(recoveryOn(env) ? {
         max_recovery_record_bytes: L.maxRecoveryRecordBytes, max_recovery_records: L.maxRecoveryRecords, max_recovery_inboxes: L.maxRecoveryInboxes,

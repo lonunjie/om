@@ -62,7 +62,14 @@ fn ask(w: &World, f: &mut Fresh) -> NewDevice {
     let link = offer(f).expect("an offer").link;
     let mut rt = Runtime::new("phone", &w.net);
     let ctx = rt.open("p-n");
-    rt.dispatch(&ctx, "ask", IntentBody::RequestDeviceLink { link });
+    rt.dispatch(
+        &ctx,
+        "ask",
+        IntentBody::RequestDeviceLink {
+            link,
+            admission_hash: None,
+        },
+    );
     settle_all(&mut [(&mut f.rt, &f.ctx), (&mut rt, &ctx)]);
     NewDevice { rt, ctx }
 }

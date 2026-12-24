@@ -1330,7 +1330,10 @@ fn expressive_selection_falls_back_after_linking_a_device_with_empty_committed_c
     phone.dispatch(
         &new,
         "request",
-        IntentBody::RequestDeviceLink { link: offer.link },
+        IntentBody::RequestDeviceLink {
+            link: offer.link,
+            admission_hash: None,
+        },
     );
     settle_all(&mut [(&mut p.bob, &p.b), (&mut phone, &new)]);
     let pending: DevicesView = p.bob.query(Query::GetDevices { ctx: p.b.clone() });

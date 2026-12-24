@@ -8,8 +8,9 @@ import type { CapabilityEntry, CapabilityReport, FamilyName, PlatformAdapter } f
 import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import type { HomeProbeResult } from "../home/services";
+import { testJoinCopy } from "../devices/__fixtures__/copy";
 import { testCopy } from "./__fixtures__/copy";
-import { isSetupPage, RelaySetup, withScheme, type RelaySetupServices } from "./RelaySetup";
+import { isSetupPage, RelaySetup, withScheme, type ExistingBeaconOutcome, type RelaySetupServices } from "./RelaySetup";
 import type { OnboardingPlatform } from "./platform";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -29,16 +30,16 @@ function platformWith(written: string[], clipboard: boolean): OnboardingPlatform
 }
 
 interface Rig { readonly services: RelaySetupServices; readonly written: string[]; readonly done: ReturnType<typeof vi.fn>; readonly connect: ReturnType<typeof vi.fn>; readonly probe: ReturnType<typeof vi.fn> }
-function mount(over: { waitingLines?: readonly string[]; cloudflare?: RelaySetupServices["cloudflare"]; probe?: HomeProbeResult; deployUrl?: string | undefined; connect?: boolean; clipboard?: boolean; prepare?: () => Promise<string>; resume?: () => Promise<boolean> } = {}): Rig {
+function mount(over: { existing?: RelaySetupServices["existing"]; waitingLines?: readonly string[]; cloudflare?: RelaySetupServices["cloudflare"]; probe?: HomeProbeResult; deployUrl?: string | undefined; connect?: boolean; clipboard?: boolean; prepare?: () => Promise<string>; resume?: () => Promise<boolean> } = {}): Rig {
   const h = createHarness({ env: {}, clock: () => 1000 });
   const ctx = h.seedProfile({ profileId: asProfileId("me"), label: "pending" });
   const done = vi.fn();
   const connect = vi.fn(() => Promise.resolve(over.connect ?? true));
   const healthy: HomeProbeResult = { kind: "ok", baseUrl: "https://mine.example", providerId: "mine", health: "healthy", admission: true };
   const probe = vi.fn((): Promise<HomeProbeResult> => Promise.resolve(over.probe ?? healthy));
-  const services: RelaySetupServices = { ...(over.waitingLines === undefined ? {} : { waitingLines: over.waitingLines }), deployUrl: "deployUrl" in over ? over.deployUrl : DEPLOY, prepare: over.prepare ?? (() => Promise.resolve(HEX)), probe, connect, done, ...(over.resume === undefined ? {} : { resume: over.resume }), ...(over.cloudflare === undefined ? {} : { cloudflare: over.cloudflare }) };
+  const services: RelaySetupServices = { ...(over.waitingLines === undefined ? {} : { waitingLines: over.waitingLines }), deployUrl: "deployUrl" in over ? over.deployUrl : DEPLOY, prepare: over.prepare ?? (() => Promise.resolve(HEX)), probe, connect, done, ...(over.resume === undefined ? {} : { resume: over.resume }), ...(over.cloudflare === undefined ? {} : { cloudflare: over.cloudflare }), ...(over.existing === undefined ? {} : { existing: over.existing }) };
   const written: string[] = [];
-  render(<RelaySetup services={services} copy={copy} frame={testCopy.frame} platform={platformWith(written, over.clipboard ?? true)} registry={createActionRegistry()} ctx={ctx} />);
+  render(<RelaySetup services={services} copy={copy} frame={testCopy.frame} platform={platformWith(written, over.clipboard ?? true)} registry={createActionRegistry()} ctx={ctx} {...(over.existing === undefined ? {} : { linkPage: { copy: testJoinCopy } })} />);
   return { services, written, done, connect, probe };
 }
 
@@ -296,5 +297,67 @@ describe("RelaySetup (first run, ADR-0186)", () => {
     await userEvent.click(screen.getByRole("button", { name: a.next }));
     await screen.findByText(HEX);
     expect(await bad()).toEqual([]);
+  });
+});
+
+describe("\"I already use OM\" on the first page (ADR-0377)", () => {
+  const LINK = `om:link/${"A".repeat(22)}`;
+  const existing = (open: (link: string) => Promise<ExistingBeaconOutcome>) => ({ open: vi.fn(open), request: () => undefined, finish: vi.fn(), leave: vi.fn(() => Promise.resolve()) });
+  const give = async (link = LINK): Promise<void> => {
+    await userEvent.type(screen.getByRole("textbox", { name: testJoinCopy.pasteLabel }), link);
+    await userEvent.click(screen.getByRole("button", { name: testJoinCopy.open }));
+  };
+
+  it("takes the other device's link with no sign-in, then lets the host carry on", async () => {
+    const start = vi.fn(() => Promise.resolve(true));
+    const e = existing(() => Promise.resolve("ready"));
+    const { done } = mount({ existing: e, cloudflare: { start, isReturn: () => false, finish: vi.fn(), check: vi.fn() } });
+    await userEvent.click(screen.getByRole("button", { name: copy.useExisting.choice }));
+    expect((await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+    await give("https://example.org/not-a-link");
+    expect(e.open).not.toHaveBeenCalled();
+    await userEvent.clear(screen.getByRole("textbox"));
+    await give();
+    expect(e.open).toHaveBeenCalledExactlyOnceWith(LINK);
+    await waitFor(() => { expect(done).toHaveBeenCalledTimes(1); });
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("says what is wrong, an older Beacon included, and stays on the page", async () => {
+    const answers: ExistingBeaconOutcome[] = ["too_old", "unreachable", "not_a_link", "failed"];
+    let n = 0;
+    const { done } = mount({ existing: existing(() => Promise.resolve(answers[n++] ?? "failed")) });
+    await userEvent.click(screen.getByRole("button", { name: copy.useExisting.choice }));
+    await userEvent.type(screen.getByRole("textbox"), LINK);
+    for (const why of ["too_old", "unreachable", "not_a_link", "failed"] as const) {
+      await userEvent.click(screen.getByRole("button", { name: testJoinCopy.open }));
+      expect(await screen.findByText(copy.useExisting.failed[why])).toBeTruthy();
+    }
+    expect(done).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: testJoinCopy.cancel }));
+    expect(screen.getByRole("heading", { name: copy.heading })).toBeTruthy();
+  });
+
+  it("turning back while the Beacon is being asked leaves nothing behind", async () => {
+    let answer: (r: ExistingBeaconOutcome) => void = () => undefined;
+    const e = existing(() => new Promise((r) => { answer = r; }));
+    const { done } = mount({ existing: e });
+    await userEvent.click(screen.getByRole("button", { name: copy.useExisting.choice }));
+    await give();
+    expect(screen.getByText(copy.useExisting.checking)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: testJoinCopy.cancel }));
+    answer("ready");
+    await waitFor(() => { expect(e.leave).toHaveBeenCalledTimes(1); });
+    expect(done).not.toHaveBeenCalled();
+  });
+
+  it("\"Add this device\" after a sign-in that found a Beacon opens the same page, without another sign-in", async () => {
+    const start = vi.fn(() => Promise.resolve(true));
+    const choice = vi.fn();
+    mount({ existing: existing(() => Promise.resolve("ready")), cloudflare: { start, isReturn: () => true, finish: () => Promise.resolve({ kind: "existing", guest: false, revokeFailed: false }), check: vi.fn(), choose: choice } });
+    await userEvent.click(await screen.findByRole("button", { name: copy.cloudflare.signIn.existing.add }));
+    expect(screen.getByRole("textbox", { name: testJoinCopy.pasteLabel })).toBeTruthy();
+    expect(start).not.toHaveBeenCalled();
+    expect(choice).not.toHaveBeenCalled();
   });
 });

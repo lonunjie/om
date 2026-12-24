@@ -50,6 +50,13 @@ export type NetCall =
   /** Device-link ceremony (D24): make sure the short-lived queue exists at `relayUri` and answer its receive capability as `bytes` (hex). */
   | { readonly call: "open_queue"; readonly mailbox: string; readonly relayUri: string }
   /**
+   * Device admission (ADR-0377, home-api.md 3.7): have our own Home at `relayUri` accept the admission secret whose hash (hex) this is; a linked
+   * device made it for itself. Answer `ok`; `not_found` when the Home predates it; `rejected` `unauthorized` when we do not hold its main secret.
+   */
+  | { readonly call: "admit_device"; readonly relayUri: string; readonly admissionHash: string }
+  /** End that admission. Answer `ok`, also when the Home does not know it. */
+  | { readonly call: "remove_device_admission"; readonly relayUri: string; readonly admissionHash: string }
+  /**
    * RecoveryStore put (ADR-0199 section 6, ADR-0201): store the sealed record envelope `bytes` at `locator` of the Home at `host[:port]`,
    * with `writeCap` as the bearer. `ifMatch` is the ETag string of the envelope being replaced (absent on the first write).
    * `requestId` is fixed per staged write: a retry sends the same id and the same bytes. Answer `bytes` = the new ETag as the UTF-8 hex of

@@ -115,6 +115,8 @@ export interface CloudflareSignInProps {
   readonly copy: CloudflareSignInCopy;
   /** The address is stored; the host carries on (first run reconnects; Settings shows "added"). */
   readonly onConnected: () => void;
+  /** "Add this device" without another sign-in: the host opens the page that takes the other device's link (ADR-0377). */
+  readonly onAddDevice?: () => void;
   /** Unique id prefix: the block can appear on two screens. */
   readonly idPrefix: string;
   /**
@@ -135,7 +137,7 @@ type State =
   | { readonly k: "ready_revoke_failed" }
   | { readonly k: "failed"; readonly reason: CloudflareSetupFailure; readonly revokeFailed: boolean; readonly detail?: string };
 
-export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waiting, layout }: CloudflareSignInProps) {
+export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waiting, layout, onAddDevice }: CloudflareSignInProps) {
   const [state, setState] = useState<State>(() => (services.isReturn() ? { k: "working", step: "signing_in" } : services.startPending?.() === true ? { k: "working", step: "opening" } : { k: "idle" }));
   const mounted = useRef(true);
   const ran = useRef(false);
@@ -206,7 +208,7 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
           ) : (
             <>
               <Text as="p" size="sm" tone="secondary">{copy.existing.addHint}</Text>
-              <div className="om-onb__actions"><Button variant="primary" onClick={() => { pick("link"); }}>{copy.existing.add}</Button></div>
+              <div className="om-onb__actions"><Button variant="primary" onClick={() => { if (onAddDevice === undefined) pick("link"); else onAddDevice(); }}>{copy.existing.add}</Button></div>
               <div className="om-onb__actions"><Button variant="quiet" onClick={() => { pick("recover"); }}>{copy.existing.lost}</Button></div>
               <div className="om-onb__actions"><button type="button" className="om-onb__others-toggle" onClick={() => { pick("separate"); }}>{copy.existing.separate}</button></div>
             </>

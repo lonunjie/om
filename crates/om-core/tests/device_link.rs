@@ -92,6 +92,7 @@ impl World {
             "ask",
             IntentBody::RequestDeviceLink {
                 link: offer.link.clone(),
+                admission_hash: None,
             },
         );
         self.settle();
@@ -465,8 +466,14 @@ fn a_refused_request_and_an_expired_ceremony_link_nothing() {
     w.alice.flush_net(&w.a);
     let link = w.offer().unwrap().link;
     w.phone.tick(5 * 60 * 1000 + 61_000);
-    w.phone
-        .dispatch(&w.n, "ask", IntentBody::RequestDeviceLink { link });
+    w.phone.dispatch(
+        &w.n,
+        "ask",
+        IntentBody::RequestDeviceLink {
+            link,
+            admission_hash: None,
+        },
+    );
     assert_eq!(
         w.phone.outcome(&w.n, "ask"),
         Some(OutcomeClass::Rejected {
@@ -479,6 +486,7 @@ fn a_refused_request_and_an_expired_ceremony_link_nothing() {
         "junk",
         IntentBody::RequestDeviceLink {
             link: "om:link/AAAAAAAAAAAAAAAAAAAAAAAA".into(),
+            admission_hash: None,
         },
     );
     assert_eq!(
@@ -535,7 +543,14 @@ fn every_other_device_gets_the_enrollment_notice() {
         })
         .unwrap()
         .link;
-    tablet.dispatch(&t, "ask2", IntentBody::RequestDeviceLink { link });
+    tablet.dispatch(
+        &t,
+        "ask2",
+        IntentBody::RequestDeviceLink {
+            link,
+            admission_hash: None,
+        },
+    );
     settle_all(&mut [
         (&mut w.alice, &w.a),
         (&mut w.carol, &w.c),
@@ -708,8 +723,14 @@ fn a_version_one_link_is_refused_and_nothing_starts() {
     w.alice.flush_net(&w.a);
     let link = w.offer().unwrap().link;
     let old = relink(&link, |raw| raw[0] = 1);
-    w.phone
-        .dispatch(&w.n, "ask", IntentBody::RequestDeviceLink { link: old });
+    w.phone.dispatch(
+        &w.n,
+        "ask",
+        IntentBody::RequestDeviceLink {
+            link: old,
+            admission_hash: None,
+        },
+    );
     assert_eq!(
         w.phone.outcome(&w.n, "ask"),
         Some(OutcomeClass::Rejected {
@@ -719,8 +740,14 @@ fn a_version_one_link_is_refused_and_nothing_starts() {
     assert!(w.asked().is_none(), "no ceremony was started");
     // A link of a version nobody defined is not a link.
     let odd = relink(&link, |raw| raw[0] = 9);
-    w.phone
-        .dispatch(&w.n, "odd", IntentBody::RequestDeviceLink { link: odd });
+    w.phone.dispatch(
+        &w.n,
+        "odd",
+        IntentBody::RequestDeviceLink {
+            link: odd,
+            admission_hash: None,
+        },
+    );
     assert_eq!(
         w.phone.outcome(&w.n, "odd"),
         Some(OutcomeClass::Rejected {
@@ -743,8 +770,14 @@ fn a_link_changed_in_transit_never_reaches_the_existing_device() {
             let at = if flip == 1 { 4 } else { flip };
             raw[at] ^= 1;
         });
-        w.phone
-            .dispatch(&w.n, "ask", IntentBody::RequestDeviceLink { link: bent });
+        w.phone.dispatch(
+            &w.n,
+            "ask",
+            IntentBody::RequestDeviceLink {
+                link: bent,
+                admission_hash: None,
+            },
+        );
         w.settle();
         let seen = w.offer().unwrap();
         assert_eq!(
@@ -766,7 +799,14 @@ fn a_second_request_on_the_same_link_is_ignored() {
     let link = w.offer().unwrap().link;
     let mut other = Runtime::new("other-link", &w.net);
     let o = other.open("p-o");
-    other.dispatch(&o, "ask2", IntentBody::RequestDeviceLink { link });
+    other.dispatch(
+        &o,
+        "ask2",
+        IntentBody::RequestDeviceLink {
+            link,
+            admission_hash: None,
+        },
+    );
     settle_all(&mut [(&mut w.alice, &w.a), (&mut w.phone, &w.n), (&mut other, &o)]);
     let pending = w.devices(true).link_requests;
     assert_eq!(pending.len(), 1);
@@ -1824,7 +1864,10 @@ fn first_call_answer_selects_one_of_three_independent_offers() {
     tablet.dispatch(
         &t,
         "ask-tablet",
-        IntentBody::RequestDeviceLink { link: offer.link },
+        IntentBody::RequestDeviceLink {
+            link: offer.link,
+            admission_hash: None,
+        },
     );
     w.settle();
     tablet.flush_net(&t);

@@ -132,7 +132,14 @@ impl Fleet {
             })
             .unwrap()
             .link;
-        rt.dispatch(&ctx, "ask", IntentBody::RequestDeviceLink { link });
+        rt.dispatch(
+            &ctx,
+            "ask",
+            IntentBody::RequestDeviceLink {
+                link,
+                admission_hash: None,
+            },
+        );
         self.rts.push(rt);
         self.ctxs.push(ctx);
         self.on.push(true);

@@ -118,8 +118,8 @@ export interface RequestContactByAddress extends IntentBase { readonly kind: "Re
 // shared code, then explicitly approves or rejects. There is no field or intent for a link without enrollment notice.
 /** New device: create a short-lived link offer to show as a QR code or link. */
 export interface OfferDeviceLink extends IntentBase { readonly kind: "OfferDeviceLink" }
-/** Existing device: open a scanned/pasted `om:link/` offer. Produces a LinkRequestView; links nothing by itself. */
-export interface RequestDeviceLink extends IntentBase { readonly kind: "RequestDeviceLink"; readonly link: string }
+/** New device: open a scanned/pasted `om:link/` offer. Produces a LinkRequestView; links nothing by itself. `admissionHash` (64 lowercase hex): the hash of an admission secret this device made, so that it can use the Beacon the link names (ADR-0377). */
+export interface RequestDeviceLink extends IntentBase { readonly kind: "RequestDeviceLink"; readonly link: string; readonly admissionHash?: string }
 /** Existing device: explicit approval after the user compared the verification code. Core may still need authorization. */
 export interface ApproveDeviceLink extends IntentBase { readonly kind: "ApproveDeviceLink"; readonly requestId: string; readonly confirmation: ConfirmationToken }
 export interface RejectDeviceLink extends IntentBase { readonly kind: "RejectDeviceLink"; readonly requestId: string }

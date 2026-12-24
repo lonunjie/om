@@ -24,7 +24,7 @@ describe("Settings > Your Home over the real configuration", () => {
       expect(await s.probe(bad)).toEqual({ kind: "invalid_url", reason });
     }
     expect(urls).toEqual([]); // nothing was requested for an unacceptable address
-    expect(await s.probe(" https://home.example/ ")).toEqual({ kind: "ok", baseUrl: "https://home.example", providerId: "test-home", health: "healthy", admission: false });
+    expect(await s.probe(" https://home.example/ ")).toEqual({ kind: "ok", baseUrl: "https://home.example", providerId: "test-home", health: "healthy", admission: false, devices: false });
     expect(urls).toEqual(["https://home.example/.well-known/om-provider-capabilities"]);
   });
 
@@ -63,9 +63,9 @@ describe("no link-based way to set the Home", () => {
     return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(n) && !/\.test\./.test(n) ? [p] : [];
   });
 
-  it("the stored choice is written only by saveRelayUrl, which only the Settings screen's services and the first-run setup page's services call (both from typed text), and by the one guest join (ADR-0354), which stores the inviter's service only after the person tapped Join and that service accepted their pass", () => {
+  it("the stored choice is written only by saveRelayUrl, which only the Settings screen's services and the first-run setup page's services call (both from typed text), and by the one guest join (ADR-0354), which stores the inviter's service only after the person tapped Join and that service accepted their pass, and by 'I already use OM' (ADR-0377), from the device link the person scanned or typed on that page", () => {
     const callers = files(join(here, "..")).filter((f) => /saveRelayUrl/.test(readFileSync(f, "utf8"))).map((f) => f.slice(join(here, "..").length + 1));
-    expect(callers.sort()).toEqual(["core/homeSettings.ts", "core/providerConfig.ts", "core/relaySetup.ts", "join/host.ts"]);
+    expect(callers.sort()).toEqual(["core/existingBeacon.ts", "core/homeSettings.ts", "core/providerConfig.ts", "core/relaySetup.ts", "join/host.ts"]);
   });
 
   it("services are added or left only by the Settings screen's services (typed text, then a tap), never by a link", () => {
@@ -74,7 +74,7 @@ describe("no link-based way to set the Home", () => {
   });
 
   it("configuration never reads the page address, so a link cannot point the app at a Home", () => {
-    for (const f of ["providerConfig.ts", "homeSettings.ts", "relaySetup.ts", "ConfiguredApp.tsx"]) {
+    for (const f of ["providerConfig.ts", "homeSettings.ts", "relaySetup.ts", "existingBeacon.ts", "ConfiguredApp.tsx"]) {
       expect(readFileSync(join(here, f), "utf8"), f).not.toMatch(/location|URLSearchParams|document\.referrer|window\.name/);
     }
   });

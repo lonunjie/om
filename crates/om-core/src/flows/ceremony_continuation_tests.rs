@@ -162,6 +162,7 @@ impl Fx {
                 received_ms: NOW_MS,
                 resp_x25519: hex(&crypto::pqxdh::x25519_pub(&resp_x)),
                 resp_kem: hex(&crypto::pqxdh::mlkem_pub(&resp_seed)),
+                admission_hash: String::new(),
             }),
             introduced: vec![],
             history_sent: 0,
@@ -224,6 +225,7 @@ impl Fx {
             resp_x25519: hex(&resp_x).into(),
             resp_kem_seed: hex(&resp_seed).into(),
             resp_key: Default::default(),
+            shares_beacon: false,
         });
         Fx {
             rng,

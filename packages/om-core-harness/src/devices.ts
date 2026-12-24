@@ -273,7 +273,7 @@ export function createDeviceSim(clock: () => number) {
         if (o.state !== "waiting_for_scan") return rejected("conflict"); // one offer, one device
         return effect({ kind: "Committed" }, () => {
           const requestId = `lr-${String(++seq)}`;
-          const view: LinkRequestView = { requestId, operationId: intent.operationId, deviceLabel: "New device", verificationCode: o.code, expiresAt: o.expiresAt, state: "awaiting_approval" };
+          const view: LinkRequestView = { requestId, operationId: intent.operationId, deviceLabel: "New device", verificationCode: o.code, expiresAt: o.expiresAt, state: "awaiting_approval", sharesBeacon: intent.admissionHash !== undefined };
           joins.set(profileId, { token: parsed.token, view });
           o.joiner = profileId;
           o.state = "awaiting_approval";
@@ -390,13 +390,13 @@ export function createDeviceSim(clock: () => number) {
       return true;
     },
     /** A brand-new device outside every seeded profile opens an offer a seeded existing device made (for tests of the EXISTING device's screens). */
-    simulateNewDeviceRequest(link: string, label: string): boolean {
+    simulateNewDeviceRequest(link: string, label: string, sharesBeacon = false): boolean {
       const parsed = parseDeviceLink(link);
       const o = parsed.ok ? offers.get(parsed.token) : undefined;
       const owner = o?.owner == null ? undefined : accounts.get(o.owner);
       if (!o || !owner || o.state !== "waiting_for_scan" || o.operationId === null) return false;
       const requestId = `lr-${String(++seq)}`;
-      const rec: RequestRec = { token: parsed.ok ? parsed.token : "", view: { requestId, operationId: o.operationId, deviceLabel: label, verificationCode: o.code, expiresAt: o.expiresAt, state: "awaiting_approval" } };
+      const rec: RequestRec = { token: parsed.ok ? parsed.token : "", view: { requestId, operationId: o.operationId, deviceLabel: label, verificationCode: o.code, expiresAt: o.expiresAt, state: "awaiting_approval", sharesBeacon } };
       owner.requests.set(requestId, rec);
       o.request = rec;
       o.state = "awaiting_approval";

@@ -31,7 +31,14 @@ fn link(
         .link;
     let mut phone = Runtime::new("phone-bd", net);
     let n = phone.open("p-n");
-    phone.dispatch(&n, "ask", IntentBody::RequestDeviceLink { link });
+    phone.dispatch(
+        &n,
+        "ask",
+        IntentBody::RequestDeviceLink {
+            link,
+            admission_hash: None,
+        },
+    );
     settle_all(&mut [(&mut f.rt, &f.ctx), (&mut phone, &n)]);
     let pending: DevicesView = f.rt.query(Query::GetDevices { ctx: f.ctx.clone() });
     let request_id = pending.link_requests[0].request_id.clone();

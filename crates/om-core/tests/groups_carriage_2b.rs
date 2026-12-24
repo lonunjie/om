@@ -563,7 +563,14 @@ fn a_messaging_only_device_joins_a_room() {
         })
         .unwrap()
         .link;
-    phone_rt.dispatch(&pc, "ask", IntentBody::RequestDeviceLink { link });
+    phone_rt.dispatch(
+        &pc,
+        "ask",
+        IntentBody::RequestDeviceLink {
+            link,
+            admission_hash: None,
+        },
+    );
     let pc2 = pc.clone();
     let three = |ps: &mut Vec<P>, ph: &mut Runtime| {
         let (a, c) = (ps[0].ctx.clone(), ps[1].ctx.clone());

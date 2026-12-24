@@ -150,6 +150,20 @@ A Home with owner admission advertises `om.relay.release.v1` and tells its owner
 
 Rules. (1) Owner-only: the owner's admission secret in `om-admission`; a guest's admission secret is refused. (2) The version never appears in `ProviderCapabilities` or any other public answer, so nobody can search for Homes that are behind on updates. (3) It is the Home's own statement, useful for offering an update and never evidence of integrity: a reader makes no trust, floor or interoperability decision from it. (4) Another implementation may omit the feature. (5) The JSON body is recorded as D159 in the relay status, on the same ground as D29.
 
+### 3.7 Device admissions (ADR-0377, feature `om.devices.v1`)
+
+A Home with owner admission and the guest registry advertises `om.devices.v1` and the limit `max_device_admissions` (16). It lets one person's linked devices share the Home, each with an admission secret of its own. A device makes its secret itself; only `admissionHash` of it reaches the Home, brought by the holder of the Home's main secret (a secret whose hash the deployment lists).
+
+| Operation | Binding | Body | Answer | Failures |
+|---|---|---|---|---|
+| admit device | `POST /v1/devices` | JSON `{ admission_hash }`, 64 lowercase hex digits | empty; a repeat is answered alike | `unauthorized`; `quota` (16 live); `revoked` (this hash was removed before) |
+| list devices | `GET /v1/devices` | none | `{ devices: [{ admission_hash, admitted_at, state }] }`: no names (the Home has none) | `unauthorized` |
+| remove device | `DELETE /v1/devices/{admission_hash}` | none | empty, idempotent, also for an unknown hash | `unauthorized` |
+
+`not_found` on any of them: the Home predates the feature or does not offer it.
+
+Rules. (1) All three need the main secret; a device admission is refused. (2) A live device's admission secret is accepted, in the same `om-admission` header, for the owner's everyday acts, with the owner's ordinary limits: creating queues, key pools, descriptors and introduction services; storing blobs; registering push; creating a recovery record or inbox; writing and deleting publication pages; TURN leases and forwarding rooms; minting guest passes; the usage and release reads. (3) It is refused for: device admissions, listing and removing guests, and the media setting. (4) From removal on, the secret creates nothing, its unredeemed guest passes are void, and queues made under it answer a deposit with a good capability `moved`, without detail or a replacement locator (section 4). Those queues can be drained until 30 days after the removal, announce it as in section 3.4 rule 7, and then retire. Key pools, descriptors and introduction services last written under it close as in section 3.4 rule 8. (5) A removed hash is not admitted again; it is forgotten 60 days after removal, when all it made has closed. (6) The hash is public, not a capability, so it may appear in a path. (7) The Home stores hashes, times and which resources each admission made. It learns no account, device identifier or name, and an admission is no evidence of who holds it: only the account's own signed state says which devices are the person's.
+
 ## 4. Error behavior
 
 Errors are structured `HomeError` values from [`spec/registries/om-home-errors.json`](../registries/om-home-errors.json). A client may retry only errors

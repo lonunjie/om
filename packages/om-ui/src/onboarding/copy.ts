@@ -205,6 +205,13 @@ export interface RelaySetupCopy {
   readonly heading: string;
   /** The small link under the one big card that opens the other ways. */
   readonly otherWays: string;
+  /** "I already use OM": this device joins the Beacon of the person's other device, with no sign-in (ADR-0377). */
+  readonly useExisting: {
+    readonly choice: string;
+    readonly line: string;
+    readonly checking: string;
+    readonly failed: Readonly<Record<"not_a_link" | "unreachable" | "too_old" | "failed", string>>;
+  };
   /** The small disclosure that holds details a person does not need to go on. */
   readonly learnMore: string;
   /** The line under each not-built way: it is coming later. */

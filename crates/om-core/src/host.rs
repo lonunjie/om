@@ -278,6 +278,20 @@ pub enum NetCall {
         mailbox: Vec<u8>,
         relay_uri: String,
     },
+    /// Device admission (ADR-0377, home-api.md 3.7): have the own Home `relay_uri` accept the admission secret whose hash
+    /// this is, which a new device made for itself. Idempotent. `NotFound`: the Home predates the feature.
+    /// `Rejected{unauthorized}`: this device does not hold the Home's main secret.
+    AdmitDevice {
+        relay_uri: String,
+        #[serde(with = "hexs")]
+        admission_hash: Vec<u8>,
+    },
+    /// Ends that admission. Idempotent, also for a hash the Home does not know.
+    RemoveDeviceAdmission {
+        relay_uri: String,
+        #[serde(with = "hexs")]
+        admission_hash: Vec<u8>,
+    },
     /// STUB (recovery, work group E): deliver a `signed-RecoveryRequest` to every route of the account's Home(s)
     /// (`RecoveryRequestFanout` in `home-api.cddl`). No Home implements it yet, so the stock adapters answer
     /// `Rejected{unsupported}`; Core never relies on it. The recovering device is Slice 4.

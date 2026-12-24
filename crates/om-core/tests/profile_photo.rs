@@ -195,7 +195,14 @@ fn link_phone(
         })
         .unwrap()
         .link;
-    phone.dispatch(n, "ask", IntentBody::RequestDeviceLink { link });
+    phone.dispatch(
+        n,
+        "ask",
+        IntentBody::RequestDeviceLink {
+            link,
+            admission_hash: None,
+        },
+    );
     settle_all(&mut [(&mut *alice, a), (&mut *carol, c), (&mut *phone, n)]);
     let devices: DevicesView = alice.query(Query::GetDevices { ctx: a.clone() });
     let request_id = devices.link_requests[0].request_id.clone();

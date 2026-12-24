@@ -100,6 +100,8 @@ export const bridgeTestCopy: BridgeCopy = {
     not_found: "OM couldn’t find the bridge for this change.",
     too_large: "The bridge details exceed the size limit.",
     peer_recovering: "A participant is recovering their OM identity.",
+    beacon_too_old: "Update your Beacon first: open Settings, then Your Beacon.",
+    not_beacon_owner: "Only the device you set your Beacon up on can do this.",
   },
   needsAction: {
     authorize_with_device: "Approve this change on an authorized device.",

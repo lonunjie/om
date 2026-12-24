@@ -61,6 +61,7 @@ export function LinkReview({ services, copy, operationId, ops, onDone }: LinkRev
           <Text as="p" size="sm" tone="secondary">{c.expires(request.expiresAt)}</Text>
           <p className="om-devices__warning">{c.warning}</p>
           <Text as="p">{c.announce}</Text>
+          {request.sharesBeacon ? <Text as="p">{c.sharesBeacon}</Text> : null}
         </>
       ) : null}
       {open ? (
@@ -69,7 +70,7 @@ export function LinkReview({ services, copy, operationId, ops, onDone }: LinkRev
           <Button onClick={() => { decide("reject"); }}>{c.reject}</Button>
         </div>
       ) : null}
-      <OperationStatus state={op.state} copy={{ ...copy.outcome, rejected: { ...copy.outcome.rejected, quota: copy.notice.tooManyOwed, too_large: copy.notice.accountTooLarge, unsupported: copy.notice.recoveredAlone, policy_denied: copy.notice.historyNotCheckable } }} done={decision === "reject" ? c.rejectedDone : c.linked} />
+      <OperationStatus state={op.state} copy={{ ...copy.outcome, rejected: { ...copy.outcome.rejected, quota: request.sharesBeacon ? c.beaconFull : copy.notice.tooManyOwed, too_large: copy.notice.accountTooLarge, unsupported: copy.notice.recoveredAlone, policy_denied: copy.notice.historyNotCheckable } }} done={decision === "reject" ? c.rejectedDone : c.linked} />
       <div className="om-settings__actions"><Button variant="quiet" onClick={onDone}>{c.done}</Button></div>
     </section>
   );

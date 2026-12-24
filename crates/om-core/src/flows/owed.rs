@@ -315,6 +315,7 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
     pub(crate) fn owed_tick(&mut self) {
         self.flush_owed_acks();
         self.owed_reconcile();
+        self.reconcile_device_admissions();
         let mut sibs: Vec<String> = self
             .st
             .app

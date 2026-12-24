@@ -52,6 +52,7 @@ One account problem would stop both. The setup says so and creates nothing there
 
 - **Removing the device that holds the main secret does not end that secret.** Only the Cloudflare account can replace it (decision 2, "I lost my other device"). Until then a thief holding that unlocked device could still create things on the Beacon. It cannot read messages or speak for the account.
 - Only the device holding the main secret can admit devices. Another device is told to use that one.
+- An approving device that runs an app from before this decision does not know the hash. It links the device without admitting it, so the new device is in the account but cannot use the Beacon until it is removed and linked again. OM on the approving device has to be updated first.
 - An admission can only be ended while the device holding the main secret is online. Until then a removed device can still use space on the Beacon; the account itself has already refused it.
 - The Beacon learns how many devices it admitted and which queues each made. It learns no name, account or device identifier. Separate Beacons showed Cloudflare the same grouping in one account.
 - One Beacon is one point of failure for all devices. A backup in another account (decision 5) is the answer, not a second Beacon beside it.

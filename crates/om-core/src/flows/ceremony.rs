@@ -699,7 +699,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     /// `RequestDeviceLink`: on a profile with no device and no account. The device keys are made here; nothing is
     /// published and no account state exists until an approval verifies.
-    pub(super) fn request_device_link(&mut self, op: &OperationId, link: &str) -> OutcomeClass {
+    pub(super) fn request_device_link(
+        &mut self,
+        op: &OperationId,
+        link: &str,
+        admission_hash: Option<&str>,
+    ) -> OutcomeClass {
         use RejectReason::*;
         let rej = |r| OutcomeClass::Rejected { reason: r };
         if self.st.device.is_some()
@@ -721,6 +726,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if expiry_s > now_s + CEREMONY_TTL_MS / 1000 + 60 {
             return rej(Invalid); // the offering device never makes a longer ceremony
         }
+        // ADR-0377: only the hash is asked for and sent; a secret given here by mistake is refused before anything is sent.
+        let admission = match admission_hash.map(super::device_admission::parse_hash) {
+            Some(None) => return rej(Invalid),
+            Some(Some(h)) => Some(h),
+            None => None,
+        };
         let device = crate::crypto::store::Device::new(self.rng);
         let nonce = self.rand16();
         let label = "New device".to_string();
@@ -729,7 +740,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let mut resp_x = arr32(self.rng);
         let mut resp_seed = [0u8; 64];
         self.rng.fill_bytes(&mut resp_seed);
-        let request = cbor::encode(&V::M(vec![
+        let mut request = vec![
             (0, V::U(M_REQUEST)),
             (1, V::U(1)),
             (2, V::B(device.device_id.to_vec())),
@@ -739,7 +750,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             (6, V::T(label.clone())),
             (7, V::B(crypto::pqxdh::x25519_pub(&resp_x).to_vec())),
             (8, V::B(crypto::pqxdh::mlkem_pub(&resp_seed))),
-        ]));
+        ];
+        if let Some(h) = admission {
+            request.push((9, V::B(h.to_vec())));
+        }
+        let request = cbor::encode(&V::M(request));
         let (resp_x_hex, resp_seed_hex) = (hex(&resp_x), hex(&resp_seed));
         {
             use zeroize::Zeroize;
@@ -788,6 +803,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             resp_x25519: resp_x_hex.into(),
             resp_kem_seed: resp_seed_hex.into(),
             resp_key: SecretHex::default(),
+            shares_beacon: admission.is_some(),
         });
         self.st.device = Some(device);
         self.deposit_ceremony(op, &parts.a_cap, &parts.uri, sealed, false);
@@ -876,6 +892,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if !lc::response_keys_ok(rx, rk) {
             return;
         }
+        // ADR-0377: the hash of the new device's own admission secret, or no such field. A malformed one is no request.
+        let admission_hash = match v.get(9).and_then(|x| x.b()) {
+            Ok(h) if h.len() == 32 => hex(h),
+            Err(_) if v.get(9).is_err() => String::new(),
+            _ => return,
+        };
         let label = sanitize_label(label);
         let label = if label.is_empty() {
             "New device".to_string()
@@ -894,6 +916,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             received_ms: self.now_ms,
             resp_x25519: hex(rx),
             resp_kem: hex(rk),
+            admission_hash,
         };
         if let Some(o) = self.st.app.link_offers.get_mut(op) {
             o.request = Some(rec);
@@ -997,7 +1020,22 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     /// `ApproveDeviceLink` (the confirmation nonce was spent by the caller). All or nothing: on any failure the
     /// profile is exactly as it was before.
-    pub(super) fn approve_device_link(&mut self, request_id: &str) -> OutcomeClass {
+    ///
+    /// A new device that will share this Beacon is admitted there first (ADR-0377); the approval follows when the
+    /// Beacon has said yes.
+    pub(super) fn approve_device_link(
+        &mut self,
+        op: &OperationId,
+        request_id: &str,
+    ) -> OutcomeClass {
+        match self.admit_before_approval(op, request_id) {
+            Ok(true) => OutcomeClass::PendingNetwork,
+            Ok(false) => self.approve_now(request_id),
+            Err(reason) => OutcomeClass::Rejected { reason },
+        }
+    }
+
+    pub(super) fn approve_now(&mut self, request_id: &str) -> OutcomeClass {
         let snapshot = self.st.clone();
         match self.approve_inner(request_id) {
             Ok(()) => OutcomeClass::Committed,
@@ -2806,6 +2844,7 @@ pub fn request_view(st: &ProfileState, op: &str, now_ms: u64) -> Option<LinkRequ
             verification_code: j.code.clone(),
             expires_at: j.expires_at,
             state,
+            shares_beacon: j.shares_beacon,
         });
     }
     let o = st.app.link_offers.get(op)?;
@@ -2823,6 +2862,7 @@ pub fn request_view(st: &ProfileState, op: &str, now_ms: u64) -> Option<LinkRequ
         verification_code: r.code.clone(),
         expires_at: o.expires_at,
         state,
+        shares_beacon: !r.admission_hash.is_empty(),
     })
 }
 
@@ -3435,6 +3475,7 @@ mod tests {
             resp_x25519: Default::default(),
             resp_kem_seed: Default::default(),
             resp_key: Default::default(),
+            shares_beacon: false,
         };
         let live = receiver_view(&j);
         assert_eq!(live.state, HistoryTransferState::InProgress);

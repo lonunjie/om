@@ -1,8 +1,15 @@
+# 2026-12-24 PHT — One Beacon for all of a person's devices; relay 0.6.0 (not released)
+
+- **A second device uses the first one's Beacon** ([ADR-0377](decisions/ADR-0377-one-beacon-per-person-and-nothing-left-behind.md), decision 1), with no Cloudflare sign-in: on the first setup page choose "I already use OM" and scan the other device's code. The new device makes its own admission secret and sends only its hash, sealed; the approving device has the Beacon admit it. Removing the device from the account ends it there.
+- **Relay 0.6.0, over 0.5.0:** device admissions (`om.devices.v1`, `/v1/devices`, [home-api 3.7](spec/protocol/home-api.md)). No storage migration. An owner updates their Beacon once before another device can share it; an older one is recognised and said to need the update.
+- Decisions 2 to 5 of ADR-0377 are recorded and not built.
+- Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-24 PHT — Web app 0.4.1: typed words are kept (not released)
 
 - **Web app 0.4.1, over 0.4.0:** typed text is no longer lost in cases found where the app or a message box is replaced, a channel post is sending, or OM is locking. Notes: [`docs/releases/om-web-0.4.1.md`](docs/releases/om-web-0.4.1.md).
-- Setup for your own Beacon says "Continue to Cloudflare" and explains what a Beacon is ([ADR-0376](decisions/ADR-0376-setup-names-cloudflare-and-explains-the-beacon.md)); a new plain article, [`docs/HOW_OM_WORKS.md`](docs/HOW_OM_WORKS.md). Invited people see no change.
-- The web app's version is now 0.4.1 (the Android host takes its version from it). The relay stays at 0.5.0.
+- Setup for your own Beacon says "Continue to Cloudflare" and explains what a Beacon is ([ADR-0376](decisions/ADR-0376-setup-names-cloudflare-and-explains-the-beacon.md)); a new plain article, [`docs/HOW_OM_WORKS.md`](docs/HOW_OM_WORKS.md). Invited people see the same words.
+- The web app's version is now 0.4.1 (the Android host takes its version from it). It goes with relay 0.6.0 (above).
 - Nothing was signed or published as 0.4.1. Not independently audited; no security claims.
 
 # 2026-12-23 PHT — Release notes for relay 0.5.0 and web app 0.4.0 (not released)

@@ -76,7 +76,7 @@ export const testCopy: OnboardingCopy = {
   },
   relay: {
     heading: "Set up your delivery service",
-    otherWays: "Other ways", learnMore: "Learn more", advancedIntro: "Coming later", later: { items: ["Install on your own server"] },
+    otherWays: "Other ways", useExisting: { choice: "I already use OM", line: "Add this device", checking: "Looking for your Beacon", failed: { not_a_link: "Not a usable link", unreachable: "Beacon did not answer", too_old: "Update your Beacon first", failed: "Could not save" } }, learnMore: "Learn more", advancedIntro: "Coming later", later: { items: ["Install on your own server"] },
     cloudflare: {
       steps: ["Copy your setup value.", "Open Cloudflare setup.", "Paste your setup value and deploy.", "Come back and paste the address."],
       addressExample: "Looks like https://om-relay.you.workers.dev", protect: "Protect that Cloudflare account with a passkey.", open: "Open Cloudflare setup", opensNewTab: "(opens in a new tab)", openAgain: "You can use this button again.",

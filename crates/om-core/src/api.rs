@@ -46,6 +46,10 @@ pub enum RejectReason {
     /// because their new device is not yet one this verifier may encrypt to. Nothing is queued; the message is not
     /// lost, it was never sent. Not retryable until the recovery ends.
     PeerRecovering,
+    /// The Beacon runs a release that cannot admit another device (ADR-0377): it has to be updated first.
+    BeaconTooOld,
+    /// Only the device that set the Beacon up can admit another to it (ADR-0377).
+    NotBeaconOwner,
 }
 
 impl RejectReason {
@@ -459,8 +463,12 @@ pub enum IntentBody {
         lookup_operation_id: OperationId,
     },
     OfferDeviceLink,
+    /// `admission_hash` (64 lowercase hex): the hash of an admission secret this device made for the Beacon the link
+    /// names, so that it can share it (ADR-0377). Absent when the device has a Beacon of its own.
     RequestDeviceLink {
         link: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        admission_hash: Option<String>,
     },
     /// On a profile with no device and no account: the person who lost every device enters the recovery key (as shown
     /// at creation, groups of four, any case, spaces or dashes) and the Home address. Core checks the key's checksum
@@ -1555,6 +1563,8 @@ pub struct LinkRequestView {
     pub verification_code: String,
     pub expires_at: u64,
     pub state: LinkRequestState,
+    /// The new device asks to use this person's Beacon instead of one of its own (ADR-0377).
+    pub shares_beacon: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
