@@ -14,6 +14,8 @@ export interface MoreServicesProps {
   readonly more: MoreHomesServices;
   readonly copy: HomeCopy;
   readonly copyText?: (text: string) => Promise<boolean>;
+  /** Passed to the sign-in (ADR-0377 decision 4). */
+  readonly onUseExisting?: () => void;
 }
 
 type Probe = HomeProbeResult | "checking";
@@ -30,7 +32,7 @@ type Move =
  * Lists every service with how it is doing, adds a backup the same way the first one was set up, and moves chats off a service.
  * Nothing is fetched or stored here: the host probes, stores and tells Core. A change takes effect when the host reconnects.
  */
-export function MoreServices({ services, more, copy, copyText }: MoreServicesProps) {
+export function MoreServices({ services, more, copy, copyText, onUseExisting }: MoreServicesProps) {
   const a = copy.advanced;
   // A return from the vendor's sign-in page (ADR-0349) opens this part and the add steps, which finish the setup.
   const signInReturn = more.setup.cloudflare?.isReturn() === true;
@@ -93,7 +95,7 @@ export function MoreServices({ services, more, copy, copyText }: MoreServicesPro
               </ul>
             </section>
 
-            <AddBackup services={services} more={more} copy={copy} {...(copyText === undefined ? {} : { copyText })} onAdded={() => { setReconnect("added"); }} />
+            <AddBackup services={services} more={more} copy={copy} {...(copyText === undefined ? {} : { copyText })} {...(onUseExisting === undefined ? {} : { onUseExisting })} onAdded={() => { setReconnect("added"); }} />
 
             <section className="om-settings__group" aria-labelledby="om-more-move-h">
               <Text as="h2" size="lg" weight="bold" id="om-more-move-h">{a.move.heading}</Text>
@@ -169,6 +171,7 @@ function ServiceRow({ index, item, role, probe, copy, move, canMove, onAsk, onCa
 }
 
 interface AddProps {
+  readonly onUseExisting?: () => void;
   readonly services: HomeSettingsServices;
   readonly more: MoreHomesServices;
   readonly copy: HomeCopy;
@@ -179,7 +182,7 @@ interface AddProps {
 type Value = { readonly k: "loading" } | { readonly k: "failed" } | { readonly k: "ready"; readonly hex: string };
 
 /** The first-run steps again, for a second service: the same setup value and one-tap setup, then the typed address is checked and stored. */
-function AddBackup({ services, more, copy, copyText, onAdded }: AddProps) {
+function AddBackup({ services, more, copy, copyText, onUseExisting, onAdded }: AddProps) {
   const a = copy.advanced.add;
   const r = a.relay;
   const [open, setOpen] = useState(() => more.setup.cloudflare?.isReturn() === true);
@@ -247,7 +250,7 @@ function AddBackup({ services, more, copy, copyText, onAdded }: AddProps) {
             {returning ? <Text as="p" role="status">{r.setup.welcomeBack}</Text> : null}
             <Text as="p">{a.intro}</Text>
             {more.setup.cloudflare === undefined ? null : (
-              <CloudflareSignIn services={more.setup.cloudflare} copy={r.cloudflare.signIn} idPrefix="om-more" onConnected={() => { if (mounted.current) { setOpen(false); setReturning(false); onAdded(); } }} />
+              <CloudflareSignIn services={more.setup.cloudflare} copy={r.cloudflare.signIn} idPrefix="om-more" onConnected={() => { if (mounted.current) { setOpen(false); setReturning(false); onAdded(); } }} {...(onUseExisting === undefined ? {} : { onUseExisting })} />
             )}
             {more.setup.cloudflare === undefined ? null : <Text as="p" size="sm" tone="secondary">{r.cloudflare.otherWay}</Text>}
             <ol className="om-settings__list">{r.cloudflare.steps.map((step) => <li key={step}>{step}</li>)}</ol>

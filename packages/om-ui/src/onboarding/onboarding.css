@@ -122,6 +122,8 @@
 .om-onb__choice[data-primary] .om-onb__choice-label { font-size: var(--om-text-xl-size); line-height: var(--om-text-xl-line); }
 .om-onb__choice[data-primary] .om-onb__choice-line { color: var(--om-color-text-primary); }
 .om-onb__others { display: flex; flex-direction: column; gap: var(--om-space-2); align-items: stretch; }
+/* The question before the name on an invitation (ADR-0377 decision 4): one line, above the field. */
+.om-onb__ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--om-space-1) var(--om-space-3); }
 .om-onb__others-toggle { align-self: center; display: inline-flex; align-items: center; gap: var(--om-space-1); min-block-size: var(--om-target-min); padding-inline: var(--om-space-3); border: 0; background: none; color: var(--om-color-accent); font: inherit; font-weight: var(--om-weight-medium); cursor: pointer; }
 .om-onb__others-toggle svg { inline-size: 1rem; block-size: 1rem; transform: rotate(90deg); transition: transform var(--om-motion-quick) var(--om-ease-move); }
 .om-onb__others-toggle[aria-expanded="true"] svg { transform: rotate(-90deg); }

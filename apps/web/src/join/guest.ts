@@ -95,11 +95,14 @@ export function takeJoin(store: Store | null = local()): { readonly name: string
 }
 export function forgetJoin(store: Store | null = local()): void { try { store?.removeItem(NAME_KEY); } catch { /* nothing */ } }
 
-/** "Already using OM on another device?" (ADR-0354 decision 7): the person takes a guest place only to reach the device-linking page; they never get a second identity. */
-const LINK_KEY = "om.guest-linking-v1";
-export const markLinking = (): void => { try { globalThis.sessionStorage.setItem(LINK_KEY, "1"); } catch { /* the page then shows the invite as usual */ } };
-export const isLinking = (): boolean => { try { return globalThis.sessionStorage.getItem(LINK_KEY) === "1"; } catch { return false; } };
-export const clearLinking = (): void => { try { globalThis.sessionStorage.removeItem(LINK_KEY); } catch { /* nothing */ } };
+/**
+ * "Use my existing OM instead" (ADR-0377 decision 4): set once the new account is closed, so that after the wipe and its reload this device
+ * opens on the page that links it to the other one. Kept until it is linked or the person goes back.
+ */
+const EXISTING_KEY = "om.use-existing-v1";
+export const markUseExisting = (): void => { try { local()?.setItem(EXISTING_KEY, "1"); } catch { /* first run then opens as usual */ } };
+export const wantsExisting = (): boolean => { try { return local()?.getItem(EXISTING_KEY) === "1"; } catch { return false; } };
+export const clearUseExisting = (): void => { try { local()?.removeItem(EXISTING_KEY); } catch { /* nothing */ } };
 
 /**
  * "Set up on my own instead" (ADR-0354). Kept for this tab, against the pass it was chosen for: a reload (a phone drops a tab left in the

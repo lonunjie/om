@@ -30,7 +30,7 @@ import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
-import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, scannerCopy, homeCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy } from "../copy/en";
+import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { CopyNotice } from "../CopyNotice";
@@ -151,7 +151,7 @@ export interface ShellProps {
   readonly invite?: { readonly platform: OnboardingPlatform; readonly renderQr: (payload: string) => ReactNode; readonly shareLink?: (coreLink: string) => string };
   /** An invitation link that was opened here, and the chat it is expected to add. */
   /** Chatting first on the inviter's service (ADR-0354): a bar after an hour, and sending waits after a day. */
-  readonly guest?: { readonly stage: GuestStage; readonly onFinished: () => void; /** The inviter wrote back for the first time (the bar then waits one hour of use). */ readonly replied: boolean; readonly onReply: (at: number) => void; /** The guest place ends (unix seconds, R-266): the bar shows at once and says by when. */ readonly closesAt?: number };
+  readonly guest?: { /** Still on a friend's Beacon. */ readonly active: boolean; /** The new account was closed to use another OM (ADR-0377 decision 4). */ readonly onSwitched: () => void; readonly stage: GuestStage; readonly onFinished: () => void; /** The inviter wrote back for the first time (the bar then waits one hour of use). */ readonly replied: boolean; readonly onReply: (at: number) => void; /** The guest place ends (unix seconds, R-266): the bar shows at once and says by when. */ readonly closesAt?: number };
   readonly incoming?: {
     /** The opened link's token: the shell asks "Accept this invite?" until it is accepted or declined. */
     readonly token: string | null;
@@ -181,6 +181,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const me = useActiveProfile();
   useEffect(() => { setInviterName(me?.label); }, [me?.label]);
   const guestSignIn = home?.more?.setup.cloudflare;
+  // "Use my existing OM instead" (ADR-0377 decision 4): for an invited person still on a friend's Beacon, with no other profile here (first run then opens).
+  const canUseExisting = guest?.active === true && onIdentityClosed !== undefined && deleting?.othersHere === 0;
+  const [usingExisting, setUsingExisting] = useState(false);
   const { profiles } = useProfiles();
   const expressive = expressiveHost !== undefined && services.client.expressive?.available() === true
     ? { ...expressiveHost, ...(capture?.files === undefined ? {} : { files: capture.files }), copy: expressiveCopy } : undefined;
@@ -230,6 +233,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     return () => { live = false; };
   }, [draftSync]);
   const list = useConversationList(services);
+  // Kept from the first draw: the sign-in stops being "a return" once its permission is taken, and the part that shows its answer must stay open.
+  const [signInReturned] = useState(() => home?.more?.setup.cloudflare?.isReturn() === true);
+  const unconnected = list.status === "ready" ? list.value.filter((c) => c.relationship !== "active").length : 0; // people nobody can tell if the profile is closed now
   const { share, clear: clearShare } = useIncomingShare(shareStore);
   const [shared, setShared] = useState<ReadonlyMap<ConversationId, readonly PickedFile[]>>(() => new Map());
   // A share is offered from the chat list: only a chat the person picks after it arrived receives it.
@@ -536,6 +542,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // A registered setting is offered when its section is, and (for these) when the host supplies what it needs.
   const keyNeeds: Readonly<Partial<Record<SettingKey, boolean>>> = {
     "beacon.guests": home?.guests !== undefined, "beacon.freeUse": home?.freeUse !== undefined, "beacon.update": home?.update !== undefined, "beacon.repair": home?.repair !== undefined, "beacon.moreServices": home?.more !== undefined, "privacy.safetyCode": safetyCode !== undefined,
+    "devices.useExisting": canUseExisting,
     // Install OM shows only while OM is not installed and this browser can install it (or, on iOS, be told how).
     "help.install": installState.kind === "promptable" || installState.kind === "ios-manual",
     // The personal invite opens the usual invite sheet; "Support development" shows only when the build carries a link.
@@ -557,6 +564,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     sectionToShow.current = section === undefined && key === undefined ? undefined : { ...(section === undefined ? {} : { section }), ...(key === undefined ? {} : { key }) };
     go({ kind: "settings", page });
   }, [go]);
+  const onUseExisting = canUseExisting ? (): void => { setUsingExisting(true); openSettings("devices", "devices", "devices.useExisting"); } : undefined;
   useEffect(() => {
     const target = sectionToShow.current;
     if (target === undefined || settings === null) return;
@@ -825,9 +833,16 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       switch (section) {
         case "devices": return (
           <div data-setting="devices.linked">
-            <DevicesScreen services={services} copy={devicesCopy} showNotices={false} scanQr={inviteScan.scanQr} recoveryPaused={{ ...replaceRecoveryCopy, open: () => { openSettings("privacy", "recovery"); } }} renderQr={(payload) => <QrCode payload={payload} />} />
+            <DevicesScreen services={services} copy={canUseExisting ? guestDevicesCopy : devicesCopy} showNotices={false} scanQr={inviteScan.scanQr} recoveryPaused={{ ...replaceRecoveryCopy, open: () => { openSettings("privacy", "recovery"); } }} renderQr={(payload) => <QrCode payload={payload} />} />
             {expressive === undefined ? null : <Text as="p">{expressive.copy.perDevice}</Text>}
             {devicesExtra}
+            {!canUseExisting ? null : (
+              <div data-setting="devices.useExisting">
+                {usingExisting
+                  ? <DeleteIdentityScreen services={services} unconnected={unconnected} onClosed={() => { guest.onSwitched(); onIdentityClosed(); }} switching={{ onBack: () => { setUsingExisting(false); } }} />
+                  : <><Text as="p">{useExistingCopy.ask}</Text><Button variant="quiet" onClick={() => { setUsingExisting(true); }}>{useExistingCopy.open}</Button></>}
+              </div>
+            )}
           </div>
         );
         case "delivery": return home === undefined ? null : (
@@ -837,7 +852,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             {home.freeUse === undefined ? null : <Tiered setting="beacon.freeUse"><FreeUse services={home.freeUse} copy={freeUseCopy} /></Tiered>}
             <Tiered setting="beacon.service"><HomeScreen services={home} copy={homeCopy} showMore={false} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} /></Tiered>
             {home.guests === undefined ? null : <Tiered setting="beacon.guests"><GuestsList services={home.guests} /></Tiered>}
-            {home.more === undefined ? null : <Tiered setting="beacon.moreServices"><MoreServices services={home} more={home.more} copy={homeCopy} {...(invite === undefined ? {} : { copyText })} /></Tiered>}
+            {home.more === undefined ? null : <Tiered setting="beacon.moreServices"><MoreServices services={home} more={home.more} copy={homeCopy} {...(onUseExisting === undefined ? {} : { onUseExisting })} {...(invite === undefined ? {} : { copyText })} /></Tiered>}
           </>
         );
         case "protection": return (
@@ -874,7 +889,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         case "storageUsed": return <Tiered setting="storage.used"><StorageUsed /></Tiered>;
         case "diagnostics": return <Tiered setting="advanced.diagnostics"><Diagnostics {...(display === undefined ? {} : { theme: display.value.appearance })} {...(invite === undefined ? {} : { copyText })} /></Tiered>;
         case "rawEditor": return <Tiered setting="advanced.editAll"><EditAllSettings isOn={keyOn} values={rawValues} onOpen={(key) => { const e = settingEntry(key); if (e !== undefined) openSettings(e.page, e.section, key); }} /></Tiered>;
-        case "delete": return onIdentityClosed === undefined ? null : <Tiered setting="profile.delete"><DeleteIdentityScreen services={services} onClosed={onIdentityClosed} guest={guest !== undefined} ownChannels={channels?.getSnapshot().channels.filter((ch) => ch.own).length ?? 0} {...deleting} /></Tiered>;
+        case "delete": return onIdentityClosed === undefined ? null : <Tiered setting="profile.delete"><DeleteIdentityScreen services={services} unconnected={unconnected} onClosed={onIdentityClosed} guest={guest?.active === true} ownChannels={channels?.getSnapshot().channels.filter((ch) => ch.own).length ?? 0} {...deleting} /></Tiered>;
         case "photo": return null; // on the profile card (ADR-0357)
         case "addProfile": return onAddProfile === undefined ? null : (
           <ul className="om-menu__list">
@@ -909,7 +924,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       </section>
     );
     // A return from the vendor's sign-in (ADR-0349) finishes in "More than one Beacon", which lives in the fold: open it then.
-    const moreOpen = settings === "beacon" && home?.more?.setup.cloudflare?.isReturn() === true;
+    const moreOpen = settings === "beacon" && signInReturned;
     return (
       <>
         <AppShell
@@ -988,7 +1003,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               repair={home?.repair} onRepair={() => { openSettings("beacon", "delivery", "beacon.repair"); }}
               guest={guest !== undefined && (guest.stage === "bar" || (guest.closesAt !== undefined && guest.stage !== "send_waits")) ? {
                 closing: guest.closesAt !== undefined, occurrence: String(guest.closesAt ?? "setup"),
-                body: <GuestBar variant="bar" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />,
+                body: <GuestBar variant="bar" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(onUseExisting === undefined ? {} : { onUseExisting })} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />,
               } : undefined}
             />
             {expressive === undefined ? null : <div className="om-page"><ExpressivePackImport services={services} surface={expressive} /></div>}
@@ -1109,7 +1124,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             trailing={<OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />}
           />
         ) : guest?.stage === "send_waits" && selected !== null ? (
-          <GuestBar variant="composer" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />
+          <GuestBar variant="composer" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(onUseExisting === undefined ? {} : { onUseExisting })} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />
         ) : selected === null || (list.status === "ready" && list.value.some((c) => c.id === selected && c.relationship === "restored")) ? undefined : (
           <Composer
             key={selected} services={services} conversationId={selected} copy={conversationCopy} {...(peerName === undefined ? {} : { peerName })} {...(peerAccount === undefined ? {} : { peerAccount })} {...(scheduleControl === undefined ? {} : { schedule: scheduleControl })} draft={drafts.get(selected) ?? ""}

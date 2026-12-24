@@ -1,6 +1,6 @@
 # ADR-0377 — One Beacon per person, and nothing left behind (operator decision)
 
-- **Status:** Accepted by the operator (Majal, 2026-12-24). Decisions 1, 2, 3 and 5 are built; decision 4 is decided and not built yet. No security claim: the beta keeps saying "not independently audited; no security claims".
+- **Status:** Accepted by the operator (Majal, 2026-12-24). All five decisions are built. No security claim: the beta keeps saying "not independently audited; no security claims".
 - **Date:** 2026-12-24
 - **Decided by:** operator (one shared Beacon, cleanup on delete); the mechanism follows the design documents below.
 - **Amends:** [ADR-0376](ADR-0376-setup-names-cloudflare-and-explains-the-beacon.md) "You already use OM" points 2 to 5; [ADR-0192](ADR-0192-device-link-ceremony-transcript-mac-and-notice-signer.md) (one optional field in the link request); [ADR-0354](ADR-0354-invite-first-join-on-the-inviters-beacon-and-one-button-setup.md) (the guest registry also keeps device admissions); [ADR-0294](ADR-0294-delete-this-identity-engineering.md) (what deleting a profile offers).
@@ -42,9 +42,11 @@ When the sign-in finds a Beacon this device did not make, the page offers:
 
 As built: the closing notices go first, then the channels, the other devices' admissions and the mailboxes, and only then this device's copy. If a channel or an admission would stay, the page says so and asks before the keys that could still remove it are wiped; a reload returns to it. The Beacon is called removed only when the account's list no longer names it. The offer is made only on the device that holds the main secret, when no other profile there uses the Beacon. A device admission carries no account, so with another profile on the device OM cannot tell whose an admission is: it leaves them and says so. A channel made on another device can be deleted only there, and copies that followers hold stay; the page says both before the confirm. A linked device that closed because its sibling did keeps its own copy until its person clears it.
 
-### 4. An invited person who already uses OM (decided, not built)
+### 4. An invited person who already uses OM
 
 The join path asks first, before anything is created: "Already use OM on another device?" Someone who has already made a new OM may choose **Use my existing OM instead**. That closes the new account through decision 3, so the inviter is told, and then links this device. The page says first that chats begun in the new OM do not move. Two accounts are never merged.
+
+As built: the question stands above the name on the join page. Choosing the existing OM makes nothing and takes no guest place; the other device's link names the Beacon, and the invitation waits until this device is linked. Afterwards the choice is on the guest's Devices page, beside "Finish setting up", and where the sign-in finds a Beacon the person already has. The guest place is then given back as "left", not "moved". It is offered while the person is still a guest and has no other profile on the device; someone who finished setting up deletes the profile and chooses "I already use OM". Core tells only people whose secure connection is finished, so for any closing the page says beforehand when somebody can't be told, and again afterwards.
 
 ### 5. A backup in the same Cloudflare account is not a backup
 

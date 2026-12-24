@@ -11,7 +11,7 @@
 - **Relay 0.6.0, over 0.5.0:** device admissions (`om.devices.v1`, `/v1/devices`, [home-api 3.7](spec/protocol/home-api.md)). No storage migration. An owner updates their Beacon once before another device can share it; an older one is recognised and said to need the update.
 - **Setup never makes a second Beacon by itself**, and a backup in the same Cloudflare account is refused (decisions 2 and 5).
 - **Deleting a profile leaves nothing behind** (decision 3): its channels, its other devices' access and its mailboxes go from the Beacon before the copy on the device, and "Remove my Beacon too" follows when nothing else uses it. What could not be removed is named, with how to do it by hand. A contact now sees that a profile was closed. Deleting no longer stops half way in a browser without a working service worker.
-- Decision 4 of ADR-0377 is recorded and not built.
+- **An invited person who already uses OM** is asked before anything is made, and can later choose "Use my existing OM instead": the new account is closed, the people in it are told, and the device is linked to the existing one (decision 4). The delete page no longer tells everyone that they have not finished setting up. After the sign-in for a backup Beacon, its answer is no longer folded away.
 - Nothing was signed or published. Not independently audited; no security claims.
 
 # 2026-12-24 PHT — Web app 0.4.1: typed words are kept (not released)

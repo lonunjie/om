@@ -82,6 +82,8 @@ export interface ExistingBeaconCopy {
   readonly separate: string;
   readonly guestBody: string;
   readonly guestFinish: string;
+  /** Closes this new OM and links the device to the one the person already has (ADR-0377 decision 4). */
+  readonly guestUseExisting: string;
   /** Asked before the old setup value ends, and before anything is deleted: each says what is lost. */
   readonly confirm: Readonly<Record<"recover" | "start_over", { readonly heading: string; readonly body: string; readonly yes: string; readonly no: string }>>;
   /** The account has several Beacons: which one is meant. */
@@ -130,6 +132,8 @@ export interface CloudflareSignInProps {
   readonly onConnected: () => void;
   /** "Add this device" without another sign-in: the host opens the page that takes the other device's link (ADR-0377). */
   readonly onAddDevice?: () => void;
+  /** "Use my existing OM instead", for someone still on a friend's Beacon whose account has a Beacon already (ADR-0377 decision 4). */
+  readonly onUseExisting?: () => void;
   /** Unique id prefix: the block can appear on two screens. */
   readonly idPrefix: string;
   /**
@@ -151,7 +155,7 @@ type State =
   | { readonly k: "ready_revoke_failed" }
   | { readonly k: "failed"; readonly reason: CloudflareSetupFailure; readonly revokeFailed: boolean; readonly detail?: string };
 
-export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waiting, layout, onAddDevice }: CloudflareSignInProps) {
+export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waiting, layout, onAddDevice, onUseExisting }: CloudflareSignInProps) {
   const [state, setState] = useState<State>(() => (services.isReturn() ? { k: "working", step: "signing_in" } : services.startPending?.() === true ? { k: "working", step: "opening" } : { k: "idle" }));
   const mounted = useRef(true);
   const ran = useRef(false);
@@ -237,7 +241,10 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
           {layout === undefined ? <Text as="h3" size="md" weight="bold">{copy.existing.heading}</Text> : null}
           <Text as="p" role="status">{state.guest ? copy.existing.guestBody : copy.existing.body}</Text>
           {state.guest ? (
-            <div className="om-onb__actions"><Button variant="primary" onClick={() => { pick("separate"); }}>{copy.existing.guestFinish}</Button></div>
+            <>
+              {onUseExisting === undefined ? null : <div className="om-onb__actions"><Button variant="primary" onClick={onUseExisting}>{copy.existing.guestUseExisting}</Button></div>}
+              <div className="om-onb__actions"><Button variant={onUseExisting === undefined ? "primary" : "quiet"} onClick={() => { pick("separate"); }}>{copy.existing.guestFinish}</Button></div>
+            </>
           ) : (
             <>
               <Text as="p" size="sm" tone="secondary">{copy.existing.addHint}</Text>

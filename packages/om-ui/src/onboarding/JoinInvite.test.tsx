@@ -6,7 +6,7 @@ import { JoinInvite, type JoinInviteCopy, type JoinInviteProps } from "./JoinInv
 
 const copy: JoinInviteCopy = {
   heading: (n) => (n === null ? "You're invited" : `${n} invited you`), nameLabel: "Your name", namePlaceholder: "Your name", nameMissing: "Type a name.",
-  nameTooLong: () => "Too long.", join: "Join", infoLabel: "What can they see?", info: ["They see who and when, never what."], otherDevice: "Already using OM on another device?",
+  nameTooLong: () => "Too long.", join: "Join", infoLabel: "What can they see?", info: ["They see who and when, never what."], otherDevice: "Already use OM on another device?", useExisting: "Use my existing OM",
   joiningLabel: "Joining", joiningLines: () => ["Saying hi", "Making your keys"], full: (n) => `This invite can't take a new person right now. Ask ${n ?? "them"} for a new one.`,
   normalSetup: "Set up on my own instead", failed: "That didn't work.", retry: "Try again",
 };
@@ -26,6 +26,16 @@ describe("the invitee's join screen (ADR-0354)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Join" }));
     await waitFor(() => { expect(onJoin).toHaveBeenCalledWith("Ana"); });
     expect(screen.getByRole("status")).toBeTruthy(); // the loader
+  });
+
+  it("asks someone who has OM already first, and joins nothing when they say so", async () => {
+    const onJoin = vi.fn(() => Promise.resolve("joined" as const)), onOther = vi.fn();
+    render(<JoinInvite copy={copy} frame={frame} inviter="Majal" onJoin={onJoin} onNormalSetup={() => undefined} onOtherDevice={onOther} />);
+    const ask = screen.getByText("Already use OM on another device?");
+    expect(ask.compareDocumentPosition(screen.getByLabelText("Your name")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Use my existing OM" }));
+    expect(onOther).toHaveBeenCalledOnce();
+    expect(onJoin).not.toHaveBeenCalled();
   });
 
   it("a full inviter shows one plain line and a way to normal setup, never an error", async () => {

@@ -20,8 +20,8 @@ async function seedPending(page: Page, secret: Buffer): Promise<void> {
   }), secret.toString("hex"));
 }
 
-/** The owner: first run on their own locked Home, name "Lena". Another Home: cloudflare-fixture.ts. */
-export async function lockedOwner(page: Page, beacon = LOCAL): Promise<void> {
+/** The owner: first run on their own locked Home. Another Home: cloudflare-fixture.ts. */
+export async function lockedOwner(page: Page, beacon = LOCAL, name = "Lena"): Promise<void> {
   await noPasskeys(page);
   await page.goto("/");
   await seedPending(page, beacon.secret);
@@ -30,7 +30,7 @@ export async function lockedOwner(page: Page, beacon = LOCAL): Promise<void> {
   await page.getByLabel("Address of your delivery service").fill(beacon.address);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 });
-  await walkSetup(page, { name: "Lena" });
+  await walkSetup(page, { name });
 }
 
 /** The owner, and the invite link their app shows. */

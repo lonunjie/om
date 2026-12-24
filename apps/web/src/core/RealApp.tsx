@@ -16,7 +16,7 @@ import { homeScreenFirstSkipped, isIosBrowserTab, skipHomeScreenFirst } from "..
 import { usePendingGroupLink } from "../invite/pendingGroupLink";
 import { getPendingInviteExtras, clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, homeScreenFirstCopy, joinCopy, joinInviteCopy, loadingLines, mixLines, ownershipLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy } from "../copy/en";
+import { appStrings as t, homeScreenFirstCopy, joinCopy, joinInviteCopy, loadingLines, mixLines, ownershipLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy, useExistingCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
@@ -27,7 +27,7 @@ import { ROOMS_OFFERED } from "./roomsRelease";
 import { relayJustConnected } from "./relaySetup";
 import { getJoinHost } from "../join/host";
 import { BeaconDown } from "./BeaconDown";
-import { choseOwnSetup, clearGuest, clearLinking, isLinking, markLinking, markOwnSetup, forgetJoin, guestStage, readGuest, rememberJoin, takeJoin, writeGuest, passFor } from "../join/guest";
+import { choseOwnSetup, clearGuest, clearUseExisting, markUseExisting, wantsExisting, markOwnSetup, forgetJoin, guestStage, readGuest, rememberJoin, takeJoin, writeGuest, passFor } from "../join/guest";
 import type { HomeHost } from "./homeSettings";
 import type { CallMediaProvider } from "@om/provider-http";
 import { pushQuieter, unavailableProvider, type ConfiguredProvider } from "./provider";
@@ -340,7 +340,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
         onDone={(result) => {
           if (result.safetyCodePending !== null) savePendingSafetyCode(pending.id, result.safetyCodePending);
           if (result.inviteAccepted) { clearPendingInvite(); expectNewChat([]); }
-          clearLinking();
+          clearUseExisting();
           relaySetup?.cloudflare?.forgetChoice?.();
           if (result.recovered) relaySetup?.recovered?.();
           const joined = takeJoin();
@@ -492,6 +492,7 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
   const closePorts = useMemo<ClosePorts | null>(() => (activeId === null || ctx === null ? null : {
     flush: () => rt.flush(activeId),
     unsent: () => rt.unsent(ctx),
+    unconnected: async () => (await rt.query({ kind: "GetConversationList", ctx })).filter((c) => c.relationship !== "active").length,
     channels: async () => {
       if (channels === undefined) return [];
       if (!channels.getSnapshot().ready) await channels.resume();
@@ -512,7 +513,7 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
     <DeviceNotices services={settingsServices} copy={devicesCopy} />
     <Shell
       key={`${activeId}:${ctx.generation}`} services={shellServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} {...(deleting === undefined ? {} : { deleting })} lock={lock} backup={backup} channels={channels} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(portability === undefined ? {} : { portability })}
-      guest={{ stage: guestStageNow, replied: guestRec?.replyAt !== undefined, ...(guestRec?.closesAt === undefined ? {} : { closesAt: guestRec.closesAt }), onFinished: () => { clearGuest(); setGuestRec(null); }, onReply: (at) => { const g = readGuest(); if (g !== null && g.replyAt === undefined) { const next = { ...g, replyAt: at }; writeGuest(next); setGuestRec(next); } } }}
+      guest={{ active: guestRec !== null, onSwitched: markUseExisting, stage: guestStageNow, replied: guestRec?.replyAt !== undefined, ...(guestRec?.closesAt === undefined ? {} : { closesAt: guestRec.closesAt }), onFinished: () => { clearGuest(); setGuestRec(null); }, onReply: (at) => { const g = readGuest(); if (g !== null && g.replyAt === undefined) { const next = { ...g, replyAt: at }; writeGuest(next); setGuestRec(next); } } }}
       incoming={{ token, newChatAfter, autoAccept: guestRec !== null, onAccepted: (known) => { clearPendingInvite(); expectNewChat(known); }, onDeclined: clearPendingInvite, onNewChatOpened: clearExpectedNewChat }}
       {...(pending === null ? {} : { safetyCode: { keyOperationId: pending, platform, onResolved: resolve } })}
     />
@@ -532,7 +533,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   // The very first run opens with the landing page; adding a further identity, or opening an invite link, goes straight into setup.
   // Setting up the delivery service restarts the app against it, and the Cloudflare sign-in returns to this page (or reloads it into a newer
   // version first, then starts the sign-in by itself): the person has already seen the landing page by then.
-  const [started, setStarted] = useState(!first || token !== null || groupLink !== null || relayJustConnected() || relaySetup?.cloudflare?.isReturn() === true || relaySetup?.cloudflare?.startPending?.() === true);
+  const [started, setStarted] = useState(!first || wantsExisting() || token !== null || groupLink !== null || relayJustConnected() || relaySetup?.cloudflare?.isReturn() === true || relaySetup?.cloudflare?.startPending?.() === true);
   const registry = useMemo<ActionRegistry>(() => createActionRegistry(), []);
   const [homeScreenFirst, setHomeScreenFirst] = useState(() => !started && first && token === null && groupLink === null && isIosBrowserTab() && !homeScreenFirstSkipped()); // never in the middle of a setup
   const { theme } = useTheme();
@@ -544,19 +545,18 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   const [joinedAs] = useState(() => takeJoin()?.name);
   const inviterBeacon = token !== null && joinHost !== undefined ? joinHost.beacon(token) : null;
   const joinMode = first && relaySetup !== undefined && joinHost !== undefined && pass !== null && inviterBeacon !== null && !normalSetup && joinedAs === undefined;
+  // "Use my existing OM" (ADR-0377 decision 4): asked before anything is made, or after the new account was closed for it.
+  const [useExisting, setUseExisting] = useState(() => first && wantsExisting());
   const playfulLines = loadingLines[theme.loader ?? "calm"];
   const waitingLines = useMemo(() => mixLines(ownershipLines, playfulLines.slice(0, 4), 3), [playfulLines]); // setup takes up to a minute: mostly why OM is good, a few playful ones
   const waitingServices = useMemo(() => (relaySetup === undefined ? undefined : { ...relaySetup, waitingLines }), [relaySetup, waitingLines]);
-  if (joinMode) {
+  if (joinMode && !useExisting) {
     return (
       <JoinInvite
         copy={joinInviteCopy} frame={onboardingCopy.frame} inviter={getPendingInviteExtras().name}
         onNormalSetup={() => { markOwnSetup(pass); setNormalSetup(true); }}
-        onOtherDevice={() => {
-          // The link page needs a service to talk through: take a guest place, then open the "I already use OM" page. No second account is made.
-          markLinking();
-          void joinHost.join(inviterBeacon, pass).then((r) => (r === "joined" ? joinHost.save(inviterBeacon) : false)).then((ok) => { if (ok) joinHost.reconnect(); else { clearLinking(); setNormalSetup(true); } }, () => { clearLinking(); setNormalSetup(true); });
-        }}
+        // Nothing is made and no guest place is taken: the other device's link names the Beacon. The invitation is kept, and shown once this device is linked.
+        {...(relaySetup.existing === undefined ? {} : { onOtherDevice: () => { setUseExisting(true); } })}
         onJoin={async (name) => {
           rememberJoin(name, inviterBeacon);
           const r = await joinHost.join(inviterBeacon, pass);
@@ -577,7 +577,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   // ADR-0186: nobody starts without a delivery service of their own, not even someone who opened an invite link.
   if (first && waitingServices !== undefined) return (
     <>
-      <RelaySetup services={waitingServices} linkPage={{ copy: joinCopy, scanQr: linkScan.scanQr }} copy={onboardingCopy.relay} frame={onboardingCopy.frame} platform={platform} registry={registry} ctx={pending.ctx} explainer={beaconExplainerCopy} {...(invitedBy === undefined ? {} : { invitedBy })} />
+      <RelaySetup services={waitingServices} linkPage={{ copy: useExisting && joinMode ? { ...joinCopy, cancel: useExistingCopy.toInvite } : joinCopy, scanQr: linkScan.scanQr }} copy={onboardingCopy.relay} frame={onboardingCopy.frame} platform={platform} registry={registry} ctx={pending.ctx} explainer={beaconExplainerCopy} {...(useExisting ? { existingFirst: { onLeave: () => { clearUseExisting(); setUseExisting(false); } } } : {})} {...(invitedBy === undefined ? {} : { invitedBy })} />
       {linkScan.dialog}
     </>
   );
@@ -585,7 +585,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
     <>
       <OnboardingFlow
         key={pending.id} client={rt} registry={registry} ctx={pending.ctx} vault={vault} platform={platform} copy={onboardingCopy}
-        scanLinkQr={linkScan.scanQr} scanApprovalQr={approvalScan.scanQr} incomingInvite={first && !isLinking() ? token : null}
+        scanLinkQr={linkScan.scanQr} scanApprovalQr={approvalScan.scanQr} incomingInvite={first && linkRequest === undefined ? token : null}
         allowJoin={allowJoin} onJoinRestart={onJoinRestart} onRecoveryRestart={onRecoveryRestart}
         skipWelcome {...(linkRequest === undefined ? {} : { linkRequest })} {...(startWith === undefined ? {} : { startWith })} {...(joinedAs === undefined ? {} : { joinedAs })} onDone={onDone} {...(first ? {} : { addingIdentity: { backLabel: t.backToSettings, onBack: onCancel } })}
       />

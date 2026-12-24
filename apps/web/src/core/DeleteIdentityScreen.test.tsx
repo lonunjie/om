@@ -7,7 +7,7 @@ import { asProfileId } from "@om/platform-api";
 import type { CoreQuery } from "@om/platform-api";
 import { createActionRegistry } from "@om/ui";
 import { DeleteIdentityScreen, type DeleteIdentityProps } from "./DeleteIdentityScreen";
-import { deleteIdentityCopy as c } from "../copy/en";
+import { deleteIdentityCopy as c, useExistingCopy } from "../copy/en";
 
 afterEach(cleanup);
 
@@ -53,6 +53,17 @@ describe("Delete this identity", () => {
     mount(false);
     expect(await screen.findByText(c.notHere)).toBeTruthy();
     expect(screen.queryByRole("button", { name: c.action })).toBeNull();
+  });
+
+  it("to use another OM instead: its own words, who can't be told, and a way back", async () => {
+    const onBack = vi.fn();
+    const { dispatched } = mount(true, { switching: { onBack }, unconnected: 1, guest: true });
+    expect((await screen.findByRole<HTMLButtonElement>("button", { name: useExistingCopy.action })).disabled).toBe(true);
+    for (const line of [...useExistingCopy.facts, c.unconnected(1)]) expect(screen.getByText(line)).toBeTruthy();
+    expect(screen.queryByText(c.guestWarning)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: useExistingCopy.back }));
+    expect(onBack).toHaveBeenCalledOnce();
+    expect(dispatched).toEqual([]);
   });
 
   it("says beforehand what happens to channels, other devices and guests, and never that nobody uses a Beacon it can't ask", async () => {

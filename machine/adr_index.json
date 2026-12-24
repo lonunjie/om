@@ -4230,7 +4230,7 @@
     {
       "id": "ADR-0377",
       "title": "One Beacon per person, and nothing left behind (operator decision)",
-      "status": "Accepted by the operator (Majal, 2026-12-24). Decisions 1, 2, 3 and 5 are built; decision 4 is decided and not built yet. No security claim:",
+      "status": "Accepted by the operator (Majal, 2026-12-24). All five decisions are built. No security claim: the beta keeps saying \"not independently audi",
       "date": "2026-12-24",
       "path": "decisions/ADR-0377-one-beacon-per-person-and-nothing-left-behind.md",
       "amends": [

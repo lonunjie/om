@@ -11,10 +11,10 @@ import type { BeaconRemoval, BeaconUse, Leaving, LeftBehind as Left } from "./le
 afterEach(cleanup);
 const DEVICES = { ended: 0, failed: 0, unread: false, unsure: 0 };
 
-function close(net: { unsent: number; channelStays: boolean }) {
+function close(net: { unsent: number; channelStays: boolean; unconnected?: number }) {
   const order: string[] = [];
   const ports: ClosePorts = {
-    flush: () => { order.push("flush"); return Promise.resolve(); }, unsent: () => net.unsent,
+    flush: () => { order.push("flush"); return Promise.resolve(); }, unsent: () => net.unsent, unconnected: () => Promise.resolve(net.unconnected ?? 0),
     channels: () => Promise.resolve(["one"]), removeChannel: (id) => { order.push(`channel ${id}`); return Promise.resolve(!net.channelStays); },
     endDevices: () => { order.push("devices"); return Promise.resolve(DEVICES); }, retireQueues: () => { order.push("queues"); return Promise.resolve(0); },
     wait: () => new Promise((r) => setTimeout(r, 0)),
@@ -29,6 +29,11 @@ describe("closing a profile", () => {
     const { order, onReady } = close({ unsent: 0, channelStays: false });
     await waitFor(() => { expect(onReady).toHaveBeenCalledWith({ untold: false, channels: 0, mailboxes: 0, devices: DEVICES }); });
     expect(order).toEqual(["flush", "channel one", "devices", "queues"]);
+  });
+
+  it("says that somebody was not told when a chat's connection was not finished", async () => {
+    const { onReady } = close({ unsent: 0, channelStays: false, unconnected: 1 });
+    await waitFor(() => { expect(onReady).toHaveBeenCalledWith(expect.objectContaining({ untold: true })); });
   });
 
   it("asks before it goes on without having told everyone", async () => {

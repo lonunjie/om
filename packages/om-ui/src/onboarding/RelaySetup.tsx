@@ -67,6 +67,8 @@ export interface RelaySetupProps {
   readonly explainer?: BeaconExplainerCopy;
   /** The page that takes the other device's link. Needed for `services.existing`. */
   readonly linkPage?: { readonly copy: JoinCopy; readonly scanQr?: () => Promise<string | null> };
+  /** Opens on that page: the person said already that they use OM on another device. `onLeave`: they went back from it. */
+  readonly existingFirst?: { readonly onLeave: () => void };
   /** Who invited this person, for someone who came by an invitation or a group link. */
   readonly invitedBy?: string;
 }
@@ -108,8 +110,8 @@ function describe(copy: RelaySetupCopy, r: HomeProbeResult): string {
  * (each its own step with an "I have it" confirmation, so nobody reaches the vendor's page without them); the person comes back, types the address, and the host probes,
  * stores it and carries on. Nothing is stored before the address has answered as a delivery service.
  */
-export function RelaySetup({ services, copy, frame, platform, registry, ctx, explainer, invitedBy, linkPage }: RelaySetupProps) {
-  const [phase, setPhase] = useState<"choose" | "existing" | "accounts" | "setup">("choose");
+export function RelaySetup({ services, copy, frame, platform, registry, ctx, explainer, invitedBy, linkPage, existingFirst }: RelaySetupProps) {
+  const [phase, setPhase] = useState<"choose" | "existing" | "accounts" | "setup">(existingFirst === undefined || services.existing === undefined || linkPage === undefined ? "choose" : "existing");
   const [otherWays, setOtherWays] = useState(false);
   const toast = useToast();
   const [have, setHave] = useState<{ readonly cloudflare: boolean; readonly git: boolean }>({ cloudflare: false, git: false });
@@ -192,7 +194,7 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx, exp
   if (phase === "existing" && existing !== undefined && linkPage !== undefined) {
     return (
       <OnboardingFrame copy={frame} stepKey="relay-existing">
-        <ExistingBeacon services={existing} copy={copy.useExisting} page={linkPage} onReady={services.done} onCancel={() => { setPhase("choose"); }} />
+        <ExistingBeacon services={existing} copy={copy.useExisting} page={linkPage} onReady={services.done} onCancel={() => { setPhase("choose"); existingFirst?.onLeave(); }} />
       </OnboardingFrame>
     );
   }

@@ -783,8 +783,9 @@ const onboardingBase: OnboardingCopy = {
           lost: "I lost my other device",
           startOver: "Start over on this Beacon",
           separate: "Someone else uses this Cloudflare account",
-          guestBody: "Your Cloudflare account already has an OM Beacon, so you may already use OM on another device. This device has its own new OM, and it can\u2019t be added to the other one as it is. Finishing here keeps the two separate.",
+          guestBody: "Your Cloudflare account already has an OM Beacon, so you may already use OM on another device. This device has its own new OM, and it can\u2019t be added to the other one as it is. You can use the one you have, or finish this one and keep the two separate.",
           guestFinish: "Finish this one separately",
+          guestUseExisting: "Use my existing OM instead",
           confirm: {
             recover: {
               heading: "Get back into your Beacon",
@@ -1526,6 +1527,7 @@ export const appStrings: AppStrings = {
     "storage.backupFile": "backup file save restore password chats",
     "storage.importExport": "import export archive history move another app",
     "devices.linked": "devices add link remove suspend phone computer",
+    "devices.useExisting": "already use om existing account other device switch connect",
     "appearance.theme": "theme dark light auto mode",
     "appearance.textSize": "text size font bigger larger",
     "appearance.density": "spacing density compact comfortable",
@@ -1569,6 +1571,7 @@ export const appStrings: AppStrings = {
     "storage.backupFile": "Backup file",
     "storage.importExport": "Import and export",
     "devices.linked": "Your devices",
+    "devices.useExisting": "Use my existing OM instead",
     "appearance.theme": "Light or dark",
     "appearance.textSize": "Text size",
     "appearance.density": "Spacing",
@@ -1925,6 +1928,11 @@ export const devicesCopy: DevicesCopy = {
     done: "Back to devices",
   },
   outcome: outcomeCopy("Not done."),
+};
+/** The same for an invited person on a friend's Beacon, which takes no devices from them (ADR-0377). */
+export const guestDevicesCopy: DevicesCopy = {
+  ...devicesCopy,
+  outcome: { ...devicesCopy.outcome, rejected: { ...devicesCopy.outcome.rejected, not_beacon_owner: "Finish setting up your own Beacon first. Then you can add devices to this OM." } },
 };
 
 /** The new device's side of linking (deviation D24): reached from \u201cI already use OM\u201d on first run. */
@@ -2599,6 +2607,8 @@ export const deleteIdentityCopy = {
     "Your invitations and your address stop working, and what waits for you at your Beacon is removed.",
     "Your chats and keys are removed from this device. Save a backup file first if you want to keep a copy of your history.",
   ],
+  /** Core can tell only people whose connection is finished. */
+  unconnected: (n: number): string => `OM can't tell ${n === 1 ? "one person" : `${String(n)} people`}, because your secure connection with ${n === 1 ? "that person" : "them"} isn't finished. They find out when their messages fail.`,
   /** Added for this person's own Beacon and channels (ADR-0377 decision 3). */
   channels: (n: number): string => `${n === 1 ? "Your channel is" : `Your ${String(n)} channels are`} deleted from your Beacon with every post. People who follow ${n === 1 ? "it" : "them"} keep what their device already holds, and copies made elsewhere stay.`,
   devices: "Your other devices lose this profile and can't use your Beacon any more. A channel you made on one of them has to be deleted there first.",
@@ -2613,6 +2623,25 @@ export const deleteIdentityCopy = {
   wiping: "The profile is closed",
   loading: "Loading",
   loadFailed: "This page couldn't load. Try again in a moment.",
+} as const;
+
+/** "Use my existing OM instead", for an invited person who made a new OM and has another (ADR-0377 decision 4): the same closing, then linking. */
+export const useExistingCopy = {
+  ask: "Already use OM on another device?",
+  open: "Use my existing OM instead",
+  heading: "Use your existing OM here",
+  intro: "This closes the new OM you just made, then connects this device to the one you already have. Closing it can't be undone.",
+  facts: [
+    "Chats you began in the new OM don't move to the other one, and they are removed from this device.",
+    "The people in those chats are told that this one is closed. To go on talking, invite them from your existing OM.",
+    "Have your other device with you: it shows the code that connects this one.",
+  ],
+  understand: "I understand that these chats don't move",
+  action: "Close the new OM and continue",
+  back: "Keep the new one",
+  /** Leaves the page that takes the other device's link, when an invitation is waiting. */
+  toInvite: "Back to the invitation",
+  failed: "The new OM wasn't closed. Nothing changed. Try again in a moment.",
 } as const;
 
 /** From the moment the profile is closed until this device forgets it (ADR-0377 decision 3). */
@@ -3912,7 +3941,8 @@ export const joinInviteCopy = {
     "Until you finish setting up, your messages travel through your friend\u2019s own delivery service. It can see who talks to whom and when, never what you write.",
     "Finishing takes a minute and moves everything to your own.",
   ],
-  otherDevice: "Already using OM on another device?",
+  otherDevice: "Already use OM on another device?",
+  useExisting: "Use my existing OM",
   joiningLabel: "Joining",
   joiningLines: (name: string | null): readonly string[] => [name === null ? "Saying hi" : `Saying hi to ${name}`, "Making your keys", "Almost there"],
   full: (name: string | null): string => `This invite can\u2019t take a new person right now. Ask ${name ?? "your friend"} for a new one.`,

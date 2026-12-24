@@ -19,7 +19,9 @@ export interface JoinInviteCopy {
   readonly join: string;
   readonly infoLabel: string;
   readonly info: readonly string[];
+  /** Asked first (ADR-0377 decision 4): nothing exists yet, and someone who has OM already needs no second one. */
   readonly otherDevice: string;
+  readonly useExisting: string;
   /** The loader's own lines while joining (honest and light). */
   readonly joiningLabel: string;
   readonly joiningLines: (name: string | null) => readonly string[];
@@ -40,7 +42,7 @@ export interface JoinInviteProps {
   readonly onJoin: (name: string) => Promise<JoinResult>;
   /** Leaves the invite path for the ordinary setup page (the invite is still kept). */
   readonly onNormalSetup: () => void;
-  /** "Already using OM on another device?" Omit where devices cannot be linked. */
+  /** "Already use OM on another device?": opens the page that takes that device's link. Omit where devices cannot be linked. */
   readonly onOtherDevice?: () => void;
 }
 
@@ -79,6 +81,12 @@ export function JoinInvite({ copy, frame, inviter, onJoin, onNormalSetup, onOthe
     <OnboardingFrame copy={frame} stepKey="join">
       <section className="om-onb__step" aria-labelledby="om-join-h">
         <StepHeading id="om-join-h">{copy.heading(inviter)}</StepHeading>
+        {onOtherDevice === undefined ? null : (
+          <div className="om-onb__ask">
+            <Text as="p">{copy.otherDevice}</Text>
+            <Button variant="quiet" onClick={onOtherDevice}>{copy.useExisting}</Button>
+          </div>
+        )}
         <label htmlFor="om-join-name" className="om-onb__sr">{copy.nameLabel}</label>
         <input
           id="om-join-name" ref={field} className="om-onb__input om-onb__input--text" type="text" value={name} maxLength={NAME_MAX * 2}
@@ -95,7 +103,6 @@ export function JoinInvite({ copy, frame, inviter, onJoin, onNormalSetup, onOthe
         </div>
         <div id={infoId} hidden={!open}>{copy.info.map((p) => <Text as="p" size="sm" key={p}>{p}</Text>)}</div>
         <div className="om-onb__actions">
-          {onOtherDevice ? <Button variant="quiet" onClick={onOtherDevice}>{copy.otherDevice}</Button> : null}
           <Button variant="quiet" onClick={onNormalSetup}>{copy.normalSetup}</Button>
         </div>
       </section>

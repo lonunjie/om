@@ -48,7 +48,7 @@ export function ClosingProfile({ ports, onReady }: ClosingProfileProps) {
   }, [ports, wipe]);
   const tell = useCallback(async (): Promise<void> => {
     show({ k: "working", step: "telling" });
-    if (await handOver(ports)) { untold.current = false; await clear(); } else show({ k: "untold" });
+    if (await handOver(ports)) { untold.current = await ports.unconnected().then((n) => n > 0, () => true); await clear(); } else show({ k: "untold" });
   }, [ports, clear]);
 
   useEffect(() => {

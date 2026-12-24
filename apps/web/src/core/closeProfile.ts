@@ -9,6 +9,8 @@ export interface ClosePorts {
   readonly flush: () => Promise<void>;
   /** How many requests are not handed over yet. */
   readonly unsent: () => number;
+  /** How many chats have no finished connection: Core has no way to tell those people. */
+  readonly unconnected: () => Promise<number>;
   /** The ids of this profile's own channels. */
   readonly channels: () => Promise<readonly string[]>;
   readonly removeChannel: (id: string) => Promise<boolean>;

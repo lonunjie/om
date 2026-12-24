@@ -130,6 +130,7 @@ describe("CloudflareSignIn (ADR-0349)", () => {
     rig({ isReturn: () => true, outcomes: [{ kind: "existing", guest: true, revokeFailed: true }] });
     expect(await screen.findByText(copy.existing.guestBody)).toBeTruthy();
     expect(screen.getByRole("button", { name: copy.existing.guestFinish })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: copy.existing.guestUseExisting })).toBeNull(); // only where the host can do it
     expect(screen.queryByRole("button", { name: copy.existing.add })).toBeNull();
     expect(screen.queryByRole("button", { name: copy.existing.lost })).toBeNull();
     expect(screen.getByText(copy.revokeFailed)).toBeTruthy();

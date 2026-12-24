@@ -81,6 +81,8 @@ export const SETTINGS_REGISTRY = [
   { key: "storage.used", kind: "action", page: "storage", section: "storageUsed", tier: 2, adr: "ADR-UIUX-0019" },
 
   { key: "devices.linked", kind: "action", page: "devices", section: "devices", tier: 1, adr: "ADR-0192" },
+  // Tier 1: shown only to an invited person still on a friend's Beacon, who may have made a second OM without meaning to.
+  { key: "devices.useExisting", kind: "action", page: "devices", section: "devices", tier: 1, adr: "ADR-0377" },
 
   { key: "appearance.theme", kind: "setting", default: "auto", page: "appearance", section: "display", tier: 1, adr: "ADR-0068" },
   { key: "appearance.textSize", kind: "setting", default: "default", page: "appearance", section: "display", tier: 1, adr: "ADR-0068" },
