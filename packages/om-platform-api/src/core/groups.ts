@@ -110,7 +110,7 @@ export type GroupIntent =
   | { readonly kind: "room_setting"; readonly conversationId: GroupId; readonly setting: GroupRoomSetting; readonly confirmed?: boolean }
   /**
    * Group calls (ADR-0293, ADR-0300), engineering only: refused `unsupported` unless the host turned group calls on. Join the Room's
-   * call `callId`, or start one when it is absent (needs `room.start_call`, else `not_authorized`).
+   * call `callId`, or start one when it is absent (whoever may send messages, ADR-0382, else `not_authorized`).
    */
   | { readonly kind: "join_call"; readonly conversationId: GroupId; readonly callId?: string; readonly mediaFlags?: number }
   | { readonly kind: "leave_call"; readonly conversationId: GroupId; readonly callId: string }

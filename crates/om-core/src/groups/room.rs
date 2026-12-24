@@ -239,6 +239,22 @@ pub fn with_remove_people(g: &GroupState) -> Vec<String> {
         .collect()
 }
 
+/// Starting a group call (ADR-0293). Joining one needs membership only.
+pub const CAP_START_CALL: &str = "room.start_call";
+
+/// Whether the group's roles say who may start a call: every group made since ADR-0382. In an older one no role names
+/// it, and nobody there could give it.
+pub fn names_calls(g: &GroupState) -> bool {
+    (g.role_definitions.iter()).any(|r| r.grants.iter().any(|c| c == CAP_START_CALL))
+}
+
+/// Whether `p` may start a call at this state (ADR-0382). Where no role names it, whoever can send messages may: it is
+/// the same rule the member settings follow (ADR-0366), so admins-only sending, a limit and a pause all stop it.
+pub fn may_start_call(g: &GroupState, p: &Principal) -> bool {
+    let held = g.capabilities_of(p);
+    held.contains(CAP_START_CALL) || (!names_calls(g) && held.contains("room.post"))
+}
+
 /// What an admin's own role holds beside the chosen rights, so that an admin can speak when members cannot.
 pub const ADMIN_BASE_CAPS: [&str; 4] = ["room.post", "room.react", "room.reply", "room.upload"];
 
@@ -345,7 +361,7 @@ pub fn members_may_invite(g: &GroupState) -> bool {
 }
 
 /// What the `Member` role gives up while only admins can send messages. Reacting and voting (`room.react`) stay.
-pub const SENDING_CAPS: [&str; 4] = ["room.post", "room.reply", "room.upload", "room.start_call"];
+pub const SENDING_CAPS: [&str; 4] = ["room.post", "room.reply", "room.upload", CAP_START_CALL];
 
 /// Whether everyone can send messages (the `Member` role holds `room.post`).
 pub fn members_may_send(g: &GroupState) -> bool {

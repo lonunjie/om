@@ -409,10 +409,8 @@ fn genesis_is_valid_and_encodes_for_the_codec() {
     ] {
         assert!(admin.contains(c), "{c}");
     }
-    assert!(
-        !admin.contains("room.start_call"),
-        "a W2 capability is not a W1 grant"
-    );
+    // both roles may start a call (ADR-0382)
+    assert!(admin.contains("room.start_call"));
 }
 
 #[test]
@@ -423,6 +421,7 @@ fn admit_chains_the_hash_and_the_new_member_gets_member_capabilities() {
     assert_eq!(s2.previous_state_hash.as_deref(), Some(g.hash().as_slice()));
     assert_eq!(s2.mls_epoch_ref, 1);
     assert!(s2.capabilities_of(&acct(2)).contains("room.post"));
+    assert!(s2.capabilities_of(&acct(2)).contains("room.start_call"));
     // Recommended (ADR-0189 section 3): anyone in the group can add people (invite), only admins admit
     assert!(s2.capabilities_of(&acct(2)).contains("room.invite"));
     assert!(

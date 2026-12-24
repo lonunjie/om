@@ -2525,19 +2525,24 @@ fn the_tally_follows_order_not_arrival_and_the_visibility_rule_holds_counts_back
 
 use om_core::calls::group_call::{KeyChange, RoomCalls};
 
-/// Every role in every device's copy of the Room grants `room.start_call`, as a Room created once group calls ship
-/// will. A W1 genesis grants no W2 capability, and no role editing exists yet, so the test sets it.
-fn may_start_calls(devs: &mut [Dev], conv: &[u8]) {
+/// Edit the roles in device `d`'s copy of the Room.
+fn edit_roles(d: &mut Dev, conv: &[u8], edit: impl Fn(&mut Vec<String>)) {
+    let mut g = d.app.group(conv).unwrap().unwrap();
+    for r in &mut g.role_definitions {
+        edit(&mut r.grants);
+        r.grants.sort();
+        r.grants.dedup();
+    }
+    d.app.groups.insert(
+        om_core::crypto::hex(conv),
+        om_core::groups::GroupRec::of(&g),
+    );
+}
+
+/// The Room as one made before ADR-0382: no role names `room.start_call`.
+fn from_before_calls(devs: &mut [Dev], conv: &[u8]) {
     for d in devs.iter_mut() {
-        let mut g = d.app.group(conv).unwrap().unwrap();
-        for r in &mut g.role_definitions {
-            r.grants.push("room.start_call".into());
-            r.grants.sort();
-        }
-        d.app.groups.insert(
-            om_core::crypto::hex(conv),
-            om_core::groups::GroupRec::of(&g),
-        );
+        edit_roles(d, conv, |g| g.retain(|c| c != "room.start_call"));
     }
 }
 
@@ -2580,7 +2585,6 @@ fn go_lossy(devs: &mut [Dev], i: usize, intent: GroupIntent) -> Vec<(usize, Grou
 
 fn call_room() -> (Vec<Dev>, Vec<u8>) {
     let (mut devs, conv) = room();
-    may_start_calls(&mut devs, &conv);
     for d in devs.iter_mut() {
         d.calls = Some(RoomCalls::default());
     }
@@ -2652,7 +2656,6 @@ fn opens(devs: &[Dev], held: &[Keys], j: usize, i: usize) -> bool {
 #[test]
 fn group_calls_are_off_by_default() {
     let (mut devs, conv) = room();
-    may_start_calls(&mut devs, &conv);
     let d = &mut devs[0];
     let e = d
         .app
@@ -5621,4 +5624,144 @@ fn the_moderation_settings_read_what_the_screens_send() {
         read(serde_json::json!({ "slow_mode": 30 })),
         Setting::SlowMode(Some(30))
     );
+}
+
+// ---- who may start a group call (ADR-0382) ------------------------------------------------------------------------
+
+/// A Room with calls on, made today or before ADR-0382.
+fn room_for_calls(old: bool) -> (Vec<Dev>, Vec<u8>) {
+    let (mut devs, conv) = call_room();
+    if old {
+        from_before_calls(&mut devs, &conv);
+    }
+    (devs, conv)
+}
+
+/// Device `i` starts a call (which every other device then knows), or is refused; it hangs up again.
+fn starts(devs: &mut [Dev], i: usize, conv: &[u8]) -> Result<(), &'static str> {
+    let start = GroupIntent::JoinCall {
+        conversation_id: conv.to_vec(),
+        call_id: None,
+        media_flags: None,
+    };
+    let d = &mut devs[i];
+    let rep = match d.app.group_do(ctx!(d), start) {
+        Ok(rep) => rep,
+        Err(e) => return Err(e.0),
+    };
+    let ev = pump(devs, i, rep);
+    let call_id = call_of(&ev);
+    let known = GroupEvent::CallChanged {
+        conversation_id: conv.to_vec(),
+        call_id: call_id.to_vec(),
+    };
+    for j in (0..devs.len()).filter(|j| *j != i) {
+        assert!(has(&ev, j, &known), "device {j} did not learn of the call");
+    }
+    let leave = GroupIntent::LeaveCall {
+        conversation_id: conv.to_vec(),
+        call_id,
+    };
+    go(devs, i, leave);
+    Ok(())
+}
+
+#[test]
+fn everyone_may_start_a_call_in_a_group_made_today_or_before_calls() {
+    for old in [false, true] {
+        let (mut devs, conv) = room_for_calls(old);
+        for i in 0..devs.len() {
+            assert_eq!(starts(&mut devs, i, &conv), Ok(()), "old {old}, device {i}");
+        }
+    }
+}
+
+#[test]
+fn only_admins_send_also_means_only_admins_start_calls_and_joining_stays_open() {
+    for old in [false, true] {
+        let (mut devs, conv) = room_for_calls(old);
+        set_room(&mut devs, 0, &conv, Setting::MembersMaySend(false), false);
+        assert_eq!(starts(&mut devs, 3, &conv), Err("not_authorized"));
+        assert_eq!(starts(&mut devs, 0, &conv), Ok(()), "old {old}");
+
+        // An app that ignores the rule reaches nobody.
+        let free = |devs: &mut [Dev]| {
+            edit_roles(&mut devs[3], &conv, |g| g.push("room.start_call".into()));
+            let start = GroupIntent::JoinCall {
+                conversation_id: conv.clone(),
+                call_id: None,
+                media_flags: None,
+            };
+            go(devs, 3, start)
+        };
+        let kept = devs[3].app.groups.clone();
+        let ev = free(&mut devs);
+        for j in 0..3 {
+            assert!(has(&ev, j, &GroupEvent::Dropped("sender_not_authorized")));
+        }
+        devs[3].app.groups = kept;
+
+        // A member still joins the call an admin started.
+        let start = |call_id| GroupIntent::JoinCall {
+            conversation_id: conv.clone(),
+            call_id,
+            media_flags: None,
+        };
+        let call = call_of(&go(&mut devs, 0, start(None)));
+        go(&mut devs, 3, start(Some(call)));
+        for i in [0, 3] {
+            let leave = GroupIntent::LeaveCall {
+                conversation_id: conv.clone(),
+                call_id: call,
+            };
+            go(&mut devs, i, leave);
+        }
+
+        // Back on: the right comes back too, and an older group's admin is not refused for lack of it.
+        set_room(&mut devs, 0, &conv, Setting::MembersMaySend(true), false);
+        assert_eq!(starts(&mut devs, 3, &conv), Ok(()), "old {old}");
+        let g = devs[3].app.group(&conv).unwrap().unwrap();
+        assert_eq!(om_core::groups::room::names_calls(&g), !old);
+    }
+}
+
+#[test]
+fn a_limit_on_messages_and_a_pause_stop_a_member_from_starting_calls() {
+    use om_core::groups::moderation::Limit;
+    for old in [false, true] {
+        let (mut devs, conv) = room_for_calls(old);
+        let [_, _, c] = hexes();
+        let limits = |limits| Setting::Limits {
+            account: c.clone(),
+            limits,
+            until: None,
+        };
+        run(&mut devs, 0, room_set(&conv, limits(vec![Limit::Post]))).unwrap();
+        assert_eq!(starts(&mut devs, 3, &conv), Err("not_authorized"));
+        run(&mut devs, 0, room_set(&conv, limits(vec![]))).unwrap();
+        assert_eq!(starts(&mut devs, 3, &conv), Ok(()), "old {old}");
+        let until = Some(NOW / 1000 + 100);
+        run(&mut devs, 0, room_set(&conv, pause(&c, until))).unwrap();
+        assert_eq!(starts(&mut devs, 3, &conv), Err("not_authorized"));
+    }
+}
+
+#[test]
+fn an_admin_with_chosen_rights_starts_calls_and_can_change_who_sends() {
+    use om_core::groups::room::AdminRight;
+    for old in [false, true] {
+        let (mut devs, conv) = room_for_calls(old);
+        let [_, b, _] = hexes();
+        let rights = Setting::AdminRights {
+            account: b.clone(),
+            rights: vec![AdminRight::AddAdmins],
+            title: String::new(),
+        };
+        run(&mut devs, 0, room_set(&conv, rights)).unwrap();
+        set_room(&mut devs, 1, &conv, Setting::MembersMaySend(false), false);
+        assert_eq!(starts(&mut devs, 1, &conv), Ok(()), "old {old}");
+        assert_eq!(starts(&mut devs, 3, &conv), Err("not_authorized"));
+        set_room(&mut devs, 1, &conv, Setting::MembersMaySend(true), false);
+        assert_eq!(starts(&mut devs, 3, &conv), Ok(()), "old {old}");
+    }
 }

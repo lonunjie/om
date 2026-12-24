@@ -3,7 +3,7 @@
     "dev:engineering": "VITE_OM_SCOPE_ENGINES=1 vite",
     "build:harness": "node build/ensure-core-wasm.mjs && tsc -b && VITE_OM_DEV_HARNESS=1 OM_BUNDLE_DEV=1 vite build --outDir dist-harness --emptyOutDir",
     "build:core-e2e": "node build/ensure-core-wasm.mjs && tsc -b && VITE_OM_E2E_CORE=1 OM_BUNDLE_DEV=1 vite build --outDir dist-core-e2e --emptyOutDir",
-    "build:groups-e2e": "node build/ensure-core-wasm.mjs && tsc -b && VITE_OM_RELAY_URL=http://127.0.0.1:8788 VITE_OM_ALLOW_LOOPBACK_RELAY=1 OM_BUNDLE_DEV=1 vite build --outDir dist-groups-e2e --emptyOutDir",
+    "build:groups-e2e": "node build/ensure-core-wasm.mjs && tsc -b && VITE_OM_RELAY_URL=http://127.0.0.1:8788 VITE_OM_ALLOW_LOOPBACK_RELAY=1 VITE_OM_GROUP_CALLS=1 OM_BUNDLE_DEV=1 vite build --outDir dist-groups-e2e --emptyOutDir",
     "check:no-harness": "node build/check-no-harness.mjs",
     "check:groups-module": "node build/check-groups-module.mjs",
     "check:size-budget": "node build/size-budget.mjs",

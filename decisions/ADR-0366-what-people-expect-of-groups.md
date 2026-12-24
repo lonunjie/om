@@ -13,7 +13,7 @@ A group had no way to say who may write in it, to share the admin's work, to cha
 
 ## Decision
 
-1. **Who can send messages: everyone or only admins.** It is an edit of the `Member` role (`control.role.define`), the same shape as "who can add people". Only admins takes `room.post`, `room.reply`, `room.upload` and `room.start_call` from the role and keeps `room.react`; turning it back gives post, reply and upload (the role never held `room.start_call`). It is offered at creation, off by default, and every member is told of a change.
+1. **Who can send messages: everyone or only admins.** It is an edit of the `Member` role (`control.role.define`), the same shape as "who can add people". Only admins takes `room.post`, `room.reply`, `room.upload` and `room.start_call` from the role and keeps `room.react`; turning it back gives post, reply and upload (the role never held `room.start_call`; where it does, since ADR-0382, that comes back too). It is offered at creation, off by default, and every member is told of a change.
    - **It is not a loosening in either direction** (judgment call). "Less strict" in ADR-0189 section 3 means a weaker protection: who can join, what a new person or device can see, how long content stays. Who speaks changes none of these, so it asks no confirmation and no profile sets it.
    - **What a member sees** comes from the capability Core reports (`canPost`), never from a role name: the composer gives way to "Only admins can send messages".
    - **A message still queued** when the person loses the capability is dropped from the outbox at the next epoch and marked "Not sent to everyone". Every receiver would refuse it, so sending it again would only fail again.

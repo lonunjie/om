@@ -171,6 +171,7 @@ fn whoever_opens_a_link_joins_after_an_admins_yes_and_is_nobodys_contact() {
     });
     assert!(intros.is_empty());
     one_group(&mut ps, &conv, &ALL, "through a link");
+    starts_a_call(&mut ps, 2, &conv, &ALL);
     for i in ALL {
         ps[i].restart();
     }

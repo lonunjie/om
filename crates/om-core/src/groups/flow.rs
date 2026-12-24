@@ -3007,9 +3007,12 @@ impl AppState {
             r.grants
                 .retain(|c| !room::SENDING_CAPS.contains(&c.as_str()));
             if everyone {
-                // `room.start_call` is not a Member capability at genesis, so turning sending back on does not add it.
                 r.grants
                     .extend([CAP_POST, CAP_REPLY, CAP_UPLOAD].map(String::from));
+                // Only where the group's roles name it: an older group's admin could not give it (ADR-0382).
+                if room::names_calls(g) {
+                    r.grants.push(room::CAP_START_CALL.into());
+                }
                 r.grants.sort();
             }
             Ok((op::ROLE_DEFINE, m(vec![(0, r.value())])))
@@ -3127,6 +3130,9 @@ impl AppState {
                     .collect();
                 if rights.contains(&room::AdminRight::RemovePeople) {
                     grants.extend(room::with_remove_people(g));
+                }
+                if room::names_calls(g) {
+                    grants.push(room::CAP_START_CALL.into());
                 }
                 grants.sort();
                 grants.dedup();
@@ -5713,7 +5719,8 @@ impl AppState {
         // Authorized at the sending epoch: the head is that epoch (this engine keeps no older window yet).
         let caps = g.capabilities_of(&Principal::account(account.clone()));
         if crate::calls::group_call::is_call_signal(&d.plaintext) {
-            return self.group_call_in(ctx, conv, &d.sender, d.epoch, &d.plaintext, &caps, rep);
+            let may = room::may_start_call(&g, &Principal::account(account));
+            return self.group_call_in(ctx, conv, &d.sender, d.epoch, &d.plaintext, may, rep);
         }
         if own_devices::is_support(&d.plaintext) {
             return self.group_support_in(ctx, conv, &d.sender, &d.plaintext, rep);
@@ -6237,7 +6244,6 @@ impl AppState {
 
 /// Calls whose counters a device keeps (oldest dropped first).
 const GROUP_CALL_COUNTERS: usize = 64;
-const CAP_START_CALL: &str = "room.start_call";
 
 /// This device's highest join number and next seq in one group call (`AppState.group_call_counters`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -6474,7 +6480,7 @@ impl AppState {
         sender: &[u8],
         epoch: u64,
         plain: &[u8],
-        caps: &BTreeSet<String>,
+        may_start: bool,
         rep: &mut GroupReply,
     ) -> R<()> {
         use crate::calls::group_call::GroupCall;
@@ -6497,7 +6503,7 @@ impl AppState {
                     rep.events.push(GroupEvent::Dropped("unknown_call"));
                     return Ok(());
                 }
-                if !caps.contains(CAP_START_CALL) {
+                if !may_start {
                     rep.events
                         .push(GroupEvent::Dropped("sender_not_authorized"));
                     return Ok(());
@@ -6554,7 +6560,7 @@ impl AppState {
                 Some(id) if calls.get_mut(conv, &id).is_some() => id,
                 Some(_) => return err("unknown_call"),
                 None => {
-                    if !g.capabilities_of(&me).contains(CAP_START_CALL) {
+                    if !room::may_start_call(&g, &me) {
                         return err("not_authorized");
                     }
                     let id = dev16(&rand16(&mut *ctx.rng))?;

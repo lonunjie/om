@@ -56,7 +56,7 @@ They are not ordinary durable chat events unless a separate local “call histor
   [`INVITES_INTROGATE_AND_SPAM.md`](../discovery/INVITES_INTROGATE_AND_SPAM.md) §5: no unsolicited call permission). Ringing costs the recipient TURN allocation,
   which is expensive work.
 - Starting a group call that rings the Room needs `room.start_call` ([`om-room-capabilities.json`](../../../spec/registries/om-room-capabilities.json)). Joining an ongoing
-  call needs only membership.
+  call needs only membership. Everyone who may send messages in the group holds it, also in groups from before it was granted (ADR-0382).
 
 ## Call identity and keys
 

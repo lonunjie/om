@@ -1277,7 +1277,8 @@
         "ADR-0173",
         "ADR-0189",
         "ADR-0191",
-        "ADR-0222"
+        "ADR-0222",
+        "ADR-0382"
       ]
     },
     {
@@ -3397,7 +3398,9 @@
       "date": "2026-12-12",
       "path": "decisions/ADR-0293-group-call-key-delivery-reviewed-by-ai.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0382"
+      ]
     },
     {
       "id": "ADR-0294",
@@ -4131,7 +4134,9 @@
         "ADR-0303"
       ],
       "index_title": "What people expect of groups",
-      "amended_by": []
+      "amended_by": [
+        "ADR-0382"
+      ]
     },
     {
       "id": "ADR-0367",
@@ -4164,7 +4169,9 @@
         "ADR-0335",
         "ADR-0340"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0382"
+      ]
     },
     {
       "id": "ADR-0370",
@@ -4182,7 +4189,9 @@
       "date": "2026-12-23",
       "path": "decisions/ADR-0371-group-moderation-operations.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0382"
+      ]
     },
     {
       "id": "ADR-0372",
@@ -4280,7 +4289,9 @@
         "ADR-0207",
         "ADR-0378"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0382"
+      ]
     },
     {
       "id": "ADR-0381",
@@ -4292,6 +4303,22 @@
         "ADR-0304",
         "ADR-0353",
         "ADR-0358"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0382",
+      "title": "Who may start a group call",
+      "status": "Accepted for engineering (no wire change, no new validity rule).",
+      "date": "2026-12-25",
+      "path": "decisions/ADR-0382-who-may-start-a-group-call.md",
+      "amends": [
+        "ADR-0128",
+        "ADR-0293",
+        "ADR-0366",
+        "ADR-0369",
+        "ADR-0371",
+        "ADR-0380"
       ],
       "amended_by": []
     }

@@ -224,10 +224,11 @@ fn registry() -> &'static om_codec::Registry {
 // ------------------------------------------------------------------ capability registry
 
 /// What a Room's creator holds: every W1 capability, and in engineering builds the topic capabilities the Room carriage
-/// uses (ADR-0303 slice 1). ADR-0371 adds the four moderation capabilities in every build.
+/// uses (ADR-0303 slice 1). ADR-0371 adds the four moderation capabilities in every build, ADR-0382 starting a call.
 fn admin_grants(w1: &[String]) -> Vec<String> {
     let mut grants = w1.to_vec();
     grants.extend(moderation::ADMIN_CAPS.iter().map(|c| c.to_string()));
+    grants.push(room::CAP_START_CALL.into());
     #[cfg(feature = "scope-engines")]
     grants.extend(flow::SCOPE_ADMIN_CAPS.iter().map(|c| c.to_string()));
     grants
@@ -1125,6 +1126,7 @@ pub fn genesis(p: &GenesisParams) -> R<GroupState> {
         "room.react",
         "room.upload",
         "room.pin",
+        room::CAP_START_CALL,
     ];
     // Recommended: anyone in the group can add people (ADR-0189 section 3, "Who can add people").
     if bundle.members_may_invite {

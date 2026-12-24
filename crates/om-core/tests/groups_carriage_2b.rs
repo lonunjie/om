@@ -4149,3 +4149,28 @@ fn a_newcomer_waits_until_a_recovered_member_is_a_contact() {
     ps[1].pending_retry();
     assert_eq!((ps[1].groups(), ps[1].pending()), (1, 0));
 }
+
+/// `from` starts a call, `online` are in the group: each of them learns of it and joins (ADR-0382).
+fn starts_a_call(ps: &mut [P], from: usize, conv: &[u8], online: &[usize]) {
+    for i in online {
+        ps[*i].rt.core.enable_group_calls();
+    }
+    let join = |call_id| GroupIntent::JoinCall {
+        conversation_id: conv.to_vec(),
+        call_id,
+        media_flags: None,
+    };
+    let rep = ps[from].dob(join(None)).unwrap();
+    let id = (rep.events.iter())
+        .find_map(|e| match e {
+            GroupEvent::CallChanged { call_id, .. } => Some(call_id.as_slice().try_into().unwrap()),
+            _ => None,
+        })
+        .unwrap();
+    talk_it_out(ps, online);
+    for i in online.iter().filter(|i| **i != from) {
+        // refused `unknown_call` where the start was dropped
+        ps[*i].dob(join(Some(id))).unwrap();
+    }
+    talk_it_out(ps, online);
+}

@@ -1,6 +1,6 @@
 # Design summary: messenger baseline
 
-<!-- sources: c1c2ff23c99fdc7a3a07b6fce09a2bcfd0c072bacd585a186557036e3bc6df14 -->
+<!-- sources: 987bf08778da9990bb8f624ff159e1e7e2d1af9987f246c39241960bf7afb677 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 
@@ -48,7 +48,7 @@
 
 ## Calls
 - Signaling is encrypted, ephemeral, not durable chat events; media is SFrame end to end. No server-side recording. [CALLS_AND_REALTIME_MEDIA §Signaling; CALLS_AND_REALTIME_MEDIA §Recording]
-- Only accepted contacts can ring (at most a missed-call notice otherwise). Group ring needs `room.start_call`. Unknown peers, group co-members included, get relay-only candidates. [CALLS_AND_REALTIME_MEDIA §Who may ring; CALLS_AND_REALTIME_MEDIA §RoutePolicy]
+- Only accepted contacts can ring (at most a missed-call notice otherwise). Group ring needs `room.start_call`, which everyone who may send messages holds. Unknown peers, group co-members included, get relay-only candidates. [CALLS_AND_REALTIME_MEDIA §Who may ring; CALLS_AND_REALTIME_MEDIA §RoutePolicy]
 - Group media keys are per sender, given only to joined devices and rotated on every join or leave; MLS epoch alone gives none. [CALLS_AND_REALTIME_MEDIA §Participant-isolated group media keys]
 - Group calls stay off in releases. [ADR-0335 §Decision]
 - Reactions, in 1:1 and groups: keep 64 registers per member and message, show 16, evict by event order, never by arrival. [ADR-0229 §Decision]

@@ -388,9 +388,8 @@ fn group_call_commands_are_off_by_default_and_answer_typed_shapes_when_on() {
     );
     assert!(r.get("err").is_some(), "{r}");
 
-    // On: a bridge opened with `groupCalls` runs the intents; starting a call needs `room.start_call`, which a new
-    // Room does not grant yet (ADR-0293 build notes), so the start is refused for that reason, and joining an unknown
-    // call is refused as unknown.
+    // On: a bridge opened with `groupCalls` runs the intents: a new Room lets everyone start a call (ADR-0382), and
+    // joining an unknown call is refused as unknown.
     let net = LoopbackNetwork::default();
     let mut rt = Runtime::new("carol", &net);
     create_profile(&mut rt, "p-carol", "Carol");
@@ -418,8 +417,6 @@ fn group_call_commands_are_off_by_default_and_answer_typed_shapes_when_on() {
         .as_str()
         .unwrap()
         .to_string();
-    let r = carol.intent(json!({ "kind": "join_call", "conversationId": conv }));
-    assert_eq!(r["refused"], "not_authorized", "{r}");
     let r = carol.intent(json!({ "kind": "join_call", "conversationId": conv,
         "callId": "000102030405060708090a0b0c0d0e0f" }));
     assert_eq!(r["refused"], "unknown_call", "{r}");
@@ -427,6 +424,13 @@ fn group_call_commands_are_off_by_default_and_answer_typed_shapes_when_on() {
     assert!(r.get("reply").is_some(), "{r}");
     let r = carol.query(json!({ "kind": "calls", "conversationId": conv }));
     assert_eq!(r["ok"]["calls"], json!([]), "{r}");
+    let r = carol.intent(json!({ "kind": "join_call", "conversationId": conv }));
+    assert!(
+        events(&r).iter().any(|e| e["kind"] == "call_changed"),
+        "{r}"
+    );
+    let r = carol.query(json!({ "kind": "calls", "conversationId": conv }));
+    assert_eq!(r["ok"]["calls"].as_array().map(Vec::len), Some(1), "{r}");
 }
 
 /// ADR-0373: the link intents and the preview in the shapes the TypeScript types name, and typed refusals.

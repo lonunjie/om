@@ -117,6 +117,7 @@ fn a_members_invitation_completes_through_an_admin_who_never_met_the_person() {
     }
     assert_eq!(person(&ps[2], &conv, &a[2]).roles, ["Member"]);
     one_group(&mut ps, &conv, &ALL, "four people");
+    starts_a_call(&mut ps, 2, &conv, &ALL);
     // and the group goes on: Dan, who met neither, is added to nothing else and still follows
     ps[0].dob(rename(&conv, "Together")).unwrap();
     talk_it_out(&mut ps, &ALL);

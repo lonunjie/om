@@ -1,6 +1,6 @@
 # Design summary: groups
 
-<!-- sources: 3f782c92fc564d1c45c132e0862a666f5d4cb2992925d461e4e13a66c6caf37c -->
+<!-- sources: 5787a7a9df85f9f2f25d4b284338e361f7968b8488e3b4dcc895823735567918 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Group code itself needs the originals in full.
@@ -51,7 +51,7 @@
 - Mentions only name current members; forwarding turns them into plain text. [ADR-0128 §Decision]
 
 ## Product behaviour (ADR-0366)
-- "Who can send messages: everyone / only admins" edits the Member role (keeps react); off by default, no confirmation; the composer follows `canPost`, never a role name. [ADR-0366 §Decision]
+- "Who can send messages: everyone / only admins" edits the Member role (keeps react, not calls); off by default, unconfirmed; the composer follows `canPost`, not role names. [ADR-0366 §Decision]
 - Only the creator can appoint or remove admins; at least one admin must remain (`last_admin`). [ADR-0366 §Decision]
 - Name and description bounded 64 and 500 characters on screen. [ADR-0366 §Decision]
 - Admin removal of a message is `moderation.redact`, asks first, stays listed as "Removed by an admin". Any member may pin unless a role says otherwise; pins are for groups only. [ADR-0366 §Decision]
