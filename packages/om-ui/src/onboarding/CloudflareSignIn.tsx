@@ -32,6 +32,7 @@ export type CloudflareSetupFailure =
   | "cannot_update" // an update: this Beacon cannot take the release safely, so nothing was changed
   | "not_confirmed" // the sign-in was for another account or Beacon than the one confirmed before, and the person said no to it
   | "same_account" // a backup: the sign-in is for the account the main Beacon is in (ADR-0377 decision 5)
+  | "calls_refused" // help for calls (ADR-0381): the account did not give it, so nothing was changed
   | "maybe_changed" // recovery or "start over": the answer was lost, so the Beacon may or may not have changed
   | "deleted_not_made" // "start over": the old Beacon is gone and the new one was not finished
   | "deploy"
@@ -39,8 +40,8 @@ export type CloudflareSetupFailure =
   | "start"; // the sign-in page could not be opened
 
 export type CloudflareSetupOutcome =
-  /** Stored on this device. `revokeFailed`: the permission could not be handed back; the person is told where to remove it. */
-  | { readonly kind: "connected"; readonly revokeFailed: boolean }
+  /** Stored on this device. `revokeFailed`: the permission could not be handed back; the person is told where to remove it. `callsOff`: the account did not give the help for calls (ADR-0381). */
+  | { readonly kind: "connected"; readonly revokeFailed: boolean; readonly callsOff?: boolean }
   | { readonly kind: "choose_account"; readonly accounts: readonly { readonly id: string; readonly name: string }[] }
   /** Recovery or "start over" in an account with several Beacons: the person says which. */
   | { readonly kind: "choose_beacon"; readonly action: ReplaceAction; readonly accountId: string; readonly scripts: readonly string[] }
@@ -71,6 +72,8 @@ export interface CloudflareSignInServices {
   readonly isReturn: () => boolean;
   /** True when the page just reloaded into a newer version of the app for a sign-in the person already pressed: the block starts it again by itself. */
   readonly startPending?: () => boolean;
+  /** The sign-in also asks to set up help for calls, so the page says so before it (ADR-0381). */
+  readonly asksForCalls?: boolean;
   /** Finishes the return (no `accountId`) or carries on after the person chose an account, or one of its Beacons; `confirmed` after `confirm_other`. */
   readonly finish: (progress: (step: CloudflareSetupStep) => void, accountId?: string, scriptName?: string, confirmed?: boolean) => Promise<CloudflareSetupOutcome>;
   /** The person said no at `confirm_other`: hands the permission back, changes nothing. */
@@ -121,6 +124,10 @@ export interface CloudflareSignInCopy {
   readonly line: string;
   /** ADR-0130 rule 2: the permission covers every Worker in the account, never described as limited to OM. Behind the info button, before the sign-in (Cloudflare's own page lists it again before the person allows it). */
   readonly permission: string;
+  /** Behind the info button, when the sign-in also asks for this: what help for calls is, and where it stops. */
+  readonly calls: string;
+  /** After setup, when the account did not give it. */
+  readonly callsOff: string;
   /** Behind the info button: the free account, and to stop if payment details are asked. */
   readonly account: string;
   /** Accessible name of the info button. */
@@ -174,7 +181,7 @@ type State =
   | { readonly k: "existing"; readonly guest: boolean; readonly revokeFailed: boolean; readonly confirm?: ReplaceAction }
   | { readonly k: "choose_beacon"; readonly action: ReplaceAction; readonly accountId: string; readonly scripts: readonly string[] }
   | { readonly k: "confirm_other"; readonly ask: Extract<CloudflareSetupOutcome, { readonly kind: "confirm_other" }> }
-  | { readonly k: "ready_revoke_failed" }
+  | { readonly k: "ready_with_note"; readonly revokeFailed: boolean; readonly callsOff: boolean }
   | { readonly k: "failed"; readonly reason: CloudflareSetupFailure; readonly revokeFailed: boolean; readonly detail?: string };
 
 export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waiting, layout, onAddDevice, onUseExisting }: CloudflareSignInProps) {
@@ -189,7 +196,7 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
       (o) => {
         if (!mounted.current) return;
         switch (o.kind) {
-          case "connected": if (o.revokeFailed) setState({ k: "ready_revoke_failed" }); else onConnected(); return;
+          case "connected": if (o.revokeFailed || o.callsOff === true) setState({ k: "ready_with_note", revokeFailed: o.revokeFailed, callsOff: o.callsOff === true }); else onConnected(); return;
           case "choose_account": setState({ k: "choose", accounts: o.accounts }); return;
           case "choose_beacon": setState({ k: "choose_beacon", action: o.action, accountId: o.accountId, scripts: o.scripts }); return;
           case "confirm_other": setState({ k: "confirm_other", ask: o }); return;
@@ -228,7 +235,7 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
     <section className="om-onb__easy" aria-labelledby={h} data-cloudflare-signin="">
       <h3 id={h} className="om-visually-hidden">{copy.heading}</h3>
       {state.k === "idle" ? (
-        <SetupChoice primary label={copy.start} line={copy.line} info={[copy.intro, copy.permission, copy.account]} infoLabel={copy.learnMore} onChoose={() => { services.forgetChoice?.(); start(); }} />
+        <SetupChoice primary label={copy.start} line={copy.line} info={[copy.intro, copy.permission, ...(services.asksForCalls === true ? [copy.calls] : []), copy.account]} infoLabel={copy.learnMore} onChoose={() => { services.forgetChoice?.(); start(); }} />
       ) : null}
       {state.k === "working" ? <Text as="p" role="status">{state.step === "opening" ? copy.opening : copy.steps[state.step]}</Text> : null}
       {state.k === "choose" ? (
@@ -299,10 +306,11 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
           </div>
         </>
       ) : null}
-      {state.k === "ready_revoke_failed" ? (
+      {state.k === "ready_with_note" ? (
         <>
           <Text as="p" role="status">{copy.ready}</Text>
-          <Text as="p" role="note">{copy.revokeFailed}</Text>
+          {state.callsOff ? <Text as="p" role="note">{copy.callsOff}</Text> : null}
+          {state.revokeFailed ? <Text as="p" role="note">{copy.revokeFailed}</Text> : null}
           <div className="om-onb__actions"><Button variant="primary" onClick={onConnected}>{copy.continue}</Button></div>
         </>
       ) : null}

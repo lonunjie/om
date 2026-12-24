@@ -9,7 +9,7 @@ export type HomeHealth = "healthy" | "degraded" | "unhealthy" | "unknown";
 
 export type HomeProbe =
   /** A Home that offers mailboxes at an API version this app speaks. `providerId` and `health` are self-reported. */
-  | { readonly kind: "ok"; readonly baseUrl: string; readonly providerId: string; readonly health: HomeHealth; /** The Home advertises om.admission.v1: it creates resources only for the holder of the owner's admission secret. */ readonly admission: boolean; /** It can also admit the person's other devices, each with a secret of its own (om.devices.v1, ADR-0377). */ readonly devices: boolean }
+  | { readonly kind: "ok"; readonly baseUrl: string; readonly providerId: string; readonly health: HomeHealth; /** The Home advertises om.admission.v1: it creates resources only for the holder of the owner's admission secret. */ readonly admission: boolean; /** It can also admit the person's other devices, each with a secret of its own (om.devices.v1, ADR-0377). */ readonly devices: boolean; /** It helps with calls both ways: it forwards group calls and hands out TURN leases (ADR-0304). */ readonly calls: boolean }
   /** No answer: offline, refused, timed out, bad certificate, redirect, or blocked by the browser. */
   | { readonly kind: "unreachable" }
   /** The address answered with a server error (5xx). */
@@ -61,5 +61,5 @@ export async function probeHome(baseUrl: string, opts: ProbeOptions = {}): Promi
   const health: HomeHealth = typeof h === "string" && HEALTH.includes(h) ? (h as HomeHealth) : "unknown";
   const features = d["features"];
   const offers = (f: string): boolean => Array.isArray(features) && features.includes(f);
-  return { kind: "ok", baseUrl, providerId, health, admission: offers(FEATURES.admission), devices: offers(FEATURES.deviceAdmissions) };
+  return { kind: "ok", baseUrl, providerId, health, admission: offers(FEATURES.admission), devices: offers(FEATURES.deviceAdmissions), calls: offers(FEATURES.mediaSfu) && offers(FEATURES.mediaTurn) };
 }

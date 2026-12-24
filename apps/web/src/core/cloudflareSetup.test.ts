@@ -82,6 +82,20 @@ describe("Sign in to Cloudflare setup (ADR-0349)", () => {
     expect(r.services.isReturn()).toBe(false); // the one-time code is out of the address and the pending sign-in is used up
   });
 
+  it("asks for the calls scope only when the build has it, sets it up with the Beacon, and says when the account did not give it (ADR-0381)", async () => {
+    vi.spyOn(engine, "fetchVerifiedRelease").mockResolvedValue({ ok: true, release });
+    const deploy = vi.spyOn(engine, "deployRelay").mockResolvedValue({ kind: "deployed", baseUrl: BASE, scriptName: "om-relay", callsOff: true });
+    const plain = await rig("first_run");
+    expect(new URL(plain.opened).searchParams.get("scope")).toBe("workers-scripts.admin account-settings.read");
+    expect(plain.services.asksForCalls).toBeUndefined();
+    const calls = { scopes: ["calls-scope"], apiBase: "https://rtc.example/v1" };
+    const r = await rig("first_run", { profile: { ...profile, calls } });
+    expect(new URL(r.opened).searchParams.get("scope")).toBe("workers-scripts.admin account-settings.read calls-scope");
+    expect(r.services.asksForCalls).toBe(true);
+    expect(await r.services.finish(() => undefined)).toEqual({ kind: "connected", revokeFailed: false, callsOff: true });
+    expect(deploy.mock.calls[0]?.[3]).toMatchObject({ calls });
+  });
+
   it("keeps the permission across a choice of account and hands it back after the deployment", async () => {
     vi.spyOn(engine, "fetchVerifiedRelease").mockResolvedValue({ ok: true, release });
     const deploy = vi.spyOn(engine, "deployRelay")

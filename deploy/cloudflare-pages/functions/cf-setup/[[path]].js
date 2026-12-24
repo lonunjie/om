@@ -17,6 +17,7 @@ const UPSTREAM = "https://api.cloudflare.com/client/v4";
 const MAX_BODY = 12 * 1024 * 1024; // the relay Worker upload is well under this; Cloudflare's free plan caps a Worker at 3 MB
 const ACCOUNT = "[0-9a-f]{32}";
 const SCRIPT = "om-relay(?:-[2-9])?"; // the names the installer may use (cloudflareInstall.ts), never a Worker it did not make
+const REALTIME = "(?:sfu_apps|turn_keys)";
 
 /** method, path pattern (after PREFIX), the only query allowed, and the body type it must carry ("" = no body). */
 const ROUTES = [
@@ -28,6 +29,11 @@ const ROUTES = [
   ["DELETE", new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}$`), "force=true", ""],
   ["PUT", new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}$`), "", "multipart"],
   ["POST", new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}/subdomain$`), "", "json"],
+  // Help for calls (ADR-0381): which secrets the Beacon has (names only), and the forwarding app and TURN key in the person's account.
+  ["GET", new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}/secrets$`), "", ""],
+  ["GET", new RegExp(`^/accounts/${ACCOUNT}/realtime/${REALTIME}$`), "", ""],
+  ["POST", new RegExp(`^/accounts/${ACCOUNT}/realtime/${REALTIME}$`), "", "json"],
+  ["DELETE", new RegExp(`^/accounts/${ACCOUNT}/realtime/${REALTIME}/[0-9a-f]{32}$`), "", ""],
 ];
 
 const TOKEN = /^Bearer [A-Za-z0-9._~+/=-]{20,4096}$/;

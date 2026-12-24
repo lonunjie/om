@@ -42,6 +42,10 @@ describe("setup pass-through", () => {
       ["GET", `/accounts/${ACCT}/workers/scripts`],
       ["PUT", `/accounts/${ACCT}/workers/scripts/om-relay-2`, { "content-type": mpType }, mpBody],
       ["POST", `/accounts/${ACCT}/workers/scripts/om-relay/subdomain`, { "content-type": "application/json" }, '{"enabled":true}'],
+      ["GET", `/accounts/${ACCT}/workers/scripts/om-relay-3/secrets`],
+      ["GET", `/accounts/${ACCT}/realtime/sfu_apps`],
+      ["POST", `/accounts/${ACCT}/realtime/turn_keys`, { "content-type": "application/json" }, '{"name":"x"}'],
+      ["DELETE", `/accounts/${ACCT}/realtime/sfu_apps/${ACCT}`],
       ["DELETE", `/accounts/${ACCT}/workers/scripts/om-relay?force=true`],
     ];
     for (const [method, path, headers, body] of cases) {
@@ -81,6 +85,12 @@ describe("setup pass-through", () => {
       ["PUT", `/accounts/${ACCT}/workers/scripts/om-relay-10`, { "content-type": "application/json" }, "{}"],
       ["GET", `/accounts/${ACCT}/workers/scripts/om-relay/content`],
       ["GET", "/accounts/not-an-account/workers/subdomain"],
+      ["GET", `/accounts/${ACCT}/workers/scripts/someone-elses-worker/secrets`],
+      ["PUT", `/accounts/${ACCT}/workers/scripts/om-relay/secrets`, { "content-type": "application/json" }, "{}"],
+      ["GET", `/accounts/${ACCT}/realtime/sfu_apps/${ACCT}`],
+      ["DELETE", `/accounts/${ACCT}/realtime/turn_keys`],
+      ["PUT", `/accounts/${ACCT}/realtime/turn_keys/${ACCT}`, { "content-type": "application/json" }, "{}"],
+      ["GET", `/accounts/${ACCT}/calls/apps`],
       ["PUT", `/accounts/${ACCT}/workers/subdomain`, { "content-type": "text/plain" }, "{}"], // wrong body type
       ["PUT", `/accounts/${ACCT}/workers/scripts/om-relay`, { "content-type": "application/json" }, "{}"], // upload must be multipart
       ["PUT", `/accounts/${ACCT}/workers/subdomain`, { "content-type": "application/json" }], // no body

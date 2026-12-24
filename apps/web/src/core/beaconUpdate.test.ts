@@ -7,8 +7,8 @@ import type { CloudflareSetupOutcome } from "@om/ui";
 import type { RunningRelease } from "@om/provider-http";
 import { NOW, delegate, mkOnline, mkRoot, pinOf, signWith } from "../../build/testkit";
 import type { BundleManifest } from "../update/manifest";
-import { beaconRepairCopy, beaconUpdateCopy } from "../copy/en";
-import { createBeaconRepair, createBeaconUpdate } from "./beaconUpdate";
+import { beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy } from "../copy/en";
+import { createBeaconCalls, createBeaconRepair, createBeaconUpdate } from "./beaconUpdate";
 import { pendingOrigin, readInstallProfile, relayAddress, updateMetadata, type PendingStore, type RelayConfig } from "./cloudflareInstall";
 import { routeSignInReturn } from "./cloudflareSetup";
 // @ts-expect-error plain JavaScript that ships in the release folder
@@ -57,6 +57,11 @@ interface World {
   slow?: boolean;
   /** Press "Repair" instead of "Update". */
   repair?: boolean;
+  /** Press "Turn on help for calls"; `asks`: this build asks for it in every sign-in. */
+  calls?: boolean;
+  asks?: boolean;
+  /** The account gives neither the app nor the key. */
+  noCalls?: boolean;
   /** The Beacon was removed from the account. */
   gone?: boolean;
 }
@@ -66,6 +71,7 @@ function rig(w: World = {}) {
   const calls: string[] = [];
   const uploads: Record<string, unknown>[] = [];
   let revoked = 0;
+  let helps: boolean | undefined = false;
   const accounts = w.accounts ?? [{ id: OTHER, subdomain: "work" }, { id: MINE, subdomain: "mine" }];
   const cloudflare = (async (url: string, init: RequestInit) => {
     const path = url.replace("https://api.cloudflare.com/client/v4", "");
@@ -75,11 +81,14 @@ function rig(w: World = {}) {
     if (a?.status !== undefined) return json({ success: false }, a.status);
     if (path.endsWith("/workers/subdomain")) return json({ success: true, result: { subdomain: a?.subdomain } });
     if (path.endsWith("/workers/scripts")) return json({ success: true, result: [{ id: "my-site" }, { id: "om-relay", migration_tag: "v1" }, ...(w.gone === true ? [] : [{ id: "om-relay-2", ...("tag" in w ? { migration_tag: w.tag } : { migration_tag: "v2" }) }])] });
+    if (path.endsWith("/secrets")) return json({ success: true, result: [{ name: "OM_ADMISSION", type: "secret_text" }] });
+    if (path.includes("/realtime/")) return init.method === "GET" ? json({ success: true, result: [] }) : w.noCalls === true ? json({ success: false }, 403) : json({ success: true, result: { uid: "c".repeat(32), secret: "5".repeat(64) } }, 201);
     if (init.method === "PUT") {
       if (w.upload === "refused") return json({ success: false }, 400);
       const form = await new Response(init.body, { headers: init.headers ?? {} }).formData();
       uploads.push(JSON.parse(await (form.get("metadata") as File).text()) as Record<string, unknown>);
       expect(new Uint8Array(await (form.get("worker.js") as File).arrayBuffer())).toEqual(WORKER);
+      if (w.slow !== true && JSON.stringify(uploads.at(-1)).includes("OM_REALTIME_APP_TOKEN")) helps = true;
       if (w.slow !== true) running = { kind: "ok", version: newest };
       if (w.upload === "lost") throw new Error("connection lost");
       return json({ success: true, result: {} });
@@ -95,13 +104,15 @@ function rig(w: World = {}) {
   }) as unknown as typeof fetch;
   const store = memStore();
   let page = `${APP}/`;
-  const update = (w.repair === true ? createBeaconRepair : createBeaconUpdate)({
-    profile: readProfile(), store, fetch: fetchFn, trustRoot: TRUST, baseUrl: BEACON, pageUrl: () => page, clearReturn: () => { page = `${APP}/`; },
-    go: (u) => { page = `${APP}/?code=c0de&state=${new URL(u).searchParams.get("state") ?? ""}`; }, running: () => Promise.resolve(running), wait: () => Promise.resolve(), tries: 2,
+  const base = readProfile();
+  let scope = "";
+  const update = (w.repair === true ? createBeaconRepair : w.calls === true ? createBeaconCalls : createBeaconUpdate)({
+    profile: w.calls === true || w.asks === true ? { ...base, calls: { scopes: ["calls-scope"], apiBase: "https://rtc.example/v1" } } : base, helpsCalls: () => Promise.resolve(helps), store, fetch: fetchFn, trustRoot: TRUST, baseUrl: BEACON, pageUrl: () => page, clearReturn: () => { page = `${APP}/`; },
+    go: (u) => { scope = new URL(u).searchParams.get("scope") ?? ""; page = `${APP}/?code=c0de&state=${new URL(u).searchParams.get("state") ?? ""}`; }, running: () => Promise.resolve(running), wait: () => Promise.resolve(), tries: 2,
   });
   if (update === undefined) throw new Error("not offered");
   const run = async (): Promise<CloudflareSetupOutcome> => { expect(await update.signIn.start()).toBe(true); expect(update.signIn.isReturn()).toBe(true); return update.signIn.finish(() => undefined); };
-  return { update, run, calls, uploads, store, revoked: () => revoked, setRunning: (r: RunningRelease) => { running = r; }, page: () => page };
+  return { update, run, calls, uploads, store, revoked: () => revoked, setRunning: (r: RunningRelease) => { running = r; }, setHelps: (h: boolean | undefined) => { helps = h; }, scope: () => scope, page: () => page };
 }
 const puts = (calls: readonly string[]): string[] => calls.filter((c) => !c.startsWith("GET "));
 
@@ -250,6 +261,54 @@ describe("repairing a Beacon that does not answer", () => {
     expect(beaconRepairCopy.body).toMatch(/free use ran out.*won't help/);
     expect(beaconRepairCopy.signIn.permission).toMatch(/While it repairs.*every Worker.*so the repair passes/);
     for (const text of [beaconRepairCopy.signIn.intro, beaconRepairCopy.signIn.notAnswering, ...Object.values(beaconRepairCopy.signIn.failed)]) expect(text).not.toMatch(/keeps working|Other ways/);
+  });
+});
+
+describe("help for calls (ADR-0381)", () => {
+  const same = { calls: true, running: { kind: "ok", version: "0.5.0" } } as const;
+
+  it("is offered only on a Beacon that runs the newest release and says it has no such help", async () => {
+    expect(await rig(same).update.available()).toBe(true);
+    for (const helps of [true, undefined]) {
+      const r = rig(same);
+      r.setHelps(helps);
+      expect(await r.update.available()).toBe(false);
+    }
+    for (const running of [{ kind: "ok", version: "0.4.9" }, { kind: "ok", version: "0.6.0" }, { kind: "silent" }, { kind: "failed" }, { kind: "unreachable" }] satisfies RunningRelease[]) expect(await rig({ calls: true, running }).update.available()).toBe(false);
+  });
+
+  it("puts the same release in place with the new secrets, and is done when the Beacon says it helps", async () => {
+    const r = rig(same);
+    expect(await r.run()).toEqual({ kind: "connected", revokeFailed: false });
+    expect(r.scope()).toBe("a b calls-scope");
+    expect(JSON.stringify(r.uploads[0])).toContain("OM_REALTIME_TURN_KEY_TOKEN");
+    expect(r.revoked()).toBe(1);
+    expect(await r.update.available()).toBe(false);
+    expect((await rig({ ...same, slow: true }).run()).kind).toBe("not_answering");
+  });
+
+  it("changes nothing when the account refuses", async () => {
+    const r = rig({ ...same, noCalls: true });
+    expect(await r.run()).toEqual({ kind: "failed", reason: "calls_refused", revokeFailed: false });
+    expect(r.uploads).toEqual([]);
+    expect(r.revoked()).toBe(1);
+  });
+
+  it("comes with an ordinary update, which goes through without it; a repair does not ask for it", async () => {
+    const r = rig({ asks: true });
+    expect(await r.run()).toEqual({ kind: "connected", revokeFailed: false });
+    expect(JSON.stringify(r.uploads[0])).toContain("OM_REALTIME_APP_TOKEN");
+    expect(await rig({ asks: true, noCalls: true }).run()).toEqual({ kind: "connected", revokeFailed: false, callsOff: true });
+    const repair = rig({ asks: true, repair: true, running: { kind: "unreachable" } });
+    expect(await repair.run()).toEqual({ kind: "connected", revokeFailed: false });
+    expect(repair.scope()).toBe("a b");
+    expect(repair.calls.some((c) => c.includes("realtime"))).toBe(false);
+  });
+
+  it("says it uses the person's own account and never offers to pay", () => {
+    expect(beaconCallsCopy.signIn.permission).toMatch(/While it does this.*every Worker.*so this passes/);
+    expect(beaconCallsCopy.signIn.failed.calls_refused).toMatch(/nothing was changed.*OM never adds them/);
+    for (const line of [beaconCallsCopy.heading, beaconCallsCopy.done, beaconCallsCopy.signIn.line]) expect(line.endsWith(".")).toBe(false);
   });
 });
 

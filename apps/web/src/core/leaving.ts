@@ -184,7 +184,7 @@ export function createLeaving({ env, set, reconnect, signIn, secrets = createInd
         const token = await session.permission(progress);
         if (typeof token !== "string") return token;
         progress("deploying");
-        const r = await removeRelay({ apiBase: signIn.profile.apiBase, token, fetch: signIn.fetch }, baseUrl, wait);
+        const r = await removeRelay({ apiBase: signIn.profile.apiBase, token, fetch: signIn.fetch }, baseUrl, wait, signIn.profile.calls !== undefined);
         const revokeFailed = await session.giveBack();
         if (r.kind === "removed") {
           const left = read();

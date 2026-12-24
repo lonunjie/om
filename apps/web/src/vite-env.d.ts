@@ -27,6 +27,10 @@ interface ImportMetaEnv {
   readonly VITE_OM_CF_OAUTH_REVOKE_URL?: string;
   readonly VITE_OM_CF_API_URL?: string;
   readonly VITE_OM_CF_OAUTH_SCOPES?: string;
+  /** Help for calls (ADR-0381): the extra scopes the sign-in asks for. Unset: nothing is asked for, made or said. OM's OAuth client must list them first. */
+  readonly VITE_OM_CF_OAUTH_CALLS_SCOPES?: string;
+  readonly VITE_OM_CF_CALLS_API_URL?: string;
+  readonly VITE_OM_CF_CALLS_STUN?: string;
   readonly VITE_OM_RELAY_RELEASE_URL?: string;
   /** "1" only for `pnpm build:relay-e2e`: allows a plain-http loopback Home URL. A production build refuses it. */
   readonly VITE_OM_ALLOW_LOOPBACK_RELAY?: string;

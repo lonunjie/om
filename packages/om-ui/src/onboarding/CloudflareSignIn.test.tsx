@@ -17,6 +17,7 @@ function rig(over: Partial<CloudflareSignInServices> & { outcomes?: CloudflareSe
     finish: over.finish ?? finish,
     check: over.check ?? vi.fn(() => Promise.resolve({ kind: "connected", revokeFailed: false } as const)),
     ...(over.startPending === undefined ? {} : { startPending: over.startPending }),
+    ...(over.asksForCalls === undefined ? {} : { asksForCalls: over.asksForCalls }),
     ...(over.choose === undefined ? {} : { choose: over.choose }),
     ...(over.decline === undefined ? {} : { decline: over.decline }),
   };
@@ -103,6 +104,20 @@ describe("CloudflareSignIn (ADR-0349)", () => {
     const { onConnected } = rig({ isReturn: () => true, outcomes: [{ kind: "connected", revokeFailed: true }] });
     await userEvent.click(await screen.findByRole("button", { name: copy.continue }));
     expect(onConnected).toHaveBeenCalledOnce();
+  });
+
+  it("says when the account did not give help for calls, and speaks of it beforehand only when the sign-in asks for it (ADR-0381)", async () => {
+    const { onConnected } = rig({ isReturn: () => true, outcomes: [{ kind: "connected", revokeFailed: false, callsOff: true }] });
+    expect((await screen.findByRole("note")).textContent).toBe(copy.callsOff);
+    expect(onConnected).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: copy.continue }));
+    expect(onConnected).toHaveBeenCalledOnce();
+    cleanup();
+    rig();
+    expect(screen.queryByText(copy.calls)).toBeNull();
+    cleanup();
+    rig({ asksForCalls: true });
+    expect(screen.getByText(copy.calls)).toBeTruthy();
   });
 
   it("says You already use OM and signs in again with what the person picked (ADR-0376)", async () => {

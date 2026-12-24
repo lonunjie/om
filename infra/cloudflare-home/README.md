@@ -23,14 +23,16 @@ Not implemented and not advertised: sponsorship, long-term blob storage (so no R
 
 ## Group calls through Cloudflare Realtime (optional)
 
-ADR-0304 lets a Home forward large group calls, and hand out TURN leases for direct calls on hard networks, through Cloudflare Realtime in the owner's own Cloudflare account. Both stay off until the owner sets them up, and both need owner admission (`OM_ADMISSION`), the personal profile's usage meter and a redeploy that applies migration `v6`. In the Cloudflare dashboard, under Realtime:
+ADR-0304 lets a Home forward large group calls, and hand out TURN leases for direct calls on hard networks, through Cloudflare Realtime in the owner's own Cloudflare account. Both stay off until they are set up, and both need owner admission (`OM_ADMISSION`), the usage meter and migration `v6`.
+
+The app's sign-in setup, "Update your Beacon" and "Help for calls" in Settings can make both and set all of these values as secrets ([ADR-0381](../../decisions/ADR-0381-setup-turns-on-help-for-calls.md)). That is off until OM's OAuth client lists the Realtime scope. They never replace values that are set already. By hand, in the Cloudflare dashboard under Realtime:
 
 1. **Forwarding:** create a Realtime SFU app. Set the Worker variables `OM_REALTIME_API_BASE` to `https://rtc.live.cloudflare.com/v1` and `OM_REALTIME_APP_ID` to the app's ID, and the app's token as the secret `OM_REALTIME_APP_TOKEN` (`wrangler secret put OM_REALTIME_APP_TOKEN`).
-2. **TURN:** create a TURN key. Set `OM_REALTIME_TURN_KEY_ID` to its ID and its API token as the secret `OM_REALTIME_TURN_KEY_TOKEN`, with the same `OM_REALTIME_API_BASE`.
+2. **TURN:** create a TURN key. Set `OM_REALTIME_TURN_KEY_ID` to its ID and its API token as the secret `OM_REALTIME_TURN_KEY_TOKEN`, with the same `OM_REALTIME_API_BASE`. Set `OM_MEDIA_STUN` as well (Cloudflare's is `stun:stun.cloudflare.com:3478`), so that direct calls can find a way between two networks without the relay.
 3. **Budget (optional):** `OM_MEDIA_BUDGET_GB` sets the month's media budget, shared by forwarding and TURN (default 900, below Cloudflare's free 1,000 GB). Forwarded tracks are charged at their layer's ceiling for each started minute; each TURN lease reserves 414 MB, its most for 10 minutes. When the budget is spent the Home refuses new pulls and leases until the next UTC month. Only the holder of one admission secret may change the choice to pay past the budget: with a single `OM_ADMISSION` hash that is its holder; with several, set `OM_MEDIA_OWNER` to the owner's admission hash, or nobody may (call review C-3).
 4. **Past the budget:** large calls end by default. The owner can choose instead, in OM's settings (`PUT /v1/media/settings`), to keep going billed up to a monthly limit in whole US dollars; each dollar adds 20 GB at Cloudflare's listed $0.05 per GB, and the bill goes to the owner's own Cloudflare account.
 
-Secrets never go in `wrangler.jsonc`, the repository or a release. Cloudflare's pages do not say whether an account needs a payment method before Realtime works; the owner learns that when setting it up.
+Secrets never go in `wrangler.jsonc`, the repository or a release. Cloudflare's pages do not say whether an account needs a payment method before Realtime works (read again 2026-12-25); the owner learns that when setting it up.
 
 ## Properties that matter
 

@@ -16,6 +16,7 @@ import { verifyBundleSignature, type TrustRoot } from "../update/signature";
 import type { BundleManifest } from "../update/manifest";
 import { sha256Hex } from "../update/hash";
 import { isReleaseVersion } from "@om/home-wire";
+import { prepareCalls, readCallsProfile, removeCalls, type CallsEnv, type CallsProfile, type PreparedCalls } from "./cloudflareCalls";
 
 export interface CloudflareInstallProfile {
   readonly clientId: string;
@@ -29,10 +30,12 @@ export interface CloudflareInstallProfile {
   readonly scopes: readonly string[];
   /** Folder that holds `relay-manifest.json` and `relay/worker.js` of the signed relay release. */
   readonly releaseBase: string;
+  /** Help for calls (ADR-0381). Left out, the sign-in asks for nothing more and setup makes a Beacon without it. */
+  readonly calls?: CallsProfile;
 }
 
 /** The build's settings (`import.meta.env`). */
-export interface CloudflareInstallEnv {
+export interface CloudflareInstallEnv extends CallsEnv {
   readonly VITE_OM_CF_OAUTH_CLIENT_ID?: string | undefined;
   readonly VITE_OM_CF_OAUTH_AUTHORIZE_URL?: string | undefined;
   readonly VITE_OM_CF_OAUTH_TOKEN_URL?: string | undefined;
@@ -73,7 +76,8 @@ export function readInstallProfile(env: CloudflareInstallEnv, appUrl: string): C
   let redirectUri: string | undefined;
   try { const u = new URL(appUrl); u.search = ""; u.hash = ""; redirectUri = u.protocol === "https:" || u.hostname === "localhost" ? u.href : undefined; } catch { redirectUri = undefined; }
   if (!/^[A-Za-z0-9._~-]{1,200}$/.test(clientId) || authorizeUrl === undefined || tokenUrl === undefined || revokeUrl === undefined || apiBase === undefined || releaseBase === undefined || redirectUri === undefined || scopes.length === 0) return undefined;
-  return { clientId, authorizeUrl, tokenUrl, revokeUrl, apiBase: noSlash(apiBase), redirectUri, scopes, releaseBase: `${noSlash(releaseBase)}/` };
+  const calls = readCallsProfile(env);
+  return { clientId, authorizeUrl, tokenUrl, revokeUrl, apiBase: noSlash(apiBase), redirectUri, scopes, releaseBase: `${noSlash(releaseBase)}/`, ...(calls === undefined ? {} : { calls }) };
 }
 
 // ---- Sign-in: Authorization Code + PKCE (S256), public client ----
@@ -107,21 +111,22 @@ export async function beginSignIn(profile: CloudflareInstallProfile, store: Pend
   u.searchParams.set("response_type", "code");
   u.searchParams.set("client_id", profile.clientId);
   u.searchParams.set("redirect_uri", profile.redirectUri);
-  u.searchParams.set("scope", profile.scopes.join(" "));
+  // A repair only puts the program back, so it asks for no more than that.
+  u.searchParams.set("scope", [...profile.scopes, ...(origin === "beacon_repair" ? [] : profile.calls?.scopes ?? [])].join(" "));
   u.searchParams.set("state", state);
   u.searchParams.set("code_challenge", await pkceChallenge(verifier));
   u.searchParams.set("code_challenge_method", "S256");
   return u.href;
 }
 
-/** What started the sign-in, so the return reopens it: first run, Settings > Your Beacon (adding a backup), or its "Update your Beacon" and "Repair your Beacon" cards (ADR-0358), or "Remove my Beacon too" after a profile was deleted (ADR-0377 decision 3). */
-export type SignInOrigin = "first_run" | "settings" | "beacon_update" | "beacon_repair" | "beacon_remove";
+/** What started the sign-in, so the return reopens it: first run, Settings > Your Beacon (adding a backup), or its "Update your Beacon" and "Repair your Beacon" cards (ADR-0358), its "Help for calls" card (ADR-0381), or "Remove my Beacon too" after a profile was deleted (ADR-0377 decision 3). */
+export type SignInOrigin = "first_run" | "settings" | "beacon_update" | "beacon_repair" | "beacon_calls" | "beacon_remove";
 
 /** The screen that started the sign-in waiting in `store`, or `undefined` when none is waiting. Read only: the entry stays for `finishSignIn`. */
 export function pendingOrigin(store: PendingStore): SignInOrigin | undefined {
   const raw = store.getItem(PENDING);
   if (raw === null) return undefined;
-  try { const p: unknown = JSON.parse(raw); return isRecord(p) && (p.origin === "settings" || p.origin === "beacon_update" || p.origin === "beacon_repair" || p.origin === "beacon_remove") ? p.origin : "first_run"; } catch { return undefined; }
+  try { const p: unknown = JSON.parse(raw); return isRecord(p) && (p.origin === "settings" || p.origin === "beacon_update" || p.origin === "beacon_repair" || p.origin === "beacon_calls" || p.origin === "beacon_remove") ? p.origin : "first_run"; } catch { return undefined; }
 }
 
 /**
@@ -327,7 +332,8 @@ export function updateMetadata(config: RelayConfig, appliedTag: string): Record<
 
 export interface CloudflareAccount { readonly id: string; readonly name: string }
 export type DeployResult =
-  | { readonly kind: "deployed"; readonly baseUrl: string; readonly scriptName: string }
+  /** `callsOff`: help for calls was asked for and the account did not give it. */
+  | { readonly kind: "deployed"; readonly baseUrl: string; readonly scriptName: string; readonly callsOff?: true }
   | { readonly kind: "choose_account"; readonly accounts: readonly CloudflareAccount[] }
   | { readonly kind: "no_account" }
   | { readonly kind: "no_free_name" }
@@ -375,6 +381,13 @@ const SECURE = "https";
 interface ApiBody { readonly success?: boolean; readonly result?: unknown }
 
 interface ApiAccess { readonly apiBase: string; readonly token: string; readonly fetch: typeof fetch }
+/** The metadata with the secrets for calls added; they win over what `keep_bindings` keeps under the same name. */
+const withCalls = (metadata: Record<string, unknown>, p: PreparedCalls | undefined): Record<string, unknown> =>
+  (p?.ok === true ? { ...metadata, bindings: [...(metadata.bindings as Record<string, unknown>[]), ...p.bindings] } : metadata);
+/** An upload that was refused for certain leaves nothing behind; after a lost answer the Worker may be using them. */
+const undoCalls = async (p: PreparedCalls | undefined, up: ApiAnswer): Promise<void> => {
+  if (p?.ok === true && up.status >= 400 && up.status < 500) await p.undo();
+};
 interface ApiAnswer { readonly status: number; readonly body: ApiBody | null }
 const isOk = (r: ApiAnswer): boolean => r.status >= 200 && r.status < 300 && r.body?.success !== false;
 /** One call to the provider's API with the person's short-lived token. Status 0: no answer came back. */
@@ -416,6 +429,8 @@ export async function deployRelay(
     readonly replace?: ReplaceBeacon;
     /** The workers.dev name of the account that must not be used: a backup beside the main Beacon is not a backup. */
     readonly otherThan?: string;
+    /** Also set up help for calls (ADR-0381). The Beacon is made either way. */
+    readonly calls?: CallsProfile;
   } = {},
 ): Promise<DeployResult> {
   if (!ADMISSION.test(admissionHex)) throw new Error("setup value must be 64 lowercase hex characters");
@@ -506,13 +521,17 @@ export async function deployRelay(
 
   // 5. upload the verified Worker with the signed configuration and the setup value
   opts.madeHere?.add(`${accountId}/${scriptName}`); // before the upload: a lost answer may still have made it
-  const up = await call("PUT", `${acct}/scripts/${scriptName}`, uploadForm(replaced ?? uploadMetadata(release.config, admissionHex), release.worker), false);
-  if (!ok(up)) return { kind: "failed", step: "upload", status: up.status };
+  const calls = opts.calls === undefined ? undefined : await prepareCalls(call, opts.calls, accountId, scriptName, replaced !== undefined);
+  const up = await call("PUT", `${acct}/scripts/${scriptName}`, uploadForm(withCalls(replaced ?? uploadMetadata(release.config, admissionHex), calls), release.worker), false);
+  if (!ok(up)) {
+    await undoCalls(calls, up);
+    return { kind: "failed", step: "upload", status: up.status };
+  }
 
   // 6. reachable on workers.dev, no preview addresses
   const on = await call("POST", `${acct}/scripts/${scriptName}/subdomain`, JSON.stringify({ enabled: true, previews_enabled: false }));
   if (!ok(on)) return { kind: "failed", step: "enable", status: on.status };
-  return { kind: "deployed", scriptName, baseUrl: `${SECURE}://${scriptName}.${sub}.workers.dev` };
+  return { kind: "deployed", scriptName, baseUrl: `${SECURE}://${scriptName}.${sub}.workers.dev`, ...(calls?.ok === false ? { callsOff: true as const } : {}) };
 }
 
 // ---- Putting a newer release over the person's own Beacon (ADR-0358) ----
@@ -526,7 +545,9 @@ export function relayAddress(baseUrl: string): { readonly scriptName: string; re
 }
 
 export type UpdateResult =
-  | { readonly kind: "uploaded" }
+  | { readonly kind: "uploaded"; readonly callsOff?: true }
+  /** `calls.only`: the account did not give the help for calls, so nothing was changed. */
+  | { readonly kind: "calls_refused" }
   /** None of the accounts of this sign-in is the one the Beacon's address belongs to. */
   | { readonly kind: "wrong_account" }
   /** The Beacon is no longer in its account, or its stored data is not something this release can take over safely. Nothing was changed. */
@@ -536,7 +557,7 @@ export type UpdateResult =
 
 /** The account whose workers.dev name is the one in a Beacon's address, so a sign-in to another account never acts on anything. */
 async function accountOf(call: ReturnType<typeof caller>, subdomain: string): Promise<
-  | { readonly kind: "ok"; readonly acct: string }
+  | { readonly kind: "ok"; readonly acct: string; readonly id: string }
   | { readonly kind: "wrong_account" }
   | { readonly kind: "failed"; readonly step: "accounts" | "subdomain"; readonly status: number }
 > {
@@ -547,7 +568,7 @@ async function accountOf(call: ReturnType<typeof caller>, subdomain: string): Pr
   for (const a of accounts) {
     if (!/^[0-9a-f]{32}$/.test(a.id)) continue;
     const r = await call("GET", `/accounts/${a.id}/workers/subdomain`);
-    if (isOk(r) && isRecord(r.body?.result) && r.body.result.subdomain === subdomain) return { kind: "ok", acct: `/accounts/${a.id}/workers` };
+    if (isOk(r) && isRecord(r.body?.result) && r.body.result.subdomain === subdomain) return { kind: "ok", acct: `/accounts/${a.id}/workers`, id: a.id };
     if (r.status === 0 || r.status >= 500) unread = r.status;
   }
   // An account that could not be read is not "the wrong account": the person is told to try again.
@@ -557,9 +578,10 @@ async function accountOf(call: ReturnType<typeof caller>, subdomain: string): Pr
 /**
  * Replaces the code of the Worker that answers at `baseUrl` with the verified release. The account is found by its workers.dev name,
  * which must be the one in the address, so a sign-in to another account changes nothing. The upload is one step at the provider: it is
- * taken whole or the old release keeps running.
+ * taken whole or the old release keeps running. `calls`: help for calls is set up in the same step (ADR-0381); `only`: that is what it is for,
+ * so nothing is uploaded without it.
  */
-export async function updateRelay(api: ApiAccess, release: VerifiedRelease, baseUrl: string): Promise<UpdateResult> {
+export async function updateRelay(api: ApiAccess, release: VerifiedRelease, baseUrl: string, calls?: { readonly profile: CallsProfile; readonly only: boolean }): Promise<UpdateResult> {
   const at = relayAddress(baseUrl);
   if (at === undefined) return { kind: "cannot_update" };
   const call = caller(api);
@@ -572,8 +594,12 @@ export async function updateRelay(api: ApiAccess, release: VerifiedRelease, base
   if (!isRecord(script)) return { kind: "cannot_update" }; // the right account, but the Beacon was removed from it
   const metadata = typeof script.migration_tag === "string" ? updateMetadata(release.config, script.migration_tag) : null;
   if (metadata === null) return { kind: "cannot_update" };
-  const up = await call("PUT", `${acct}/scripts/${at.scriptName}`, uploadForm(metadata, release.worker), false);
-  return isOk(up) ? { kind: "uploaded" } : { kind: "failed", step: "upload", status: up.status };
+  const prepared = calls === undefined ? undefined : await prepareCalls(call, calls.profile, found.id, at.scriptName, true);
+  if (prepared?.ok === false && calls?.only === true) return { kind: "calls_refused" };
+  const up = await call("PUT", `${acct}/scripts/${at.scriptName}`, uploadForm(withCalls(metadata, prepared), release.worker), false);
+  if (isOk(up)) return { kind: "uploaded", ...(prepared?.ok === false ? { callsOff: true as const } : {}) };
+  await undoCalls(prepared, up);
+  return { kind: "failed", step: "upload", status: up.status };
 }
 
 // ---- Removing the person's own Beacon after a profile was deleted (ADR-0377 decision 3) ----
@@ -592,23 +618,29 @@ export type RemoveResult =
 /**
  * Deletes the Worker that answers at `baseUrl` with everything stored on it. What the delete call says is not enough: the account is asked
  * again what it holds, and only its list without the Beacon counts as removed (or a clear yes, when the list cannot be read afterwards).
+ * `calls`: what setup made there for calls (ADR-0381) goes with it.
  */
-export async function removeRelay(api: ApiAccess, baseUrl: string, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<RemoveResult> {
+export async function removeRelay(api: ApiAccess, baseUrl: string, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)), calls = false): Promise<RemoveResult> {
   const at = relayAddress(baseUrl);
   if (at === undefined) return { kind: "cannot_remove" };
   const call = caller(api);
   const found = await accountOf(call, at.subdomain);
   if (found.kind !== "ok") return found;
-  const { acct } = found;
+  const r = await removeWorker(call, found.acct, at.scriptName, wait);
+  if (r.kind === "removed" && calls) await removeCalls(call, found.id, at.scriptName); // the Beacon is gone either way
+  return r;
+}
+
+async function removeWorker(call: ReturnType<typeof caller>, acct: string, scriptName: string, wait: (ms: number) => Promise<void>): Promise<RemoveResult> {
   const look = async (): Promise<{ readonly there: boolean | undefined; readonly status: number }> => {
     const r = await call("GET", `${acct}/scripts`);
     if (!isOk(r) || !Array.isArray(r.body?.result)) return { there: undefined, status: r.status };
-    return { there: (r.body.result as unknown[]).some((x) => isRecord(x) && x.id === at.scriptName), status: r.status };
+    return { there: (r.body.result as unknown[]).some((x) => isRecord(x) && x.id === scriptName), status: r.status };
   };
   const before = await look();
   if (before.there === undefined) return { kind: "failed", step: "scripts", status: before.status };
   if (!before.there) return { kind: "removed" }; // an earlier try did it, or the person did it there
-  const gone = await call("DELETE", `${acct}/scripts/${at.scriptName}?force=true`);
+  const gone = await call("DELETE", `${acct}/scripts/${scriptName}?force=true`);
   const said = isOk(gone) ? "yes" : gone.status === 0 || gone.status >= 500 ? "lost" : "no";
   let after = await look();
   // The list can lag a moment behind a delete that went through.

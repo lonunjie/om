@@ -34,7 +34,7 @@ describe("probeHome", () => {
 
   it("reports a healthy Home with the id it gives itself; the request carries nothing identifying", async () => {
     const { f, calls } = asks(json(doc()));
-    expect(await probeHome(BASE, { fetch: f })).toEqual({ kind: "ok", baseUrl: BASE, providerId: "om-reference-home", health: "healthy", admission: false, devices: false });
+    expect(await probeHome(BASE, { fetch: f })).toEqual({ kind: "ok", baseUrl: BASE, providerId: "om-reference-home", health: "healthy", admission: false, devices: false, calls: false });
     expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toBe(`${BASE}/.well-known/om-provider-capabilities`);
     expect(calls[0]?.init).toMatchObject({ method: "GET", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
@@ -45,6 +45,12 @@ describe("probeHome", () => {
     expect(await probeHome(BASE, { fetch: asks(json(doc({ features: ["om.admission.v1"] }))).f })).toMatchObject({ kind: "ok", admission: true });
     expect(await probeHome(BASE, { fetch: asks(json(doc({ features: ["om.relay.wake.v1"] }))).f })).toMatchObject({ kind: "ok", admission: false });
     expect(await probeHome(BASE, { fetch: asks(json(doc({ features: "om.admission.v1" }))).f })).toMatchObject({ kind: "ok", admission: false });
+  });
+
+  it("says it helps with calls only when it both forwards group calls and hands out TURN leases", async () => {
+    const calls = async (features: string[]) => probeHome(BASE, { fetch: asks(json(doc({ features }))).f });
+    expect(await calls(["om.media.sfu.v1", "om.media.turn.v1"])).toMatchObject({ calls: true });
+    for (const one of ["om.media.sfu.v1", "om.media.turn.v1"]) expect(await calls([one])).toMatchObject({ calls: false });
   });
 
   it("passes degraded, unhealthy and unknown health through, and treats a missing or odd value as unknown", async () => {

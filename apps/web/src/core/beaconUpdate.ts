@@ -4,6 +4,7 @@
 // updated without the person's press, and no Cloudflare credential is kept on this device or in the Beacon.
 // "Repair your Beacon" (ADR-0358 amendment) is the same path for a Beacon that gives no answer at all: the Cloudflare sign-in to the
 // account its address belongs to stands in for the answer, and what this device last saw it run is the floor.
+// "Help for calls" (ADR-0381) is the same path for a Beacon that is up to date but was set up without it, or whose account refused it before.
 import type { BeaconUpdateServices, CloudflareSetupOutcome, CloudflareSetupStep } from "@om/ui";
 import type { RunningRelease } from "@om/provider-http";
 import { compareReleases, isReleaseVersion } from "@om/home-wire";
@@ -18,6 +19,8 @@ export interface BeaconUpdateInput extends Omit<SignInInput, "origin"> {
   readonly baseUrl: string;
   /** Asks the Beacon with this device's setup secret; `failed` when this device holds none, so that nothing is ever offered then. */
   readonly running: () => Promise<RunningRelease>;
+  /** Whether the Beacon says it helps with calls (forwarding and TURN); `undefined` when it did not say. */
+  readonly helpsCalls?: () => Promise<boolean | undefined>;
   readonly wait?: (ms: number) => Promise<void>;
   /** How many times the Beacon is asked after the update before the card offers "Check again". */
   readonly tries?: number;
@@ -40,12 +43,18 @@ function remember(store: PendingStore, baseUrl: string, version: string): void {
 const newer = (release: string, running: RunningRelease): boolean =>
   (running.kind === "ok" || running.kind === "silent") && compareReleases(release, running.kind === "ok" ? running.version : LAST_SILENT_RELEASE) > 0;
 
+const sameRelease = (release: string, running: RunningRelease): boolean => running.kind === "ok" && compareReleases(release, running.version) === 0;
+
 /** `undefined` where the Beacon's address is not one that setup makes: it is then updated the way it was installed. */
 export const createBeaconUpdate = (input: BeaconUpdateInput): BeaconUpdateServices | undefined => create(input, "beacon_update");
 /** The same services for a Beacon that does not answer: offered only then, and only while OM's own site can be reached. */
 export const createBeaconRepair = (input: BeaconUpdateInput): BeaconUpdateServices | undefined => create(input, "beacon_repair");
 
-function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repair"): BeaconUpdateServices | undefined {
+/** The same services for a Beacon that runs the newest release without help for calls; `undefined` while this build does not ask for it. */
+export const createBeaconCalls = (input: BeaconUpdateInput): BeaconUpdateServices | undefined =>
+  (input.profile.calls === undefined || input.helpsCalls === undefined ? undefined : create(input, "beacon_calls"));
+
+function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repair" | "beacon_calls"): BeaconUpdateServices | undefined {
   if (relayAddress(input.baseUrl) === undefined) return undefined;
   const { profile, baseUrl, store } = input;
   const wait = input.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -53,6 +62,9 @@ function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repa
   const session = createSignInSession({ ...input, origin });
   /** The release the last upload carried, which the Beacon must report. A reloaded page starts over with `available`. */
   let expected: string | undefined;
+  let callsOff = false;
+  const forCalls = origin === "beacon_calls";
+  const helps = async (): Promise<boolean | undefined> => input.helpsCalls?.().catch(() => undefined);
 
   const ask = async (): Promise<RunningRelease> => {
     const r = await input.running().catch((): RunningRelease => ({ kind: "failed" }));
@@ -76,7 +88,7 @@ function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repa
     for (let i = 0; i < tries; i++) {
       if (i > 0) await wait(5_000);
       const r = await ask();
-      if (r.kind === "ok" && expected !== undefined && !newer(expected, r)) return { kind: "connected", revokeFailed };
+      if (r.kind === "ok" && expected !== undefined && !newer(expected, r) && (!forCalls || await helps() === true)) return { kind: "connected", revokeFailed, ...(callsOff ? { callsOff } : {}) };
     }
     return { kind: "not_answering", baseUrl, revokeFailed };
   };
@@ -85,14 +97,19 @@ function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repa
     async available() {
       const running = origin === "beacon_repair" ? await askTwice() : await ask();
       if (origin === "beacon_repair" ? running.kind !== "unreachable" : running.kind !== "ok" && running.kind !== "silent") return false;
+      // Only once it runs what OM would upload: before that, the update sets the help up as well.
+      if (forCalls && await helps() !== false) return false;
       // Read from OM's own site, so for a repair this also shows that the device itself is online.
       const m = await fetchVerifiedManifest(profile, input.fetch, input.trustRoot);
-      return m.ok && (origin === "beacon_repair" ? mayRepairWith(m.manifest.version) : newer(m.manifest.version, running));
+      if (!m.ok) return false;
+      if (forCalls) return sameRelease(m.manifest.version, running);
+      return origin === "beacon_repair" ? mayRepairWith(m.manifest.version) : newer(m.manifest.version, running);
     },
     signIn: {
       start: session.start,
       startPending: session.startPending,
       isReturn: session.isReturn,
+      ...(profile.calls === undefined || origin === "beacon_repair" ? {} : { asksForCalls: true }),
       async finish(progress) {
         const token = await session.permission(progress);
         if (typeof token !== "string") return token;
@@ -102,15 +119,19 @@ function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repa
         // Asked again right before replacing anything: never an older release over a newer one, never over a Beacon that refuses this
         // device. No answer is accepted only where the person pressed Repair.
         const running = origin === "beacon_repair" ? await askTwice() : await ask();
-        if (running.kind === "ok" && !newer(v.release.version, running)) return { kind: "connected", revokeFailed: await session.giveBack() }; // another device did it, or it came back by itself
-        const allowed = running.kind === "unreachable" ? origin === "beacon_repair" && mayRepairWith(v.release.version) : newer(v.release.version, running);
+        const done = forCalls ? await helps() === true : running.kind === "ok" && !newer(v.release.version, running);
+        if (done) return { kind: "connected", revokeFailed: await session.giveBack() }; // another device did it, or it came back by itself
+        const allowed = running.kind === "unreachable" ? origin === "beacon_repair" && mayRepairWith(v.release.version)
+          : newer(v.release.version, running) || (forCalls && sameRelease(v.release.version, running));
         if (!allowed) return { kind: "failed", reason: "cannot_update", revokeFailed: await session.giveBack() };
         progress("deploying");
-        const u = await updateRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, v.release, baseUrl);
+        const u = await updateRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, v.release, baseUrl,
+          profile.calls === undefined || origin === "beacon_repair" ? undefined : { profile: profile.calls, only: forCalls });
         const revokeFailed = await session.giveBack();
         const lost = u.kind === "failed" && u.step === "upload" && (u.status === 0 || u.status >= 500);
         if (u.kind === "uploaded" || lost) {
           expected = v.release.version;
+          callsOff = u.kind === "uploaded" && u.callsOff === true;
           return confirm(progress, revokeFailed);
         }
         if (u.kind === "failed") return { kind: "failed", reason: u.status === 0 && u.step === "accounts" ? "blocked" : "deploy", revokeFailed };

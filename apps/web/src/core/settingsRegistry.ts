@@ -97,6 +97,8 @@ export const SETTINGS_REGISTRY = [
   { key: "beacon.repair", kind: "action", page: "beacon", section: "delivery", tier: 1, adr: "ADR-0358" },
   // Tier 1: it shows only while a newer signed release exists, and that release may carry a security fix, so it must not hide in a fold.
   { key: "beacon.update", kind: "action", page: "beacon", section: "delivery", tier: 1, adr: "ADR-0358" },
+  // It shows only while an up-to-date Beacon has no help for calls. Tier 2: messages work without it, and the page's first five are taken.
+  { key: "beacon.calls", kind: "action", page: "beacon", section: "delivery", tier: 2, adr: "ADR-0381" },
   // Tier 1: the ring is how the owner learns the Beacon is near or at its free daily allowance, so its notices must not hide in a fold.
   { key: "beacon.freeUse", kind: "action", page: "beacon", section: "delivery", tier: 1, adr: "ADR-0356" },
   { key: "beacon.whatItSees", kind: "action", page: "beacon", section: "beaconSees", tier: 2, adr: "ADR-UIUX-0019" },

@@ -1999,6 +1999,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/cloudflareCalls.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/cloudflareCalls.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/cloudflareInstall.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -8496,6 +8510,13 @@
     },
     {
       "path": "decisions/ADR-0380-a-persons-other-device-joins-their-groups.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0381-setup-turns-on-help-for-calls.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -15475,6 +15496,13 @@
     },
     {
       "path": "infra/cloudflare-home/test/blobs.test.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "infra/cloudflare-home/test/calls-setup.test.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
       "license": "AGPL-3.0-or-later",

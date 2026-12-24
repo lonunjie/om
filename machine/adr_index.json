@@ -3504,7 +3504,9 @@
       "date": "2026-12-12",
       "path": "decisions/ADR-0304-group-call-forwarding-cloudflare-realtime-by-default-within-the-free-allowance.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0381"
+      ]
     },
     {
       "id": "ADR-0305",
@@ -3984,7 +3986,9 @@
       "date": "2026-12-20",
       "path": "decisions/ADR-0353-setup-pass-through-on-the-web-app-site.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0381"
+      ]
     },
     {
       "id": "ADR-0354",
@@ -4035,7 +4039,9 @@
       "date": "2026-12-22",
       "path": "decisions/ADR-0358-update-your-beacon-from-the-app-with-the-setup-sign-in.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0381"
+      ]
     },
     {
       "id": "ADR-0359",
@@ -4273,6 +4279,19 @@
       "amends": [
         "ADR-0207",
         "ADR-0378"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0381",
+      "title": "Setup turns on help for calls in the person's own account",
+      "status": "Accepted for engineering, by ADR-0379 (P-09: a choice that follows from it is made, not asked). Off in every build until OM's OAuth client l",
+      "date": "2026-12-25",
+      "path": "decisions/ADR-0381-setup-turns-on-help-for-calls.md",
+      "amends": [
+        "ADR-0304",
+        "ADR-0353",
+        "ADR-0358"
       ],
       "amended_by": []
     }

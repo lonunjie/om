@@ -1,3 +1,11 @@
+# 2026-12-25 PHT — Help for calls comes with the Beacon (built, switched off; not released)
+
+- **Setting up or updating a Beacon can now also turn on what calls need**: carrying group calls with more than 4 devices, and connecting calls across networks that block them ([ADR-0381](decisions/ADR-0381-setup-turns-on-help-for-calls.md)). It is made in the person's own Cloudflare account by the same sign-in. A Beacon that is there already can turn it on in Settings, Your Beacon, More.
+- If Cloudflare refuses, for example because it wants payment details first, the Beacon is set up all the same and OM says what may not work. The monthly stop at 900 GB is unchanged.
+- **It is off in every build** until OM's sign-in at Cloudflare lists the extra permission. Until then the sign-in is exactly as before.
+- Not tried on a real Cloudflare account.
+- Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-24 PHT — Groups reach all of a person's devices (not released)
 
 - **A group now appears on a person's other linked devices by itself**, whether it was joined before or after linking ([ADR-0380](decisions/ADR-0380-a-persons-other-device-joins-their-groups.md)). Nobody has to approve it, except in groups where an admin approves new devices.

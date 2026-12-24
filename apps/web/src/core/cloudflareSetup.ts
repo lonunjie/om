@@ -141,6 +141,8 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
   const session = createSignInSession(input);
   const { giveBack } = session;
   let release: VerifiedRelease | undefined;
+  /** The account did not give the help for calls this setup asked for; said once the Beacon answers. */
+  let callsOff = false;
   const { store } = input;
   const picked = (): Picked | undefined => {
     try {
@@ -177,7 +179,7 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
       if (r.kind !== "ok" || r.health === "unhealthy" || r.admission !== true) continue;
       progress("saving");
       const saved = await input.save(r.baseUrl).catch((): SaveResult => "failed");
-      return saved === "ok" ? { kind: "connected", revokeFailed } : { kind: "failed", reason: "save", revokeFailed };
+      return saved === "ok" ? { kind: "connected", revokeFailed, ...(callsOff ? { callsOff } : {}) } : { kind: "failed", reason: "save", revokeFailed };
     }
     return { kind: "not_answering", baseUrl, revokeFailed };
   };
@@ -186,6 +188,7 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
     start: session.start,
     startPending: session.startPending,
     isReturn: session.isReturn,
+    ...(profile.calls === undefined ? {} : { asksForCalls: true }),
     choose: (choice) => { remember({ choice, at: Date.now(), ...(found === undefined ? {} : { target: found }) }); },
     chosen,
     forgetChoice,
@@ -224,7 +227,7 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
         deleting: (name) => { deleted = true; if (pick !== undefined && target !== undefined) remember({ ...pick, target: { ...target, script: name }, deleted: true }); },
       };
       const otherThan = input.otherThan?.();
-      const d = await deployRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, release, hex, { ...(accountId === undefined ? {} : { accountId }), stopIfPresent: ask !== undefined, madeHere, ...(replace === undefined ? {} : { replace }), ...(otherThan === undefined ? {} : { otherThan }) });
+      const d = await deployRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, release, hex, { ...(accountId === undefined ? {} : { accountId }), stopIfPresent: ask !== undefined, madeHere, ...(replace === undefined ? {} : { replace }), ...(otherThan === undefined ? {} : { otherThan }), ...(profile.calls === undefined ? {} : { calls: profile.calls }) });
       // A choice of account or Beacon keeps the permission for the next step; every other answer ends it.
       if (d.kind === "choose_account") {
         for (const a of d.accounts) names.set(a.id, a.name);
@@ -246,7 +249,7 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
       }
       switch (d.kind) {
         case "existing": return { kind: "existing", guest: ask === "guest", revokeFailed };
-        case "deployed": return check(d.baseUrl, progress, revokeFailed);
+        case "deployed": callsOff = d.callsOff === true; return check(d.baseUrl, progress, revokeFailed);
         case "no_account": return { kind: "failed", reason: "no_account", revokeFailed };
         case "no_free_name": return { kind: "failed", reason: "no_free_name", revokeFailed };
         case "no_beacon": return { kind: "failed", reason: "wrong_account", revokeFailed };

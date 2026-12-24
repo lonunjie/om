@@ -1,6 +1,6 @@
 # Design summary: provider_deployment_supply_chain
 
-<!-- sources: 73e4405ca4e016cd4c46478fc9e18321bb1c1171bf084211e282706e0249ff43 -->
+<!-- sources: 743cfe5444fe6c41da246b90bcf54d8580ab52acd8951da6583f04cba140bc9b -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the originals in full when you change a provider contract, setup, update or release code.
@@ -26,6 +26,7 @@
 - Every path activates a signed, digest-pinned, verified release; nothing builds or auto-deploys a branch head. [PROVISIONING_AND_BOOTSTRAP §10; ADR-0130 §Decision]
 - Provisioning tokens live only for the session and are revoked; say the grant covers the whole account. Never store them in the app origin. [PROVISIONING_AND_BOOTSTRAP §4; ADR-0349 §Decision]
 - The setup pass-through forwards only the installer's listed calls, stores and logs nothing. [ADR-0353 §Decision]
+- Setup and update may also make a forwarding app and a TURN key in the person's account; a refusal never stops the Beacon, and the owner's own values are never replaced. Off until the OAuth client lists the scope. [ADR-0381 §Decision]
 - Updating a Beacon is the owner's tap: verified, newer, known migrations only; never delete, rename or move a Durable Object class without its own decision. No automatic rollback. [ADR-0358 §Decision]
 - Automatic deploy needs two independent monitor observations; none exist, so do not claim independent checking. [SOFTWARE_SUPPLY_CHAIN_AND_UPDATES §6; ADR-0358]
 

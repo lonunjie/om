@@ -733,6 +733,8 @@ const onboardingBase: OnboardingCopy = {
         intro: "OM sets up your delivery service in your own free Cloudflare account. You do not need GitHub.",
         permission: "While it sets up, Cloudflare lets OM manage every Worker (small online program) in your account, not only OM's. OM changes nothing you already have, and hands the permission back when it is done. Cloudflare only lets OM's own website talk to it, so the setup steps pass through OM's website for that minute. It keeps nothing.",
         account: "No Cloudflare account yet? You can make a free one on the sign-in page. Stop if Cloudflare asks for payment details.",
+        calls: "OM also turns on help for calls in your account, so larger group calls work and calls get through more networks. Cloudflare includes 1,000 GB a month for free, and OM stops at 900. The permission covers everything Cloudflare calls Realtime in your account; OM changes only what it makes there.",
+        callsOff: "Cloudflare did not turn on help for calls. Calls with more than 4 devices, and calls on some networks, may not connect. Everything else works. You can try again in Settings, Your Beacon, More.",
         learnMore: "More about this sign-in",
         start: "Continue to Cloudflare",
         // Shown on the loading screen while it works (operator, 2026-12-20): light wording, one line per real step, no jargon.
@@ -763,6 +765,7 @@ const onboardingBase: OnboardingCopy = {
           wrong_account: "That sign-in is for a different Cloudflare account. Sign in with the one your Beacon is in.",
           cannot_update: "This can't be updated from here, so nothing was changed.",
           same_account: "Your main Beacon is in this Cloudflare account. A backup here would stop with it, so nothing was made. Sign in with another account.",
+          calls_refused: "Cloudflare did not turn on help for calls, so nothing was changed. It may want payment details for this first. OM never adds them for you, and does not need them for anything else.",
           maybe_changed: "The answer was lost, so your Beacon may or may not have changed. Sign in again to finish.",
           deleted_not_made: "Your old Beacon was deleted, but the new one is not finished. Sign in again to finish.",
           deploy: "Setup did not finish. Nothing you already had was changed. Try again in a minute, or use Other ways.",
@@ -1561,6 +1564,7 @@ export const appStrings: AppStrings = {
     "beacon.guests": "guests people using my beacon invited",
     "beacon.repair": "repair fix broken beacon down not answering not working reinstall",
     "beacon.update": "update upgrade new version beacon outdated old release",
+    "beacon.calls": "calls group call video call large more people help forward relay turn not connecting strict network",
     "beacon.freeUse": "free use today usage limit quota allowance ring requests storage full paused cloudflare",
     "help.report": "help report problem feedback idea bug version",
     "help.diagnosticLog": "diagnostic log logs debug report problem bug troubleshoot copy",
@@ -1605,6 +1609,7 @@ export const appStrings: AppStrings = {
     "beacon.guests": "Guests",
     "beacon.repair": "Repair your Beacon",
     "beacon.update": "Update your Beacon",
+    "beacon.calls": "Help for calls",
     "beacon.freeUse": "Free use today",
     "help.report": "Report a problem",
     "help.diagnosticLog": "Add a diagnostic log",
@@ -2744,6 +2749,7 @@ export const leftBehindCopy = {
     no_free_name: "Your Beacon is still there.",
     not_confirmed: "Your Beacon is still there.",
     same_account: "Your Beacon is still there.",
+    calls_refused: "Your Beacon is still there.",
     maybe_changed: "OM can't tell whether your Beacon is gone. Try again: OM looks first.",
     deleted_not_made: "OM can't tell whether your Beacon is gone. Try again: OM looks first.",
     save: "Your Beacon is still there.",
@@ -4120,6 +4126,27 @@ export const beaconUpdateCopy: BeaconUpdateCopy = {
       no_account: "That sign-in did not show your Beacon's account. Sign in with the one you used to set it up.",
       cannot_update: "Your Beacon can't be updated from here right now, so nothing was changed. It keeps working as it is.",
       deploy: "The update did not finish. Your Beacon keeps working as it is. Try again in a minute.",
+    },
+  },
+};
+
+/** Settings > Your Beacon while an up-to-date Beacon has no help for calls (ADR-0381). */
+export const beaconCallsCopy: BeaconUpdateCopy = {
+  heading: "Help for calls",
+  body: "Your Beacon can carry group calls with more than 4 devices, and help calls connect on more networks. It uses your own free Cloudflare account.",
+  done: "Help for calls is on",
+  signIn: {
+    ...beaconUpdateCopy.signIn,
+    heading: "Turn on help for calls",
+    start: "Turn on help for calls",
+    intro: "OM makes two things in your own Cloudflare account, one that carries group calls and one that helps calls connect, and gives their keys to your Beacon only. Your Beacon may pause for a few seconds.",
+    permission: beaconUpdateCopy.signIn.permission.replace("While it updates", "While it does this").replace("so the update passes", "so this passes"),
+    steps: { ...beaconUpdateCopy.signIn.steps, deploying: "Turning on help for calls. This part takes a minute" },
+    notAnswering: "OM turned it on, but your Beacon has not confirmed it yet. This can take a minute or two. Wait a little, then press Check again.",
+    failed: {
+      ...beaconUpdateCopy.signIn.failed,
+      cannot_update: "This can't be turned on from here right now, so nothing was changed. Your Beacon keeps working as it is.",
+      deploy: "This did not finish. Your Beacon keeps working as it is. Try again in a minute.",
     },
   },
 };

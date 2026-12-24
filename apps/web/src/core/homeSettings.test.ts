@@ -24,7 +24,7 @@ describe("Settings > Your Home over the real configuration", () => {
       expect(await s.probe(bad)).toEqual({ kind: "invalid_url", reason });
     }
     expect(urls).toEqual([]); // nothing was requested for an unacceptable address
-    expect(await s.probe(" https://home.example/ ")).toEqual({ kind: "ok", baseUrl: "https://home.example", providerId: "test-home", health: "healthy", admission: false, devices: false });
+    expect(await s.probe(" https://home.example/ ")).toEqual({ kind: "ok", baseUrl: "https://home.example", providerId: "test-home", health: "healthy", admission: false, devices: false, calls: false });
     expect(urls).toEqual(["https://home.example/.well-known/om-provider-capabilities"]);
   });
 
@@ -271,6 +271,7 @@ describe("Settings > Your Beacon > Update your Beacon over the real configuratio
     expect(at(MINE, env).update).toBeDefined();
     expect(at(MINE, env).bindCore?.(() => Promise.resolve(0)).update).toBeDefined();
     expect(at(MINE, env).repair).toBeDefined();
+    expect(at(MINE, env).calls).toBeUndefined(); // this build does not ask for help for calls
     expect(at("https://home.example", env).update).toBeUndefined();
     expect(at("https://home.example", env).repair).toBeUndefined();
     expect(createHomeSettings({ env, choice: { config: { baseUrl: MINE }, source: "chosen" }, provider: null, reconnect: () => undefined }).update).toBeUndefined();

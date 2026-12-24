@@ -57,3 +57,12 @@ Constitution (digest C-02, C-04 to C-06): it is a convenience of one distributio
 - **Delete a Worker:** `DELETE /accounts/{id}/workers/scripts/{name}?force=true`. Exactly that query, no body. `{id}` and `{name}` are limited as in decision 2, so it can only name a Worker with one of the installer's names. Any other delete is refused before anything leaves.
 - **What it adds to the risk.** A person's token already allowed deleting Workers, so no scope was added. A mistaken or misused call through the function can now delete a Beacon and what is stored on it, where before it could only replace its program. The page therefore deletes only the account and Beacon the person confirmed by name (ADR-0377 decision 2).
 - The other rules hold unchanged for it: OM's own page only, stateless, nothing kept or logged. The pass-through test covers the accepted form and the refused ones.
+
+## Amendment 2026-12-25: the calls that set up help for calls
+
+[ADR-0381](ADR-0381-setup-turns-on-help-for-calls.md) adds these to the seven, by exact method and path, with no query. `{id}` and `{name}` are limited as in decision 2, and `{kind}` is only `sfu_apps` or `turn_keys`:
+
+- **What the Beacon has:** `GET /accounts/{id}/workers/scripts/{name}/secrets`. Cloudflare answers with names, never values.
+- **The app and the key:** `GET` and `POST /accounts/{id}/realtime/{kind}`, and `DELETE /accounts/{id}/realtime/{kind}/{thing}`, where `{thing}` is a 32-hex id. The page deletes only what carries the name setup gave it.
+- **What it adds to the risk.** The answer to `POST` carries a new secret, once. A changed function could keep it and use that person's Realtime allowance. It opens no call and no message. The function here stores and logs nothing, as before.
+- These calls are made only by a build that asks for the Realtime scope, and work only with a token that has it.
