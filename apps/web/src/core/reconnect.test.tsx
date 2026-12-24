@@ -9,6 +9,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createHarness } from "@om/core-harness";
 import { asConversationId, asProfileId, type EncryptedKv } from "@om/platform-api";
 import { RealApp } from "./RealApp";
+import type { LockServices } from "./lockServices";
 import type { DraftSync } from "./Shell";
 
 const world = vi.hoisted(() => ({ disk: new Map<string, Uint8Array>(), waiting: [] as (() => void)[], hold: false }));
@@ -18,7 +19,7 @@ const CHAT = asConversationId("g1");
 vi.mock("@om/web-platform", async (original) => ({
   ...(await original<object>()),
   browserVaultEnv: () => ({ indexedDB: {} }),
-  createWebDeviceVault: () => ({}),
+  createWebDeviceVault: () => ({ wrapping: () => Promise.resolve({ ok: true, wrapping: { passphraseProtected: true, method: "passphrase" } }), lock: () => undefined }),
   // Writes land when the test lets them, as a slow disk would.
   createEncryptedKv: (): EncryptedKv => ({
     put: (k, v) => new Promise((resolve) => { const land = (): void => { world.disk.set(k, v); resolve({ ok: true }); }; if (world.hold) world.waiting.push(land); else land(); }),
@@ -42,10 +43,10 @@ vi.mock("@om/ui", async (original) => ({
   UnlockVault: ({ onUnlocked }: { readonly onUnlocked: () => void }) => { useEffect(onUnlocked, []); return null; },
 }));
 vi.mock("./Shell", () => ({
-  Shell: ({ draftSync }: { readonly draftSync: DraftSync }) => {
+  Shell: ({ draftSync, lock }: { readonly draftSync: DraftSync; readonly lock: LockServices }) => {
     const [text, setText] = useState<string | null>(null);
     useEffect(() => { void draftSync.load().then((saved) => { setText((now) => now ?? saved.get(CHAT) ?? ""); }); }, [draftSync]);
-    return <textarea aria-label="Message" data-loaded={text !== null} value={text ?? ""} onChange={(e) => { setText(e.target.value); draftSync.save(CHAT, e.target.value); }} />;
+    return <><button type="button" onClick={() => { void lock.lockNow(); }}>Lock</button><textarea aria-label="Message" data-loaded={text !== null} value={text ?? ""} onChange={(e) => { setText(e.target.value); draftSync.save(CHAT, e.target.value); }} /></>;
   },
 }));
 
@@ -72,4 +73,21 @@ it("words typed just before the app restarts against another Home are in the box
   await act(async () => { await new Promise((r) => setTimeout(r, 800)); }); // longer than any store's timer, old or new
   expect(world.waiting).toHaveLength(0);
   expect(onDisk()).toBe("typed just now and more");
+});
+
+it("words typed while locking still writes the drafts are written too, before the lock", async () => {
+  const user = userEvent.setup();
+  render(<RealApp provider={null} />);
+  await waitFor(() => { expect(box().dataset["loaded"]).toBe("true"); });
+  const before = box();
+  await user.type(before, "half");
+  world.hold = true;
+  await user.click(screen.getByRole("button", { name: "Lock" }));
+  await waitFor(() => { expect(world.waiting).toHaveLength(1); });
+  await user.type(before, " a thought");
+  world.hold = false;
+  await act(async () => { for (const land of world.waiting.splice(0)) land(); await Promise.resolve(); });
+  await waitFor(() => { expect(box()).not.toBe(before); expect(box().dataset["loaded"]).toBe("true"); }); // locked and unlocked again
+  expect(box().value).toBe("half a thought");
+  expect(onDisk()).toBe("half a thought");
 });

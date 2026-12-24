@@ -249,6 +249,8 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
     }
     if (lockable.length === 0) return;
     await drafts.flush(); // a locked vault cannot seal, so what was typed is written first and comes back on unlock
+    // Words typed during that write need another. Only a few: storage that fails, or someone who keeps typing, must not hold up the lock.
+    for (let more = 0; more < 3 && drafts.hasPending(); more++) await drafts.flush();
     for (const id of lockable) { rt.closeProfile(id); vault.lock(id); drafts.forget(id); }
     setOpen((o) => { const n = new Set(o); for (const id of lockable) n.delete(id); return n; });
   }, [rt, vault, drafts]);
