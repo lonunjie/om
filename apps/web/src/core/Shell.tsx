@@ -244,10 +244,10 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // Join requests this person may answer, across groups; Core lists them only for someone who may.
   const joins = useMemo(() => {
     const waiting = groups.groups.flatMap((g) => {
-      try { return (groupApi?.get(services.ctx, g.conversationId)?.joinRequests ?? []).map((r) => ({ chat: g.conversationId as string as ConversationId, group: g.name, invite: r.inviteId })); } catch { return []; }
+      try { return (groupApi?.get(services.ctx, g.conversationId)?.joinRequests ?? []).map((r) => ({ chat: g.conversationId as string as ConversationId, group: g.name, invite: r.inviteId, device: r.ownDevice === true })); } catch { return []; }
     });
     const first = waiting[0];
-    return first === undefined ? null : { chat: first.chat, group: first.group, count: waiting.length, occurrence: waiting.map((w) => w.invite).sort().join() };
+    return first === undefined ? null : { chat: first.chat, group: first.group, count: waiting.length, devices: waiting.every((w) => w.device), occurrence: waiting.map((w) => w.invite).sort().join() };
   }, [groupApi, groups.groups, services.ctx]);
   const [pageAsked, setPageAsked] = useState<{ readonly chat: ConversationId; readonly n: number } | null>(null);
   // What the group carriage reports in the background (held, undeliverable, blocked), shown as honest states; a driver-less build reports nothing.
@@ -983,7 +983,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             )}
             <SystemAlerts
               onShowing={setAlertShowing}
-              joins={joins === null ? undefined : { count: joins.count, group: joins.group, occurrence: joins.occurrence, open: () => { setPageAsked((n) => ({ chat: joins.chat, n: (n?.n ?? 0) + 1 })); select(joins.chat); } }}
+              joins={joins === null ? undefined : { count: joins.count, devices: joins.devices, group: joins.group, occurrence: joins.occurrence, open: () => { setPageAsked((n) => ({ chat: joins.chat, n: (n?.n ?? 0) + 1 })); select(joins.chat); } }}
               freeUse={home?.freeUse} update={home?.update} onUpdate={() => { openSettings("beacon", "delivery", "beacon.update"); }}
               repair={home?.repair} onRepair={() => { openSettings("beacon", "delivery", "beacon.repair"); }}
               guest={guest !== undefined && (guest.stage === "bar" || (guest.closesAt !== undefined && guest.stage !== "send_waits")) ? {

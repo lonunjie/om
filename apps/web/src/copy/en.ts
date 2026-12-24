@@ -999,6 +999,7 @@ const aboutWhen = (ms: number): string => {
   const sameDay = at.toDateString() === new Date().toDateString();
   return `about ${new Intl.DateTimeFormat("en", { ...(sameDay ? {} : { month: "short", day: "numeric" }), hour: "numeric", ...(at.getMinutes() === 0 ? {} : { minute: "2-digit" }) }).format(at)}`;
 };
+const listAnd = (list: readonly string[]): string => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${String(list.at(-1))}`);
 const listOr = (list: readonly string[]): string => { const items = [list].flat(); return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${String(items.at(-1))}`; };
 const duration = (seconds: number): string => {
   const [n, unit] = seconds % 604800 === 0 ? [seconds / 604800, "week"] : seconds % 86400 === 0 ? [seconds / 86400, "day"] : seconds % 3600 === 0 ? [seconds / 3600, "hour"] : [Math.max(1, Math.round(seconds / 60)), "minute"];
@@ -1205,6 +1206,20 @@ export const groupsCopy: GroupsCopy = {
   page: {
     back: "Back", people: "People", more: "More controls", requests: "Waiting to join",
     letIn: (n) => `Let in ${n}`, letInShort: "Let in", dontLetIn: (n) => `Decline ${n}`, dontLetInShort: "Decline", newPerson: "A new person", invitedBy: (n) => `Invited by ${n}`,
+    deviceRequest: "Wants to use this group on another device",
+    ownDevice: {
+      title: "Your other device",
+      adding: "This group will appear on your other device by itself. Open OM there to speed it up.",
+      apps: (names, you) => {
+        const all = [names].flat();
+        const who = all.length > 3 ? [...all.slice(0, 2), `${String(all.length - 2)} others`] : all;
+        const people = who.length === 0 ? "" : ` Ask ${listAnd(who)} to update OM and open it.`;
+        return `This group can't open on your other device yet, because not everyone here has the newest OM.${people}${you ? " Update OM on your own devices too." : ""} Then it appears by itself.`;
+      },
+      admin: "An admin has to approve your other device before this group appears on it.",
+      service: "A service is connected to this group. While it is, the group can't be added to your other device.",
+      device: "Your other device hasn't answered yet. Update OM there and open it.",
+    },
     secondOwner: "Make a second person an owner, so the group is never left without one.",
     admins: "Admins", membersCan: "What members can do", joining: "Joining", safety: "Safety", recent: "Recent changes", noRecent: "No changes yet", nameAndDescription: "Name and description",
   },
@@ -3982,6 +3997,8 @@ export const systemAlertsCopy = {
   later: "Not now",
   joinLine: (n: number, group: string) => (n === 1 ? `Someone is waiting to join ${group}` : `${String(n)} people are waiting to join your groups`),
   joinMore: "They accepted an invitation to a group where an admin lets each new person in.",
+  joinDeviceLine: (group: string) => `A new device is waiting to join ${group}`,
+  joinDeviceMore: "Someone in the group wants to use it on another device. In this group, an admin approves each new device.",
   joinAction: "Review",
   updateLine: "Beacon update is ready",
   updateAction: "Update",
