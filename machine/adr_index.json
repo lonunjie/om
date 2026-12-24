@@ -4250,6 +4250,16 @@
       "path": "decisions/ADR-0378-a-chat-begun-after-linking-reaches-the-other-devices.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0379",
+      "title": "Easy for people, without giving up security or efficiency (operator decision)",
+      "status": "Accepted by the operator (Majal, 2026-12-24). No security claim: the beta keeps saying \"not independently audited; no security claims\".",
+      "date": "2026-12-24",
+      "path": "decisions/ADR-0379-easy-for-people-without-giving-up-security.md",
+      "amends": [],
+      "index_title": "Easy for people, without giving up security or efficiency",
+      "amended_by": []
     }
   ]
 }
