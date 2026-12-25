@@ -34,6 +34,8 @@ second setup, and the account made in Safari stays behind in Safari.
    the new device using the delivery service named in the link; or handing a scoped admission to the new device inside the link
    ceremony. Both touch audited areas (device linking, owner admission), so they wait for the operator's decision.
 
+**Built 2026-12-25** ([ADR-0389](../../../decisions/ADR-0389-already-set-up-in-safari.md)): ADR-0377 removed the blocker.
+
 ## Where did authority go?
 
 Nowhere new. The page only changes the order of first run on one platform; the person can always carry on in the browser.
@@ -43,4 +45,3 @@ Nowhere new. The page only changes the order of first run on one platform; the p
 - An invitation opened in an iPhone browser tab: the guest chat happens in the tab, and moving to the Home Screen app later meets
   the same storage split. Carrying the invitation into the Home Screen app needs the invitation to survive the move (for
   example, typed or scanned again), not decided here.
-- The Safari-to-Home-Screen move for people who already set up in Safari (decision 4).

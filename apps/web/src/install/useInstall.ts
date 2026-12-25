@@ -54,6 +54,11 @@ export const isIosBrowserTab = (): boolean => {
   try { return isIos() && !isStandalone(); } catch { return false; }
 };
 
+/** iPhone or iPad, opened from the Home Screen: its storage is empty even for someone who set OM up in Safari (ADR-0389). */
+export const isIosHomeScreenApp = (): boolean => {
+  try { return isIos() && isStandalone(); } catch { return false; }
+};
+
 const SKIP_KEY = "om-home-screen-first-skipped-v1";
 /** The person chose to set up in the browser anyway: not asked again in this browser. */
 export const homeScreenFirstSkipped = (): boolean => { try { return globalThis.localStorage.getItem(SKIP_KEY) === "1"; } catch { return false; } };

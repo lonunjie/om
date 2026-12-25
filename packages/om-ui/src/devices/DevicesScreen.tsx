@@ -16,6 +16,7 @@ export interface DevicesScreenProps {
   readonly copy: DevicesCopy;
   /** Draws the QR code for the link that adds a device (deviation D24: this device shows it, the new device scans or types it). */
   readonly renderQr?: (payload: string) => ReactNode;
+  readonly copyText?: (text: string) => Promise<boolean>;
   readonly scanQr?: () => Promise<string | null>;
   readonly recoveryPaused?: { readonly action: string; readonly pausedBody: string; readonly open: () => void };
   /** Whether this screen shows the enrollment notices itself. Off when the host shows them on every screen (`DeviceNotices`). Default true. */
@@ -38,7 +39,7 @@ const isPendingKind = (k: string): k is DevicePendingKind => (PENDING_KINDS as r
  * Settings > Devices. Every state, allowed action and outcome comes from Core. List rows only open details:
  * security-critical actions run from their dedicated step, never from a list row (deep-link rule).
  */
-export function DevicesScreen({ services, copy, renderQr, scanQr, recoveryPaused, showNotices = true, linking = "available" }: DevicesScreenProps) {
+export function DevicesScreen({ services, copy, renderQr, copyText, scanQr, recoveryPaused, showNotices = true, linking = "available" }: DevicesScreenProps) {
   const [view, setView] = useState<View>({ kind: "list" });
   const live = useLiveQuery(services, { kind: "GetDevices", ctx: services.ctx }, "devices");
   // The copy of older chats to a newly linked device: only a timed-out, partial transfer is worth a line (counts only, never content).
@@ -56,7 +57,7 @@ export function DevicesScreen({ services, copy, renderQr, scanQr, recoveryPaused
       body = <JoinControllerChange services={services} copy={copy} onBack={toList} scanQr={scanQr} />;
       break;
     case "add":
-      body = <AddDevice services={services} copy={copy} onClose={toList} {...(renderQr ? { renderQr } : {})} />;
+      body = <AddDevice services={services} copy={copy} onClose={toList} {...(renderQr ? { renderQr } : {})} {...(copyText ? { copyText } : {})} />;
       break;
     case "review":
       body = <LinkReview services={services} copy={copy} operationId={view.operationId} ops={ops} onDone={toList} />;

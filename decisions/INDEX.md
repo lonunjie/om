@@ -393,3 +393,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0384 — Pin a chat and mark it unread, on this device (additive)](ADR-0384-pin-a-chat-and-mark-it-unread-on-this-device.md)
 - [ADR-0385 — Starred messages, on this device (additive)](ADR-0385-starred-messages-on-this-device.md)
 - [ADR-0386 — Folders for chats and groups, on this device (additive)](ADR-0386-folders-for-chats-on-this-device.md)
+- [ADR-0389 — The Home Screen app asks whether OM is already set up in Safari](ADR-0389-already-set-up-in-safari.md)

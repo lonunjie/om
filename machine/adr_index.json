@@ -4371,6 +4371,15 @@
       "path": "decisions/ADR-0386-folders-for-chats-on-this-device.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0389",
+      "title": "The Home Screen app asks whether OM is already set up in Safari",
+      "status": "Accepted (additive). It makes no security claim: the beta keeps saying \"not independently audited; no security claims\".",
+      "date": "2026-12-25",
+      "path": "decisions/ADR-0389-already-set-up-in-safari.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

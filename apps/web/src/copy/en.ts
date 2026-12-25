@@ -1942,6 +1942,9 @@ export const devicesCopy: DevicesCopy = {
     qrBadge: "Adds a device to your account",
     qrNotInvite: "This is not an invitation to chat. Do not share it or post it. Show it only to a device you are holding yourself.",
     linkLabel: "Link to type on the new device",
+    copyLink: "Copy link",
+    copied: "Link copied",
+    copyFailed: "Couldn’t copy the link. You can select and copy it yourself.",
     expires: (ms) => `Works until ${timeFormat.format(ms)}. It only lasts a few minutes.`,
     nextStep: "On the new device, choose \u201cI already use OM\u201d, then scan this code or type the link.",
     offerState: {
@@ -4215,6 +4218,20 @@ export const homeScreenFirstCopy: HomeScreenFirstCopy = {
   ],
   whyLabel: "Why the Home Screen",
   continueAnyway: "Continue in the browser anyway",
+};
+
+/** iPhone and iPad Home Screen app, first run: someone who set OM up in Safari links this app to it (ADR-0389). */
+export const safariSetupCopy = {
+  choice: "Already set up in Safari?",
+  line: "Link this app to it",
+  whyLabel: "How to link it",
+  steps: [
+    "In Safari, open OM, then Settings, Devices, Add a device",
+    "Show the code, then copy the link",
+    "Come back here, choose this and paste the link",
+    "Go back to Safari, check the codes match and approve",
+  ],
+  linkBody: "In Safari, open OM, then Settings, Devices, Add a device. Copy the link it shows and paste it here.",
 };
 
 /** A sign-in begun in the Android app came back to the browser (ADR-0364). */

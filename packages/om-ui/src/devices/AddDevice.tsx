@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
 import type { OperationId, PendingOperationView } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
@@ -13,6 +14,7 @@ export interface AddDeviceProps {
   readonly copy: DevicesCopy;
   /** Draws the QR code for the link. Without it the link is shown as text only. */
   readonly renderQr?: (payload: string) => ReactNode;
+  readonly copyText?: (text: string) => Promise<boolean>;
   readonly onClose: () => void;
 }
 
@@ -20,7 +22,7 @@ export interface AddDeviceProps {
  * Existing device (deviation D24): offer a link only when asked, show it as a QR code and as text, then hand over to the
  * review once the new device has asked. The new device never approves itself; approval happens here, in `LinkReview`.
  */
-export function AddDevice({ services, copy, renderQr, onClose }: AddDeviceProps) {
+export function AddDevice({ services, copy, renderQr, copyText, onClose }: AddDeviceProps) {
   const c = copy.link;
   const op = useOperation(services);
   const offerOp = op.state.phase === "observing" && op.state.outcome?.kind === "Committed" ? op.state.operationId : null;
@@ -37,7 +39,7 @@ export function AddDevice({ services, copy, renderQr, onClose }: AddDeviceProps)
           </div>
           <OperationStatus state={op.state} copy={{ ...copy.outcome, rejected: { ...copy.outcome.rejected, unsupported: copy.notice.recoveredAlone, policy_denied: copy.notice.historyNotCheckable } }} done="" />
         </>
-      ) : <Offer services={services} copy={copy} operationId={offerOp} onClose={onClose} onAgain={op.reset} {...(renderQr ? { renderQr } : {})} />}
+      ) : <Offer services={services} copy={copy} operationId={offerOp} onClose={onClose} onAgain={op.reset} {...(renderQr ? { renderQr } : {})} {...(copyText ? { copyText } : {})} />}
     </section>
   );
 }
@@ -47,12 +49,14 @@ interface OfferProps {
   readonly copy: DevicesCopy;
   readonly operationId: OperationId;
   readonly renderQr?: (payload: string) => ReactNode;
+  readonly copyText?: (text: string) => Promise<boolean>;
   readonly onClose: () => void;
   readonly onAgain: () => void;
 }
 
-function Offer({ services, copy, operationId, renderQr, onClose, onAgain }: OfferProps) {
+function Offer({ services, copy, operationId, renderQr, copyText, onClose, onAgain }: OfferProps) {
   const c = copy.link;
+  const [copied, setCopied] = useState<boolean>();
   const live = useLiveQuery(services, { kind: "GetLinkOffer", ctx: services.ctx, operationId }, `offer-${operationId}`);
   if (live.status !== "ready" || live.value.value === null) return <Text role={live.status === "loading" ? "status" : "alert"}>{live.status === "loading" ? copy.outcome.working : copy.outcome.failed}</Text>;
   const offer = live.value.value;
@@ -69,6 +73,12 @@ function Offer({ services, copy, operationId, renderQr, onClose, onAgain }: Offe
           <p className="om-devices__warning">{c.qrNotInvite}</p>
           <Text as="p" size="sm" weight="bold" id="om-offer-link-l">{c.linkLabel}</Text>
           <code className="om-devices__link" aria-labelledby="om-offer-link-l" translate="no">{offer.link}</code>
+          {copyText === undefined || c.copyLink === undefined ? null : (
+            <div className="om-settings__actions">
+              <Button variant="quiet" onClick={() => { void copyText(offer.link).then(setCopied, () => { setCopied(false); }); }}>{c.copyLink}</Button>
+              <Text as="p" size="sm" role="status">{copied === undefined ? "" : copied ? c.copied : c.copyFailed}</Text>
+            </div>
+          )}
           <Text as="p" size="sm" tone="secondary">{c.expires(offer.expiresAt)}</Text>
         </div>
       ) : null}

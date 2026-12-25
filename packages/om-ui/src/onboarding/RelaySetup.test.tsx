@@ -361,3 +361,27 @@ describe("\"I already use OM\" on the first page (ADR-0377)", () => {
     expect(choice).not.toHaveBeenCalled();
   });
 });
+
+describe("set up in the browser first (ADR-0389)", () => {
+  const fromBrowser = { choice: "Already set up in Safari?", line: "Link this app to it", whyLabel: "How to link it", steps: ["Open OM in Safari"], linkBody: "Paste the link Safari shows." };
+  const existing = { open: vi.fn(() => Promise.resolve("ready" as const)), request: () => undefined, finish: vi.fn(), leave: vi.fn(() => Promise.resolve()) };
+
+  it("asks on page one, keeps the steps behind the info button, and opens the link page with them", async () => {
+    const h = createHarness({ env: {}, clock: () => 1000 });
+    const ctx = h.seedProfile({ profileId: asProfileId("me"), label: "pending" });
+    const services: RelaySetupServices = { deployUrl: DEPLOY, prepare: () => Promise.resolve(HEX), probe: vi.fn(), connect: vi.fn(), done: vi.fn(), existing };
+    const { container } = render(<RelaySetup services={services} copy={copy} frame={testCopy.frame} platform={platformWith([], true)} registry={createActionRegistry()} ctx={ctx} linkPage={{ copy: testJoinCopy }} fromBrowser={fromBrowser} />);
+    expect(screen.getByText("Open OM in Safari").closest("[hidden]")).not.toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: fromBrowser.whyLabel }));
+    expect(screen.getByText("Open OM in Safari").closest("[hidden]")).toBeNull();
+    expect((await axe.run(container)).violations).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: fromBrowser.choice }));
+    expect(screen.getByText(fromBrowser.linkBody)).toBeTruthy();
+    expect(screen.queryByText(testJoinCopy.body)).toBeNull();
+  });
+
+  it("is not asked without a way to link", () => {
+    mount();
+    expect(screen.queryByRole("button", { name: fromBrowser.choice })).toBeNull();
+  });
+});

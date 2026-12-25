@@ -924,7 +924,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       switch (section) {
         case "devices": return (
           <div data-setting="devices.linked">
-            <DevicesScreen services={services} copy={canUseExisting ? guestDevicesCopy : devicesCopy} showNotices={false} scanQr={inviteScan.scanQr} recoveryPaused={{ ...replaceRecoveryCopy, open: () => { openSettings("privacy", "recovery"); } }} renderQr={(payload) => <QrCode payload={payload} />} />
+            <DevicesScreen services={services} copy={canUseExisting ? guestDevicesCopy : devicesCopy} showNotices={false} scanQr={inviteScan.scanQr} recoveryPaused={{ ...replaceRecoveryCopy, open: () => { openSettings("privacy", "recovery"); } }} renderQr={(payload) => <QrCode payload={payload} />} {...(invite === undefined ? {} : { copyText })} />
             {expressive === undefined ? null : <Text as="p">{expressive.copy.perDevice}</Text>}
             {devicesExtra}
             {!canUseExisting ? null : (

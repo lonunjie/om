@@ -71,6 +71,8 @@ export interface RelaySetupProps {
   readonly existingFirst?: { readonly onLeave: () => void };
   /** Who invited this person, for someone who came by an invitation or a group link. */
   readonly invitedBy?: string;
+  /** Asks someone who set OM up in the browser to link this app to it, ahead of making anything new (ADR-0389). Needs `services.existing`. */
+  readonly fromBrowser?: FromBrowserCopy;
 }
 
 /** A typed address without a scheme ("om-relay.you.workers.dev", as some pages show it) gets https:// in front. Anything with a scheme is left as typed, so http:// is still refused with its own reason. */
@@ -110,9 +112,21 @@ function describe(copy: RelaySetupCopy, r: HomeProbeResult): string {
  * (each its own step with an "I have it" confirmation, so nobody reaches the vendor's page without them); the person comes back, types the address, and the host probes,
  * stores it and carries on. Nothing is stored before the address has answered as a delivery service.
  */
-export function RelaySetup({ services, copy, frame, platform, registry, ctx, explainer, invitedBy, linkPage, existingFirst }: RelaySetupProps) {
+export interface FromBrowserCopy {
+  /** The question, no full stop. */
+  readonly choice: string;
+  readonly line: string;
+  readonly whyLabel: string;
+  /** Behind the info button: the steps. */
+  readonly steps: readonly string[];
+  /** Replaces the link page's instructions when the person came this way. */
+  readonly linkBody: string;
+}
+
+export function RelaySetup({ services, copy, frame, platform, registry, ctx, explainer, invitedBy, linkPage, existingFirst, fromBrowser }: RelaySetupProps) {
   const [phase, setPhase] = useState<"choose" | "existing" | "accounts" | "setup">(existingFirst === undefined || services.existing === undefined || linkPage === undefined ? "choose" : "existing");
   const [otherWays, setOtherWays] = useState(false);
+  const [cameFromBrowser, setCameFromBrowser] = useState(false);
   const toast = useToast();
   const [have, setHave] = useState<{ readonly cloudflare: boolean; readonly git: boolean }>({ cloudflare: false, git: false });
   const [value, setValue] = useState<Value>({ k: "loading" });
@@ -194,7 +208,7 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx, exp
   if (phase === "existing" && existing !== undefined && linkPage !== undefined) {
     return (
       <OnboardingFrame copy={frame} stepKey="relay-existing">
-        <ExistingBeacon services={existing} copy={copy.useExisting} page={linkPage} onReady={services.done} onCancel={() => { setPhase("choose"); existingFirst?.onLeave(); }} />
+        <ExistingBeacon services={existing} copy={copy.useExisting} page={cameFromBrowser && fromBrowser !== undefined ? { copy: { ...linkPage.copy, body: fromBrowser.linkBody } } : linkPage} onReady={services.done} onCancel={() => { setCameFromBrowser(false); setPhase("choose"); existingFirst?.onLeave(); }} />
       </OnboardingFrame>
     );
   }
@@ -224,6 +238,9 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx, exp
           <StepHeading id="om-onb-relay-h">{kind === "existing" ? copy.cloudflare.signIn.existing.heading : copy.heading}</StepHeading>
           {invitedBy === undefined ? null : <Text as="p">{invitedBy}</Text>}
           {explainer === undefined || kind !== "idle" ? null : <BeaconExplainer copy={explainer} />}
+          {kind !== "idle" || existing === undefined || fromBrowser === undefined ? null : (
+            <div className="om-onb__choices"><SetupChoice label={fromBrowser.choice} line={fromBrowser.line} info={fromBrowser.steps} infoLabel={fromBrowser.whyLabel} onChoose={() => { setCameFromBrowser(true); setPhase("existing"); }} /></div>
+          )}
           <div className="om-onb__choices">{body}</div>
           {kind === "idle" && existing !== undefined ? (
             <div className="om-onb__choices"><SetupChoice label={copy.useExisting.choice} line={copy.useExisting.line} onChoose={() => { setPhase("existing"); }} /></div>

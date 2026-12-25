@@ -1,6 +1,6 @@
 // One Beacon for one person's devices (ADR-0377) on the setup bundle and the locked local Home (8789): a second device joins from its first
 // page with the link the first one shows, with no sign-in and no setup value. Removal is checked against the same Home in infra/cloudflare-home/test/shared-beacon.e2e.test.ts.
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { devices, expect, test, type Browser, type Page } from "@playwright/test";
 import { LOCKED_RELAY } from "./admission-fixture.ts";
 import { lockedOwner } from "./locked-owner.ts";
 import { appUp, noPasskeys } from "./helpers.ts";
@@ -82,4 +82,27 @@ test("turned down, or reloaded on the way: the second device is back at the firs
   await third.goto("/");
   await third.getByRole("button", { name: "Say hi" }).click();
   await expect(third.getByRole("heading", { name: "Let’s set up your Beacon" })).toBeVisible({ timeout: 60_000 });
+});
+
+test("a Home Screen app on an iPhone is asked about Safari, and links to it instead of starting a second account (ADR-0389)", async ({ page: owner, browser }) => {
+  test.setTimeout(300_000);
+  await noPasses(owner);
+  await lockedOwner(owner);
+  const link = await showLink(owner);
+  await expect(owner.getByRole("button", { name: "Copy link" })).toBeVisible();
+  const context = await browser.newContext({ baseURL: "http://localhost:4179", userAgent: devices["iPhone 15"].userAgent, viewport: devices["iPhone 15"].viewport, hasTouch: true });
+  await context.addInitScript(() => { Object.defineProperty(navigator, "standalone", { value: true }); });
+  const app = await context.newPage();
+  await noPasskeys(app);
+  await noPasses(app);
+  await app.goto("/");
+  await app.getByRole("button", { name: "Say hi" }).click();
+  await app.getByRole("button", { name: "Already set up in Safari?" }).click();
+  await app.getByLabel("Link from your other device").fill(link);
+  await app.getByRole("button", { name: "Continue" }).click();
+  await app.getByRole("button", { name: "Next: Secure this device" }).click();
+  await expect(app.locator("output").first()).toBeVisible({ timeout: 60_000 });
+  await owner.getByRole("button", { name: "The codes match. Link it" }).click();
+  await expect(appUp(app)).toBeVisible({ timeout: 60_000 });
+  await context.close();
 });

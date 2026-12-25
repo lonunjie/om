@@ -40,6 +40,10 @@ export interface LinkCopy {
   /** Said under the code: this adds a device to your account, it is not an invitation, and it is for your own device only. */
   readonly qrNotInvite: string;
   readonly linkLabel: string;
+  /** For a new device that is this same phone: the link is copied, not scanned. Shown where the host has a clipboard. */
+  readonly copyLink?: string;
+  readonly copied?: string;
+  readonly copyFailed?: string;
   readonly expires: (epochMs: number) => string;
   readonly nextStep: string;
   readonly offerState: Readonly<Record<LinkOfferState, string>>;
