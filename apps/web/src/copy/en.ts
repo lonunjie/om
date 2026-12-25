@@ -4087,6 +4087,11 @@ export const systemAlertsCopy = {
   updateAction: "Update",
   repairLine: "Your Beacon isn't answering",
   repairAction: "Repair",
+  busyLine: "Your Beacon is unusually busy",
+  busyBody: "Today's free use is going much faster than would last the whole day. OM can't tell whether this is your own chats or unwanted requests. If it keeps happening, you can move to a different Beacon. Moving doesn't give back what was used today.",
+  busyWait: (resetsAt: number) => `If it runs out, new messages wait on the sender's phone until ${new Date(resetsAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, then arrive by themselves.`,
+  busyAction: "Move",
+  busyBlock: "Someone you block before you add the new Beacon isn't sent its address. If you already added it, they may have it. Block them on each of your devices, and remove them from groups you share or leave those groups.",
   spentLine: "Today's free use has probably run out",
   spentBody: (resetsAt: number) => `Your Beacon isn't answering, and it was nearly through its free day when OM last heard from it. It starts again at ${new Date(resetsAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. Messages you send wait on this device until then.`,
 } as const;

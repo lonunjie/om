@@ -16,6 +16,8 @@ export interface MoreServicesProps {
   readonly copyText?: (text: string) => Promise<boolean>;
   /** Passed to the sign-in (ADR-0377 decision 4). */
   readonly onUseExisting?: () => void;
+  /** True when the person came here to move (ADR-0391), so the part is already open. */
+  readonly startOpen?: boolean;
 }
 
 type Probe = HomeProbeResult | "checking";
@@ -32,12 +34,12 @@ type Move =
  * Lists every service with how it is doing, adds a backup the same way the first one was set up, and moves chats off a service.
  * Nothing is fetched or stored here: the host probes, stores and tells Core. A change takes effect when the host reconnects.
  */
-export function MoreServices({ services, more, copy, copyText, onUseExisting }: MoreServicesProps) {
+export function MoreServices({ services, more, copy, copyText, onUseExisting, startOpen = false }: MoreServicesProps) {
   const a = copy.advanced;
   // A return from the vendor's sign-in page (ADR-0349) opens this part and the add steps, which finish the setup.
   const signInReturn = more.setup.cloudflare?.isReturn() === true;
-  const [open, setOpen] = useState(signInReturn);
-  const [opened, setOpened] = useState(signInReturn);
+  const [open, setOpen] = useState(signInReturn || startOpen);
+  const [opened, setOpened] = useState(signInReturn || startOpen);
   const [probes, setProbes] = useState<Readonly<Record<string, Probe>>>({});
   const asked = useRef(new Set<string>());
   const [moves, setMoves] = useState<Readonly<Record<string, Move>>>({});

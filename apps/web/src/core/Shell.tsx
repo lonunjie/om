@@ -200,6 +200,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // "Use my existing OM instead" (ADR-0377 decision 4): for an invited person still on a friend's Beacon, with no other profile here (first run then opens).
   const canUseExisting = guest?.active === true && onIdentityClosed !== undefined && deleting?.othersHere === 0;
   const [usingExisting, setUsingExisting] = useState(false);
+  const [moveAsked, setMoveAsked] = useState(false);
   const { profiles } = useProfiles();
   const expressive = expressiveHost !== undefined && services.client.expressive?.available() === true
     ? { ...expressiveHost, ...(capture?.files === undefined ? {} : { files: capture.files }), copy: expressiveCopy } : undefined;
@@ -658,6 +659,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const onUseExisting = canUseExisting ? (): void => { setUsingExisting(true); openSettings("devices", "devices", "devices.useExisting"); } : undefined;
   useEffect(() => {
     const target = sectionToShow.current;
+    if (settings === null) setMoveAsked(false);
     if (target === undefined || settings === null) return;
     const el = (target.key === undefined ? null : document.querySelector(`[data-settings-pass] [data-setting=${JSON.stringify(target.key)}]`))
       ?? (target.section === undefined ? null : document.querySelector(`[data-settings-section="${target.section}"]`));
@@ -946,7 +948,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             {home.freeUse === undefined ? null : <Tiered setting="beacon.freeUse"><FreeUse services={home.freeUse} copy={freeUseCopy} /></Tiered>}
             <Tiered setting="beacon.service"><HomeScreen services={home} copy={homeCopy} showMore={false} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} /></Tiered>
             {home.guests === undefined ? null : <Tiered setting="beacon.guests"><GuestsList services={home.guests} /></Tiered>}
-            {home.more === undefined ? null : <Tiered setting="beacon.moreServices"><MoreServices services={home} more={home.more} copy={homeCopy} {...(onUseExisting === undefined ? {} : { onUseExisting })} {...(invite === undefined ? {} : { copyText })} /></Tiered>}
+            {home.more === undefined ? null : <Tiered setting="beacon.moreServices"><MoreServices services={home} more={home.more} copy={homeCopy} {...(onUseExisting === undefined ? {} : { onUseExisting })} {...(invite === undefined ? {} : { copyText })} startOpen={moveAsked} /></Tiered>}
           </>
         );
         case "protection": return (
@@ -1096,6 +1098,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               joins={joins === null ? undefined : { count: joins.count, devices: joins.devices, group: joins.group, occurrence: joins.occurrence, open: () => { setPageAsked((n) => ({ chat: joins.chat, n: (n?.n ?? 0) + 1 })); select(joins.chat); } }}
               freeUse={home?.freeUse} update={home?.update} onUpdate={() => { openSettings("beacon", "delivery", "beacon.update"); }}
               repair={home?.repair} onRepair={() => { openSettings("beacon", "delivery", "beacon.repair"); }}
+              onMove={home?.more === undefined ? undefined : () => { setMoveAsked(true); openSettings("beacon", "delivery", "beacon.moreServices"); }}
               guest={guest !== undefined && (guest.stage === "bar" || (guest.closesAt !== undefined && guest.stage !== "send_waits")) ? {
                 closing: guest.closesAt !== undefined, occurrence: String(guest.closesAt ?? "setup"),
                 body: <GuestBar variant="bar" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(onUseExisting === undefined ? {} : { onUseExisting })} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />,

@@ -17,6 +17,7 @@ An owner learned that a Beacon update was ready, or that the free daily allowanc
 
 | Priority | Alert | Button | "Not now" |
 |---|---|---|---|
+| 0 | Your Beacon is unusually busy (added 2026-12-25, [`ADR-0391`](ADR-0391-unusually-busy-beacon-and-the-move.md)) | Move | 4 hours |
 | 1 | New messages are waiting (free use 97%) | none | no |
 | 2 | Today's free use has probably run out: the Beacon is silent and was at 80% or more when last heard from (added 2026-12-22, ADR-0358 amendment 2) | none | 4 hours |
 | 3 | Your Beacon isn't answering (added 2026-12-22, ADR-0358 amendment) | Repair (opens Settings > Your Beacon) | 1 day |

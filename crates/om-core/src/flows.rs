@@ -3158,6 +3158,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 .filter(|e| e.relay_uri != relay_uri)
                 .cloned()
                 .collect();
+            // A blocked person is not told where we move to, and does not hold the move up: the old route is retired here with
+            // the usual overlap, and nothing is signed or sent. After an unblock the ordinary upkeep adds the new route.
+            if rel.blocked {
+                self.retire_route(&conv, relay_uri, entries, None, emergency);
+                continue;
+            }
             if entries.is_empty() || !matches!(rel.state, RelState::Active | RelState::OwnDevices) {
                 stuck += 1;
                 continue;
@@ -3171,25 +3177,40 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 stuck += 1;
                 continue;
             }
-            let now = self.now_ms;
-            let version = node.version;
-            if let Some(r) = self.st.app.relationships.get_mut(&conv) {
-                r.my_relays = RelaySet { entries };
-                r.my_lineage.offer(node);
-                for b in r
-                    .my_boxes
-                    .iter_mut()
-                    .filter(|b| b.route.relay_uri == relay_uri && b.retired_at_ms.is_none())
-                {
-                    b.retired_at_ms = Some(now);
-                    b.retired_version = version;
-                    b.drain_until_ms = if emergency { now } else { now + OVERLAP_MS };
-                    b.closed = emergency;
-                }
-            }
+            self.retire_route(&conv, relay_uri, entries, Some(node), emergency);
         }
         self.drop_closed_routes();
         stuck
+    }
+
+    /// Stop publishing `relay_uri` in one relationship: `entries` are what remains, `node` is the signed version that says so
+    /// (none when nothing is sent, so no acknowledgement can shorten the overlap).
+    fn retire_route(
+        &mut self,
+        conv: &str,
+        relay_uri: &str,
+        entries: Vec<RelayEntry>,
+        node: Option<Node>,
+        emergency: bool,
+    ) {
+        let now = self.now_ms;
+        let version = node.as_ref().map_or(u64::MAX, |n| n.version);
+        if let Some(r) = self.st.app.relationships.get_mut(conv) {
+            r.my_relays = RelaySet { entries };
+            if let Some(node) = node {
+                r.my_lineage.offer(node);
+            }
+            for b in r
+                .my_boxes
+                .iter_mut()
+                .filter(|b| b.route.relay_uri == relay_uri && b.retired_at_ms.is_none())
+            {
+                b.retired_at_ms = Some(now);
+                b.retired_version = version;
+                b.drain_until_ms = if emergency { now } else { now + OVERLAP_MS };
+                b.closed = emergency;
+            }
+        }
     }
 
     /// Forget routes whose overlap is over: no longer polled, their delivery keys and cursor dropped.

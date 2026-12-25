@@ -37,12 +37,13 @@ work lasts longest. It protects against heavy honest use. It does **not** protec
 
 ## 3. What to build, in order
 
-All **proposed** unless marked. Constitution P-09 applies: one plain action, no settings a person has to understand.
+All **proposed** unless a line says otherwise. Constitution P-09 applies: one plain action, no settings a person has to understand.
 
 - **R1. Notice and move.** When the usage meter shows an abnormal rate of refused or unknown requests, say so plainly and offer
   "Move to a new address": a new Beacon, the move that exists, then delete the old one. Deleting it is part of the action, because a
   request to a Beacon that no longer exists spends nothing. The allowance already spent that day is not returned, so moving within
-  the same account helps only from the next reset; say that.
+  the same account helps only from the next reset; say that. First part **built** ([ADR-0391](../../decisions/ADR-0391-unusually-busy-beacon-and-the-move.md)): the app says "unusually busy" from the
+  day's figures and opens the existing move; counting refused requests and deleting the old Beacon are not built.
 - **R2. A second way in.** A backup Beacon stays a choice in Settings (built), on any service or account the person already has. OM
   does not prompt anyone to open a second account at the same provider (operator, 2026-12-25). Two Beacons in one account share one
   allowance, so they do not protect against a flood. A backup's address stays out of public and group links.

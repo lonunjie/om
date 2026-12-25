@@ -249,10 +249,14 @@ fn uri(h: u8) -> String {
 
 /// Alice (Homes 0 and 1) and Bob (Homes 2 and 3) in an ACTIVE relationship; each has added its second Home's route.
 fn two_home_duo() -> Duo {
+    duo(&ALICE_HOMES)
+}
+
+fn duo(alice_homes: &[u8]) -> Duo {
     let net = LoopbackNetwork::default();
     let mut alice = Runtime::new("alice", &net);
     let mut bob = Runtime::new("bob", &net);
-    alice.homes = ALICE_HOMES.to_vec();
+    alice.homes = alice_homes.to_vec();
     bob.homes = BOB_HOMES.to_vec();
     let a = create_profile(&mut alice, "p-alice", "Alice");
     let b = create_profile(&mut bob, "p-bob", "Bob");
@@ -800,4 +804,69 @@ fn the_lineages_survive_a_restart_of_both_sides() {
         texts(&d.bob, &d.b).last().unwrap(),
         "after restart, with a Home down"
     );
+}
+
+/// Alice blocks Bob while she has one Home, adds a second and moves off the first.
+fn blocked_then_moved() -> (Duo, String) {
+    let mut d = duo(&ALICE_HOMES[..1]);
+    let person_id = d
+        .alice
+        .query::<Vec<ConversationSummary>>(Query::GetConversationList { ctx: d.a.clone() })[0]
+        .person_id
+        .clone();
+    let confirmation = common::confirmation(&mut d.alice, &d.a, "BlockPerson", &person_id);
+    d.alice.dispatch(
+        &d.a,
+        "block",
+        IntentBody::BlockPerson {
+            person_id: person_id.clone(),
+            scope: BlockScope::Local,
+            confirmation,
+        },
+    );
+    d.alice.homes = ALICE_HOMES.to_vec();
+    settle_all(&mut [(&mut d.alice, &d.a), (&mut d.bob, &d.b)]);
+    let (stuck, step) = d
+        .alice
+        .core
+        .retire_home(&d.a, &uri(ALICE_HOMES[0]), false)
+        .unwrap();
+    assert_eq!(stuck, 0, "a blocked person never holds a move up");
+    d.alice.settle(&step);
+    d.alice.homes = vec![ALICE_HOMES[1]];
+    settle_all(&mut [(&mut d.alice, &d.a), (&mut d.bob, &d.b)]);
+    (d, person_id)
+}
+
+#[test]
+fn a_person_blocked_before_the_new_home_is_added_is_not_told_it_and_does_not_hold_the_move() {
+    let (mut d, _) = blocked_then_moved();
+    let b = rel(&d.bob, &d.b);
+    assert_eq!(uris(&b["peerRelays"]), vec![uri(ALICE_HOMES[0])]);
+    assert_eq!(version_of(&b["peerLineage"]), 1);
+    assert!(uris(&rel(&d.alice, &d.a)["myRelays"]).is_empty());
+
+    d.alice.tick(31 * 24 * 60 * 60 * 1000);
+    settle_all(&mut [(&mut d.alice, &d.a), (&mut d.bob, &d.b)]);
+    let a = rel(&d.alice, &d.a);
+    assert!(a["myBoxes"].as_array().unwrap().is_empty(), "{a}");
+    assert!(polled_homes(&d.alice, &d.a).is_empty());
+}
+
+#[test]
+fn unblocking_after_a_move_tells_the_person_the_new_route() {
+    let (mut d, person_id) = blocked_then_moved();
+    // Even after the old mailbox is gone.
+    d.alice.tick(31 * 24 * 60 * 60 * 1000);
+    d.bob.tick(31 * 24 * 60 * 60 * 1000);
+    settle_all(&mut [(&mut d.alice, &d.a), (&mut d.bob, &d.b)]);
+    d.alice
+        .dispatch(&d.a, "unblock", IntentBody::UnblockPerson { person_id });
+    settle_all(&mut [(&mut d.alice, &d.a), (&mut d.bob, &d.b)]);
+    assert_eq!(
+        uris(&rel(&d.bob, &d.b)["peerRelays"]),
+        vec![uri(ALICE_HOMES[1])]
+    );
+    say(&mut d, false, "after the unblock");
+    assert_eq!(texts(&d.alice, &d.a).last().unwrap(), "after the unblock");
 }

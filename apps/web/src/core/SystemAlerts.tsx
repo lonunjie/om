@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Icon, IconButton, InfoMore, freeUseLevel, type BeaconUpdateServices, type FreeUseServices, type FreeUseView } from "@om/ui";
 import { freeUseCopy, systemAlertsCopy as c, beaconRepairCopy, beaconUpdateCopy } from "../copy/en";
-import { pickAlert, putAway, entryOf, type ActiveAlert } from "./systemAlerts";
+import { pickAlert, putAway, entryOf, unusuallyBusy, type ActiveAlert } from "./systemAlerts";
 
 // Both reads cost the person's own Beacon a request, so they are kept between visits to the chat list and asked again only when old.
 export const FREE_USE_EVERY_MS = 15 * 60 * 1000;
@@ -102,6 +102,8 @@ export interface SystemAlertsProps {
   readonly repair?: BeaconUpdateServices | undefined;
   /** Opens where the Beacon is repaired. */
   readonly onRepair?: () => void;
+  /** Opens "Move to a different Beacon" (ADR-0391). Absent: the alert has no button. */
+  readonly onMove?: (() => void) | undefined;
   /** The guest's finish-setting-up bar (ADR-0354): `closing` once the inviter's service has said when the place ends. */
   readonly guest?: { readonly closing: boolean; readonly occurrence: string; readonly body: ReactNode } | undefined;
   /** People who said yes to a group and wait for an admin here (ADR-0369): one entry for all of them. */
@@ -111,7 +113,7 @@ export interface SystemAlertsProps {
   readonly now?: () => number;
 }
 
-export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, guest, joins, onShowing, now = Date.now }: SystemAlertsProps) {
+export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, onMove, guest, joins, onShowing, now = Date.now }: SystemAlertsProps) {
   const at = useClock(now);
   const [, setPutCount] = useState(0);
   const use = useFreeUse(freeUse, at);
@@ -122,6 +124,7 @@ export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, gues
   if (use !== null) {
     const level = freeUseLevel(use);
     const occurrence = String(use.resetsAt);
+    if (unusuallyBusy(use, at)) active.push({ id: "beacon.busy", occurrence, line: c.busyLine, more: [c.busyBody, level === "full" ? freeUseCopy.fullBody(use.resetsAt) : c.busyWait(use.resetsAt), c.busyBlock], ...(onMove === undefined ? {} : { action: { label: c.busyAction, run: onMove } }) });
     if (level === "full") active.push({ id: "beacon.full", occurrence, line: freeUseCopy.fullTitle, more: [freeUseCopy.fullBody(use.resetsAt)] });
     // Stored data has no reset time, so one occurrence covers it until it is no longer true.
     if (level === "storedFull") active.push({ id: "beacon.storageFull", occurrence: "stored", line: freeUseCopy.storedFullTitle, more: [freeUseCopy.storedFullBody] });
