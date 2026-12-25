@@ -79,7 +79,7 @@ export const conversationCopy: ConversationCopy = {
     you: "You:",
     draft: "Draft:",
     securityNotice: "Security notice",
-    muted: "Muted",
+    muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read" },
     showArchived: (count) => `Archived (${String(count)})`,
     archivedLabel: "Archived chats",
     hideArchived: "Back to chats",
@@ -217,6 +217,13 @@ export const conversationCopy: ConversationCopy = {
       unblock: "Unblock",
       unblockHint: "Their new messages show again and you can send. Messages from while they were blocked don’t come back.",
       failed: "That didn’t go through. Try again.",
+    },
+    organize: {
+      heading: "Pin and unread",
+      hint: "On this device only. A pinned chat stays at the top of your list. Nobody is told.",
+      pin: "Pin to top",
+      unpin: "Unpin",
+      markUnread: "Mark as unread",
     },
     archive: {
       heading: "Archive this chat",
@@ -1152,6 +1159,13 @@ export const groupsCopy: GroupsCopy = {
       mutedUntil: (until) => `Muted until ${new Date(until).toLocaleString("en", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`,
       mutedAlways: "Muted until you turn it back on.",
       unmute: "Unmute",
+    },
+    organize: {
+      heading: "Pin and unread",
+      hint: "On this device only. A pinned group stays at the top of your list. Nobody is told.",
+      pin: "Pin to top",
+      unpin: "Unpin",
+      markUnread: "Mark as unread",
     },
     archive: {
       heading: "Archive this group",

@@ -9,6 +9,8 @@ import { MuteRow } from "../conversations/MuteRow";
 import { ArchiveRow } from "../conversations/ArchiveRow";
 import type { MuteControl } from "../conversations/mute";
 import type { ArchiveControl } from "../conversations/archive";
+import { OrganizeRow } from "../conversations/OrganizeRow";
+import type { OrganizeControl } from "../conversations/organize";
 import type { ConversationServices } from "../conversations/services";
 import type { GroupsCopy } from "./copy";
 import type { PeopleNames } from "./hooks";
@@ -41,6 +43,8 @@ export interface GroupDetailsProps {
   readonly onLeft: () => void;
   readonly mute?: MuteControl | undefined;
   readonly archive?: ArchiveControl | undefined;
+  readonly organize?: OrganizeControl | undefined;
+  readonly onMarkedUnread?: (() => void) | undefined;
   readonly sharing?: GroupSharing | undefined;
 }
 
@@ -57,7 +61,7 @@ export function mayOf(detail: GroupDetailView) {
  * The group's page (ADR-0369): at most five rows, the rest under "More controls" in plain groups. A control the person may not use is
  * not shown. One sheet; each row opens a page inside it with a way back.
  */
-export function GroupDetails({ services, copy, detail, names, invites, notices, chats, onChanged, onClose, onLeft, mute, archive, sharing }: GroupDetailsProps) {
+export function GroupDetails({ services, copy, detail, names, invites, notices, chats, onChanged, onClose, onLeft, mute, archive, organize, onMarkedUnread, sharing }: GroupDetailsProps) {
   const c = copy.page;
   const rows = copy.settings.rows;
   const [path, setPath] = useState<readonly View[]>([{ k: "top" }]);
@@ -174,6 +178,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
               {nav(c.recent, "recent")}
               {detail.canManageProfile === true ? nav(c.nameAndDescription, "profile") : null}
             </ul>
+            {organize === undefined ? null : <OrganizeRow organize={organize} copy={copy.members.organize} onMarkedUnread={() => { onClose(); onMarkedUnread?.(); }} />}
             {archive === undefined ? null : <ArchiveRow archive={archive} copy={copy.members.archive} />}
             <GroupLeave services={services} copy={copy} detail={detail} rows={list.rows} onChanged={() => { onChanged("admin"); }} onLeft={onLeft} />
             <RoomScope services={services} copy={copy} detail={detail} />

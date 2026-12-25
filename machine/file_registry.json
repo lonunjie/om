@@ -928,6 +928,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/chat-organize.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/chromium.spec.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -8566,6 +8573,13 @@
     },
     {
       "path": "decisions/ADR-0383-a-running-group-call-is-found-by-late-devices.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0384-pin-a-chat-and-mark-it-unread-on-this-device.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -17889,6 +17903,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/conversations/OrganizeRow.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/conversations/PeerRecovery.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -18163,6 +18184,20 @@
     },
     {
       "path": "packages/om-ui/src/conversations/notices.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/organize.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/organize.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

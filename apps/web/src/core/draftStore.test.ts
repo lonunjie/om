@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversationId, EncryptedKv, ProfileId } from "@om/platform-api";
 import { MUTE_ALWAYS } from "@om/ui";
-import { createDraftStore, flushOnLeave, readArchived, reloadKeepingDrafts, readMuted, readScheduled } from "./draftStore";
+import { createDraftStore, flushOnLeave, readArchived, readFlagged, reloadKeepingDrafts, readMuted, readScheduled } from "./draftStore";
 
 const alice = "p-alice" as ProfileId;
 const bob = "p-bob" as ProfileId;
@@ -177,6 +177,26 @@ describe("seen markers", () => {
     expect(data.size).toBe(0);
     expect([...readArchived({ a: 5, b: "x", c: 1.5, d: -2, "": 3, e: -1 })]).toEqual([["a", 5], ["e", -1]]);
     expect(readArchived([1]).size).toBe(0);
+  });
+
+  it("keeps pinned chats and chats marked unread sealed, written at once, and drops malformed ids (ADR-0384)", async () => {
+    const { kv, data } = fakeKv();
+    const first = createDraftStore(() => kv);
+    expect((await first.loadPinned(alice)).size).toBe(0);
+    first.setPinned(alice, chat("c1"), true);
+    first.setUnread(alice, chat("c2"), true);
+    await first.flush();
+    expect([...data.keys()].sort()).toEqual(["ui/pinned", "ui/unread"]);
+    const second = createDraftStore(() => kv);
+    expect([...(await second.loadPinned(alice))]).toEqual(["c1"]);
+    expect([...(await second.loadUnread(alice))]).toEqual(["c2"]);
+    second.setPinned(alice, chat("c1"), false);
+    second.setUnread(alice, chat("c2"), false);
+    await second.flush();
+    expect(data.size).toBe(0);
+    expect(second.hasPending()).toBe(false);
+    expect([...readFlagged(["a", 1, "", null, "x".repeat(257), "b"])]).toEqual(["a", "b"]);
+    expect(readFlagged({ a: true }).size).toBe(0);
   });
 
   it("keeps the scheduled queue sealed under its own key, restores it for a new session, and drops a malformed entry", async () => {

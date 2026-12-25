@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within, act } from "@testing-library/react";
+import { cleanup, render, screen, within, act, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -378,6 +378,34 @@ describe("archive (ADR-0316)", () => {
     const chats = screen.getByRole("listbox", { name: "Conversations" });
     expect(within(chats).queryByRole("option", { name: /Bob/ })).toBeNull();
     expect(within(chats).getByRole("option", { name: /Ann/ })).toBeTruthy();
+  });
+});
+
+describe("pin and mark unread (ADR-0384)", () => {
+  it("shows the stored marks, clears unread when the chat is opened, and pins from the row menu", async () => {
+    const profileId = asProfileId("me");
+    const client = createHarness({ env: {}, clock: () => 1000 });
+    client.seedProfile({ profileId, label: "Me", conversations: [contact("ann", "Ann"), contact("bob", "Bob")] });
+    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+    const saved: string[] = [];
+    const draftSync = {
+      load: () => Promise.resolve(new Map()), save: () => undefined,
+      loadPinned: () => Promise.resolve(new Set([asConversationId("bob")])), savePinned: (id: string, on: boolean) => { saved.push(`pin ${id} ${String(on)}`); },
+      loadUnread: () => Promise.resolve(new Set([asConversationId("bob")])), saveUnread: (id: string, on: boolean) => { saved.push(`unread ${id} ${String(on)}`); },
+    };
+    const store = createProfileScopedState(createMemoryKeyValue());
+    window.history.replaceState(null, "", "/");
+    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} draftSync={draftSync} /></ProfileProvider>);
+    const user = userEvent.setup();
+    const bob = await screen.findByRole("option", { name: /Bob.*Marked as unread/ });
+    const chats = screen.getByRole("listbox", { name: "Conversations" });
+    expect(within(chats).getAllByRole("option")[0]).toBe(bob);
+    fireEvent.contextMenu(within(chats).getByRole("option", { name: /Ann/ }));
+    await user.click(within(screen.getByRole("dialog", { name: "Ann" })).getByRole("button", { name: "Pin" }));
+    expect(saved).toEqual(["pin ann true"]);
+    await user.click(within(chats).getByRole("option", { name: /Bob/ }));
+    await vi.waitFor(() => { expect(screen.queryByText("Marked as unread")).toBeNull(); });
+    expect(saved).toContain("unread bob false");
   });
 });
 

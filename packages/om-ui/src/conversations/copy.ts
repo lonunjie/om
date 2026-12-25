@@ -18,6 +18,12 @@ export interface ConversationCopy {
     readonly securityNotice: string;
     /** Spoken after the name of a muted chat. */
     readonly muted: string;
+    /** Spoken after the name of a pinned chat. */
+    readonly pinned: string;
+    /** Spoken for the unread dot of a chat the person marked unread. */
+    readonly markedUnread: string;
+    /** The menu of a chat row (ADR-0384). */
+    readonly actions: { readonly close: string; readonly pin: string; readonly unpin: string; readonly markUnread: string; readonly markRead: string };
     /** Below the chat list: opens the archived chats (ADR-0316), with how many there are. */
     readonly showArchived: (count: number) => string;
     /** Heading and accessible name of the archived list. */
@@ -237,6 +243,14 @@ export interface ConversationCopy {
       /** What unblocking does, including that messages sent while blocked don't come back. */
       readonly unblockHint: string;
       readonly failed: string;
+    };
+    /** Pin or mark unread from the chat's details (ADR-0384). */
+    readonly organize: {
+      readonly heading: string;
+      readonly hint: string;
+      readonly pin: string;
+      readonly unpin: string;
+      readonly markUnread: string;
     };
     /** Archive this chat on this device (ADR-0316): out of the chat list until a new message, unless muted. */
     readonly archive: {

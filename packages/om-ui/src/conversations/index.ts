@@ -34,6 +34,8 @@ export * from "./mute";
 export * from "./MuteRow";
 export * from "./archive";
 export * from "./ArchiveRow";
+export * from "./organize";
+export * from "./OrganizeRow";
 export * from "./disappearing";
 export * from "./DisappearingRow";
 export * from "./touchActions";

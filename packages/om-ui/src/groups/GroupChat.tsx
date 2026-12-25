@@ -27,6 +27,7 @@ import { ForwardPicker } from "../conversations/Forward";
 import { PhotoViewer, photosOf } from "../conversations/PhotoViewer";
 import type { MuteControl } from "../conversations/mute";
 import type { ArchiveControl } from "../conversations/archive";
+import type { OrganizeControl } from "../conversations/organize";
 import { ExpressiveAsset } from "../expressive/Asset";
 import { ExpressivePickerSheet } from "../expressive/Picker";
 import { ComposerMore, type ComposerMoreItem } from "../conversations/ComposerMore";
@@ -84,6 +85,8 @@ export interface GroupChatProps {
   readonly mute?: MuteControl | undefined;
   /** Archive this group on this device (ADR-0316 amendment), offered on the group's page; without it no archive is offered. */
   readonly archive?: ArchiveControl | undefined;
+  /** Pin and mark unread on this device (ADR-0384), offered on the group's page. */
+  readonly organize?: OrganizeControl | undefined;
   /** Raising this opens the group's page (an alert about someone waiting to join leads there). */
   readonly pageRequest?: number | undefined;
   /** How a group link is copied, shared and drawn on this host (ADR-0373). */
@@ -100,7 +103,7 @@ function timeline(messages: readonly GroupMessageView[], notices: readonly Group
 }
 
 /** A group is an ordinary conversation with more people: the same header, bubbles and rhythm as a chat, plus who said it and a people sheet. */
-export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, pageRequest = 0, sharing, forwardCopy }: GroupChatProps) {
+export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, organize, pageRequest = 0, sharing, forwardCopy }: GroupChatProps) {
   const c = copy.chat;
   const api = groupApiOf(services);
   const [bump, setBump] = useState(0);
@@ -356,7 +359,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       <p className="om-visually-hidden" role="status">{said}</p>
       {sheet ? (
         <GroupDetails services={services} copy={copy} detail={detail} names={names} invites={invites} notices={notices} chats={chats} onChanged={changed}
-          onClose={() => { setSheet(false); }} onLeft={() => { setSheet(false); setSaid(copy.done.left); onLeft(); }} mute={mute} archive={archive} sharing={sharing} />
+          onClose={() => { setSheet(false); }} onLeft={() => { setSheet(false); setSaid(copy.done.left); onLeft(); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} sharing={sharing} />
       ) : null}
     </section>
   );

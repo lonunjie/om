@@ -7,7 +7,7 @@ const ACTIONS: readonly UserActionCode[] = ["authorize_with_device", "confirm_se
 const rec = <K extends string>(keys: readonly K[], f: (k: K) => string): Readonly<Record<K, string>> => Object.fromEntries(keys.map((k) => [k, f(k)])) as Record<K, string>;
 
 export const testCopy: ConversationCopy = {
-  list: { label: "Conversations", empty: "No conversations", noActivity: "No activity", joinedByInvite: "Joined with your invite", unread: (n) => `${String(n)} unread`, you: "You:", draft: "Draft:", securityNotice: "Security notice", muted: "Muted", showArchived: (n) => `Archived (${String(n)})`, archivedLabel: "Archived chats", hideArchived: "Back to chats" },
+  list: { label: "Conversations", empty: "No conversations", noActivity: "No activity", joinedByInvite: "Joined with your invite", unread: (n) => `${String(n)} unread`, you: "You:", draft: "Draft:", securityNotice: "Security notice", muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read" }, showArchived: (n) => `Archived (${String(n)})`, archivedLabel: "Archived chats", hideArchived: "Back to chats" },
   view: { label: "Messages", empty: "No messages", loadFailed: "Could not load", incoming: "Received:", outgoing: "Sent:", retry: "Retry sending", back: "Back to conversations", formatTime: (ms) => `t${String(ms)}` },
   reply: {
     action: "Reply", replyingTo: (n) => `Replying to ${n}`, replyingToSelf: "Replying to yourself", cancel: "Cancel reply",
@@ -36,6 +36,7 @@ export const testCopy: ConversationCopy = {
     mute: { heading: "Mute", hint: "On this device only.", hours: "For 8 hours", week: "For a week", always: "Until I turn it back on", mutedUntil: (t) => `Muted until ${new Date(t).toISOString()}`, mutedAlways: "Muted until you turn it back on", unmute: "Unmute" },
     disappearing: { heading: "Disappearing messages", hint: "For both of you.", label: "Timer", off: "Off", after: (s) => `${s}s`, on: (s) => `Disappear after ${s}s`, changed: (s) => (s === 0 ? "From here, messages stay" : `From here, messages disappear after ${s}s`), failed: "Couldn't change the timer." },
     block: { heading: "Block", hint: "They aren't told.", block: "Block", prompt: "Block them?", confirm: "Block", cancel: "Keep", blockedNow: "You blocked them.", unblock: "Unblock", unblockHint: "Earlier messages don't come back.", failed: "Didn't go through." },
+    organize: { heading: "Pin and unread", hint: "This device only.", pin: "Pin to top", unpin: "Unpin", markUnread: "Mark as unread" },
     archive: { heading: "Archive", hint: "On this device only.", archive: "Archive this chat", unarchive: "Unarchive", archivedNow: "Archived" },
     typing: { heading: "Typing", scope: "For all chats. Only on a direct connection.", sendLabel: "Let them see when I'm typing", sendHint: "They can see when you write.", showLabel: "Show when they're typing", showHint: "Shows a short hint.", maximumWarning: "This shares when you are active.", maximumConfirm: "Turn on anyway", keepOff: "Keep off", failed: "Couldn't change this." },
     nicknamePlaceholder: "A nickname only you see",

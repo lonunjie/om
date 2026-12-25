@@ -12,6 +12,7 @@ import { Avatar, usePhotoSource } from "./Avatar";
 import { BlockRow, ContactDetail } from "./ContactDetail";
 import type { MuteControl } from "./mute";
 import type { ArchiveControl } from "./archive";
+import type { OrganizeControl } from "./organize";
 import { shownName } from "./shownName";
 import { TypingIndicator } from "./TypingIndicator";
 import { PatternAvatar } from "../groups/PatternAvatar";
@@ -77,6 +78,8 @@ export interface ConversationViewProps {
   readonly mute?: MuteControl | undefined;
   /** Archive this chat on this device (ADR-0316), offered in the contact sheet. */
   readonly archive?: ArchiveControl | undefined;
+  /** Pin and mark unread on this device (ADR-0384), offered in the chat's details. */
+  readonly organize?: OrganizeControl | undefined;
   /** Puts a message's text on the clipboard, at the person's request. Without it the touch menu offers no copy. */
   readonly onCopyText?: ((text: string) => Promise<boolean>) | undefined;
 }
@@ -97,7 +100,7 @@ const scrollerOf = (el: HTMLElement): HTMLElement | null => {
 /** A short spoken name for a message, so "Reply" says which one. */
 const messageGist = (item: ConversationTimelineItem, copy: ConversationCopy): string => gistOf(item.text, copy.reply.attachment);
 
-export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, callNotices, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, mute, archive, onCopyText }: ConversationViewProps) {
+export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, callNotices, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, mute, archive, organize, onCopyText }: ConversationViewProps) {
   const photoOf = usePhotoSource();
   const state = useConversationView(services, conversationId);
   const expressive = services.client.expressive?.available() === true ? surface : undefined;
@@ -384,7 +387,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       {footer}
       {menuItem === undefined ? null : menu(menuItem)}
       {viewing === null ? null : <PhotoViewer services={services} photos={photosOf(view.timeline, copy.attachments.file)} start={viewing} copy={copy.attachments} onClose={() => { setViewing(null); }} />}
-      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} /> : null}
+      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
       {expressive !== undefined && receivedPack !== null && view.timeline.some((item) => item.messageId === receivedPack.messageId && item.direction === "incoming")
         ? <ExpressivePickerSheet services={services} surface={expressive} conversationId={conversationId} receivedPack={receivedPack}
             onClose={() => { setReceivedPack(null); }} /> : null}

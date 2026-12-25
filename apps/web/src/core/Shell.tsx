@@ -28,6 +28,7 @@ import { quietSet, readNotifyTypes, writeNotifyTypes, type NotifyTypes } from ".
 import { diagLog } from "./diagLog";
 import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
+import { pinnedFirst, type OrganizeControl } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
 import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy } from "../copy/en";
@@ -102,6 +103,11 @@ export interface DraftSync {
   /** Chats archived on this device (ADR-0316) and their marks. Without them no archive is offered. */
   readonly loadArchived?: () => Promise<ArchivedMarks>;
   readonly saveArchived?: (conversationId: ConversationId, mark: number | null) => void;
+  /** Chats pinned, and chats marked unread, on this device (ADR-0384). Without them neither is offered. */
+  readonly loadPinned?: () => Promise<ReadonlySet<ConversationId>>;
+  readonly savePinned?: (conversationId: ConversationId, pinned: boolean) => void;
+  readonly loadUnread?: () => Promise<ReadonlySet<ConversationId>>;
+  readonly saveUnread?: (conversationId: ConversationId, unread: boolean) => void;
 }
 
 const NO_STAGED: readonly StagedItem[] = [];
@@ -365,6 +371,36 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     if (row === undefined) return undefined;
     return { archived: split?.archived.some((c) => c.id === id) === true, set: (on) => { markArchived(id, on ? archiveMark(row) : null); } };
   };
+  // Pinned chats and chats marked unread (ADR-0384): device-local view state, like mute and archive.
+  const [pinned, setPinnedIds] = useState<ReadonlySet<ConversationId> | null>(null);
+  const [markedUnread, setUnreadIds] = useState<ReadonlySet<ConversationId> | null>(null);
+  useEffect(() => {
+    if (draftSync?.loadPinned === undefined || draftSync.loadUnread === undefined) return;
+    let live = true;
+    draftSync.loadPinned().then((saved) => { if (live) setPinnedIds(saved); }, () => { if (live) setPinnedIds(new Set()); });
+    draftSync.loadUnread().then((saved) => { if (live) setUnreadIds(saved); }, () => { if (live) setUnreadIds(new Set()); });
+    return () => { live = false; };
+  }, [draftSync]);
+  const savePinned = draftSync?.savePinned;
+  const saveUnread = draftSync?.saveUnread;
+  const withFlag = (prev: ReadonlySet<ConversationId> | null, id: ConversationId, on: boolean): ReadonlySet<ConversationId> => {
+    const next = new Set(prev ?? []);
+    if (on) next.add(id); else next.delete(id);
+    return next;
+  };
+  const markUnread = useCallback((id: ConversationId, on: boolean): void => {
+    saveUnread?.(id, on);
+    setUnreadIds((prev) => (prev === null || prev.has(id) === on ? prev : withFlag(prev, id, on)));
+  }, [saveUnread]);
+  const organizeFor = (id: ConversationId): OrganizeControl | undefined => {
+    if (savePinned === undefined || saveUnread === undefined || pinned === null || markedUnread === null) return undefined;
+    return {
+      pinned: pinned.has(id),
+      setPinned: (on) => { savePinned(id, on); setPinnedIds((prev) => withFlag(prev, id, on)); },
+      markedUnread: markedUnread.has(id),
+      setMarkedUnread: (on) => { markUnread(id, on); },
+    };
+  };
   const chatsBeforeAccept = useRef<readonly string[]>([]);
   // A search hit names a message too; it is kept in memory only (never in the address) and dropped when the chat changes.
   const [hitFocus, setHitFocus] = useState<{ readonly chat: string; readonly messageId: MessageId; readonly ctx: unknown } | null>(null);
@@ -381,6 +417,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   );
   const peerName = selected !== null && list.status === "ready" ? (() => { const c = list.value.find((x) => x.id === selected); return c === undefined ? undefined : shownName(c); })() : undefined;
   useEffect(() => { if (hitFocus !== null && hitFocus.chat !== selected) setHitFocus(null); }, [hitFocus, selected]);
+  // Opening a chat clears its unread mark. Marking the chat that is already open keeps the mark until it is opened again.
+  const unreadLoaded = markedUnread !== null;
+  useEffect(() => { if (selected !== null && unreadLoaded) markUnread(selected, false); }, [selected, unreadLoaded, markUnread]);
   const settings: SettingsPage | null = place.kind === "settings" ? place.page : null;
   const display = useDisplay();
   const savingCode = place.kind === "safety-code" && safetyCode !== undefined;
@@ -415,7 +454,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     }
     return out;
   }, [seen, digests, selected]);
-  const select = (id: ConversationId): void => { go({ kind: "chats", chat: id }); };
+  const select = (id: ConversationId): void => { markUnread(id, false); go({ kind: "chats", chat: id }); };
   const toChats = (): void => { back(CHATS); };
 
   // Omnibar (find or do) and the new-conversation sheet. Both are local: nothing typed in the Omnibar leaves this device.
@@ -1067,11 +1106,11 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                   <Button variant="quiet" onClick={() => { setShowArchived(false); }}>{conversationCopy.list.hideArchived}</Button>
                   <Text as="h2" size="md" weight="bold" id="om-conv-archived-h">{conversationCopy.list.archivedLabel}</Text>
                 </div>
-                <ConversationList key="archived" conversations={split.archived} selectedId={selected} onSelect={select} copy={{ ...conversationCopy, list: { ...conversationCopy.list, label: conversationCopy.list.archivedLabel } }} digests={digests} drafts={drafts} unread={unread} marks={groupRows.marks} sameNameCopy={groupsCopy.sameName} muted={mutedNow} />
+                <ConversationList key="archived" organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(split.archived, pinned ?? new Set())} selectedId={selected} onSelect={select} copy={{ ...conversationCopy, list: { ...conversationCopy.list, label: conversationCopy.list.archivedLabel } }} digests={digests} drafts={drafts} unread={unread} marks={groupRows.marks} sameNameCopy={groupsCopy.sameName} muted={mutedNow} />
               </section>
             ) : (
               <>
-                <ConversationList key="chats" conversations={withChannels(split.shown, channelSurface.rows)} selectedId={selected} onSelect={select} copy={conversationCopy} digests={new Map([...digests, ...channelSurface.digests])} drafts={drafts} unread={new Map([...unread, ...channelSurface.unread])} marks={new Map([...groupRows.marks, ...channelSurface.marks])} markIcons={channelSurface.markIcons} sameNameCopy={groupsCopy.sameName} muted={mutedNow} />
+                <ConversationList key="chats" organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(withChannels(split.shown, channelSurface.rows), pinned ?? new Set())} selectedId={selected} onSelect={select} copy={conversationCopy} digests={new Map([...digests, ...channelSurface.digests])} drafts={drafts} unread={new Map([...unread, ...channelSurface.unread])} marks={new Map([...groupRows.marks, ...channelSurface.marks])} markIcons={channelSurface.markIcons} sameNameCopy={groupsCopy.sameName} muted={mutedNow} />
                 {split.archived.length === 0 ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowArchived(true); }}>{conversationCopy.list.showArchived(split.archived.length)}</Button></div>}
               </>
             )) : null}
@@ -1092,10 +1131,11 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               focusMessageId={hitFocus !== null && hitFocus.chat === selected && hitFocus.ctx === services.ctx ? hitFocus.messageId : undefined}
               mute={muteFor(selected)}
               archive={archiveFor(selected)}
+              organize={organizeFor(selected)}
             />
           ) : (
             <ConversationView key={selected} sameName={contactNames.of(selected)}
-              {...(showPhotoCard ? { footer: <GuestPhotoCard inviter={peerName} onPick={changePhoto} onLater={() => { snoozePhotoCard(services.ctx.profileId, Date.now()); setPhotoCardTick((n) => n + 1); }} /> } : {})} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
+              {...(showPhotoCard ? { footer: <GuestPhotoCard inviter={peerName} onPick={changePhoto} onLater={() => { snoozePhotoCard(services.ctx.profileId, Date.now()); setPhotoCardTick((n) => n + 1); }} /> } : {})} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} organize={organizeFor(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
               callActions={calls === undefined ? undefined : (contact) => contact.allowCalls === undefined ? null : (
                 <div className="om-call__controls">
                   <IconButton label={callCopy.audio} icon={<Icon name="phone" />} onClick={() => { calls.start(contact, "audio"); }} />

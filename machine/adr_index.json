@@ -4344,6 +4344,15 @@
         "ADR-0382"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0384",
+      "title": "Pin a chat and mark it unread, on this device (additive)",
+      "status": "Accepted (additive). It makes no security claim: the beta keeps saying \"not independently audited; no security claims\".",
+      "date": "2026-12-25",
+      "path": "decisions/ADR-0384-pin-a-chat-and-mark-it-unread-on-this-device.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
