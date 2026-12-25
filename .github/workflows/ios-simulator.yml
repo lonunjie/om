@@ -6,8 +6,6 @@
 name: ios-simulator
 on:
   workflow_dispatch:
-  push:
-    branches: [work/device-ci]
 permissions:
   contents: read
 concurrency:
