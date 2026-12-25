@@ -35,6 +35,8 @@ export * from "./MuteRow";
 export * from "./archive";
 export * from "./ArchiveRow";
 export * from "./organize";
+export * from "./folders";
+export * from "./Folders";
 export * from "./OrganizeRow";
 export * from "./star";
 export * from "./StarredList";

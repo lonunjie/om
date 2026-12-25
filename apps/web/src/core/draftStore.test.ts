@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversationId, EncryptedKv, ProfileId } from "@om/platform-api";
 import { MUTE_ALWAYS } from "@om/ui";
-import { createDraftStore, flushOnLeave, readArchived, readFlagged, reloadKeepingDrafts, readMuted, readScheduled } from "./draftStore";
+import { createDraftStore, flushOnLeave, readArchived, readFlagged, readFolders, reloadKeepingDrafts, readMuted, readScheduled } from "./draftStore";
 
 const alice = "p-alice" as ProfileId;
 const bob = "p-bob" as ProfileId;
@@ -197,6 +197,23 @@ describe("seen markers", () => {
     expect(second.hasPending()).toBe(false);
     expect([...readFlagged(["a", 1, "", null, "x".repeat(257), "b"])]).toEqual(["a", "b"]);
     expect(readFlagged({ a: true }).size).toBe(0);
+  });
+
+  it("keeps folders sealed, written at once, and drops what is malformed (ADR-0386)", async () => {
+    const { kv, data } = fakeKv();
+    const first = createDraftStore(() => kv);
+    expect(await first.loadFolders(alice)).toEqual([]);
+    first.setFolders(alice, [{ id: "f1", name: "Work", chats: [chat("c1")] }]);
+    await first.flush();
+    expect([...data.keys()]).toEqual(["ui/folders"]);
+    const second = createDraftStore(() => kv);
+    expect(await second.loadFolders(alice)).toEqual([{ id: "f1", name: "Work", chats: ["c1"] }]);
+    second.setFolders(alice, []);
+    await second.flush();
+    expect(data.size).toBe(0);
+    expect(second.hasPending()).toBe(false);
+    expect(readFolders([1, null, { id: "", name: "a" }, { id: "a", name: "  " }, { id: "b", name: "B", chats: [1, "c"] }, { id: "b", name: "again" }])).toEqual([{ id: "b", name: "B", chats: ["c"] }]);
+    expect(readFolders({})).toEqual([]);
   });
 
   it("keeps a star as a pointer to the message, sealed and written at once (ADR-0385)", async () => {

@@ -67,7 +67,7 @@ export const groupsTestCopy: GroupsCopy = {
     removeAdminShort: "Remove as admin", removeAdminAsk: (n) => `Remove ${n} as admin?`, removeAdminConfirm: "Yes, remove", cancel: "Cancel",
     membersSeeNote: "Everyone can see who is in it.",
     mute: { heading: "Mute this group", hint: "This device only.", hours: "For 8 hours", week: "For a week", always: "Until I turn it back on", mutedUntil: (u) => `Muted until ${String(u)}.`, mutedAlways: "Muted until you turn it back on.", unmute: "Unmute" },
-    organize: { heading: "Pin and unread", hint: "This device only.", pin: "Pin to top", unpin: "Unpin", markUnread: "Mark as unread" },
+    organize: { heading: "Pin and unread", hint: "This device only.", pin: "Pin to top", unpin: "Unpin", markUnread: "Mark as unread", folders: "Folders" },
     archive: { heading: "Archive this group", hint: "This device only.", archive: "Archive", unarchive: "Move back to chats", archivedNow: "This group is archived on this device." },
   },
   moderation: {

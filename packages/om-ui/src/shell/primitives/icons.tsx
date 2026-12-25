@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 export type IconName =
-  | "copy" | "back" | "send" | "settings" | "chevron" | "plus" | "chat" | "share" | "link" | "qr" | "check" | "search" | "lock" | "devices" | "shield" | "delivery" | "userPlus" | "close" | "scan" | "download" | "omni" | "attach" | "mic" | "pin" | "pinned" | "star" | "starred" | "file" | "play" | "users" | "user" | "reply" | "smile" | "edit" | "trash" | "phone" | "video" | "bellOff" | "display" | "forward" | "info"
+  | "copy" | "back" | "send" | "settings" | "chevron" | "plus" | "chat" | "share" | "link" | "qr" | "check" | "search" | "lock" | "devices" | "shield" | "delivery" | "userPlus" | "close" | "scan" | "download" | "omni" | "attach" | "mic" | "pin" | "pinned" | "star" | "starred" | "file" | "play" | "users" | "user" | "reply" | "smile" | "edit" | "trash" | "phone" | "video" | "bellOff" | "display" | "forward" | "info" | "folder"
   | "bell" | "bug" | "lightbulb" | "shieldX" | "sparkle" | "book" | "help" | "sliders" | "beacon" | "archive" | "key" | "keyOff" | "fingerprint" | "lockOpen" | "log" | "external" | "eye" | "layers" | "megaphone" | "heart";
 
 const PATHS: Readonly<Record<IconName, ReactNode>> = {
@@ -11,6 +11,7 @@ const PATHS: Readonly<Record<IconName, ReactNode>> = {
   video: <><rect x="3" y="6" width="12" height="12" rx="2" /><path d="m15 10 6-4v12l-6-4" /></>,
   back: <path d="M19 12H5M11 5l-7 7 7 7" />,
   // A circled "i": more about a choice, shown on press (first-run setup choices).
+  folder: <path d="M3 6.5A1.5 1.5 0 0 1 4.500 5H9l2 2.5h8.500A1.500 1.500 0 0 1 21 9v9a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 18z" />,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" /></>,
   // A bell struck through: muted (ADR-0311).
   bellOff: <><path d="M6 16v-5a6 6 0 0 1 9.5-4.9M18 11v5l2 2H4l2-2" /><path d="M10 20.5a2 2 0 0 0 4 0" /><path d="M3 3l18 18" /></>,

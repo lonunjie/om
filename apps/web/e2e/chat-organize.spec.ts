@@ -20,6 +20,8 @@ async function hold(page: Page, row: Locator): Promise<void> {
 test("a chat is pinned and marked unread from its row, on a phone and a desktop width", async ({ browser, browserName, hasTouch }) => {
   const { bob } = await inviteAndChat(browser, BASE);
   await bob.setViewportSize({ width: 390, height: 844 });
+  // What Bob has read is sealed a moment after it is shown; leaving sooner would count it as new and offer no "Mark as unread".
+  await bob.waitForTimeout(1000);
   await bob.goto("/");
   const row = bob.getByRole("option", { name: /Alice/ });
   const menu = bob.getByRole("dialog", { name: "Alice" });

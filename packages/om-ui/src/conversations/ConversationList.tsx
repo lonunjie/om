@@ -102,6 +102,7 @@ export function ConversationList({ conversations: latest, selectedId, onSelect, 
     // A chat with new messages is unread already, so there is nothing to mark.
     ...(control.markedUnread ? [{ key: "read", icon: "check" as const, label: copy.list.actions.markRead, run: () => { control.setMarkedUnread(false); } }]
       : (unread?.get(menuRow.id) ?? 0) > 0 ? [] : [{ key: "unread", icon: "chat" as const, label: copy.list.actions.markUnread, run: () => { control.setMarkedUnread(true); } }]),
+    ...(control.openFolders === undefined ? [] : [{ key: "folders", icon: "folder" as const, label: copy.list.actions.folders, run: control.openFolders }]),
   ];
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {

@@ -392,3 +392,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0383 — A device that comes late, or restarts, finds a running group call](ADR-0383-a-running-group-call-is-found-by-late-devices.md)
 - [ADR-0384 — Pin a chat and mark it unread, on this device (additive)](ADR-0384-pin-a-chat-and-mark-it-unread-on-this-device.md)
 - [ADR-0385 — Starred messages, on this device (additive)](ADR-0385-starred-messages-on-this-device.md)
+- [ADR-0386 — Folders for chats and groups, on this device (additive)](ADR-0386-folders-for-chats-on-this-device.md)

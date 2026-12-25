@@ -31,6 +31,7 @@ import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
 import { pinnedFirst, type OrganizeControl } from "@om/ui";
 import { StarredList, starKey, type StarControl } from "@om/ui";
+import { ChatFoldersSheet, EditFoldersSheet, FolderBar, inFolder, type ChatFolder } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
 import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy } from "../copy/en";
@@ -113,6 +114,9 @@ export interface DraftSync {
   /** Starred messages on this device as `starKey` strings (ADR-0385). Without them no star is offered. */
   readonly loadStarred?: () => Promise<ReadonlySet<string>>;
   readonly saveStarred?: (key: string, starred: boolean) => void;
+  /** Folders of chats on this device (ADR-0386). Without them no folders are offered. */
+  readonly loadFolders?: () => Promise<readonly ChatFolder[]>;
+  readonly saveFolders?: (folders: readonly ChatFolder[]) => void;
 }
 
 const NO_STAGED: readonly StagedItem[] = [];
@@ -397,6 +401,22 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     saveUnread?.(id, on);
     setUnreadIds((prev) => (prev === null || prev.has(id) === on ? prev : withFlag(prev, id, on)));
   }, [saveUnread]);
+  // Folders (ADR-0386): device-local view state. Nothing about them is drawn until there is one.
+  const [folders, setFolders] = useState<readonly ChatFolder[] | null>(null);
+  const [folderId, setFolderId] = useState<string | null>(null);
+  // The open folder sheet: one chat's folders, or (with no chat) all folders.
+  const [folderSheet, setFolderSheet] = useState<{ readonly chat: ConversationId | null } | null>(null);
+  useEffect(() => {
+    setFolders(null); setFolderId(null); setFolderSheet(null);
+    if (draftSync?.loadFolders === undefined) return;
+    let live = true;
+    draftSync.loadFolders().then((saved) => { if (live) setFolders(saved); }, () => { if (live) setFolders([]); });
+    return () => { live = false; };
+  }, [draftSync]);
+  const saveFolders = draftSync?.saveFolders;
+  const foldersOn = saveFolders !== undefined && folders !== null;
+  const changeFolders = (next: readonly ChatFolder[]): void => { saveFolders?.(next); setFolders(next); };
+  const folder = folders?.find((f) => f.id === folderId);
   const organizeFor = (id: ConversationId): OrganizeControl | undefined => {
     if (savePinned === undefined || saveUnread === undefined || pinned === null || markedUnread === null) return undefined;
     return {
@@ -404,6 +424,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       setPinned: (on) => { savePinned(id, on); setPinnedIds((prev) => withFlag(prev, id, on)); },
       markedUnread: markedUnread.has(id),
       setMarkedUnread: (on) => { markUnread(id, on); },
+      ...(foldersOn ? { openFolders: () => { setFolderSheet({ chat: id }); } } : {}),
     };
   };
   // Starred messages (ADR-0385): pointers kept on this device; the list reads the messages as they are now.
@@ -425,6 +446,10 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const starsFor = (id: ConversationId): StarControl | undefined => !starsOn ? undefined : {
     has: (message) => starred.has(starKey(id, message)),
     set: (message, on) => { setStar(starKey(id, message), on); },
+  };
+  const chatName = (id: ConversationId): string => {
+    const row = [...(chatRows ?? []), ...channelSurface.rows].find((c) => c.id === id);
+    return row === undefined ? "" : shownName(row);
   };
   const chatsBeforeAccept = useRef<readonly string[]>([]);
   // A search hit names a message too; it is kept in memory only (never in the address) and dropped when the chat changes.
@@ -732,6 +757,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     }
     out.push({ id: "chats", kind: "action", label: t.omniActions.chats, keywords: t.omniKeywords.chats, run: () => { go(CHATS); } });
     if (starsOn) out.push({ id: "starred", kind: "action", label: conversationCopy.star.title, run: () => { setOmniOpen(false); go(CHATS); setShowStarred(true); } });
+    if (foldersOn) out.push({ id: "folders", kind: "action", label: conversationCopy.folders.title, run: () => { setOmniOpen(false); go(CHATS); setFolderSheet({ chat: null }); } });
     out.push({ id: "settings", kind: "setting", label: t.omniActions.settings, keywords: t.omniKeywords.settings, run: () => { go({ kind: "settings", page: "menu" }); } });
     // Every page by its new name, and every old page name as its own result that opens the page on that section.
     for (const page of ALL_PAGES) if (pageOn(page)) out.push({ id: `settings-${page}`, kind: "setting", label: t.settingsPages[page].title, keywords: settingsSearchWords(page, sectionOn), run: () => { openSettings(page); } });
@@ -750,7 +776,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     if (onAddProfile !== undefined) out.push({ id: "add-profile", kind: "action", label: t.addProfile, keywords: t.settingsKeywords.addProfile, run: onAddProfile });
     if (safetyCode !== undefined) out.push({ id: "safety-code", kind: "setting", label: t.safetyCode.action, keywords: t.settingsKeywords.recovery, run: () => { go({ kind: "safety-code" }); } });
     return out;
-  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openSettings, installState.kind, channels, channelSurface.rows, channelSurface.canCreate, starsOn]);
+  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openSettings, installState.kind, channels, channelSurface.rows, channelSurface.canCreate, starsOn, foldersOn]);
   // A pasted invitation link is explicit intent: it is offered first and leads to the sheet with the link already in place.
   const omniDynamic = useCallback((query: string): readonly OmniEntry[] => {
     const [command, ...words] = query.trim().toLowerCase().split(/\s+/);
@@ -1142,7 +1168,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               </section>
             ) : (
               <>
-                <ConversationList key="chats" organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(withChannels(split.shown, channelSurface.rows), pinned ?? new Set())} selectedId={selected} onSelect={select} copy={conversationCopy} digests={new Map([...digests, ...channelSurface.digests])} drafts={drafts} unread={new Map([...unread, ...channelSurface.unread])} marks={new Map([...groupRows.marks, ...channelSurface.marks])} markIcons={channelSurface.markIcons} sameNameCopy={groupsCopy.sameName} muted={mutedNow} />
+                {!foldersOn ? null : <FolderBar folders={folders} selectedId={folder?.id ?? null} onSelect={setFolderId} onEdit={() => { setFolderSheet({ chat: null }); }} copy={conversationCopy.folders} />}
+                <ConversationList key={`chats:${folder?.id ?? ""}`} organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(inFolder(withChannels(split.shown, channelSurface.rows), folder), pinned ?? new Set())} selectedId={selected} onSelect={select} copy={folder === undefined ? conversationCopy : { ...conversationCopy, list: { ...conversationCopy.list, empty: conversationCopy.folders.empty } }} digests={new Map([...digests, ...channelSurface.digests])} drafts={drafts} unread={new Map([...unread, ...channelSurface.unread])} marks={new Map([...groupRows.marks, ...channelSurface.marks])} markIcons={channelSurface.markIcons} sameNameCopy={groupsCopy.sameName} muted={mutedNow} />
                 {split.archived.length === 0 ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowArchived(true); }}>{conversationCopy.list.showArchived(split.archived.length)}</Button></div>}
                 {!starsOn || starred.size === 0 ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowStarred(true); }}>{conversationCopy.star.title}</Button></div>}
               </>
@@ -1216,6 +1243,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       />
       {inviteScan.dialog}
       {newChatSheet}
+      {!foldersOn || folderSheet === null ? null : folderSheet.chat === null
+        ? <EditFoldersSheet folders={folders} copy={conversationCopy.folders} onChange={changeFolders} onClose={() => { setFolderSheet(null); }} />
+        : <ChatFoldersSheet folders={folders} chat={folderSheet.chat} name={chatName(folderSheet.chat)} copy={conversationCopy.folders} onChange={changeFolders} onClose={() => { setFolderSheet(null); }} />}
       {channelSurface.sheets}
       {newGroupOpen && list.status === "ready" ? (
         <Sheet title={groupsCopy.newGroup.action} closeLabel={groupsCopy.newGroup.close} onClose={closeNewGroup}>

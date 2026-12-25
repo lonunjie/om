@@ -79,7 +79,7 @@ export const conversationCopy: ConversationCopy = {
     you: "You:",
     draft: "Draft:",
     securityNotice: "Security notice",
-    muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read" },
+    muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read", folders: "Folders" },
     showArchived: (count) => `Archived (${String(count)})`,
     archivedLabel: "Archived chats",
     hideArchived: "Back to chats",
@@ -127,6 +127,7 @@ export const conversationCopy: ConversationCopy = {
     done: (n) => `Forwarded to ${n}`,
     failed: "The message could not be forwarded.",
   },
+  folders: { label: "Folders", all: "All", edit: "Edit folders", title: "Folders", chatTitle: (chat) => `Folders for ${chat}`, newName: "New folder name", create: "Create", rename: "Rename", nameOf: (f) => `Name of ${f}`, remove: (f) => `Delete ${f}`, removeAsk: (f) => `Delete ${f}? Its chats are not deleted.`, removeConfirm: "Delete folder", keep: "Keep", close: "Close", empty: "No chats in this folder", line: "On this device only", more: ["A chat can be in several folders.", "Deleting a folder never deletes a chat.", "Nobody is told, and other devices keep their own."], moreLabel: "About folders" },
   star: { star: "Star", unstar: "Unstar", marked: "Starred", title: "Starred messages", back: "Back to chats", empty: "No starred messages" },
   messageActions: { title: "Message options", close: "Close", copyText: "Copy text", copied: "Copied", copyFailed: "The message could not be copied." },
   react: {
@@ -224,7 +225,7 @@ export const conversationCopy: ConversationCopy = {
       hint: "On this device only. A pinned chat stays at the top of your list. Nobody is told.",
       pin: "Pin to top",
       unpin: "Unpin",
-      markUnread: "Mark as unread",
+      markUnread: "Mark as unread", folders: "Folders"
     },
     archive: {
       heading: "Archive this chat",
@@ -1167,7 +1168,7 @@ export const groupsCopy: GroupsCopy = {
       hint: "On this device only. A pinned group stays at the top of your list. Nobody is told.",
       pin: "Pin to top",
       unpin: "Unpin",
-      markUnread: "Mark as unread",
+      markUnread: "Mark as unread", folders: "Folders"
     },
     archive: {
       heading: "Archive this group",

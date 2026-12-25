@@ -928,6 +928,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/chat-folders.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/chat-organize.spec.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -8594,6 +8601,13 @@
     },
     {
       "path": "decisions/ADR-0385-starred-messages-on-this-device.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0386-folders-for-chats-on-this-device.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -17861,6 +17875,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/conversations/Folders.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/conversations/Forward.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -18058,6 +18079,20 @@
     },
     {
       "path": "packages/om-ui/src/conversations/focus.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/folders.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/folders.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

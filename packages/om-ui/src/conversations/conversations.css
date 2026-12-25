@@ -278,3 +278,16 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-starred__who { display: flex; justify-content: space-between; gap: 0.5rem; font-weight: 600; }
 .om-starred__who time { font-weight: 400; opacity: 0.75; }
 .om-starred__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Folders (ADR-0386): a row of choices above the chat list, scrolling sideways when they do not fit. */
+.om-folders { display: flex; align-items: center; gap: var(--om-space-1); padding: var(--om-space-1) max(var(--om-space-3), env(safe-area-inset-right)) var(--om-space-1) max(var(--om-space-3), env(safe-area-inset-left)); }
+.om-folders__bar { display: flex; flex: 1 1 auto; min-inline-size: 0; gap: var(--om-space-1); overflow-x: auto; padding: 3px; }
+.om-folders__choice.om-button { flex: none; max-inline-size: 12rem; min-block-size: var(--om-target-min); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.om-folders__choice.om-button[aria-pressed="true"] { background: var(--om-color-accent-soft); font-weight: var(--om-weight-bold); }
+.om-folders__sheet { display: grid; gap: var(--om-space-3); }
+.om-folders__list { display: grid; gap: var(--om-space-2); margin: 0; padding: 0; list-style: none; }
+.om-folders__check { display: flex; align-items: center; gap: var(--om-space-3); min-block-size: var(--om-target-min); overflow-wrap: anywhere; }
+.om-folders__item { display: grid; gap: var(--om-space-2); }
+.om-folders__form, .om-folders__confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--om-space-2); }
+.om-folders__confirm > p { flex-basis: 100%; margin: 0; }
+.om-folders__input { flex: 1 1 8rem; min-inline-size: 0; min-block-size: var(--om-target-min); font: inherit; color: var(--om-color-text-primary); }

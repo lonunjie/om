@@ -19,6 +19,7 @@ export function OrganizeRow({ organize, copy, onMarkedUnread }: OrganizeRowProps
       <div className="om-contact__actions">
         <Button onClick={() => { organize.setPinned(!organize.pinned); }}>{organize.pinned ? copy.unpin : copy.pin}</Button>
         <Button onClick={() => { organize.setMarkedUnread(true); onMarkedUnread(); }}>{copy.markUnread}</Button>
+        {organize.openFolders === undefined ? null : <Button onClick={organize.openFolders}>{copy.folders}</Button>}
       </div>
     </section>
   );

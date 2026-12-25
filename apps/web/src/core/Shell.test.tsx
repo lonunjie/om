@@ -409,6 +409,39 @@ describe("pin and mark unread (ADR-0384)", () => {
   });
 });
 
+describe("folders (ADR-0386)", () => {
+  it("shows nothing until a folder is made, then switches the chat list", async () => {
+    const profileId = asProfileId("me");
+    const client = createHarness({ env: {}, clock: () => 1000 });
+    client.seedProfile({ profileId, label: "Me", conversations: [contact("ann", "Ann"), contact("bob", "Bob")] });
+    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+    const saved: string[] = [];
+    const draftSync = {
+      load: () => Promise.resolve(new Map()), save: () => undefined,
+      loadPinned: () => Promise.resolve(new Set<never>()), savePinned: () => undefined,
+      loadUnread: () => Promise.resolve(new Set<never>()), saveUnread: () => undefined,
+      loadFolders: () => Promise.resolve([]), saveFolders: (folders: readonly { name: string; chats: readonly string[] }[]) => { saved.push(folders.map((f) => `${f.name}:${f.chats.join()}`).join()); },
+    };
+    const store = createProfileScopedState(createMemoryKeyValue());
+    window.history.replaceState(null, "", "/");
+    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} draftSync={draftSync} /></ProfileProvider>);
+    const user = userEvent.setup();
+    const ann = await screen.findByRole("option", { name: /Ann/ });
+    expect(screen.queryByRole("group", { name: "Folders" })).toBeNull();
+    fireEvent.contextMenu(ann);
+    await user.click(within(screen.getByRole("dialog", { name: "Ann" })).getByRole("button", { name: "Folders" }));
+    const sheet = screen.getByRole("dialog", { name: "Folders for Ann" });
+    await user.type(within(sheet).getByRole("textbox", { name: "New folder name" }), "Work{Enter}");
+    expect(saved).toEqual(["Work:ann"]);
+    await user.keyboard("{Escape}");
+    await user.click(within(screen.getByRole("group", { name: "Folders" })).getByRole("button", { name: "Work" }));
+    const chats = screen.getByRole("listbox", { name: "Conversations" });
+    expect(within(chats).getAllByRole("option").map((o) => o.textContent)).toEqual([expect.stringContaining("Ann")]);
+    await user.click(screen.getByRole("button", { name: "All" }));
+    expect(within(screen.getByRole("listbox", { name: "Conversations" })).getAllByRole("option")).toHaveLength(2);
+  });
+});
+
 describe("starred messages (ADR-0385)", () => {
   it("lists a stored star and opens the chat it is in", async () => {
     const profileId = asProfileId("me");

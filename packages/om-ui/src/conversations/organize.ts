@@ -9,6 +9,8 @@ export interface OrganizeControl {
   /** Marked unread by the person (not the count of new messages). Opening the chat clears it. */
   readonly markedUnread: boolean;
   readonly setMarkedUnread: (unread: boolean) => void;
+  /** Opens the folders this chat is in (ADR-0386); without it no folders are offered. */
+  readonly openFolders?: (() => void) | undefined;
 }
 
 /** Pinned chats first, then the rest; each part keeps the given order. */
