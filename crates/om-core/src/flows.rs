@@ -5683,6 +5683,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return self.on_synced_event(conv, &ev, sender, bytes);
         }
         let reads = self.st.app.tells_read();
+        let now_ms = self.now_ms;
         let Some(r) = self.st.app.relationships.get_mut(conv) else {
             return false;
         };
@@ -5797,6 +5798,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                                             | DeliveryState::Delivered
                                     )
                             }) {
+                                // Only the first receipt of each kind sets its time. One already settled without a
+                                // time keeps none: a later receipt says nothing about when the first one came.
+                                if m.delivery != DeliveryState::Delivered {
+                                    m.social.delivered_at_ms = now_ms;
+                                }
+                                if read && !m.social.read {
+                                    m.social.read_at_ms = now_ms;
+                                }
                                 m.delivery = DeliveryState::Delivered;
                                 m.social.read |= read;
                             }

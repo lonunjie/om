@@ -121,7 +121,7 @@ describe("message actions on a touch screen (ADR-UIUX-0021)", () => {
     const remove = await screen.findByRole("button", { name: "Delete: See you there" });
     tap(remove.closest(".om-conv-view__row")?.querySelector(".om-conv-view__bubble") as HTMLElement);
     const dialog = menu() as HTMLElement;
-    expect(rows(dialog)).toEqual(["Reply", "Forward", "Edit", "Delete"]);
+    expect(rows(dialog)).toEqual(["Reply", "Forward", "Edit", "Info", "Delete"]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     expect(screen.getByRole("group", { name: testCopy.change.deleteTitle })).toBeTruthy();
     expect(screen.getByText("See you there")).toBeTruthy();

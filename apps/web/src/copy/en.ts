@@ -128,6 +128,7 @@ export const conversationCopy: ConversationCopy = {
     failed: "The message could not be forwarded.",
   },
   folders: { label: "Folders", all: "All", edit: "Edit folders", title: "Folders", chatTitle: (chat) => `Folders for ${chat}`, newName: "New folder name", create: "Create", rename: "Rename", nameOf: (f) => `Name of ${f}`, remove: (f) => `Delete ${f}`, removeAsk: (f) => `Delete ${f}? Its chats are not deleted.`, removeConfirm: "Delete folder", keep: "Keep", close: "Close", empty: "No chats in this folder", line: "On this device only", more: ["A chat can be in several folders.", "Deleting a folder never deletes a chat.", "Nobody is told, and other devices keep their own."], moreLabel: "About folders" },
+  info: { action: "Info", title: "Message info", close: "Close", sent: "Sent", delivered: "Delivery receipt received", read: "Read receipt received", notKept: "Time not recorded", note: "A receipt time is when this device got the receipt, which can be later than it happened." },
   star: { star: "Star", unstar: "Unstar", marked: "Starred", title: "Starred messages", back: "Back to chats", empty: "No starred messages" },
   messageActions: { title: "Message options", close: "Close", copyText: "Copy text", copied: "Copied", copyFailed: "The message could not be copied." },
   react: {

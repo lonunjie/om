@@ -31,6 +31,7 @@ import { PhotoViewer, photosOf } from "./PhotoViewer";
 import { PeerRecovery } from "./PeerRecovery";
 import { MessageActionsSheet, TouchBubble, useTouchScreen, type MessageAction } from "./touchActions";
 import { useToast } from "../shell/layout/Toast";
+import { MessageInfoSheet } from "./MessageInfo";
 import { timerChangeAt, useUnexpired } from "./disappearing";
 
 const NO_ITEMS: readonly ConversationTimelineItem[] = [];
@@ -121,6 +122,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   const touch = useTouchScreen();
   const toast = useToast();
   const [actionsFor, setActionsFor] = useState<MessageId | null>(null);
+  const [infoFor, setInfoFor] = useState<MessageId | null>(null);
   const [viewing, setViewing] = useState<{ readonly messageId: MessageId; readonly index: number } | null>(null);
   // Forward: the message whose chat list is open, and the one line said after (sent, copied, or not).
   const [forwarding, setForwarding] = useState<MessageId | null>(null);
@@ -226,6 +228,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       canReply: onReply !== undefined && live && settled,
       canForward: forwardable(item) && settled,
       canDelete,
+      // Only for a message of ours that has gone out: before that there is no sent time to tell.
+      canInfo: delivery !== null && isSettled(delivery),
       canStar: stars !== undefined && item.retention !== "view_once",
       canEdit: canDelete && item.presentation?.locationCard === undefined,
       canCopy: onCopyText !== undefined && item.text.trim() !== "" && item.retention !== "view_once",
@@ -242,6 +246,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     }, failed);
   };
   const menuItem = actionsFor === null ? undefined : view.timeline.find((i) => i.messageId === actionsFor);
+  const infoItem = infoFor === null ? undefined : view.timeline.find((i) => i.messageId === infoFor);
   const menu = (item: ConversationTimelineItem) => {
     const can = offered(item);
     const id = item.messageId;
@@ -251,6 +256,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     if (can.canStar) { const on = stars?.has(id) === true; actions.push({ key: "star", label: on ? copy.star.unstar : copy.star.star, icon: on ? "starred" : "star", run: () => { stars?.set(id, !on); } }); }
     if (can.canCopy) actions.push({ key: "copy", label: copy.messageActions.copyText, icon: "copy", run: () => { copyText(item.text); } });
     if (can.canEdit) actions.push({ key: "edit", label: copy.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id, text: item.text }); } });
+    if (can.canInfo) actions.push({ key: "info", label: copy.info.action, icon: "info", run: () => { setInfoFor(id); } });
     if (can.canDelete) actions.push({ key: "delete", label: copy.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(id); } });
     return (
       <MessageActionsSheet title={copy.messageActions.title} closeLabel={copy.messageActions.close} onClose={() => { setActionsFor(null); }} actions={actions}
@@ -310,9 +316,9 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
               // A message that is not settled (sending, waiting, refused) always says so, even in the middle of a run.
               const unsettled = delivery !== null && !isSettled(delivery);
               const timerChange = timerChangeAt(view.timeline, i);
-              const { canReact, canEdit, canDelete, canReply, canForward, canCopy, canStar } = offered(item);
+              const { canReact, canEdit, canDelete, canReply, canForward, canCopy, canStar, canInfo } = offered(item);
               const starred = canStar && stars?.has(item.messageId) === true;
-              const inTouch = touch && editing?.id !== item.messageId && (canReact || canDelete || canReply || canForward || canCopy || canStar);
+              const inTouch = touch && editing?.id !== item.messageId && (canReact || canDelete || canReply || canForward || canCopy || canStar || canInfo);
               return (
                 <li key={item.messageId} id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-direction={item.direction} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
                   {timerChange === null ? null : <p className="om-conv-view__timer-change" data-timer={timerChange}>{copy.contact.disappearing.changed(timerChange)}</p>}
@@ -366,6 +372,10 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                     <IconButton className="om-conv-view__reply" label={`${starred ? copy.star.unstar : copy.star.star}: ${messageGist(item, copy)}`} icon={<Icon name={starred ? "starred" : "star"} size={18} />}
                       onClick={() => { stars?.set(item.messageId, !starred); }} />
                   )}
+                  {!canInfo ? null : (
+                    <IconButton className="om-conv-view__reply" label={`${copy.info.action}: ${messageGist(item, copy)}`} icon={<Icon name="info" size={18} />}
+                      aria-haspopup="dialog" onClick={() => { setInfoFor(item.messageId); }} />
+                  )}
                   </div>
                   {forwarding === item.messageId ? <ForwardPicker services={services} sourceConversationId={conversationId} messageId={item.messageId} copy={copy.forward} onClose={(said) => { setForwarding(null); setForwardSaid(said); }} /> : null}
                   {editable && deleting === item.messageId ? <DeleteConfirm copy={copy.change} onConfirm={() => { change("delete-message", item.messageId, null, copy.change.deleteFailed); }} onCancel={() => { setDeleting(null); }} /> : null}
@@ -397,6 +407,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       {services.typing === undefined ? null : <TypingIndicator service={services.typing} conversationId={conversationId} name={shownName(view.summary)} words={copy.typingNow} />}
       {footer}
       {menuItem === undefined ? null : menu(menuItem)}
+      {infoItem?.direction !== "outgoing" ? null : <MessageInfoSheet item={infoItem} copy={copy} onClose={() => { setInfoFor(null); }} />}
       {viewing === null ? null : <PhotoViewer services={services} photos={photosOf(view.timeline, copy.attachments.file)} start={viewing} copy={copy.attachments} onClose={() => { setViewing(null); }} />}
       {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
       {expressive !== undefined && receivedPack !== null && view.timeline.some((item) => item.messageId === receivedPack.messageId && item.direction === "incoming")

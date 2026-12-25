@@ -366,3 +366,45 @@ fn turned_off_before_it_left_a_read_receipt_says_delivered_only() {
     settle(&mut p);
     assert_eq!(alice_sees(&p, "two"), DeliveryState::Delivered);
 }
+
+fn receipt_times(p: &Pair, text: &str) -> (Option<u64>, Option<u64>) {
+    timeline(&p.alice, &p.a, &p.a_conv)
+        .iter()
+        .find_map(|i| match i {
+            TimelineItem::Outgoing {
+                text: t,
+                delivered_at,
+                read_at,
+                ..
+            } if t == text => Some((*delivered_at, *read_at)),
+            _ => None,
+        })
+        .expect("sent message")
+}
+
+/// Info (ADR-0395): the times are this device's clock when each receipt arrived, and the first one stays.
+#[test]
+fn receipt_times_are_when_the_receipts_arrived_here() {
+    let mut p = active_pair();
+    read_receipts(&mut p.alice, &p.a, "on-a", true);
+    read_receipts(&mut p.bob, &p.b, "on-b", true);
+    p.alice.clock.set(p.alice.clock.get() + 1_000_000);
+    let delivered = p.alice.clock.get();
+    send(&mut p, true, "m1", "one", None);
+    assert_eq!(receipt_times(&p, "one"), (Some(delivered), None));
+    p.alice.clock.set(delivered + 500_000);
+    bob_looks(&mut p, "look");
+    let read = Some(delivered + 500_000);
+    assert_eq!(receipt_times(&p, "one"), (Some(delivered), read));
+    // Hidden with "Read" while they are off.
+    read_receipts(&mut p.alice, &p.a, "off-a", false);
+    assert_eq!(receipt_times(&p, "one"), (Some(delivered), None));
+}
+
+#[test]
+fn no_receipt_means_no_time() {
+    let mut p = active_pair();
+    p.net.refuse_quiet(true);
+    send(&mut p, true, "s1", "hello", None);
+    assert_eq!(receipt_times(&p, "hello"), (None, None));
+}

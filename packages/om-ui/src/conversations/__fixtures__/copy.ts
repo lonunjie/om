@@ -83,6 +83,7 @@ export const testCopy: ConversationCopy = {
     late: (excerpt) => `Sent late: ${excerpt}. This device was not open at the time.`, dropped: (excerpt) => `Not sent: ${excerpt}. The chat can no longer receive it.`, dismiss: "Dismiss",
   },
   folders: { label: "Folders", all: "All", edit: "Edit folders", title: "Folders", chatTitle: (chat) => `Folders for ${chat}`, newName: "New folder name", create: "Create", rename: "Rename", nameOf: (f) => `Name of ${f}`, remove: (f) => `Delete ${f}`, removeAsk: (f) => `Delete ${f}? Its chats are not deleted.`, removeConfirm: "Delete folder", keep: "Keep", close: "Close", empty: "No chats in this folder", line: "On this device only", more: ["A chat can be in several folders.", "Deleting a folder never deletes a chat.", "Nobody is told, and other devices keep their own."], moreLabel: "About folders" },
+  info: { action: "Info", title: "Message info", close: "Close", sent: "Sent", delivered: "Delivery receipt received", read: "Read receipt received", notKept: "Time not recorded", note: "A receipt time is when this device got the receipt, which can be later than it happened." },
   star: { star: "Star", unstar: "Unstar", marked: "Starred", title: "Starred messages", back: "Back to chats", empty: "No starred messages" },
   mentions: { listLabel: "People you can mention", matches: (n) => `${String(n)} people match`, none: "No one matches", sameName: (name, index, of) => `${name} (${String(index)} of ${String(of)})`, you: "(mentions you)" },
 };

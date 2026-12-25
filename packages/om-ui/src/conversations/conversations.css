@@ -307,3 +307,8 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-folders__form, .om-folders__confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--om-space-2); }
 .om-folders__confirm > p { flex-basis: 100%; margin: 0; }
 .om-folders__input { flex: 1 1 8rem; min-inline-size: 0; min-block-size: var(--om-target-min); font: inherit; color: var(--om-color-text-primary); }
+
+/* Message info (ADR-0395): a label and its time, one pair to a line, wrapping at large text. */
+.om-msg-info { display: grid; gap: var(--om-space-2); margin: 0; }
+.om-msg-info > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--om-space-2); }
+.om-msg-info dd { margin: 0; }

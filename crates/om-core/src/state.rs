@@ -405,6 +405,13 @@ pub struct Social {
     /// The other person's `read` receipt named this message of ours.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read: bool,
+    /// When this device got the first delivery receipt for our message, in wall-clock ms (ADR-0395): the arrival here,
+    /// not the delivery itself. 0: none kept. Local, never sent, never in a backup.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub(crate) delivered_at_ms: u64,
+    /// The same for the first `read` receipt; kept only while read receipts are on (ADR-0388).
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub(crate) read_at_ms: u64,
     /// Mentions of the create, as character ranges of the text (ADR-0199). Empty when the create carried none or its
     /// mention set disagreed with its text.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

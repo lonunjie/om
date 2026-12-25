@@ -1121,6 +1121,12 @@ pub enum TimelineItem {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         timer_s: Option<u64>,
         delivery: DeliveryState,
+        /// When this device got the delivery receipt (wall-clock ms, ADR-0395); omitted when none is kept.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delivered_at: Option<u64>,
+        /// When this device got the `read` receipt; only while the message shows as read.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        read_at: Option<u64>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<AttachmentView>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

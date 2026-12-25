@@ -10,6 +10,7 @@
 - **Fixed:** moving no longer sends someone you blocked the new routes, and their chat no longer holds the move up.
 - **A group you were mentioned in shows an "@" mark** in the chat list, muted or not ([ADR-0393](decisions/ADR-0393-mention-mark-in-the-chat-list.md)). A muted group still sends no notification.
 - **Chat wallpaper** in Settings, Appearance, More ([ADR-0394](decisions/ADR-0394-chat-wallpaper.md)). It stays in this browser.
+- **Message info** on a message you sent in a one-to-one chat: when it was sent, and when this device got its delivery and read receipts ([ADR-0395](decisions/ADR-0395-message-info.md)). Kept on this device only; earlier messages show no receipt time.
 - Delivery and read receipts are in the 2026-12-24 relay 0.6.0 entry below.
 - Nothing was signed or published. Not independently audited; no security claims.
 

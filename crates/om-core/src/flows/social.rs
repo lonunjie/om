@@ -168,6 +168,8 @@ pub(super) fn apply_edit_delete(
         m.text.clear();
         m.social.inline_assets.clear();
         m.social.reactions.clear();
+        m.social.delivered_at_ms = 0;
+        m.social.read_at_ms = 0;
         return true;
     }
     if (ev.clock.physical_ms, ev.clock.logical) <= (m.clock_ms, m.clock_logical) {
@@ -529,6 +531,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             m.text.clear();
             m.social.inline_assets.clear();
             m.social.reactions.clear();
+            m.social.delivered_at_ms = 0;
+            m.social.read_at_ms = 0;
         }
         Ok(())
     }

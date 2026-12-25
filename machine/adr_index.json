@@ -4453,6 +4453,15 @@
       "path": "decisions/ADR-0394-chat-wallpaper.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0395",
+      "title": "Message info: when this device got the receipts",
+      "status": "Accepted for engineering (additive; no new event, body, Home path or validity rule).",
+      "date": "2026-12-25",
+      "path": "decisions/ADR-0395-message-info.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

@@ -189,7 +189,7 @@ export interface MentionView { readonly start: number; readonly end: number; rea
 interface TimelineExtras { /** Local export classification, when Core holds the original retention basis. */ readonly retention?: "ordinary" | "disappearing" | "view_once"; /** When this device deletes the message, in ms since the epoch (ADR-0318); absent when it does not disappear. */ readonly expiresAt?: number; /** The disappearing timer this message implies, in seconds (ADR-0318 rule 3); absent when it carries none. */ readonly timerS?: number; readonly mentions?: readonly MentionView[]; readonly readOnly?: boolean; readonly attachments?: readonly AttachmentView[]; readonly presentation?: PresentationView; readonly reply?: ReplyView; readonly reactions?: readonly ReactionView[]; /** An accepted edit replaced the text. */ readonly edited?: boolean }
 
 export type ConversationTimelineItem =
-  | ({ readonly direction: "outgoing"; readonly messageId: MessageId; readonly operationId: OperationId; readonly text: string; readonly sentAt: number; readonly delivery: DeliveryState } & TimelineExtras)
+  | ({ readonly direction: "outgoing"; readonly messageId: MessageId; readonly operationId: OperationId; readonly text: string; readonly sentAt: number; readonly delivery: DeliveryState; /** When this device got the delivery receipt, and the read receipt, in ms since the epoch (ADR-0395); absent when none is kept. */ readonly deliveredAt?: number; readonly readAt?: number } & TimelineExtras)
   | ({ readonly direction: "incoming"; readonly messageId: MessageId; readonly text: string; readonly sentAt: number } & TimelineExtras);
 
 export interface ConversationView {

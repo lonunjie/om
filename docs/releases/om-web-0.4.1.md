@@ -38,6 +38,7 @@ These notes are written ahead of the release. Nothing has been signed or publish
 - **✓✓ means the other person's device has your message** ([ADR-0387](../../decisions/ADR-0387-receipts-that-never-ring.md)). It never makes a notification. If your Beacon is older than relay 0.6.0, or their app is older than this version, it can come later or not at all.
 - **Read receipts**, if you want them: Settings, Privacy, More ([ADR-0388](../../decisions/ADR-0388-read-receipts-off-and-mutual.md)). Off by default. You see others' only while you send yours. One-to-one chats only. Like ✓✓, "Read" needs the updated Beacon to arrive without waiting for a reply: with an older one it goes along with the next message.
 - At Hardened and Maximum Privacy no receipts are sent.
+- **Info** on a message you sent in a one-to-one chat shows when it was sent and when this device got its delivery and read receipts ([ADR-0395](../../decisions/ADR-0395-message-info.md)). A receipt time is when it arrived, which can be later than it happened. Messages whose receipts came before this version show "Time not recorded".
 
 - **A mention mark:** a group where someone mentioned you shows "@" in the chat list, even when muted ([ADR-0393](../../decisions/ADR-0393-mention-mark-in-the-chat-list.md)). A muted group still sends no notification.
 - **Chat wallpaper:** a few plain colours and patterns in Settings, Appearance, More ([ADR-0394](../../decisions/ADR-0394-chat-wallpaper.md)). It stays in this browser.

@@ -2286,6 +2286,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/mentionMarks.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/mentionMarks.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/notifyPrefs.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -8664,6 +8678,34 @@
     },
     {
       "path": "decisions/ADR-0390-beacon-names-that-cannot-be-guessed.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0391-unusually-busy-beacon-and-the-move.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0393-mention-mark-in-the-chat-list.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0394-chat-wallpaper.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0395-message-info.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -17973,6 +18015,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/conversations/MessageInfo.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/conversations/MessageRequest.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -18240,6 +18289,13 @@
     },
     {
       "path": "packages/om-ui/src/conversations/mentionsComposer.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/messageInfo.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -27169,41 +27225,6 @@
       "domain": "architecture_process",
       "license": "Apache-2.0",
       "authority": "executable_guardrail"
-    },
-    {
-      "path": "decisions/ADR-0391-unusually-busy-beacon-and-the-move.md",
-      "class": "adr",
-      "domain": "architecture_decisions",
-      "license": "CC-BY-SA-4.0",
-      "authority": "decision_record"
-    },
-    {
-      "path": "apps/web/src/core/mentionMarks.test.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "apps/web/src/core/mentionMarks.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "decisions/ADR-0393-mention-mark-in-the-chat-list.md",
-      "class": "adr",
-      "domain": "architecture_decisions",
-      "license": "CC-BY-SA-4.0",
-      "authority": "decision_record"
-    },
-    {
-      "path": "decisions/ADR-0394-chat-wallpaper.md",
-      "class": "adr",
-      "domain": "architecture_decisions",
-      "license": "CC-BY-SA-4.0",
-      "authority": "decision_record"
     }
   ]
 }

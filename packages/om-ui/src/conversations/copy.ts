@@ -150,6 +150,17 @@ export interface ConversationCopy {
     readonly back: string;
     readonly empty: string;
   };
+  /** What this device knows about one of our own messages (ADR-0395). A receipt's time is when it arrived here. */
+  readonly info: {
+    readonly action: string;
+    readonly title: string;
+    readonly close: string;
+    readonly sent: string;
+    readonly delivered: string;
+    readonly read: string;
+    readonly notKept: string;
+    readonly note: string;
+  };
   /** Said in the chat of someone added without asking (ADR-0361). The name is the one they typed. */
   readonly joinedByInvite: (name: string) => string;
   /** Above the conversation, once this contact closed their profile (ADR-0294). */

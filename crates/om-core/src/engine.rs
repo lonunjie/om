@@ -5313,6 +5313,11 @@ fn timeline_item(
     } else {
         m.delivery.clone()
     };
+    let at = |ms: u64| (ms > 0).then_some(ms);
+    let delivered_at = at(m.social.delivered_at_ms);
+    let read_at = (delivery == DeliveryState::Read)
+        .then(|| at(m.social.read_at_ms))
+        .flatten();
     let reply = reply_view(m, all);
     let mentions = mention_views(m, me_account);
     let reactions = crate::flows::reaction_views(m);
@@ -5329,6 +5334,8 @@ fn timeline_item(
                 .then(|| m.social.expires_at_s.saturating_mul(1000)),
             timer_s,
             delivery,
+            delivered_at,
+            read_at,
             attachments: crate::flows::attachment_views(m, offers),
             presentation: crate::flows::presentation(m),
             reply,
@@ -5348,6 +5355,8 @@ fn timeline_item(
                 .then(|| m.social.expires_at_s.saturating_mul(1000)),
             timer_s,
             delivery,
+            delivered_at,
+            read_at,
             attachments: crate::flows::attachment_views(m, offers),
             presentation: crate::flows::presentation(m),
             reply,
@@ -5420,6 +5429,8 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
                     reason: RejectReason::Unavailable,
                 },
             },
+            delivered_at: None,
+            read_at: None,
             attachments: vec![],
             presentation: None,
             reply: None,
