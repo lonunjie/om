@@ -8,6 +8,8 @@
 - **On an iPhone or iPad, the Home Screen app asks "Already set up in Safari?"** on first run, and the Add a device page can copy its link ([ADR-0389](decisions/ADR-0389-already-set-up-in-safari.md)).
 - **The app says when your Beacon is unusually busy** and offers the move to a different Beacon ([ADR-0391](decisions/ADR-0391-unusually-busy-beacon-and-the-move.md)). Nothing moves by itself.
 - **Fixed:** moving no longer sends someone you blocked the new routes, and their chat no longer holds the move up.
+- **A group you were mentioned in shows an "@" mark** in the chat list, muted or not ([ADR-0393](decisions/ADR-0393-mention-mark-in-the-chat-list.md)). A muted group still sends no notification.
+- **Chat wallpaper** in Settings, Appearance, More ([ADR-0394](decisions/ADR-0394-chat-wallpaper.md)). It stays in this browser.
 - Delivery and read receipts are in the 2026-12-24 relay 0.6.0 entry below.
 - Nothing was signed or published. Not independently audited; no security claims.
 

@@ -39,6 +39,15 @@ These notes are written ahead of the release. Nothing has been signed or publish
 - **Read receipts**, if you want them: Settings, Privacy, More ([ADR-0388](../../decisions/ADR-0388-read-receipts-off-and-mutual.md)). Off by default. You see others' only while you send yours. One-to-one chats only. Like ✓✓, "Read" needs the updated Beacon to arrive without waiting for a reply: with an older one it goes along with the next message.
 - At Hardened and Maximum Privacy no receipts are sent.
 
+- **A mention mark:** a group where someone mentioned you shows "@" in the chat list, even when muted ([ADR-0393](../../decisions/ADR-0393-mention-mark-in-the-chat-list.md)). A muted group still sends no notification.
+- **Chat wallpaper:** a few plain colours and patterns in Settings, Appearance, More ([ADR-0394](../../decisions/ADR-0394-chat-wallpaper.md)). It stays in this browser.
+
+### If someone floods your Beacon
+
+- **A new Beacon's address cannot be guessed** from your account's name ([ADR-0390](../../decisions/ADR-0390-beacon-names-that-cannot-be-guessed.md)). Existing Beacons keep theirs.
+- **OM says when your Beacon is unusually busy** and offers to move to a different one. Nothing moves by itself ([ADR-0391](../../decisions/ADR-0391-unusually-busy-beacon-and-the-move.md)).
+- **Block, then move:** someone you blocked is not sent your new address. Block them on each of your devices before adding the new Beacon; people in a shared group still learn that group's address.
+
 ### Your devices
 
 - **Already set up in Safari?** On an iPhone or iPad, the Home Screen app now asks this on first run, because the two keep separate data. It leads to adding the Home Screen app as a device: copy the link in Safari and approve there ([ADR-0389](../../decisions/ADR-0389-already-set-up-in-safari.md)).
