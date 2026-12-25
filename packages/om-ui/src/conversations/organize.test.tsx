@@ -100,3 +100,11 @@ describe("pinned chats and marked unread", () => {
     expect(done).toEqual(["pin true", "unread true", "left"]);
   });
 });
+
+describe("mention mark (ADR-0393)", () => {
+  it("shows on a muted group's row, and only there", () => {
+    const ann = asConversationId("ann");
+    render(<ConversationList conversations={rows} selectedId={null} onSelect={onSelect} copy={testCopy} muted={new Set([ann])} mentioned={new Set([ann])} />);
+    expect(screen.getAllByRole("option").map((o) => o.textContent.includes("You were mentioned"))).toEqual([true, false, false]);
+  });
+});

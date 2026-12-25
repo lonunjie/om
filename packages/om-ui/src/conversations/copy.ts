@@ -22,6 +22,8 @@ export interface ConversationCopy {
     readonly pinned: string;
     /** Spoken for the unread dot of a chat the person marked unread. */
     readonly markedUnread: string;
+    /** Spoken for the mention mark: a group has an unread message that mentions you (ADR-0393). */
+    readonly mentioned: string;
     /** The menu of a chat row (ADR-0384). */
     readonly actions: { readonly close: string; readonly pin: string; readonly unpin: string; readonly markUnread: string; readonly markRead: string; readonly folders: string };
     /** Below the chat list: opens the archived chats (ADR-0316), with how many there are. */

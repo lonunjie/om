@@ -4434,6 +4434,16 @@
       "path": "decisions/ADR-0391-unusually-busy-beacon-and-the-move.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0393",
+      "title": "A mention mark in the chat list, muted groups included (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). It makes no security claim.",
+      "date": "2026-12-25",
+      "path": "decisions/ADR-0393-mention-mark-in-the-chat-list.md",
+      "amends": [],
+      "index_title": "A mention mark in the chat list, muted groups included",
+      "amended_by": []
     }
   ]
 }
