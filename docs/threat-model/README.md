@@ -58,6 +58,9 @@ Harvest-now-decrypt-later motivates PQ/hybrid key establishment and continuous k
 
 Provider independence improves survivability but does not make any single endpoint/provider immune to DoS. Multi-provider capability and bounded first-contact work are required.
 
+Availability and abuse against a person's own Beacon, what protects it and what is still to build, are analysed in
+[`ADVERSARIAL_RESILIENCE.md`](ADVERSARIAL_RESILIENCE.md).
+
 ## Required red-team scenarios
 
 - directory serves split identity views;
