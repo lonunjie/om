@@ -15,7 +15,7 @@ function setup(on: boolean) {
     ctx: {}, registry: { resolve: (r: { params: { conversationId: string } }) => ({ status: "intent", intent: r.params.conversationId }) },
     client: { query: () => Promise.resolve({ on, available: true }), subscribe: () => () => undefined, dispatch: (i: string) => { seen.push(i); return Promise.resolve(); } },
   } as unknown as ConversationServices;
-  const h = renderHook(({ open, at }: { open: ConversationId | null; at: readonly number[] }) => { useReadReceipts(s, open, at); }, { initialProps: { open: A, at: [1] as readonly number[] } });
+  const h = renderHook(({ open, at }: { open: ConversationId | null; at: readonly number[] }) => { useReadReceipts(s, open, at); }, { initialProps: { open: A as ConversationId | null, at: [1] as readonly number[] } });
   return { seen, h };
 }
 
