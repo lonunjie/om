@@ -72,6 +72,8 @@ export const SETTINGS_REGISTRY = [
   { key: "privacy.lockMethod", kind: "setting", default: null, page: "privacy", section: "lock", tier: 1, adr: "ADR-0180" },
   { key: "privacy.idleLock", kind: "setting", default: null, page: "privacy", section: "lock", tier: 2, adr: "ADR-UIUX-0019" },
   { key: "privacy.protectionLevel", kind: "setting", default: "recommended", page: "privacy", section: "protection", tier: 1, adr: "ADR-0138" },
+  // One switch for both directions, off until the person turns it on (ADR-0388).
+  { key: "privacy.readReceipts", kind: "setting", default: false, page: "privacy", section: "protection", tier: 2, adr: "ADR-0388" },
   { key: "privacy.linkPreviews", kind: "setting", default: false, page: "privacy", section: "protection", tier: 2, adr: "ADR-0327" },
   { key: "privacy.recoveryKey", kind: "action", page: "privacy", section: "recovery", tier: 1, adr: "ADR-0111" },
   { key: "privacy.safetyCode", kind: "action", page: "privacy", section: "recovery", tier: 1, adr: "ADR-0205" },

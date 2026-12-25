@@ -270,3 +270,99 @@ fn a_receipt_that_cannot_go_now_goes_later_and_keeps_nothing_waiting() {
     settle(&mut p);
     assert_eq!(alice_sees(&p, "hello"), DeliveryState::Delivered);
 }
+
+fn read_receipts(rt: &mut Runtime, ctx: &ProfileExecutionContext, op: &str, on: bool) {
+    rt.dispatch(ctx, op, IntentBody::SetReadReceipts { on });
+    assert_eq!(rt.outcome(ctx, op), Some(OutcomeClass::Committed));
+    let v: ReadReceiptsView = rt.query(Query::GetReadReceipts { ctx: ctx.clone() });
+    assert_eq!((v.on, v.available), (on, true));
+}
+
+/// Bob has the chat open; then enough time passes for the next receipt.
+fn bob_looks(p: &mut Pair, op: &str) {
+    p.bob.dispatch(
+        &p.b,
+        op,
+        IntentBody::MarkConversationSeen {
+            conversation_id: p.b_conv.clone(),
+        },
+    );
+    assert_eq!(p.bob.outcome(&p.b, op), Some(OutcomeClass::Committed));
+    p.bob.clock.set(p.bob.clock.get() + 31_000);
+    settle(p);
+}
+
+#[test]
+fn read_receipts_are_off_until_turned_on_and_work_both_ways_only() {
+    let mut p = active_pair();
+    let v: ReadReceiptsView = p.bob.query(Query::GetReadReceipts { ctx: p.b.clone() });
+    assert_eq!((v.on, v.available), (false, true));
+
+    // Only Alice has them on: Bob tells nothing, so she sees nothing.
+    read_receipts(&mut p.alice, &p.a, "on-a", true);
+    send(&mut p, true, "m1", "one", None);
+    bob_looks(&mut p, "look-1");
+    assert_eq!(alice_sees(&p, "one"), DeliveryState::Delivered);
+
+    // Turning them on never tells about what was already there.
+    read_receipts(&mut p.bob, &p.b, "on-b", true);
+    bob_looks(&mut p, "look-2");
+    assert_eq!(alice_sees(&p, "one"), DeliveryState::Delivered);
+
+    // Both on: delivered until Bob looks, then read.
+    send(&mut p, true, "m2", "two", None);
+    p.bob.clock.set(p.bob.clock.get() + 31_000);
+    settle(&mut p);
+    assert_eq!(alice_sees(&p, "two"), DeliveryState::Delivered);
+    bob_looks(&mut p, "look-3");
+    assert_eq!(alice_sees(&p, "two"), DeliveryState::Read);
+
+    // Alice turns them off: she no longer sees them either, and one that comes meanwhile is not kept for later.
+    read_receipts(&mut p.alice, &p.a, "off-a", false);
+    assert_eq!(alice_sees(&p, "two"), DeliveryState::Delivered);
+    send(&mut p, true, "m3", "three", None);
+    bob_looks(&mut p, "look-4");
+    read_receipts(&mut p.alice, &p.a, "on-a2", true);
+    assert_eq!(alice_sees(&p, "three"), DeliveryState::Delivered);
+    assert_eq!(alice_sees(&p, "two"), DeliveryState::Read);
+}
+
+#[test]
+fn read_receipts_are_quiet_and_go_together() {
+    let mut p = active_pair();
+    read_receipts(&mut p.alice, &p.a, "on-a", true);
+    read_receipts(&mut p.bob, &p.b, "on-b", true);
+    send(&mut p, true, "m0", "zero", None);
+    let quiet = p.net.quiet_count();
+    for i in 0..5 {
+        send(&mut p, true, &format!("m{}", i + 1), &format!("t{i}"), None);
+    }
+    bob_looks(&mut p, "look");
+    assert_eq!(p.net.quiet_count(), quiet + 1, "one receipt for all");
+    for t in ["zero", "t0", "t4"] {
+        assert_eq!(alice_sees(&p, t), DeliveryState::Read);
+    }
+    // Nothing more is owed, and looking again sends nothing.
+    bob_looks(&mut p, "look-again");
+    assert_eq!(p.net.quiet_count(), quiet + 1);
+}
+
+#[test]
+fn turned_off_before_it_left_a_read_receipt_says_delivered_only() {
+    let mut p = active_pair();
+    read_receipts(&mut p.alice, &p.a, "on-a", true);
+    read_receipts(&mut p.bob, &p.b, "on-b", true);
+    send(&mut p, true, "m1", "one", None);
+    send(&mut p, true, "m2", "two", None);
+    p.bob.dispatch(
+        &p.b,
+        "look",
+        IntentBody::MarkConversationSeen {
+            conversation_id: p.b_conv.clone(),
+        },
+    );
+    read_receipts(&mut p.bob, &p.b, "off-b", false);
+    p.bob.clock.set(p.bob.clock.get() + 31_000);
+    settle(&mut p);
+    assert_eq!(alice_sees(&p, "two"), DeliveryState::Delivered);
+}

@@ -402,6 +402,9 @@ pub struct Social {
     /// An accepted `message.edit` replaced the text (EVENT_MODEL: the "edited" marker).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub edited: bool,
+    /// The other person's `read` receipt named this message of ours.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read: bool,
     /// Mentions of the create, as character ranges of the text (ADR-0199). Empty when the create carried none or its
     /// mention set disagreed with its text.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1095,6 +1098,8 @@ pub enum Purpose {
         conversation_id: String,
         device_id: Hex,
         ids: Vec<Hex>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        read: bool,
     },
     /// A signed `SessionReset` (ADR-0285) or its answer, sealed to one device of the contact.
     DepositReset {
@@ -1208,6 +1213,12 @@ pub struct ReceiptsRec {
     /// Author device -> the event ids it is owed a receipt for, in order of arrival.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub owed: BTreeMap<Hex, Vec<Hex>>,
+    /// As `owed`, for messages this person has seen: these receipts say `read`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub read: BTreeMap<Hex, Vec<Hex>>,
+    /// Arrived while read receipts were on, and not seen yet.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unseen: BTreeMap<Hex, Vec<Hex>>,
     /// The next one is not sent before this.
     #[serde(default)]
     pub next_ms: u64,
@@ -1443,6 +1454,9 @@ pub struct AppState {
     /// Receipts owed to contacts, per conversation (ADR-0387). Never synced, never in a backup or an export.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub receipts: BTreeMap<String, ReceiptsRec>,
+    /// Read receipts, both ways (ADR-0388). Off until the person turns them on; this device only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_receipts: bool,
     pub version: u32,
     pub label: String,
     pub created_at: u64,

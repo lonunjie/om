@@ -27,6 +27,8 @@ The names below are conceptual typed intents. Implementation APIs may use differ
 | `withdraw-direct-offer` | `WithdrawDirectOffer(message_id)` | takes an unserved direct offer back; Core decides state |
 | `download-attachment` | `FetchAttachment(blob_id, policy)` | BlobID/ciphertext rules remain Core/storage authority |
 | `edit-message` | `EditMessage(target_event_id, rich_text)` | authorization/expiry checked by Core |
+| `set-read-receipts` | `SetReadReceipts(on)` (ADR-0388) | one switch for both directions, this device only; refused above Recommended |
+| `mark-conversation-seen` | `MarkConversationSeen(conversation_id)` (ADR-0388) | the chat is open in a visible window; does nothing while read receipts are off |
 | `delete-message` | typed local-delete or canonical delete/redaction intent according to requested scope | UI must label scope honestly |
 | `react-message` | `SetReaction(target_event_id, reaction)` | Core validates capability/epoch |
 | `reply-message` | local compose state references source; `SendMessage` carries reply metadata at send | swiping is only one binding |

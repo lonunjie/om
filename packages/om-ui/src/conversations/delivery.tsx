@@ -3,7 +3,7 @@ import type { ConversationCopy } from "./copy";
 import "./conversations.css";
 
 export type DeliveryDisplay =
-  | { readonly kind: "pending" | "pending_network" | "pending_reconciliation" | "waiting_for_peer_recovery" | "sent" | "delivered" }
+  | { readonly kind: "pending" | "pending_network" | "pending_reconciliation" | "waiting_for_peer_recovery" | "sent" | "delivered" | "read" }
   | { readonly kind: "rejected"; readonly reason: RejectReason };
 
 /** Reasons for which retrying the same logical message makes sense. Everything else is shown without a retry control. */
@@ -26,12 +26,16 @@ export function deliveryOf(state: DeliveryState, op?: OutcomeClass): DeliveryDis
     case "rejected": return { kind: "rejected", reason: state.reason };
     case "sent": return { kind: "sent" };
     case "delivered": return { kind: "delivered" };
+    case "read": return { kind: "read" };
   }
 }
 
 const GLYPH: Readonly<Record<DeliveryDisplay["kind"], string>> = {
-  pending: "…", pending_network: "…", pending_reconciliation: "…", waiting_for_peer_recovery: "…", sent: "✓", delivered: "✓✓", rejected: "!",
+  pending: "…", pending_network: "…", pending_reconciliation: "…", waiting_for_peer_recovery: "…", sent: "✓", delivered: "✓✓", read: "✓✓", rejected: "!",
 };
+
+/** Nothing more is expected for the message to have gone out: it is quiet, not something to point at. */
+export const isSettled = (d: DeliveryDisplay): boolean => d.kind === "sent" || d.kind === "delivered" || d.kind === "read";
 
 export function deliveryText(d: DeliveryDisplay, copy: ConversationCopy["delivery"]): string {
   switch (d.kind) {
@@ -41,6 +45,7 @@ export function deliveryText(d: DeliveryDisplay, copy: ConversationCopy["deliver
     case "waiting_for_peer_recovery": return copy.waitingForPeerRecovery;
     case "sent": return copy.sent;
     case "delivered": return copy.delivered;
+    case "read": return copy.read;
     case "rejected": return copy.rejected[d.reason];
   }
 }

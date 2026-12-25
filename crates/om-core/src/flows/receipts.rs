@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Delivery receipts between two people (EVENT_MODEL `receipt.update`, ADR-0387). A new message is owed one receipt; the
+//! Receipts between two people (EVENT_MODEL `receipt.update`, ADR-0387, ADR-0388). A new message is owed one receipt; the
 //! owed ids of a conversation go out together, at most once in [`PACE_MS`], to the device that wrote them. They travel as
 //! a quiet deposit, which a Beacon never turns into a notice. A Beacon that does not know quiet deposits answers
 //! `not_found` and stores nothing: its receipts then wait and follow our next message, so they never make a notice alone.
+//!
+//! With read receipts on, a message that arrived meanwhile is owed a second one, `read`, once its chat was in front of the
+//! person. `read` says `delivered` too, so it takes the place of one that has not left yet.
 
 use super::*;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The first receipt of a conversation goes at once; the ones after it wait this long, and go together.
 const PACE_MS: u64 = 30_000;
@@ -15,6 +19,7 @@ const LOUD_MS: u64 = 24 * 60 * 60 * 1000;
 /// `receipt.update` names 1 to 256 events.
 const MAX_IDS: usize = 256;
 const DELIVERED: u64 = 1;
+pub(super) const READ: u64 = 2;
 
 impl AppState {
     /// `event_id` (hex) by `device` was accepted for the first time: it is owed a receipt.
@@ -22,13 +27,24 @@ impl AppState {
         if !self.sends_receipts() {
             return;
         }
-        self.receipts
-            .entry(conv.to_string())
-            .or_default()
-            .owed
-            .entry(hex(device))
-            .or_default()
-            .push(event_id.to_string());
+        let reads = self.tells_read();
+        let r = self.receipts.entry(conv.to_string()).or_default();
+        owe(&mut r.owed, &hex(device), [event_id.to_string()]);
+        if reads {
+            owe(&mut r.unseen, &hex(device), [event_id.to_string()]);
+        }
+    }
+
+    /// Whether read receipts are sent and shown now: the person's switch, at a level that sends receipts at all.
+    pub(crate) fn tells_read(&self) -> bool {
+        self.read_receipts && self.sends_receipts()
+    }
+
+    pub(crate) fn read_receipts_view(&self) -> crate::api::ReadReceiptsView {
+        crate::api::ReadReceiptsView {
+            on: self.tells_read(),
+            available: self.sends_receipts(),
+        }
     }
 
     /// Receipts are a normal choice at Recommended; the stronger levels send none (SECURITY_PRIVACY_PROFILES).
@@ -38,6 +54,54 @@ impl AppState {
 }
 
 impl<R: CryptoRng + RngCore> Tx<'_, R> {
+    /// The read receipts switch. Turned off, what was read but not told yet is told as delivered only. Turned on, it
+    /// covers what arrives from now on: nothing that was already here is told later.
+    pub(super) fn set_read_receipts(&mut self, on: bool) -> OutcomeClass {
+        let app = &mut self.st.app;
+        if on && !app.sends_receipts() {
+            return OutcomeClass::Rejected {
+                reason: RejectReason::PolicyDenied,
+            };
+        }
+        app.read_receipts = on;
+        if !on {
+            for r in app.receipts.values_mut() {
+                r.unseen.clear();
+                for (dev, ids) in std::mem::take(&mut r.read) {
+                    owe(&mut r.owed, &dev, ids);
+                }
+            }
+        }
+        OutcomeClass::Committed
+    }
+
+    /// The chat is in front of the person: what arrived there and still stands is read.
+    pub(super) fn mark_seen(&mut self, conv: &str) -> OutcomeClass {
+        let app = &mut self.st.app;
+        let Some(rel) = app.relationships.get(conv) else {
+            return OutcomeClass::Rejected {
+                reason: RejectReason::NotFound,
+            };
+        };
+        if let Some(r) = app.receipts.get_mut(conv) {
+            for (dev, mut ids) in std::mem::take(&mut r.unseen) {
+                // Deleted or expired before it was seen: it was never read.
+                ids.retain(|i| {
+                    let id = format!("msg-{i}");
+                    rel.messages.iter().any(|m| m.id == id && !m.deleted)
+                });
+                if let Some(o) = r.owed.get_mut(&dev) {
+                    o.retain(|i| !ids.contains(i));
+                    if o.is_empty() {
+                        r.owed.remove(&dev);
+                    }
+                }
+                owe(&mut r.read, &dev, ids);
+            }
+        }
+        OutcomeClass::Committed
+    }
+
     /// Send the receipts that are due. Runs with every transaction, so no timer lives in Core.
     pub(crate) fn maintain_receipts(&mut self) {
         if self.st.app.receipts.is_empty() {
@@ -48,9 +112,13 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
         app.receipts.retain(|conv, r| {
             if !sends || app.relationships.get(conv).is_none_or(|rel| rel.blocked) {
                 r.owed.clear();
+                r.read.clear();
+                r.unseen.clear();
             }
             // An empty record is kept only for what it still remembers.
             !r.owed.is_empty()
+                || !r.read.is_empty()
+                || !r.unseen.is_empty()
                 || waits(r.next_ms, self.now_ms, RETRY_MS)
                 || waits(r.loud_until_ms, self.now_ms, LOUD_MS)
         });
@@ -62,8 +130,9 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
             .flat_map(|(conv, r)| {
                 let loud = waits(r.loud_until_ms, self.now_ms, LOUD_MS);
                 let paced = waits(r.next_ms, self.now_ms, RETRY_MS);
-                r.owed
-                    .keys()
+                // One receipt for each device at a time: `read` first, `delivered` with the next.
+                let devs: BTreeSet<_> = r.owed.keys().chain(r.read.keys()).collect();
+                devs.into_iter()
                     .filter(|dev| {
                         if loud {
                             self.message_leaves_for(conv, dev)
@@ -81,6 +150,8 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
                 r.next_ms = self.now_ms + PACE_MS;
                 if gone {
                     r.owed.remove(&dev);
+                    r.read.remove(&dev);
+                    r.unseen.remove(&dev);
                 }
             }
         }
@@ -139,16 +210,14 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
         ) else {
             return false;
         };
-        let ids: Vec<Hex> = self
-            .st
-            .app
-            .receipts
-            .get(conv)
-            .and_then(|r| r.owed.get(dev))
+        let owed = self.st.app.receipts.get(conv);
+        let read = owed.is_some_and(|r| r.read.contains_key(dev));
+        let ids: Vec<Hex> = owed
+            .and_then(|r| if read { &r.read } else { &r.owed }.get(dev))
             .map(|o| o.iter().take(MAX_IDS).cloned().collect())
             .unwrap_or_default();
         // The ids are a canonical set: sorted, each once.
-        let set: std::collections::BTreeSet<_> = ids.iter().filter_map(|i| hb(i).ok()).collect();
+        let set: BTreeSet<_> = ids.iter().filter_map(|i| hb(i).ok()).collect();
         let named: Vec<V> = set.into_iter().map(V::B).collect();
         if named.is_empty() {
             return false;
@@ -167,7 +236,10 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
             author_device,
             clock,
             kind: events::K_RECEIPT,
-            body: V::M(vec![(0, V::U(DELIVERED)), (1, V::A(named))]),
+            body: V::M(vec![
+                (0, V::U(if read { READ } else { DELIVERED })),
+                (1, V::A(named)),
+            ]),
         }
         .encode();
         let sent = ids.len();
@@ -175,6 +247,7 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
             conversation_id: conv.to_string(),
             device_id: dev.to_string(),
             ids,
+            read,
         };
         if !self.send_control(conv, &payload, purpose) {
             return true; // no usable key or route now: they stay owed
@@ -190,12 +263,13 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
             r.hlc_ms = clock.physical_ms;
             r.hlc_logical = clock.logical;
         }
-        if let Some(r) = self.st.app.receipts.get_mut(conv)
-            && let Some(o) = r.owed.get_mut(dev)
-        {
-            o.drain(..sent);
-            if o.is_empty() {
-                r.owed.remove(dev);
+        if let Some(r) = self.st.app.receipts.get_mut(conv) {
+            let from = if read { &mut r.read } else { &mut r.owed };
+            if let Some(o) = from.get_mut(dev) {
+                o.drain(..sent);
+                if o.is_empty() {
+                    from.remove(dev);
+                }
             }
         }
         true
@@ -203,18 +277,34 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
 
     /// A receipt did not get through: owe its ids again. It never waits in the outbox, where it would keep the app asking.
     /// With `unknown`, the Beacon does not know quiet deposits and stored nothing: they go behind our next message.
-    pub(super) fn owe_again(&mut self, conv: &str, dev: &str, ids: &[Hex], unknown: bool) {
+    pub(super) fn owe_again(
+        &mut self,
+        conv: &str,
+        dev: &str,
+        ids: &[Hex],
+        read: bool,
+        unknown: bool,
+    ) {
         let now = self.now_ms;
+        // Read receipts may have been turned off meanwhile.
+        let read = read && self.st.app.tells_read();
         let r = self.st.app.receipts.entry(conv.to_string()).or_default();
         if unknown {
             r.loud_until_ms = now + LOUD_MS;
         } else {
             r.next_ms = now + RETRY_MS;
         }
-        r.owed
-            .entry(dev.to_string())
+        let to = if read { &mut r.read } else { &mut r.owed };
+        to.entry(dev.to_string())
             .or_default()
             .splice(0..0, ids.iter().cloned());
+    }
+}
+
+fn owe(to: &mut BTreeMap<Hex, Vec<Hex>>, dev: &str, ids: impl IntoIterator<Item = Hex>) {
+    let mut ids = ids.into_iter().peekable();
+    if ids.peek().is_some() {
+        to.entry(dev.to_string()).or_default().extend(ids);
     }
 }
 

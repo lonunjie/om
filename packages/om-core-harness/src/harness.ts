@@ -158,6 +158,7 @@ interface ProfileState {
   home: HomeSummary;
   /** The person's own privacy level (Recommended until set). The harness has no recovery timer, so it only keeps it. */
   privacyLevel: PrivacyPolicyLevel;
+  readReceipts?: boolean;
   /** The person's own profile photo as a data URL (ADR-0357); the simulator has no contact to send it to. */
   myPhoto?: string;
 }
@@ -315,6 +316,11 @@ export function createHarness(options: HarnessOptions = {}): Harness {
           return null; // the simulator has no second device to approve a recovery
         case "GetPrivacyLevel":
           return stateFor(q.ctx).privacyLevel;
+        case "GetReadReceipts": {
+          const s = stateFor(q.ctx);
+          const available = s.privacyLevel === "recommended";
+          return { on: available && s.readReceipts === true, available };
+        }
         case "GetPhoto": {
           const s = stateFor(q.ctx);
           return q.conversationId === undefined ? s.myPhoto ?? null : null;
@@ -624,6 +630,14 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         conv.allowCalls = intent.allowed;
         return record(intent, { kind: "Committed" });
       }
+      case "SetReadReceipts": {
+        if (intent.on && st.privacyLevel !== "recommended") return rejected("policy_denied");
+        st.readReceipts = intent.on;
+        return record(intent, { kind: "Committed" });
+      }
+      case "MarkConversationSeen":
+        // The simulated contact never asks: there is nobody to tell.
+        return conversationFor(intent.ctx, st, intent.conversationId) ? record(intent, { kind: "Committed" }) : rejected("not_found");
       case "SetDisappearingTimer": {
         const conv = conversationFor(intent.ctx, st, intent.conversationId);
         if (!conv) return rejected("not_found");

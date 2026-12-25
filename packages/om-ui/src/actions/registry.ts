@@ -686,6 +686,16 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (!exactly(p, ["conversationId", "seconds"]) || c === null || typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds < 0) return null;
     return { intent: (ctx, op) => ({ kind: "SetDisappearingTimer", ctx, operationId: op, conversationId: asConversationId(c), seconds }) };
   } },
+  "set-read-receipts": { destructive: false, parse: (p) => {
+    const on = p["on"];
+    if (!exactly(p, ["on"]) || typeof on !== "boolean") return null;
+    return { intent: (ctx, op) => ({ kind: "SetReadReceipts", ctx, operationId: op, on }) };
+  } },
+  "mark-conversation-seen": { destructive: false, parse: (p) => {
+    const c = id(p["conversationId"]);
+    if (!exactly(p, ["conversationId"]) || c === null) return null;
+    return { intent: (ctx, op) => ({ kind: "MarkConversationSeen", ctx, operationId: op, conversationId: asConversationId(c) }) };
+  } },
   "set-contact-nickname": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]);
     const n = p["nickname"];

@@ -9,7 +9,7 @@ import { contactCollisions, contactsLine, type SameNameCopy } from "./nameCues";
 import { Icon, type IconName } from "../shell/primitives/icons";
 import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import type { ConversationCopy } from "./copy";
-import { DeliveryIndicator, type DeliveryDisplay } from "./delivery";
+import { DeliveryIndicator, isSettled, type DeliveryDisplay } from "./delivery";
 import type { ConversationDigest } from "./hooks";
 import "./conversations.css";
 import "../groups/groups.css";
@@ -89,7 +89,7 @@ export function ConversationList({ conversations: latest, selectedId, onSelect, 
         const quiet = muted?.has(c.id) === true;
         const digest = digests?.get(c.id);
         const delivery = lastDelivery?.get(c.id) ?? digest?.lastDelivery ?? undefined;
-        const unsettled = delivery !== undefined && delivery.kind !== "sent" && delivery.kind !== "delivered" ? delivery : undefined;
+        const unsettled = delivery !== undefined && !isSettled(delivery) ? delivery : undefined;
         const draft = c.id === selectedId ? "" : (drafts?.get(c.id)?.replace(/\s+/g, " ").trim() ?? "");
         const preview = draft !== "" ? { lead: copy.list.draft, text: draft } : digest?.lastText ? { lead: digest.lastFromMe ? copy.list.you : "", text: digest.lastText } : null;
         return (

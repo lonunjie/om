@@ -432,6 +432,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             operations.push(op.clone());
         }
+        // Each look at a chat makes one, and nobody asks about the one before.
+        if kind == "MarkConversationSeen" {
+            self.st.app.ops.retain(|_, r| r.kind != kind);
+        }
         self.st.app.ops.insert(
             op.clone(),
             OpRec {
@@ -1238,6 +1242,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 conversation_id,
                 allowed,
             } => self.set_contact_allow_calls(conversation_id, *allowed),
+            IntentBody::SetReadReceipts { on } => self.set_read_receipts(*on),
+            IntentBody::MarkConversationSeen { conversation_id } => self.mark_seen(conversation_id),
             IntentBody::SetDisappearingTimer {
                 conversation_id,
                 seconds,
@@ -3687,16 +3693,19 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             conversation_id,
             device_id,
             ids,
+            read,
         } = &entry.purpose
         {
             self.st.app.outbox.remove(pos);
             match k {
                 K::Done(..) => {}
-                K::Retry | K::MaybeSent => self.owe_again(conversation_id, device_id, ids, false),
+                K::Retry | K::MaybeSent => {
+                    self.owe_again(conversation_id, device_id, ids, *read, false);
+                }
                 K::Terminal(RejectReason::NotFound)
                     if matches!(entry.call, NetCall::Deposit { quiet: true, .. }) =>
                 {
-                    self.owe_again(conversation_id, device_id, ids, true);
+                    self.owe_again(conversation_id, device_id, ids, *read, true);
                 }
                 K::Terminal(_) => {}
             }
@@ -5652,6 +5661,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if sibling {
             return self.on_synced_event(conv, &ev, sender, bytes);
         }
+        let reads = self.st.app.tells_read();
         let Some(r) = self.st.app.relationships.get_mut(conv) else {
             return false;
         };
@@ -5747,7 +5757,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     .direct_mutation(conv, false, &ev, bytes, self.now_ms)
             }
             events::K_RECEIPT => {
-                // `delivered` and `read` both settle an outgoing message at Delivered (the view has no read state).
+                // `delivered` and `read` both settle an outgoing message at Delivered. That it was read is kept only while
+                // this person sends read receipts too (ADR-0388).
+                let read = reads && ev.body.get(0).and_then(|x| x.u()).ok() == Some(receipts::READ);
                 if let Ok(ids) = ev.body.get(1).and_then(|x| x.a()) {
                     for id in ids {
                         if let Ok(b) = id.b() {
@@ -5761,9 +5773,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                                         DeliveryState::Sent
                                             | DeliveryState::PendingNetwork
                                             | DeliveryState::PendingReconciliation
+                                            | DeliveryState::Delivered
                                     )
                             }) {
                                 m.delivery = DeliveryState::Delivered;
+                                m.social.read |= read;
                             }
                         }
                     }

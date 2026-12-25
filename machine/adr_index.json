@@ -4363,6 +4363,15 @@
         "ADR-0379"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0388",
+      "title": "Read receipts: off, mutual, one switch",
+      "status": "Accepted for engineering (no new event, body, Home path or validity rule).",
+      "date": "2026-12-25",
+      "path": "decisions/ADR-0388-read-receipts-off-and-mutual.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

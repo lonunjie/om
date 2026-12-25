@@ -46,9 +46,10 @@ export const testCopy: ConversationCopy = {
     },
   },
   delivery: {
-    pending: "Sending", pendingNetwork: "Waiting for network", pendingReconciliation: "Confirming delivery", waitingForPeerRecovery: "Waiting for their new device", sent: "Sent", delivered: "Delivered",
+    pending: "Sending", pendingNetwork: "Waiting for network", pendingReconciliation: "Confirming delivery", waitingForPeerRecovery: "Waiting for their new device", sent: "Sent", delivered: "Delivered", read: "Read",
     rejected: rec(REASONS, (r) => `Not sent: ${r}`),
   },
+  readReceipts: { heading: "Read receipts", label: "Send and see read receipts", hint: "Both ways or not at all.", unavailable: "Off at this protection level.", failed: "Not changed." },
   typingNow: (n) => `${n} is typing`,
   composer: { label: "Message", placeholder: "Write a message", send: "Send", more: "More", moreClose: "Close", sendFailed: "Send failed", rejected: rec(REASONS, (r) => `Rejected: ${r}`), peerRecovering: (n) => `${n} is recovering`, needsAction: rec(ACTIONS, (a) => `Action: ${a}`) },
   relationship: { awaiting_acceptance: "Waiting for acceptance", accepted_unbound: "Not verified yet", establishing: "Establishing", restored: "Restored from a backup file" },

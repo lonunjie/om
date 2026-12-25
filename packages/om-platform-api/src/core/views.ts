@@ -9,7 +9,12 @@ export type DeliveryState =
   | { readonly state: "waiting_for_peer_recovery" }
   | { readonly state: "sent" }
   | { readonly state: "delivered" }
+  /** Only while read receipts are on here, and the other person sends them too (ADR-0388). */
+  | { readonly state: "read" }
   | { readonly state: "rejected"; readonly reason: RejectReason };
+
+/** `available` is false at the stronger protection levels, which send no receipts at all (ADR-0388). */
+export interface ReadReceiptsView { readonly on: boolean; readonly available: boolean }
 
 /** Machine reason codes only; the UI owns all copy. */
 export type SecurityNoticeCode = "safety_number_changed" | "device_added" | "unverified_contact" | "session_reset" | "integrity_failure" | "message_not_recovered";

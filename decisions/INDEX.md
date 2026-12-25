@@ -391,3 +391,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0382 — Who may start a group call](ADR-0382-who-may-start-a-group-call.md)
 - [ADR-0383 — A device that comes late, or restarts, finds a running group call](ADR-0383-a-running-group-call-is-found-by-late-devices.md)
 - [ADR-0387 — Receipts that never ring](ADR-0387-receipts-that-never-ring.md)
+- [ADR-0388 — Read receipts: off, mutual, one switch](ADR-0388-read-receipts-off-and-mutual.md)

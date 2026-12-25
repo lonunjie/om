@@ -425,6 +425,14 @@ pub enum IntentBody {
         conversation_id: ConversationId,
         seconds: u64,
     },
+    /// Read receipts on this device, both ways: off means none is sent and none is shown (ADR-0388).
+    SetReadReceipts {
+        on: bool,
+    },
+    /// The person has this chat open in front of them. Does nothing while read receipts are off.
+    MarkConversationSeen {
+        conversation_id: ConversationId,
+    },
     PinNavigationTarget {
         target_id: String,
     },
@@ -660,6 +668,8 @@ impl IntentBody {
             IntentBody::SetCallMedia { .. } => "SetCallMedia",
             IntentBody::SetContactAllowCalls { .. } => "SetContactAllowCalls",
             IntentBody::SetDisappearingTimer { .. } => "SetDisappearingTimer",
+            IntentBody::SetReadReceipts { .. } => "SetReadReceipts",
+            IntentBody::MarkConversationSeen { .. } => "MarkConversationSeen",
             IntentBody::PinNavigationTarget { .. } => "PinNavigationTarget",
             IntentBody::RestoreHistory { .. } => "RestoreHistory",
             IntentBody::CreateIdentityProfile { .. } => "CreateIdentityProfile",
@@ -892,6 +902,10 @@ pub enum Query {
     GetPrivacyLevel {
         ctx: ProfileExecutionContext,
     },
+    /// Read receipts on this device (ADR-0388). Local, never sent.
+    GetReadReceipts {
+        ctx: ProfileExecutionContext,
+    },
     /// A profile photo as a data URL (ADR-0357): a contact's, or with no `conversation_id` this person's own. `null`
     /// when there is none.
     GetPhoto {
@@ -929,6 +943,7 @@ impl Query {
             | Query::GetCallView { ctx }
             | Query::GetCallNotices { ctx }
             | Query::GetPrivacyLevel { ctx }
+            | Query::GetReadReceipts { ctx }
             | Query::GetPhoto { ctx, .. } => Some(ctx),
         }
     }
@@ -958,9 +973,19 @@ pub enum DeliveryState {
     WaitingForPeerRecovery,
     Sent,
     Delivered,
+    /// Only in views, and only while read receipts are on (ADR-0388); what is stored stays `Delivered`.
+    Read,
     Rejected {
         reason: RejectReason,
     },
+}
+
+/// Answer of `Query::GetReadReceipts`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadReceiptsView {
+    pub on: bool,
+    /// False at the stronger protection levels, which send no receipts at all.
+    pub available: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
