@@ -57,6 +57,7 @@ They are not ordinary durable chat events unless a separate local “call histor
   which is expensive work.
 - Starting a group call that rings the Room needs `room.start_call` ([`om-room-capabilities.json`](../../../spec/registries/om-room-capabilities.json)). Joining an ongoing
   call needs only membership. Everyone who may send messages in the group holds it, also in groups from before it was granted (ADR-0382).
+  An admin whose app is from before that decision can still turn sending back on without it (ADR-0382, Limits).
 - A device that comes to the group, or restarts, while a call runs learns of it: the devices in the call repeat their join
   to it, and the app keeps which calls run (ADR-0383). None of this is a chat event.
 

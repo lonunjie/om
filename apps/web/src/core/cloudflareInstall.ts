@@ -555,8 +555,8 @@ export type UpdateResult =
   | { readonly kind: "wrong_account" }
   /** The Beacon is no longer in its account, or its stored data is not something this release can take over safely. Nothing was changed. */
   | { readonly kind: "cannot_update" }
-  /** `upload` with status 0 or 5xx: the answer was lost, so the new release may be in place all the same; ask the Beacon. */
-  | { readonly kind: "failed"; readonly step: "accounts" | "subdomain" | "scripts" | "upload"; readonly status: number };
+  /** `upload` with status 0 or 5xx: the answer was lost, so the new release may be in place all the same; ask the Beacon. `callsOff`: if it is, then without the help for calls. */
+  | { readonly kind: "failed"; readonly step: "accounts" | "subdomain" | "scripts" | "upload"; readonly status: number; readonly callsOff?: true };
 
 /** The account whose workers.dev name is the one in a Beacon's address, so a sign-in to another account never acts on anything. */
 async function accountOf(call: ReturnType<typeof caller>, subdomain: string): Promise<
@@ -600,9 +600,10 @@ export async function updateRelay(api: ApiAccess, release: VerifiedRelease, base
   const prepared = calls === undefined ? undefined : await prepareCalls(call, calls.profile, found.id, at.scriptName, true);
   if (prepared?.ok === false && calls?.only === true) return { kind: "calls_refused" };
   const up = await call("PUT", `${acct}/scripts/${at.scriptName}`, uploadForm(withCalls(metadata, prepared), release.worker), false);
-  if (isOk(up)) return { kind: "uploaded", ...(prepared?.ok === false ? { callsOff: true as const } : {}) };
+  const callsOff = prepared?.ok === false ? { callsOff: true as const } : {};
+  if (isOk(up)) return { kind: "uploaded", ...callsOff };
   await undoCalls(prepared, up);
-  return { kind: "failed", step: "upload", status: up.status };
+  return { kind: "failed", step: "upload", status: up.status, ...callsOff };
 }
 
 // ---- Removing the person's own Beacon after a profile was deleted (ADR-0377 decision 3) ----

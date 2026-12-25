@@ -131,7 +131,7 @@ function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repa
         const lost = u.kind === "failed" && u.step === "upload" && (u.status === 0 || u.status >= 500);
         if (u.kind === "uploaded" || lost) {
           expected = v.release.version;
-          callsOff = u.kind === "uploaded" && u.callsOff === true;
+          callsOff = u.callsOff === true;
           return confirm(progress, revokeFailed);
         }
         if (u.kind === "failed") return { kind: "failed", reason: u.status === 0 && u.step === "accounts" ? "blocked" : "deploy", revokeFailed };

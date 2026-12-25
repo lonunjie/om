@@ -7,7 +7,7 @@ import type { CloudflareSetupOutcome } from "@om/ui";
 import type { RunningRelease } from "@om/provider-http";
 import { NOW, delegate, mkOnline, mkRoot, pinOf, signWith } from "../../build/testkit";
 import type { BundleManifest } from "../update/manifest";
-import { beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy } from "../copy/en";
+import { beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy, onboardingCopy } from "../copy/en";
 import { createBeaconCalls, createBeaconRepair, createBeaconUpdate } from "./beaconUpdate";
 import { pendingOrigin, readInstallProfile, relayAddress, updateMetadata, type PendingStore, type RelayConfig } from "./cloudflareInstall";
 import { routeSignInReturn } from "./cloudflareSetup";
@@ -299,10 +299,20 @@ describe("help for calls (ADR-0381)", () => {
     expect(await r.run()).toEqual({ kind: "connected", revokeFailed: false });
     expect(JSON.stringify(r.uploads[0])).toContain("OM_REALTIME_APP_TOKEN");
     expect(await rig({ asks: true, noCalls: true }).run()).toEqual({ kind: "connected", revokeFailed: false, callsOff: true });
+    // The answer to the upload was lost, but not what the account said about calls.
+    expect(await rig({ asks: true, noCalls: true, upload: "lost" }).run()).toEqual({ kind: "connected", revokeFailed: false, callsOff: true });
+    expect(await rig({ asks: true, upload: "lost" }).run()).toEqual({ kind: "connected", revokeFailed: false });
     const repair = rig({ asks: true, repair: true, running: { kind: "unreachable" } });
     expect(await repair.run()).toEqual({ kind: "connected", revokeFailed: false });
     expect(repair.scope()).toBe("a b");
     expect(repair.calls.some((c) => c.includes("realtime"))).toBe(false);
+  });
+
+  it("says what Cloudflare learns and which way the keys go, wherever it is offered", () => {
+    for (const text of [onboardingCopy.relay.cloudflare.signIn.calls, beaconCallsCopy.signIn.intro]) {
+      expect(text).toMatch(/Cloudflare sees that address and when you call/);
+      expect(text).toMatch(/keys.*pass through OM's website/);
+    }
   });
 
   it("says it uses the person's own account and never offers to pay", () => {
