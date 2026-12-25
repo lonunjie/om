@@ -18,8 +18,8 @@ const json = (body: unknown, status = 200): Response => new Response(JSON.string
 
 type Kind = "sfu_apps" | "turn_keys";
 interface World {
-  /** The account's Workers; `secrets`: what this one has. */
-  scripts?: string[]; secrets?: string[]; secretsStatus?: number;
+  /** The account's Workers; `held`: what is set on this one, by name or as the API lists it. */
+  scripts?: string[]; held?: (string | { type: string; name: string; text?: string; service?: string })[]; heldStatus?: number;
   refuse?: Partial<Record<Kind, number>>; upload?: number;
 }
 function account(w: World = {}) {
@@ -35,7 +35,7 @@ function account(w: World = {}) {
     if (path === "/accounts?per_page=50") return json({ success: true, result: [{ id: ACCT, name: "Mine" }] });
     if (path === "/workers/subdomain") return json({ success: true, result: { subdomain: "mine" } });
     if (path === "/workers/scripts") return json({ success: true, result: [...scripts].map((id) => ({ id, migration_tag: "v1" })) });
-    if (path.endsWith("/secrets")) return json({ success: true, result: (w.secrets ?? ["OM_ADMISSION"]).map((name) => ({ name, type: "secret_text" })) }, w.secretsStatus ?? 200);
+    if (path.endsWith("/settings")) return json({ success: true, result: { bindings: (w.held ?? ["OM_ADMISSION"]).map((b) => (typeof b === "string" ? { name: b, type: "secret_text" } : b)) } }, w.heldStatus ?? 200);
     const m = /^\/realtime\/(sfu_apps|turn_keys)(?:\/([0-9a-f]{32}))?$/.exec(path);
     if (m !== null) {
       const kind = m[1] as Kind;
@@ -115,19 +115,41 @@ describe("a Beacon that is there already", () => {
     expect(Object.keys(plain.sent()).sort()).toEqual([...SECRETS].sort());
     expect(plain.uploads[0]?.keep_bindings).toContain("secret_text");
 
-    const half = account({ scripts: ["om-relay"], secrets: ["OM_ADMISSION", "OM_REALTIME_APP_TOKEN"] });
+    const half = account({ scripts: ["om-relay"], held: ["OM_ADMISSION", "OM_REALTIME_APP_TOKEN", "OM_REALTIME_API_BASE"] });
     await updateRelay(half.api, RELEASE, BEACON, { profile: CALLS, only: false });
     expect(Object.keys(half.sent()).sort()).toEqual(["OM_MEDIA_STUN", "OM_REALTIME_TURN_KEY_ID", "OM_REALTIME_TURN_KEY_TOKEN"]);
     expect(half.things.sfu_apps).toEqual([]);
 
-    const both = account({ scripts: ["om-relay"], secrets: ["OM_REALTIME_APP_TOKEN", "OM_REALTIME_TURN_KEY_TOKEN"] });
+    const both = account({ scripts: ["om-relay"], held: ["OM_REALTIME_APP_TOKEN", "OM_REALTIME_TURN_KEY_TOKEN"] });
     expect(await updateRelay(both.api, RELEASE, BEACON, { profile: CALLS, only: false })).toEqual({ kind: "uploaded" });
     expect(both.sent()).toEqual({});
     expect(both.changed()).toEqual(["PUT /workers/scripts/om-relay"]);
   });
 
+  it("keeps the plain settings its owner made: another STUN server, another address, an app that is not finished", async () => {
+    const plain = (name: string, text: string) => ({ type: "plain_text", name, text });
+    const stun = account({ scripts: ["om-relay"], held: ["OM_ADMISSION", plain("OM_MEDIA_STUN", "stun:mine.example:3478"), plain("OM_REALTIME_API_BASE", "https://mine.example/v1")] });
+    expect(await updateRelay(stun.api, RELEASE, BEACON, { profile: CALLS, only: false })).toEqual({ kind: "uploaded" });
+    expect(Object.keys(stun.sent()).sort()).toEqual(SECRETS.slice(0, 4).sort());
+    expect(stun.uploads[0]?.keep_bindings).toContain("plain_text");
+
+    const begun = account({ scripts: ["om-relay"], held: [plain("OM_REALTIME_APP_ID", "d".repeat(32))] });
+    await updateRelay(begun.api, RELEASE, BEACON, { profile: CALLS, only: false });
+    expect(Object.keys(begun.sent()).sort()).toEqual(SECRETS.slice(2).sort());
+  });
+
+  it("makes no TURN key beside the owner's own issuer of TURN permits, and the update keeps that issuer", async () => {
+    for (const refuse of [{}, { sfu_apps: 403 }]) {
+      const a = account({ scripts: ["om-relay"], held: ["OM_ADMISSION", { type: "service", name: "MEDIA_TURN", service: "my-turn" }], refuse });
+      await updateRelay(a.api, RELEASE, BEACON, { profile: CALLS, only: false });
+      expect(Object.keys(a.sent()).sort()).toEqual("sfu_apps" in refuse ? [] : ["OM_REALTIME_API_BASE", "OM_REALTIME_APP_ID", "OM_REALTIME_APP_TOKEN"]);
+      expect(a.things.turn_keys).toEqual([]);
+      expect(a.uploads[0]?.keep_bindings).toEqual(["secret_text", "secret_key", "plain_text", "json", "service"]);
+    }
+  });
+
   it("is updated without it when the account refuses or its settings cannot be read; asked for alone, nothing is changed then", async () => {
-    for (const w of [{ refuse: { sfu_apps: 403 } }, { secretsStatus: 500 }] satisfies World[]) {
+    for (const w of [{ refuse: { sfu_apps: 403 } }, { heldStatus: 500 }] satisfies World[]) {
       const a = account({ scripts: ["om-relay"], ...w });
       expect(await updateRelay(a.api, RELEASE, BEACON, { profile: CALLS, only: false })).toEqual({ kind: "uploaded", callsOff: true });
       expect(a.sent()).toEqual({});
@@ -148,6 +170,6 @@ describe("a Beacon that is there already", () => {
 
 it("treats an answer that is not what the API describes as a refusal", async () => {
   for (const result of [null, { uid: "short", secret: "5".repeat(64) }, { uid: "c".repeat(32) }, { uid: "c".repeat(32), secret: "line\nbreak and more" }]) {
-    expect(await prepareCalls((method) => Promise.resolve({ status: 200, body: { success: true, result: method === "GET" ? [] : result } }), CALLS, ACCT, "om-relay", false)).toEqual({ ok: false });
+    expect(await prepareCalls((method) => Promise.resolve({ status: 200, body: { success: true, result: method === "GET" ? [] : result } }), CALLS, ACCT, "om-relay", false)).toMatchObject({ ok: false });
   }
 });

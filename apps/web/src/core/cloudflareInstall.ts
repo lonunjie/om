@@ -381,9 +381,12 @@ const SECURE = "https";
 interface ApiBody { readonly success?: boolean; readonly result?: unknown }
 
 interface ApiAccess { readonly apiBase: string; readonly token: string; readonly fetch: typeof fetch }
-/** The metadata with the secrets for calls added; they win over what `keep_bindings` keeps under the same name. */
-const withCalls = (metadata: Record<string, unknown>, p: PreparedCalls | undefined): Record<string, unknown> =>
-  (p?.ok === true ? { ...metadata, bindings: [...(metadata.bindings as Record<string, unknown>[]), ...p.bindings] } : metadata);
+/** The metadata with the secrets for calls added, and the owner's own issuer of TURN permits kept. */
+const withCalls = (metadata: Record<string, unknown>, p: PreparedCalls | undefined): Record<string, unknown> => ({
+  ...metadata,
+  ...(p?.ok === true ? { bindings: [...(metadata.bindings as Record<string, unknown>[]), ...p.bindings] } : {}),
+  ...(p?.keepIssuer === true ? { keep_bindings: [...((metadata.keep_bindings ?? []) as string[]), "service"] } : {}),
+});
 /** An upload that was refused for certain leaves nothing behind; after a lost answer the Worker may be using them. */
 const undoCalls = async (p: PreparedCalls | undefined, up: ApiAnswer): Promise<void> => {
   if (p?.ok === true && up.status >= 400 && up.status < 500) await p.undo();

@@ -29,8 +29,8 @@ const ROUTES = [
   ["DELETE", new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}$`), "force=true", ""],
   ["PUT", new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}$`), "", "multipart"],
   ["POST", new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}/subdomain$`), "", "json"],
-  // Help for calls (ADR-0381): which secrets the Beacon has (names only), and the forwarding app and TURN key in the person's account.
-  ["GET", new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}/secrets$`), "", ""],
+  // Help for calls (ADR-0381): what is set on the Beacon (to leave it alone), and the forwarding app and TURN key in the person's account.
+  ["GET", new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}/settings$`), "", ""],
   ["GET", new RegExp(`^/accounts/${ACCOUNT}/realtime/${REALTIME}$`), "", ""],
   ["POST", new RegExp(`^/accounts/${ACCOUNT}/realtime/${REALTIME}$`), "", "json"],
   ["DELETE", new RegExp(`^/accounts/${ACCOUNT}/realtime/${REALTIME}/[0-9a-f]{32}$`), "", ""],

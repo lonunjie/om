@@ -81,7 +81,7 @@ function rig(w: World = {}) {
     if (a?.status !== undefined) return json({ success: false }, a.status);
     if (path.endsWith("/workers/subdomain")) return json({ success: true, result: { subdomain: a?.subdomain } });
     if (path.endsWith("/workers/scripts")) return json({ success: true, result: [{ id: "my-site" }, { id: "om-relay", migration_tag: "v1" }, ...(w.gone === true ? [] : [{ id: "om-relay-2", ...("tag" in w ? { migration_tag: w.tag } : { migration_tag: "v2" }) }])] });
-    if (path.endsWith("/secrets")) return json({ success: true, result: [{ name: "OM_ADMISSION", type: "secret_text" }] });
+    if (path.endsWith("/settings")) return json({ success: true, result: { bindings: [{ name: "OM_ADMISSION", type: "secret_text" }] } });
     if (path.includes("/realtime/")) return init.method === "GET" ? json({ success: true, result: [] }) : w.noCalls === true ? json({ success: false }, 403) : json({ success: true, result: { uid: "c".repeat(32), secret: "5".repeat(64) } }, 201);
     if (init.method === "PUT") {
       if (w.upload === "refused") return json({ success: false }, 400);

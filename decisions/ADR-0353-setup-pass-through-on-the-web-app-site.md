@@ -62,7 +62,7 @@ Constitution (digest C-02, C-04 to C-06): it is a convenience of one distributio
 
 [ADR-0381](ADR-0381-setup-turns-on-help-for-calls.md) adds these to the seven, by exact method and path, with no query. `{id}` and `{name}` are limited as in decision 2, and `{kind}` is only `sfu_apps` or `turn_keys`:
 
-- **What the Beacon has:** `GET /accounts/{id}/workers/scripts/{name}/secrets`. Cloudflare answers with names, never values.
+- **What is set on the Beacon:** `GET /accounts/{id}/workers/scripts/{name}/settings`, read only. The answer carries the names of all settings and the values of plain ones, so that nothing the owner set is replaced. The page looks at names only.
 - **The app and the key:** `GET` and `POST /accounts/{id}/realtime/{kind}`, and `DELETE /accounts/{id}/realtime/{kind}/{thing}`, where `{thing}` is a 32-hex id. The page deletes only what carries the name setup gave it.
 - **What it adds to the risk.** The answer to `POST` carries a new secret, once. A changed function could keep it and use that person's Realtime allowance. It opens no call and no message. The function here stores and logs nothing, as before.
 - These calls are made only by a build that asks for the Realtime scope, and work only with a token that has it.
