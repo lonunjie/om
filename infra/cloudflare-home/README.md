@@ -6,7 +6,7 @@ store-and-forward Home. It is replaceable and never a protocol dependency (absol
 
 | Role | Durable Object | Endpoints |
 |---|---|---|
-| Relay (mailbox) | `MailboxQueue`, one per queue | `POST /v1/relay/{queues,deposit,drain,ack,rotate}`, `POST` / `DELETE /v1/relay/deposit-capabilities`, optional `GET /v1/relay/wake` (WebSocket, `om.relay.wake.v1`) |
+| Relay (mailbox) | `MailboxQueue`, one per queue | `POST /v1/relay/{queues,deposit,deposit-quiet,drain,ack,rotate}`, `POST` / `DELETE /v1/relay/deposit-capabilities`, optional `GET /v1/relay/wake` (WebSocket, `om.relay.wake.v1`) |
 | Key material | `KeyPool`, one per DeviceID | `PUT /v1/keys/bundles/{device}`, `POST /v1/keys/fetch`, `DELETE /v1/keys/bundles/{device}/generations/{n}` |
 | Descriptor store | `DescriptorStore`, one per id | `PUT` / `GET` / `DELETE /v1/discovery/descriptors/{id}` |
 | IntroGate | `IntroGate`, one per recipient service | `POST /v1/intro/{tickets,requests,drain}` |

@@ -3439,6 +3439,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 tx.expire_controller_change();
                 tx.maintain_recovery_record();
                 tx.maintain_relays();
+                tx.maintain_receipts();
                 tx.maintain_calls();
             }
             (v, tx.changed)

@@ -286,6 +286,13 @@ fn assert_absent(view: &[Vec<u8>], needles: &[Vec<u8>], what: &str) {
 
 // ------------------------------------------------------------------------------------------------ the pack path
 
+/// Later than the pause between two receipts, so that each send gets its own.
+fn later(p: &Pair) {
+    for rt in [&p.alice, &p.bob] {
+        rt.clock.set(rt.clock.get() + 60_000);
+    }
+}
+
 #[test]
 fn pack_send_receive_and_install_look_like_an_ordinary_attachment_to_every_provider() {
     let (pack, needles) = golden_pack();
@@ -294,6 +301,20 @@ fn pack_send_receive_and_install_look_like_an_ordinary_attachment_to_every_provi
     // Control: an ordinary attachment of the same length and the same message text.
     let filler: Vec<u8> = (0..pack.len()).map(|i| (i * 131 % 251) as u8).collect();
     let mut control = Vec::new();
+    // Bob's first answer in a session is larger than the later ones: let it pass before measuring.
+    p.alice.dispatch(
+        &p.a,
+        "first",
+        IntentBody::SendMessage {
+            conversation_id: p.a_conv.clone(),
+            draft: Draft {
+                text: "first".into(),
+                reply_to: None,
+            },
+        },
+    );
+    settle(&mut p, &mut Vec::new());
+    later(&p);
     let setup = p.net.all_deposited_bytes().len();
     send_file(&mut p, "control", &filler, "application/zip", "archive.zip");
     settle(&mut p, &mut control);
@@ -304,6 +325,7 @@ fn pack_send_receive_and_install_look_like_an_ordinary_attachment_to_every_provi
         .collect();
 
     // Treatment: the pack file as an ordinary attachment of media type application/vnd.om.content-pack.
+    later(&p);
     let (blobs_before, deposits_before) = (p.net.blob_count(), p.net.deposit_count());
     let mut sent = Vec::new();
     send_file(
@@ -672,7 +694,8 @@ fn shared_blob_linkage_is_the_only_added_signal_and_carries_its_disclosure_line(
         (1, 1),
         "the store saw one object for two sends"
     );
-    assert_eq!(kinds(&calls).get("deposit").copied().unwrap_or(0), 2);
+    // One deposit per send, and the receipt for the first.
+    assert_eq!(kinds(&calls).get("deposit").copied().unwrap_or(0), 3);
     assert_eq!(kinds(&calls).get("put_blob").copied().unwrap_or(0), 1);
     assert!(
         kinds(&calls)

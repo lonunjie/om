@@ -4239,6 +4239,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/flows/receipts.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/flows/recovery_approval.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4891,6 +4898,13 @@
     },
     {
       "path": "crates/om-core/tests/chat_mentions.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/chat_receipts.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -8566,6 +8580,13 @@
     },
     {
       "path": "decisions/ADR-0383-a-running-group-call-is-found-by-late-devices.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0387-receipts-that-never-ring.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

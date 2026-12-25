@@ -1419,6 +1419,7 @@ fn relationship_restore_probe_replays_the_same_notice_once_after_contact_restart
             mailbox: mailbox.clone(),
             relay_uri: None,
             bytes: wrapped.clone(),
+            quiet: false,
         }),
         NetResult::Ok
     ));
@@ -2103,7 +2104,8 @@ mod room_rejoin {
                 w.net.perform(&NetCall::Deposit {
                     mailbox,
                     bytes,
-                    relay_uri: None
+                    relay_uri: None,
+                    quiet: false,
                 }),
                 NetResult::Ok
             ));

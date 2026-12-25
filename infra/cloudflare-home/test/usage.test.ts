@@ -133,7 +133,7 @@ describe("the steps toward the free allowance (small ceiling, owner admission; A
   beforeAll(async () => { raw = await startHome({ vars: { OM_ADMISSION: await admissionHash(owner), OM_USAGE_BATCH: "1", OM_USAGE_CEILING_WORKER: "100" } }); }, 120_000);
   afterAll(async () => { await raw.dispose(); });
 
-  it("80% holds nothing yet, 90% holds uploads and the owner's new queues but not a guest's, 97% holds new incoming; drains, acks and reads always work", async () => {
+  it("80% holds receipts, 90% holds uploads and the owner's new queues but not a guest's, 97% holds new incoming; drains, acks and reads always work", async () => {
     const t: Tally = { worker: 0, durable: 0 };
     const home = counted(raw, t);
     const createQueue = async (secret: Uint8Array): Promise<{ status: number; caps: Caps; error?: string }> => {
@@ -152,10 +152,12 @@ describe("the steps toward the free allowance (small ceiling, owner admission; A
     expect(c.status).toBeLessThan(300);
 
     await upTo(79);
-    expect(await state()).toBe("soft"); // 80 = 80%: extras only, and nothing the Beacon can tell apart is an extra yet
+    expect(await state()).toBe("soft"); // 80 = 80%: extras only
     expect((await relay.deposit(home, c.caps.deposit, sealed())).ok).toBe(true); // 81
     expect((await createQueue(owner)).status).toBeLessThan(300); // 82
     expect((await upload()).ok).toBe(true); // 83
+    const receipt = await relay.depositQuiet(home, c.caps.deposit, sealed()); // 84: a receipt can wait
+    expect(!receipt.ok && receipt.error.name).toBe("quota");
 
     await upTo(89);
     expect(await createQueue(owner)).toMatchObject({ status: 429, error: "quota" }); // 90 = 90%: the owner's new queue waits

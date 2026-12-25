@@ -89,6 +89,20 @@ describe("failure classification (stubbed Home)", () => {
     expect((await p.perform(d)).result).toBe("err");
     expect(calls).toBe(1);
   });
+
+  it("sends a quiet deposit on its own path, and one held back never holds back a message (ADR-0387)", async () => {
+    const paths: string[] = [];
+    const p = mk((url) => {
+      paths.push(new URL(url).pathname);
+      return url.endsWith("-quiet") ? typed(new HomeError("quota")) : new Response(null, { status: 204 });
+    });
+    const d = { ...deposit, mailbox: toHex(rand(16)) };
+    expect(await p.perform({ ...d, quiet: true })).toEqual({ result: "err", error: { kind: "unavailable" } });
+    expect(await p.perform(d)).toEqual({ result: "ok" });
+    expect(paths.filter((x) => x.startsWith("/v1/relay/"))).toEqual(["/v1/relay/deposit-quiet", "/v1/relay/deposit"]);
+    const old = mk(() => typed(new HomeError("not_found")));
+    expect(await old.perform({ ...d, quiet: true })).toEqual({ result: "err", error: { kind: "not_found" } });
+  });
 });
 
 describe("a guest mailbox that is closing (R-266, PC-D06)", () => {

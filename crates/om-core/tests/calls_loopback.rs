@@ -613,6 +613,7 @@ fn legacy_ratchet_reader_skips_call_ciphertext_and_still_opens_chat() {
             mailbox,
             relay_uri,
             bytes,
+            quiet: false,
         } = &op.call
         else {
             unreachable!()

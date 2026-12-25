@@ -209,7 +209,8 @@ export class MailboxQueue extends DurableObject<Env> {
 
   // ---------------------------------------------------------------------------------------------------- deposit
 
-  deposit(req: RelayDepositRequest): Promise<Reply> {
+  /** `quiet`: an open app still hears of it, but nobody is woken for it (ADR-0387). */
+  deposit(req: RelayDepositRequest, quiet = false): Promise<Reply> {
     return reply(async () => {
       const bytes = req.envelope;
       const [rid, fp, hash, wrapperFp] = await Promise.all([
@@ -263,7 +264,7 @@ export class MailboxQueue extends DurableObject<Env> {
       });
       if ("seq" in result) {
         await this.schedule();
-        if (result.seq !== undefined && this.wake(result.seq) === 0) this.pushWake();
+        if (result.seq !== undefined && this.wake(result.seq) === 0 && !quiet) this.pushWake();
       }
       return result.out;
     });

@@ -199,6 +199,21 @@ describe("PC-P04 a wake is an empty signed push", () => {
     expect(to(ep)).toHaveLength(0);
     ws.close();
   });
+  it("is not sent for a quiet deposit, which arrives like any other (ADR-0387)", async () => {
+    const c = await queue(home);
+    const ep = endpoint();
+    await reg(home, c, ep);
+    const caps = await (await home.fetch("/.well-known/om-provider-capabilities")).json() as { features: string[] };
+    expect(caps.features).toContain("om.relay.quiet.v1");
+    expect((await relay.depositQuiet(home, c.deposit, sealed())).ok).toBe(true);
+    await settle();
+    expect(to(ep)).toHaveLength(0);
+    const got = await relay.drain(home, c.receive);
+    expect(got.ok && got.value.items.length).toBe(1);
+    await deposit(home, c);
+    await settle();
+    expect(to(ep)).toHaveLength(1);
+  });
   it("is not sent for a deposit that is an exact retry", async () => {
     const c = await queue(home);
     const ep = endpoint();

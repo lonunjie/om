@@ -725,7 +725,7 @@ mod events {
     fn a_receipt_settles_an_outgoing_message_as_delivered() {
         let (mut p, b_conv, canon, _, _) = pair();
         text(&mut p.alice, &p.a, "m", &p.a_conv, "ping");
-        settle_all(&mut [(&mut p.alice, &p.a), (&mut p.bob, &p.b)]);
+        p.alice.flush_net(&p.a); // Bob has not read it, so no receipt of his own is out
         let v: ConversationView = p.alice.query(Query::GetConversationView {
             ctx: p.a.clone(),
             conversation_id: p.a_conv.clone(),

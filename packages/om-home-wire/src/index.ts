@@ -31,6 +31,8 @@ export { Obj } from "./fields";
 export const FEATURES = {
   relayQueues: "om.relay.queues.v1",
   relayWake: "om.relay.wake.v1",
+  /** `POST /v1/relay/deposit-quiet`: stored like any deposit, never a push (ADR-0387). A sender need not read this: a Home without it answers `not_found`. */
+  relayQuiet: "om.relay.quiet.v1",
   /** A dedicated queue can be retired by its admin capability and is released after a tombstone horizon (ADR-0229 section 3). */
   relayQueueRetire: "om.relay.queue-retire.v1",
   /** The Home lets only its owner create resources (queues, descriptors, key pools, intro services); see `admissionHash`. */

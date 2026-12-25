@@ -288,16 +288,20 @@ async function chargeCalls(env: Env, made: number): Promise<void> {
   try { await env.USAGE.get(env.USAGE.idFromName("meter")).charge(made + 1); } catch { /* unknown never sheds */ }
 }
 
+/** A deposit that must not become a notice (ADR-0387); body, answer and errors are those of `/v1/relay/deposit`. */
+const QUIET_DEPOSIT_PATH = "/v1/relay/deposit-quiet";
+
 /**
  * The shed level (usage.ts `shedLevel`) from which the front door holds a request with a typed `quota`, or 0 for never. Drains, acks,
- * rotations, reads and revocations are never held, so the last 3% is the owner's. Level 1 (extras) holds nothing yet: typing hints and read
- * signals do not pass through a Beacon today, and a deposit is sealed, so the Beacon cannot tell one from a message (ADR-0356 amendment).
+ * rotations, reads and revocations are never held, so the last 3% is the owner's. Level 1 (extras) holds quiet deposits, which
+ * are receipts (ADR-0387); any other deposit is sealed, so the Beacon cannot tell what it is (ADR-0356 amendment).
  * Channel pages are held before anything else of the personal service (ADR-0365 decision 6): reads from level 1, writes from level 2; a delete
  * frees space and is never held. A new queue is held from level 2 unless a guest makes it (inside the queue route, where the caller is known), and from level 3 always.
  */
 function heldFrom(request: Request, path: string): ShedLevel {
   if (path.startsWith(`${PUBLICATIONS_PATH}/`)) return request.method === "GET" ? 1 : request.method === "PUT" ? 2 : 0;
   if (request.method !== "POST") return 0;
+  if (path === QUIET_DEPOSIT_PATH) return 1;
   if (path === "/v1/blobs") return 2;
   return path === "/v1/relay/queues" || path === "/v1/relay/deposit" || path === "/v1/intro/requests" ? 3 : 0;
 }
@@ -463,9 +467,9 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     if (!label) return fail("invalid_request");
     return env.QUEUES.get(env.QUEUES.idFromName(`q:${hex(label.queueId)}`)).fetch(request);
   }
-  if (path === "/v1/relay/deposit") {
+  if (path === "/v1/relay/deposit" || path === QUIET_DEPOSIT_PATH) {
     const req = parse(decodeDepositRequest, await body(request, BODY_MAX));
-    return fromReply(await queueOf(env, wellFormed(req.cap, 16) ? req.cap : new Uint8Array(16)).deposit(req));
+    return fromReply(await queueOf(env, wellFormed(req.cap, 16) ? req.cap : new Uint8Array(16)).deposit(req, path === QUIET_DEPOSIT_PATH));
   }
   if (path === "/v1/relay/drain") {
     const req = parse(decodeDrainRequest, await body(request, 1024));
