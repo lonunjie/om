@@ -12,7 +12,7 @@ afterEach(cleanup);
 describe("Settings > Display", () => {
   it("shows the current choice in each group and passes axe", async () => {
     const { container } = render(<DisplayScreen services={{ value: { ...DEFAULT_DISPLAY, density: "compact" }, set: vi.fn() }} />);
-    expect(screen.getAllByRole("radio")).toHaveLength(3 + 4 + 2 + 2);
+    expect(screen.getAllByRole("radio")).toHaveLength(3 + 4 + 2 + 2 + 5);
     expect(within(screen.getByRole("group", { name: displayCopy.appearance.heading })).getByRole<HTMLInputElement>("radio", { name: displayCopy.appearance.auto }).checked).toBe(true);
     expect(screen.getByRole<HTMLInputElement>("radio", { name: displayCopy.density.compact }).checked).toBe(true);
     expect(screen.getByRole<HTMLInputElement>("radio", { name: displayCopy.textSize.default }).checked).toBe(true);

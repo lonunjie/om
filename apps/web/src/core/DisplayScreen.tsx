@@ -1,11 +1,11 @@
-// Settings > Display: light or dark, text size, spacing and motion for this device. Each choice applies at once and is kept
+// Settings > Display: light or dark, text size, spacing, motion and chat wallpaper for this device. Each choice applies at once and is kept
 // in this browser (displayPrefs); nothing here is synced, sent or backed up.
 import type { SettingKey } from "./settingsRegistry";
 import { useSettingsPass, useShows } from "./settingsTiers";
 import { createContext, useContext, type ReactNode } from "react";
 import { Text } from "@om/ui";
 import { displayCopy as c } from "../copy/en";
-import { APPEARANCES, DENSITIES, MOTIONS, TEXT_SIZES, type DisplayPrefs } from "./displayPrefs";
+import { APPEARANCES, DENSITIES, MOTIONS, TEXT_SIZES, WALLPAPERS, type DisplayPrefs } from "./displayPrefs";
 
 export interface DisplayServices {
   readonly value: DisplayPrefs;
@@ -36,6 +36,9 @@ export function DisplayScreen({ services }: { readonly services: DisplayServices
       </Choices>
       <Choices id="motion" setting="appearance.motion" heading={c.motion.heading}>
         {MOTIONS.map((m) => <Choice key={m} group="motion" label={c.motion[m]} checked={value.motion === m} onPick={() => { choose("motion", m); }} />)}
+      </Choices>
+      <Choices id="wallpaper" setting="appearance.wallpaper" heading={c.wallpaper.heading}>
+        {WALLPAPERS.map((w) => <Choice key={w} group="wallpaper" label={c.wallpaper[w]} checked={value.wallpaper === w} onPick={() => { choose("wallpaper", w); }} />)}
       </Choices>
     </section>
   );

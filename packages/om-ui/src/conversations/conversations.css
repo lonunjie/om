@@ -71,6 +71,20 @@
 .om-conv-view__foot { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--om-space-2); padding-inline: var(--om-space-1); font-size: var(--om-text-xs-size); line-height: var(--om-text-xs-line); color: var(--om-color-text-secondary); }
 .om-conv-view__end { block-size: 1px; flex: none; }
 
+/* Chat wallpaper (ADR-0394). Never the contrast reference for text: what sits outside a bubble gets its own backing, and every
+   bubble an edge. Off under high or forced contrast. */
+:root[data-wallpaper="blue"] .om-conv-view__log { background-color: var(--om-color-accent-soft); }
+:root[data-wallpaper="grey"] .om-conv-view__log { background-color: var(--om-color-bg-sunken); }
+:root[data-wallpaper="dots"] .om-conv-view__log { background-image: radial-gradient(var(--om-color-border-subtle) 1.5px, transparent 1.5px); background-size: var(--om-space-4) var(--om-space-4); }
+:root[data-wallpaper="stripes"] .om-conv-view__log { background-image: repeating-linear-gradient(45deg, transparent 0 var(--om-space-3), var(--om-color-border-subtle) var(--om-space-3) calc(var(--om-space-3) + 1px)); }
+:root[data-wallpaper] .om-conv-view__bubble { box-shadow: 0 0 0 1px var(--om-color-border-subtle); }
+:root[data-wallpaper] :is(.om-conv-view__foot, .om-conv-view__timer-change, .om-conv-view__empty) { background: var(--om-color-bg-canvas); border-radius: var(--om-radius-md); }
+:root[data-wallpaper] .om-conv-view__timer-change { align-self: center; padding-inline: var(--om-space-2); }
+:root[data-wallpaper] .om-conv-view__foot:empty { display: none; }
+@media (forced-colors: active), (prefers-contrast: more) {
+  :root[data-wallpaper] .om-conv-view__log { background: none; }
+}
+
 /* A reply: the quoted block sits inside the bubble, and the Reply control beside it is quiet until hovered or focused (always there on touch). */
 .om-conv-view__row { display: flex; align-items: center; gap: var(--om-space-1); max-inline-size: 100%; }
 .om-conv-view__item[data-direction="outgoing"] .om-conv-view__row { flex-direction: row-reverse; }

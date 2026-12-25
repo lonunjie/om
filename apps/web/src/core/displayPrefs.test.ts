@@ -7,7 +7,7 @@ afterEach(() => { globalThis.localStorage.clear(); });
 describe("display preference", () => {
   it("starts at the defaults, keeps a valid choice, and stores the defaults as nothing", () => {
     expect(readDisplay()).toEqual(DEFAULT_DISPLAY);
-    const chosen = { appearance: "dark", textSize: "larger", density: "compact", motion: "reduced" } as const;
+    const chosen = { appearance: "dark", textSize: "larger", density: "compact", motion: "reduced", wallpaper: "dots" } as const;
     writeDisplay(chosen);
     expect(readDisplay()).toEqual(chosen);
     writeDisplay(DEFAULT_DISPLAY);
@@ -15,7 +15,7 @@ describe("display preference", () => {
   });
   it("drops anything it did not write itself, field by field", () => {
     for (const junk of [null, "", "{", "[]", "null", "7", "\"dark\"", "x".repeat(600)]) expect(parseDisplay(junk), String(junk)).toEqual(DEFAULT_DISPLAY);
-    expect(parseDisplay(JSON.stringify({ appearance: "dark", textSize: "huge", density: 1, motion: "full", extra: "x" })))
+    expect(parseDisplay(JSON.stringify({ appearance: "dark", textSize: "huge", density: 1, motion: "full", wallpaper: "url(x)", extra: "x" })))
       .toEqual({ ...DEFAULT_DISPLAY, appearance: "dark" });
   });
 });

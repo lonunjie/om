@@ -91,7 +91,7 @@ describe("the settings registry (ADR-UIUX-0019)", () => {
   });
 
   it("registers each stored display preference with its real default", () => {
-    const key: Readonly<Record<keyof typeof DEFAULT_DISPLAY, string>> = { appearance: "appearance.theme", textSize: "appearance.textSize", density: "appearance.density", motion: "appearance.motion" };
+    const key: Readonly<Record<keyof typeof DEFAULT_DISPLAY, string>> = { appearance: "appearance.theme", textSize: "appearance.textSize", density: "appearance.density", motion: "appearance.motion", wallpaper: "appearance.wallpaper" };
     for (const [pref, value] of Object.entries(DEFAULT_DISPLAY)) {
       const entry = SETTINGS_REGISTRY.find((e) => e.key === key[pref as keyof typeof DEFAULT_DISPLAY]);
       expect(entry && "default" in entry ? entry.default : undefined, pref).toBe(value);

@@ -1530,7 +1530,7 @@ export const appStrings: AppStrings = {
     alerts: "notifications push notice wake closed background badge sound",
     delivery: "relay server network connection messages",
     lock: "password passcode pin passkey fingerprint face biometric privacy security",
-    display: "dark mode light theme appearance text size font bigger larger zoom spacing compact density motion animation accessibility",
+    display: "dark mode light theme appearance text size font bigger larger zoom spacing compact density motion animation wallpaper chat background pattern accessibility",
     help: "bug problem issue report feedback idea suggestion feature request support github version",
     addProfile: "account second identity profile new",
     deleteIdentity: "delete remove close account identity erase leave deregister",
@@ -1585,6 +1585,7 @@ export const appStrings: AppStrings = {
     "appearance.textSize": "text size font bigger larger",
     "appearance.density": "spacing density compact comfortable",
     "appearance.motion": "motion animation reduce",
+    "appearance.wallpaper": "wallpaper chat background colour color pattern",
     "beacon.service": "beacon message delivery service address relay setup",
     "beacon.moreServices": "backup beacon move another delivery service more than one",
     "beacon.guests": "guests people using my beacon invited",
@@ -1631,6 +1632,7 @@ export const appStrings: AppStrings = {
     "appearance.textSize": "Text size",
     "appearance.density": "Spacing",
     "appearance.motion": "Motion",
+    "appearance.wallpaper": "Chat wallpaper",
     "beacon.service": "Your Beacon",
     "beacon.moreServices": "More than one Beacon",
     "beacon.guests": "Guests",
@@ -2977,6 +2979,7 @@ export const displayCopy = {
   textSize: { heading: "Text size", hint: "Bigger text also makes the space around it bigger.", default: "Standard", large: "Large", larger: "Larger", largest: "Largest" },
   density: { heading: "Spacing", hint: "Compact fits more on the screen. Buttons stay easy to tap.", comfortable: "Comfortable", compact: "Compact" },
   motion: { heading: "Motion", system: "Match this device", reduced: "Less motion" },
+  wallpaper: { heading: "Chat wallpaper", none: "None", blue: "Plain blue", grey: "Plain grey", dots: "Dots", stripes: "Stripes" },
 } as const;
 
 /** A Room's call line (ADR-0300). */

@@ -1,7 +1,7 @@
-// How OM looks on this device: light or dark, text size, spacing and motion. A per-device preference, not a secret, so it
+// How OM looks on this device: light or dark, text size, spacing, motion and chat wallpaper. A per-device preference, not a secret, so it
 // lives in this browser's localStorage and applies before unlock, with no flash. Anything stored that isn't one of the known
 // choices is dropped, never trusted.
-import type { Appearance, Density, TextSize } from "@om/ui";
+import type { Appearance, Density, TextSize, Wallpaper } from "@om/ui";
 
 /** Motion: follow this device's own setting, or always less. OM never turns motion up past what the device asks for. */
 export type MotionChoice = "system" | "reduced";
@@ -11,13 +11,15 @@ export interface DisplayPrefs {
   readonly textSize: TextSize;
   readonly density: Density;
   readonly motion: MotionChoice;
+  readonly wallpaper: Wallpaper;
 }
 
 export const APPEARANCES: readonly Appearance[] = ["auto", "light", "dark"];
 export const TEXT_SIZES: readonly TextSize[] = ["default", "large", "larger", "largest"];
 export const DENSITIES: readonly Density[] = ["comfortable", "compact"];
 export const MOTIONS: readonly MotionChoice[] = ["system", "reduced"];
-export const DEFAULT_DISPLAY: DisplayPrefs = { appearance: "auto", textSize: "default", density: "comfortable", motion: "system" };
+export const WALLPAPERS: readonly Wallpaper[] = ["none", "blue", "grey", "dots", "stripes"];
+export const DEFAULT_DISPLAY: DisplayPrefs = { appearance: "auto", textSize: "default", density: "comfortable", motion: "system", wallpaper: "none" };
 
 const KEY = "om.display";
 
@@ -37,6 +39,7 @@ export function parseDisplay(raw: string | null | undefined): DisplayPrefs {
     textSize: pick(o.textSize, TEXT_SIZES, DEFAULT_DISPLAY.textSize),
     density: pick(o.density, DENSITIES, DEFAULT_DISPLAY.density),
     motion: pick(o.motion, MOTIONS, DEFAULT_DISPLAY.motion),
+    wallpaper: pick(o.wallpaper, WALLPAPERS, DEFAULT_DISPLAY.wallpaper),
   };
 }
 
