@@ -155,6 +155,7 @@ export interface GroupsCopy {
     /** Said where the composer is, to a person Core reports may not send. */
     readonly adminsOnly: string;
     /** Shared pins: everyone in the group sees them. */
+    readonly star: { readonly star: string; readonly unstar: string; readonly marked: string };
     readonly pin: {
       readonly pin: string;
       readonly unpin: string;
@@ -244,6 +245,8 @@ export interface GroupsCopy {
     readonly mute: ConversationCopy["contact"]["mute"];
     /** Archive this group on this device (ADR-0316 amendment): the same row as a chat's, said for a group. */
     readonly archive: ConversationCopy["contact"]["archive"];
+    /** Pin or mark unread from the group's page (ADR-0384). */
+    readonly organize: ConversationCopy["contact"]["organize"];
   };
   /** The group's page and the pages under "More controls" (ADR-0369). */
   readonly page: {

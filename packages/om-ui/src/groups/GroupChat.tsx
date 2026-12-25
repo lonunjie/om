@@ -27,6 +27,8 @@ import { ForwardPicker } from "../conversations/Forward";
 import { PhotoViewer, photosOf } from "../conversations/PhotoViewer";
 import type { MuteControl } from "../conversations/mute";
 import type { ArchiveControl } from "../conversations/archive";
+import type { OrganizeControl } from "../conversations/organize";
+import type { StarControl } from "../conversations/star";
 import { ExpressiveAsset } from "../expressive/Asset";
 import { ExpressivePickerSheet } from "../expressive/Picker";
 import { ComposerMore, type ComposerMoreItem } from "../conversations/ComposerMore";
@@ -84,6 +86,10 @@ export interface GroupChatProps {
   readonly mute?: MuteControl | undefined;
   /** Archive this group on this device (ADR-0316 amendment), offered on the group's page; without it no archive is offered. */
   readonly archive?: ArchiveControl | undefined;
+  /** Pin and mark unread on this device (ADR-0384), offered on the group's page. */
+  readonly organize?: OrganizeControl | undefined;
+  /** Stars messages on this device (ADR-0385). Without it no star is offered. */
+  readonly stars?: StarControl | undefined;
   /** Raising this opens the group's page (an alert about someone waiting to join leads there). */
   readonly pageRequest?: number | undefined;
   /** How a group link is copied, shared and drawn on this host (ADR-0373). */
@@ -100,7 +106,7 @@ function timeline(messages: readonly GroupMessageView[], notices: readonly Group
 }
 
 /** A group is an ordinary conversation with more people: the same header, bubbles and rhythm as a chat, plus who said it and a people sheet. */
-export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, pageRequest = 0, sharing, forwardCopy }: GroupChatProps) {
+export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, organize, stars, pageRequest = 0, sharing, forwardCopy }: GroupChatProps) {
   const c = copy.chat;
   const api = groupApiOf(services);
   const [bump, setBump] = useState(0);
@@ -199,6 +205,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       canReply: onReply !== undefined && open && mayPost,
       canEdit: canChange && mayPost,
       canDelete: canChange,
+      canStar: stars !== undefined && m.redacted !== true,
       canPin: open && detail.canPin === true,
       canRemove: open && !mine && detail.canRedact === true,
       canCopy: onCopyText !== undefined && m.redacted !== true && m.text.trim() !== "",
@@ -212,6 +219,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     const actions: MessageAction[] = [];
     if (can.canReply) actions.push({ key: "reply", label: c.reply.action, icon: "reply", run: () => { reply(m); } });
     if (can.canForward && forwardCopy !== undefined) actions.push({ key: "forward", label: forwardCopy.action, icon: "forward", run: () => { setForwardSaid(null); setForwarding(m.id); } });
+    if (can.canStar) { const on = stars?.has(asMessageId(m.id)) === true; actions.push({ key: "star", label: on ? c.star.unstar : c.star.star, icon: on ? "starred" : "star", run: () => { stars?.set(asMessageId(m.id), !on); } }); }
     if (can.canCopy) actions.push({ key: "copy", label: c.messageActions.copyText, icon: "copy", run: () => { copyText(m.text); } });
     if (can.canPin) actions.push({ key: "pin", label: m.pinnedAt === undefined ? c.pin.pin : c.pin.unpin, icon: "pin", run: () => { act("group-pin-message", { messageId: m.id, present: m.pinnedAt === undefined }, c.pin.failed); } });
     if (can.canEdit) actions.push({ key: "edit", label: c.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id: m.id, text: m.text }); } });
@@ -266,7 +274,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                 : original === undefined || original.redacted === true ? { messageId: asMessageId(m.replyTo), available: false }
                 : { messageId: asMessageId(original.id), available: true, outgoing: names.isYou(original.senderAccount), preview: Array.from(original.text).slice(0, 140).join("") };
               const can = offered(m);
-              const inTouch = touch && editing?.id !== m.id && (can.canReact || can.canCopy || can.canForward);
+              const inTouch = touch && editing?.id !== m.id && (can.canReact || can.canCopy || can.canForward || can.canStar);
+              const starred = can.canStar && stars?.has(asMessageId(m.id)) === true;
               const react = (key: string, present: boolean): void => { setPicking(null); act("group-react-message", { messageId: m.id, reaction: key, present }, c.react.failed); };
               return (
                 <li key={m.id} id={`om-gmsg-${m.id}`} className="om-conv-view__item" data-found={marked === m.id ? "true" : undefined} data-direction={direction} data-joined={sameAsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
@@ -321,15 +330,20 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                         onClick={() => { reply(m); }}
                       />
                     )}
+                    {!can.canStar ? null : (
+                      <IconButton className="om-conv-view__reply" label={`${starred ? c.star.unstar : c.star.star}: ${gist}`} icon={<Icon name={starred ? "starred" : "star"} size={18} />}
+                        onClick={() => { stars?.set(asMessageId(m.id), !starred); }} />
+                    )}
                   </div>
                   {forwarding === m.id && forwardCopy !== undefined ? <ForwardPicker services={services} sourceConversationId={asConversationId(groupId)} messageId={asMessageId(m.id)} copy={forwardCopy} onClose={(line) => { setForwarding(null); setForwardSaid(line); }} /> : null}
                   {deleting === m.id ? <DeleteConfirm copy={c.change} onConfirm={() => { act("group-delete-message", { messageId: m.id }, c.change.deleteFailed, () => { setDeleting(null); }); }} onCancel={() => { setDeleting(null); }} /> : null}
                   {removing === m.id && m.redacted !== true ? <RemoveConfirm copy={c.remove} cancel={c.change.cancel} onConfirm={() => { act("group-redact-message", { messageId: m.id }, c.remove.failed, () => { setRemoving(null); }); }} onCancel={() => { setRemoving(null); }} /> : null}
                   <ReactionChips copy={c.react} reactions={m.reactions ?? []} onPick={react} />
                   {m.notSent === true ? <Text as="p" size="sm" tone="secondary" className="om-group-notsent">{c.notSent}</Text> : null}
-                  {lastOfRun ? (
+                  {lastOfRun || starred ? (
                     <span className="om-conv-view__foot">
                       <time dateTime={new Date(m.atMs).toISOString()}>{c.formatTime(m.atMs)}</time>
+                      {starred ? <span className="om-conv-view__starred"><Icon name="starred" size={12} /><VisuallyHidden>{c.star.marked}</VisuallyHidden></span> : null}
                       {m.edited === true ? <span className="om-conv-view__edited">{c.change.edited}</span> : null}
                     </span>
                   ) : null}
@@ -356,7 +370,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       <p className="om-visually-hidden" role="status">{said}</p>
       {sheet ? (
         <GroupDetails services={services} copy={copy} detail={detail} names={names} invites={invites} notices={notices} chats={chats} onChanged={changed}
-          onClose={() => { setSheet(false); }} onLeft={() => { setSheet(false); setSaid(copy.done.left); onLeft(); }} mute={mute} archive={archive} sharing={sharing} />
+          onClose={() => { setSheet(false); }} onLeft={() => { setSheet(false); setSaid(copy.done.left); onLeft(); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} sharing={sharing} />
       ) : null}
     </section>
   );

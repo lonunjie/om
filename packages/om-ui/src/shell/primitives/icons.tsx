@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 export type IconName =
-  | "copy" | "back" | "send" | "settings" | "chevron" | "plus" | "chat" | "share" | "link" | "qr" | "check" | "search" | "lock" | "devices" | "shield" | "delivery" | "userPlus" | "close" | "scan" | "download" | "omni" | "attach" | "mic" | "pin" | "file" | "play" | "users" | "user" | "reply" | "smile" | "edit" | "trash" | "phone" | "video" | "bellOff" | "display" | "forward" | "info"
+  | "copy" | "back" | "send" | "settings" | "chevron" | "plus" | "chat" | "share" | "link" | "qr" | "check" | "search" | "lock" | "devices" | "shield" | "delivery" | "userPlus" | "close" | "scan" | "download" | "omni" | "attach" | "mic" | "pin" | "pinned" | "star" | "starred" | "file" | "play" | "users" | "user" | "reply" | "smile" | "edit" | "trash" | "phone" | "video" | "bellOff" | "display" | "forward" | "info" | "folder"
   | "bell" | "bug" | "lightbulb" | "shieldX" | "sparkle" | "book" | "help" | "sliders" | "beacon" | "archive" | "key" | "keyOff" | "fingerprint" | "lockOpen" | "log" | "external" | "eye" | "layers" | "megaphone" | "heart";
 
 const PATHS: Readonly<Record<IconName, ReactNode>> = {
@@ -11,6 +11,7 @@ const PATHS: Readonly<Record<IconName, ReactNode>> = {
   video: <><rect x="3" y="6" width="12" height="12" rx="2" /><path d="m15 10 6-4v12l-6-4" /></>,
   back: <path d="M19 12H5M11 5l-7 7 7 7" />,
   // A circled "i": more about a choice, shown on press (first-run setup choices).
+  folder: <path d="M3 6.5A1.5 1.5 0 0 1 4.500 5H9l2 2.5h8.500A1.500 1.500 0 0 1 21 9v9a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 18z" />,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" /></>,
   // A bell struck through: muted (ADR-0311).
   bellOff: <><path d="M6 16v-5a6 6 0 0 1 9.5-4.9M18 11v5l2 2H4l2-2" /><path d="M10 20.5a2 2 0 0 0 4 0" /><path d="M3 3l18 18" /></>,
@@ -37,6 +38,9 @@ const PATHS: Readonly<Record<IconName, ReactNode>> = {
   download: <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />,
   attach: <path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7" />,
   mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>,
+  star: <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.9l-5.3 2.8 1.1-5.9-4.3-4.1 5.9-.8z" />,
+  starred: <path fill="currentColor" d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.9l-5.3 2.8 1.1-5.9-4.3-4.1 5.9-.8z" />,
+  pinned: <path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6zM12 14v7" />,
   pin: <><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.4" /></>,
   file: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /></>,
   play: <path d="M8 5l11 7-11 7z" />,

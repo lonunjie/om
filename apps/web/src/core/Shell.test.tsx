@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within, act } from "@testing-library/react";
+import { cleanup, render, screen, within, act, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -378,6 +378,88 @@ describe("archive (ADR-0316)", () => {
     const chats = screen.getByRole("listbox", { name: "Conversations" });
     expect(within(chats).queryByRole("option", { name: /Bob/ })).toBeNull();
     expect(within(chats).getByRole("option", { name: /Ann/ })).toBeTruthy();
+  });
+});
+
+describe("pin and mark unread (ADR-0384)", () => {
+  it("shows the stored marks, clears unread when the chat is opened, and pins from the row menu", async () => {
+    const profileId = asProfileId("me");
+    const client = createHarness({ env: {}, clock: () => 1000 });
+    client.seedProfile({ profileId, label: "Me", conversations: [contact("ann", "Ann"), contact("bob", "Bob")] });
+    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+    const saved: string[] = [];
+    const draftSync = {
+      load: () => Promise.resolve(new Map()), save: () => undefined,
+      loadPinned: () => Promise.resolve(new Set([asConversationId("bob")])), savePinned: (id: string, on: boolean) => { saved.push(`pin ${id} ${String(on)}`); },
+      loadUnread: () => Promise.resolve(new Set([asConversationId("bob")])), saveUnread: (id: string, on: boolean) => { saved.push(`unread ${id} ${String(on)}`); },
+    };
+    const store = createProfileScopedState(createMemoryKeyValue());
+    window.history.replaceState(null, "", "/");
+    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} draftSync={draftSync} /></ProfileProvider>);
+    const user = userEvent.setup();
+    const bob = await screen.findByRole("option", { name: /Bob.*Marked as unread/ });
+    const chats = screen.getByRole("listbox", { name: "Conversations" });
+    expect(within(chats).getAllByRole("option")[0]).toBe(bob);
+    fireEvent.contextMenu(within(chats).getByRole("option", { name: /Ann/ }));
+    await user.click(within(screen.getByRole("dialog", { name: "Ann" })).getByRole("button", { name: "Pin" }));
+    expect(saved).toEqual(["pin ann true"]);
+    await user.click(within(chats).getByRole("option", { name: /Bob/ }));
+    await vi.waitFor(() => { expect(screen.queryByText("Marked as unread")).toBeNull(); });
+    expect(saved).toContain("unread bob false");
+  });
+});
+
+describe("folders (ADR-0386)", () => {
+  it("shows nothing until a folder is made, then switches the chat list", async () => {
+    const profileId = asProfileId("me");
+    const client = createHarness({ env: {}, clock: () => 1000 });
+    client.seedProfile({ profileId, label: "Me", conversations: [contact("ann", "Ann"), contact("bob", "Bob")] });
+    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+    const saved: string[] = [];
+    const draftSync = {
+      load: () => Promise.resolve(new Map()), save: () => undefined,
+      loadPinned: () => Promise.resolve(new Set<never>()), savePinned: () => undefined,
+      loadUnread: () => Promise.resolve(new Set<never>()), saveUnread: () => undefined,
+      loadFolders: () => Promise.resolve([]), saveFolders: (folders: readonly { name: string; chats: readonly string[] }[]) => { saved.push(folders.map((f) => `${f.name}:${f.chats.join()}`).join()); },
+    };
+    const store = createProfileScopedState(createMemoryKeyValue());
+    window.history.replaceState(null, "", "/");
+    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} draftSync={draftSync} /></ProfileProvider>);
+    const user = userEvent.setup();
+    const ann = await screen.findByRole("option", { name: /Ann/ });
+    expect(screen.queryByRole("group", { name: "Folders" })).toBeNull();
+    fireEvent.contextMenu(ann);
+    await user.click(within(screen.getByRole("dialog", { name: "Ann" })).getByRole("button", { name: "Folders" }));
+    const sheet = screen.getByRole("dialog", { name: "Folders for Ann" });
+    await user.type(within(sheet).getByRole("textbox", { name: "New folder name" }), "Work{Enter}");
+    expect(saved).toEqual(["Work:ann"]);
+    await user.keyboard("{Escape}");
+    await user.click(within(screen.getByRole("group", { name: "Folders" })).getByRole("button", { name: "Work" }));
+    const chats = screen.getByRole("listbox", { name: "Conversations" });
+    expect(within(chats).getAllByRole("option").map((o) => o.textContent)).toEqual([expect.stringContaining("Ann")]);
+    await user.click(screen.getByRole("button", { name: "All" }));
+    expect(within(screen.getByRole("listbox", { name: "Conversations" })).getAllByRole("option")).toHaveLength(2);
+  });
+});
+
+describe("starred messages (ADR-0385)", () => {
+  it("lists a stored star and opens the chat it is in", async () => {
+    const profileId = asProfileId("me");
+    const client = createHarness({ env: {}, clock: () => 1000 });
+    client.seedProfile({ profileId, label: "Me", conversations: [contact("bob", "Bob", "see you at six")] });
+    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+    const view = await client.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: asConversationId("bob") });
+    const draftSync = {
+      load: () => Promise.resolve(new Map()), save: () => undefined,
+      loadStarred: () => Promise.resolve(new Set([`bob\n${String(view.timeline[0]?.messageId)}`])), saveStarred: () => undefined,
+    };
+    const store = createProfileScopedState(createMemoryKeyValue());
+    window.history.replaceState(null, "", "/");
+    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} draftSync={draftSync} /></ProfileProvider>);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Starred messages" }));
+    await user.click(await screen.findByRole("button", { name: /Bob.*see you at six/ }));
+    expect(await screen.findByRole("log", { name: "Messages" })).toBeTruthy();
   });
 });
 

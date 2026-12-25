@@ -26,7 +26,7 @@ export function useTouchScreen(): boolean {
 }
 
 export const HOLD_MS = 450;
-const SLOP_PX = 8;
+export const SLOP_PX = 8;
 /** How far a swipe must go to reply, and how far the bubble follows. */
 export const SWIPE_COMMIT_PX = 56;
 const SWIPE_MAX_PX = 80;

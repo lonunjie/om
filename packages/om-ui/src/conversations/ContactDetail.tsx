@@ -10,6 +10,8 @@ import type { MuteControl } from "./mute";
 import { MuteRow } from "./MuteRow";
 import type { ArchiveControl } from "./archive";
 import { ArchiveRow } from "./ArchiveRow";
+import type { OrganizeControl } from "./organize";
+import { OrganizeRow } from "./OrganizeRow";
 import { DisappearingRow } from "./DisappearingRow";
 import { NearbyRow } from "./NearbyRow";
 import { TypingSettings } from "./TypingSettings";
@@ -26,11 +28,14 @@ export interface ContactDetailProps {
   readonly mute?: MuteControl | undefined;
   /** Archive this chat on this device (ADR-0316); without it nothing is offered. */
   readonly archive?: ArchiveControl | undefined;
+  /** Pin and mark unread on this device (ADR-0384), and what leaves the chat after marking it unread. */
+  readonly organize?: OrganizeControl | undefined;
+  readonly onMarkedUnread?: (() => void) | undefined;
 }
 
 const ACCOUNT_ID = /^[0-9a-f]{64}$/u;
 
-export function ContactDetail({ services, summary, ownAccount, copy, onClose, mute, archive }: ContactDetailProps) {
+export function ContactDetail({ services, summary, ownAccount, copy, onClose, mute, archive, organize, onMarkedUnread }: ContactDetailProps) {
   const op = useOperation(services);
   const [text, setText] = useState(summary.nickname ?? "");
   const [said, setSaid] = useState<"saved" | "cleared" | null>(null);
@@ -72,6 +77,7 @@ export function ContactDetail({ services, summary, ownAccount, copy, onClose, mu
         </form>
         {summary.disappearAfterS === undefined ? null : <DisappearingRow services={services} summary={summary} seconds={summary.disappearAfterS} copy={copy.disappearing} />}
         {mute === undefined ? null : <MuteRow mute={mute} copy={copy.mute} />}
+        {organize === undefined ? null : <OrganizeRow organize={organize} copy={copy.organize} onMarkedUnread={() => { onClose(); onMarkedUnread?.(); }} />}
         {archive === undefined ? null : <ArchiveRow archive={archive} copy={copy.archive} />}
         {summary.allowCalls === undefined ? null : <AllowCalls services={services} summary={summary} allowed={summary.allowCalls} copy={copy} />}
         {services.nearby === undefined ? null : <NearbyRow service={services.nearby} conversationId={summary.id} copy={copy.nearby} />}

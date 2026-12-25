@@ -30,7 +30,11 @@
 .om-conv-list__meta { flex: none; display: inline-flex; align-items: center; gap: var(--om-space-2); font-size: var(--om-text-xs-size); color: var(--om-color-text-secondary); }
 .om-conv-list__row[data-unread="true"] .om-conv-list__time { color: var(--om-color-accent); font-weight: var(--om-weight-bold); }
 /* A muted chat (ADR-0311): a small struck bell, and its count without the accent colour. */
-.om-conv-list__muted { display: inline-flex; color: var(--om-color-text-secondary); }
+.om-conv-list__muted, .om-conv-list__pinned { display: inline-flex; color: var(--om-color-text-secondary); }
+/* A chat marked unread (ADR-0384): the unread badge with no number. */
+.om-conv-list__unread.om-conv-list__unread--dot { align-self: center; min-inline-size: 0.75rem; inline-size: 0.75rem; block-size: 0.75rem; padding: 0; border-radius: 50%; }
+/* Press and hold opens the row menu, so it must not select text or open the browser's own callout. */
+@media (hover: none) { .om-conv-list__row { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }
 .om-conv-list__row[data-muted="true"] .om-conv-list__unread { background: var(--om-color-bg-sunken); color: var(--om-color-text-primary); }
 .om-conv-list__unread { flex: none; min-inline-size: 1.25rem; box-sizing: border-box; padding-inline: var(--om-space-2); border-radius: var(--om-radius-md); background: var(--om-color-accent); color: var(--om-color-accent-text); font-size: var(--om-text-xs-size); line-height: 1.25rem; text-align: center; font-weight: var(--om-weight-bold); }
 .om-conv-list__empty { margin: 0; padding: var(--om-space-5) 0; color: var(--om-color-text-secondary); text-align: center; }
@@ -266,3 +270,24 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-photo__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--om-space-2); }
 .om-photo__note { margin: 0; text-align: center; font-size: var(--om-text-sm-size); }
 .om-photo__note:empty { display: none; }
+
+/* Starred messages (ADR-0385): one row per message, the whole text area opens it. */
+.om-starred__list { list-style: none; margin: 0; padding: 0; }
+.om-starred__item { display: flex; align-items: center; gap: 0.25rem; padding-inline-end: 0.5rem; }
+.om-starred__open { flex: 1; min-width: 0; min-height: 44px; display: grid; gap: 0.125rem; padding: 0.5rem 1rem; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.om-starred__who { display: flex; justify-content: space-between; gap: 0.5rem; font-weight: 600; }
+.om-starred__who time { font-weight: 400; opacity: 0.75; }
+.om-starred__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Folders (ADR-0386): a row of choices above the chat list, scrolling sideways when they do not fit. */
+.om-folders { display: flex; align-items: center; gap: var(--om-space-1); padding: var(--om-space-1) max(var(--om-space-3), env(safe-area-inset-right)) var(--om-space-1) max(var(--om-space-3), env(safe-area-inset-left)); }
+.om-folders__bar { display: flex; flex: 1 1 auto; min-inline-size: 0; gap: var(--om-space-1); overflow-x: auto; padding: 3px; }
+.om-folders__choice.om-button { flex: none; max-inline-size: 12rem; min-block-size: var(--om-target-min); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.om-folders__choice.om-button[aria-pressed="true"] { background: var(--om-color-accent-soft); font-weight: var(--om-weight-bold); }
+.om-folders__sheet { display: grid; gap: var(--om-space-3); }
+.om-folders__list { display: grid; gap: var(--om-space-2); margin: 0; padding: 0; list-style: none; }
+.om-folders__check { display: flex; align-items: center; gap: var(--om-space-3); min-block-size: var(--om-target-min); overflow-wrap: anywhere; }
+.om-folders__item { display: grid; gap: var(--om-space-2); }
+.om-folders__form, .om-folders__confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--om-space-2); }
+.om-folders__confirm > p { flex-basis: 100%; margin: 0; }
+.om-folders__input { flex: 1 1 8rem; min-inline-size: 0; min-block-size: var(--om-target-min); font: inherit; color: var(--om-color-text-primary); }

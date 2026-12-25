@@ -79,7 +79,7 @@ export const conversationCopy: ConversationCopy = {
     you: "You:",
     draft: "Draft:",
     securityNotice: "Security notice",
-    muted: "Muted",
+    muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read", folders: "Folders" },
     showArchived: (count) => `Archived (${String(count)})`,
     archivedLabel: "Archived chats",
     hideArchived: "Back to chats",
@@ -127,6 +127,8 @@ export const conversationCopy: ConversationCopy = {
     done: (n) => `Forwarded to ${n}`,
     failed: "The message could not be forwarded.",
   },
+  folders: { label: "Folders", all: "All", edit: "Edit folders", title: "Folders", chatTitle: (chat) => `Folders for ${chat}`, newName: "New folder name", create: "Create", rename: "Rename", nameOf: (f) => `Name of ${f}`, remove: (f) => `Delete ${f}`, removeAsk: (f) => `Delete ${f}? Its chats are not deleted.`, removeConfirm: "Delete folder", keep: "Keep", close: "Close", empty: "No chats in this folder", line: "On this device only", more: ["A chat can be in several folders.", "Deleting a folder never deletes a chat.", "Nobody is told, and other devices keep their own."], moreLabel: "About folders" },
+  star: { star: "Star", unstar: "Unstar", marked: "Starred", title: "Starred messages", back: "Back to chats", empty: "No starred messages" },
   messageActions: { title: "Message options", close: "Close", copyText: "Copy text", copied: "Copied", copyFailed: "The message could not be copied." },
   react: {
     action: "React",
@@ -217,6 +219,13 @@ export const conversationCopy: ConversationCopy = {
       unblock: "Unblock",
       unblockHint: "Their new messages show again and you can send. Messages from while they were blocked don’t come back.",
       failed: "That didn’t go through. Try again.",
+    },
+    organize: {
+      heading: "Pin and unread",
+      hint: "On this device only. A pinned chat stays at the top of your list. Nobody is told.",
+      pin: "Pin to top",
+      unpin: "Unpin",
+      markUnread: "Mark as unread", folders: "Folders"
     },
     archive: {
       heading: "Archive this chat",
@@ -1117,6 +1126,7 @@ export const groupsCopy: GroupsCopy = {
     empty: "No messages yet. Say hello.", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(ms)),
     composerLabel: "Message the group", placeholder: "Message", send: "Send", more: "More", moreClose: "Close", sendFailed: "That was not sent. Try again.",
     paused: "The group is being updated. You can write again in a moment.", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
+    star: { star: "Star", unstar: "Unstar", marked: "Starred" },
     pin: { pin: "Pin for everyone", unpin: "Unpin for everyone", label: "Pinned messages", pinned: "Pinned", attachment: "Attachment", all: (n) => `All pinned (${String(n)})`, failed: "That pin did not change. Try again." },
     removed: "Removed by an admin",
     remove: { action: "Remove for everyone", ask: "Remove this message for everyone?", note: "It is removed from this group on people’s devices. Anyone may already have read or copied it.", confirm: "Remove", failed: "That message was not removed. Try again." },
@@ -1160,6 +1170,13 @@ export const groupsCopy: GroupsCopy = {
       mutedUntil: (until) => `Muted until ${new Date(until).toLocaleString("en", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`,
       mutedAlways: "Muted until you turn it back on.",
       unmute: "Unmute",
+    },
+    organize: {
+      heading: "Pin and unread",
+      hint: "On this device only. A pinned group stays at the top of your list. Nobody is told.",
+      pin: "Pin to top",
+      unpin: "Unpin",
+      markUnread: "Mark as unread", folders: "Folders"
     },
     archive: {
       heading: "Archive this group",

@@ -43,6 +43,7 @@ export const groupsTestCopy: GroupsCopy = {
   chat: {
     label: "Group messages", back: "Back", people: (n) => `${String(n)} people`, openPeople: (g) => `People in ${g}`, empty: "No messages yet", incoming: "From", outgoing: "You said",
     formatTime: (ms) => `t${String(ms)}`, composerLabel: "Message the group", placeholder: "Message", send: "Send", more: "More", moreClose: "Close", sendFailed: "Not sent", paused: "Updating", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
+    star: { star: "Star", unstar: "Unstar", marked: "Starred" },
     pin: { pin: "Pin for everyone", unpin: "Unpin for everyone", label: "Pinned messages", pinned: "Pinned", attachment: "Attachment", all: (n) => `All pinned (${String(n)})`, failed: "Pin failed" },
     removed: "Removed by an admin",
     remove: { action: "Remove for everyone", ask: "Remove this message for everyone?", note: "People may have copied it.", confirm: "Yes, remove it", failed: "Not removed" },
@@ -66,6 +67,7 @@ export const groupsTestCopy: GroupsCopy = {
     removeAdminShort: "Remove as admin", removeAdminAsk: (n) => `Remove ${n} as admin?`, removeAdminConfirm: "Yes, remove", cancel: "Cancel",
     membersSeeNote: "Everyone can see who is in it.",
     mute: { heading: "Mute this group", hint: "This device only.", hours: "For 8 hours", week: "For a week", always: "Until I turn it back on", mutedUntil: (u) => `Muted until ${String(u)}.`, mutedAlways: "Muted until you turn it back on.", unmute: "Unmute" },
+    organize: { heading: "Pin and unread", hint: "This device only.", pin: "Pin to top", unpin: "Unpin", markUnread: "Mark as unread", folders: "Folders" },
     archive: { heading: "Archive this group", hint: "This device only.", archive: "Archive", unarchive: "Move back to chats", archivedNow: "This group is archived on this device." },
   },
   moderation: {

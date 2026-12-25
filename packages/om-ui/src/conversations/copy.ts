@@ -18,6 +18,12 @@ export interface ConversationCopy {
     readonly securityNotice: string;
     /** Spoken after the name of a muted chat. */
     readonly muted: string;
+    /** Spoken after the name of a pinned chat. */
+    readonly pinned: string;
+    /** Spoken for the unread dot of a chat the person marked unread. */
+    readonly markedUnread: string;
+    /** The menu of a chat row (ADR-0384). */
+    readonly actions: { readonly close: string; readonly pin: string; readonly unpin: string; readonly markUnread: string; readonly markRead: string; readonly folders: string };
     /** Below the chat list: opens the archived chats (ADR-0316), with how many there are. */
     readonly showArchived: (count: number) => string;
     /** Heading and accessible name of the archived list. */
@@ -107,6 +113,40 @@ export interface ConversationCopy {
     readonly copyText: string;
     readonly copied: string;
     readonly copyFailed: string;
+  };
+  /** Stars on messages and the "Starred messages" list (ADR-0385). */
+  /** Folders for chats and groups, on this device (ADR-0386). */
+  readonly folders: {
+    /** Accessible name of the folder choices above the chat list. */
+    readonly label: string;
+    readonly all: string;
+    readonly edit: string;
+    readonly title: string;
+    readonly chatTitle: (chat: string) => string;
+    readonly newName: string;
+    readonly create: string;
+    readonly rename: string;
+    readonly nameOf: (folder: string) => string;
+    readonly remove: (folder: string) => string;
+    readonly removeAsk: (folder: string) => string;
+    readonly removeConfirm: string;
+    readonly keep: string;
+    readonly close: string;
+    /** Shown in an empty folder. */
+    readonly empty: string;
+    /** One line in the folder sheets, and the rest behind the info button. */
+    readonly line: string;
+    readonly more: readonly string[];
+    readonly moreLabel: string;
+  };
+  readonly star: {
+    readonly star: string;
+    readonly unstar: string;
+    /** Said of a starred message. */
+    readonly marked: string;
+    readonly title: string;
+    readonly back: string;
+    readonly empty: string;
   };
   /** Said in the chat of someone added without asking (ADR-0361). The name is the one they typed. */
   readonly joinedByInvite: (name: string) => string;
@@ -237,6 +277,15 @@ export interface ConversationCopy {
       /** What unblocking does, including that messages sent while blocked don't come back. */
       readonly unblockHint: string;
       readonly failed: string;
+    };
+    /** Pin or mark unread from the chat's details (ADR-0384). */
+    readonly organize: {
+      readonly heading: string;
+      readonly hint: string;
+      readonly pin: string;
+      readonly unpin: string;
+      readonly markUnread: string;
+      readonly folders: string;
     };
     /** Archive this chat on this device (ADR-0316): out of the chat list until a new message, unless muted. */
     readonly archive: {
