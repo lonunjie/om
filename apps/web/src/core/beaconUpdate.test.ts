@@ -130,6 +130,8 @@ describe("when the card shows", () => {
 
   it("only for an address the setup makes", () => {
     expect(relayAddress(BEACON)).toEqual({ scriptName: "om-relay-2", subdomain: "mine" });
+    expect(relayAddress("https://om-relay-abcdefgh234567qr.mine.workers.dev")).toEqual({ scriptName: "om-relay-abcdefgh234567qr", subdomain: "mine" });
+    for (const other of ["om-relay-abcdefgh234567q", "om-relay-abcdefgh234567qrs", "om-relay-abcdefgh234567q1", "om-relay-10"]) expect(relayAddress(`https://${other}.mine.workers.dev`), other).toBeUndefined();
     for (const other of ["https://home.example", "https://my-site.mine.workers.dev", "https://om-relay.mine.workers.dev.evil.example", "http://om-relay.mine.workers.dev", "https://om-relay.a.b.workers.dev", "https://om-relay.mine.workers.dev:8443", "nope"]) expect(relayAddress(other), other).toBeUndefined();
   });
 });

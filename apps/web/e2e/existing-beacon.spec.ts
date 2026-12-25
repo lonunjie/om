@@ -68,7 +68,8 @@ test("someone else uses this account: a second Beacon is made and the first is l
   await page.getByRole("button", { name: "Someone else uses this Cloudflare account" }).click();
   await atSignIn(page, "Allow");
   await walkSetup(page, { name: "Maya" });
-  expect(cloud.changes.map((c) => c.replace(/\/accounts\/a+\/workers/, ""))).toEqual(["PUT /scripts/om-relay-2", "POST /scripts/om-relay-2/subdomain"]);
+  const made = cloud.changes.map((c) => c.replace(/\/accounts\/a+\/workers/, "").replace(/om-relay-[a-z2-7]{16}/, "<new>"));
+  expect(made).toEqual(["PUT /scripts/<new>", "POST /scripts/<new>/subdomain"]);
 });
 
 test("a backup in the account of the main Beacon: refused by address and by sign-in, and one that is there already says so", async ({ page, context }) => {
