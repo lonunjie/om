@@ -5,6 +5,7 @@
 - **Folders** for chats, groups and channels ([ADR-0386](decisions/ADR-0386-folders-for-chats-on-this-device.md)).
 - Pins, unread marks, stars and folders stay on this device only: not sent, not in a backup, not on your other devices.
 - **On an iPhone or iPad, the Home Screen app asks "Already set up in Safari?"** on first run, and the Add a device page can copy its link ([ADR-0389](decisions/ADR-0389-already-set-up-in-safari.md)).
+- **The app says when your Beacon is unusually busy** and offers the move to a different Beacon ([ADR-0391](decisions/ADR-0391-unusually-busy-beacon-and-the-move.md)). Nothing moves by itself.
 - Delivery and read receipts are in the 2026-12-24 relay 0.6.0 entry below.
 - Nothing was signed or published. Not independently audited; no security claims.
 

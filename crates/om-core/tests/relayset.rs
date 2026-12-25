@@ -249,10 +249,14 @@ fn uri(h: u8) -> String {
 
 /// Alice (Homes 0 and 1) and Bob (Homes 2 and 3) in an ACTIVE relationship; each has added its second Home's route.
 fn two_home_duo() -> Duo {
+    duo(&ALICE_HOMES)
+}
+
+fn duo(alice_homes: &[u8]) -> Duo {
     let net = LoopbackNetwork::default();
     let mut alice = Runtime::new("alice", &net);
     let mut bob = Runtime::new("bob", &net);
-    alice.homes = ALICE_HOMES.to_vec();
+    alice.homes = alice_homes.to_vec();
     bob.homes = BOB_HOMES.to_vec();
     let a = create_profile(&mut alice, "p-alice", "Alice");
     let b = create_profile(&mut bob, "p-bob", "Bob");
@@ -800,4 +804,40 @@ fn the_lineages_survive_a_restart_of_both_sides() {
         texts(&d.bob, &d.b).last().unwrap(),
         "after restart, with a Home down"
     );
+}
+
+#[test]
+fn a_person_blocked_before_the_new_home_is_added_is_not_told_it() {
+    let mut d = duo(&ALICE_HOMES[..1]);
+    let person_id = d
+        .alice
+        .query::<Vec<ConversationSummary>>(Query::GetConversationList { ctx: d.a.clone() })[0]
+        .person_id
+        .clone();
+    let confirmation = common::confirmation(&mut d.alice, &d.a, "BlockPerson", &person_id);
+    d.alice.dispatch(
+        &d.a,
+        "block",
+        IntentBody::BlockPerson {
+            person_id,
+            scope: BlockScope::Local,
+            confirmation,
+        },
+    );
+    settle_all(&mut [(&mut d.alice, &d.a), (&mut d.bob, &d.b)]);
+    let before = rel(&d.bob, &d.b);
+
+    d.alice.homes = ALICE_HOMES.to_vec();
+    settle_all(&mut [(&mut d.alice, &d.a), (&mut d.bob, &d.b)]);
+    let (_, step) = d
+        .alice
+        .core
+        .retire_home(&d.a, &uri(ALICE_HOMES[0]), false)
+        .unwrap();
+    d.alice.settle(&step);
+    settle_all(&mut [(&mut d.alice, &d.a), (&mut d.bob, &d.b)]);
+
+    let after = rel(&d.bob, &d.b);
+    assert_eq!(after["peerRelays"], before["peerRelays"]);
+    assert_eq!(after["peerLineage"], before["peerLineage"]);
 }

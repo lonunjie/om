@@ -23,6 +23,7 @@ export interface SystemAlertEntry {
 }
 
 export const SYSTEM_ALERTS = [
+  { id: "beacon.busy", hideFor: 4 * HOUR, adr: "ADR-0391" },
   { id: "beacon.full", hideFor: null, adr: "ADR-0356" },
   { id: "beacon.storageFull", hideFor: null, adr: "ADR-0356" },
   { id: "beacon.spent", hideFor: 4 * HOUR, adr: "ADR-0358" },
@@ -34,6 +35,15 @@ export const SYSTEM_ALERTS = [
   { id: "beacon.update", hideFor: 3 * DAY, adr: "ADR-0358" },
   { id: "guest.finish", hideFor: "launch", adr: "ADR-0354" },
 ] as const satisfies readonly SystemAlertEntry[];
+
+/**
+ * Today's free use is going unusually fast (ADR-0391): at least half is used, at twice the pace that would last the day or more. The
+ * Beacon's figures cannot say who made the requests, so this is never called a flood.
+ */
+export function unusuallyBusy(use: { readonly percent: number; readonly resetsAt: number }, now: number): boolean {
+  const passed = (now - (use.resetsAt * 1000 - DAY)) / DAY;
+  return passed > 0 && passed < 1 && use.percent >= 50 && use.percent / 100 >= 2 * passed;
+}
 
 export type SystemAlertId = (typeof SYSTEM_ALERTS)[number]["id"];
 

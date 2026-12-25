@@ -4408,6 +4408,15 @@
       "path": "decisions/ADR-0389-already-set-up-in-safari.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0391",
+      "title": "Say when the Beacon is unusually busy, and offer the move",
+      "status": "Accepted (additive). It makes no security claim: the beta keeps saying \"not independently audited; no security claims\".",
+      "date": "2026-12-25",
+      "path": "decisions/ADR-0391-unusually-busy-beacon-and-the-move.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { SYSTEM_ALERTS, entryOf, isPutAway, pickAlert, putAway, resetSystemAlertsForTest, type ActiveAlert } from "./systemAlerts";
+import { SYSTEM_ALERTS, entryOf, isPutAway, pickAlert, putAway, resetSystemAlertsForTest, unusuallyBusy, type ActiveAlert } from "./systemAlerts";
 
 beforeEach(() => { globalThis.localStorage.clear(); resetSystemAlertsForTest(); });
 const a = (id: ActiveAlert["id"], occurrence = "1"): ActiveAlert => ({ id, occurrence });
@@ -12,6 +12,17 @@ describe("the alert registry", () => {
     expect(entryOf("guest.closing").hideFor).toBeNull();
     putAway(a("beacon.full"), 10);
     expect(isPutAway(a("beacon.full"), 11)).toBe(false);
+  });
+
+  it("calls the day unusually busy only when half is used at twice the pace that would last it", () => {
+    const resetsAt = 86_400;
+    const at = (hour: number) => hour * 60 * 60 * 1000;
+    expect(unusuallyBusy({ percent: 50, resetsAt }, at(6))).toBe(true);
+    expect(unusuallyBusy({ percent: 49, resetsAt }, at(1))).toBe(false);
+    expect(unusuallyBusy({ percent: 97, resetsAt }, at(11))).toBe(true);
+    expect(unusuallyBusy({ percent: 97, resetsAt }, at(20))).toBe(false); // heavy use over a long day
+    expect(unusuallyBusy({ percent: 97, resetsAt }, at(25))).toBe(false); // yesterday's reading
+    expect(unusuallyBusy({ percent: 97, resetsAt: 4_000_000_000 }, at(1))).toBe(false);
   });
 
   it("shows the highest first, and the next one once that is put away", () => {

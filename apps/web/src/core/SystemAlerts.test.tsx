@@ -55,6 +55,18 @@ describe("the alerts area", () => {
     expect(await screen.findByText("guest bar")).toBeTruthy();
   });
 
+  it("says the Beacon is unusually busy, offers the move, and keeps the waiting notice once put away", async () => {
+    let moved = 0;
+    const freeUse = use({ ...view(98, "hard"), resetsAt: 86_400 });
+    const { container } = render(<SystemAlerts onUpdate={() => undefined} onMove={() => { moved += 1; }} freeUse={freeUse} now={() => 6 * 60 * 60 * 1000} />);
+    await userEvent.click(await screen.findByRole("button", { name: c.busyAction }));
+    expect(moved).toBe(1);
+    expect(screen.getByText(c.busyLine)).toBeTruthy();
+    expect(await passes(container)).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: c.later }));
+    expect(await screen.findByText(freeUseCopy.fullTitle)).toBeTruthy();
+  });
+
   it("says when stored data is what is full, without a time to wait for", async () => {
     render(<SystemAlerts onUpdate={() => undefined} freeUse={use({ ...view(5, "hard"), metrics: [{ name: "stored", used: 99, ceiling: 100 }] })} />);
     expect(await screen.findByText(freeUseCopy.storedFullTitle)).toBeTruthy();
