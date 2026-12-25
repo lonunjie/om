@@ -1,0 +1,107 @@
+# Smoke check of the web app in real Mobile Safari on the iOS Simulator (manual start). The Linux job builds the web
+# bundle that talks to the local test Beacon; the macOS job serves it and the Beacon (the same test rig as the browser
+# suite) and runs apps/web/ci/ios-simulator-check.mjs on the narrowest and the widest iPhone the runner offers.
+# A simulator is not a phone: no real touch or keyboard, camera, push, or Home Screen install. Standard runners only.
+# Public repository: logs and artifacts are public; the test uses made-up identities.
+name: ios-simulator
+on:
+  workflow_dispatch:
+  push:
+    branches: [work/device-ci]
+permissions:
+  contents: read
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Build the web bundle
+        run: |
+          set -eu
+          corepack enable
+          pnpm install --frozen-lockfile
+          rustup toolchain install
+          pnpm --filter @om/web build:relay-e2e
+          tar -cf "$RUNNER_TEMP/bundle.tar" apps/web/dist-relay-e2e packages/om-core-wasm/dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-bundle
+          path: ${{ runner.temp }}/bundle.tar
+          retention-days: 3
+
+  simulator:
+    needs: bundle
+    name: ${{ matrix.size }} iPhone
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [small, large]
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-bundle
+          path: ${{ runner.temp }}
+      - name: Install
+        run: |
+          set -eu
+          corepack enable
+          pnpm install --frozen-lockfile
+          tar -xf "$RUNNER_TEMP/bundle.tar"
+      - name: Boot a simulator
+        timeout-minutes: 15
+        env:
+          SIZE: ${{ matrix.size }}
+        run: |
+          set -eu
+          pick=$(xcrun simctl list devices available -j | python3 -c '
+          import json, os, re, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          version = lambda r: [int(n) for n in re.findall(r"\d+", r.split("SimRuntime.")[1])]
+          newest = max((r for r in runtimes if ".iOS-" in r and runtimes[r]), key=version)
+          phones = {d["name"]: d["udid"] for d in runtimes[newest] if d["name"].startswith("iPhone")}
+          small = [r"SE", r"mini", r"\d+e$", r"iPhone \d+$", r"Pro$"]
+          large = [r"Pro Max", r"Plus", r"Air"]
+          for pattern in small if os.environ["SIZE"] == "small" else large:
+              names = sorted(n for n in phones if re.search(pattern, n))
+              if names:
+                  print(phones[names[-1]], names[-1], "/", newest.split("SimRuntime.")[1]); break
+          ')
+          udid=${pick%% *}
+          echo "Simulator: ${pick#* }"
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$udid" -b
+          sudo safaridriver --enable
+      - name: Check the app in Safari
+        timeout-minutes: 15
+        run: |
+          set -eu
+          out="$RUNNER_TEMP/ios"
+          mkdir -p "$out"
+          node infra/cloudflare-home/test/serve.ts 8788 > "$out/beacon.log" 2>&1 &
+          (cd apps/web && OM_E2E_CONNECT_SRC=http://127.0.0.1:8788 pnpm exec vite preview --outDir dist-relay-e2e --port 4177 --strictPort > "$out/preview.log" 2>&1) &
+          safaridriver -p 4444 > "$out/safaridriver.log" 2>&1 &
+          for url in http://127.0.0.1:8788/healthz http://localhost:4177/ http://127.0.0.1:4444/status; do
+            curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null "$url"
+          done
+          node apps/web/ci/ios-simulator-check.mjs "$UDID" "$out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: ios-simulator-${{ matrix.size }}-${{ github.sha }}
+          path: ${{ runner.temp }}/ios/
+          retention-days: 14

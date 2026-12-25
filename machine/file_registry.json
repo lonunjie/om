@@ -39,6 +39,13 @@
       "authority": "executable_guardrail"
     },
     {
+      "path": ".github/workflows/ios-simulator.yml",
+      "class": "repo_plumbing",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "executable_guardrail"
+    },
+    {
       "path": ".github/workflows/release-monitor.yml",
       "class": "repo_plumbing",
       "domain": "architecture_process",
@@ -824,6 +831,20 @@
     },
     {
       "path": "apps/web/build/verify-release.mjs",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/ci/ios-simulator-check.mjs",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/ci/smoke-flow.mjs",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

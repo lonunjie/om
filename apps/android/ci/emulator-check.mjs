@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 // Smoke check of the Android host on a booted emulator (ADR-0355, ADR-0364), run by .github/workflows/android.yml:
 // the first screen renders from the packaged bundle, the bridge is there, Back goes back and then leaves, and a file
-// input opens the system picker. It drives adb and the debug build's WebView devtools; screenshots and logcat go to OUT.
+// input opens the system picker, then first run goes as far as it can without a Beacon. It drives adb and the debug build's WebView devtools; screenshots and logcat go to OUT.
 // Usage: node apps/android/ci/emulator-check.mjs <app-debug.apk> <out dir>
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, openSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { driver, walkSetup } from "../../web/ci/smoke-flow.mjs";
 
 const [apk, out] = process.argv.slice(2);
 if (!apk || !out) throw new Error("usage: emulator-check.mjs <apk> <out dir>");
@@ -89,6 +90,23 @@ try {
   shell("input", "keyevent", "KEYCODE_BACK");
   await until("Back to leave the app", () => !front().includes(APP), 15_000);
   console.log("ok back leaves");
+
+  // The same first run as the iOS Simulator check. No message: the packaged bundle has no Beacon to reach the test one with.
+  shell("am", "start", "-W", "-n", `${APP}/.MainActivity`);
+  const d = driver(evaluate);
+  await d.see("^Say hi$");
+  await d.noPasskeys();
+  await d.click("^Say hi$");
+  await d.until("setup", async () => await d.has("^Start new$") || await d.has("Your name") || d.has("set up your Beacon|get you set up"), 90_000);
+  if (await d.has("^Start new$") || await d.has("Your name")) {
+    await walkSetup(d, "Alice");
+    console.log("ok first run to Chats");
+  } else console.log("ok first run to the Beacon setup step");
+  await sleep(3000);
+  shot("4-after-first-run");
+  const layout = await d.call("layout");
+  console.log(`layout: ${JSON.stringify(layout)}`);
+  if (layout.scrollsSidewaysBy > 0 || layout.controlsOffScreen.length > 0) throw new Error("layout does not fit the screen");
 } catch (e) {
   failed = e;
   try { shot("failure"); } catch { /* the device is gone */ }
