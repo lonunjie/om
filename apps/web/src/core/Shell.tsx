@@ -26,6 +26,7 @@ import { BeaconUpdate, FreeUse, MoreServices, PluginSettings, Portability, type 
 import { useReadReceipts } from "./useReadReceipts";
 import { HeadingShift, LinkPreviewSetting, ReadReceiptsSetting } from "@om/ui";
 import { NotificationTypes } from "./NotificationTypes";
+import { mentionTimes, mentionedChats } from "./mentionMarks";
 import { quietSet, readNotifyTypes, writeNotifyTypes, type NotifyTypes } from "./notifyPrefs";
 import { diagLog } from "./diagLog";
 import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
@@ -281,17 +282,21 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     const rows: ConversationSummary[] = [];
     const digs = new Map<ConversationId, ReturnType<typeof digestOfGroup>>();
     const marks = new Map<ConversationId, string>();
-    if (groupApi === null) return { rows, digs, marks };
+    const mentions = new Map<ConversationId, readonly number[]>();
+    if (groupApi === null) return { rows, digs, marks, mentions };
     for (const g of groups.groups) {
       const id = asConversationId(g.conversationId);
       let messages: ReturnType<typeof groupApi.messages> = [];
-      try { messages = groupApi.messages(services.ctx, g.conversationId); } catch { /* stale context */ }
+      try {
+        messages = groupApi.messages(services.ctx, g.conversationId);
+        mentions.set(id, mentionTimes(groupApi.get(services.ctx, g.conversationId), messages));
+      } catch { /* stale context */ }
       const d = digestOfGroup(messages);
       digs.set(id, d);
       marks.set(id, groupsCopy.list.mark(g.members));
       rows.push({ id, personId: id as unknown as ConversationSummary["personId"], displayName: g.name, lastMessageAt: d.lastSentAt, notices: [], relationship: "active" });
     }
-    return { rows, digs, marks };
+    return { rows, digs, marks, mentions };
   }, [groupApi, groups.groups, services.ctx]);
   const digests = useMemo(() => (groupRows.digs.size === 0 ? chatDigests : new Map([...chatDigests, ...groupRows.digs])), [chatDigests, groupRows]);
   const chatRows = useMemo<readonly ConversationSummary[] | null>(() => {
@@ -506,6 +511,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     }
     return out;
   }, [seen, digests, selected]);
+  const mentioned = useMemo(() => mentionedChats(groupRows.mentions, seen, selected), [groupRows, seen, selected]);
   const select = (id: ConversationId): void => { markUnread(id, false); go({ kind: "chats", chat: id }); };
   const toChats = (): void => { back(CHATS); };
 
@@ -1167,12 +1173,12 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                   <Button variant="quiet" onClick={() => { setShowArchived(false); }}>{conversationCopy.list.hideArchived}</Button>
                   <Text as="h2" size="md" weight="bold" id="om-conv-archived-h">{conversationCopy.list.archivedLabel}</Text>
                 </div>
-                <ConversationList key="archived" organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(split.archived, pinned ?? new Set())} selectedId={selected} onSelect={select} copy={{ ...conversationCopy, list: { ...conversationCopy.list, label: conversationCopy.list.archivedLabel } }} digests={digests} drafts={drafts} unread={unread} marks={groupRows.marks} sameNameCopy={groupsCopy.sameName} muted={mutedNow} />
+                <ConversationList key="archived" organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(split.archived, pinned ?? new Set())} selectedId={selected} onSelect={select} copy={{ ...conversationCopy, list: { ...conversationCopy.list, label: conversationCopy.list.archivedLabel } }} digests={digests} drafts={drafts} unread={unread} marks={groupRows.marks} sameNameCopy={groupsCopy.sameName} muted={mutedNow} mentioned={mentioned} />
               </section>
             ) : (
               <>
                 {!foldersOn ? null : <FolderBar folders={folders} selectedId={folder?.id ?? null} onSelect={setFolderId} onEdit={() => { setFolderSheet({ chat: null }); }} copy={conversationCopy.folders} />}
-                <ConversationList key={`chats:${folder?.id ?? ""}`} organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(inFolder(withChannels(split.shown, channelSurface.rows), folder), pinned ?? new Set())} selectedId={selected} onSelect={select} copy={folder === undefined ? conversationCopy : { ...conversationCopy, list: { ...conversationCopy.list, empty: conversationCopy.folders.empty } }} digests={new Map([...digests, ...channelSurface.digests])} drafts={drafts} unread={new Map([...unread, ...channelSurface.unread])} marks={new Map([...groupRows.marks, ...channelSurface.marks])} markIcons={channelSurface.markIcons} sameNameCopy={groupsCopy.sameName} muted={mutedNow} />
+                <ConversationList key={`chats:${folder?.id ?? ""}`} organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(inFolder(withChannels(split.shown, channelSurface.rows), folder), pinned ?? new Set())} selectedId={selected} onSelect={select} copy={folder === undefined ? conversationCopy : { ...conversationCopy, list: { ...conversationCopy.list, empty: conversationCopy.folders.empty } }} digests={new Map([...digests, ...channelSurface.digests])} drafts={drafts} unread={new Map([...unread, ...channelSurface.unread])} marks={new Map([...groupRows.marks, ...channelSurface.marks])} markIcons={channelSurface.markIcons} sameNameCopy={groupsCopy.sameName} muted={mutedNow} mentioned={mentioned} />
                 {split.archived.length === 0 ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowArchived(true); }}>{conversationCopy.list.showArchived(split.archived.length)}</Button></div>}
                 {!starsOn || starred.size === 0 ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowStarred(true); }}>{conversationCopy.star.title}</Button></div>}
               </>

@@ -31,6 +31,8 @@
 .om-conv-list__row[data-unread="true"] .om-conv-list__time { color: var(--om-color-accent); font-weight: var(--om-weight-bold); }
 /* A muted chat (ADR-0311): a small struck bell, and its count without the accent colour. */
 .om-conv-list__muted, .om-conv-list__pinned { display: inline-flex; color: var(--om-color-text-secondary); }
+/* An unread mention (ADR-0393): the accent badge, also in a muted group. */
+.om-conv-list__mention { flex: none; min-inline-size: 1.25rem; box-sizing: border-box; border-radius: var(--om-radius-md); background: var(--om-color-accent); color: var(--om-color-accent-text); font-size: var(--om-text-xs-size); line-height: 1.25rem; text-align: center; font-weight: var(--om-weight-bold); }
 /* A chat marked unread (ADR-0384): the unread badge with no number. */
 .om-conv-list__unread.om-conv-list__unread--dot { align-self: center; min-inline-size: 0.75rem; inline-size: 0.75rem; block-size: 0.75rem; padding: 0; border-radius: 50%; }
 /* Press and hold opens the row menu, so it must not select text or open the browser's own callout. */

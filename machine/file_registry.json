@@ -2286,6 +2286,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/mentionMarks.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/mentionMarks.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/notifyPrefs.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -2532,6 +2546,20 @@
     },
     {
       "path": "apps/web/src/core/useIdleLock.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/useReadReceipts.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/useReadReceipts.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -4260,6 +4288,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/flows/receipts.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/flows/recovery_approval.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4912,6 +4947,13 @@
     },
     {
       "path": "crates/om-core/tests/chat_mentions.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/chat_receipts.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -8614,7 +8656,28 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0387-receipts-that-never-ring.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0388-read-receipts-off-and-mutual.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/ADR-0389-already-set-up-in-safari.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0393-mention-mark-in-the-chat-list.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -17973,6 +18036,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/conversations/ReadReceiptsSetting.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/conversations/Schedule.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -18289,6 +18359,13 @@
     },
     {
       "path": "packages/om-ui/src/conversations/reactions.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/readReceipts.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -27106,62 +27183,6 @@
       "domain": "architecture_process",
       "license": "Apache-2.0",
       "authority": "executable_guardrail"
-    },
-    {
-      "path": "apps/web/src/core/useReadReceipts.test.tsx",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "apps/web/src/core/useReadReceipts.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "crates/om-core/src/flows/receipts.rs",
-      "class": "product_code",
-      "domain": "crypto_1to1",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "crates/om-core/tests/chat_receipts.rs",
-      "class": "product_code",
-      "domain": "crypto_1to1",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "decisions/ADR-0387-receipts-that-never-ring.md",
-      "class": "adr",
-      "domain": "architecture_decisions",
-      "license": "CC-BY-SA-4.0",
-      "authority": "decision_record"
-    },
-    {
-      "path": "decisions/ADR-0388-read-receipts-off-and-mutual.md",
-      "class": "adr",
-      "domain": "architecture_decisions",
-      "license": "CC-BY-SA-4.0",
-      "authority": "decision_record"
-    },
-    {
-      "path": "packages/om-ui/src/conversations/ReadReceiptsSetting.tsx",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "packages/om-ui/src/conversations/readReceipts.test.tsx",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
     }
   ]
 }

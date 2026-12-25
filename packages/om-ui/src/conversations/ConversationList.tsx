@@ -40,6 +40,8 @@ export interface ConversationListProps {
   readonly pinned?: ReadonlySet<ConversationId> | undefined;
   /** Chats the person marked unread: a dot where there is no count. */
   readonly markedUnread?: ReadonlySet<ConversationId> | undefined;
+  /** Groups with an unread message that mentions you: an "@" mark, muted or not (ADR-0393). */
+  readonly mentioned?: ReadonlySet<ConversationId> | undefined;
   /** With it, a row has a menu: right click, press and hold, the menu key or Shift+F10. */
   readonly organizeFor?: ((id: ConversationId) => OrganizeControl | undefined) | undefined;
 }
@@ -54,7 +56,7 @@ function inHeldOrder(conversations: readonly ConversationSummary[], held: readon
 }
 
 /** Single-select listbox; focus stays on the listbox and `aria-activedescendant` tracks the active row. */
-export function ConversationList({ conversations: latest, selectedId, onSelect, copy, unread, lastDelivery, digests, drafts, marks, markIcons, sameNameCopy, muted, pinned, markedUnread, organizeFor }: ConversationListProps) {
+export function ConversationList({ conversations: latest, selectedId, onSelect, copy, unread, lastDelivery, digests, drafts, marks, markIcons, sameNameCopy, muted, pinned, markedUnread, mentioned, organizeFor }: ConversationListProps) {
   const photoOf = usePhotoSource();
   const base = useId();
   const [activeIndex, setActive] = useState(() => Math.max(0, latest.findIndex((c) => c.id === selectedId)));
@@ -171,6 +173,7 @@ export function ConversationList({ conversations: latest, selectedId, onSelect, 
                   {preview === null ? (c.joinedByInvite === true ? copy.list.joinedByInvite : copy.list.noActivity) : <>{preview.lead === "" ? null : <span className="om-conv-list__lead">{preview.lead} </span>}{preview.text}</>}
                 </span>
                 {unsettled ? <DeliveryIndicator delivery={unsettled} copy={copy.delivery} /> : null}
+                {mentioned?.has(c.id) === true ? <span className="om-conv-list__mention"><span aria-hidden="true">@</span><VisuallyHidden>{copy.list.mentioned}</VisuallyHidden></span> : null}
                 {count > 0 ? <span className="om-conv-list__unread"><span aria-hidden="true">{count > 99 ? "99+" : count}</span><VisuallyHidden>{copy.list.unread(count)}</VisuallyHidden></span> : null}
                 {dot ? <span className="om-conv-list__unread om-conv-list__unread--dot"><VisuallyHidden>{copy.list.markedUnread}</VisuallyHidden></span> : null}
               </span>
