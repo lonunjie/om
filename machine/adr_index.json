@@ -4444,6 +4444,15 @@
       "amends": [],
       "index_title": "A mention mark in the chat list, muted groups included",
       "amended_by": []
+    },
+    {
+      "id": "ADR-0394",
+      "title": "A chat wallpaper on this device",
+      "status": "Accepted (additive). It makes no security claim: the beta keeps saying \"not independently audited; no security claims\".",
+      "date": "2026-12-25",
+      "path": "decisions/ADR-0394-chat-wallpaper.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

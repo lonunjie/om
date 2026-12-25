@@ -90,6 +90,7 @@ export const SETTINGS_REGISTRY = [
   { key: "appearance.textSize", kind: "setting", default: "default", page: "appearance", section: "display", tier: 1, adr: "ADR-0068" },
   { key: "appearance.density", kind: "setting", default: "comfortable", page: "appearance", section: "display", tier: 2, adr: "ADR-0068" },
   { key: "appearance.motion", kind: "setting", default: "system", page: "appearance", section: "display", tier: 2, adr: "ADR-0068" },
+  { key: "appearance.wallpaper", kind: "setting", default: "none", page: "appearance", section: "display", tier: 2, adr: "ADR-0394" },
 
   { key: "beacon.service", kind: "setting", default: null, page: "beacon", section: "delivery", tier: 1, adr: "ADR-0186" },
   // Tier 2, not 3: Advanced holds only plugins' own settings, diagnostics and the raw editor (ADR-UIUX-0019 decision 1, job 2).

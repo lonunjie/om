@@ -27197,6 +27197,13 @@
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
       "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0394-chat-wallpaper.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
     }
   ]
 }

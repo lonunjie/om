@@ -200,7 +200,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
   }, [provider, pollMs, directDriver, onCore, engineering]);
 
   return (
-    <ThemeProvider appearance={display.appearance} textSize={display.textSize} density={display.density} motion={display.motion}>
+    <ThemeProvider appearance={display.appearance} textSize={display.textSize} density={display.density} motion={display.motion} wallpaper={display.wallpaper}>
       <DisplayContext.Provider value={displayServices}>
       <ToastProvider dismissLabel={t.toastDismiss}>
       <div className="om-app">

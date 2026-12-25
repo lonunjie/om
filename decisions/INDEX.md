@@ -399,3 +399,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0390 — A new Beacon's address cannot be guessed](ADR-0390-beacon-names-that-cannot-be-guessed.md)
 - [ADR-0391 — Say when the Beacon is unusually busy, and offer the move](ADR-0391-unusually-busy-beacon-and-the-move.md)
 - [ADR-0393 — A mention mark in the chat list, muted groups included](ADR-0393-mention-mark-in-the-chat-list.md)
+- [ADR-0394 — A chat wallpaper on this device](ADR-0394-chat-wallpaper.md)
