@@ -20,6 +20,8 @@ test("a message is starred, found in Starred messages and gone once deleted, on 
     await pressMessageAction(alice.getByRole("button", { name: `Star: ${text}` }));
     await expect(alice.getByRole("button", { name: `Unstar: ${text}` })).toBeVisible();
 
+    // The star is sealed in the background: give it a moment before the page goes.
+    await alice.waitForTimeout(1000);
     await alice.goto("/");
     await alice.getByRole("button", { name: "Starred messages" }).click({ timeout: 60_000 });
     const list = alice.getByRole("region", { name: "Starred messages" });
