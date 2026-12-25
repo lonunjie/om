@@ -6590,6 +6590,17 @@ impl AppState {
             let effects = call.receive(sender, epoch, plain, ctx.now_ms, &mut *ctx.rng);
             let roster_changed = call.participants() != before;
             self.group_call_effects(ctx, calls, conv, &id, effects, rep)?;
+            // A device that joins this call has left any other call of the Room, also when it did not say so: one
+            // member cannot fill the Room with calls (ADR-0383 decision 6).
+            if starts && roster_changed {
+                for other in calls.others_with(conv, sender, id) {
+                    let Some(call) = calls.get_mut(conv, &other) else {
+                        continue;
+                    };
+                    let effects = call.device_removed(sender, &mut *ctx.rng);
+                    self.group_call_effects(ctx, calls, conv, &other, effects, rep)?;
+                }
+            }
             if roster_changed {
                 rep.events.push(GroupEvent::CallChanged {
                     conversation_id: conv.to_vec(),
@@ -6651,6 +6662,10 @@ impl AppState {
                 conversation_id: conv.to_vec(),
                 call_id: id.to_vec(),
             });
+            // One call at a time in a Room (ADR-0383 decision 6).
+            for other in calls.others_with(conv, dev16(ctx.engine.device_id())?, id) {
+                self.group_call_leave_in(ctx, calls, conv, &other, rep)?;
+            }
             Ok(())
         })();
         ctx.calls = Some(calls);
@@ -6667,24 +6682,33 @@ impl AppState {
         let Some(calls) = ctx.calls.take() else {
             return err("unsupported");
         };
-        let res = (|| {
-            let Some(call) = calls.get_mut(conv, id) else {
-                return err("unknown_call");
-            };
-            if !call.joined() {
-                return Ok(());
-            }
-            let effects = call.leave();
-            self.group_call_effects(ctx, calls, conv, id, effects, rep)?;
-            rep.events.push(GroupEvent::CallChanged {
-                conversation_id: conv.to_vec(),
-                call_id: id.to_vec(),
-            });
-            calls.prune();
-            Ok(())
-        })();
+        let res = self.group_call_leave_in(ctx, calls, conv, id, rep);
         ctx.calls = Some(calls);
         res
+    }
+
+    fn group_call_leave_in(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        calls: &mut crate::calls::group_call::RoomCalls,
+        conv: &[u8],
+        id: &[u8; 16],
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let Some(call) = calls.get_mut(conv, id) else {
+            return err("unknown_call");
+        };
+        if !call.joined() {
+            return Ok(());
+        }
+        let effects = call.leave();
+        self.group_call_effects(ctx, calls, conv, id, effects, rep)?;
+        rep.events.push(GroupEvent::CallChanged {
+            conversation_id: conv.to_vec(),
+            call_id: id.to_vec(),
+        });
+        calls.prune();
+        Ok(())
     }
 }
 

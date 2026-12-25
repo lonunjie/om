@@ -1438,6 +1438,29 @@ mod tests {
     }
 
     #[test]
+    fn a_room_with_many_calls_pushes_no_other_call_out_of_the_kept_record() {
+        let mut calls = RoomCalls::default();
+        let mut add = |room: u8, n: u8, now: u64, joined: bool| {
+            let mut c = GroupCall::observe([n; 16], vec![room; 32], dev(0), 3);
+            if joined {
+                c.join(None, &mut rng()).unwrap();
+            } else {
+                let p = Participation::new(dev(1), 1).unwrap();
+                c.peers.insert(p.device, Peer::new(p, vec![0; 1216]));
+            }
+            c.heard(now);
+            calls.insert(&[room; 32], [n; 16], c, now);
+        };
+        add(7, 200, 1, false);
+        add(8, 201, 2, true);
+        (0..80).for_each(|n| add(8, n, 100 + u64::from(n), false));
+        let open = calls.open_calls(64);
+        assert_eq!(open.len(), 64);
+        assert!(open.contains_key(&hex(&[200; 16])), "the other Room's call");
+        assert!(open.contains_key(&hex(&[201; 16])), "the one it is in");
+    }
+
+    #[test]
     fn a_call_quiet_for_half_a_day_is_not_brought_back() {
         let mut room = Room::new(2);
         room.join(0);
@@ -1816,17 +1839,45 @@ impl RoomCalls {
         self.calls.keys().map(|(c, _)| c.clone()).collect()
     }
 
-    /// The running calls, for the profile: at most `max`, those heard last.
+    /// The Room's calls that `device` is in, without `except`: a device is in one call of a Room (ADR-0383 decision 6).
+    pub(crate) fn others_with(
+        &self,
+        conversation: &[u8],
+        device: [u8; 16],
+        except: [u8; 16],
+    ) -> Vec<[u8; 16]> {
+        (self.calls.iter())
+            .filter(|((c, id), call)| {
+                c == conversation
+                    && *id != except
+                    && (call.peers.contains_key(&device) || call.device == device && call.joined())
+            })
+            .map(|((_, id), _)| *id)
+            .collect()
+    }
+
+    /// The running calls, for the profile, at most `max`: first those this device is in, then every Room's call known
+    /// longest, then every Room's second one, and so on. A Room with many calls pushes out no other Room's.
     pub(crate) fn open_calls(&self, max: usize) -> BTreeMap<Hex, OpenCall> {
-        let mut open: Vec<(Hex, OpenCall)> = self
-            .calls
-            .iter()
-            .filter(|(_, c)| !c.idle())
-            .map(|((_, id), c)| (hex(id), c.open_call()))
+        let mut running: Vec<_> = self.calls.iter().filter(|(_, c)| !c.idle()).collect();
+        running.sort_by_key(|(_, c)| c.since_ms);
+        let mut seen: BTreeMap<&[u8], usize> = BTreeMap::new();
+        let mut open: Vec<(_, Hex, OpenCall)> = (running.into_iter())
+            .map(|((room, id), c)| {
+                let nth = seen.entry(room).or_default();
+                *nth += 1;
+                let open = c.open_call();
+                let order = (
+                    open.joined.is_none(),
+                    *nth,
+                    std::cmp::Reverse(open.heard_ms),
+                );
+                (order, hex(id), open)
+            })
             .collect();
-        open.sort_by_key(|(_, c)| std::cmp::Reverse(c.heard_ms));
+        open.sort_by_key(|(order, ..)| *order);
         open.truncate(max);
-        open.into_iter().collect()
+        open.into_iter().map(|(_, id, c)| (id, c)).collect()
     }
 
     /// The calls that ran when the app was last open (ADR-0383).

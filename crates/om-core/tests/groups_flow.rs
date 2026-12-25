@@ -3212,6 +3212,41 @@ fn a_call_signal_for_an_unknown_call_that_is_not_a_join_is_dropped_and_signals_n
 }
 
 #[test]
+fn a_device_counts_in_one_call_of_a_room_however_many_it_starts() {
+    let (mut devs, conv) = call_room();
+    let join = |call_id| GroupIntent::JoinCall {
+        conversation_id: conv.clone(),
+        call_id,
+        media_flags: None,
+    };
+    let ev = go(&mut devs, 0, join(None));
+    let call = call_of(&ev);
+    go(&mut devs, 1, join(Some(call)));
+    go(&mut devs, 3, join(Some(call)));
+    for _ in 0..80 {
+        // an app that starts another call without a word about the last one
+        devs[3].calls = Some(RoomCalls::default());
+        go(&mut devs, 3, join(None));
+    }
+    let flood: [u8; 16] = devs[3].id().try_into().unwrap();
+    for d in &devs[..3] {
+        let views = d.calls.as_ref().unwrap().view(&conv);
+        assert_eq!(views.len(), 2, "the running call and the newest one");
+        assert_eq!(views[0].call_id, call);
+        assert!(!views[0].others.contains(&flood));
+        assert_eq!(views[1].others, vec![flood]);
+    }
+    // The app itself leaves its call when it joins another one of the Room.
+    let ev = go(&mut devs, 1, join(None));
+    let own = call_of(&ev);
+    let views = devs[1].calls.as_ref().unwrap().view(&conv);
+    let joined: Vec<_> = views.iter().filter(|v| v.joined).collect();
+    assert_eq!((joined.len(), joined[0].call_id), (1, own));
+    let first = &devs[0].calls.as_ref().unwrap().view(&conv)[0];
+    assert_eq!((first.call_id, first.others.len()), (call, 0));
+}
+
+#[test]
 fn removing_a_member_from_the_room_takes_it_out_of_the_call() {
     let (mut devs, conv) = call_room();
     let mut held: Vec<Keys> = (0..devs.len()).map(|_| Keys::default()).collect();
