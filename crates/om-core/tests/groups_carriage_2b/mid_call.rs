@@ -248,32 +248,58 @@ fn a_call_nobody_was_heard_in_for_half_a_day_does_not_come_back() {
     assert!(calls.view(&ps[2]).is_empty());
 }
 
-/// `who` starts calls until the CallID of one sorts before `call`; the CallID is its maker's choice.
-fn start_one_that_sorts_first(calls: &Calls, ps: &mut [P], who: usize, call: Id) {
-    let first = |p: &P| calls.view(p).iter().map(|v| v.call_id).min().unwrap();
-    while first(&ps[who]) >= call {
-        calls.join(&mut ps[who], None).unwrap();
-        // Sent each time: an unlucky CallID takes more tries than the outbox holds.
-        let everyone: Vec<usize> = (0..ps.len()).collect();
-        talk_it_out(ps, &everyone);
+/// Everything queued reaches everybody at once: unlike in [`talk_it_out`], no time passes.
+fn send_at_once(ps: &mut [P]) {
+    for from in 0..ps.len() {
+        let _ = ps[from].settle_commits();
+        for (to, w) in pack(ps, from) {
+            ps[to].open(&w).unwrap();
+        }
     }
 }
 
-#[test]
-fn a_later_call_does_not_take_the_place_of_the_running_one() {
-    let (_net, mut ps) = world("mid-later-call");
+/// `who` starts at least `tries` calls, until the CallID of one sorts before `call`; the CallID is its maker's choice.
+/// How many it takes is chance, so it takes no time: after 12 hours a restart would rightly forget the quiet `call`.
+fn start_one_that_sorts_first(calls: &Calls, ps: &mut [P], who: usize, call: Id, tries: usize) {
+    let before = ps[who].rt.clock.get();
+    let first = |p: &P| calls.view(p).iter().map(|v| v.call_id).min().unwrap();
+    let mut tried = 0;
+    while tried < tries || first(&ps[who]) >= call {
+        calls.join(&mut ps[who], None).unwrap();
+        // Sent each time: an unlucky CallID takes more tries than the outbox holds.
+        send_at_once(ps);
+        tried += 1;
+    }
+    assert_eq!(ps[who].rt.clock.get(), before, "no time passed");
+}
+
+/// Alice's call runs, `quiet_ms` pass, and Carol starts at least `tries` calls: Bob is shown Alice's.
+fn the_running_call_stays_first(name: &str, quiet_ms: u64, tries: usize) {
+    let (_net, mut ps) = world(name);
     let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
     let all = [0, 1, 2];
     let calls = Calls::on(&mut ps, &conv);
     calls.join(&mut ps[0], None).unwrap();
     talk_it_out(&mut ps, &all);
     let call = calls.view(&ps[1])[0].call_id;
-    start_one_that_sorts_first(&calls, &mut ps, 2, call);
+    tick_all(&mut ps, quiet_ms);
+    start_one_that_sorts_first(&calls, &mut ps, 2, call, tries);
     talk_it_out(&mut ps, &all);
     assert!(calls.view(&ps[1]).len() > 1);
     assert_eq!(calls.view(&ps[1])[0].call_id, call);
     restart(&mut ps[1]);
     assert_eq!(calls.view(&ps[1])[0].call_id, call, "after a restart");
+}
+
+#[test]
+fn a_later_call_does_not_take_the_place_of_the_running_one() {
+    the_running_call_stays_first("mid-later-call", 0, 1);
+}
+
+/// The unlucky case of the test above, every time: many tries, and minutes left of the 12 hours.
+#[test]
+fn many_later_calls_do_not_take_the_place_of_the_running_one() {
+    the_running_call_stays_first("mid-many-later", (11 * 60 + 50) * 60 * 1000, 70);
 }
 
 #[test]
@@ -288,7 +314,7 @@ fn the_call_with_more_people_shows_before_one_persons_older_call() {
     talk_it_out(&mut ps, &all);
     calls.join(&mut ps[0], None).unwrap();
     let call = calls.view(&ps[0])[0].call_id;
-    start_one_that_sorts_first(&calls, &mut ps, 2, call);
+    start_one_that_sorts_first(&calls, &mut ps, 2, call, 1);
     talk_it_out(&mut ps, &all);
     calls.join(&mut ps[1], Some(call)).unwrap();
     talk_it_out(&mut ps, &all);
