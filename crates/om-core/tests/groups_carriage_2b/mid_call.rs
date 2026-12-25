@@ -201,7 +201,14 @@ fn an_app_that_restarts_while_in_a_call_leaves_it_and_can_join_again() {
     fields.sort();
     assert_eq!(
         fields,
-        ["conversation", "heardMs", "joined", "seats", "starter"]
+        [
+            "conversation",
+            "heardMs",
+            "joined",
+            "seats",
+            "sinceMs",
+            "starter"
+        ]
     );
     assert_eq!(one["seats"].as_object().unwrap().len(), 1);
 
@@ -239,4 +246,49 @@ fn a_call_nobody_was_heard_in_for_half_a_day_does_not_come_back() {
     tick_all(&mut ps, 2 * 60 * 60 * 1000);
     restart(&mut ps[2]);
     assert!(calls.view(&ps[2]).is_empty());
+}
+
+/// `who` starts calls until the CallID of one sorts before `call`; the CallID is its maker's choice.
+fn start_one_that_sorts_first(calls: &Calls, ps: &mut [P], who: usize, call: Id) {
+    let first = |p: &P| calls.view(p).iter().map(|v| v.call_id).min().unwrap();
+    while first(&ps[who]) >= call {
+        calls.join(&mut ps[who], None).unwrap();
+    }
+}
+
+#[test]
+fn a_later_call_does_not_take_the_place_of_the_running_one() {
+    let (_net, mut ps) = world("mid-later-call");
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let all = [0, 1, 2];
+    let calls = Calls::on(&mut ps, &conv);
+    calls.join(&mut ps[0], None).unwrap();
+    talk_it_out(&mut ps, &all);
+    let call = calls.view(&ps[1])[0].call_id;
+    start_one_that_sorts_first(&calls, &mut ps, 2, call);
+    talk_it_out(&mut ps, &all);
+    assert!(calls.view(&ps[1]).len() > 1);
+    assert_eq!(calls.view(&ps[1])[0].call_id, call);
+    restart(&mut ps[1]);
+    assert_eq!(calls.view(&ps[1])[0].call_id, call, "after a restart");
+}
+
+#[test]
+fn the_call_with_more_people_shows_before_one_persons_older_call() {
+    let (net, mut ps) = world("mid-more-people");
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let phone = link(&mut ps, &net, 1, "bob-phone-more");
+    let all = [0, 1, 2, phone];
+    a_while(&mut ps, &all);
+    let calls = Calls::on(&mut ps, &conv);
+    calls.join(&mut ps[2], None).unwrap();
+    talk_it_out(&mut ps, &all);
+    calls.join(&mut ps[0], None).unwrap();
+    let call = calls.view(&ps[0])[0].call_id;
+    start_one_that_sorts_first(&calls, &mut ps, 2, call);
+    talk_it_out(&mut ps, &all);
+    calls.join(&mut ps[1], Some(call)).unwrap();
+    talk_it_out(&mut ps, &all);
+    assert_eq!(calls.view(&ps[phone])[0].call_id, call);
+    assert_eq!(calls.view(&ps[1])[0].call_id, call, "the one it is in");
 }

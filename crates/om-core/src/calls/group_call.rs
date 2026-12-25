@@ -113,6 +113,9 @@ pub struct OpenCall {
     pub conversation: Hex,
     /// When a signal of this call last arrived, or this device was last in it.
     pub heard_ms: u64,
+    /// Since when this device knows of the call; 0 in a record from before this was kept.
+    #[serde(default)]
+    pub since_ms: u64,
     /// This device's join number while it is in the call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub joined: Option<u8>,
@@ -178,6 +181,9 @@ pub(crate) struct GroupCall {
     room: BTreeSet<[u8; 16]>,
     newcomers: BTreeMap<[u8; 16], (usize, u64)>,
     heard_ms: u64,
+    /// Since when this device knows of the call, later than of every call it knew before in the Room (0: not in
+    /// [`RoomCalls`] yet).
+    since_ms: u64,
     /// The join number a restart cut short: the others still count this device in until it says it left (ADR-0383).
     cut_short: Option<u8>,
 }
@@ -214,6 +220,7 @@ impl GroupCall {
             room: BTreeSet::new(),
             newcomers: BTreeMap::new(),
             heard_ms: 0,
+            since_ms: 0,
             cut_short: None,
         }
     }
@@ -233,6 +240,7 @@ impl GroupCall {
         OpenCall {
             conversation: hex(&self.conversation),
             heard_ms: self.heard_ms,
+            since_ms: self.since_ms,
             joined: self.me.as_ref().map(|m| m.p.join).or(self.cut_short),
             starter: self.starter.as_ref().map(|d| hex(d)),
             seats,
@@ -244,6 +252,7 @@ impl GroupCall {
     fn reopen(call: [u8; 16], device: [u8; 16], open: &OpenCall, now_ms: u64) -> Option<Self> {
         let mut c = Self::observe(call, unhex(&open.conversation).ok()?, device, 0);
         c.heard_ms = open.heard_ms;
+        c.since_ms = open.since_ms;
         c.cut_short = open.joined;
         c.starter = open.starter.as_deref().and_then(self::device);
         let quiet = now_ms.saturating_sub(open.heard_ms) > QUIET_MS;
@@ -1784,8 +1793,14 @@ impl RoomCalls {
         &mut self,
         conversation: &[u8],
         call: [u8; 16],
-        c: GroupCall,
+        mut c: GroupCall,
+        now_ms: u64,
     ) -> &mut GroupCall {
+        if c.since_ms == 0 {
+            let known = self.calls.iter().filter(|((r, _), _)| r == conversation);
+            let last = known.map(|(_, c)| c.since_ms).max().unwrap_or(0);
+            c.since_ms = now_ms.max(last.saturating_add(1));
+        }
         self.calls.entry((conversation.to_vec(), call)).or_insert(c)
     }
 
@@ -1851,10 +1866,13 @@ impl RoomCalls {
         std::mem::take(&mut self.keys)
     }
 
+    /// The Room's calls, the one known longest first.
     pub fn view(&self, conversation: &[u8]) -> Vec<CallView> {
-        self.calls
-            .iter()
+        let mut calls: Vec<_> = (self.calls.iter())
             .filter(|((c, _), _)| c == conversation)
+            .collect();
+        calls.sort_by_key(|(_, call)| call.since_ms);
+        (calls.into_iter())
             .map(|((_, id), call)| CallView {
                 call_id: *id,
                 joined: call.joined(),

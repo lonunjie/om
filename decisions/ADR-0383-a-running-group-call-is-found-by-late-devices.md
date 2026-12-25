@@ -17,6 +17,7 @@ Joining a running call needs membership only. But a device learns of a call only
 2. **A repeated join starts nothing.** A device that knows the join drops it as a repeat, as before. A newcomer does not take the sender for the one who started the call, and orders forwarding hosts by DeviceID (ADR-0305 rule 5).
 3. **A restart keeps which calls run.** The profile keeps, for at most 64 running calls, who is in the call, their join numbers, last sequence numbers and public join keys, and who started it. Own join keys, chains and media keys stay in memory only. The record goes when the call ends, and is not used when nobody was heard in the call for 12 hours.
 4. **A restart still leaves the call.** The next start tells the others so, once. They no longer show a device that is not there, and the person can join again.
+5. **Of several calls in one group, the app shows the one most people are in.** It shows the call this device is in; otherwise the one with the most people (accounts, not devices); between equals the one this device has known longest, also over a restart. The CallID never decides: its maker chooses it, so a member could put a call of their own before the running one. One person alone cannot take the place of a call that two others are in.
 
 ## Where did authority go?
 
@@ -31,4 +32,5 @@ The newcomer learns what every member can see: which devices are in the call. A 
 - An app from before this decision tells newcomers nothing. A newcomer that has such an app does see the call.
 - A newcomer drops the join of a member who may not start calls (ADR-0293), so a call with only such members in it stays hidden from it.
 - A device that is added just before somebody joins may miss that one join if it arrives before the Welcome.
+- Two people who start a call at the same moment are each in their own. Others see one of the two; the two are not moved together, because joining a call turns the microphone on and stays the person's own act.
 - Where an app stops during a call and is never opened again, the others keep counting its device as in the call until they restart after the 12 hours, or it is removed from the group.

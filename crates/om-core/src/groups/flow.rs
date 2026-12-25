@@ -6315,7 +6315,7 @@ impl AppState {
         for (id, mut call) in RoomCalls::reopen(&self.group_calls_open, device, now_ms) {
             self.group_call_resume(&mut call, &id);
             let conv = call.conversation().to_vec();
-            calls.insert(&conv, id, call);
+            calls.insert(&conv, id, call, now_ms);
         }
         calls.prune();
         calls
@@ -6574,7 +6574,7 @@ impl AppState {
                 let mut call =
                     GroupCall::observe(id, conv.to_vec(), dev16(ctx.engine.device_id())?, epoch);
                 self.group_call_resume(&mut call, &id);
-                calls.insert(conv, id, call);
+                calls.insert(conv, id, call, ctx.now_ms);
             }
             // Follow a forwarding grant only from this account's own device or an accepted contact's (ADR-0305
             // "Whose forwarder", call review C-2): the same test as for direct candidates.
@@ -6637,7 +6637,7 @@ impl AppState {
                     );
                     self.group_call_resume(&mut call, &id);
                     call.room_devices(self.group_call_devices(conv), ctx.now_ms);
-                    calls.insert(conv, id, call);
+                    calls.insert(conv, id, call, ctx.now_ms);
                     id
                 }
             };

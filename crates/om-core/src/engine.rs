@@ -4030,6 +4030,8 @@ impl<R: RngCore + CryptoRng> Core<R> {
             .unwrap_or_default())
     }
 
+    /// The Room's calls, the one an app shows first (ADR-0383 decision 5): the call this device is in, then the one with
+    /// the most people, then the one it has known longest. A CallID is its maker's choice and never decides.
     pub fn group_call_view(
         &self,
         ctx: &ProfileExecutionContext,
@@ -4056,6 +4058,11 @@ impl<R: RngCore + CryptoRng> Core<R> {
                     .unwrap_or_default();
                 v.contacts = slot.state.app.call_contacts(&own, &v.accounts);
             }
+            views.sort_by_cached_key(|v| {
+                let people: std::collections::BTreeSet<&String> =
+                    v.accounts.iter().flatten().collect();
+                (!v.joined, std::cmp::Reverse(people.len()))
+            });
         }
         views
     }
