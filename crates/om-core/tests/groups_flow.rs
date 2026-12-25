@@ -1913,6 +1913,68 @@ fn a_change_made_after_another_devices_change_wins_even_with_a_slower_clock() {
 }
 
 #[test]
+fn a_full_clock_from_one_member_does_not_stop_the_changes_of_others() {
+    let (mut devs, conv) = room();
+    let id = say(&mut devs, 0, &conv, "hello", None);
+    let clock = |d: &Dev| d.app.group_hlc[&om_core::crypto::hex(&conv)];
+    let react_body = V::M(vec![
+        (0, target(&id)),
+        (1, V::T("👍".into())),
+        (2, V::Bool(true)),
+    ]);
+    // the largest clock a device still follows
+    let full = (NOW + 300_000, u32::MAX);
+    let wire = craft(&mut devs, 3, &conv, 3, full, events::K_REACTION, react_body);
+    deliver(&mut devs, 3, &wire);
+    assert_eq!(clock(&devs[1]), full);
+    let typo = say(&mut devs, 1, &conv, "typo", None);
+    go(
+        &mut devs,
+        1,
+        GroupIntent::EditMessage {
+            conversation_id: conv.clone(),
+            message_id: typo.clone(),
+            text: "fixed".into(),
+        },
+    );
+    react(&mut devs, 1, &conv, &id, "🎉", true);
+    react(&mut devs, 1, &conv, &id, "🎉", false);
+    go(&mut devs, 1, poll_intent(&conv, false, 1));
+    let poll = msgs(&devs[1], &conv).last().unwrap().id.clone();
+    vote(&mut devs, 1, &conv, &poll, vec![0]).unwrap();
+    vote(&mut devs, 1, &conv, &poll, vec![1]).unwrap();
+    for d in &devs {
+        let all = msgs(d, &conv);
+        assert_eq!(all.iter().find(|m| m.id == typo).unwrap().text, "fixed");
+        assert!(counts(d, &conv, &id).iter().all(|(key, ..)| key != "🎉"));
+        let p = poll_of(d, &conv, &poll);
+        assert_eq!((count_of(&p, 0), count_of(&p, 1)), (Some(0), Some(1)));
+    }
+}
+
+#[test]
+fn the_clock_of_a_refused_event_is_not_followed() {
+    let (mut devs, conv) = room();
+    let id = say(&mut devs, 0, &conv, "hello", None);
+    let clock = |d: &Dev| d.app.group_hlc[&om_core::crypto::hex(&conv)];
+    let before = clock(&devs[1]);
+    // only the author may edit
+    let wire = craft(
+        &mut devs,
+        3,
+        &conv,
+        3,
+        (NOW + 60_000, 0),
+        events::K_EDIT,
+        V::M(vec![(0, target(&id)), (1, events::rich_text("mine now"))]),
+    );
+    for (_, r) in deliver(&mut devs, 3, &wire) {
+        assert!(dropped(&r, "not_author"));
+    }
+    assert_eq!(clock(&devs[1]), before);
+}
+
+#[test]
 fn registers_converge_under_reorder_and_repeat() {
     let (mut devs, conv) = room();
     let a = say(&mut devs, 0, &conv, "v0", None);

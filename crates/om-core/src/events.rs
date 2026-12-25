@@ -46,9 +46,17 @@ impl Hlc {
                 logical: 0,
             }
         } else {
-            Hlc {
-                physical_ms: prev.physical_ms,
-                logical: prev.logical.saturating_add(1),
+            // A full counter carries into the next millisecond: a clock that stood still would make every later change
+            // lose to the earlier one.
+            match prev.logical.checked_add(1) {
+                Some(logical) => Hlc {
+                    physical_ms: prev.physical_ms,
+                    logical,
+                },
+                None => Hlc {
+                    physical_ms: prev.physical_ms.saturating_add(1),
+                    logical: 0,
+                },
             }
         }
     }
@@ -998,5 +1006,11 @@ mod tests {
         let b = Hlc::next(a, 50);
         let c = Hlc::next(b, 100);
         assert!(a < b && b < c);
+        let full = Hlc {
+            physical_ms: 100,
+            logical: u32::MAX,
+        };
+        let carried = Hlc::next(full, 100);
+        assert!(full < carried && carried < Hlc::next(carried, 100));
     }
 }
