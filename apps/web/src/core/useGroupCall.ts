@@ -56,6 +56,7 @@ function wipe(change: GroupCallKeyChange): void {
 
 const toHex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
+/** Core lists the call to show first (ADR-0383 decision 5). */
 function pick(views: readonly GroupCallView[]): GroupCallView | undefined {
   return views.find((v) => v.joined) ?? views.find((v) => v.others.length > 0);
 }
@@ -128,9 +129,13 @@ export function useGroupCall(services: ConversationServices, driver: GroupCallDr
         const current = live.current;
         if (current) {
           await driver.tick(ctx).catch(() => undefined);
-          for (const change of await driver.takeKeys(ctx)) {
-            if (live.current === current && change.conversationId === current.groupId && (current.callId === null || change.callId === current.callId)) {
-              current.callId ??= change.callId;
+          const changes = await driver.takeKeys(ctx);
+          // Which call this is comes from the joined one only: a Room can have others, and they change too.
+          if (current.callId === null) {
+            try { current.callId = driver.view(ctx, current.groupId).find((v) => v.joined)?.callId ?? null; } catch { /* stale context */ }
+          }
+          for (const change of changes) {
+            if (live.current === current && change.conversationId === current.groupId && change.callId === current.callId) {
               // A grant from another host: follow it only if that host comes before this one in the host order; a later host's
               // grant while this device hosts is ignored (ADR-0305 rule 5).
               const yielding = change.kind === "forward" && current.host.hosting();
@@ -240,7 +245,7 @@ export function useGroupCall(services: ConversationServices, driver: GroupCallDr
         const callId = latest.current.get(groupId)?.callId;
         const r = await runGroupAction(services, "group-join-call", { conversationId: groupId, ...(callId === undefined ? {} : { callId }), ...(video ? { video: true } : {}) });
         if (live.current !== entry) return;
-        if (!r.ok) { setError("refused"); stop(); return; }
+        if (!r.ok) { setError(r.refused === "unavailable" ? "connection" : "refused"); stop(); return; }
         setPending(false);
       } catch (e) {
         if (live.current !== entry) return;

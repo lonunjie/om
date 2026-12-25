@@ -318,27 +318,45 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
 
   // ------------------------------------------------------------------------------------------ receive
 
-  /** Poll each per-Room mailbox, give each wrapper to Core, and acknowledge only what Core has made durable. */
-  async function pollRooms(ctx: ProfileExecutionContext): Promise<boolean> {
+  /**
+   * Poll each per-Room mailbox, give each wrapper to Core, and acknowledge only what Core has made durable. `heard`: a mailbox was
+   * read to its end, or there is none.
+   */
+  async function pollRooms(ctx: ProfileExecutionContext): Promise<{ moved: boolean; heard: boolean }> {
     const kv = opts.storage(ctx.profileId);
+    const { mailboxes } = core.status(ctx);
     let moved = false;
-    for (const m of core.status(ctx).mailboxes) {
+    let heard = mailboxes.length === 0;
+    for (const m of mailboxes) {
       const ck = CUR + m.mailbox;
       const cur = await kv.get(ck);
       let after = cur.ok && cur.value !== undefined ? Number(dec.decode(cur.value)) : 0;
       let items;
       try { items = await provider.poll(m.mailbox, after, "relay", m.relayUri); } catch { continue; }
+      let whole = true;
       for (const it of [...items].sort((a, b) => a.seq - b.seq)) {
         if (it.seq <= after) continue;
         const s = await receiveOne(ctx, it.bytes); // a refusal is a drop that changed nothing: the frame is not repeated
-        if (s === "retry") break; // a large frame's blob could not be fetched now: keep it (and what follows) for the next poll
+        if (s === "retry") { whole = false; break; } // a large frame's blob could not be fetched now: keep it (and what follows) for the next poll
         if (s.ok) { emit(ctx.profileId, (await settled(ctx, s)).events); moved = true; }
         after = it.seq;
         await kv.put(ck, enc.encode(String(after)));
         try { await provider.perform({ call: "ack", mailbox: m.mailbox, seq: after, kind: "relay", relayUri: m.relayUri }); } catch { /* the cursor already keeps it from being handled twice */ }
       }
+      heard = heard || whole;
     }
-    return moved;
+    return { moved, heard };
+  }
+
+  /**
+   * What waits in the Rooms, before this device joins a call it knows of: somebody may have been removed while the app was closed or
+   * offline, and the first media key goes to everyone this device counts in the call (ADR-0383). False when no mailbox answered.
+   */
+  async function catchUp(ctx: ProfileExecutionContext): Promise<boolean> {
+    for (let i = 0; ; i++) {
+      const r = await pollRooms(ctx);
+      if (!r.heard || !r.moved || i === 20) return r.heard;
+    }
   }
 
   async function pass(ctx: ProfileExecutionContext): Promise<{ moved: boolean; retry: boolean }> {
@@ -371,7 +389,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
         if ((await provider.retireQueue(q)) === "retired") await core.queueRetired(ctx, q);
       } catch { retry = true; }
     }
-    if (await pollRooms(ctx)) moved = true;
+    if ((await pollRooms(ctx)).moved) moved = true;
     const pumped = await core.lanePump(ctx);
     if (pumped.ok && (pumped.events.length > 0 || pumped.out.length > 0)) { emit(ctx.profileId, (await settled(ctx, pumped)).events); moved = true; }
     // Held frames: ask for the heads they wait for, then retry what a poll or a head may have unblocked.
@@ -446,7 +464,10 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     available,
     do: async (ctx, intent: GroupIntent) => {
       if (!available()) return refused("groups_unavailable");
-      return run(ctx, () => core.do(ctx, intent));
+      return run(ctx, async () => {
+        if (intent.kind === "join_call" && intent.callId !== undefined && !(await catchUp(ctx))) return refused("unavailable");
+        return core.do(ctx, intent);
+      });
     },
     receive: (ctx, from: GroupSender, wire) => (available() ? run(ctx, () => core.receive(ctx, from, wire)) : Promise.resolve(refused("groups_unavailable"))),
     // Base-module queries: they work whether or not the group engine is present (that is their point).

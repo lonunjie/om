@@ -315,7 +315,7 @@ export type GroupEvent =
   | { readonly kind: "call_changed"; readonly conversationId: GroupId; readonly callId: string };
 
 /**
- * One group call as this device sees it. `others` are the DeviceIDs (hex) in the call besides this one; `accounts` holds, in the
+ * One group call as this device sees it. Of several calls of a group Core lists the one to show first (ADR-0383 decision 5). `others` are the DeviceIDs (hex) in the call besides this one; `accounts` holds, in the
  * same order, the account (hex) this device's Room directory holds for each, or `null`. For showing who is there only. Never a key.
  */
 export interface GroupCallView {

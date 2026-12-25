@@ -291,6 +291,28 @@ describe("group driver (scripted Core)", () => {
     expect(again.received).toEqual([]);
   });
 
+  it("reads what waits in the Rooms before it joins a running call, and does not join while no mailbox answers (ADR-0383)", async () => {
+    const core = scripted();
+    core.mailboxes = [{ mailbox: "m1", relayUri: "r1" }, { mailbox: "m2", relayUri: "r2" }];
+    const r = relay();
+    r.boxes.set("m2", [{ seq: 1, bytes: "removal" }]);
+    const up = relay();
+    up.boxes = r.boxes;
+    let down = ["m1", "m2"];
+    r.poll = (mailbox, after) => (down.includes(mailbox) ? Promise.reject(new Error("no answer")) : up.poll(mailbox, after));
+    const heardAtJoin: number[] = [];
+    core.do = () => { heardAtJoin.push(core.received.length); return Promise.resolve(empty); };
+    const d = mk(core, r, createMemoryKv());
+    const join = (callId?: string): Promise<GroupStep> => d.do(ctx, { kind: "join_call", conversationId: asGroupId("aa"), ...(callId === undefined ? {} : { callId }) });
+    expect(await join("11".repeat(16))).toEqual({ ok: false, refused: "unavailable" });
+    expect(heardAtJoin).toEqual([]);
+    expect(await join()).toMatchObject({ ok: true }); // a call of one's own has nobody in it yet
+    down = ["m1"]; // one old Home that never answers again must not end calls
+    expect(await join("11".repeat(16))).toMatchObject({ ok: true });
+    await d.idle();
+    expect(heardAtJoin).toEqual([0, 1]);
+  });
+
   it("after a poll, held frames ask for the missing heads and are retried", async () => {
     const core = scripted();
     core.pendingFrames = 1;

@@ -23,7 +23,7 @@ const STRANGER = "cc".repeat(16);
 const CALL = "11".repeat(16);
 const room = "g1" as GroupId;
 
-function setup(running: GroupCallView[] = []) {
+function setup(running: GroupCallView[] = [], over: { onJoin?: GroupCallKeyChange[]; refuse?: string } = {}) {
   let calls: GroupCallView[] = running;
   let keys: GroupCallKeyChange[] = [];
   const done: unknown[] = [];
@@ -38,6 +38,8 @@ function setup(running: GroupCallView[] = []) {
       do: vi.fn((_ctx: unknown, intent: { kind: string }) => {
         done.push(intent);
         order.push(mesh.start.mock.invocationCallOrder.length === 0 ? -1 : Number.MAX_SAFE_INTEGER);
+        if (intent.kind === "join_call" && over.refuse !== undefined) return Promise.resolve({ ok: false, refused: over.refuse });
+        if (intent.kind === "join_call") keys.push(...(over.onJoin ?? []));
         if (intent.kind === "join_call") calls = [{ callId: CALL, joined: true, others: [PEER, STRANGER], accounts: ["acct-peer", "acct-stranger"], contacts: [true, false] }];
         return Promise.resolve({ ok: true, out: [], events: [] });
       }),
@@ -89,6 +91,36 @@ describe("useGroupCall", () => {
     expect(mesh.close).toHaveBeenCalled();
     expect(sessionBusy()).toBe(false);
     h.unmount();
+  });
+
+  it("takes only the call it joined for its own when another call of the group changes at the same time", async () => {
+    const OTHER = "22".repeat(16);
+    const s = setup([], { onJoin: [
+      { kind: "forget", conversationId: room, callId: OTHER, sender: PEER },
+      { kind: "send", conversationId: room, callId: CALL, kid: 1n, base: new Uint8Array(32).fill(1) },
+    ] });
+    const h = renderHook(() => useGroupCall(s.services, s.driver, undefined));
+    await waitFor(() => { expect(h.result.current).toBeDefined(); });
+    await new Promise((r) => setTimeout(r, 20));
+    act(() => { h.result.current?.join(room, false); });
+    await waitFor(() => { expect(mesh.take).toHaveBeenCalledWith(expect.objectContaining({ kind: "send", callId: CALL })); }, { timeout: 3000 });
+    expect(mesh.take).not.toHaveBeenCalledWith(expect.objectContaining({ callId: OTHER }));
+    act(() => { h.result.current?.leave(); });
+    await waitFor(() => { expect(s.done).toContainEqual(expect.objectContaining({ kind: "leave_call", callId: CALL })); });
+    h.unmount();
+  });
+
+  it("says that the connection failed, not that the group refuses, when the join could not reach a server", async () => {
+    for (const [refuse, error] of [["unavailable", "connection"], ["not_authorized", "refused"]] as const) {
+      const s = setup([], { refuse });
+      const h = renderHook(() => useGroupCall(s.services, s.driver, undefined));
+      await waitFor(() => { expect(h.result.current).toBeDefined(); });
+      await new Promise((r) => setTimeout(r, 20));
+      act(() => { h.result.current?.join(room, false); });
+      await waitFor(() => { expect(h.result.current?.error).toBe(error); });
+      expect(h.result.current?.liveGroup).toBeNull();
+      h.unmount();
+    }
   });
 
   it("joins muted when this account's other device is already in the call, and says why until the person chooses", async () => {
