@@ -1,6 +1,6 @@
 # Design summary: relay_reachability
 
-<!-- sources: 95b25f4cab96657b59d105298747b26a1498655f4400d8a7a327175690ccfa9d -->
+<!-- sources: 3f62bba6a5c9f7f64edfced664615eaa9e40a0e724956b5191487eec1d37f2ce -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Route, mailbox and Beacon delivery code needs the originals in full.
@@ -30,7 +30,7 @@
 - BlobID and digest are stable; the location is a signed, replaceable record; moving copies the same ciphertext and never changes the message. A BlobStore declares no ownership. [REACHABILITY_AND_OBJECT_REPAIR §3; REACHABILITY_AND_OBJECT_REPAIR §4]
 
 ## Free-tier budget (the owner's own Beacon)
-- The Beacon counts itself and holds work in steps: 90% photos, files and new queues; 97% new deposits and introduction requests. Held work gets `quota` with `hard`, and the sender keeps and retries it; drains, acks and reads are never held. [ADR-0356 §Amendment 2026-12-21; ADR-0356 §Amendment 2026-12-22]
+- The Beacon counts itself and holds work in steps: 80% quiet deposits (receipts); 90% photos, files and new queues; 97% new deposits and introduction requests. Held work gets `quota` with `hard`, and the sender keeps and retries it; drains, acks and reads are never held. [ADR-0356 §Amendment 2026-12-21; ADR-0356 §Amendment 2026-12-22]
 - Only the owner can read usage; new figures go in `more_metrics` because shipped readers reject unknown names in `metrics`. [ADR-0356 §Decision; ADR-0356 §Amendment 2026-12-22]
 - A paid path is not built and is the operator's decision. [ADR-0356 §Decision]
 

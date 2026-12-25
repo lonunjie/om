@@ -560,8 +560,9 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
    * goes to the Home that entry names, which is the recipient's own (MULTI_RELAY section 1: the sender deposits to the
    * route the recipient gave). A legacy destination (no `relayUri`, the bare 16-byte mailbox) is at the configured Home and
    * has its capability derived, as before routes existed.
+   * A `quiet` one has its own path and its own back-off: what the Home holds back there must not hold back a message (ADR-0387).
    */
-  async function deposit(targetHex: string, bytesHex: string, relayUri: string | undefined): Promise<NetResult> {
+  async function deposit(targetHex: string, bytesHex: string, relayUri: string | undefined, quiet: boolean): Promise<NetResult> {
     const target = fromHex(targetHex);
     const bytes = fromHex(bytesHex);
     let cap: Uint8Array;
@@ -576,8 +577,8 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     }
     const not = await ready(t);
     if (not) return not;
-    const key = `deposit:${t.base}:${targetHex}`;
-    const r = await mutate(`${t.base}/v1/relay/deposit`, {
+    const key = `${quiet ? "quiet" : "deposit"}:${t.base}:${targetHex}`;
+    const r = await mutate(`${t.base}/v1/relay/deposit${quiet ? "-quiet" : ""}`, {
       method: "POST",
       body: encodeDepositRequest({ requestId: await requestId("deposit", target, bytes), cap, envelope: bytes }),
     }, key, t);
@@ -876,7 +877,7 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
   async function send(call: NetCall, extra: PerformExtra | undefined): Promise<NetResult> {
     try {
       switch (call.call) {
-        case "deposit": return await deposit(call.mailbox, call.bytes, call.relayUri);
+        case "deposit": return await deposit(call.mailbox, call.bytes, call.relayUri, call.quiet === true);
         case "ack": return await ack(call.mailbox, call.seq, call.kind, call.relayUri, call.capability);
         case "open_queue": return await openQueue(call);
         case "admit_device": return await deviceAdmission(call.relayUri, call.admissionHash, true);

@@ -28,6 +28,7 @@ export * from "./NearbyConnect";
 export * from "./typing";
 export * from "./TypingIndicator";
 export * from "./TypingSettings";
+export * from "./ReadReceiptsSetting";
 export * from "./LinkPreviewSetting";
 export * from "./linkPreviewDraft";
 export * from "./mute";

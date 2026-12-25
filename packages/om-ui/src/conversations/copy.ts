@@ -327,8 +327,11 @@ export interface ConversationCopy {
     readonly waitingForPeerRecovery: string;
     readonly sent: string;
     readonly delivered: string;
+    readonly read: string;
     readonly rejected: Readonly<Record<RejectReason, string>>;
   };
+  /** The one switch for read receipts (ADR-0388). */
+  readonly readReceipts: { readonly heading: string; readonly label: string; readonly hint: string; readonly unavailable: string; readonly failed: string };
   /** The quiet line under the timeline while the other person's typing hint is up: "Ana is typing". */
   readonly typingNow: (name: string) => string;
   readonly composer: {

@@ -330,6 +330,7 @@ impl World {
             mailbox: unhex(&s(&route["capability"])).unwrap(),
             relay_uri: Some(s(&route["relayUri"])),
             bytes: w,
+            quiet: false,
         });
         assert!(matches!(r, NetResult::Ok), "{r:?}");
     }

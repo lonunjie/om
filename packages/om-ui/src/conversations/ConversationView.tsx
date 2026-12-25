@@ -23,7 +23,7 @@ import { ExpressiveAsset } from "../expressive/Asset";
 import { ExpressivePickerSheet } from "../expressive/Picker";
 import type { ExpressiveSurface } from "../expressive/host";
 import { MessageAttachments } from "./Attachments";
-import { DeliveryIndicator, RETRYABLE_REASONS, deliveryOf } from "./delivery";
+import { DeliveryIndicator, RETRYABLE_REASONS, deliveryOf, isSettled } from "./delivery";
 import { useConversationView } from "./hooks";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, gistOf } from "./chatContext";
 import { ForwardPicker, forwardable } from "./Forward";
@@ -218,7 +218,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   /** What can be done with one message, the same for its buttons and for the touch menu. */
   const offered = (item: ConversationTimelineItem) => {
     const delivery = item.direction === "outgoing" ? deliveryOf(item.delivery, item.readOnly === true ? undefined : ops.get(item.operationId)) : null;
-    const settled = delivery === null || delivery.kind === "sent" || delivery.kind === "delivered";
+    const settled = delivery === null || isSettled(delivery);
     const live = item.readOnly !== true && view.summary.relationship === "active";
     const canDelete = item.direction === "outgoing" && live && settled;
     return {
@@ -308,7 +308,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
               const joinsPrev = prev !== undefined && prev.direction === item.direction && item.sentAt - prev.sentAt < RUN_GAP_MS;
               const lastOfRun = next === undefined || next.direction !== item.direction || next.sentAt - item.sentAt >= RUN_GAP_MS;
               // A message that is not settled (sending, waiting, refused) always says so, even in the middle of a run.
-              const unsettled = delivery !== null && delivery.kind !== "sent" && delivery.kind !== "delivered";
+              const unsettled = delivery !== null && !isSettled(delivery);
               const timerChange = timerChangeAt(view.timeline, i);
               const { canReact, canEdit, canDelete, canReply, canForward, canCopy, canStar } = offered(item);
               const starred = canStar && stars?.has(item.messageId) === true;

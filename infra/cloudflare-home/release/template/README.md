@@ -53,7 +53,7 @@ Taking release 0.2.0 over 0.1.x adds the temporary file storage (a second Durabl
 Taking release 0.3.0 over 0.2.x adds three more migrations (`v3` usage counter, `v4` recovery store, `v5` push alerts); your queues, messages, blobs and keys are kept. Alerts need the Home's admission value to be set, as for the other owner features.
 Taking release 0.4.0 over 0.3.x adds one more migration (`v6`, the call room for calls past four devices); everything else is kept.
 Taking release 0.5.0 over 0.4.x adds two more migrations (`v7` guests, `v8` channel storage); everything else is kept.
-Taking release 0.6.0 over 0.5.x adds no migration. It lets your other devices share this delivery service, each with an admission of its own that you can end by removing the device.
+Taking release 0.6.0 over 0.5.x adds no migration. It lets your other devices share this delivery service, each with an admission of its own that you can end by removing the device. Delivery receipts no longer wake a closed app.
 
 ## Limits you should know
 

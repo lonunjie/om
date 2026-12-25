@@ -23,7 +23,8 @@ import { OmMark, useScheduledSender } from "@om/ui";
 import { PhotoPicker, PhotoSourceContext, type PreparedPhoto } from "@om/ui";
 import { GuestPhotoCard, photoCardDue, snoozePhotoCard, useMyPhoto, usePhotoCache } from "./photos";
 import { BeaconUpdate, FreeUse, MoreServices, PluginSettings, Portability, type BeaconUpdateServices, type FreeUseServices, type SecretCopyResult } from "@om/ui";
-import { HeadingShift, LinkPreviewSetting } from "@om/ui";
+import { useReadReceipts } from "./useReadReceipts";
+import { HeadingShift, LinkPreviewSetting, ReadReceiptsSetting } from "@om/ui";
 import { NotificationTypes } from "./NotificationTypes";
 import { quietSet, readNotifyTypes, writeNotifyTypes, type NotifyTypes } from "./notifyPrefs";
 import { diagLog } from "./diagLog";
@@ -487,6 +488,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     }
     if (next.size !== seen.size || [...next].some(([id, at]) => seen.get(id) !== at)) setSeenTimes(next);
   }, [seen, digests, chatIds, selected, draftSync]);
+  useReadReceipts(services, selected, selected === null ? undefined : chatDigests.get(selected)?.incomingAt);
   useEffect(() => {
     if (guest === undefined || guest.replied) return;
     let first: number | undefined;
@@ -950,6 +952,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         case "protection": return (
           <>
             <Tiered setting="privacy.protectionLevel"><ProtectionScreen services={services} copy={protectionCopy} /></Tiered>
+            <Tiered setting="privacy.readReceipts"><ReadReceiptsSetting services={services} copy={conversationCopy.readReceipts} /></Tiered>
             <Tiered setting="privacy.linkPreviews"><LinkPreviewSetting on={linkPreviews} onChange={setLinkPreviews} copy={conversationCopy.attachments.linkPreview.setting} /></Tiered>
           </>
         );

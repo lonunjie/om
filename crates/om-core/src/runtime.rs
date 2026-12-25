@@ -250,6 +250,9 @@ struct NetState {
     faults: Vec<Fault>,
     /// Loopback Homes that are down: deposits to them are `unavailable`, and nothing can be drained from them.
     blocked: Vec<String>,
+    /// The loopback Homes are older ones that do not know quiet deposits (ADR-0387).
+    no_quiet: bool,
+    quiet_deposits: u64,
     /// Hashes of the device admissions the loopback Beacon holds (ADR-0377), and why it refuses to change them, if it does.
     device_admissions: std::collections::BTreeSet<Vec<u8>>,
     admission_refusal: Option<NetError>,
@@ -326,6 +329,13 @@ impl LoopbackNetwork {
     /// Give every loopback Home a wall clock (POSIX seconds) so it refuses expired sealed wrappers; `None` stops checking.
     pub fn set_home_clock(&self, now_s: Option<u64>) {
         self.0.borrow_mut().home_now_s = now_s;
+    }
+    /// Make every loopback Home an older one (`true`), or a current one again.
+    pub fn refuse_quiet(&self, on: bool) {
+        self.0.borrow_mut().no_quiet = on;
+    }
+    pub fn quiet_count(&self) -> u64 {
+        self.0.borrow().quiet_deposits
     }
     pub fn deposit_count(&self) -> u64 {
         self.0.borrow().deposits
@@ -655,11 +665,16 @@ impl LoopbackNetwork {
             } if s.blocked.contains(u) => NetResult::Err {
                 error: NetError::Unavailable,
             },
+            NetCall::Deposit { quiet: true, .. } if s.no_quiet => NetResult::Err {
+                error: NetError::NotFound,
+            },
             NetCall::Deposit {
                 mailbox,
                 relay_uri,
                 bytes,
+                quiet,
             } => {
+                s.quiet_deposits += u64::from(*quiet);
                 if let (Some(now), Some(exp)) = (s.home_now_s, crate::flows::wrapper_expiry(bytes))
                     && exp.saturating_add(crate::crypto::delivery::CLOCK_SKEW) < now
                 {

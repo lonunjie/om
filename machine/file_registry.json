@@ -12030,6 +12030,13 @@
       "authority": "canonical_normative"
     },
     {
+      "path": "docs/threat-model/ADVERSARIAL_RESILIENCE.md",
+      "class": "threat_model",
+      "domain": "security_crosscutting",
+      "license": "CC-BY-SA-4.0",
+      "authority": "normative_security_analysis"
+    },
+    {
       "path": "docs/threat-model/METADATA_THREAT_MODEL.md",
       "class": "architecture",
       "domain": "metadata_privacy",
@@ -27099,6 +27106,62 @@
       "domain": "architecture_process",
       "license": "Apache-2.0",
       "authority": "executable_guardrail"
+    },
+    {
+      "path": "apps/web/src/core/useReadReceipts.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/useReadReceipts.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/flows/receipts.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/chat_receipts.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "decisions/ADR-0387-receipts-that-never-ring.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0388-read-receipts-off-and-mutual.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/ReadReceiptsSetting.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/readReceipts.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
     }
   ]
 }

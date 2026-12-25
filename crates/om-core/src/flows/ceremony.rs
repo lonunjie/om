@@ -408,6 +408,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 mailbox: cap.to_vec(),
                 relay_uri: Some(uri.to_string()),
                 bytes,
+                quiet: false,
             },
             Purpose::DepositCeremony {
                 operation_id: op.to_string(),

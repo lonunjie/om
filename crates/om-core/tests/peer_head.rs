@@ -218,6 +218,7 @@ fn deliver(p: &mut Pair, wrapper: &[u8]) {
         mailbox: unhex(&s(&route["capability"])).unwrap(),
         relay_uri: Some(s(&route["relayUri"])),
         bytes: wrapper.to_vec(),
+        quiet: false,
     });
     assert!(matches!(r, NetResult::Ok), "{r:?}");
     p.alice.poll(&p.a);

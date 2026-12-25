@@ -458,7 +458,7 @@ fn a_message_reaches_every_eligible_device_and_one_that_cannot_be_sealed_to_yet_
     );
     assert_eq!(
         delivery_of(&p.alice, &p.a, &p.a_conv, "before the introduction"),
-        DeliveryState::Sent
+        DeliveryState::Delivered
     );
     // From now on both devices get every message, once.
     send(&mut p.alice, &p.a, "m2", &p.a_conv, "to both");
@@ -559,10 +559,10 @@ fn our_other_device_gets_a_copy_and_what_it_sends_appears_once_as_ours() {
         texts(&p.bob, &p.b, &p.b_conv),
         vec!["note to self and Bob".to_string()]
     );
-    // The copy to our own device never decides the message's delivery state.
+    // The copy to our own device never decides the message's delivery state: Bob's receipt does.
     assert_eq!(
         delivery_of(&p.alice, &p.a, &p.a_conv, "note to self and Bob"),
-        DeliveryState::Sent
+        DeliveryState::Delivered
     );
     // Alice2 sends a message in the conversation: Alice's timeline shows it as hers, once, and Bob is not involved.
     let ar = rel(&p.alice, &p.a);
@@ -591,6 +591,7 @@ fn our_other_device_gets_a_copy_and_what_it_sends_appears_once_as_ours() {
             mailbox: unhex(&s(&route["capability"])).unwrap(),
             relay_uri: Some(s(&route["relayUri"])),
             bytes: w.clone(),
+            quiet: false,
         });
         p.alice.poll(&p.a);
     }
@@ -684,6 +685,7 @@ fn crossed(seed: u8) -> bool {
         mailbox: unhex(&s(&route["capability"])).unwrap(),
         relay_uri: Some(s(&route["relayUri"])),
         bytes: w,
+        quiet: false,
     });
     p.alice.poll(&p.a);
     // Now Bob2 reads what Alice sent.
@@ -723,6 +725,7 @@ fn crossed(seed: u8) -> bool {
             mailbox: unhex(&s(&route["capability"])).unwrap(),
             relay_uri: Some(s(&route["relayUri"])),
             bytes: w,
+            quiet: false,
         });
         p.alice.poll(&p.a);
         assert!(texts(&p.alice, &p.a, &p.a_conv).contains(&"first from bob2".to_string()));
@@ -744,6 +747,7 @@ fn crossed(seed: u8) -> bool {
         mailbox: unhex(&s(&route["capability"])).unwrap(),
         relay_uri: Some(s(&route["relayUri"])),
         bytes: w,
+        quiet: false,
     });
     p.alice.poll(&p.a);
     let t = texts(&p.alice, &p.a, &p.a_conv);

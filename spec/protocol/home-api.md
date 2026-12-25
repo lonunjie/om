@@ -46,6 +46,7 @@ Reference HTTP paths are bindings, not semantic authority.
 | Operation | Reference binding | Auth | Request/response body | Required failures |
 |---|---|---|---|---|
 | relay deposit | `POST /v1/relay/deposit` | `deposit_cap` | `RelayDepositRequest -> RelayDepositReceipt` | quota, expired, revoked, payload_too_large, retryable |
+| quiet relay deposit | `POST /v1/relay/deposit-quiet` | `deposit_cap` | `RelayDepositRequest -> RelayDepositReceipt` | as relay deposit; optional feature `om.relay.quiet.v1`; stored and drained the same, but the Home never sends a push for it (ADR-0387); a Home without it answers `not_found` and stores nothing |
 | relay drain | `POST /v1/relay/drain` | `receive_cap` | `RelayDrainRequest -> RelayDrainResponse` | moved, revoked, retryable |
 | relay ack | `POST /v1/relay/ack` | `receive_cap` | `RelayAckRequest -> Empty` | not_found, stale_generation |
 | relay rotate | `POST /v1/relay/rotate` | `receive_cap` | `RelayRotateRequest -> RelayRotateResponse` | revoked, retryable |

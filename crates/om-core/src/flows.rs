@@ -44,6 +44,7 @@ mod owed;
 mod own_devices;
 pub(crate) mod photo;
 pub(crate) mod preferences;
+mod receipts;
 mod recovery_approval;
 mod recovery_attempt;
 #[cfg(feature = "fuzz-entry")]
@@ -345,6 +346,7 @@ fn deposit_call(route: &RelayEntry, bytes: Vec<u8>) -> NetCall {
         mailbox: route.capability.clone(),
         relay_uri: (!route.is_legacy()).then(|| route.relay_uri.clone()),
         bytes,
+        quiet: false,
     }
 }
 
@@ -429,6 +431,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 self.st.app.ops.remove(&operations.remove(0));
             }
             operations.push(op.clone());
+        }
+        // Each look at a chat makes one, and nobody asks about the one before.
+        if kind == "MarkConversationSeen" {
+            self.st.app.ops.retain(|_, r| r.kind != kind);
         }
         self.st.app.ops.insert(
             op.clone(),
@@ -1236,6 +1242,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 conversation_id,
                 allowed,
             } => self.set_contact_allow_calls(conversation_id, *allowed),
+            IntentBody::SetReadReceipts { on } => self.set_read_receipts(*on),
+            IntentBody::MarkConversationSeen { conversation_id } => self.mark_seen(conversation_id),
             IntentBody::SetDisappearingTimer {
                 conversation_id,
                 seconds,
@@ -3669,6 +3677,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 | Purpose::DepositKeys { .. }
                 | Purpose::DepositAcs { .. }
                 | Purpose::DepositPreference { .. }
+                | Purpose::DepositReceipt { .. }
                 | Purpose::DepositRecoveryNotice { .. }
                 | Purpose::DepositRelaySet { .. }
                 | Purpose::DepositReset { .. }
@@ -3680,6 +3689,28 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
         };
         let info = op_of(&entry.purpose);
+        if let Purpose::DepositReceipt {
+            conversation_id,
+            device_id,
+            ids,
+            read,
+        } = &entry.purpose
+        {
+            self.st.app.outbox.remove(pos);
+            match k {
+                K::Done(..) => {}
+                K::Retry | K::MaybeSent => {
+                    self.owe_again(conversation_id, device_id, ids, *read, false);
+                }
+                K::Terminal(RejectReason::NotFound)
+                    if matches!(entry.call, NetCall::Deposit { quiet: true, .. }) =>
+                {
+                    self.owe_again(conversation_id, device_id, ids, *read, true);
+                }
+                K::Terminal(_) => {}
+            }
+            return Ok(());
+        }
         match k {
             K::Retry => {
                 self.note_no_progress(pos);
@@ -3857,6 +3888,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .relationships
             .get_mut(conv)
             .and_then(|r| r.messages.iter_mut().find(|m| m.id == message_id))
+            // What the other person has stays so, whatever becomes of a further copy.
+            && m.delivery != DeliveryState::Delivered
         {
             m.delivery = d;
         }
@@ -3978,6 +4011,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             Purpose::DepositKeys { .. }
             | Purpose::DepositAcs { .. }
             | Purpose::DepositPreference { .. }
+            | Purpose::DepositReceipt { .. }
             | Purpose::DepositRecoveryNotice { .. }
             | Purpose::DepositRelaySet { .. }
             | Purpose::DepositReset { .. }
@@ -5627,6 +5661,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if sibling {
             return self.on_synced_event(conv, &ev, sender, bytes);
         }
+        let reads = self.st.app.tells_read();
         let Some(r) = self.st.app.relationships.get_mut(conv) else {
             return false;
         };
@@ -5710,6 +5745,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 {
                     tombstone_expired(m);
                 }
+                self.st.app.owe_receipt(conv, &sender, &eid);
                 self.st
                     .app
                     .resolve_direct_mutations(conv, ev.event_id, self.now_ms);
@@ -5721,15 +5757,27 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     .direct_mutation(conv, false, &ev, bytes, self.now_ms)
             }
             events::K_RECEIPT => {
-                // `delivered` and `read` both settle an outgoing message at Delivered (the view has no read state).
+                // `delivered` and `read` both settle an outgoing message at Delivered. That it was read is kept only while
+                // this person sends read receipts too (ADR-0388).
+                let read = reads && ev.body.get(0).and_then(|x| x.u()).ok() == Some(receipts::READ);
                 if let Ok(ids) = ev.body.get(1).and_then(|x| x.a()) {
                     for id in ids {
                         if let Ok(b) = id.b() {
                             let id = format!("msg-{}", hex(b));
+                            // It may come while a copy for another device, or the Beacon's answer, is still due.
                             if let Some(m) = r.messages.iter_mut().find(|m| {
-                                m.id == id && m.outgoing && m.delivery == DeliveryState::Sent
+                                m.id == id
+                                    && m.outgoing
+                                    && matches!(
+                                        m.delivery,
+                                        DeliveryState::Sent
+                                            | DeliveryState::PendingNetwork
+                                            | DeliveryState::PendingReconciliation
+                                            | DeliveryState::Delivered
+                                    )
                             }) {
                                 m.delivery = DeliveryState::Delivered;
+                                m.social.read |= read;
                             }
                         }
                     }

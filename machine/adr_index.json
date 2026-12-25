@@ -2455,7 +2455,9 @@
       "date": "",
       "path": "decisions/ADR-0210-push-wake-through-the-persons-own-home.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0387"
+      ]
     },
     {
       "id": "ADR-0211",
@@ -4029,7 +4031,9 @@
       "date": "2026-12-21",
       "path": "decisions/ADR-0356-free-use-ring-batched-counter-on-every-owned-beacon.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0387"
+      ]
     },
     {
       "id": "ADR-0357",
@@ -4282,7 +4286,9 @@
       "path": "decisions/ADR-0379-easy-for-people-without-giving-up-security.md",
       "amends": [],
       "index_title": "Easy for people, without giving up security or efficiency",
-      "amended_by": []
+      "amended_by": [
+        "ADR-0387"
+      ]
     },
     {
       "id": "ADR-0380",
@@ -4369,6 +4375,28 @@
       "status": "Accepted (additive). It makes no security claim: the beta keeps saying \"not independently audited; no security claims\".",
       "date": "2026-12-25",
       "path": "decisions/ADR-0386-folders-for-chats-on-this-device.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0387",
+      "title": "Receipts that never ring",
+      "status": "Accepted for engineering (one additive Home path; no new event, body or validity rule).",
+      "date": "2026-12-25",
+      "path": "decisions/ADR-0387-receipts-that-never-ring.md",
+      "amends": [
+        "ADR-0210",
+        "ADR-0356",
+        "ADR-0379"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0388",
+      "title": "Read receipts: off, mutual, one switch",
+      "status": "Accepted for engineering (no new event, body, Home path or validity rule).",
+      "date": "2026-12-25",
+      "path": "decisions/ADR-0388-read-receipts-off-and-mutual.md",
       "amends": [],
       "amended_by": []
     },

@@ -434,7 +434,7 @@ fn delivery_code(d: &DeliveryState) -> u8 {
         | DeliveryState::PendingReconciliation
         | DeliveryState::WaitingForPeerRecovery => 0,
         DeliveryState::Sent => 1,
-        DeliveryState::Delivered => 2,
+        DeliveryState::Delivered | DeliveryState::Read => 2,
         DeliveryState::Rejected { .. } => 3,
     }
 }

@@ -2,7 +2,7 @@
   "kind": "design_closure_set2",
   "design_only": true,
   "requirements": 433,
-  "threats": 176,
+  "threats": 178,
   "decisions": 240,
   "design_queue_items": 44,
   "security_invariants": 40,
@@ -22,13 +22,13 @@
     },
     {
       "name": "threat_traceability",
-      "threats": 176,
+      "threats": 178,
       "problems": 0
     },
     {
       "name": "decision_adr_index",
       "decisions": 240,
-      "indexed_adrs": 386,
+      "indexed_adrs": 389,
       "problems": 0
     },
     {

@@ -1932,6 +1932,7 @@ fn first_call_answer_selects_one_of_three_independent_offers() {
                 bytes,
                 mailbox,
                 relay_uri,
+                quiet: false,
             } = &op.call
             else {
                 return None;

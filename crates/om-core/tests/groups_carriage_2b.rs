@@ -2006,6 +2006,7 @@ fn route_distribution_survives_offline_expiry_and_restart_with_two_survivors() {
         mailbox: old_cap,
         relay_uri: Some(recovered[0].relay_uri.clone()),
         bytes: vec![1, 2, 3],
+        quiet: false,
     };
     assert_eq!(net.perform(&old_deposit), om_core::host::NetResult::Ok);
     for grant in recovered {

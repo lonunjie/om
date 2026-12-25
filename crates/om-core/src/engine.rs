@@ -3439,6 +3439,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 tx.expire_controller_change();
                 tx.maintain_recovery_record();
                 tx.maintain_relays();
+                tx.maintain_receipts();
                 tx.maintain_calls();
             }
             (v, tx.changed)
@@ -4917,6 +4918,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                             .as_ref()
                             .map(|d| crate::crypto::hex(&d.account_id))
                             .unwrap_or_default();
+                        let reads = st.app.tells_read();
                         Ok(to(&ConversationView {
                             summary: summary(rel, &st.app),
                             own_account: st
@@ -4944,6 +4946,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                                                     &st.app.direct_offers,
                                                     true,
                                                     &me_hex,
+                                                    reads,
                                                 )
                                             })
                                         }),
@@ -4958,6 +4961,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                                                 &st.app.direct_offers,
                                                 false,
                                                 &me_hex,
+                                                reads,
                                             ),
                                         )
                                     },
@@ -5090,6 +5094,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                         .app
                         .privacy_level
                         .unwrap_or(crate::api::PrivacyPolicyLevel::Recommended))),
+                    Query::GetReadReceipts { .. } => Ok(to(&st.app.read_receipts_view())),
                     Query::GetPhoto {
                         conversation_id, ..
                     } => {
@@ -5301,7 +5306,13 @@ fn timeline_item(
     offers: &BTreeMap<Hex, DirectOfferRec>,
     read_only: bool,
     me_account: &str,
+    reads: bool,
 ) -> TimelineItem {
+    let delivery = if reads && m.social.read && m.delivery == DeliveryState::Delivered {
+        DeliveryState::Read
+    } else {
+        m.delivery.clone()
+    };
     let reply = reply_view(m, all);
     let mentions = mention_views(m, me_account);
     let reactions = crate::flows::reaction_views(m);
@@ -5317,7 +5328,7 @@ fn timeline_item(
             expires_at: (m.social.expires_at_s > 0)
                 .then(|| m.social.expires_at_s.saturating_mul(1000)),
             timer_s,
-            delivery: m.delivery.clone(),
+            delivery,
             attachments: crate::flows::attachment_views(m, offers),
             presentation: crate::flows::presentation(m),
             reply,
@@ -5336,7 +5347,7 @@ fn timeline_item(
             expires_at: (m.social.expires_at_s > 0)
                 .then(|| m.social.expires_at_s.saturating_mul(1000)),
             timer_s,
-            delivery: m.delivery.clone(),
+            delivery,
             attachments: crate::flows::attachment_views(m, offers),
             presentation: crate::flows::presentation(m),
             reply,

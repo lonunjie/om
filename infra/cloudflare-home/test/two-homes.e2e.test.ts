@@ -173,8 +173,8 @@ describe.skipIf(!present)("first contact and chat across two Homes", () => {
     // Nothing sensitive at the wrong Home. Bob's requests to Alice's Home are what a stranger may make (a capabilities read, the
     // descriptor read, the MessageRequest, deposits to the routes Alice gave); Alice's to Bob's Home are deposits and the key fetch.
     const kinds = (rs: readonly Req[]): string[] => [...new Set(rs.map((r) => `${r.method} ${r.path.replace(/[0-9a-f]{32}/g, "<id>")}`))].sort();
-    expect(kinds(world.by("bob", a))).toEqual(["GET /.well-known/om-provider-capabilities", "GET /v1/discovery/descriptors/<id>", "POST /v1/intro/requests", "POST /v1/relay/deposit"]);
-    expect(kinds(world.by("alice", b))).toEqual(["GET /.well-known/om-provider-capabilities", "POST /v1/keys/fetch", "POST /v1/relay/deposit"]);
+    expect(kinds(world.by("bob", a))).toEqual(["GET /.well-known/om-provider-capabilities", "GET /v1/discovery/descriptors/<id>", "POST /v1/intro/requests", "POST /v1/relay/deposit", "POST /v1/relay/deposit-quiet"]);
+    expect(kinds(world.by("alice", b))).toEqual(["GET /.well-known/om-provider-capabilities", "POST /v1/keys/fetch", "POST /v1/relay/deposit", "POST /v1/relay/deposit-quiet"]);
     // Nobody's admission secret ever left their own Home, and it was used where it belongs.
     expect(world.log.filter((r) => r.admission && ((r.by === "alice" && r.home !== a.url) || (r.by === "bob" && r.home !== b.url)))).toEqual([]);
     expect(world.by("alice", a).some((r) => r.admission)).toBe(true);

@@ -289,7 +289,7 @@ test("wake socket rings while visible, then an opaque push nudges a hidden tab w
     expect(await counters(bob)).toEqual({ peers: 0, videoPrompts: 0, tracks: [] });
     await bob.getByRole("button", { name: "Decline" }).click();
     await expect(alice.getByText("Call declined", { exact: true })).toBeVisible();
-    const permitted = new Set(["POST /v1/relay/deposit", "POST /v1/relay/drain", "POST /v1/relay/ack", "POST /v1/intro/drain"]);
+    const permitted = new Set(["POST /v1/relay/deposit", "POST /v1/relay/deposit-quiet", "POST /v1/relay/drain", "POST /v1/relay/ack", "POST /v1/intro/drain"]);
     expect([...reading].filter((operation) => !permitted.has(operation))).toEqual([]);
     expect(reading.has("POST /v1/relay/deposit")).toBe(true);
     expect(exposed).toEqual({ clearDescription: false, callUrl: false });

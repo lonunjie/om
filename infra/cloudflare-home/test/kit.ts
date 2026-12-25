@@ -46,6 +46,8 @@ export const bearer = (cap: Uint8Array): Record<string, string> => ({ authorizat
 export const relay = {
   create: (home: Home, c: Caps, requestId = rand(16)) => call(home, "/v1/relay/queues", post(encodeQueueCreate({ requestId, receiveCap: c.receive, depositCap: c.deposit, adminCap: c.admin })), () => undefined),
   deposit: (home: Home, cap: Uint8Array, envelope: Uint8Array, requestId = rand(16)) => call(home, "/v1/relay/deposit", post(encodeDepositRequest({ requestId, cap, envelope })), decodeDepositReceipt),
+  /** ADR-0387: the same request on the path that never wakes anybody. */
+  depositQuiet: (home: Home, cap: Uint8Array, envelope: Uint8Array, requestId = rand(16)) => call(home, "/v1/relay/deposit-quiet", post(encodeDepositRequest({ requestId, cap, envelope })), decodeDepositReceipt),
   drain: (home: Home, cap: Uint8Array, after?: number) => call<RelayDrainResponse>(home, "/v1/relay/drain", post(encodeDrainRequest({ requestId: rand(16), cap, ...(after === undefined ? {} : { after }) })), decodeDrainResponse),
   ack: (home: Home, cap: Uint8Array, ids: Uint8Array[], requestId = rand(16)) => call(home, "/v1/relay/ack", post(encodeAckRequest({ requestId, cap, itemIds: ids })), () => undefined),
   rotate: (home: Home, cap: Uint8Array, requestId = rand(16)) => call(home, "/v1/relay/rotate", post(encodeRotateRequest({ requestId, cap })), decodeRotateResponse),

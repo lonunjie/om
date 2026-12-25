@@ -26,6 +26,12 @@ These notes are written ahead of the release. Nothing has been signed or publish
   - If two people start a call at the same moment, there are two calls. The group shows one of them.
 - **Not every call connects yet.** Help for calls, for networks that block direct calls and for calls with more than 4 devices, is built into setup but switched off ([ADR-0381](../../decisions/ADR-0381-setup-turns-on-help-for-calls.md)). Unless an owner has set it up on their Beacon by hand, devices connect only when they can reach each other directly, and a call with more than 4 devices may not connect them all.
 
+### Messages
+
+- **✓✓ means the other person's device has your message** ([ADR-0387](../../decisions/ADR-0387-receipts-that-never-ring.md)). It never makes a notification. If your Beacon is older than relay 0.6.0, or their app is older than this version, it can come later or not at all.
+- **Read receipts**, if you want them: Settings, Privacy, More ([ADR-0388](../../decisions/ADR-0388-read-receipts-off-and-mutual.md)). Off by default. You see others' only while you send yours. One-to-one chats only.
+- At Hardened and Maximum Privacy no receipts are sent.
+
 ### Your devices
 
 - **New chats** started after linking now appear on your other devices too. Two devices linked earlier that share no chat have to be linked again (remove one, then add it).

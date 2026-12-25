@@ -218,6 +218,9 @@ pub enum NetCall {
         relay_uri: Option<String>,
         #[serde(with = "hexs")]
         bytes: Vec<u8>,
+        /// The Home must not turn this one into a notice (ADR-0387). One that cannot promise that answers `NotFound`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        quiet: bool,
     },
     /// Relay acknowledgement that everything up to `seq` is durably processed (frees relay storage).
     Ack {

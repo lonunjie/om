@@ -35,7 +35,7 @@ export type NetCall =
    * relay_uri, so an adapter can refuse a destination at a Home other than the one it is configured for. Both are
    * absent/legacy only for a pass-2 destination: no `relayUri`, and `mailbox` is the bare 16-byte mailbox id.
    */
-  | { readonly call: "deposit"; readonly mailbox: string; readonly relayUri?: string; readonly bytes: string }
+  | { readonly call: "deposit"; readonly mailbox: string; readonly relayUri?: string; readonly bytes: string; /** Never a notice for the recipient; a Home that cannot promise it answers `not_found` (ADR-0387). */ readonly quiet?: boolean }
   /** `relayUri` names the Home that holds the mailbox (the route Core bound to it); absent for a legacy mailbox and for an introduction mailbox. */
   | { readonly call: "ack"; readonly mailbox: string; readonly seq: number; readonly kind?: MailboxKind; readonly relayUri?: string; readonly capability?: string }
   /**
