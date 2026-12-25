@@ -117,5 +117,6 @@ export function createHomesProvider(offered: readonly HttpProvider[], draining: 
     poll(mailbox: string, after: number, kind?: MailboxKind, relayUri?: string, capability?: string): Promise<readonly Inbound[]> {
       return (kind === "intro" ? first : homeFor(relayUri)).poll(mailbox, after, kind, relayUri, capability);
     },
+    drain: (mailbox, after, relayUri) => homeFor(relayUri).drain(mailbox, after, relayUri),
   };
 }

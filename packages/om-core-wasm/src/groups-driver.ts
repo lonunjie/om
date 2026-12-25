@@ -320,9 +320,9 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
 
   /**
    * Poll each per-Room mailbox, give each wrapper to Core, and acknowledge only what Core has made durable. `heard`: a mailbox was
-   * read to its end, or there is none.
+   * read to its end, or there is none. With `ask`, a provider that can tell a failed read from an empty mailbox has to.
    */
-  async function pollRooms(ctx: ProfileExecutionContext): Promise<{ moved: boolean; heard: boolean }> {
+  async function pollRooms(ctx: ProfileExecutionContext, ask = false): Promise<{ moved: boolean; heard: boolean }> {
     const kv = opts.storage(ctx.profileId);
     const { mailboxes } = core.status(ctx);
     let moved = false;
@@ -332,8 +332,11 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
       const cur = await kv.get(ck);
       let after = cur.ok && cur.value !== undefined ? Number(dec.decode(cur.value)) : 0;
       let items;
-      try { items = await provider.poll(m.mailbox, after, "relay", m.relayUri); } catch { continue; }
       let whole = true;
+      try {
+        if (ask && provider.drain) ({ items, complete: whole } = await provider.drain(m.mailbox, after, m.relayUri));
+        else items = await provider.poll(m.mailbox, after, "relay", m.relayUri);
+      } catch { continue; }
       for (const it of [...items].sort((a, b) => a.seq - b.seq)) {
         if (it.seq <= after) continue;
         const s = await receiveOne(ctx, it.bytes); // a refusal is a drop that changed nothing: the frame is not repeated
@@ -354,7 +357,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
    */
   async function catchUp(ctx: ProfileExecutionContext): Promise<boolean> {
     for (let i = 0; ; i++) {
-      const r = await pollRooms(ctx);
+      const r = await pollRooms(ctx, true);
       if (!r.heard || !r.moved || i === 20) return r.heard;
     }
   }

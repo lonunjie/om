@@ -119,6 +119,8 @@ describe("useGroupCall", () => {
       act(() => { h.result.current?.join(room, false); });
       await waitFor(() => { expect(h.result.current?.error).toBe(error); });
       expect(h.result.current?.liveGroup).toBeNull();
+      act(() => { h.result.current?.join(room, false); }); // the person can try again
+      await waitFor(() => { expect(s.done.filter((i) => (i as { kind: string }).kind === "join_call")).toHaveLength(2); });
       h.unmount();
     }
   });

@@ -101,6 +101,8 @@ export interface QueueRetirement {
 export interface HttpProvider extends Provider, CallMediaProvider {
   /** Routes for new mailboxes at this Home (Provider.allocateRoutes, always present here). */
   allocateRoutes(count: number, held?: readonly string[]): Promise<readonly RouteOffer[]>;
+  /** `poll` that says whether the Home answered (Provider.drain, always present here). Never throws. */
+  drain(mailbox: string, after: number, relayUri?: string): Promise<{ readonly items: readonly Inbound[]; readonly complete: boolean }>;
   prepareRoomRoute(): RoomRouteMint;
   mintRoomRoute(plan: RoomRouteMint): Promise<RoomRouteOffer | undefined>;
   revokeDeposit(grant: DepositRevocation): Promise<void>;
@@ -485,18 +487,24 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
   async function poll(mailboxHex: string, after: number, kind: MailboxKind = "relay", relayUri?: string, capability?: string): Promise<readonly Inbound[]> {
     if (kind === "intro") return (await introDrain(mailboxHex, after)).items;
     if (capability !== undefined && capability !== "") return pollWithCapability(mailboxHex, after, relayUri, capability);
+    return (await drainOwn(mailboxHex, after, false)).items;
+  }
+
+  /** `ask`: the caller needs the Home's own answer, so a wake socket's word is not enough and a failure is never taken for one. */
+  async function drainOwn(mailboxHex: string, after: number, ask: boolean): Promise<{ items: readonly Inbound[]; complete: boolean }> {
     const mailbox = fromHex(mailboxHex);
-    if ((await ensureQueue(mailbox, mailboxHex)) !== "ok") return [];
+    if ((await ensureQueue(mailbox, mailboxHex)) !== "ok") return { items: [], complete: false };
     // A live wake socket for this mailbox vouches that nothing newer exists: skip the request. Otherwise drain as always.
     hub.watch(mailboxHex, after);
-    if (hub.quiet(mailboxHex, after)) return [];
+    if (!ask && hub.quiet(mailboxHex, after)) return { items: [], complete: true };
     const caps = await mailboxCaps(await secret(), mailbox);
     const out: Inbound[] = [];
     const ids = ackIds.get(mailboxHex) ?? new Map<number, Uint8Array>();
     let cursor = after;
+    let complete = true;
     for (let i = 0; i < MAX_PAGES; i++) {
       const page = await drainPage(caps.receive, cursor);
-      if (!page) break;
+      if (!page) { complete = false; break; }
       for (const it of page.items) {
         if (it.seq <= after) continue;
         ids.set(it.seq, it.id);
@@ -506,8 +514,8 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
       cursor = page.next;
     }
     ackIds.set(mailboxHex, ids);
-    hub.drained(mailboxHex, out.reduce((m, i) => Math.max(m, i.seq), 0));
-    return out;
+    if (complete || !ask) hub.drained(mailboxHex, out.reduce((m, i) => Math.max(m, i.seq), 0));
+    return { items: out, complete };
   }
 
   /** Core acknowledges cumulatively ("everything up to seq is processed"); the Home acknowledges item ids. */
@@ -981,5 +989,6 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
       return result;
     },
     poll: (mailbox, after, kind, relayUri, capability) => poll(mailbox, after, kind, relayUri, capability).catch(() => []),
+    drain: (mailbox, after) => drainOwn(mailbox, after, true).catch(() => ({ items: [], complete: false })),
   };
 }

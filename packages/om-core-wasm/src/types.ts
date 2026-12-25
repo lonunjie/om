@@ -127,6 +127,12 @@ export interface Provider {
   recoveryPlace?(): Promise<RecoveryPlace | null>;
   poll(mailbox: string, after: number, kind?: MailboxKind, relayUri?: string, capability?: string): Promise<readonly Inbound[]>;
   /**
+   * `poll` of one of the person's own relay mailboxes for a caller that must know whether the Home answered. It always asks the
+   * Home. `complete` is false when a request failed: `items` then holds only what was read before it, and none does not mean that
+   * nothing waits. A provider without it is asked with `poll`, whose rejected promise means the same.
+   */
+  drain?(mailbox: string, after: number, relayUri?: string): Promise<{ readonly items: readonly Inbound[]; readonly complete: boolean }>;
+  /**
    * Allocates routes for `count` new mailboxes: a fresh random 16-byte `mailbox` id (hex) for Core to poll, and the
    * `relayUri` and deposit `capability` (hex) peers will use to reach it. Core binds its delivery keys to exactly
    * these. Local work only (no network). `held` names the Home (relayUri) of every offer Core already holds, so a provider with
