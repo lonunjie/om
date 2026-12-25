@@ -1,6 +1,7 @@
 // Starred messages (ADR-0385), at a phone and a desktop width: star from the message, open the list, jump to the message, kept
 // over a reload, and a message deleted for everyone leaves the list.
 import { expect, test } from "@playwright/test";
+import { pressMessageAction } from "./helpers.ts";
 import { inviteAndChat, shot } from "./invite-flow.ts";
 
 const BASE = "http://localhost:4177";
@@ -16,7 +17,7 @@ test("a message is starred, found in Starred messages and gone once deleted, on 
     await alice.getByRole("textbox", { name: /message/i }).fill(text);
     await alice.getByRole("button", { name: /send/i }).click();
     await expect(bob.getByRole("log").getByText(text)).toBeVisible({ timeout: 60_000 });
-    await alice.getByRole("button", { name: `Star: ${text}` }).click();
+    await pressMessageAction(alice.getByRole("button", { name: `Star: ${text}` }));
     await expect(alice.getByRole("button", { name: `Unstar: ${text}` })).toBeVisible();
 
     await alice.goto("/");
@@ -28,7 +29,7 @@ test("a message is starred, found in Starred messages and gone once deleted, on 
     const log = alice.getByRole("log", { name: "Messages" });
     await expect(log.locator("li[data-found=true]")).toContainText(text);
 
-    await alice.getByRole("button", { name: `Delete: ${text}` }).click();
+    await pressMessageAction(alice.getByRole("button", { name: `Delete: ${text}` }));
     await alice.getByRole("button", { name: "Delete for everyone" }).click();
     await expect(log.getByText(text)).toHaveCount(0, { timeout: 60_000 });
     // On a phone the chat covers the list: go back to it.

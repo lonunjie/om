@@ -39,7 +39,8 @@ test("a chat is pinned and marked unread from its row, on a phone and a desktop 
   await menu.getByRole("button", { name: "Pin", exact: true }).click();
   await expect(row).toHaveAttribute("data-pinned", "true");
 
-  // Both are kept on this device.
+  // Both are kept on this device, sealed in the background: give it a moment before the page goes.
+  await bob.waitForTimeout(1000);
   await bob.reload();
   await expect(row).toHaveAttribute("data-pinned", "true", { timeout: 60_000 });
   await expect(row).toHaveAttribute("data-unread", "true");

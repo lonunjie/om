@@ -49,5 +49,6 @@ test("a folder is made, used, renamed and deleted, on a phone and a desktop widt
     await bob.keyboard.press("Escape");
     await expect(folders).toHaveCount(0);
     await expect(row).toBeVisible();
+    await bob.waitForTimeout(1000);
   }
 });
