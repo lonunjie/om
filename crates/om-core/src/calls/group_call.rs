@@ -161,6 +161,9 @@ pub(crate) struct GroupCall {
     /// The highest join number seen per device: a rejoin must be higher (rule 1, F3).
     last_join: BTreeMap<[u8; 16], u8>,
     last_seq: BTreeMap<[u8; 16], u32>,
+    /// Devices heard in the call whose join never came, with the join number they last spoke under. Not kept over a
+    /// restart.
+    unheard: BTreeMap<[u8; 16], u8>,
     held: Vec<Held>,
     /// The `key_epoch` messages of my newest generation, as sent; resent unchanged (rule 4) to a committer that merged
     /// its Commit after this device had already rekeyed for it.
@@ -211,6 +214,7 @@ impl GroupCall {
             gone: BTreeSet::new(),
             last_join: BTreeMap::new(),
             last_seq: BTreeMap::new(),
+            unheard: BTreeMap::new(),
             held: Vec::new(),
             last_sent: Vec::new(),
             lagging: BTreeMap::new(),
@@ -664,15 +668,19 @@ impl GroupCall {
         }
         self.last_seq.insert(sender, signal.seq);
         self.heard(now_ms);
-        // Everybody's first join looks alike. A signal of a device whose first join never came shows that this device
-        // came late and cannot tell who started the call: it names nobody (ADR-0383).
-        let first_join = signal.seq == 0 && matches!(signal.body, GroupBody::Joined { .. });
-        if !first_join && !self.last_join.contains_key(&sender) {
-            self.starter = None;
-        }
         let Ok(p) = Participation::new(sender, signal.join) else {
             return vec![Effect::Dropped("malformed")];
         };
+        // Everybody's first join looks alike, so a device that came late may have taken a later joiner for the starter.
+        // Only a newcomer is told a join again: being told one it never heard shows that it was not there at the start,
+        // and it names nobody (ADR-0383). Any other signal may just as well follow a join that was lost on the way.
+        if !self.last_join.contains_key(&sender) {
+            let heard = self.unheard.insert(sender, p.join) == Some(p.join);
+            let again = signal.seq > 0 && (p.join == 1 || heard);
+            if again && matches!(signal.body, GroupBody::Joined { .. }) {
+                self.starter = None;
+            }
+        }
         let mut out = Vec::new();
         if self.lagging.get(&sender).is_some_and(|e| mls_epoch >= *e) {
             self.lagging.remove(&sender);
@@ -793,6 +801,7 @@ impl GroupCall {
             return vec![Effect::Dropped("key_id_prefix_clash")];
         }
         self.last_join.insert(p.device, p.join);
+        self.unheard.remove(&p.device);
         if starts && self.starter.is_none() && self.peers.is_empty() && self.me.is_none() {
             self.starter = Some(p.device);
         }
@@ -1375,14 +1384,64 @@ mod tests {
 
     #[test]
     fn a_device_that_came_late_does_not_take_the_next_joiner_for_the_starter() {
+        for rejoined in [false, true] {
+            let mut room = Room::new(3);
+            look(&mut room, 1_000);
+            room.join(0);
+            if rejoined {
+                room.leave(0);
+                room.join(0);
+            }
+            // Device 2 comes to the Room now; what it is told at once is lost.
+            room.calls[2] = GroupCall::observe([9; 16], vec![5; 32], dev(2), 3);
+            for i in [0, 1] {
+                room.calls[i].room.remove(&dev(2));
+                room.calls[i].room_devices([dev(0), dev(1), dev(2)].into(), 1_000);
+                room.calls[i].tick(1_000);
+            }
+            room.join(1);
+            assert_eq!(room.calls[2].starter, Some(dev(1)), "all it heard so far");
+            // The next time device 0 tells it of the call, it knows that somebody was there before device 1.
+            look(&mut room, 6_000);
+            assert!(room.calls[2].peers.contains_key(&dev(0)));
+            assert_eq!(room.calls[2].starter, None);
+            assert_eq!(room.calls[1].starter, Some(dev(0)));
+            assert_eq!(room.calls[0].starter, Some(dev(0)));
+        }
+    }
+
+    #[test]
+    fn a_device_that_missed_another_persons_first_join_still_knows_the_starter() {
         let mut room = Room::new(3);
+        look(&mut room, 1_000);
         room.join(0);
-        // Device 2 comes to the Room now and has not heard of the call.
-        room.calls[2] = GroupCall::observe([9; 16], vec![5; 32], dev(2), 3);
+        assert_eq!(room.calls[2].starter, Some(dev(0)));
+        // Device 1's first join does not reach device 2; the keys that follow it do.
+        let mut effects = room.calls[1].join(Some(1), &mut rng()).unwrap();
+        let Some(Effect::Send(first)) = effects.first() else {
+            panic!("a join is said first");
+        };
+        assert!(matches!(
+            GroupSignal::decode(first).unwrap().body,
+            GroupBody::Joined { .. }
+        ));
+        let Effect::Send(first) = effects.remove(0) else {
+            unreachable!()
+        };
+        let out = room.calls[0].receive(dev(1), 3, &first, 1_000, &mut rng());
+        room.apply(0, out);
+        room.apply(1, effects);
+        assert!(
+            room.calls[2].last_seq.contains_key(&dev(1)),
+            "it did hear device 1"
+        );
+        assert!(!room.calls[2].last_join.contains_key(&dev(1)));
+        assert_eq!(room.calls[2].starter, Some(dev(0)));
+        // Nor does device 1's next join, a new one, make it forget.
+        room.leave(1);
         room.join(1);
-        assert_eq!(room.calls[2].starter, None);
-        assert_eq!(room.calls[1].starter, Some(dev(0)));
-        assert_eq!(room.calls[0].starter, Some(dev(0)));
+        assert!(room.calls[2].peers.contains_key(&dev(1)));
+        assert_eq!(room.calls[2].starter, Some(dev(0)));
     }
 
     #[test]
