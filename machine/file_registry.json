@@ -12023,6 +12023,13 @@
       "authority": "canonical_normative"
     },
     {
+      "path": "docs/threat-model/ADVERSARIAL_RESILIENCE.md",
+      "class": "threat_model",
+      "domain": "security_crosscutting",
+      "license": "CC-BY-SA-4.0",
+      "authority": "normative_security_analysis"
+    },
+    {
       "path": "docs/threat-model/METADATA_THREAT_MODEL.md",
       "class": "architecture",
       "domain": "metadata_privacy",
