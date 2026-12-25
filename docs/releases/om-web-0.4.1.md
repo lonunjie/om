@@ -15,6 +15,13 @@ These notes are written ahead of the release. Nothing has been signed or publish
 - **An invited person who already uses OM** is asked before a new account is made, and can still switch to their existing OM afterwards.
 - **A backup Beacon** is refused in the same Cloudflare account as the main one, because both would fail together.
 
+### Chats
+
+- **Pin** a chat or group to keep it first, or **mark it as unread** ([ADR-0384](../../decisions/ADR-0384-pin-a-chat-and-mark-it-unread-on-this-device.md)). Right click or press and hold its row, or open its details or the group's page.
+- **Starred messages:** star a message and find it again in one list ([ADR-0385](../../decisions/ADR-0385-starred-messages-on-this-device.md)).
+- **Folders** for chats, groups and channels ([ADR-0386](../../decisions/ADR-0386-folders-for-chats-on-this-device.md)). A chat can be in several, and deleting a folder deletes no chat.
+- Pins, unread marks, stars and folders are kept on this device only. They are not sent to anyone, not in a backup, and do not appear on your other devices.
+
 ### Group calls
 
 - **Group calls can now be started and joined.** In a new group, and in an older one, whoever may send messages may start a call ([ADR-0382](../../decisions/ADR-0382-who-may-start-a-group-call.md)). An older app has group calls off or does not show the call until it is updated.
@@ -29,11 +36,12 @@ These notes are written ahead of the release. Nothing has been signed or publish
 ### Messages
 
 - **✓✓ means the other person's device has your message** ([ADR-0387](../../decisions/ADR-0387-receipts-that-never-ring.md)). It never makes a notification. If your Beacon is older than relay 0.6.0, or their app is older than this version, it can come later or not at all.
-- **Read receipts**, if you want them: Settings, Privacy, More ([ADR-0388](../../decisions/ADR-0388-read-receipts-off-and-mutual.md)). Off by default. You see others' only while you send yours. One-to-one chats only.
+- **Read receipts**, if you want them: Settings, Privacy, More ([ADR-0388](../../decisions/ADR-0388-read-receipts-off-and-mutual.md)). Off by default. You see others' only while you send yours. One-to-one chats only. Like ✓✓, "Read" needs the updated Beacon to arrive without waiting for a reply: with an older one it goes along with the next message.
 - At Hardened and Maximum Privacy no receipts are sent.
 
 ### Your devices
 
+- **Already set up in Safari?** On an iPhone or iPad, the Home Screen app now asks this on first run, because the two keep separate data. It leads to adding the Home Screen app as a device: copy the link in Safari and approve there ([ADR-0389](../../decisions/ADR-0389-already-set-up-in-safari.md)).
 - **New chats** started after linking now appear on your other devices too. Two devices linked earlier that share no chat have to be linked again (remove one, then add it).
 - **Groups** follow to your other devices once every device in the group has confirmed that its app supports it; until then the group page says who it is waiting for. A group that asks for an administrator's approval still waits for it.
 - **Removing a device** also ends its use of your Beacon, once the device you set the Beacon up on is online.

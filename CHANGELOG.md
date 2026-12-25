@@ -1,3 +1,13 @@
+# 2026-12-25 PHT — Pins, unread marks, starred messages, folders and a Safari question (not released)
+
+- **Pin a chat or mark it unread** ([ADR-0384](decisions/ADR-0384-pin-a-chat-and-mark-it-unread-on-this-device.md)), from the chat's row, its details or the group's page.
+- **Star a message** and find it in Starred messages ([ADR-0385](decisions/ADR-0385-starred-messages-on-this-device.md)).
+- **Folders** for chats, groups and channels ([ADR-0386](decisions/ADR-0386-folders-for-chats-on-this-device.md)).
+- Pins, unread marks, stars and folders stay on this device only: not sent, not in a backup, not on your other devices.
+- **On an iPhone or iPad, the Home Screen app asks "Already set up in Safari?"** on first run, and the Add a device page can copy its link ([ADR-0389](decisions/ADR-0389-already-set-up-in-safari.md)).
+- Delivery and read receipts are in the 2026-12-24 relay 0.6.0 entry below.
+- Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-25 PHT — Group calls can be started and joined (not released)
 
 - **Group calls can now be started and joined** by whoever may send messages in the group ([ADR-0382](decisions/ADR-0382-who-may-start-a-group-call.md)). Each device in a call has its own tile; a person's further device reads as the same person.

@@ -3,6 +3,11 @@
 // test fails when the version in package.json has none. The technical notes stay in docs/releases/.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
   "0.4.1": [
+    "New: pin a chat, mark it unread, star messages and sort chats into folders. These stay on this device only.",
+    "New: ✓✓ shows that the other person's device has your message.",
+    "New: read receipts for one-to-one chats. They are off until you turn them on, and you see others' only while you send yours.",
+    "With a Beacon that has not been updated, these receipts can wait until the next message you send that person.",
+    "On an iPhone or iPad, OM on your home screen now asks Already set up in Safari? and helps you add it as a device.",
     "New: group calls. Anyone who can send messages in a group can start one, others can join it, and each device in it has its own tile.",
     "Some networks still block calls, and a group call with more than 4 devices may not connect them all yet.",
     "Fixed: one member's clock could stop other people's edits, removed reactions or changed votes in a group from taking effect.",
