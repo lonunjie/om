@@ -48,8 +48,11 @@ All **proposed**. Constitution P-09 applies: one plain action, no settings a per
   allowance, so they do not protect against a flood. A backup's address stays out of public and group links.
 - **R3. Filter before the Beacon.** Optional custom domain with a per-source rate limit in front of the Beacon, `workers.dev` off.
   Refused requests then never reach the Beacon. It needs a domain, helps little against many sources, and must stay optional.
-- **R4. Block means revoke.** Blocking a person or removing a contact also revokes their deposit capability at the Beacon, and the
-  Beacon answers them without storing. This needs a distinct capability per relationship in the build; confirm that first.
+- **R4. Cutting someone off is Block, then Move (decided 2026-12-25; no new action).** A blocked contact is left out of address
+  updates (`carries_control`, read in the code; a test is still wanted), so after a move they do not learn the new address. It holds
+  only if the block is on each of the person's devices, since blocks are not synced, and if they share no group: a group member
+  gets that group's route. Revoking the deposit capability was rejected: the Beacon has no id to revoke one relationship's
+  capability, retiring the mailbox is noticed and may not be reversible, and refused requests would still count.
 - **R5. Tighten first contact under attack.** Turn on the designed ladder (INVITES §6): contacts and referrals only, then proof of
   work. Ordinary people should never see it.
 - **R6. Guest budget.** A share of the day's allowance per guest, so one guest cannot spend the host's.
@@ -59,9 +62,9 @@ All **proposed**. Constitution P-09 applies: one plain action, no settings a per
 - **R9. An address that cannot be guessed.** Today a Beacon is `om-relay` (or `om-relay-2` to `-9`) under the account's name, so
   the account name gives the address away. Give new Beacons a long random part. It protects against guessing, not against anyone
   who holds a link. The code that finds an existing Beacon by name must accept both forms.
-- **R10. A signpost for those who missed a move.** A static file, which a provider serves without running code, holding the new
-  address sealed to each contact. It is read only when the Beacon does not answer. It needs its own design first: nothing may
-  publish a stable relationship mailbox or show how many contacts someone has.
+- **R10. A signpost for those who missed a move: dropped (2026-12-25).** It gives no protection: a hostile contact could read
+  their own entry, and a stranger learns nothing either way. A move already leaves the new address waiting at each contact's
+  Beacon, so it would help only in rare missed cases, at the cost of another public file and its metadata.
 
 Invitations are best shared privately: a public link gives a stranger the address. Say so where a public or group link is made.
 Nothing on a free provider address can be filtered before the Beacon counts the request.
