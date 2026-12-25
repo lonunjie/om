@@ -37,7 +37,7 @@ work lasts longest. It protects against heavy honest use. It does **not** protec
 
 ## 3. What to build, in order
 
-All **proposed**. Constitution P-09 applies: one plain action, no settings a person has to understand.
+All **proposed** unless marked. Constitution P-09 applies: one plain action, no settings a person has to understand.
 
 - **R1. Notice and move.** When the usage meter shows an abnormal rate of refused or unknown requests, say so plainly and offer
   "Move to a new address": a new Beacon, the move that exists, then delete the old one. Deleting it is part of the action, because a
@@ -59,9 +59,9 @@ All **proposed**. Constitution P-09 applies: one plain action, no settings a per
 - **R7. Find and contain a leak.** Fresh links after a move; a warning before posting a link publicly; when the source is unknown,
   tell contacts the new address in batches, so a new flood points at the batch that leaked it.
 - **R8. A second reference provider**, and a drill that moves a real person there.
-- **R9. An address that cannot be guessed.** Today a Beacon is `om-relay` (or `om-relay-2` to `-9`) under the account's name, so
-  the account name gives the address away. Give new Beacons a long random part. It protects against guessing, not against anyone
-  who holds a link. The code that finds an existing Beacon by name must accept both forms.
+- **R9. An address that cannot be guessed.** **Built** (ADR-0390) for Beacons made with the Cloudflare sign-in: the name ends
+  in a long random part. It protects against guessing, not against anyone who holds a link. Older Beacons (`om-relay`, or
+  `om-relay-2` to `-9`) keep their names, which the account name gives away.
 - **R10. A signpost for those who missed a move: dropped (2026-12-25).** It gives no protection: a hostile contact could read
   their own entry, and a stranger learns nothing either way. A move already leaves the new address waiting at each contact's
   Beacon, so it would help only in rare missed cases, at the cost of another public file and its metadata.

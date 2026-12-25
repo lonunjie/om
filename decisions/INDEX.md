@@ -396,3 +396,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0387 — Receipts that never ring](ADR-0387-receipts-that-never-ring.md)
 - [ADR-0388 — Read receipts: off, mutual, one switch](ADR-0388-read-receipts-off-and-mutual.md)
 - [ADR-0389 — The Home Screen app asks whether OM is already set up in Safari](ADR-0389-already-set-up-in-safari.md)
+- [ADR-0390 — A new Beacon's address cannot be guessed](ADR-0390-beacon-names-that-cannot-be-guessed.md)

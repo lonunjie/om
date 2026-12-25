@@ -87,10 +87,10 @@ async function answer(context: BrowserContext, account: FakeAccount): Promise<vo
     return route.fulfill({ status: 404, json: { success: false } });
   });
   // The Beacons themselves, while the account holds them.
-  await context.route(/^https:\/\/om-relay(-2)?\.mine\.workers\.dev\//, async (route) => {
+  await context.route(/^https:\/\/om-relay(-2|-[a-z2-7]{16})?\.mine\.workers\.dev\//, async (route) => {
     const url = new URL(route.request().url());
     const script = url.hostname.split(".")[0] ?? "";
-    const at = HOMES[script];
+    const at = HOMES[script] ?? (script.length === "om-relay-".length + 16 ? HOMES["om-relay-2"] : undefined); // a new Beacon has a random name
     if (at === undefined || !account.scripts.has(script)) return route.abort();
     const headers = route.request().headers();
     const shown = headers["om-admission"], now = account.admissions.get(script);

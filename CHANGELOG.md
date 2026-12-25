@@ -2,6 +2,7 @@
 
 - **Pin a chat or mark it unread** ([ADR-0384](decisions/ADR-0384-pin-a-chat-and-mark-it-unread-on-this-device.md)), from the chat's row, its details or the group's page.
 - **Star a message** and find it in Starred messages ([ADR-0385](decisions/ADR-0385-starred-messages-on-this-device.md)).
+- **A new Beacon gets an address that cannot be guessed** from the account's name ([ADR-0390](decisions/ADR-0390-beacon-names-that-cannot-be-guessed.md)). Existing Beacons keep theirs.
 - **Folders** for chats, groups and channels ([ADR-0386](decisions/ADR-0386-folders-for-chats-on-this-device.md)).
 - Pins, unread marks, stars and folders stay on this device only: not sent, not in a backup, not on your other devices.
 - **On an iPhone or iPad, the Home Screen app asks "Already set up in Safari?"** on first run, and the Add a device page can copy its link ([ADR-0389](decisions/ADR-0389-already-set-up-in-safari.md)).

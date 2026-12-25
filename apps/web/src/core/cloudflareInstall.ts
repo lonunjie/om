@@ -372,8 +372,11 @@ export interface ReplaceBeacon {
   readonly deleting?: (script: string) => void;
 }
 
-const SCRIPT_BASE = "om-relay";
-const SCRIPT_NAME = /^om-relay(?:-[2-9])?$/;
+// A new Beacon's name ends in 16 random base32 characters (80 bits, ADR-0390), so an account's name does not give its address away.
+// Older Beacons are `om-relay` or `om-relay-2` to `-9` and stay the person's own. The pass-through allows the same names.
+const SCRIPT = "om-relay(?:-(?:[2-9]|[a-z2-7]{16}))?";
+const SCRIPT_NAME = new RegExp(`^${SCRIPT}$`);
+const freshScriptName = (): string => `om-relay-${Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => "abcdefghijklmnopqrstuvwxyz234567"[b % 32]).join("")}`;
 const ADMISSION = /^[0-9a-f]{64}$/;
 // The person's own address on their account's workers.dev name: composed, not a hard-coded endpoint.
 const SECURE = "https";
@@ -474,9 +477,8 @@ export async function deployRelay(
   let replaced: Record<string, unknown> | undefined;
   let doomed = false;
   if (replace === undefined) {
-    const free = [SCRIPT_BASE, ...Array.from({ length: 8 }, (_, i) => `${SCRIPT_BASE}-${String(i + 2)}`)].find((n) => !used.has(n));
-    if (free === undefined) return { kind: "no_free_name" };
-    scriptName = free;
+    scriptName = freshScriptName();
+    if (used.has(scriptName)) return { kind: "no_free_name" }; // never in practice; never replace what is there
   } else {
     // What was confirmed, when this is the account it was confirmed for.
     const agreed = replace.confirmed?.accountId === accountId ? replace.confirmed : undefined;
@@ -543,7 +545,7 @@ export async function deployRelay(
 export function relayAddress(baseUrl: string): { readonly scriptName: string; readonly subdomain: string } | undefined {
   let u: URL;
   try { u = new URL(baseUrl); } catch { return undefined; }
-  const m = /^(om-relay(?:-[2-9])?)\.([a-z0-9-]{1,63})\.workers\.dev$/.exec(u.hostname);
+  const m = new RegExp(`^(${SCRIPT})\\.([a-z0-9-]{1,63})\\.workers\\.dev$`).exec(u.hostname);
   return u.protocol !== "https:" || u.port !== "" || u.pathname !== "/" || m === null ? undefined : { scriptName: m[1] as string, subdomain: m[2] as string };
 }
 

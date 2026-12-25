@@ -3955,7 +3955,9 @@
       "date": "2026-12-19",
       "path": "decisions/ADR-0349-cloudflare-sign-in-setup-without-a-code-host-account.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0390"
+      ]
     },
     {
       "id": "ADR-0350",
@@ -3997,7 +3999,8 @@
       "path": "decisions/ADR-0353-setup-pass-through-on-the-web-app-site.md",
       "amends": [],
       "amended_by": [
-        "ADR-0381"
+        "ADR-0381",
+        "ADR-0390"
       ]
     },
     {
@@ -4249,7 +4252,8 @@
       ],
       "index_title": "Setup names Cloudflare and explains the Beacon",
       "amended_by": [
-        "ADR-0377"
+        "ADR-0377",
+        "ADR-0390"
       ]
     },
     {
@@ -4407,6 +4411,19 @@
       "date": "2026-12-25",
       "path": "decisions/ADR-0389-already-set-up-in-safari.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0390",
+      "title": "A new Beacon's address cannot be guessed",
+      "status": "Accepted (by delegation, 2026-12-25; builds R9 of [`ADVERSARIAL_RESILIENCE.md`](../docs/threat-model/ADVERSARIAL_RESILIENCE.md)). It makes n",
+      "date": "2026-12-25",
+      "path": "decisions/ADR-0390-beacon-names-that-cannot-be-guessed.md",
+      "amends": [
+        "ADR-0349",
+        "ADR-0353",
+        "ADR-0376"
+      ],
       "amended_by": []
     }
   ]

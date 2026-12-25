@@ -196,15 +196,17 @@ describe("deployment into the person's own account", () => {
       if (c.path.endsWith("/workers/subdomain") && c.method === "GET") return json({ success: false, errors: [{ code: 10007 }] }, 404);
       if (c.path.endsWith("/workers/subdomain") && c.method === "PUT") return json({ success: true, result: { subdomain: "om-k2x9q" } });
       if (c.path.endsWith("/workers/scripts") && c.method === "GET") return json({ success: true, result: [{ id: "om-relay" }, { id: "my-site" }] });
-      if (c.path.endsWith("/workers/scripts/om-relay-2") && c.method === "PUT") return json({ success: true, result: { id: "om-relay-2" } });
-      if (c.path.endsWith("/workers/scripts/om-relay-2/subdomain") && c.method === "POST") return json({ success: true, result: { enabled: true } });
+      if (/\/workers\/scripts\/om-relay-[a-z2-7]{16}$/.test(c.path) && c.method === "PUT") return json({ success: true, result: {} });
+      if (/\/workers\/scripts\/om-relay-[a-z2-7]{16}\/subdomain$/.test(c.path) && c.method === "POST") return json({ success: true, result: { enabled: true } });
       return undefined;
     });
     const r = await deployRelay({ apiBase: "https://api.example/client/v4", token: "tok", fetch: fetchFn }, RELEASE, HEX, { randomName: () => "om-k2x9q" });
-    expect(r).toEqual({ kind: "deployed", scriptName: "om-relay-2", baseUrl: "https://om-relay-2.om-k2x9q.workers.dev" });
+    const name = r.kind === "deployed" ? r.scriptName : "";
+    expect(name).toMatch(/^om-relay-[a-z2-7]{16}$/);
+    expect(r).toEqual({ kind: "deployed", scriptName: name, baseUrl: `https://${name}.om-k2x9q.workers.dev` });
     expect(calls.every((c) => c.auth === "Bearer tok")).toBe(true);
     expect(calls.some((c) => c.method === "PUT" && c.path.endsWith("/scripts/om-relay"))).toBe(false); // the existing Worker is left alone
-    const upload = calls.find((c) => c.method === "PUT" && c.path.endsWith("/scripts/om-relay-2"));
+    const upload = calls.find((c) => c.method === "PUT" && c.path.endsWith(`/scripts/${name}`));
     const form = upload?.body as FormData;
     expect(JSON.parse(await (form.get("metadata") as Blob).text())).toEqual(uploadMetadata(RELEASE.config, HEX));
     const file = form.get("worker.js") as File;
@@ -302,6 +304,15 @@ describe("deployment into the person's own account", () => {
     expect((await deployRelay({ ...at, fetch: present([]).fetchFn }, RELEASE, HEX, { accountId: ACCT, otherThan: "other" })).kind).toBe("deployed");
   });
 
+  it("finds a Beacon with a random name like an older one, and gives each new one another (ADR-0390)", async () => {
+    const named = "om-relay-abcdefgh234567qr";
+    expect(await deployRelay({ ...at, fetch: present([{ id: named }]).fetchFn }, RELEASE, HEX, { accountId: ACCT, stopIfPresent: true })).toEqual({ kind: "existing", account: { id: ACCT }, scripts: [named] });
+    const again = present([{ id: named, migration_tag: "v2" }]);
+    expect(await deployRelay({ ...at, fetch: again.fetchFn }, RELEASE, HEX, { accountId: ACCT, replace: { mode: "start_over", confirmed: { accountId: ACCT, script: named } } })).toMatchObject({ kind: "deployed", scriptName: named });
+    const names = await Promise.all([1, 2].map(async () => { const r = await deployRelay({ ...at, fetch: present([]).fetchFn }, RELEASE, HEX, { accountId: ACCT }); return r.kind === "deployed" ? r.scriptName : ""; }));
+    expect(new Set(names).size).toBe(2);
+  });
+
   it("stops and creates nothing when the account already has an OM Beacon this device did not make, and carries on past its own (ADR-0376)", async () => {
     const account = () => api((c) => {
       if (c.path.endsWith("/workers/scripts") && c.method === "GET") return json({ success: true, result: [{ id: "my-site" }, { id: "om-relay" }] });
@@ -319,7 +330,7 @@ describe("deployment into the person's own account", () => {
     made.add(`${ACCT}/om-relay`);
     const own = account();
     expect((await deployRelay({ ...at, fetch: own.fetchFn }, RELEASE, HEX, { accountId: ACCT, stopIfPresent: true, madeHere })).kind).toBe("deployed");
-    expect(made.has(`${ACCT}/om-relay-2`)).toBe(true);
+    expect([...made].filter((k) => new RegExp(`^${ACCT}/om-relay-[a-z2-7]{16}$`).test(k))).toHaveLength(1);
   });
 });
 

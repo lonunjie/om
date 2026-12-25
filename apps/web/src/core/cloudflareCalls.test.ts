@@ -71,13 +71,19 @@ describe("the build's part", () => {
   });
 });
 
+/** A new Beacon's script name (ADR-0390). */
+const FRESH = /^om-relay-[a-z2-7]{16}$/;
+
 describe("a new Beacon", () => {
   it("gets a forwarding app and a TURN key of its own, their secrets only as secret bindings in the one upload", async () => {
     const a = account({ scripts: ["my-site"] });
-    expect(await deployRelay(a.api, RELEASE, HEX, { calls: CALLS })).toEqual({ kind: "deployed", scriptName: "om-relay", baseUrl: BEACON });
+    const r = await deployRelay(a.api, RELEASE, HEX, { calls: CALLS });
+    const name = r.kind === "deployed" ? r.scriptName : "";
+    expect(name).toMatch(FRESH);
+    expect(r).toEqual({ kind: "deployed", scriptName: name, baseUrl: `https://${name}.mine.workers.dev` });
     expect(Object.keys(a.sent()).sort()).toEqual(["OM_ADMISSION", ...SECRETS].sort());
     expect(a.sent()).toMatchObject({ OM_REALTIME_APP_ID: a.things.sfu_apps[0]?.uid, OM_REALTIME_TURN_KEY_ID: a.things.turn_keys[0]?.uid, OM_REALTIME_API_BASE: CALLS.apiBase, OM_MEDIA_STUN: CALLS.stun });
-    expect(a.things.sfu_apps[0]?.name).toBe("OM calls (om-relay)");
+    expect(a.things.sfu_apps[0]?.name).toBe(callsName(name));
     expect(a.log.join("\n")).not.toContain("5".repeat(20)); // no secret in an address
   });
 
@@ -92,11 +98,11 @@ describe("a new Beacon", () => {
 
   it("asks the account for nothing while the build does not", async () => {
     const a = account();
-    expect(await deployRelay(a.api, RELEASE, HEX)).toEqual({ kind: "deployed", scriptName: "om-relay", baseUrl: BEACON });
+    expect((await deployRelay(a.api, RELEASE, HEX)).kind).toBe("deployed");
     expect(a.log.some((l) => l.includes("realtime"))).toBe(false);
   });
 
-  it("takes back what it made when the upload is refused, but not after a lost answer; the next try clears its own leftovers only", async () => {
+  it("takes back what it made when the upload is refused, but not after a lost answer; the next try, under a new name, touches none of them", async () => {
     const no = account({ upload: 400 });
     expect(await deployRelay(no.api, RELEASE, HEX, { calls: CALLS })).toMatchObject({ kind: "failed", step: "upload" });
     expect(no.things.sfu_apps).toEqual([]);
@@ -104,7 +110,8 @@ describe("a new Beacon", () => {
     lost.things.sfu_apps.push({ uid: "e".repeat(32), name: "My own app" }, { uid: "f".repeat(32), name: callsName("om-relay-2") });
     await deployRelay(lost.api, RELEASE, HEX, { calls: CALLS });
     await deployRelay(lost.api, RELEASE, HEX, { calls: CALLS });
-    expect(lost.things.sfu_apps.map((x) => x.name)).toEqual(["My own app", callsName("om-relay-2"), callsName("om-relay")]);
+    expect(lost.things.sfu_apps.slice(0, 2).map((x) => x.name)).toEqual(["My own app", callsName("om-relay-2")]);
+    expect(lost.log.filter((l) => l.startsWith("DELETE /realtime/sfu_apps"))).toEqual([]);
   });
 });
 

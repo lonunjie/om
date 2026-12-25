@@ -16,7 +16,7 @@ const PREFIX = "/cf-setup/client/v4";
 const UPSTREAM = "https://api.cloudflare.com/client/v4";
 const MAX_BODY = 12 * 1024 * 1024; // the relay Worker upload is well under this; Cloudflare's free plan caps a Worker at 3 MB
 const ACCOUNT = "[0-9a-f]{32}";
-const SCRIPT = "om-relay(?:-[2-9])?"; // the names the installer may use (cloudflareInstall.ts), never a Worker it did not make
+const SCRIPT = "om-relay(?:-(?:[2-9]|[a-z2-7]{16}))?"; // the names the installer may use (cloudflareInstall.ts), never a Worker it did not make
 const REALTIME = "(?:sfu_apps|turn_keys)";
 
 /** method, path pattern (after PREFIX), the only query allowed, and the body type it must carry ("" = no body). */

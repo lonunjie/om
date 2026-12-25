@@ -47,6 +47,8 @@ describe("setup pass-through", () => {
       ["POST", `/accounts/${ACCT}/realtime/turn_keys`, { "content-type": "application/json" }, '{"name":"x"}'],
       ["DELETE", `/accounts/${ACCT}/realtime/sfu_apps/${ACCT}`],
       ["DELETE", `/accounts/${ACCT}/workers/scripts/om-relay?force=true`],
+      ["PUT", `/accounts/${ACCT}/workers/scripts/om-relay-abcdefgh234567qr`, { "content-type": mpType }, mpBody],
+      ["DELETE", `/accounts/${ACCT}/workers/scripts/om-relay-abcdefgh234567qr?force=true`],
     ];
     for (const [method, path, headers, body] of cases) {
       const u = upstream();
@@ -84,6 +86,7 @@ describe("setup pass-through", () => {
       ["PUT", `/accounts/${ACCT}/workers/scripts/someone-elses-worker`, { "content-type": "application/json" }, "{}"], // only OM's names
       ["PUT", `/accounts/${ACCT}/workers/scripts/om-relay-10`, { "content-type": "application/json" }, "{}"],
       ["GET", `/accounts/${ACCT}/workers/scripts/om-relay/content`],
+      ["DELETE", `/accounts/${ACCT}/workers/scripts/om-relay-abcdefgh234567q?force=true`],
       ["GET", "/accounts/not-an-account/workers/subdomain"],
       ["GET", `/accounts/${ACCT}/workers/scripts/someone-elses-worker/settings`],
       ["PATCH", `/accounts/${ACCT}/workers/scripts/om-relay/settings`, { "content-type": "application/json" }, "{}"],
