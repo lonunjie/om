@@ -3,9 +3,10 @@
 // own safaridriver: the Home Screen step, first run, a message through the local test Beacon, and layout.
 // Needs the relay-e2e build served on 4177 and the test Beacon on 8788.
 // Usage: node apps/web/ci/ios-simulator-check.mjs <simulator udid> <out dir>
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { driver, sendMessage, walkSetup } from "./smoke-flow.mjs";
 
 const [udid, out] = process.argv.slice(2);
@@ -23,7 +24,8 @@ async function wd(method, path, body) {
 
 let session;
 let d;
-const shot = async (name) => { execFileSync("xcrun", ["simctl", "io", udid, "screenshot", join(out, `${name}.png`)]); };
+// Not execFileSync: a blocked event loop misses safaridriver closing an idle connection, and the next call reuses it ("fetch failed").
+const shot = async (name) => { await promisify(execFile)("xcrun", ["simctl", "io", udid, "screenshot", join(out, `${name}.png`)]); };
 const findings = [];
 const layout = async (where) => {
   const l = await d.call("layout");
@@ -73,5 +75,5 @@ try {
 } finally {
   if (session) await wd("DELETE", session).catch(() => undefined);
 }
-if (failed) { console.error(failed.message); process.exit(1); }
+if (failed) { console.error(failed.message, failed.cause ?? ""); process.exit(1); }
 process.exit(0);
