@@ -1835,6 +1835,11 @@ impl RoomCalls {
             .collect()
     }
 
+    /// Whether the others in some call still count this device in after a restart (see [`GroupCall::left_by_restart`]).
+    pub(crate) fn cut_short(&self) -> bool {
+        self.calls.values().any(|c| c.cut_short.is_some())
+    }
+
     pub(crate) fn rooms(&self) -> BTreeSet<Vec<u8>> {
         self.calls.keys().map(|(c, _)| c.clone()).collect()
     }

@@ -586,9 +586,12 @@ impl<R: RngCore + CryptoRng> Core<R> {
         });
         let now_ms = self.clock.now_ms();
         // A call this device was in when the app stopped: the others hear at the next start that it left (ADR-0383).
+        // Another group step may have read the kept calls first: then they are in memory and it is still unsaid.
         let cut_short = self.group_calls_enabled
-            && !self.room_calls.contains_key(&ctx.profile_id)
-            && self.slot(ctx)?.state.app.group_calls_cut_short();
+            && match self.room_calls.get(&ctx.profile_id) {
+                Some(calls) => calls.cut_short(),
+                None => self.slot(ctx)?.state.app.group_calls_cut_short(),
+            };
         if !open && !cut_short && !self.slot(ctx)?.state.app.group_converge_due(now_ms) {
             return Ok((Ok(vec![]), Step::default()));
         }

@@ -292,3 +292,20 @@ fn the_call_with_more_people_shows_before_one_persons_older_call() {
     assert_eq!(calls.view(&ps[phone])[0].call_id, call);
     assert_eq!(calls.view(&ps[1])[0].call_id, call, "the one it is in");
 }
+
+#[test]
+fn a_message_sent_right_after_a_restart_does_not_keep_the_seat_in_the_call() {
+    let (_net, mut ps) = world("mid-message-first");
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let all = [0, 1, 2];
+    let (calls, _) = two_in_a_call(&mut ps, &conv, &all);
+    restart(&mut ps[1]);
+    let text = GroupIntent::SendText {
+        conversation_id: conv.clone(),
+        text: "hi".into(),
+    };
+    ps[1].dob(text).unwrap();
+    talk_it_out(&mut ps, &all);
+    assert_eq!(calls.view(&ps[0])[0].others, Vec::<Id>::new());
+    assert_eq!(calls.view(&ps[2])[0].others, vec![id(&ps[0])]);
+}
