@@ -1,3 +1,11 @@
+# 2026-12-25 PHT — Group calls can be started and joined (not released)
+
+- **Group calls can now be started and joined** by whoever may send messages in the group ([ADR-0382](decisions/ADR-0382-who-may-start-a-group-call.md)). Each device in a call has its own tile; a person's further device reads as the same person.
+- A newcomer or a reloaded app finds a running call ([ADR-0383](decisions/ADR-0383-a-running-group-call-is-found-by-late-devices.md)). Members on older versions do not tell newcomers about a call.
+- **Fixed:** one member's clock could block others' edits, reaction removals and vote changes in a group.
+- Help for calls on restricted networks and past 4 devices is built into setup but off ([ADR-0381](decisions/ADR-0381-setup-turns-on-help-for-calls.md)), so not every call connects.
+- Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-25 PHT — Help for calls comes with the Beacon (built, switched off; not released)
 
 - **Setting up or updating a Beacon can now also turn on what calls need**: carrying group calls with more than 4 devices, and connecting calls across networks that block them ([ADR-0381](decisions/ADR-0381-setup-turns-on-help-for-calls.md)). It is made in the person's own Cloudflare account by the same sign-in. A Beacon that is there already can turn it on in Settings, Your Beacon, More.

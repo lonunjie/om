@@ -15,14 +15,21 @@ These notes are written ahead of the release. Nothing has been signed or publish
 - **An invited person who already uses OM** is asked before a new account is made, and can still switch to their existing OM afterwards.
 - **A backup Beacon** is refused in the same Cloudflare account as the main one, because both would fail together.
 
+### Group calls
+
+- **Group calls can now be started and joined.** In a new group, and in an older one, whoever may send messages may start a call ([ADR-0382](../../decisions/ADR-0382-who-may-start-a-group-call.md)). An older app has group calls off or does not show the call until it is updated.
+- **Call tiles:** each device in the call has its own tile, with the person's name and how its connection is doing.
+- **One person shows as one person**: your other device (or someone else's) is marked as such under the same name, the call counts people, and a second device of yours joins with its microphone off.
+- **Finding a running call:** Someone who joins the group, a newly linked device and an app that was reloaded also see a call that is already running, with these limits:
+  - Somebody in the call must have this version too, or a newcomer does not see it. It usually shows at once, sometimes only after up to 10 minutes.
+  - An app that is reloaded during a call leaves the call; join it again. If the app is not opened again, the others may go on seeing that device in the call.
+  - If two people start a call at the same moment, there are two calls. The group shows one of them.
+- **Not every call connects yet.** Help for calls, for networks that block direct calls and for calls with more than 4 devices, is built into setup but switched off ([ADR-0381](../../decisions/ADR-0381-setup-turns-on-help-for-calls.md)). Unless an owner has set it up on their Beacon by hand, devices connect only when they can reach each other directly, and a call with more than 4 devices may not connect them all.
+
 ### Your devices
 
 - **New chats** started after linking now appear on your other devices too. Two devices linked earlier that share no chat have to be linked again (remove one, then add it).
 - **Groups** follow to your other devices once every device in the group has confirmed that its app supports it; until then the group page says who it is waiting for. A group that asks for an administrator's approval still waits for it.
-- **Group calls** show one person as one person: your other device (or someone else's) is marked as such under the same name, the call counts people, and a second device of yours joins with its microphone off. Someone who joins the group, a newly linked device and an app that was reloaded also see a call that is already running, with these limits:
-  - Somebody in the call must have this version too, or a newcomer does not see it. It usually shows at once, sometimes only after up to 10 minutes.
-  - An app that is reloaded during a call leaves the call; join it again. If the app is not opened again, the others may go on seeing that device in the call.
-  - If two people start a call at the same moment, there are two calls. The group shows one of them.
 - **Removing a device** also ends its use of your Beacon, once the device you set the Beacon up on is online.
 - After updating, a profile cannot be opened by an older version of OM.
 
@@ -35,6 +42,10 @@ These notes are written ahead of the release. Nothing has been signed or publish
 
 - **Reloading on the way to your own setup:** an invited person who chose it is no longer shown the Join screen again after a reload.
 - **Setting up your own from an invitation:** someone who chose this instead of joining now finishes it after the Cloudflare sign-in, instead of landing back on the Join screen.
+
+### Group changes are no longer lost
+
+- A change made right after seeing someone else's change no longer loses to it, and one member's clock can no longer stop other people's edits, reaction removals or vote changes from taking effect.
 
 ### Typed words are kept
 

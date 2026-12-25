@@ -3,6 +3,9 @@
 // test fails when the version in package.json has none. The technical notes stay in docs/releases/.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
   "0.4.1": [
+    "New: group calls. Anyone who can send messages in a group can start one, others can join it, and each device in it has its own tile.",
+    "Some networks still block calls, and a group call with more than 4 devices may not connect them all yet.",
+    "Fixed: one member's clock could stop other people's edits, removed reactions or changed votes in a group from taking effect.",
     "Words you type are now kept in several cases where they could be lost, such as while OM locks or a channel post is being sent.",
     "Setup now says where the button goes, Continue to Cloudflare, and explains what a Beacon is.",
     "Setting up on a second device with the same Cloudflare account now says You already use OM, and offers to add the device instead of starting another OM.",
