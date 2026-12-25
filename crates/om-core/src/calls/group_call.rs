@@ -664,6 +664,12 @@ impl GroupCall {
         }
         self.last_seq.insert(sender, signal.seq);
         self.heard(now_ms);
+        // Everybody's first join looks alike. A signal of a device whose first join never came shows that this device
+        // came late and cannot tell who started the call: it names nobody (ADR-0383).
+        let first_join = signal.seq == 0 && matches!(signal.body, GroupBody::Joined { .. });
+        if !first_join && !self.last_join.contains_key(&sender) {
+            self.starter = None;
+        }
         let Ok(p) = Participation::new(sender, signal.join) else {
             return vec![Effect::Dropped("malformed")];
         };
@@ -1365,6 +1371,18 @@ mod tests {
         }
         assert!(room.calls[0].newcomers.is_empty() && room.calls[1].newcomers.is_empty());
         assert_eq!(room.calls[3].peers.len(), 2);
+    }
+
+    #[test]
+    fn a_device_that_came_late_does_not_take_the_next_joiner_for_the_starter() {
+        let mut room = Room::new(3);
+        room.join(0);
+        // Device 2 comes to the Room now and has not heard of the call.
+        room.calls[2] = GroupCall::observe([9; 16], vec![5; 32], dev(2), 3);
+        room.join(1);
+        assert_eq!(room.calls[2].starter, None);
+        assert_eq!(room.calls[1].starter, Some(dev(0)));
+        assert_eq!(room.calls[0].starter, Some(dev(0)));
     }
 
     #[test]
