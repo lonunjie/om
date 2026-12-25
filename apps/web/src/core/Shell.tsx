@@ -10,6 +10,7 @@ import { parseGroupLink, webGroupLink } from "../invite/groupLink";
 import { parseChannelLink } from "../channels/link";
 import type { ChannelStore } from "../channels/types";
 import { useIncomingShare, type IncomingShare, type ShareStore } from "../share/incomingShare";
+import { flushSync } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type MessageId, type OperationId } from "@om/platform-api";
 import {
@@ -29,6 +30,7 @@ import { diagLog } from "./diagLog";
 import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
 import { pinnedFirst, type OrganizeControl } from "@om/ui";
+import { StarredList, starKey, type StarControl } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
 import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy } from "../copy/en";
@@ -108,6 +110,9 @@ export interface DraftSync {
   readonly savePinned?: (conversationId: ConversationId, pinned: boolean) => void;
   readonly loadUnread?: () => Promise<ReadonlySet<ConversationId>>;
   readonly saveUnread?: (conversationId: ConversationId, unread: boolean) => void;
+  /** Starred messages on this device as `starKey` strings (ADR-0385). Without them no star is offered. */
+  readonly loadStarred?: () => Promise<ReadonlySet<string>>;
+  readonly saveStarred?: (key: string, starred: boolean) => void;
 }
 
 const NO_STAGED: readonly StagedItem[] = [];
@@ -400,6 +405,26 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       markedUnread: markedUnread.has(id),
       setMarkedUnread: (on) => { markUnread(id, on); },
     };
+  };
+  // Starred messages (ADR-0385): pointers kept on this device; the list reads the messages as they are now.
+  const [starred, setStarred] = useState<ReadonlySet<string> | null>(null);
+  const [showStarred, setShowStarred] = useState(false);
+  useEffect(() => {
+    setStarred(null); setShowStarred(false);
+    if (draftSync?.loadStarred === undefined) return;
+    let live = true;
+    draftSync.loadStarred().then((saved) => { if (live) setStarred(saved); }, () => { if (live) setStarred(new Set()); });
+    return () => { live = false; };
+  }, [draftSync]);
+  const saveStarred = draftSync?.saveStarred;
+  const starsOn = saveStarred !== undefined && starred !== null;
+  const setStar = (key: string, on: boolean): void => {
+    saveStarred?.(key, on);
+    setStarred((prev) => { const next = new Set(prev ?? []); if (on) next.add(key); else next.delete(key); return next; });
+  };
+  const starsFor = (id: ConversationId): StarControl | undefined => !starsOn ? undefined : {
+    has: (message) => starred.has(starKey(id, message)),
+    set: (message, on) => { setStar(starKey(id, message), on); },
   };
   const chatsBeforeAccept = useRef<readonly string[]>([]);
   // A search hit names a message too; it is kept in memory only (never in the address) and dropped when the chat changes.
@@ -706,6 +731,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       out.push({ id: "new-group", kind: "action", label: groupsCopy.newGroup.action, keywords: groupsKeywords, run: () => { if (made === services.ctx) { setOmniOpen(false); startNewGroup(); } } });
     }
     out.push({ id: "chats", kind: "action", label: t.omniActions.chats, keywords: t.omniKeywords.chats, run: () => { go(CHATS); } });
+    if (starsOn) out.push({ id: "starred", kind: "action", label: conversationCopy.star.title, run: () => { setOmniOpen(false); go(CHATS); setShowStarred(true); } });
     out.push({ id: "settings", kind: "setting", label: t.omniActions.settings, keywords: t.omniKeywords.settings, run: () => { go({ kind: "settings", page: "menu" }); } });
     // Every page by its new name, and every old page name as its own result that opens the page on that section.
     for (const page of ALL_PAGES) if (pageOn(page)) out.push({ id: `settings-${page}`, kind: "setting", label: t.settingsPages[page].title, keywords: settingsSearchWords(page, sectionOn), run: () => { openSettings(page); } });
@@ -724,7 +750,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     if (onAddProfile !== undefined) out.push({ id: "add-profile", kind: "action", label: t.addProfile, keywords: t.settingsKeywords.addProfile, run: onAddProfile });
     if (safetyCode !== undefined) out.push({ id: "safety-code", kind: "setting", label: t.safetyCode.action, keywords: t.settingsKeywords.recovery, run: () => { go({ kind: "safety-code" }); } });
     return out;
-  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openSettings, installState.kind, channels, channelSurface.rows, channelSurface.canCreate]);
+  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openSettings, installState.kind, channels, channelSurface.rows, channelSurface.canCreate, starsOn]);
   // A pasted invitation link is explicit intent: it is offered first and leads to the sheet with the link already in place.
   const omniDynamic = useCallback((query: string): readonly OmniEntry[] => {
     const [command, ...words] = query.trim().toLowerCase().split(/\s+/);
@@ -1100,7 +1126,13 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                 <Button variant="quiet" onClick={() => { select(contact.id); }}>{callCopy.missedFrom(shownName(contact))}</Button>
               </div>;
             }) : null}
-            {split !== null && !emptyInviteFirst ? (showArchived ? (
+            {split !== null && !emptyInviteFirst ? (showStarred && starsOn ? (
+              <StarredList services={services} stars={starred} copy={conversationCopy} onBack={() => { setShowStarred(false); }}
+                chats={(chatRows ?? []).map((c) => { const n = contactNames.of(c.id); return { id: c.id, name: n === null ? shownName(c) : groupsCopy.sameName.of(shownName(c), n.index, n.of), group: selectedIsGroup(c.id) }; })}
+                // Cleared first, so that asking for the same message again brings it into view again.
+                onOpen={(chat, message) => { flushSync(() => { setHitFocus(null); }); setHitFocus({ chat, messageId: message, ctx: services.ctx }); select(chat); }}
+                onUnstar={(chat, message) => { setStar(starKey(chat, message), false); }} />
+            ) : showArchived ? (
               <section className="om-conv-archived" aria-labelledby="om-conv-archived-h">
                 <div className="om-page om-conv-archived__head">
                   <Button variant="quiet" onClick={() => { setShowArchived(false); }}>{conversationCopy.list.hideArchived}</Button>
@@ -1112,6 +1144,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               <>
                 <ConversationList key="chats" organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(withChannels(split.shown, channelSurface.rows), pinned ?? new Set())} selectedId={selected} onSelect={select} copy={conversationCopy} digests={new Map([...digests, ...channelSurface.digests])} drafts={drafts} unread={new Map([...unread, ...channelSurface.unread])} marks={new Map([...groupRows.marks, ...channelSurface.marks])} markIcons={channelSurface.markIcons} sameNameCopy={groupsCopy.sameName} muted={mutedNow} />
                 {split.archived.length === 0 ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowArchived(true); }}>{conversationCopy.list.showArchived(split.archived.length)}</Button></div>}
+                {!starsOn || starred.size === 0 ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowStarred(true); }}>{conversationCopy.star.title}</Button></div>}
               </>
             )) : null}
           </>
@@ -1132,10 +1165,11 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               mute={muteFor(selected)}
               archive={archiveFor(selected)}
               organize={organizeFor(selected)}
+              stars={starsFor(selected)}
             />
           ) : (
             <ConversationView key={selected} sameName={contactNames.of(selected)}
-              {...(showPhotoCard ? { footer: <GuestPhotoCard inviter={peerName} onPick={changePhoto} onLater={() => { snoozePhotoCard(services.ctx.profileId, Date.now()); setPhotoCardTick((n) => n + 1); }} /> } : {})} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} organize={organizeFor(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
+              {...(showPhotoCard ? { footer: <GuestPhotoCard inviter={peerName} onPick={changePhoto} onLater={() => { snoozePhotoCard(services.ctx.profileId, Date.now()); setPhotoCardTick((n) => n + 1); }} /> } : {})} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} organize={organizeFor(selected)} stars={starsFor(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
               callActions={calls === undefined ? undefined : (contact) => contact.allowCalls === undefined ? null : (
                 <div className="om-call__controls">
                   <IconButton label={callCopy.audio} icon={<Icon name="phone" />} onClick={() => { calls.start(contact, "audio"); }} />

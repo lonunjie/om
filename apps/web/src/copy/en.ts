@@ -127,6 +127,7 @@ export const conversationCopy: ConversationCopy = {
     done: (n) => `Forwarded to ${n}`,
     failed: "The message could not be forwarded.",
   },
+  star: { star: "Star", unstar: "Unstar", marked: "Starred", title: "Starred messages", back: "Back to chats", empty: "No starred messages" },
   messageActions: { title: "Message options", close: "Close", copyText: "Copy text", copied: "Copied", copyFailed: "The message could not be copied." },
   react: {
     action: "React",
@@ -1116,6 +1117,7 @@ export const groupsCopy: GroupsCopy = {
     empty: "No messages yet. Say hello.", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(ms)),
     composerLabel: "Message the group", placeholder: "Message", send: "Send", more: "More", moreClose: "Close", sendFailed: "That was not sent. Try again.",
     paused: "The group is being updated. You can write again in a moment.", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
+    star: { star: "Star", unstar: "Unstar", marked: "Starred" },
     pin: { pin: "Pin for everyone", unpin: "Unpin for everyone", label: "Pinned messages", pinned: "Pinned", attachment: "Attachment", all: (n) => `All pinned (${String(n)})`, failed: "That pin did not change. Try again." },
     removed: "Removed by an admin",
     remove: { action: "Remove for everyone", ask: "Remove this message for everyone?", note: "It is removed from this group on people’s devices. Anyone may already have read or copied it.", confirm: "Remove", failed: "That message was not removed. Try again." },

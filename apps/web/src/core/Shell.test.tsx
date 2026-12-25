@@ -409,6 +409,27 @@ describe("pin and mark unread (ADR-0384)", () => {
   });
 });
 
+describe("starred messages (ADR-0385)", () => {
+  it("lists a stored star and opens the chat it is in", async () => {
+    const profileId = asProfileId("me");
+    const client = createHarness({ env: {}, clock: () => 1000 });
+    client.seedProfile({ profileId, label: "Me", conversations: [contact("bob", "Bob", "see you at six")] });
+    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+    const view = await client.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: asConversationId("bob") });
+    const draftSync = {
+      load: () => Promise.resolve(new Map()), save: () => undefined,
+      loadStarred: () => Promise.resolve(new Set([`bob\n${String(view.timeline[0]?.messageId)}`])), saveStarred: () => undefined,
+    };
+    const store = createProfileScopedState(createMemoryKeyValue());
+    window.history.replaceState(null, "", "/");
+    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} draftSync={draftSync} /></ProfileProvider>);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Starred messages" }));
+    await user.click(await screen.findByRole("button", { name: /Bob.*see you at six/ }));
+    expect(await screen.findByRole("log", { name: "Messages" })).toBeTruthy();
+  });
+});
+
 describe("sharing into OM (ADR-0364)", () => {
   it("asks for a chat, fills that chat's composer and sends nothing", async () => {
     const user = userEvent.setup();

@@ -155,6 +155,7 @@ export interface GroupsCopy {
     /** Said where the composer is, to a person Core reports may not send. */
     readonly adminsOnly: string;
     /** Shared pins: everyone in the group sees them. */
+    readonly star: { readonly star: string; readonly unstar: string; readonly marked: string };
     readonly pin: {
       readonly pin: string;
       readonly unpin: string;

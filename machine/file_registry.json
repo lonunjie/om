@@ -1404,6 +1404,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/starred.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/tsconfig.json",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -8580,6 +8587,13 @@
     },
     {
       "path": "decisions/ADR-0384-pin-a-chat-and-mark-it-unread-on-this-device.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0385-starred-messages-on-this-device.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -17931,6 +17945,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/conversations/StarredList.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/conversations/StrangerPressure.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -18275,6 +18296,20 @@
     },
     {
       "path": "packages/om-ui/src/conversations/staging.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/star.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/star.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

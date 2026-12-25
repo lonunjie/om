@@ -114,6 +114,16 @@ export interface ConversationCopy {
     readonly copied: string;
     readonly copyFailed: string;
   };
+  /** Stars on messages and the "Starred messages" list (ADR-0385). */
+  readonly star: {
+    readonly star: string;
+    readonly unstar: string;
+    /** Said of a starred message. */
+    readonly marked: string;
+    readonly title: string;
+    readonly back: string;
+    readonly empty: string;
+  };
   /** Said in the chat of someone added without asking (ADR-0361). The name is the one they typed. */
   readonly joinedByInvite: (name: string) => string;
   /** Above the conversation, once this contact closed their profile (ADR-0294). */

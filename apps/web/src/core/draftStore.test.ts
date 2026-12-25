@@ -199,6 +199,19 @@ describe("seen markers", () => {
     expect(readFlagged({ a: true }).size).toBe(0);
   });
 
+  it("keeps a star as a pointer to the message, sealed and written at once (ADR-0385)", async () => {
+    const { kv, data } = fakeKv();
+    const first = createDraftStore(() => kv);
+    first.setStarred(alice, "c1\nm1", true);
+    await first.flush();
+    expect([...data.keys()]).toEqual(["ui/starred"]);
+    const second = createDraftStore(() => kv);
+    expect([...(await second.loadStarred(alice))]).toEqual(["c1\nm1"]);
+    second.setStarred(alice, "c1\nm1", false);
+    await second.flush();
+    expect(data.size).toBe(0);
+  });
+
   it("keeps the scheduled queue sealed under its own key, restores it for a new session, and drops a malformed entry", async () => {
     const { kv, data } = fakeKv();
     const first = createDraftStore(() => kv);

@@ -81,5 +81,6 @@ export const testCopy: ConversationCopy = {
     item: (when) => `scheduled for ${when}`, cancelItem: (excerpt) => `Cancel scheduled message: ${excerpt}`, editItem: (excerpt) => `Edit scheduled message: ${excerpt}`,
     late: (excerpt) => `Sent late: ${excerpt}. This device was not open at the time.`, dropped: (excerpt) => `Not sent: ${excerpt}. The chat can no longer receive it.`, dismiss: "Dismiss",
   },
+  star: { star: "Star", unstar: "Unstar", marked: "Starred", title: "Starred messages", back: "Back to chats", empty: "No starred messages" },
   mentions: { listLabel: "People you can mention", matches: (n) => `${String(n)} people match`, none: "No one matches", sameName: (name, index, of) => `${name} (${String(index)} of ${String(of)})`, you: "(mentions you)" },
 };

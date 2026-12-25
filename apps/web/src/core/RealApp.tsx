@@ -459,6 +459,7 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
       loadMuted: () => drafts.loadMuted(activeId), saveMuted: (conversation, until) => { drafts.setMuted(activeId, conversation, until); },
       loadPinned: () => drafts.loadPinned(activeId), savePinned: (conversation, pinned) => { drafts.setPinned(activeId, conversation, pinned); },
       loadUnread: () => drafts.loadUnread(activeId), saveUnread: (conversation, unread) => { drafts.setUnread(activeId, conversation, unread); },
+      loadStarred: () => drafts.loadStarred(activeId), saveStarred: (key, starred) => { drafts.setStarred(activeId, key, starred); },
       loadArchived: () => drafts.loadArchived(activeId), saveArchived: (conversation, mark) => { drafts.setArchived(activeId, conversation, mark); },
       ...(quietAlerts === undefined || ctx === null ? {} : { onMutedNow: (muted: ReadonlySet<ConversationId>) => { quietMuted(rt, ctx, muted, quietAlerts); } }) }),
     [drafts, activeId, quietAlerts, rt, ctx],
