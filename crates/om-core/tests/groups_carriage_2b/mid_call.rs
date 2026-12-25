@@ -253,6 +253,9 @@ fn start_one_that_sorts_first(calls: &Calls, ps: &mut [P], who: usize, call: Id)
     let first = |p: &P| calls.view(p).iter().map(|v| v.call_id).min().unwrap();
     while first(&ps[who]) >= call {
         calls.join(&mut ps[who], None).unwrap();
+        // Sent each time: an unlucky CallID takes more tries than the outbox holds.
+        let everyone: Vec<usize> = (0..ps.len()).collect();
+        talk_it_out(ps, &everyone);
     }
 }
 
