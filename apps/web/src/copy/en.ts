@@ -198,7 +198,7 @@ export const conversationCopy: ConversationCopy = {
     },
     mute: {
       heading: "Mute this chat",
-      hint: "On this device only. You won’t get notifications for this chat while OM is closed, and its new messages are counted quietly. Messages still arrive.",
+      hint: "On this device only. Messages still arrive",
       hours: "For 8 hours",
       week: "For a week",
       always: "Until I turn it back on",
@@ -208,7 +208,7 @@ export const conversationCopy: ConversationCopy = {
     },
     disappearing: {
       heading: "Disappearing messages",
-      hint: "New messages in this chat are deleted from both of your devices after this time, and they are never put in a backup. They see your choice with your next message. Anyone can still copy or photograph a message before it goes.",
+      hint: "Deleted from both of your devices and never backed up. They see your choice with your next message. A copy or photo can still be made",
       label: "Delete new messages after",
       off: "Off",
       after: (s: number) => DISAPPEAR_NAMES[s] ?? `${String(Math.round(s / 60))} minutes`,
@@ -230,14 +230,14 @@ export const conversationCopy: ConversationCopy = {
     },
     organize: {
       heading: "Pin and unread",
-      hint: "On this device only. A pinned chat stays at the top of your list. Nobody is told.",
+      hint: "Stays at the top of your list, on this device only",
       pin: "Pin to top",
       unpin: "Unpin",
       markUnread: "Mark as unread", folders: "Folders"
     },
     archive: {
       heading: "Archive this chat",
-      hint: "On this device only. The chat moves out of your list, and a new message brings it back, unless the chat is muted. Nothing is deleted and nobody is told.",
+      hint: "A new message brings it back unless muted. Nothing is deleted",
       archive: "Archive",
       unarchive: "Move back to chats",
       archivedNow: "This chat is archived on this device.",
@@ -255,7 +255,7 @@ export const conversationCopy: ConversationCopy = {
       failed: "Couldn’t change this setting.",
     },
     nicknamePlaceholder: "A nickname only you see",
-    nicknameHint: "Only you see this. It stays on this device and in your backup file, and is never sent to them or anyone else.",
+    nicknameHint: "Only you see this",
     save: "Save",
     clear: "Remove nickname",
     saved: "Saved.",
@@ -1211,7 +1211,7 @@ export const groupsCopy: GroupsCopy = {
     membersSeeNote: "Everyone in the group can see who is in it.",
     mute: {
       heading: "Mute this group",
-      hint: "On this device only. You won’t get notifications for this group while OM is closed, and its new messages are counted quietly. Messages still arrive, and nobody in the group is told.",
+      hint: "On this device only. Messages still arrive and nobody is told",
       hours: "For 8 hours",
       week: "For a week",
       always: "Until I turn it back on",
@@ -1221,14 +1221,14 @@ export const groupsCopy: GroupsCopy = {
     },
     organize: {
       heading: "Pin and unread",
-      hint: "On this device only. A pinned group stays at the top of your list. Nobody is told.",
+      hint: "Stays at the top of your list, on this device only",
       pin: "Pin to top",
       unpin: "Unpin",
       markUnread: "Mark as unread", folders: "Folders"
     },
     archive: {
       heading: "Archive this group",
-      hint: "On this device only. The group moves out of your list, and a new message brings it back, unless the group is muted. You stay in the group, nothing is deleted and nobody is told.",
+      hint: "You stay in the group. A new message brings it back unless muted",
       archive: "Archive",
       unarchive: "Move back to chats",
       archivedNow: "This group is archived on this device.",
