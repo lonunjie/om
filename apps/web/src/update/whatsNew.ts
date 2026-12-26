@@ -13,7 +13,7 @@ export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
     "New: a group where someone mentioned you shows @ in the chat list, and you can pick a chat wallpaper.",
     "New: type @everyone in a group to call on everyone. In groups of more than 32 people, only admins can.",
     "New: a short sound for new messages. Turn it on or off under Settings, Notifications.",
-    "New: GIFs play in the chat when you press Play, and you can paste one into a one-to-one chat.",
+    "New: GIFs play in the chat when you press Play, and you can paste one, or a picture, into a chat or group.",
     "New: view once. Send a photo, video or voice recording that can be opened a single time, in a chat or a group.",
     "New: share a contact. People can let their contacts pass their card on, under Settings, Privacy. It is off until they turn it on.",
     "New: video messages. Record up to a minute from the + menu of a chat or group, watch it, then send.",

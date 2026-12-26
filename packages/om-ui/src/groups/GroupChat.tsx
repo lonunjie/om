@@ -440,7 +440,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   const conversationId = asConversationId(groupId);
   const upload = detail?.canUpload === true;
   const media = upload && services.client.expressive?.available() === true ? expressive : undefined;
-  const { items, itemsRef, setItems, hasVoice, canAttach, canRecord, canRecordVideo, recording, elapsed, pickFiles, startVideo, startVoice, stopVoice, discardVoice, maxFile, seal } =
+  const { pasteFiles, items, itemsRef, setItems, hasVoice, canAttach, canRecord, canRecordVideo, recording, elapsed, pickFiles, startVideo, startVoice, stopVoice, discardVoice, maxFile, seal } =
     useStaging({ services, att: attachmentCopy, conversationId, capture: upload ? capture : undefined, staged, onStagedChange, allowDirect: false, setNotice });
   const link = useLinkDraft(linkPreviews && detail !== null && detail.protection.disappearingTimer === null, draft);
   // View once (ADR-0404): offered for one picture, video or voice note, as in a chat.
@@ -618,7 +618,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
       <ComposerMore label={c.more} closeLabel={c.moreClose} items={more} />
       <textarea
         ref={input} className="om-composer__input" aria-label={c.composerLabel} placeholder={c.placeholder} rows={1} value={draft}
-        spellCheck={false} autoComplete="off" autoCorrect="off" readOnly={waiting} onChange={mentions.onChange} onPaste={link.onPaste} onSelect={mentions.onSelect} onKeyDown={onKeyDown} {...mentions.inputProps}
+        spellCheck={false} autoComplete="off" autoCorrect="off" readOnly={waiting} onChange={mentions.onChange} onPaste={(e) => { if (!pasteFiles(e)) link.onPaste(e); }} onSelect={mentions.onSelect} onKeyDown={onKeyDown} {...mentions.inputProps}
       />
       {trailing}
       {voiceTrails

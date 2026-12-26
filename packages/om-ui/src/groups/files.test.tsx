@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Files, voice notes, link cards and forwarding in a group (ADR-0368), with the chat's own tray, viewer and forward list. The
 // harness keeps no group files, so a wrapper says what Core would and records what was asked.
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useState } from "react";
@@ -85,6 +85,18 @@ describe("sending files to a group", () => {
     s.settle({ kind: "Committed" });
     await waitFor(() => { expect(screen.queryByRole("list", { name: att.tray })).toBeNull(); });
     expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("");
+  });
+
+  it("stages a pasted picture, and leaves it to the box for a member who may not upload (ADR-0404)", async () => {
+    const s = await setup();
+    render(<Composing s={s} />);
+    const file = new File([Uint8Array.of(1)], "a.gif", { type: "image/gif" });
+    fireEvent.paste(screen.getByRole("textbox"), { clipboardData: { files: [file], getData: () => "" } });
+    await screen.findByRole("list", { name: att.tray });
+    cleanup();
+    render(<Composing s={await setup((d) => ({ ...d, canUpload: false }))} />);
+    expect(fireEvent.paste(screen.getByRole("textbox"), { clipboardData: { files: [file], getData: () => "" } })).toBe(true);
+    expect(screen.queryByRole("list", { name: att.tray })).toBeNull();
   });
 
   it("sends one picture as view once, without words (ADR-0404)", async () => {

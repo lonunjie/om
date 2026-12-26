@@ -64,7 +64,7 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Notes to self | done | [ADR-0397](../../decisions/ADR-0397-notes-to-self-on-this-device.md): text, this device only; no sync or backup |
 | Presence (online, last seen) | done | [ADR-0403](../../decisions/ADR-0403-online-and-last-seen.md): off and mutual, answered by each person's own Beacon; decided by the coordinator under the operator's delegation, open to veto; not yet tried on a real phone |
 | Sound for new messages | done | [ADR-0398](../../decisions/ADR-0398-a-sound-for-new-messages.md); not yet heard on a real phone |
-| GIFs | done | own files and paste, play on a press, no search ([ADR-0399](../../decisions/ADR-0399-sending-gifs.md)) |
+| GIFs | done | own files and paste (chats and groups), play on a press, no search ([ADR-0399](../../decisions/ADR-0399-sending-gifs.md)) |
 | Not planned before the first release: chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
 | View once | done | one-to-one chats and groups; an older app shows nothing ([ADR-0400](../../decisions/ADR-0400-view-once.md), [ADR-0404](../../decisions/ADR-0404-view-once-in-groups.md)); not yet tried on a real phone |
 | Sharing a contact | done | signed contact card, off by default; no "Introduced by", one-to-one chats only ([ADR-0401](../../decisions/ADR-0401-sharing-a-contact.md)); not yet tried on a real phone |

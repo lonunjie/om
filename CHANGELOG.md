@@ -1,6 +1,7 @@
 # 2026-12-26 PHT — View once in groups (not released)
 
 - **View once in groups** ([ADR-0404](decisions/ADR-0404-view-once-in-groups.md)): each member can open the photo, video or voice recording one time. A screenshot can still keep it.
+- **Paste into a group**: a copied picture, GIF or file can be pasted into a group's message box, as in a one-to-one chat.
 - Nothing was signed or published. Not independently audited; no security claims.
 
 # 2026-12-26 PHT — Online and last seen (not released)

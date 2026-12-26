@@ -18,7 +18,7 @@
 
 ## Consequences
 
-The file size limit of attachments applies. Pasting into a group message box is not built. A GIF keyboard that only inserts into a rich text box does not reach the
+The file size limit of attachments applies. Pasting into a group message box follows the same rule, for a member who may send files. A GIF keyboard that only inserts into a rich text box does not reach the
 message box. GIF search stays an open choice for the operator.
 
 ## Where did authority go
