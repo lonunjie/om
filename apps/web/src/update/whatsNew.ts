@@ -11,6 +11,8 @@ export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
     "On an iPhone or iPad, OM on your home screen now asks Already set up in Safari? and helps you add it as a device.",
     "New: a group where someone mentioned you shows @ in the chat list, and you can pick a chat wallpaper.",
     "New: type @everyone in a group to call on everyone. In groups of more than 32 people, only admins can.",
+    "New: a short sound for new messages. Turn it on or off under Settings, Notifications.",
+    "New: GIFs play in the chat when you press Play, and you can paste one into a one-to-one chat.",
     "New: Info on a message you sent in a one-to-one chat shows when it was sent and when this device got its receipts.",
     "If your Beacon gets unusually busy, OM says so and offers a move. Someone you block first is not told the new address.",
     "New: group calls. Anyone who can send messages in a group can start one, others can join it, and each device in it has its own tile.",

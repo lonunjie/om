@@ -1,4 +1,4 @@
-# ADR-0398: A sound for new messages
+# ADR-0398 — A sound for new messages
 
 - **Status:** Accepted by operator delegation (Majal, 2026-12-22: the first release has what people expect from other apps)
 - **Date:** 2026-12-26

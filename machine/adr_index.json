@@ -4482,6 +4482,24 @@
       "amends": [],
       "index_title": "Notes to self, on this device",
       "amended_by": []
+    },
+    {
+      "id": "ADR-0398",
+      "title": "A sound for new messages",
+      "status": "Accepted by operator delegation (Majal, 2026-12-22: the first release has what people expect from other apps)",
+      "date": "2026-12-26",
+      "path": "decisions/ADR-0398-a-sound-for-new-messages.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0399",
+      "title": "Sending GIFs",
+      "status": "Accepted by operator delegation (Majal, 2026-12-22: the first release has what people expect from other apps)",
+      "date": "2026-12-26",
+      "path": "decisions/ADR-0399-sending-gifs.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

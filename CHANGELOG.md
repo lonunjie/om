@@ -1,3 +1,9 @@
+# 2026-12-26 PHT — Message sounds and GIFs (not released)
+
+- **A sound for new messages** ([ADR-0398](decisions/ADR-0398-a-sound-for-new-messages.md)): a short chime made on the device, silent for muted chats and the chat on screen. It follows the notifications switch until you choose in Settings, Notifications.
+- **GIFs** ([ADR-0399](decisions/ADR-0399-sending-gifs.md)): send one as a file, or paste it into a one-to-one message box; it plays in the chat when you press Play. There is no GIF search, so nothing you type goes to a GIF service.
+- Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-26 PHT — @everyone in groups and notes to self (not released)
 
 - **Notes to self** below the chat list ([ADR-0397](decisions/ADR-0397-notes-to-self-on-this-device.md)). Kept on this device only: not sent, synced or backed up.
