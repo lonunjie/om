@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ConversationId, ConversationTimelineItem, ViewOnceView } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
@@ -59,7 +60,8 @@ export function ViewOnceMessage({ services, conversationId, item, once, copy }: 
         <Button variant="secondary" className="om-file__action" aria-haspopup="dialog" disabled={busy} onClick={() => { void open(); }}>{busy ? copy.downloading : t.open}</Button>
       ) : null}
       <span className="om-file__note" role="status">{problem}</span>
-      {shown === null ? null : (
+      {shown === null ? null : createPortal(
+        // Outside the message: a transform or animation on the message would otherwise hold the sheet inside it, under the top bar.
         <div className="om-photo">
           <Sheet title={label} closeLabel={copy.photo.close} onClose={() => { setShown(null); }}>
             <div className="om-photo__stage">
@@ -69,7 +71,8 @@ export function ViewOnceMessage({ services, conversationId, item, once, copy }: 
             </div>
             <p className="om-photo__note">{t.closing}</p>
           </Sheet>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
