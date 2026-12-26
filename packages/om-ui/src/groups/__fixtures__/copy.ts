@@ -41,7 +41,7 @@ export const groupsTestCopy: GroupsCopy = {
     overflow: { title: "Some group invitations couldn't be kept", invites: "Ask them to invite you again.", repliesTitle: "Some answers couldn't be kept", replies: "Invite them again.", dismiss: "Got it" },
   },
   chat: {
-    label: "Group messages", back: "Back", people: (n) => `${String(n)} people`, openPeople: (g) => `People in ${g}`, empty: "No messages yet", incoming: "From", outgoing: "You said",
+    label: "Group messages", back: "Back", people: (n) => `${String(n)} people`, openPeople: (g, count) => `People in ${g}, ${count}`, empty: "No messages yet", incoming: "From", outgoing: "You said",
     formatTime: (ms) => `t${String(ms)}`, composerLabel: "Message the group", placeholder: "Message", send: "Send", more: "More", moreClose: "Close", sendFailed: "Not sent", paused: "Updating", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
     star: { star: "Star", unstar: "Unstar", marked: "Starred" },
     pin: { pin: "Pin for everyone", unpin: "Unpin for everyone", label: "Pinned messages", pinned: "Pinned", attachment: "Attachment", all: (n) => `All pinned (${String(n)})`, failed: "Pin failed" },

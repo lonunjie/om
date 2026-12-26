@@ -105,7 +105,7 @@ export function HomeScreen({ services, copy, refreshMs = 4000, facts, copyText, 
         ) : null}
       </section>
 
-      {facts === undefined ? null : <section className="om-settings__group om-home__facts" aria-label={copy.currentHeading}>{facts}</section>}
+      {facts === undefined ? null : <div className="om-settings__group om-home__facts">{facts}</div>}
 
       {lost.length === 0 ? null : (
         <section className="om-settings__group" aria-labelledby="om-home-lost-h" data-problem="true">

@@ -64,7 +64,7 @@ async function openLinks(detail: (d: GroupDetailView) => GroupDetailView) {
   const gid = s.base.list(s.services.ctx)[0]?.conversationId;
   if (gid === undefined) throw new Error("no group");
   const view = render(<GroupChat services={s.services} copy={copy} groupId={gid} chats={[]} onLeft={() => undefined} sharing={sharing} />);
-  await userEvent.click(screen.getByRole("button", { name: "People in Family" }));
+  await userEvent.click(screen.getByRole("button", { name: /^People in Family/ }));
   return { ...s, gid, view, sheet: await screen.findByRole("dialog") };
 }
 async function go(...rows: readonly string[]) {

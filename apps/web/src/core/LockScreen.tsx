@@ -162,7 +162,7 @@ function LockPage({ children }: { readonly children: ReactNode }) {
   // In a page's "More" fold the fold has the heading; this part shows only "Lock when away".
   const inMore = useSettingsPass() === "more";
   return (
-    <section className="om-lock" aria-labelledby={inMore ? undefined : "om-lock-h"} aria-label={inMore ? c.heading : undefined}>
+    <section className="om-lock" aria-labelledby={inMore ? undefined : "om-lock-h"}>
       {inMore ? null : <Text as="h1" size="xl" weight="bold" id="om-lock-h">{c.heading}</Text>}
       {children}
     </section>

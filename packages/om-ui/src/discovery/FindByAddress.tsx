@@ -88,8 +88,9 @@ export function FindByAddress({ services, copy, onRequested, settleTimeoutMs }: 
   }
 
   return (
-    <section className="om-onb__step" aria-labelledby="om-disc-find-h">
-      <Text as="h3" size="md" weight="bold" id="om-disc-find-h">{copy.heading}</Text>
+    // Folded like "Have an invite?", so the first screen stays short; what a lookup reveals is read before "Look up" can be pressed.
+    <details className="om-onb__more">
+      <summary id="om-disc-find-h">{copy.heading}</summary>
       <Text as="p" size="sm" tone="secondary" id="om-disc-find-privacy">{copy.privacy}</Text>
       <form className="om-onb__accept" onSubmit={(e) => { e.preventDefault(); void lookUp(); }}>
         <label className="om-onb__field">
@@ -113,6 +114,6 @@ export function FindByAddress({ services, copy, onRequested, settleTimeoutMs }: 
           <Button variant="primary" disabled={busy} onClick={() => { void send(found); }}>{copy.send}</Button>
         </div>
       ) : null}
-    </section>
+    </details>
   );
 }

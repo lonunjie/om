@@ -137,7 +137,7 @@ describe("groups UI on the loopback harness", () => {
     const { rerender, container } = render(<Screen services={services} />);
     await userEvent.click(await screen.findByRole("button", { name: "Join" }));
     await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
-    await userEvent.click(await screen.findByRole("button", { name: "People in Family" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^People in Family/ }));
     let sheet = await screen.findByRole("dialog");
     expect(within(sheet).queryByRole("heading", { name: "Mute this group" })).toBeNull();
     rerender(<Screen services={services} mute={{ until: undefined, set }} />);
@@ -163,7 +163,7 @@ describe("groups UI on the loopback harness", () => {
     const { rerender, container } = render(<Screen services={services} />);
     await userEvent.click(await screen.findByRole("button", { name: "Join" }));
     await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
-    await userEvent.click(await screen.findByRole("button", { name: "People in Family" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^People in Family/ }));
     let sheet = await go("More controls");
     expect(within(sheet).queryByRole("heading", { name: "Archive this group" })).toBeNull();
     rerender(<Screen services={services} archive={{ archived: false, set }} />);
@@ -185,7 +185,7 @@ describe("groups UI on the loopback harness", () => {
     render(<Screen services={services} />);
     await userEvent.click(await screen.findByRole("button", { name: "Join" }));
     await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
-    await userEvent.click(await screen.findByRole("button", { name: "People in Family" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^People in Family/ }));
     const sheet = await go("People");
     expect(within(sheet).getByText("Later joiners see only later messages.")).toBeTruthy();
     expect(within(sheet).getByText("Messages can be shown as proof.")).toBeTruthy();
@@ -230,7 +230,7 @@ describe("groups UI on the loopback harness", () => {
     expect(within(log).getByText("Ana changed who can add people: now only admins.")).toBeTruthy();
     expect(within(log).getByText("Someone changed who can add people: now anyone in the group.")).toBeTruthy();
     expect(within(log).queryByText(/Someone 1 changed/)).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "People in Family" }));
+    await userEvent.click(screen.getByRole("button", { name: /^People in Family/ }));
     const sheet = await go("People");
     const rows = within(sheet).getAllByRole("listitem").map((li) => li.querySelector(".om-group-members__name")?.textContent);
     expect(rows).toEqual(expect.arrayContaining(["Ana", "You", "Someone 1"]));
@@ -293,7 +293,7 @@ describe("groups UI on the loopback harness", () => {
     const view = render(<Screen services={services} />);
     await userEvent.click(await screen.findByRole("button", { name: "Join" }));
     await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
-    await userEvent.click(await screen.findByRole("button", { name: "People in Family" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^People in Family/ }));
     const sheet = await go(...rows);
     const gid = h.groups.list(services.ctx)[0]?.conversationId ?? asGroupId("");
     return { h, services, sheet, gid, view };
@@ -409,7 +409,7 @@ describe("groups UI on the loopback harness", () => {
     h.groups.simulateSettingChange(services.ctx, gid, "acct-c-ana", { disappearing_timer: 300 });
     expect(await screen.findByText("Ana set messages to disappear after 300 seconds", {}, { timeout: 5000 })).toBeTruthy();
     // turning it off is less strict: it is named and confirmed first, then marked in the timeline
-    await userEvent.click(screen.getByRole("button", { name: "People in Family" }));
+    await userEvent.click(screen.getByRole("button", { name: /^People in Family/ }));
     const again = await go("More controls", "Safety");
     await userEvent.selectOptions(within(again).getByLabelText("Delete new messages after"), "0");
     const ask = await within(again).findByRole("group", { name: "Make this group less strict?" });
@@ -467,7 +467,7 @@ describe("groups UI on the loopback harness", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Join" }));
     await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
     const gid = h.groups.list(services.ctx)[0]?.conversationId ?? asGroupId("");
-    await userEvent.click(await screen.findByRole("button", { name: "People in Family" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^People in Family/ }));
     const sheet = await go("People", "Ana");
     // the person who invited is an admin already, as is this one in the simulation
     await userEvent.click(within(sheet).getByRole("button", { name: "Remove as admin" }));
@@ -491,7 +491,7 @@ describe("groups UI on the loopback harness", () => {
     expect(await runGroupAction(services, "group-leave", { conversationId: gid })).toEqual({ ok: false, refused: "governance_would_empty" });
     const view = render(<Screen services={services} />);
     await userEvent.click(await screen.findByRole("button", { name: /Family/ }));
-    await userEvent.click(await screen.findByRole("button", { name: "People in Family" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^People in Family/ }));
     const sheet = await go("More controls");
     await userEvent.click(within(sheet).getByRole("button", { name: "Leave group" }));
     const choose = within(sheet).getByRole("group", { name: "Choose who takes over" });

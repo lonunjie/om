@@ -13,7 +13,7 @@ export function GuestsList({ services }: { readonly services: GuestsServices }) 
   if (items === "unavailable") return null;
   const shown = items?.filter((g) => g.state !== "expired") ?? [];
   return (
-    <section className="om-settings__group" aria-labelledby="om-guests-h">
+    <section className="om-settings__group om-guests" aria-labelledby="om-guests-h">
       <Text as="h3" id="om-guests-h" weight="bold">{c.heading}</Text>
       <Text as="p" size="sm" tone="secondary">{c.intro}</Text>
       {items === undefined ? null : items === null ? <Text as="p" role="alert">{c.loadFailed}</Text> : shown.length === 0 ? <Text as="p">{c.none}</Text> : (

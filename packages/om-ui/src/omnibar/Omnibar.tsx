@@ -22,7 +22,7 @@ export function OmnibarTrigger({ copy, onOpen, variant = "field", shortcut }: Om
     return <IconButton className="om-omni-trigger om-omni-trigger--icon" label={copy.openAction} icon={<Icon name="omni" />} aria-haspopup="dialog" onClick={onOpen} />;
   }
   return (
-    <button type="button" className="om-omni-trigger" aria-label={`${copy.name}: ${copy.triggerText}`} aria-haspopup="dialog" onClick={onOpen}>
+    <button type="button" className="om-omni-trigger" aria-label={`${copy.name}: ${copy.triggerText}${shortcut ? ` ${shortcut}` : ""}`} aria-haspopup="dialog" onClick={onOpen}>
       <Icon name="omni" size={20} />
       <span className="om-omni-trigger__text">{copy.triggerText}</span>
       {shortcut ? <kbd className="om-omni-trigger__key" aria-hidden="true">{shortcut}</kbd> : null}

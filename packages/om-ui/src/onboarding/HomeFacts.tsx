@@ -38,7 +38,7 @@ export function HomeFacts({ client, ctx, copy, alwaysOpen = false, configured = 
         {phase.status === "failed" ? <Text as="p" role="alert">{copy.loadFailed}</Text> : null}
         {phase.status === "open" ? (
           <>
-            <Text as="p">{copy.intro}</Text>
+            {alwaysOpen ? null : <Text as="p">{copy.intro}</Text> /* the page that keeps it open has already said this */}
             {configured && phase.home.tier === "none" ? null : <Text as="h3" size="md" weight="bold">{copy.tier(phase.home.tier)}</Text>}
             <ul>
               {phase.home.observers.map((o) => <li key={o}>{copy.observers[o]}</li>)}

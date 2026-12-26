@@ -200,3 +200,6 @@ a.om-menu__row { text-decoration: none; }
 .om-requests-ignored > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 .om-requests-ignored ul { list-style: none; margin: 0; padding: 0; }
 .om-requests-ignored li { display: flex; align-items: center; justify-content: space-between; gap: var(--om-space-3); }
+
+/* Guests sits right under the delivery service page: keep its heading clear of the button above. */
+.om-guests { margin-block-start: var(--om-space-4); }

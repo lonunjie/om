@@ -139,7 +139,8 @@ export interface GroupsCopy {
     readonly label: string;
     readonly back: string;
     readonly people: (n: number) => string;
-    readonly openPeople: (group: string) => string;
+    /** The name of the button showing how many people are in a group; it repeats the count the button shows. */
+    readonly openPeople: (group: string, count: string) => string;
     readonly empty: string;
     readonly incoming: string;
     readonly outgoing: string;

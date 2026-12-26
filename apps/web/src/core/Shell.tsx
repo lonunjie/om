@@ -1437,7 +1437,7 @@ function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, photo, on
         </label>
       </div>
       {!searching ? (
-        <button type="button" className="om-menu__row om-settings-card" aria-current={page === "profile" ? "page" : undefined} aria-label={t.settingsProfile.open(name)} onClick={() => { onOpen("profile"); }}>
+        <button type="button" className="om-menu__row om-settings-card" aria-current={page === "profile" ? "page" : undefined} aria-label={t.settingsProfile.open(name, address ?? t.settingsProfile.noAddress)} onClick={() => { onOpen("profile"); }}>
           <span className="om-settings-card__avatar" aria-hidden="true"><Avatar name={name} photo={photo} /></span>
           <span className="om-menu__text"><span className="om-menu__title">{name}</span><span className="om-menu__hint">{address ?? t.settingsProfile.noAddress}</span></span>
           <Icon name="chevron" size={20} />

@@ -984,7 +984,7 @@ export interface AppStrings {
     readonly diagnostics: { readonly heading: string; readonly intro: string; readonly copy: string; readonly copied: string; readonly copyFailed: string; readonly lines: { readonly version: string; readonly build: string; readonly platform: string; readonly installed: string; readonly online: string; readonly offlineReady: string; readonly storage: string; readonly theme: string }; readonly yes: string; readonly no: string; readonly unknown: string };
     readonly editAll: { readonly heading: string; readonly warning: string; readonly search: string; readonly none: (query: string) => string; readonly current: string; readonly default: string; readonly noValue: string; readonly actionKind: string; readonly reset: string; readonly isDefault: string; readonly open: string; readonly tier: (n: number) => string; readonly onPage: (page: string) => string };
   };
-  readonly settingsProfile: { readonly open: (name: string) => string; readonly noAddress: string; readonly addAnother: string; readonly addAnotherHint: string; readonly danger: string };
+  readonly settingsProfile: { readonly open: (name: string, detail: string) => string; readonly noAddress: string; readonly addAnother: string; readonly addAnotherHint: string; readonly danger: string };
   readonly settingsLock: string;
   readonly settingsNeedsAttention: string;
   readonly settingsDevices: string;
@@ -1170,7 +1170,7 @@ export const groupsCopy: GroupsCopy = {
     },
   },
   chat: {
-    label: "Group messages", back: "Back to chats", people: (n) => `${String(n)} ${n === 1 ? "person" : "people"}`, openPeople: (g) => `People in ${g}`,
+    label: "Group messages", back: "Back to chats", people: (n) => `${String(n)} ${n === 1 ? "person" : "people"}`, openPeople: (g, count) => `People in ${g}, ${count}`,
     empty: "No messages yet. Say hello.", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(ms)),
     composerLabel: "Message the group", placeholder: "Message", send: "Send", more: "More", moreClose: "Close", sendFailed: "That was not sent. Try again.",
     paused: "The group is being updated. You can write again in a moment.", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
@@ -1789,7 +1789,7 @@ export const appStrings: AppStrings = {
     },
   },
   settingsProfile: {
-    open: (name) => `${name}, open your profile`,
+    open: (name, detail) => `${name} ${detail}, open your profile`,
     noAddress: "No OM address yet",
     addAnother: "Add another profile",
     addAnotherHint: "Set up a second profile on this device",

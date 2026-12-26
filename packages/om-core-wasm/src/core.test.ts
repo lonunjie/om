@@ -47,7 +47,7 @@ async function connect(provider: MemoryProvider): Promise<{ alice: Party; bob: P
   const alice = await boot(createMemoryKv(), provider, asProfileId("alice"));
   const bob = await boot(createMemoryKv(), provider, asProfileId("bob"));
   await alice.rt.dispatch({ kind: "CreateIdentityProfile", ctx: alice.ctx, operationId: op("a-create"), label: "Alice" });
-  await bob.rt.dispatch({ kind: "CreateIdentityProfile", ctx: bob.ctx, operationId: op("b-create"), label: "Bob" });
+  await bob.rt.dispatch({ kind: "CreateIdentityProfile", ctx: bob.ctx, operationId: op("b-create"), label: "Bartholomew" });
   await settle(alice, bob);
   await alice.rt.dispatch({ kind: "CreateInvite", ctx: alice.ctx, operationId: op("a-invite") });
   await settle(alice, bob);
@@ -98,7 +98,7 @@ describe.skipIf(!present)("real Core through the CoreClient interface", () => {
     const bare: MemoryProvider = { ...createMemoryProvider(), perform: full.perform.bind(full), poll: full.poll.bind(full) };
     delete (bare as { allocateRoutes?: unknown }).allocateRoutes;
     const bob = await boot(createMemoryKv(), bare, asProfileId("bob"));
-    await bob.rt.dispatch({ kind: "CreateIdentityProfile", ctx: bob.ctx, operationId: op("b-create"), label: "Bob" });
+    await bob.rt.dispatch({ kind: "CreateIdentityProfile", ctx: bob.ctx, operationId: op("b-create"), label: "Bartholomew" });
     await bob.rt.dispatch({ kind: "AcceptInvitation", ctx: bob.ctx, operationId: op("b-accept"), link: invite.link });
     await settle(alice, bob);
     expect(await outcome(bob, "b-accept")).toEqual({ kind: "Rejected", reason: "unavailable" });
@@ -108,7 +108,7 @@ describe.skipIf(!present)("real Core through the CoreClient interface", () => {
   it("two parties message through invite, introduction and a ratcheting session, across restarts", async () => {
     const provider = createMemoryProvider();
     const { alice, bob, aConv, bConv } = await connect(provider);
-    expect((await alice.rt.query({ kind: "GetConversationList", ctx: alice.ctx })).map((c: ConversationSummary) => c.displayName)).toEqual(["Bob"]);
+    expect((await alice.rt.query({ kind: "GetConversationList", ctx: alice.ctx })).map((c: ConversationSummary) => c.displayName)).toEqual(["Bartholomew"]);
     await alice.rt.dispatch({ kind: "SendMessage", ctx: alice.ctx, operationId: op("m1"), conversationId: asConversationId(aConv), draft: { text: "hello bob" } });
     await settle(alice, bob);
     expect(await outcome(alice, "m1")).toEqual({ kind: "Committed" });
@@ -128,7 +128,7 @@ describe.skipIf(!present)("real Core through the CoreClient interface", () => {
     expect([...at].sort()).toEqual(["in:hi alice", "out:hello bob", "out:second"]);
     expect([...bt].sort()).toEqual(["in:hello bob", "in:second", "out:hi alice"]);
     // The relay saw only ciphertext.
-    const needles = ["hello bob", "hi alice", "second", "Alice", "Bob"].map((s) => Buffer.from(s).toString("hex"));
+    const needles = ["hello bob", "hi alice", "second", "Alice", "Bartholomew"].map((s) => Buffer.from(s).toString("hex"));
     for (const bytes of provider.deposited()) for (const n of needles) expect(bytes).not.toContain(n);
   });
 
@@ -163,7 +163,7 @@ describe.skipIf(!present)("real Core through the CoreClient interface", () => {
     expect((await fresh.rt.query({ kind: "GetRecoveryStatus", ctx: fresh.ctx })).recovering).toBeUndefined();
 
     const [candidate] = await fresh.rt.query({ kind: "GetRelationshipRestore", ctx: fresh.ctx });
-    expect(candidate).toMatchObject({ label: "Bob", inviteOperationId: null, invite: null, conversationId: null });
+    expect(candidate).toMatchObject({ label: "Bartholomew", inviteOperationId: null, invite: null, conversationId: null });
     if (!candidate) throw new Error("missing contact");
     expect(await fresh.rt.query({ kind: "GetConversationList", ctx: fresh.ctx })).toEqual([]);
     await fresh.rt.importBackup(fresh.ctx, file, backupKey);
@@ -203,7 +203,7 @@ describe.skipIf(!present)("real Core through the CoreClient interface", () => {
     const alice = await boot(createMemoryKv(), provider, asProfileId("alice"));
     const bob = await boot(createMemoryKv(), provider, asProfileId("bob"));
     await alice.rt.dispatch({ kind: "CreateIdentityProfile", ctx: alice.ctx, operationId: op("a-create"), label: "Alice" });
-    await bob.rt.dispatch({ kind: "CreateIdentityProfile", ctx: bob.ctx, operationId: op("b-create"), label: "Bob" });
+    await bob.rt.dispatch({ kind: "CreateIdentityProfile", ctx: bob.ctx, operationId: op("b-create"), label: "Bartholomew" });
     await settle(alice, bob);
     await alice.rt.dispatch({ kind: "CreateInvite", ctx: alice.ctx, operationId: op("a-invite") });
     await settle(alice, bob);
@@ -212,7 +212,7 @@ describe.skipIf(!present)("real Core through the CoreClient interface", () => {
     await bob.rt.dispatch({ kind: "AcceptInvitation", ctx: bob.ctx, operationId: op("b-accept"), link: invite.link });
     await settle(alice, bob);
     const intros = await alice.rt.query({ kind: "GetIntroductions", ctx: alice.ctx });
-    expect(intros.map((i) => [i.displayName, i.verification])).toEqual([["Bob", "unverified"]]);
+    expect(intros.map((i) => [i.displayName, i.verification])).toEqual([["Bartholomew", "unverified"]]);
     expect(await alice.rt.query({ kind: "GetIntroductionLoad", ctx: alice.ctx })).toEqual({ throttled: false, dropped: 0 });
     await alice.rt.dispatch({ kind: "AcceptIntroduction", ctx: alice.ctx, operationId: op("a-intro"), requestId: intros[0]?.id ?? "" });
     // Before the symmetric bindings verify (no flush yet), Alice's contact is unbound and unverified.
@@ -307,7 +307,7 @@ describe.skipIf(!present)("real Core through the CoreClient interface", () => {
     // Nothing readable in the file: neither the messages nor the other person's name.
     const asText = new TextDecoder("latin1").decode(file);
     expect(asText).not.toContain("hello bob");
-    expect(asText).not.toContain("Bob");
+    expect(asText).not.toContain("Bartholomew");
 
     // A fresh install (new storage, new identity, a different provider) restores it as read-only history.
     const fresh = await boot(createMemoryKv(), createMemoryProvider(), asProfileId("fresh"));
@@ -334,7 +334,7 @@ describe.skipIf(!present)("real Core through the CoreClient interface", () => {
     const summary = await fresh.rt.importBackup(fresh.ctx, file, key2);
     expect(summary).toEqual({ chatsAdded: 1, chatsUpdated: 0, chatsSkipped: 0, messagesAdded: 2 });
     const [chat] = await fresh.rt.query({ kind: "GetConversationList", ctx: fresh.ctx });
-    expect(chat).toMatchObject({ displayName: "Bob", relationship: "restored" });
+    expect(chat).toMatchObject({ displayName: "Bartholomew", relationship: "restored" });
     expect(await timeline(fresh, chat?.id ?? "")).toEqual(["out:hello bob", "in:hi alice"]);
     // It is history only: nothing to send with, nothing to poll, and sending is refused.
     await fresh.rt.dispatch({ kind: "SendMessage", ctx: fresh.ctx, operationId: op("try"), conversationId: asConversationId(chat?.id ?? ""), draft: { text: "as the old me" } });

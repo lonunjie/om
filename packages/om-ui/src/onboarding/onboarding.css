@@ -45,6 +45,9 @@
 .om-onb__field { display: flex; flex-direction: column; gap: var(--om-space-1); }
 .om-onb__input { box-sizing: border-box; min-block-size: var(--om-target-min); font: inherit; font-family: monospace; }
 .om-onb__input--text { font-family: inherit; }
+/* The system file control keeps its own words, set like the rest of the page, with a button that matches the others. */
+.om-onb__input[type="file"] { display: flex; align-items: center; font-family: inherit; }
+.om-onb__input[type="file"]::file-selector-button { min-block-size: var(--om-target-min); margin-inline-end: var(--om-space-2); padding-inline: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md, 0.5rem); background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .om-onb__link { overflow-wrap: anywhere; }
 .om-onb__check { display: flex; align-items: center; min-block-size: var(--om-target-min); }
 

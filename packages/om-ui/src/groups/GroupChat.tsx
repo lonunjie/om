@@ -250,7 +250,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
         <div className="om-conv-view__who">
           <Text as="h2" size="lg" weight="bold">{group}</Text>
         </div>
-        <Button variant="quiet" className="om-group-people" aria-label={c.openPeople(group)} onClick={() => { setSheet(true); }}>
+        <Button variant="quiet" className="om-group-people" aria-label={c.openPeople(group, c.people(detail.summary.members))} onClick={() => { setSheet(true); }}>
           <Icon name="users" size={20} />{c.people(detail.summary.members)}
         </Button>
       </header>

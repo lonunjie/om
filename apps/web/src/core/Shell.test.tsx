@@ -119,7 +119,7 @@ describe("name cues", () => {
 describe("first run", () => {
   it("offers finding someone by address on the empty first screen (ADR-0290)", async () => {
     await mount([], [], bare());
-    expect(await screen.findByRole("heading", { name: "Find someone by their address" })).toBeTruthy();
+    expect(await screen.findByText("Find someone by their address")).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Their address" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Look up" })).toBeTruthy();
   });
@@ -207,7 +207,7 @@ describe("Settings structure (ADR-UIUX-0019)", () => {
     await mount([], [], undefined, undefined, "/settings", undefined, display, extra);
     const nav = await screen.findByRole("navigation", { name: "Settings" });
     const rows = within(nav).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.querySelector(".om-menu__title")?.textContent ?? "");
-    expect(rows[0]).toBe("Me, open your profile");
+    expect(rows[0]).toBe("Me No OM address yet, open your profile");
     expect(rows.slice(1)).toEqual(["Privacy and safety", "Chats and storage", "Devices", "Appearance", "Help and about", "Advanced"]);
     expect(within(nav).queryByRole("button", { name: /Delete/ })).toBeNull();
     expect(within(nav).queryByRole("button", { name: /Add identity|Add another profile/ })).toBeNull();
@@ -216,7 +216,7 @@ describe("Settings structure (ADR-UIUX-0019)", () => {
   it("keeps Add another profile and, at the bottom, Delete this profile on the Profile page; the old delete address opens it", async () => {
     await mount([], [], undefined, undefined, "/settings", undefined, display, extra);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Me, open your profile" }));
+    await user.click(await screen.findByRole("button", { name: "Me No OM address yet, open your profile" }));
     expect(window.location.pathname).toBe("/settings/profile");
     expect(await screen.findByRole("heading", { name: "Profile", level: 1 })).toBeTruthy();
     const sections = [...document.querySelectorAll("[data-settings-section]")].map((e) => e.getAttribute("data-settings-section"));

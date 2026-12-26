@@ -22,7 +22,7 @@ export function DisplayScreen({ services }: { readonly services: DisplayServices
   // Inside a page's "More" fold only the Tier 2 choices show, under the fold's own heading (ADR-UIUX-0019).
   const inMore = useSettingsPass() === "more";
   return (
-    <section className="om-lock" aria-labelledby={inMore ? undefined : "om-display-h"} aria-label={inMore ? c.heading : undefined}>
+    <section className="om-lock" aria-labelledby={inMore ? undefined : "om-display-h"}>
       {inMore ? null : <Text as="h1" size="xl" weight="bold" id="om-display-h">{c.heading}</Text>}
       {inMore ? null : <Text as="p" size="sm" tone="secondary">{c.hint}</Text>}
       <Choices id="appearance" setting="appearance.theme" heading={c.appearance.heading}>

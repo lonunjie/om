@@ -85,7 +85,7 @@ export function MyAddress({ services, platform, copy, settleTimeoutMs }: MyAddre
 
   return (
     <section className="om-onb__step" aria-labelledby="om-disc-mine-h">
-      <Text as="h3" size="md" weight="bold" id="om-disc-mine-h">{copy.heading}</Text>
+      <Text as="h2" size="md" weight="bold" id="om-disc-mine-h">{copy.heading}</Text>
       <Text as="p" size="sm" tone="secondary">{copy.body}</Text>
       {addresses.map((a) => (
         <div key={a.operationId} className="om-onb__invite">
