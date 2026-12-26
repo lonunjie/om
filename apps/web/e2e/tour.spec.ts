@@ -214,7 +214,7 @@ test("tour of the newest screens", async ({ browser }) => {
     await openChat(alice, "Bob");
     await expect(alice.page.locator(".om-conv-view__presence")).toBeVisible({ timeout: 90_000 });
     await look(alice, "presence-header");
-    await alice.page.getByRole("log").getByText("hello bob").click();
+    await alice.page.getByRole("log").getByText("hello bob").tap();
     await look(alice, "message-actions");
     await alice.page.getByRole("dialog").getByRole("button", { name: "Info" }).click();
     await look(alice, "message-info");
