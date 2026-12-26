@@ -1,0 +1,42 @@
+# Temporary, on a working branch only: runs one browser scenario.
+name: scenario-tmp
+on:
+  push:
+    branches: [claude/project-thread-qhqeso]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: base
+        with:
+          path: packages/om-core-wasm/dist/om_wasm.wasm
+          key: core-module-base-${{ hashFiles('crates/**', 'spec/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/om-core-wasm/build.mjs') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: groups
+        with:
+          path: packages/om-core-wasm/dist/om_wasm_groups.wasm
+          key: core-module-groups-${{ hashFiles('crates/**', 'spec/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/om-core-wasm/build.mjs') }}
+      - run: |
+          set -eu
+          corepack enable
+          pnpm install --frozen-lockfile
+          if [ ! -f packages/om-core-wasm/dist/om_wasm.wasm ] || [ ! -f packages/om-core-wasm/dist/om_wasm_groups.wasm ]; then
+            rustup toolchain install
+            pnpm --filter @om/core-wasm build:wasm
+            pnpm --filter @om/core-wasm build:wasm:groups
+          fi
+          pnpm --filter @om/web e2e:build
+          pnpm exec playwright install --with-deps chromium
+          cd apps/web && pnpm exec playwright test -c e2e new-kinds-journey.spec.ts --project=chromium --project=phone-chromium --reporter=list
+      - name: Page at failure
+        if: failure()
+        run: find apps/web -name 'error-context.md' -exec sh -c 'echo "== $1"; head -c 20000 "$1"' _ {} \;
