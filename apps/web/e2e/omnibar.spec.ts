@@ -1,6 +1,7 @@
 // The Omnibar (find or do) and the new-conversation action, on the real Core against the local reference Home. The default
 // size is a phone, so this is the compact shell: the Omnibar trigger sits in the composer inside a chat and in the lower zone on the list.
 import { expect, test } from "@playwright/test";
+import { noPasskeys, onboard } from "./helpers.ts";
 import { inviteAndChat, shot } from "./invite-flow.ts";
 
 const BASE = "http://localhost:4177";
@@ -54,4 +55,15 @@ test("Omnibar: open from a chat, find a setting, Ctrl+K from anywhere; new conve
   await alice.keyboard.type("scan");
   await alice.keyboard.press("Enter");
   await expect(alice.getByRole("dialog", { name: "New conversation" })).toBeVisible();
+});
+
+test("Omnibar: Notes to self opens before there is any chat", async ({ page }) => {
+  await noPasskeys(page);
+  await onboard(page, { stopAt: "invite" });
+  await page.getByRole("button", { name: /Omnibar/ }).click();
+  await page.getByRole("combobox", { name: "Omnibar" }).fill("notes");
+  await page.getByRole("option", { name: /Notes to self/ }).click();
+  await expect(page.getByRole("heading", { name: "Notes to self" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to chats" }).click();
+  await expect(page.getByRole("heading", { name: "Invite someone to chat" })).toBeVisible();
 });
