@@ -155,7 +155,7 @@ test("a nickname is set from the contact sheet, shows in the list, survives a re
   await page.getByRole("button", { name: /^About / }).click();
   const sheet = page.getByRole("dialog", { name: /^About / });
   await expect(sheet.getByText(/Their name:/)).toBeVisible();
-  await expect(sheet.getByText(/never sent to them/)).toBeVisible();
+  await expect(sheet.getByText("Only you see this")).toBeVisible();
   await sheet.getByRole("textbox", { name: "Your name for them" }).fill("Bobby from work");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet.getByText("Saved.")).toBeVisible();
