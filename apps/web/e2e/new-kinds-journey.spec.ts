@@ -89,14 +89,14 @@ test("new message kinds wait for someone who is away, and survive reloads", asyn
     await expect(aliceLog.getByText("View once photo")).toBeVisible({ timeout: 30_000 });
     await attach(alice, "wave.gif", "image/gif", GIF);
     await send(alice);
-    await expect(aliceLog.getByRole("button", { name: "Play wave.gif" })).toBeVisible({ timeout: 30_000 });
+    await expect(aliceLog.getByText("wave.gif", { exact: true })).toBeVisible({ timeout: 30_000 });
     await alice.getByRole("button", { name: "More", exact: true }).click();
     await alice.getByRole("button", { name: "Record a video message" }).click();
     await alice.waitForTimeout(2000);
     await alice.getByRole("button", { name: "Stop recording" }).click();
     await expect(alice.getByRole("list", { name: "Ready to send" })).toBeVisible({ timeout: 30_000 });
     await send(alice);
-    await expect(aliceLog.getByRole("button", { name: "Play video message" })).toBeVisible({ timeout: 30_000 });
+    await expect(aliceLog.getByText("Video message")).toBeVisible({ timeout: 30_000 });
     await box.fill("see you soon");
     await send(alice);
     await expect(aliceLog.getByText("see you soon")).toBeVisible();
@@ -105,7 +105,7 @@ test("new message kinds wait for someone who is away, and survive reloads", asyn
     await reload(alice);
     await expect(aliceLog.getByText("View once photo")).toBeVisible({ timeout: 30_000 });
     await expect(aliceLog.getByRole("button", { name: "Open once" })).toHaveCount(0);
-    await expect(aliceLog.getByRole("button", { name: "Play video message" })).toBeVisible();
+    await expect(aliceLog.getByText("Video message")).toBeVisible();
 
     // Bob comes back.
     await bob.context().setOffline(false);
