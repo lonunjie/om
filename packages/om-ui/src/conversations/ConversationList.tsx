@@ -147,7 +147,7 @@ export function ConversationList({ conversations: latest, selectedId, onSelect, 
         const delivery = lastDelivery?.get(c.id) ?? digest?.lastDelivery ?? undefined;
         const unsettled = delivery !== undefined && !isSettled(delivery) ? delivery : undefined;
         const draft = c.id === selectedId ? "" : (drafts?.get(c.id)?.replace(/\s+/g, " ").trim() ?? "");
-        const preview = draft !== "" ? { lead: copy.list.draft, text: draft } : digest?.lastText ? { lead: digest.lastFromMe ? copy.list.you : "", text: digest.lastText } : null;
+        const preview = draft !== "" ? { lead: copy.list.draft, text: draft } : digest !== undefined && digest.lastText !== null ? { lead: digest.lastFromMe ? copy.list.you : "", text: digest.lastText || copy.reply.attachment } : null;
         return (
           <div
             key={c.id} id={optionId(i)} role="option" aria-selected={c.id === selectedId} data-active={i === active ? "true" : undefined}

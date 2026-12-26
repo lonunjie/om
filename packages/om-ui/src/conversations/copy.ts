@@ -63,6 +63,8 @@ export interface ConversationCopy {
     /** Accessible name of the control that leaves a conversation for the list. */
     readonly back: string;
     readonly formatTime: (epochMs: number) => string;
+    /** A message whose words are empty and whose file is not here: history on a new device or from a backup carries words only. */
+    readonly notHere: string;
   };
   /** Replying to a message (`reply_to`): the quoted block in a bubble and the chip above the composer. */
   readonly reply: {
