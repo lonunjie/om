@@ -99,8 +99,10 @@ a real iPhone or Android phone, a screen reader.
 | First invite screen and Beacon page: long or repeated explanations; long hints under mute, pin, archive | done | |
 | Accessible names that did not match their words, small drop-downs, duplicate name on a shared contact | done | |
 | A choice card's and a quote's accessible name carries less than all their text | open | the label shown first is in the name; an automated check still flags them |
-| A caller's microphone and camera looked off after a video call connected, in a test browser | open | seen once in the walk with fake devices; the call tests hear the caller, so it may be the walk; check on real phones |
-| Very long names in a header at large text | open | cut after two lines, sometimes in the middle of a word |
+| A caller's microphone and camera looked off after a video call connected, and the answering side did not show their picture | done | the caller never said what it was sending; it does now, checked in the call browser test with fake devices; not yet tried on real phones |
+| A photo, file or voice message showed as blank on a linked device or after a restore, and as "No messages yet" in the chat list | done | history still carries words only ([ADR-0184](../../decisions/ADR-0184-chat-history-backup-file.md)); the message now says the file is not on this device |
+| New message kinds between two people and on a second device, across reload and time away | done | `apps/web/e2e/new-kinds-journey.spec.ts`, Chromium only: view once, GIF, video message, words written offline; contact card, `@everyone` and last seen are not in it |
+| Very long names in a header at large text | open | cut after two lines with an ellipsis, which can fall in the middle of a word; a word wider than the line has to break; left as is |
 | The forward panel stays open on Escape when there is no other chat to forward to | open | seen in the walk |
 | The Beacon settings pages say both "Beacon" and "delivery service" | open | pick one wording |
 
