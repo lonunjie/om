@@ -36,7 +36,7 @@ jobs:
           fi
           pnpm --filter @om/web e2e:build
           pnpm exec playwright install --with-deps chromium
-          cd apps/web && pnpm exec playwright test -c e2e new-kinds-journey.spec.ts --project=chromium --reporter=list -g "second device"
+          cd apps/web && pnpm exec playwright test -c e2e new-kinds-journey.spec.ts --project=chromium --project=phone-chromium --reporter=list
       - name: Page at failure
         if: failure()
         run: find apps/web -name 'error-context.md' -exec sh -c 'echo "== $1"; head -c 80000 "$1"' _ {} \;
