@@ -62,10 +62,10 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Copy text, photo viewer | done | the viewer is in one-to-one chats; groups get it with photos |
 | `@everyone` in a group, sent as text | done | [ADR-0396](../../decisions/ADR-0396-everyone-in-a-group.md): any member up to 32, admins above |
 | Notes to self | done | [ADR-0397](../../decisions/ADR-0397-notes-to-self-on-this-device.md): text, this device only; no sync or backup |
-| Not planned before the first release: presence | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) |
+| Presence (online, last seen) | waiting for a person | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md); over a Beacon it adds timing the Beacon can see, which needs the operator's own ruling ([ADR-0204](../../decisions/ADR-0204-typing-indicators.md)); direct connections only would rarely show anything |
 | Sound for new messages | done | [ADR-0398](../../decisions/ADR-0398-a-sound-for-new-messages.md); not yet heard on a real phone |
 | GIFs | done | own files and paste, play on a press, no search ([ADR-0399](../../decisions/ADR-0399-sending-gifs.md)) |
-| Not planned before the first release: presence, chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
+| Not planned before the first release: chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
 | View once | done | one-to-one chats only, not groups; an older app shows nothing ([ADR-0400](../../decisions/ADR-0400-view-once.md)); not yet tried on a real phone |
 | Sharing a contact | done | signed contact card, off by default; no "Introduced by", one-to-one chats only ([ADR-0401](../../decisions/ADR-0401-sharing-a-contact.md)); not yet tried on a real phone |
 | Video messages | done | [ADR-0402](../../decisions/ADR-0402-video-messages.md); recording and playback not yet tried on a real phone |
