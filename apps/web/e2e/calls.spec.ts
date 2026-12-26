@@ -178,6 +178,10 @@ test("two devices call through Core, delay camera permission until choice, recon
     await expect.poll(async () => (await inboundStats(alice)).energy).toBeGreaterThan(0);
     await expect.poll(async () => (await inboundStats(bob)).energy).toBeGreaterThan(0);
     await expect.poll(async () => (await inboundStats(bob)).videoFrames).toBeGreaterThan(0);
+    // The caller's screen says their microphone and camera are on, and the other side shows their picture.
+    await expect(alice.getByRole("button", { name: "Mute microphone" })).toBeVisible();
+    await expect(alice.getByRole("button", { name: "Turn camera off" })).toBeVisible();
+    await expect(bob.getByLabel(/^Video from/)).toBeVisible();
     expect((await counters(bob)).videoPrompts).toBe(0);
     expect(signalling.length).toBeGreaterThanOrEqual(2);
     expect(signalling.join("")).not.toMatch(/a=(?:candidate|ice-ufrag)|v=0/);

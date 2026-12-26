@@ -55,6 +55,8 @@ interface LiveCall {
   triedTurn: boolean;
   turnTimer?: ReturnType<typeof setTimeout>;
   initialAnswer: boolean;
+  /** The caller has told Core and the other side what the offer captured. */
+  announced: boolean;
 }
 
 const actions: Record<Intent["kind"], string> = {
@@ -160,6 +162,12 @@ export function useCalls(services: ConversationServices, driver?: CallDriver, pr
         })().catch((error: unknown) => { noteFailure(call, error); });
       }
       if (!call.keysReady) return;
+      // Core starts the caller with no media flags, and an offer carries none: unless the host says what it captured, this screen reads
+      // as muted with the camera off, and the other side never shows the caller's picture.
+      if (next.outgoing && !call.announced && next.localMediaFlags === 0 && (next.state === "connecting" || next.state === "active")) {
+        call.announced = true;
+        void intent({ kind: "SetCallMedia", callSessionId: id, mediaFlags: call.video ? 3 : 1 }).catch(() => { call.announced = false; });
+      }
       // Core owns restart progress: when it gives up on an exchange and allows another, it raises restartAttempt and the caller's host
       // starts a new restart (new description, new seq). Anything the old exchange left behind is abandoned (ADR-0228 s2).
       const retry = next.outgoing && next.restartAttempt > call.restartSeen;
@@ -357,7 +365,7 @@ export function useCalls(services: ConversationServices, driver?: CallDriver, pr
       const config = strict ? await relayConfig(ownMedia.current, provider, true) : directConfig(ownMedia.current);
       if (!canProceed() || (incoming && current.current?.state !== "incoming")) return;
       if (!config) throw new CallPreparationError("privateUnavailable");
-      call = { transport, outgoing: incoming === null, video: kind === "video", id: incoming?.callSessionId ?? null, keys: false, keysReady: false, initialAnswer: false, iceSequence: -1, restarting: false, restartSeen: 0, strict, usingTurn: strict, triedTurn: strict };
+      call = { transport, outgoing: incoming === null, video: kind === "video", id: incoming?.callSessionId ?? null, keys: false, keysReady: false, initialAnswer: false, iceSequence: -1, restarting: false, restartSeen: 0, strict, usingTurn: strict, triedTurn: strict, announced: false };
       selected.current = call;
       if (incoming) {
         const offer = driver.description(ctx, incoming.callSessionId);
