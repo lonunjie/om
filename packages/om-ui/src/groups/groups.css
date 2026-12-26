@@ -88,3 +88,6 @@
 
 .om-group-links { list-style: none; margin: 0; padding: 0; }
 .om-group-links__text { display: block; overflow-wrap: anywhere; max-height: 6em; overflow: auto; }
+
+/* Drop-downs in a sheet are as easy to press as its buttons, and look like the other fields. */
+.om-sheet select { min-block-size: var(--om-target-min); max-inline-size: 100%; padding-inline: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); color: var(--om-color-text-primary); font: inherit; }
