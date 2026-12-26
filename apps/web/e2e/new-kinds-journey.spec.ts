@@ -10,7 +10,7 @@ const BASE = "http://localhost:4179";
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpe8wAAAABJRU5ErkJggg==", "base64");
 const GIF = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
 
-async function person(browser: Browser, name: string): Promise<Page> {
+async function fresh(browser: Browser): Promise<Page> {
   const page = await newDevice(browser, BASE);
   // The browser's own file dialog cannot be driven; without it OM uses an ordinary file input, which Playwright can.
   await page.addInitScript(() => { Object.defineProperty(window, "showOpenFilePicker", { value: undefined, configurable: true }); });
@@ -31,8 +31,33 @@ async function person(browser: Browser, name: string): Promise<Page> {
   await page.getByLabel("Address of your delivery service").fill(LOCKED_RELAY);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 });
+  return page;
+}
+
+async function person(browser: Browser, name: string): Promise<Page> {
+  const page = await fresh(browser);
   await walkSetup(page, { stopAt: "invite", name });
   return page;
+}
+
+async function connect(alice: Page, bob: Page): Promise<void> {
+  await alice.getByRole("switch", { name: "Add them automatically" }).uncheck();
+  await alice.getByRole("button", { name: "Show my QR" }).click();
+  const link = (await alice.locator("code[translate=no]").first().textContent())?.trim() ?? "";
+  await bob.getByText("Have an invite?").click();
+  await bob.getByLabel("Invitation link").fill(link);
+  await bob.getByRole("button", { name: "Accept invitation" }).click();
+  const request = alice.getByRole("region", { name: "Message request" });
+  await expect(request).toBeVisible({ timeout: 60_000 });
+  await request.getByRole("button", { name: "Accept", exact: true }).click();
+  await openChat(alice);
+  await openChat(bob);
+  await expect(async () => {
+    await alice.getByRole("textbox", { name: /message/i }).fill("hello bob");
+    await send(alice);
+    await expect(alice.getByRole("log").getByText("hello bob")).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(bob.getByRole("log").getByText("hello bob")).toBeVisible({ timeout: 60_000 });
 }
 
 async function attach(page: Page, name: string, mimeType: string, buffer: Buffer): Promise<void> {
@@ -134,5 +159,71 @@ test("new message kinds wait for someone who is away, and survive reloads", asyn
     await expect(bobLog.getByText("written on a train")).toBeVisible({ timeout: 90_000 });
   } finally {
     await Promise.all([alice.context().close(), bob.context().close()]);
+  }
+});
+
+test("a person's second device gets the history and the new kinds, and what one device opens or writes shows on the other", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "needs Chromium's fake camera");
+  test.setTimeout(240_000);
+  const alice = await person(browser, "Alice");
+  const bob = await person(browser, "Bob");
+  const phone = await fresh(browser);
+  try {
+    await connect(alice, bob);
+    const aliceLog = alice.getByRole("log");
+    const bobLog = bob.getByRole("log");
+    const box = alice.getByRole("textbox", { name: /message/i });
+    await attach(alice, "wave.gif", "image/gif", GIF);
+    await send(alice);
+    await expect(bobLog.getByRole("button", { name: "Play wave.gif" })).toBeVisible({ timeout: 60_000 });
+
+    await bob.goto("/settings/devices");
+    await bob.getByRole("button", { name: "Add a device" }).click();
+    await bob.getByRole("button", { name: "Show the code and link" }).click();
+    await expect(bob.locator("figure[data-kind=device-link]")).toBeVisible({ timeout: 60_000 });
+    const link = (await bob.locator("code.om-devices__link").textContent())?.trim() ?? "";
+    await phone.getByRole("button", { name: "I already use OM" }).click();
+    await phone.getByRole("button", { name: "Next: Secure this device" }).click();
+    await phone.getByLabel("Link from your other device").fill(link);
+    await phone.getByRole("button", { name: "Continue" }).click();
+    await expect(bob.getByText(/is asking to join your account/)).toBeVisible({ timeout: 60_000 });
+    await bob.getByRole("button", { name: "The codes match. Link it" }).click();
+    await expect(bob.getByText("The new device is linked.").first()).toBeVisible({ timeout: 60_000 });
+    await expect(phone.getByRole("option")).toHaveCount(1, { timeout: 90_000 });
+    await openChat(phone);
+    const phoneLog = phone.getByRole("log");
+    await expect(phoneLog.getByText("hello bob")).toBeVisible({ timeout: 60_000 });
+    await expect(phoneLog.getByText("wave.gif", { exact: true })).toBeVisible();
+
+    await bob.goto("/");
+    await reopen(bob, 60_000);
+    if (!(await bob.getByRole("textbox", { name: /message/i }).isVisible())) await openChat(bob);
+
+    await expect(async () => {
+      await attach(alice, "once.png", "image/png", PNG);
+      await alice.getByRole("checkbox", { name: "View once" }).or(alice.getByRole("switch", { name: "View once" })).check();
+      await send(alice);
+      await expect(aliceLog.getByText("View once photo")).toBeVisible({ timeout: 30_000 });
+    }).toPass({ timeout: 60_000 });
+    await box.fill("after the link");
+    await send(alice);
+    await expect(bobLog.getByText("after the link")).toBeVisible({ timeout: 90_000 });
+    await expect(phoneLog.getByText("after the link")).toBeVisible({ timeout: 90_000 });
+    await expect(phoneLog.getByRole("button", { name: "Open once" })).toBeVisible();
+
+    // Opened on one device is opened on the other.
+    await bobLog.getByRole("button", { name: "Open once" }).click();
+    await expect(bob.getByRole("img", { name: "View once photo" })).toBeVisible({ timeout: 30_000 });
+    await bob.keyboard.press("Escape");
+    await expect(phoneLog.getByText("Opened")).toBeVisible({ timeout: 90_000 });
+    await expect(phoneLog.getByRole("button", { name: "Open once" })).toHaveCount(0);
+
+    // Words from the new device reach the other person and the first device.
+    await phone.getByRole("textbox", { name: /message/i }).fill("from my phone");
+    await send(phone);
+    await expect(aliceLog.getByText("from my phone")).toBeVisible({ timeout: 90_000 });
+    await expect(bobLog.getByText("from my phone")).toBeVisible({ timeout: 90_000 });
+  } finally {
+    await Promise.all([alice.context().close(), bob.context().close(), phone.context().close()]);
   }
 });
