@@ -2,7 +2,7 @@ import { ScheduleForm, ScheduledList } from "./Schedule";
 import type { ScheduleControl } from "./Schedule";
 import { useMentions } from "./MentionPicker";
 import type { MentionCandidate } from "./mentions";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent } from "react";
 import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 import type { ConversationId, CoreIntent, LocationFix, OperationHandle, OutcomeClass, RejectReason, PickedFile } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
@@ -113,12 +113,12 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
   // After a dispatch error or NeedsUserAction, resubmitting the same text re-dispatches the same intent (same OperationId).
   const inflight = useRef<{ readonly key: string; readonly intent: CoreIntent } | null>(null);
   const link = useLinkDraft(linkPreviews, draft);
-  const onPaste = link.onPaste;
 
   // ---- the tray ----
   const [stickersOpen, setStickersOpen] = useState(false);
-  const { items, itemsRef, setItems, hasVoice, canAttach, canRecord, recording, elapsed, pickFiles, startVoice, stopVoice, discardVoice, seal } =
+  const { pasteFiles, items, itemsRef, setItems, hasVoice, canAttach, canRecord, recording, elapsed, pickFiles, startVoice, stopVoice, discardVoice, seal } =
     useStaging({ services, att, conversationId, capture, staged, onStagedChange, incoming, onIncomingTaken, allowDirect: true, setNotice });
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>): void => { if (!pasteFiles(e)) link.onPaste(e); };
   const place = capture?.location;
 
   // ---- one-shot location ----

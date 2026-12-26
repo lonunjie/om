@@ -44,6 +44,7 @@ export const savedWords = (out: SaveFileOutcome, copy: Pick<AttachmentCopy, "sav
 /** Raster types the browser only paints. Never SVG: it is a document that can carry script and remote references. */
 const PHOTO_TYPES: ReadonlySet<string> = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
 export const isPhoto = (mediaType: string): boolean => PHOTO_TYPES.has(mediaType);
+const GIF = "image/gif";
 
 type Fetch = { readonly status: "idle" | "busy" | "done" } | { readonly status: "failed"; readonly refusal: AttachmentRefusal };
 
@@ -117,7 +118,15 @@ function FileChip({ services, messageId, a, copy, onView }: { readonly services:
     setSaved("choosing");
     setSaved(await out);
   };
-  const done = saved === null ? copy.downloaded : saved === "choosing" ? "" : savedWords(saved, copy);
+  // A GIF moves in the chat itself, and only after a press: nothing is fetched or set moving on its own (ADR-0399).
+  const gif = a.mediaType === GIF && a.state === "remote" && available;
+  const [playing, setPlaying] = useState<string | null>(null);
+  useEffect(() => () => { if (playing !== null) URL.revokeObjectURL(playing); }, [playing]);
+  const play = async () => {
+    const r = await run();
+    if (r?.ok && typeof URL.createObjectURL === "function") setPlaying(URL.createObjectURL(new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: GIF })));
+  };
+  const done = saved === null ? (playing === null ? copy.downloaded : "") : saved === "choosing" ? "" : savedWords(saved, copy);
   return (
     <div className="om-file" data-state={a.state}>
       <span className="om-file__icon" aria-hidden="true"><Icon name="file" /></span>
@@ -125,7 +134,12 @@ function FileChip({ services, messageId, a, copy, onView }: { readonly services:
         <bdi className="om-file__name">{name}</bdi>
         <span className="om-file__detail">{copy.size(a.size)}{status === null ? "" : ` · ${status}`}</span>
       </span>
-      {a.state === "remote" && available && onView !== undefined ? (
+      {gif ? (
+        <Button variant="quiet" className="om-file__action" aria-label={playing === null ? copy.gif.playName(name) : copy.gif.stopName(name)} disabled={state.status === "busy"} onClick={() => { if (playing === null) void play(); else setPlaying(null); }}>
+          <Icon name={playing === null ? "play" : "close"} size={16} /> {playing === null ? copy.gif.play : copy.gif.stop}
+        </Button>
+      ) : null}
+      {a.state === "remote" && available && onView !== undefined && !gif ? (
         <Button variant="quiet" className="om-file__action" aria-haspopup="dialog" aria-label={copy.photo.view(name)} onClick={onView}>{copy.photo.open}</Button>
       ) : null}
       {a.state === "remote" && available ? (
@@ -139,6 +153,7 @@ function FileChip({ services, messageId, a, copy, onView }: { readonly services:
       {a.state === "waiting_for_recipient" || a.state === "transferring" || a.state === "peer_says_received" ? (
         <Button variant="quiet" className="om-file__action" disabled={withdraw.busy} onClick={withdraw.run}>{withdraw.busy ? copy.direct.withdrawing : copy.direct.withdraw}</Button>
       ) : null}
+      {playing === null ? null : <img className="om-file__gif" src={playing} alt={name} />}
       <span className="om-file__note" role="status">
         {state.status === "done" ? done : state.status === "failed" ? copy.refusal(state.refusal) : ""}
       </span>

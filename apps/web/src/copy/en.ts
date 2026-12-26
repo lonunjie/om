@@ -384,6 +384,7 @@ export const conversationCopy: ConversationCopy = {
       availableWhileOnline: "Available while they are online",
       cannotGet: "They offered this file straight from their device. This device cannot receive it yet.",
     },
+    gif: { play: "Play", stop: "Stop", playName: (name) => `Play ${name}`, stopName: (name) => `Stop ${name}` },
     voice: {
       recording: "Recording",
       elapsed: clock,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent } from "react";
 import { focusLost } from "../shell/primitives/focus";
 import { PACK_FILE_MEDIA_TYPE } from "@om/platform-api";
 import type { AttachmentPlanView, AudioRecording, FilesApi, LocationApi, MicrophoneApi, PickedFile } from "@om/platform-api";
@@ -207,7 +207,16 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
     return sealed;
   };
 
-  return { items, itemsRef, setItems, hasVoice, canAttach, canRecord, recording, elapsed, pickFiles, startVoice, stopVoice, discardVoice, tooBig, maxFile, seal };
+  /** A picture or GIF pasted from the clipboard or a keyboard is staged like a picked file; pasted words stay words. */
+  const pasteFiles = (e: ClipboardEvent<HTMLTextAreaElement>): boolean => {
+    const data = e.clipboardData;
+    if (!canAttach || data.files === undefined || data.files.length === 0 || data.getData("text/plain") !== "") return false;
+    e.preventDefault();
+    void addFiles(Array.from(data.files, (f): PickedFile => ({ name: f.name, size: f.size, mimeType: f.type, bytes: async () => new Uint8Array(await f.arrayBuffer()) })));
+    return true;
+  };
+
+  return { pasteFiles, items, itemsRef, setItems, hasVoice, canAttach, canRecord, recording, elapsed, pickFiles, startVoice, stopVoice, discardVoice, tooBig, maxFile, seal };
 }
 
 /** The sound just recorded, previewable before it is sent. The object URL lives exactly as long as the item. */

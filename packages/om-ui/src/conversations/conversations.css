@@ -182,6 +182,7 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-file__name, .om-loc__label { overflow-wrap: anywhere; font-weight: var(--om-weight-medium); }
 .om-file__detail, .om-loc__point, .om-loc__accuracy, .om-voice__detail, .om-voice__time { font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); color: var(--om-color-text-secondary); }
 .om-file__action { flex: none; }
+.om-file__gif { flex-basis: 100%; max-inline-size: 100%; max-block-size: 20rem; object-fit: contain; border-radius: var(--om-radius-sm); }
 .om-file__note { flex-basis: 100%; font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }
 .om-file__note:empty { display: none; }
 .om-voice { flex-direction: column; align-items: stretch; }

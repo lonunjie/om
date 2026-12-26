@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useState } from "react";
@@ -128,7 +128,7 @@ describe("attaching files", () => {
 
   it("the tray item can be removed, and controls appear only for what the device and Core support", async () => {
     const { h, make } = setup();
-    const { rerender } = render(<Screen services={make(h)} capture={{}} />);
+    const { rerender } = render(<Screen services={make(h)} capture={{ files: files() }} />);
     expect(screen.queryByRole("button", { name: "More" })).toBeNull(); // nothing to offer: no "+" at all
     expect(screen.queryByRole("button", { name: "Record a voice note" })).toBeNull();
     // A Core with no file path offers neither files nor voice, but location still works (it is text).
@@ -250,7 +250,7 @@ describe("opening what someone sent", () => {
   it("fetches only when asked, saves under a safe name, and never renders the file", async () => {
     const { h, make } = setup(incoming);
     const open = vi.spyOn(h.attachments, "open");
-    const { container } = render(<Screen services={make(h)} capture={{}} />);
+    const { container } = render(<Screen services={make(h)} capture={{ files: files() }} />);
     const log = await screen.findByRole("log");
     await waitFor(() => { expect(within(log).getByText("report.pdf")).toBeTruthy(); });
     expect(open).not.toHaveBeenCalled(); // opening the chat fetches nothing
@@ -267,7 +267,7 @@ describe("opening what someone sent", () => {
 
   it("a voice note plays on request only, and a damaged or missing file is said plainly", async () => {
     const { h, make } = setup(incoming);
-    render(<Screen services={make(h)} capture={{}} />);
+    render(<Screen services={make(h)} capture={{ files: files() }} />);
     const log = await screen.findByRole("log");
     expect(log.querySelector("audio")).toBeNull();
     await userEvent.click(await within(log).findByRole("button", { name: "Play voice note" }));
@@ -281,7 +281,7 @@ describe("opening what someone sent", () => {
 
   it("a location card shows the point, label and accuracy as text, without fetching a map", async () => {
     const { h, make } = setup(incoming);
-    render(<Screen services={make(h)} capture={{}} />);
+    render(<Screen services={make(h)} capture={{ files: files() }} />);
     const card = await screen.findByRole("group", { name: "Location" });
     expect(card.textContent).toContain("Cafe");
     expect(card.textContent).toContain("51.5000, -0.1000");
@@ -380,5 +380,33 @@ describe("a file too big for the delivery service, sent straight to them", () =>
     await userEvent.click(await within(log).findByRole("button", { name: "Send again" }));
     expect(sendAgain).toHaveBeenCalledTimes(1);
     expect(within(log).queryByRole("button", { name: "Take it back" })).toBeNull();
+  });
+});
+
+describe("pasting a GIF (ADR-0399)", () => {
+  it("stages a pasted file and leaves pasted words to the box", async () => {
+    const { make, h } = setup();
+    render(<Screen services={make(h)} capture={{ files: files() }} />);
+    const box = await screen.findByRole("textbox");
+    const file = new File([new Uint8Array(8)], "party.gif", { type: "image/gif" });
+    fireEvent.paste(box, { clipboardData: { files: [file], getData: () => "words" } });
+    expect(screen.queryByText("party.gif")).toBeNull();
+    fireEvent.paste(box, { clipboardData: { files: [file], getData: () => "" } });
+    expect(await screen.findByText("party.gif")).toBeTruthy();
+  });
+});
+
+describe("a received GIF (ADR-0399)", () => {
+  it("is fetched and moves only on a press, and can be stopped", async () => {
+    const { make, h } = setup([{ text: "", direction: "incoming", attachments: [{ filename: "party.gif", mediaType: "image/gif", bytes: bytes(64) }] }]);
+    const open = vi.spyOn(h.attachments, "open");
+    const { container } = render(<ConversationView services={make(h)} conversationId={CONV} copy={testCopy} />);
+    const play = await screen.findByRole("button", { name: "Play party.gif" });
+    expect(open).not.toHaveBeenCalled();
+    expect(container.querySelector("img.om-file__gif")).toBeNull();
+    await userEvent.click(play);
+    await waitFor(() => { expect(container.querySelector("img.om-file__gif")).not.toBeNull(); });
+    await userEvent.click(screen.getByRole("button", { name: "Stop party.gif" }));
+    expect(container.querySelector("img.om-file__gif")).toBeNull();
   });
 });

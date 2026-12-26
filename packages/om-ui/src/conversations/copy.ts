@@ -459,6 +459,8 @@ export interface AttachmentCopy {
     readonly save: string;
     readonly close: string;
   };
+  /** A GIF plays in the chat on a press (ADR-0399). */
+  readonly gif: { readonly play: string; readonly stop: string; readonly playName: (name: string) => string; readonly stopName: (name: string) => string };
   readonly downloaded: string;
   /** Said instead of `downloaded` where the host has its own file saver (ADR-0364). */
   readonly saved: string;
