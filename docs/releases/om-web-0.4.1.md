@@ -37,6 +37,7 @@ These notes are written ahead of the release. Nothing has been signed or publish
 ### Messages
 
 - **✓✓ means the other person's device has your message** ([ADR-0387](../../decisions/ADR-0387-receipts-that-never-ring.md)). It never makes a notification. If your Beacon is older than relay 0.6.0, or their app is older than this version, it can come later or not at all.
+- **Online and last seen**, if you want it: Settings, Privacy, More ([ADR-0403](../../decisions/ADR-0403-online-and-last-seen.md)). Off by default and mutual, one-to-one chats only. Your Beacon, which already sees when you connect, keeps the last time, rounded to five minutes. It needs a Beacon on relay 0.6.0. It has not been tried on a real phone.
 - **Read receipts**, if you want them: Settings, Privacy, More ([ADR-0388](../../decisions/ADR-0388-read-receipts-off-and-mutual.md)). Off by default. You see others' only while you send yours. One-to-one chats only. Like ✓✓, "Read" needs the updated Beacon to arrive without waiting for a reply: with an older one it goes along with the next message.
 - At Hardened and Maximum Privacy no receipts are sent.
 - **Info** on a message you sent in a one-to-one chat shows when it was sent and when this device got its delivery and read receipts ([ADR-0395](../../decisions/ADR-0395-message-info.md)). A receipt time is when it arrived, which can be later than it happened. Messages whose receipts came before this version show "Time not recorded".

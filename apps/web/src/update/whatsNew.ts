@@ -6,6 +6,7 @@ export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
     "New: pin a chat, mark it unread, star messages and sort chats into folders. These stay on this device only.",
     "New: notes to self, below your chats. They stay on this device only and are not backed up.",
     "New: ✓✓ shows that the other person's device has your message.",
+    "New: see when someone in a one-to-one chat is online or was last seen. It is off until you turn it on, and works both ways. It needs an updated Beacon.",
     "New: read receipts for one-to-one chats. They are off until you turn them on, and you see others' only while you send yours.",
     "With a Beacon that has not been updated, these receipts can wait until the next message you send that person.",
     "On an iPhone or iPad, OM on your home screen now asks Already set up in Safari? and helps you add it as a device.",

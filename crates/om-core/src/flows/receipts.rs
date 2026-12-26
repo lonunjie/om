@@ -48,7 +48,7 @@ impl AppState {
     }
 
     /// Receipts are a normal choice at Recommended; the stronger levels send none (SECURITY_PRIVACY_PROFILES).
-    fn sends_receipts(&self) -> bool {
+    pub(super) fn sends_receipts(&self) -> bool {
         crate::api::PrivacyPolicyLevel::rank(self.privacy_level) == 0
     }
 }

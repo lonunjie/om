@@ -24,7 +24,7 @@ import type { BlobLimits, RecoveryPlace, Inbound, MailboxKind, NetCall, NetError
 import {
   API_MAJOR, BLOB_DIGEST_HEADER, blobLocator, blobMatches, decodeBlobPutResponse, encodeBlobDigestHeader, encodeBlobPutRequest, decodeDescriptorGet, decodeDrainResponse, decodeDepositCapabilityRecord, decodeKeyFetchResponse, encodeAckRequest, encodeDepositRequest, encodeDescriptorPut,
   encodeDrainRequest, encodeIntroTicketRequest, encodeKeyFetch, encodeKeyFetchGrant, encodeKeyPublish, encodeMintRequest, encodeQueueCreate, encodeQueueRetireRequest, encodeTicketParams, fromHex, toHex, fromBase64Url, toBase64Url,
-  DEVICES_PATH, FEATURES, isAdmissionHash, MEDIA_SFU_FEATURE, type MediaCapabilities, type TurnLease, UNKNOWN_USAGE, USAGE_PATH, encode, map, parseUsageState, type HomeErrorBody, type ProviderUsageState, type RelayEntry,
+  DEVICES_PATH, FEATURES, encodePresenceRequest, decodePresenceResponse, type PresenceState, isAdmissionHash, MEDIA_SFU_FEATURE, type MediaCapabilities, type TurnLease, UNKNOWN_USAGE, USAGE_PATH, encode, map, parseUsageState, type HomeErrorBody, type ProviderUsageState, type RelayEntry,
 } from "@om/home-wire";
 import type { SfuOwnerClient } from "./media-sfu";
 import { exchange, type Exchange, type HttpOptions } from "./http";
@@ -134,6 +134,10 @@ export interface HttpProvider extends Provider, CallMediaProvider {
    * socket is live for a mailbox, `poll` answers from it without asking the Home; otherwise it drains as before.
    */
   setWakeActive(active: boolean): void;
+  /** The own mailboxes (hex) whose depositors may ask when this device is connected (ADR-0403); empty stops sharing. */
+  setPresence(mailboxes: readonly string[]): void;
+  /** Asks the Home of one of a contact's routes. `undefined` when it cannot be asked or has nothing to say. Never throws. */
+  presence(relayUri: string, capability: string): Promise<Exclude<PresenceState, { state: "none" }> | undefined>;
   /** Called when the Home reports something newer than this client holds (Provider.onWake). */
   onWake(listener: () => void): () => void;
   /** Collects now: a push told the page to look (ADR-0210). Same listeners as a wake; costs nothing if there is nothing to find. */
@@ -366,6 +370,7 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     base,
     webSocket: socketFactory,
     supported: async () => (await advertisedFeatures())?.includes(FEATURES.relayWake) === true,
+    presenceSupported: async () => (await advertisedFeatures())?.includes(FEATURES.relayPresence) === true,
     credentials: async (mailboxHex) => {
       const caps = await mailboxCaps(await secret(), fromHex(mailboxHex));
       return { queueId: caps.queueId, receive: caps.receive };
@@ -975,6 +980,17 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
       try { return JSON.parse(new TextDecoder().decode(r.body)) as Record<string, unknown>; } catch { return undefined; }
     },
     setWakeActive: (active) => { hub.setActive(active); },
+    setPresence: (mailboxes) => { hub.share(mailboxes); },
+    async presence(relayUri, capability) {
+      const t = homeOf(relayUri);
+      if (!t || !/^[0-9a-f]{32,192}$/.test(capability)) return undefined;
+      try {
+        const r = await exchange(t.http, `${t.base}/v1/relay/presence`, { method: "POST", body: encodePresenceRequest({ cap: fromHex(capability) }) });
+        if (r.kind !== "ok") return undefined;
+        const p = decodePresenceResponse(r.body);
+        return p.state === "none" ? undefined : p;
+      } catch { return undefined; }
+    },
     onWake: (listener) => hub.onWake(listener),
     nudge: () => { hub.nudge(); },
     wakeStats: () => hub.stats(),

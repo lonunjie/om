@@ -18,6 +18,8 @@ function fake(baseUrl: string): { p: HttpProvider; seen: Seen } {
     routeEntry: () => Promise.reject(new Error("unused")),
     capabilities: () => Promise.resolve(undefined),
     setWakeActive: () => undefined,
+    setPresence: () => undefined,
+    presence: () => Promise.resolve(undefined),
     onWake: () => () => undefined,
     wakeStats: () => ({ sockets: 0, live: 0, wakes: 0, connects: 0 }),
     dispose: () => undefined,

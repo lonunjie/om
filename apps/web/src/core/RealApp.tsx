@@ -30,7 +30,8 @@ import { BeaconDown } from "./BeaconDown";
 import { choseOwnSetup, clearGuest, clearUseExisting, markUseExisting, wantsExisting, markOwnSetup, forgetJoin, guestStage, readGuest, rememberJoin, takeJoin, writeGuest, passFor } from "../join/guest";
 import type { HomeHost } from "./homeSettings";
 import type { CallMediaProvider } from "@om/provider-http";
-import { pushQuieter, unavailableProvider, type ConfiguredProvider } from "./provider";
+import { presenceHost, pushQuieter, unavailableProvider, type ConfiguredProvider } from "./provider";
+import { createPresenceFeed, type PresenceHost } from "./presence";
 import { createDraftStore, flushOnLeave, reloadKeepingDrafts, type DraftStore } from "./draftStore";
 import { browserPollPace } from "./pollPace";
 import { createProfileRegistry, type ProfileRegistry } from "./registry";
@@ -154,6 +155,7 @@ const newProfileId = (): ProfileId => asProfileId("p-" + Array.from(globalThis.c
 let draftsLeft: Promise<void> = Promise.resolve();
 
 export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, directDriver, onCore, engineering, providerEnv, leaving }: RealAppProps) {
+  const beacon = useMemo(() => presenceHost(provider), [provider]);
   const [boot, setBoot] = useState<Boot>({ k: "loading" });
   const [display, setDisplayState] = useState<DisplayPrefs>(readDisplay);
   const [left] = useState(() => leaving?.read());
@@ -211,7 +213,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
       {boot.k === "no_vault" ? <Notice heading={t.vaultUnavailable.heading} body={t.vaultUnavailable.body} /> : null}
       {boot.k === "failed" ? <Notice heading={t.coreFailed.heading} body={t.coreFailed.body} /> : null}
       {boot.k === "ready" ? (
-        <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} {...(boot.scopeFor === undefined ? {} : { scopeFor: boot.scopeFor })} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} quietAlerts={pushQuieter(provider)} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} providerEnv={providerEnv} {...(leaving === undefined ? {} : { leaving })} />
+        <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} {...(boot.scopeFor === undefined ? {} : { scopeFor: boot.scopeFor })} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} quietAlerts={pushQuieter(provider)} beacon={beacon} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} providerEnv={providerEnv} {...(leaving === undefined ? {} : { leaving })} />
       ) : null}
       </>}
       </div>
@@ -234,10 +236,10 @@ function Notice({ heading, body }: { readonly heading: string; readonly body: st
   return <main className="om-dev-fail"><Text as="h1">{heading}</Text><Text as="p">{body}</Text></main>;
 }
 
-interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices; readonly scopeFor?: ScopeFor; readonly providerEnv: ProviderEnv | undefined; readonly leaving?: Leaving }
+interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined; readonly beacon: PresenceHost | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices; readonly scopeFor?: ScopeFor; readonly providerEnv: ProviderEnv | undefined; readonly leaving?: Leaving }
 
 /** Which identities exist, which are unlocked, and which one is being created. */
-function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, quietAlerts, home, alerts, relaySetup, scopeFor, providerEnv, leaving }: ProfilesProps) {
+function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, quietAlerts, beacon, home, alerts, relaySetup, scopeFor, providerEnv, leaving }: ProfilesProps) {
   const [known, setKnown] = useState<readonly ProfileId[]>(initial);
   const [landOn, setLandOn] = useState<ProfileId | null>(null);
   const [open, setOpen] = useState<ReadonlySet<ProfileId>>(() => new Set());
@@ -371,7 +373,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
   return (
     <ProfileProvider client={rt} contexts={rt} store={store} {...((landOn ?? known[0]) === undefined ? {} : { initialProfileId: landOn ?? known[0] })}>
       {connected ? null : <p role="status" className="om-notice-bar">{t.providerStatus.none}</p>}
-      <Connected rt={rt} vault={vault} drafts={drafts} searchKv={searchKv} platform={platform} capture={capture} callMedia={callMedia} quietAlerts={quietAlerts} onAddProfile={begin} forgetIdentity={forgetIdentity} {...(boundAlerts === undefined ? {} : { alerts: boundAlerts })} lockOpen={lockOpen} idle={idle} setIdle={setIdle} {...(boundHome === undefined ? {} : { home: boundHome })} {...(scopeFor === undefined ? {} : { scopeFor })} providerEnv={providerEnv} othersHere={known.length - 1} {...(leaving === undefined ? {} : { leaving })} />
+      <Connected rt={rt} vault={vault} drafts={drafts} searchKv={searchKv} platform={platform} capture={capture} callMedia={callMedia} quietAlerts={quietAlerts} beacon={beacon} onAddProfile={begin} forgetIdentity={forgetIdentity} {...(boundAlerts === undefined ? {} : { alerts: boundAlerts })} lockOpen={lockOpen} idle={idle} setIdle={setIdle} {...(boundHome === undefined ? {} : { home: boundHome })} {...(scopeFor === undefined ? {} : { scopeFor })} providerEnv={providerEnv} othersHere={known.length - 1} {...(leaving === undefined ? {} : { leaving })} />
     </ProfileProvider>
   );
 }
@@ -380,6 +382,7 @@ interface ConnectedProps {
   readonly callMedia: CallMediaProvider | undefined;
   /** Stops closed-app alerts for these mailboxes (ADR-0311); `undefined` where alerts can't be quieted. */
   readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined;
+  readonly beacon: PresenceHost | undefined;
   readonly alerts?: AlertsServices;
   readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly onAddProfile: () => void; readonly home?: HomeSettingsServices;
   readonly forgetIdentity: (id: ProfileId, left: Unfinished) => Promise<void>;
@@ -396,7 +399,7 @@ function quietMuted(rt: WebCoreClient, ctx: ProfileExecutionContext, muted: Read
   rt.query({ kind: "GetConversationMailboxes", ctx, conversationIds: [...muted] }).then((boxes) => { quiet(new Set(boxes)); }, () => undefined);
 }
 
-function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platform, capture: composerTools, onAddProfile, forgetIdentity, home, alerts, lockOpen, idle, setIdle, scopeFor, providerEnv, othersHere, leaving }: ConnectedProps) {
+function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv, platform, capture: composerTools, onAddProfile, forgetIdentity, home, alerts, lockOpen, idle, setIdle, scopeFor, providerEnv, othersHere, leaving }: ConnectedProps) {
   const registry = useMemo(() => createActionRegistry(), []);
   const expressiveHost = useMemo(() => {
     if (rt.describeExpressive === undefined) return undefined;
@@ -482,8 +485,11 @@ function Connected({ rt, callMedia, quietAlerts, vault, drafts, searchKv, platfo
   [scoped.portability, ctx, rt]);
   const nearbyScan = useQrScanner(nearbyScannerCopy);
   const nearby = useMemo(() => withNearbyScanner(scoped.nearby, nearbyScan.scanQr), [scoped.nearby, nearbyScan.scanQr]);
-  const shellServices = useMemo(() => (settingsServices === null || (nearby === undefined && scoped.typing === undefined) ? settingsServices
-    : { ...settingsServices, ...(nearby === undefined ? {} : { nearby }), ...(scoped.typing === undefined ? {} : { typing: scoped.typing }) }), [settingsServices, nearby, scoped.typing]);
+  // Online and last seen (ADR-0403): only with a provider that can ask a Beacon.
+  const presence = useMemo(() => (beacon === undefined || ctx === null ? undefined : createPresenceFeed(rt, ctx, beacon)), [beacon, rt, ctx]);
+  useEffect(() => presence?.start(), [presence]);
+  const shellServices = useMemo(() => (settingsServices === null || (nearby === undefined && scoped.typing === undefined && presence === undefined) ? settingsServices
+    : { ...settingsServices, ...(nearby === undefined ? {} : { nearby }), ...(scoped.typing === undefined ? {} : { typing: scoped.typing }), ...(presence === undefined ? {} : { presence }) }), [settingsServices, nearby, scoped.typing, presence]);
   // Once Core closed this identity, its own page clears up on the Beacon and then wipes it here (ADR-0377 decision 3). A closed identity that
   // is still on this device (the page was reloaded half way) goes back to that page.
   const [closing, setClosing] = useState<ProfileId | null>(null);

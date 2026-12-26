@@ -381,6 +381,12 @@ export interface ConversationCopy {
   };
   /** The one switch for read receipts (ADR-0388). */
   readonly readReceipts: { readonly heading: string; readonly label: string; readonly hint: string; readonly unavailable: string; readonly failed: string };
+  /** Online and last seen (ADR-0403): the line under a contact's name, and the one switch. */
+  readonly presence: {
+    readonly online: string;
+    readonly lastSeen: (epochMs: number) => string;
+    readonly setting: { readonly heading: string; readonly label: string; readonly hint: string; readonly unavailable: string; readonly failed: string };
+  };
   /** Sharing a contact (ADR-0401). */
   readonly contactCard: ContactCardCopy;
   /** The quiet line under the timeline while the other person's typing hint is up: "Ana is typing". */

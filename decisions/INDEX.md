@@ -408,3 +408,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0400 — View once](ADR-0400-view-once.md)
 - [ADR-0401 — Sharing a contact](ADR-0401-sharing-a-contact.md)
 - [ADR-0402 — Video messages](ADR-0402-video-messages.md)
+- [ADR-0403 — Online and last seen](ADR-0403-online-and-last-seen.md)

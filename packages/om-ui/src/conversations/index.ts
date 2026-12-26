@@ -28,6 +28,7 @@ export * from "./NearbyConnect";
 export * from "./typing";
 export * from "./TypingIndicator";
 export * from "./TypingSettings";
+export * from "./Presence";
 export * from "./ReadReceiptsSetting";
 export { ContactSharingSetting } from "./ContactCard";
 export * from "./LinkPreviewSetting";

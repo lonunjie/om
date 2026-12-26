@@ -24,7 +24,7 @@ import { PhotoPicker, PhotoSourceContext, type PreparedPhoto } from "@om/ui";
 import { GuestPhotoCard, photoCardDue, snoozePhotoCard, useMyPhoto, usePhotoCache } from "./photos";
 import { BeaconUpdate, FreeUse, MoreServices, PluginSettings, Portability, type BeaconUpdateServices, type FreeUseServices, type SecretCopyResult } from "@om/ui";
 import { useReadReceipts } from "./useReadReceipts";
-import { ContactSharingSetting, HeadingShift, LinkPreviewSetting, ReadReceiptsSetting } from "@om/ui";
+import { ContactSharingSetting, HeadingShift, LinkPreviewSetting, PresenceSetting, ReadReceiptsSetting } from "@om/ui";
 import { MessageSoundSetting, NotificationTypes } from "./NotificationTypes";
 import { useMessageSound } from "./messageSound";
 import { mentionTimes, mentionedChats } from "./mentionMarks";
@@ -984,6 +984,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
           <>
             <Tiered setting="privacy.protectionLevel"><ProtectionScreen services={services} copy={protectionCopy} /></Tiered>
             <Tiered setting="privacy.readReceipts"><ReadReceiptsSetting services={services} copy={conversationCopy.readReceipts} /></Tiered>
+            {services.presence === undefined ? null : <Tiered setting="privacy.presence"><PresenceSetting services={services} copy={conversationCopy.presence.setting} /></Tiered>}
             <Tiered setting="privacy.linkPreviews"><LinkPreviewSetting on={linkPreviews} onChange={setLinkPreviews} copy={conversationCopy.attachments.linkPreview.setting} /></Tiered>
             <Tiered setting="privacy.contactSharing"><ContactSharingSetting services={services} copy={conversationCopy.contactCard.setting} /></Tiered>
           </>

@@ -408,3 +408,32 @@ fn no_receipt_means_no_time() {
     send(&mut p, true, "s1", "hello", None);
     assert_eq!(receipt_times(&p, "hello"), (None, None));
 }
+
+/// Online and last seen (ADR-0403): off until turned on; on, it names our own boxes and the contact's routes, and nothing else.
+#[test]
+fn presence_names_routes_only_while_on() {
+    let mut p = active_pair();
+    let view =
+        |p: &Pair| -> PresenceView { p.alice.query(Query::GetPresence { ctx: p.a.clone() }) };
+    let off = view(&p);
+    assert!(!off.on && off.available && off.mailboxes.is_empty() && off.contacts.is_empty());
+    p.alice
+        .dispatch(&p.a, "on", IntentBody::SetPresence { on: true });
+    let on = view(&p);
+    assert!(on.on);
+    assert!(!on.mailboxes.is_empty());
+    assert_eq!(on.contacts[&p.a_conv].len(), 1);
+    let bob: PresenceView = p.bob.query(Query::GetPresence { ctx: p.b.clone() });
+    assert!(!bob.on && bob.contacts.is_empty());
+    let confirmation = common::confirmation(&mut p.alice, &p.a, "ChangePrivacyPolicy", "hardened");
+    p.alice.dispatch(
+        &p.a,
+        "lvl",
+        IntentBody::ChangePrivacyPolicy {
+            policy: PrivacyPolicyLevel::Hardened,
+            confirmation,
+        },
+    );
+    let hard = view(&p);
+    assert!(!hard.on && !hard.available && hard.contacts.is_empty());
+}

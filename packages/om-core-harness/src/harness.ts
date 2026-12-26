@@ -162,6 +162,7 @@ interface ProfileState {
   /** The person's own privacy level (Recommended until set). The harness has no recovery timer, so it only keeps it. */
   privacyLevel: PrivacyPolicyLevel;
   readReceipts?: boolean;
+  presence?: boolean;
   /** The person's own profile photo as a data URL (ADR-0357); the simulator has no contact to send it to. */
   myPhoto?: string;
   shareContact?: boolean;
@@ -324,6 +325,11 @@ export function createHarness(options: HarnessOptions = {}): Harness {
           const s = stateFor(q.ctx);
           const available = s.privacyLevel === "recommended";
           return { on: available && s.readReceipts === true, available };
+        }
+        case "GetPresence": {
+          const s = stateFor(q.ctx);
+          const available = s.privacyLevel === "recommended";
+          return { on: available && s.presence === true, available, mailboxes: [], contacts: {} };
         }
         case "GetContactSharing":
           return { enabled: stateFor(q.ctx).shareContact === true };
@@ -658,6 +664,11 @@ export function createHarness(options: HarnessOptions = {}): Harness {
       case "SetReadReceipts": {
         if (intent.on && st.privacyLevel !== "recommended") return rejected("policy_denied");
         st.readReceipts = intent.on;
+        return record(intent, { kind: "Committed" });
+      }
+      case "SetPresence": {
+        if (intent.on && st.privacyLevel !== "recommended") return rejected("policy_denied");
+        st.presence = intent.on;
         return record(intent, { kind: "Committed" });
       }
       case "MarkConversationSeen":

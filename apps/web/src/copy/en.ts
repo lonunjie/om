@@ -56,6 +56,8 @@ function sentAt(ms: number, now: Date = new Date()): string {
   return (then.getFullYear() === now.getFullYear() ? timeFormat : withYearFormat).format(then);
 }
 const shortDay = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
+/** "at 3:04 PM" today, "Dec 3, 3:04 PM" before that (ADR-0403). */
+const lastSeenWhen = (ms: number): string => (new Date(ms).toDateString() === new Date().toDateString() ? `at ${sentAt(ms)}` : sentAt(ms));
 /** "0:07", "12:03": a duration for a recording or a voice note. */
 const clock = (ms: number): string => { const s = Math.max(0, Math.round(ms / 1000)); return `${String(Math.floor(s / 60))}:${String(s % 60).padStart(2, "0")}`; };
 /** "12 KB", "3.4 MB": decimal units, one digit only when it helps. */
@@ -307,6 +309,17 @@ export const conversationCopy: ConversationCopy = {
     hint: "People in your one-to-one chats see when you have read a message, and you see when they have, if they turned this on too. It starts with new messages. Groups have no read receipts. This applies to this device.",
     unavailable: "At your protection level, OM sends no receipts. Choose Recommended to use them.",
     failed: "OM could not change this. Try again.",
+  },
+  presence: {
+    online: "Online",
+    lastSeen: (at) => `Last seen ${lastSeenWhen(at)}`,
+    setting: {
+      heading: "Online and last seen",
+      label: "Show when I'm online, and see others",
+      hint: "People in your one-to-one chats see when OM is open on your device and when it last was, if they turned this on too, and you see the same about them. Your Beacon, which already sees when you connect, keeps that last time. Theirs comes from their Beacon, which can tell when you look. A Beacon that needs an update shows nothing. Groups have none. This applies to this device.",
+      unavailable: "At your protection level, OM does not share this. Choose Recommended to use it.",
+      failed: "OM could not change this. Try again.",
+    },
   },
   typingNow: (name) => `${name} is typing`,
   composer: {
@@ -1606,6 +1619,7 @@ export const appStrings: AppStrings = {
     "privacy.idleLock": "lock when away idle minutes timeout auto lock",
     "privacy.protectionLevel": "protection level recommended hardened maximum privacy careful",
     "privacy.readReceipts": "read receipts seen ticks check marks",
+    "privacy.presence": "online last seen presence active status",
     "privacy.contactSharing": "share my contact card introduce forward profile",
     "privacy.linkPreviews": "link previews cards links title",
     "privacy.recoveryKey": "recovery key get my chats back lost device help another device",
@@ -1655,6 +1669,7 @@ export const appStrings: AppStrings = {
     "privacy.idleLock": "Lock when away",
     "privacy.protectionLevel": "Protection level",
     "privacy.readReceipts": "Read receipts",
+    "privacy.presence": "Online and last seen",
     "privacy.contactSharing": "Contact sharing",
     "privacy.linkPreviews": "Link previews",
     "privacy.recoveryKey": "Recovery key",

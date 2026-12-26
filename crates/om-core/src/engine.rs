@@ -5107,6 +5107,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                         .privacy_level
                         .unwrap_or(crate::api::PrivacyPolicyLevel::Recommended))),
                     Query::GetReadReceipts { .. } => Ok(to(&st.app.read_receipts_view())),
+                    Query::GetPresence { .. } => Ok(to(&st.app.presence_view())),
                     Query::GetPhoto {
                         conversation_id, ..
                     } => {

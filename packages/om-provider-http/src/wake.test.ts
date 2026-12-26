@@ -206,6 +206,32 @@ describe("wake hub (client side of om.relay.wake.v1)", () => {
     expect(hub.quiet("a3", 0)).toBe(false);
   });
 
+  it("says share only for a shared mailbox on a Home that has presence, and reconnects when that changes", async () => {
+    const s = await live({ presenceSupported: () => Promise.resolve(true) });
+    s.open();
+    expect(decodeWakeAuth(s.sent[0] as Uint8Array).share).toBeUndefined();
+    hub.share(["aa"]);
+    await flush();
+    const shared = FakeSocket.all[1];
+    expect(s.closed).toBeDefined();
+    shared?.open();
+    expect(decodeWakeAuth(shared?.sent[0] as Uint8Array).share).toBe(true);
+    hub.share([]);
+    await flush();
+    FakeSocket.all[2]?.open();
+    expect(decodeWakeAuth(FakeSocket.all[2]?.sent[0] as Uint8Array).share).toBeUndefined();
+  });
+
+  it("never says share to a Home without presence", async () => {
+    make({ presenceSupported: () => Promise.resolve(false) });
+    hub.share(["aa"]);
+    hub.setActive(true);
+    hub.watch("aa", 0);
+    await flush();
+    FakeSocket.all[0]?.open();
+    expect(decodeWakeAuth(FakeSocket.all[0]?.sent[0] as Uint8Array).share).toBeUndefined();
+  });
+
   it("a malformed frame ends the session instead of being trusted", async () => {
     const s = await live();
     s.onmessage?.({ data: new Uint8Array([1, 2, 3]).buffer });

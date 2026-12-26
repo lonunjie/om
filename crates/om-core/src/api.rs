@@ -445,6 +445,10 @@ pub enum IntentBody {
     SetReadReceipts {
         on: bool,
     },
+    /// Online and last seen on this device, both ways: off means nothing is shared and nothing is asked (ADR-0403).
+    SetPresence {
+        on: bool,
+    },
     /// The person has this chat open in front of them. Does nothing while read receipts are off.
     MarkConversationSeen {
         conversation_id: ConversationId,
@@ -697,6 +701,7 @@ impl IntentBody {
             IntentBody::SetContactAllowCalls { .. } => "SetContactAllowCalls",
             IntentBody::SetDisappearingTimer { .. } => "SetDisappearingTimer",
             IntentBody::SetReadReceipts { .. } => "SetReadReceipts",
+            IntentBody::SetPresence { .. } => "SetPresence",
             IntentBody::MarkConversationSeen { .. } => "MarkConversationSeen",
             IntentBody::PinNavigationTarget { .. } => "PinNavigationTarget",
             IntentBody::RestoreHistory { .. } => "RestoreHistory",
@@ -940,6 +945,10 @@ pub enum Query {
     GetReadReceipts {
         ctx: ProfileExecutionContext,
     },
+    /// The online-and-last-seen switch and, while it is on, what the host needs to act on it (ADR-0403).
+    GetPresence {
+        ctx: ProfileExecutionContext,
+    },
     /// A profile photo as a data URL (ADR-0357): a contact's, or with no `conversation_id` this person's own. `null`
     /// when there is none.
     GetPhoto {
@@ -979,6 +988,7 @@ impl Query {
             | Query::GetCallNotices { ctx }
             | Query::GetPrivacyLevel { ctx }
             | Query::GetReadReceipts { ctx }
+            | Query::GetPresence { ctx }
             | Query::GetPhoto { ctx, .. } => Some(ctx),
         }
     }
@@ -1013,6 +1023,25 @@ pub enum DeliveryState {
     Rejected {
         reason: RejectReason,
     },
+}
+
+/// Answer of `Query::GetPresence` (ADR-0403). The lists are empty while it is off.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PresenceView {
+    pub on: bool,
+    /// False at the stronger protection levels, where it stays off.
+    pub available: bool,
+    /// Our own mailboxes (hex) whose holders may ask when this device is connected: one-to-one chats in use only.
+    pub mailboxes: Vec<String>,
+    /// Conversation id to where each of the contact's devices can be asked.
+    pub contacts: std::collections::BTreeMap<String, Vec<PresenceRoute>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PresenceRoute {
+    pub relay_uri: String,
+    /// The deposit capability of that route (hex).
+    pub capability: String,
 }
 
 /// Answer of `Query::GetReadReceipts`.

@@ -1,6 +1,6 @@
 # Design summary: ux_accessibility_personalization
 
-<!-- sources: 451ac82ca4cc4193a78356028785873c4deffe8160876a3f872d3d87e903f250 -->
+<!-- sources: 79a2970a729a214384cbeedf69d98d70ffbe117600c9fecfe31e3404d2eebec2 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. UI behaviour you alter needs the originals in full.

@@ -714,6 +714,11 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (!exactly(p, ["on"]) || typeof on !== "boolean") return null;
     return { intent: (ctx, op) => ({ kind: "SetReadReceipts", ctx, operationId: op, on }) };
   } },
+  "set-presence": { destructive: false, parse: (p) => {
+    const on = p["on"];
+    if (!exactly(p, ["on"]) || typeof on !== "boolean") return null;
+    return { intent: (ctx, op) => ({ kind: "SetPresence", ctx, operationId: op, on }) };
+  } },
   "mark-conversation-seen": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]);
     if (!exactly(p, ["conversationId"]) || c === null) return null;

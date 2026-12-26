@@ -47,6 +47,7 @@ Reference HTTP paths are bindings, not semantic authority.
 |---|---|---|---|---|
 | relay deposit | `POST /v1/relay/deposit` | `deposit_cap` | `RelayDepositRequest -> RelayDepositReceipt` | quota, expired, revoked, payload_too_large, retryable |
 | quiet relay deposit | `POST /v1/relay/deposit-quiet` | `deposit_cap` | `RelayDepositRequest -> RelayDepositReceipt` | as relay deposit; optional feature `om.relay.quiet.v1`; stored and drained the same, but the Home never sends a push for it (ADR-0387); a Home without it answers `not_found` and stores nothing |
+| presence | `POST /v1/relay/presence` | `deposit_cap` | `{0: 1, 1: cap} -> {0: 1, 1: 0 none, 1 online or 2 seen, ? 2: seen_at}` | optional feature `om.relay.presence.v1` (ADR-0403): answers only while the queue's owner shares, which its wake socket says with key 2 = 1 in the first frame; every other case, a bad capability included, answers `none`; held first as free use runs out |
 | relay drain | `POST /v1/relay/drain` | `receive_cap` | `RelayDrainRequest -> RelayDrainResponse` | moved, revoked, retryable |
 | relay ack | `POST /v1/relay/ack` | `receive_cap` | `RelayAckRequest -> Empty` | not_found, stale_generation |
 | relay rotate | `POST /v1/relay/rotate` | `receive_cap` | `RelayRotateRequest -> RelayRotateResponse` | revoked, retryable |

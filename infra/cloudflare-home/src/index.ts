@@ -3,7 +3,7 @@
 // The Worker routes by an opaque capability prefix or object id to a SQLite Durable Object and keeps nothing itself.
 // It never reads a network address or any identifying header, writes no log, and sets no cookie.
 import {
-  CborError, HomeError, MEDIA_TURN_PATH, MEDIA_MAX_REPLY_BYTES, parseTurnLease, decodeTurnRequest, encodeTurnLease, decodeAckRequest, decodeDepositRequest, decodeDescriptorPut, decodeDrainRequest, decodeIntroDrainRequest, decodeIntroTicketRequest, decodeKeyFetch, decodeKeyFetchGrant,
+  CborError, HomeError, MEDIA_TURN_PATH, MEDIA_MAX_REPLY_BYTES, parseTurnLease, decodeTurnRequest, encodeTurnLease, decodeAckRequest, decodeDepositRequest, decodePresenceRequest, decodeDescriptorPut, decodeDrainRequest, decodeIntroDrainRequest, decodeIntroTicketRequest, decodeKeyFetch, decodeKeyFetchGrant,
   ADMISSION_HEADER, BLOB_DIGEST_HEADER, RECOVERY_CAP_BYTES, RECOVERY_RECORD_MAX_BYTES, RECOVERY_SIGNED_OBJECT_MAX_BYTES, REQUEST_ID_HEADER, checkRecordEnvelope, checkSignedRequest, checkSignedVeto, decodeFanout, decodeInboxAck, decodeInboxDrain, decodeInboxRegister, decodeRecordPut, toBase64Url, RELEASE_PATH, releaseBody, DEVICES_PATH, isAdmissionHash, USAGE_PATH, quotaDetail, type UsageStateName, admissionHash, blobLocatorPattern, decodeBlobPutRequest, parseBlobDigestHeader, fromBase64Url, decodeKeyPublish, decodeMintRequest, decodeQueueCreate, decodeQueueRetireRequest, decodeRotateRequest, parseWakeProtocols, encodeKeyFetchResponse, decodeKeyFetchResponse, PUSH_PATHS, parsePushRequest, fromHex, decode, Obj, type HomeErrorName,
   MEDIA_SFU_PATHS, MEDIA_SFU_ROOM_HEADER, decodeSfuAdd, decodeSfuClose, decodeSfuPull, decodeSfuRenegotiate, decodeSfuRevoke, decodeSfuRoomRef,
   decodeSfuRoomRequest, decodeSfuSession, sha256,
@@ -291,6 +291,9 @@ async function chargeCalls(env: Env, made: number): Promise<void> {
 /** A deposit that must not become a notice (ADR-0387); body, answer and errors are those of `/v1/relay/deposit`. */
 const QUIET_DEPOSIT_PATH = "/v1/relay/deposit-quiet";
 
+/** Asks whether a queue's owner is connected (ADR-0403). An extra: held first as the day's free use runs out, like receipts. */
+const PRESENCE_PATH = "/v1/relay/presence";
+
 /**
  * The shed level (usage.ts `shedLevel`) from which the front door holds a request with a typed `quota`, or 0 for never. Drains, acks,
  * rotations, reads and revocations are never held, so the last 3% is the owner's. Level 1 (extras) holds quiet deposits, which
@@ -301,7 +304,7 @@ const QUIET_DEPOSIT_PATH = "/v1/relay/deposit-quiet";
 function heldFrom(request: Request, path: string): ShedLevel {
   if (path.startsWith(`${PUBLICATIONS_PATH}/`)) return request.method === "GET" ? 1 : request.method === "PUT" ? 2 : 0;
   if (request.method !== "POST") return 0;
-  if (path === QUIET_DEPOSIT_PATH) return 1;
+  if (path === QUIET_DEPOSIT_PATH || path === PRESENCE_PATH) return 1;
   if (path === "/v1/blobs") return 2;
   return path === "/v1/relay/queues" || path === "/v1/relay/deposit" || path === "/v1/intro/requests" ? 3 : 0;
 }
@@ -470,6 +473,11 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
   if (path === "/v1/relay/deposit" || path === QUIET_DEPOSIT_PATH) {
     const req = parse(decodeDepositRequest, await body(request, BODY_MAX));
     return fromReply(await queueOf(env, wellFormed(req.cap, 16) ? req.cap : new Uint8Array(16)).deposit(req, path === QUIET_DEPOSIT_PATH));
+  }
+  if (path === PRESENCE_PATH) {
+    if (!wakeOn(env)) return fail("not_found");
+    const req = parse(decodePresenceRequest, await body(request, 1024));
+    return fromReply(await queueOf(env, wellFormed(req.cap, 16) ? req.cap : new Uint8Array(16)).presence(req));
   }
   if (path === "/v1/relay/drain") {
     const req = parse(decodeDrainRequest, await body(request, 1024));

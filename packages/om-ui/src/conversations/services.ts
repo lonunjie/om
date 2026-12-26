@@ -1,3 +1,4 @@
+import type { PresenceService } from "./Presence";
 import type { CoreClient, MessageId, CoreIntent, ConfirmationToken, OperationId, OutcomeClass, ProfileExecutionContext } from "@om/platform-api";
 import type { NearbyService } from "./nearby";
 import type { TypingService } from "./typing";
@@ -27,6 +28,8 @@ export interface ConversationServices {
    * default, and nothing about typing shows unless a host that can carry hints supplies it behind its own flag.
    */
   readonly typing?: TypingService;
+  /** Online and last seen from a contact's Beacon (ADR-0403), where the host can ask one. */
+  readonly presence?: PresenceService;
   readonly sendAgain?: (messageId: MessageId, index: number) => void;
   /**
    * The distribution's private abuse-report form (an https address). With it, "Report" shows beside Block on a message request

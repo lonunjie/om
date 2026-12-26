@@ -15,6 +15,7 @@ import type { ArchiveControl } from "./archive";
 import type { OrganizeControl } from "./organize";
 import type { StarControl } from "./star";
 import { shownName } from "./shownName";
+import { PresenceStatus } from "./Presence";
 import { TypingIndicator } from "./TypingIndicator";
 import { PatternAvatar } from "../groups/PatternAvatar";
 import type { SameName } from "../groups/sameName";
@@ -277,6 +278,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
           <Text as="h2" size="lg" weight="bold">{cue === null || sameNameCopy === undefined ? shownName(view.summary) : <bdi>{sameNameCopy.of(shownName(view.summary), cue.index, cue.of)}</bdi>}</Text>
           {cue === null || sameNameCopy === undefined ? null : <Text as="p" size="sm" tone="secondary" className="om-conv-view__samename" data-samename={cue.kind}><bdi>{contactsLine(sameNameCopy, cue)}</bdi></Text>}
           {view.summary.nickname === undefined ? null : <Text as="p" size="sm" tone="secondary" className="om-conv-view__original"><bdi>{view.summary.displayName}</bdi></Text>}
+          {services.presence === undefined ? null : <PresenceStatus service={services.presence} conversationId={conversationId} copy={copy.presence} />}
         </div>
         {callActions?.(view.summary)}
         <IconButton className="om-conv-view__contact" label={copy.contact.open(shownName(view.summary))} icon={<Icon name="user" />} onClick={() => { setContactOpen(true); }} />

@@ -1486,6 +1486,9 @@ pub struct AppState {
     /// Read receipts, both ways (ADR-0388). Off until the person turns them on; this device only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read_receipts: bool,
+    /// Online and last seen, both ways (ADR-0403). Off until the person turns it on; this device only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub presence: bool,
     pub version: u32,
     pub label: String,
     pub created_at: u64,

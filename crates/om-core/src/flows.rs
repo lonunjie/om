@@ -46,6 +46,7 @@ mod owed;
 mod own_devices;
 pub(crate) mod photo;
 pub(crate) mod preferences;
+mod presence;
 mod receipts;
 mod recovery_approval;
 mod recovery_attempt;
@@ -1272,6 +1273,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 allowed,
             } => self.set_contact_allow_calls(conversation_id, *allowed),
             IntentBody::SetReadReceipts { on } => self.set_read_receipts(*on),
+            IntentBody::SetPresence { on } => self.set_presence(*on),
             IntentBody::MarkConversationSeen { conversation_id } => self.mark_seen(conversation_id),
             IntentBody::SetDisappearingTimer {
                 conversation_id,

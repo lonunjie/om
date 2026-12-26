@@ -30,6 +30,8 @@ export interface WakeHubOptions {
   readonly connectMs?: number;
   /** Mailboxes served by a socket at once; any beyond this keep polling. */
   readonly maxSockets?: number;
+  /** Whether the Home advertises presence (om.relay.presence.v1). Without it no socket says `share`: an older Home refuses the frame. */
+  readonly presenceSupported?: () => Promise<boolean>;
 }
 
 export interface WakeStats { readonly sockets: number; readonly live: number; readonly wakes: number; readonly connects: number }
@@ -37,6 +39,11 @@ export interface WakeStats { readonly sockets: number; readonly live: number; re
 export interface WakeHub {
   /** Allowed to hold sockets (the app is on screen). Turning it off closes them all; on again, `watch` reopens as needed. */
   setActive(active: boolean): void;
+  /**
+   * The mailboxes whose depositors may ask when this device is connected (ADR-0403). A mailbox's socket says so as it
+   * authenticates, so a change reconnects the sockets it concerns. Empty stops sharing.
+   */
+  share(mailboxes: readonly string[]): void;
   /** Declares interest in a mailbox and the newest sequence the caller already holds. Opens its socket if needed. Never throws, never waits. */
   watch(mailboxHex: string, after: number): void;
   /** True when a live socket vouches that nothing newer than `after` (and than the last drain) exists, so a drain would find nothing. */
@@ -80,7 +87,9 @@ export function createWakeHub(opts: WakeHubOptions): WakeHub {
   const pongMs = opts.pongMs ?? 10_000;
   const safetyMs = opts.safetyMs ?? 5 * 60_000;
   const connectMs = opts.connectMs ?? 10_000;
-  const maxSockets = opts.maxSockets ?? 16;
+  /** While sharing, more chats hold a socket: presence is only as good as the sockets that are open. */
+  const socketLimit = (): number => opts.maxSockets ?? (shared.size > 0 ? 64 : 16);
+  let shared: ReadonlySet<string> = new Set();
   const url = `${opts.base.replace(/^http/, "ws")}/v1/relay/wake`;
   const links = new Map<string, Link>();
   const listeners = new Set<() => void>();
@@ -168,6 +177,7 @@ export function createWakeHub(opts: WakeHubOptions): WakeHub {
     void (async () => {
       let creds: WakeCredentials;
       try { creds = await opts.credentials(l.mailbox); } catch { l.failures++; schedule(l); return; }
+      const share = shared.has(l.mailbox) && (await opts.presenceSupported?.().catch(() => false)) === true;
       if (!usable(l) || l.ws) return;
       let ws: WebSocket;
       try { ws = factory(url, [WAKE_SUBPROTOCOL, wakeLabel(creds.queueId)]); } catch { l.failures++; schedule(l); return; }
@@ -176,7 +186,7 @@ export function createWakeHub(opts: WakeHubOptions): WakeHub {
       l.ws = ws;
       l.state = "connecting";
       l.connect = setTimeout(() => { l.connect = undefined; failed(l); }, connectMs);
-      ws.onopen = () => { try { ws.send(encodeWakeAuth({ cap: creds.receive })); } catch { failed(l); } };
+      ws.onopen = () => { try { ws.send(encodeWakeAuth({ cap: creds.receive, ...(share && shared.has(l.mailbox) ? { share: true } : {}) })); } catch { failed(l); } };
       ws.onmessage = (ev) => { if (l.ws === ws) onFrame(l, ev.data); };
       ws.onclose = (ev) => { if (l.ws === ws) failed(l, ev.code); };
       ws.onerror = () => { /* a close follows; nothing to add */ };
@@ -201,10 +211,16 @@ export function createWakeHub(opts: WakeHubOptions): WakeHub {
       if (!next) for (const l of links.values()) { drop(l); l.failures = 0; }
       else for (const l of links.values()) ensure(l);
     },
+    share(mailboxes) {
+      const next = new Set(mailboxes);
+      const changed = [...links.values()].filter((l) => shared.has(l.mailbox) !== next.has(l.mailbox));
+      shared = next;
+      for (const l of changed) { drop(l); l.failures = 0; ensure(l); }
+    },
     watch(mailbox, after) {
       let l = links.get(mailbox);
       if (!l) {
-        if (links.size >= maxSockets) return;
+        if (links.size >= socketLimit()) return;
         l = { mailbox, ws: undefined, state: "down", head: 0, after, drainedUpTo: 0, verifiedAt: 0, failures: 0, retry: undefined, ping: undefined, pong: undefined, connect: undefined, gaveUp: false };
         links.set(mailbox, l);
       }

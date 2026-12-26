@@ -15,6 +15,14 @@ export type DeliveryState =
 
 /** `available` is false at the stronger protection levels, which send no receipts at all (ADR-0388). */
 export interface ReadReceiptsView { readonly on: boolean; readonly available: boolean }
+export interface PresenceRoute { readonly relay_uri: string; readonly capability: string }
+/** ADR-0403. The lists are empty while it is off. */
+export interface PresenceView {
+  readonly on: boolean;
+  readonly available: boolean;
+  readonly mailboxes: readonly string[];
+  readonly contacts: Readonly<Record<string, readonly PresenceRoute[]>>;
+}
 
 /** Machine reason codes only; the UI owns all copy. */
 export type SecurityNoticeCode = "safety_number_changed" | "device_added" | "unverified_contact" | "session_reset" | "integrity_failure" | "message_not_recovered";

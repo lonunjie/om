@@ -63,6 +63,8 @@ export function createHomesProvider(offered: readonly HttpProvider[], draining: 
       return all.reduce((a, b) => (rank[b.state] > rank[a.state] ? b : a));
     },
     setWakeActive: (active) => { for (const h of homes) h.setWakeActive(active); },
+    setPresence: (mailboxes) => { for (const h of homes) h.setPresence(mailboxes); },
+    presence: (relayUri, capability) => first.presence(relayUri, capability),
     onWake(listener) {
       const offs = homes.map((h) => h.onWake(listener));
       return () => { for (const off of offs) off(); };

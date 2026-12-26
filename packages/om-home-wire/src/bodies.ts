@@ -357,13 +357,45 @@ function toHexLocal(b: Uint8Array): string {
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-export interface WakeAuth { readonly cap: Cap }
-export const encodeWakeAuth = (a: WakeAuth) => encode(map([[0, API_MAJOR], [1, a.cap]]));
+/**
+ * `share`: the owner lets whoever holds a deposit capability of this queue ask when this device is connected (feature
+ * om.relay.presence.v1, ADR-0403). Send it only to a Home that advertises the feature: an older one refuses the frame.
+ */
+export interface WakeAuth { readonly cap: Cap; readonly share?: boolean }
+export const encodeWakeAuth = (a: WakeAuth) => encode(map([[0, API_MAJOR], [1, a.cap], [2, a.share === true ? 1 : undefined]]));
 export function decodeWakeAuth(b: Uint8Array): WakeAuth {
+  const o = open(b);
+  const cap = o.bytes(1, CAP_MIN, CAP_MAX);
+  const share = o.optUint(2);
+  if (share !== undefined && share !== 1) throw new CborError("unknown wake share value");
+  o.done();
+  return { cap, ...(share === undefined ? {} : { share: true }) };
+}
+
+// --- Presence (feature om.relay.presence.v1, ADR-0403) ------------------------------------------------------------------
+
+export interface PresenceRequest { readonly cap: Cap }
+export const encodePresenceRequest = (r: PresenceRequest) => encode(map([[0, API_MAJOR], [1, r.cap]]));
+export function decodePresenceRequest(b: Uint8Array): PresenceRequest {
   const o = open(b);
   const cap = o.bytes(1, CAP_MIN, CAP_MAX);
   o.done();
   return { cap };
+}
+
+/** `none` says nothing: not shared, unknown, expired or a capability that is not good all look the same. */
+export type PresenceState = { readonly state: "none" } | { readonly state: "online" } | { readonly state: "seen"; readonly at: number };
+export const encodePresenceResponse = (p: PresenceState) =>
+  encode(map([[0, API_MAJOR], [1, p.state === "none" ? 0 : p.state === "online" ? 1 : 2], [2, p.state === "seen" ? p.at : undefined]]));
+export function decodePresenceResponse(b: Uint8Array): PresenceState {
+  const o = open(b);
+  const k = o.uint(1);
+  const at = o.optUint(2);
+  o.done();
+  if (k === 0 && at === undefined) return { state: "none" };
+  if (k === 1 && at === undefined) return { state: "online" };
+  if (k === 2 && at !== undefined) return { state: "seen", at };
+  throw new CborError("unknown presence state");
 }
 
 /** `ready`: authenticated, `seq` is the newest sequence stored (0 when empty). `wake`: a newer item arrived; `seq` is its sequence. */

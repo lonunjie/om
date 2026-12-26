@@ -70,6 +70,7 @@ export const testCopy: ConversationCopy = {
     setting: { heading: "Contact sharing", label: "Let contacts share my contact", hint: "A contact can pass your card to someone else, who can then send you a request. Turning this off stops every card already shared.", failed: "Could not change this." },
   },
   readReceipts: { heading: "Read receipts", label: "Send and see read receipts", hint: "Both ways or not at all.", unavailable: "Off at this protection level.", failed: "Not changed." },
+  presence: { online: "Online", lastSeen: (at) => `Last seen ${String(at)}`, setting: { heading: "Online and last seen", label: "Show when I am online", hint: "Both ways or not at all.", unavailable: "Off at this protection level.", failed: "Not changed." } },
   typingNow: (n) => `${n} is typing`,
   composer: { label: "Message", placeholder: "Write a message", send: "Send", more: "More", moreClose: "Close", sendFailed: "Send failed", rejected: rec(REASONS, (r) => `Rejected: ${r}`), peerRecovering: (n) => `${n} is recovering`, needsAction: rec(ACTIONS, (a) => `Action: ${a}`) },
   relationship: { awaiting_acceptance: "Waiting for acceptance", accepted_unbound: "Not verified yet", establishing: "Establishing", restored: "Restored from a backup file" },

@@ -62,7 +62,7 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Copy text, photo viewer | done | the viewer is in one-to-one chats; groups get it with photos |
 | `@everyone` in a group, sent as text | done | [ADR-0396](../../decisions/ADR-0396-everyone-in-a-group.md): any member up to 32, admins above |
 | Notes to self | done | [ADR-0397](../../decisions/ADR-0397-notes-to-self-on-this-device.md): text, this device only; no sync or backup |
-| Presence (online, last seen) | waiting for a person | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md); over a Beacon it adds timing the Beacon can see, which needs the operator's own ruling ([ADR-0204](../../decisions/ADR-0204-typing-indicators.md)); direct connections only would rarely show anything |
+| Presence (online, last seen) | done | [ADR-0403](../../decisions/ADR-0403-online-and-last-seen.md): off and mutual, answered by each person's own Beacon; decided by the coordinator under the operator's delegation, open to veto; not yet tried on a real phone |
 | Sound for new messages | done | [ADR-0398](../../decisions/ADR-0398-a-sound-for-new-messages.md); not yet heard on a real phone |
 | GIFs | done | own files and paste, play on a press, no search ([ADR-0399](../../decisions/ADR-0399-sending-gifs.md)) |
 | Not planned before the first release: chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |

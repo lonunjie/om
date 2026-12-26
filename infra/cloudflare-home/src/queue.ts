@@ -3,8 +3,8 @@
 // and receive capabilities it holds only as hashes. It never learns who deposits, who drains, an AccountID or a name.
 import { DurableObject } from "cloudflare:workers";
 import {
-  CborError, HomeError, WAKE_AUTH_SECONDS, WAKE_CLOSE, WAKE_FRAME_MAX, WAKE_PING, WAKE_PONG, WAKE_SUBPROTOCOL, concat, decodeWakeAuth, encodeWakeEvent, encodeDepositCapabilityRecord, encodeDepositReceipt, encodeDrainResponse, encodeRotateResponse, parseDeposit, quotaDetail,
-  type DepositCapabilityRecord, type MintDepositCapabilityRequest, type QueueCreateRequest, type QueueRetireRequest, type RelayAckRequest, type RelayDepositRequest, type RelayDrainRequest, type RelayRotateRequest,
+  CborError, HomeError, WAKE_AUTH_SECONDS, WAKE_CLOSE, WAKE_FRAME_MAX, WAKE_PING, WAKE_PONG, WAKE_SUBPROTOCOL, concat, decodeWakeAuth, encodeWakeEvent, encodeDepositCapabilityRecord, encodeDepositReceipt, encodeDrainResponse, encodePresenceResponse, encodeRotateResponse, parseDeposit, quotaDetail,
+  type DepositCapabilityRecord, type MintDepositCapabilityRequest, type PresenceRequest, type PresenceState, type WakeAuth, type QueueCreateRequest, type QueueRetireRequest, type RelayAckRequest, type RelayDepositRequest, type RelayDrainRequest, type RelayRotateRequest,
 } from "@om/home-wire";
 import type { Env } from "./env";
 import { fail } from "./http";
@@ -28,7 +28,15 @@ const MAX_GRANT_SECONDS = LIMITS.maxRetentionSeconds * 4;
 const IDLE_SECONDS = Math.max(400 * DAY, MAX_GRANT_SECONDS + 14 * DAY);
 
 /** Per-socket state, kept in the socket attachment so it survives hibernation. `at` is the connect time (ms since epoch). */
-interface WakeState { readonly authed: boolean; readonly at: number }
+interface WakeState { readonly authed: boolean; readonly at: number; readonly share?: boolean }
+
+/**
+ * Presence (ADR-0403). A client pings every 45 seconds, so a socket silent for longer than `PRESENCE_LIVE_MS` is not counted as
+ * connected. The one stored time is rounded down to `PRESENCE_STEP` seconds and is not told once older than `PRESENCE_KEEP`.
+ */
+const PRESENCE_LIVE_MS = 100_000;
+const PRESENCE_STEP = 300;
+const PRESENCE_KEEP = 30 * DAY;
 
 interface CapRow { hash: string; id: Uint8Array; generation: number; expires_at: number | null; revoked: number; max_items: number | null; tokens: number; tokens_at: number }
 
@@ -372,7 +380,7 @@ export class MailboxQueue extends DurableObject<Env> {
 
   private wakeState(ws: WebSocket): WakeState {
     const a = ws.deserializeAttachment() as Partial<WakeState> | null;
-    return { authed: a?.authed === true, at: typeof a?.at === "number" ? a.at : 0 };
+    return { authed: a?.authed === true, at: typeof a?.at === "number" ? a.at : 0, share: a?.share === true };
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -380,26 +388,77 @@ export class MailboxQueue extends DurableObject<Env> {
     // Only `ping` (answered by the runtime) is text. After authentication the client sends nothing else.
     if (typeof message === "string" || message.byteLength > WAKE_FRAME_MAX || st.authed) { ws.close(WAKE_CLOSE.badFrame, "bad frame"); return; }
     if (Date.now() > st.at + WAKE_AUTH_SECONDS * 1000) { ws.close(WAKE_CLOSE.authTimeout, "too late"); return; }
-    let cap: Uint8Array;
-    try { cap = decodeWakeAuth(new Uint8Array(message)).cap; } catch (e) {
+    let auth: WakeAuth;
+    try { auth = decodeWakeAuth(new Uint8Array(message)); } catch (e) {
       if (e instanceof CborError) { ws.close(WAKE_CLOSE.badFrame, "bad frame"); return; }
       throw e;
     }
-    try { await this.receiveAuth(cap, false); } catch (e) {
+    try { await this.receiveAuth(auth.cap, false); } catch (e) {
       // A forged capability, a queue that does not exist and a revoked one all end the same way: no existence oracle.
       if (e instanceof HomeError) { ws.close(WAKE_CLOSE.unauthorized, "unauthorized"); return; }
       throw e;
     }
-    ws.serializeAttachment({ authed: true, at: st.at } satisfies WakeState);
+    this.sharePresence(auth.share === true);
+    ws.serializeAttachment({ authed: true, at: st.at, share: auth.share === true } satisfies WakeState);
     ws.send(encodeWakeEvent({ kind: "ready", seq: metaNumber(this.sql, "next_seq", 1) - 1 }));
   }
 
   override webSocketClose(ws: WebSocket, code: number): void {
+    this.leftAt(ws);
     try { ws.close(code >= 1000 && code < 5000 && code !== 1005 && code !== 1006 ? code : 1000, "bye"); } catch { /* already closed */ }
   }
 
   override webSocketError(ws: WebSocket): void {
+    this.leftAt(ws);
     try { ws.close(1011, "error"); } catch { /* already closed */ }
+  }
+
+  // ---------------------------------------------------------------------------------------------------- presence (om.relay.presence.v1)
+
+  /** The owner's latest word wins: a connection that does not share removes the mark and the stored time. */
+  private sharePresence(share: boolean): void {
+    if (share === (metaNumber(this.sql, "presence", 0) === 1)) return;
+    if (share) setMeta(this.sql, "presence", 1);
+    else run(this.sql, "DELETE FROM meta WHERE k IN ('presence', 'seen_at')");
+  }
+
+  /** When this socket was last heard from: its last ping, or its connect time. */
+  private heardAt(ws: WebSocket): number {
+    return this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? this.wakeState(ws).at;
+  }
+
+  private noteSeen(ms: number): void {
+    const at = Math.floor(ms / 1000 / PRESENCE_STEP) * PRESENCE_STEP;
+    if (at > metaNumber(this.sql, "seen_at", 0)) setMeta(this.sql, "seen_at", at);
+  }
+
+  private leftAt(ws: WebSocket): void {
+    if (this.wakeState(ws).share === true && metaNumber(this.sql, "presence", 0) === 1) this.noteSeen(this.heardAt(ws));
+  }
+
+  /**
+   * What a holder of a deposit capability may learn, only while the owner shares. A capability that is not good, a queue that
+   * does not exist and an owner who does not share all answer `none` (no oracle, PC-A02).
+   */
+  presence(req: PresenceRequest): Promise<Reply> {
+    return reply(async () => {
+      const hash = await capHash(req.cap);
+      return encodePresenceResponse(this.presenceFor(hash));
+    });
+  }
+
+  private presenceFor(hash: string): PresenceState {
+    const none = { state: "none" } as const;
+    if (this.retired() || !this.exists() || metaNumber(this.sql, "presence", 0) !== 1 || metaNumber(this.sql, "moved", 0) === 1) return none;
+    const now = nowSeconds();
+    const cap = one<CapRow>(this.sql, "SELECT * FROM dcaps WHERE hash = ?", hash);
+    if (!cap || depositCapStatus({ revoked: cap.revoked === 1, expiresAt: cap.expires_at, generation: cap.generation }, { current: metaNumber(this.sql, "generation"), overlapUntil: metaNumber(this.sql, "overlap_until") }, now) !== "ok") return none;
+    const online = this.ctx.getWebSockets().some((ws) => this.wakeState(ws).share === true && Date.now() - this.heardAt(ws) < PRESENCE_LIVE_MS);
+    if (online) return { state: "online" };
+    // A socket that went quiet without closing (a lost network) still says when it was last heard.
+    const quiet = this.ctx.getWebSockets().filter((ws) => this.wakeState(ws).share === true).map((ws) => Math.floor(this.heardAt(ws) / 1000 / PRESENCE_STEP) * PRESENCE_STEP);
+    const at = Math.max(metaNumber(this.sql, "seen_at", 0), ...quiet);
+    return at > 0 && now - at < PRESENCE_KEEP ? { state: "seen", at } : none;
   }
 
   /** Tells every authenticated socket that item `seq` arrived. A socket that cannot be written to is dropped; the client falls back to its slow poll. */
