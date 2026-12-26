@@ -87,6 +87,22 @@ describe("sending files to a group", () => {
     expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("");
   });
 
+  it("sends one picture as view once, without words (ADR-0404)", async () => {
+    const s = await setup();
+    vi.spyOn(files, "pick").mockResolvedValueOnce([{ ...picked, name: "a.png", mimeType: "image/png" }]);
+    render(<Composing s={s} />);
+    await attach();
+    await userEvent.click(screen.getByRole("switch", { name: att.viewOnce.toggle }));
+    expect(screen.getByText(att.viewOnce.groupHint)).toBeTruthy();
+    await userEvent.type(screen.getByRole("textbox"), "words");
+    await send();
+    expect(screen.getByText(att.viewOnce.noWords)).toBeTruthy();
+    expect(s.sent).toEqual([]);
+    await userEvent.clear(screen.getByRole("textbox"));
+    await send();
+    await waitFor(() => { expect(s.sent.map((i) => i.kind)).toEqual(["SendViewOnce"]); });
+  });
+
   it("says a refused send and keeps the files and the words", async () => {
     const s = await setup();
     render(<Composing s={s} />);

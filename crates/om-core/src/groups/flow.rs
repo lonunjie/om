@@ -301,6 +301,12 @@ pub struct GroupMsg {
     /// Safe attachment metadata filled when messages are read: the id the attachment API takes, and the files.
     #[serde(skip)]
     pub attachment_view: Option<(String, Vec<crate::api::AttachmentView>)>,
+    /// What a view-once message holds (ADR-0404). Its file record is dropped once opened here or on a sibling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view_once: Option<crate::api::ViewOnceMedia>,
+    /// The view-once message as shown; filled when messages are read, never stored.
+    #[serde(skip)]
+    pub view_once_view: Option<crate::api::ViewOnceView>,
     /// Voice note or link preview, filled when messages are read (ADR-0368).
     #[serde(skip)]
     pub presentation: Option<crate::api::PresentationView>,
@@ -1771,10 +1777,11 @@ impl AppState {
     pub(crate) fn room_attachment(&self, reference: &str) -> Option<&RoomAttachment> {
         let (room, id) = reference.strip_prefix("room/")?.split_once('/')?;
         let attachment = self.group_attachments.get(room)?.get(id)?;
+        // The sender of a view-once file cannot open it here (ADR-0404).
         self.group_msgs
             .get(room)?
             .iter()
-            .any(|m| m.id == id && !m.deleted)
+            .any(|m| m.id == id && !m.deleted && !(m.outgoing && m.view_once.is_some()))
             .then_some(attachment)
     }
 
@@ -4130,6 +4137,30 @@ impl AppState {
         Some(if plain { Ok(m.text.as_str()) } else { Err(()) })
     }
 
+    /// Whether this member can still open a view-once message of this Room (ADR-0404).
+    pub(crate) fn group_view_once_openable(&self, room: &str, id: &str) -> bool {
+        self.group_msgs.get(room).is_some_and(|log| {
+            log.iter()
+                .any(|m| m.id == id && !m.deleted && !m.outgoing && m.view_once.is_some())
+        }) && self
+            .group_attachments
+            .get(room)
+            .is_some_and(|a| a.contains_key(id))
+    }
+
+    /// Drop the file record, which holds the content key, of a received view-once message in any Room.
+    pub(crate) fn group_forget_view_once(&mut self, id: &str) {
+        for (room, log) in &self.group_msgs {
+            if log
+                .iter()
+                .any(|m| m.id == id && !m.outgoing && m.view_once.is_some())
+                && let Some(a) = self.group_attachments.get_mut(room)
+            {
+                a.remove(id);
+            }
+        }
+    }
+
     pub(crate) fn group_has_message(&self, conv: &[u8], id: &str) -> bool {
         self.group_shown(conv, id).is_some()
     }
@@ -4661,6 +4692,15 @@ impl AppState {
                     return Applied::Refused("unsupported_event");
                 };
                 let has_files = !files.is_empty();
+                // View once (ADR-0404): one picture, video or voice note with no words, or nothing at all.
+                let view_once = if ev.view_once() {
+                    match crate::flows::view_once_media(&files) {
+                        Some(media) if files.len() == 1 && ev.body.opt(0).is_none() => Some(media),
+                        _ => return Applied::Refused("unsupported_event"),
+                    }
+                } else {
+                    None
+                };
                 let extension = ev
                     .extensions
                     .as_ref()
@@ -4726,7 +4766,10 @@ impl AppState {
                     log.push(expired_record(id, author, order, delete_at_s));
                     return Applied::Nothing;
                 }
-                if let Some(attachment) = attachment {
+                // A copy of one already opened on our other device brings no key.
+                if let Some(attachment) =
+                    attachment.filter(|_| view_once.is_none() || !self.opened_once.contains(&id))
+                {
                     self.group_attachments
                         .entry(h(conv))
                         .or_default()
@@ -4742,6 +4785,7 @@ impl AppState {
                     outgoing: author.mine,
                     reply_to,
                     mentions,
+                    view_once,
                     ord_epoch: order.0,
                     clock_ms: order.1,
                     clock_logical: order.2,
@@ -4911,6 +4955,9 @@ impl AppState {
                             && !author.caps.contains(CAP_UPLOAD)))
                 {
                     return Applied::Refused("sender_not_authorized");
+                }
+                if ev.kind == events::K_EDIT && m.view_once.is_some() {
+                    return Applied::Refused("unsupported_event");
                 }
                 if ev.kind == events::K_DELETE {
                     m.deleted = true;
@@ -6242,6 +6289,14 @@ impl AppState {
                         if !views.is_empty() {
                             m.attachment_view = Some((format!("room/{room}/{}", m.id), views));
                         }
+                    }
+                    // The sender is shown no file; a receiver is shown it until it is opened (ADR-0404).
+                    m.view_once_view = m.view_once.map(|media| crate::api::ViewOnceView {
+                        media,
+                        opened: !m.outgoing && m.attachment_view.is_none(),
+                    });
+                    if m.view_once.is_some() && m.outgoing {
+                        m.attachment_view = None;
                     }
                     if let Some(p) = &m.poll {
                         m.poll_view =

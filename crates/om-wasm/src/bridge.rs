@@ -1810,6 +1810,9 @@ fn group_message_json(m: &om_core::groups::flow::GroupMsg) -> Value {
     if let Some(p) = &m.presentation {
         v["presentation"] = json!(p);
     }
+    if let Some(o) = &m.view_once_view {
+        v["viewOnce"] = json!(o);
+    }
     if m.expressive_fallback {
         v["expressiveFallback"] = json!(true);
     }

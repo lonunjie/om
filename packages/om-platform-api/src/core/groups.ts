@@ -1,5 +1,5 @@
 import type { ConversationId, Brand, MessageId, ProfileExecutionContext, ProfileId } from "./ids";
-import type { AttachmentView, PresentationView } from "./views";
+import type { AttachmentView, PresentationView, ViewOnceView } from "./views";
 
 /**
  * Ordinary groups (scope `groups`, ADR-0177): the typed steps a client drives and the views it renders.
@@ -581,6 +581,8 @@ export interface GroupMessageView {
   readonly presentation?: PresentationView;
   /** The local expressive send committed as a plain image and text. */
   readonly expressiveFallback?: true;
+  /** A view-once message (ADR-0404): no file for its sender; `opened` once this person has opened it. */
+  readonly viewOnce?: ViewOnceView;
   /** The id of the message this one answers. Whether it is still here is read from the messages the viewer holds. */
   readonly replyTo?: string;
   /** An accepted edit replaced the text. */

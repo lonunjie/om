@@ -75,6 +75,7 @@ use recovery_peer::KIND_RECOVERY_VETO;
 pub use recovery_peer::{MAX_NOTICE_BYTES, build_notice};
 pub(crate) use recovery_watch::request_views;
 pub(crate) use social::reaction_views;
+pub(crate) use view_once::media_of as view_once_media;
 
 /// What an introduction service holds for an invite or a group link, verified.
 struct IntroRecord {

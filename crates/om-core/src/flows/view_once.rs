@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! ADR-0400: view once. A 1:1 message marked `om.critical.view-once.v1` holds one picture, video or voice note. The
+//! ADR-0400 and ADR-0404: view once. A message marked `om.critical.view-once.v1` holds one picture, video or voice note. The
 //! receiver's first opening empties the message's attachment references, which hold the content keys, and tells the
 //! person's own other devices to do the same. The sender cannot open it at all. Nothing is sent to the other person.
 //!
@@ -16,7 +16,7 @@ pub(super) const OPENED_CODEC: [u8; 32] = [
 const MAX_OPENED: usize = 4096;
 
 /// What one attachment is, when it is a kind that can be viewed once.
-pub(super) fn media_of(atts: &[AttachRec]) -> Option<ViewOnceMedia> {
+pub(crate) fn media_of(atts: &[AttachRec]) -> Option<ViewOnceMedia> {
     let kind = blobs::rec_ref(atts.first()?)?.media_type;
     match kind.split('/').next()? {
         "image" => Some(ViewOnceMedia::Photo),
@@ -35,6 +35,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 }
             }
         }
+        self.st.app.group_forget_view_once(message_id);
         let opened = &mut self.st.app.opened_once;
         opened.insert(message_id.to_string());
         while opened.len() > MAX_OPENED {
@@ -44,15 +45,21 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     /// `ConsumeViewOnce`: the host has the bytes and is about to show them. Accepted once.
     pub(super) fn consume_view_once(&mut self, op: &OperationId, conv: &str, message_id: &str) {
-        let openable = self.st.app.relationships.get(conv).is_some_and(|r| {
-            r.messages.iter().any(|m| {
-                m.id == message_id
-                    && !m.deleted
-                    && !m.outgoing
-                    && m.social.view_once.is_some()
-                    && !m.attachments.is_empty()
-            })
-        });
+        // A group screen names the message by its file reference (`room/{room}/{id}`), which is what it opened.
+        let message_id = message_id
+            .strip_prefix("room/")
+            .and_then(|r| r.split_once('/'))
+            .map_or(message_id, |(_, id)| id);
+        let openable = self.st.app.group_view_once_openable(conv, message_id)
+            || self.st.app.relationships.get(conv).is_some_and(|r| {
+                r.messages.iter().any(|m| {
+                    m.id == message_id
+                        && !m.deleted
+                        && !m.outgoing
+                        && m.social.view_once.is_some()
+                        && !m.attachments.is_empty()
+                })
+            });
         if !openable {
             let outcome = OutcomeClass::Rejected {
                 reason: RejectReason::NotFound,

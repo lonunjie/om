@@ -693,13 +693,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         let text = text.trim();
         let ids: Vec<Hex> = recs.iter().map(|r| r.blob_id.clone()).collect();
-        // View once (ADR-0400): one picture, video or voice note, with no words, to one person.
+        // View once (ADR-0400, ADR-0404): one picture, video or voice note, with no words.
         if view_once
             && (recs.len() != 1
                 || !text.is_empty()
                 || voice.is_some()
                 || video.is_some()
-                || self.st.app.groups.contains_key(conv)
+                || reply_to.is_some()
                 || super::view_once::media_of(&recs).is_none())
         {
             reject(self, RejectReason::Invalid);

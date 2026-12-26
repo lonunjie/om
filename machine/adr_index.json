@@ -4536,6 +4536,15 @@
       "path": "decisions/ADR-0403-online-and-last-seen.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0404",
+      "title": "View once in groups",
+      "status": "Accepted by operator delegation (Majal, 2026-12-22: the first release has what people expect from other apps)",
+      "date": "2026-12-26",
+      "path": "decisions/ADR-0404-view-once-in-groups.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

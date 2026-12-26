@@ -1,3 +1,8 @@
+# 2026-12-26 PHT — View once in groups (not released)
+
+- **View once in groups** ([ADR-0404](decisions/ADR-0404-view-once-in-groups.md)): each member can open the photo, video or voice recording one time. A screenshot can still keep it.
+- Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-26 PHT — Online and last seen (not released)
 
 - **Online and last seen** ([ADR-0403](decisions/ADR-0403-online-and-last-seen.md)): off until you turn it on (Settings, Privacy), and mutual. In a one-to-one chat you then see when the other person has OM open, or when they last did. Each person's own Beacon answers; nothing is sent to anyone.

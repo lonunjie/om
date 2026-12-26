@@ -261,3 +261,70 @@ fn text_is_forwarded_into_and_out_of_a_group_and_a_link_preview_goes_with_its_me
     drain(&mut ps, 1);
     assert_eq!(messages(&ps[0], &conv).last().unwrap().text, "plain");
 }
+
+/// ADR-0404: each member opens a view-once file once; its sender never.
+#[test]
+fn a_view_once_photo_is_opened_once_by_a_member_and_never_by_its_sender() {
+    let (mut ps, conv) = pair();
+    let photo = prepare(&mut ps[0], "image/png", b"seen once");
+    let (alice, bob) = (ps[0].ctx.clone(), ps[1].ctx.clone());
+    ps[0].rt.dispatch(
+        &alice,
+        "once",
+        IntentBody::SendViewOnce {
+            conversation_id: hex(&conv),
+            attachments: vec![file(photo)],
+        },
+    );
+    flush_net(&mut ps[0]);
+    assert_eq!(outcome(&ps[0], "once"), Some(OutcomeClass::Committed));
+    drain(&mut ps, 0);
+
+    let sent = messages(&ps[0], &conv).pop().unwrap();
+    assert!(
+        sent.attachment_view.is_none(),
+        "the sender is shown no file"
+    );
+    assert!(!sent.view_once_view.unwrap().opened);
+    let got = messages(&ps[1], &conv).pop().unwrap();
+    assert!(!got.view_once_view.as_ref().unwrap().opened);
+    let reference = got.attachment_view.unwrap().0;
+    assert_eq!(
+        ps[0]
+            .rt
+            .fetch_attachment(&alice, &reference, 0)
+            .unwrap_err(),
+        AttachError::NotFound
+    );
+    let opened = ps[1].rt.fetch_attachment(&bob, &reference, 0).unwrap();
+    assert_eq!(opened.plaintext, b"seen once");
+
+    for (op, expected) in [
+        ("open", OutcomeClass::Committed),
+        (
+            "again",
+            OutcomeClass::Rejected {
+                reason: RejectReason::NotFound,
+            },
+        ),
+    ] {
+        ps[1].rt.dispatch(
+            &bob,
+            op,
+            IntentBody::ConsumeViewOnce {
+                conversation_id: hex(&conv),
+                message_id: reference.clone(),
+            },
+        );
+        assert_eq!(outcome(&ps[1], op), Some(expected));
+    }
+    let after = messages(&ps[1], &conv).pop().unwrap();
+    assert!(after.view_once_view.unwrap().opened && after.attachment_view.is_none());
+    assert_eq!(
+        ps[1].rt.fetch_attachment(&bob, &reference, 0).unwrap_err(),
+        AttachError::NotFound
+    );
+    let state = ps[1].rt.core.debug_app_state(&ps[1].ctx).unwrap();
+    let kept = state["groupAttachments"][hex(&conv)].as_object();
+    assert!(kept.is_none_or(|k| k.is_empty()), "no key is kept");
+}

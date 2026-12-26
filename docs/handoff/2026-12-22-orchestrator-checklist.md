@@ -66,7 +66,7 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Sound for new messages | done | [ADR-0398](../../decisions/ADR-0398-a-sound-for-new-messages.md); not yet heard on a real phone |
 | GIFs | done | own files and paste, play on a press, no search ([ADR-0399](../../decisions/ADR-0399-sending-gifs.md)) |
 | Not planned before the first release: chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
-| View once | done | one-to-one chats only, not groups; an older app shows nothing ([ADR-0400](../../decisions/ADR-0400-view-once.md)); not yet tried on a real phone |
+| View once | done | one-to-one chats and groups; an older app shows nothing ([ADR-0400](../../decisions/ADR-0400-view-once.md), [ADR-0404](../../decisions/ADR-0404-view-once-in-groups.md)); not yet tried on a real phone |
 | Sharing a contact | done | signed contact card, off by default; no "Introduced by", one-to-one chats only ([ADR-0401](../../decisions/ADR-0401-sharing-a-contact.md)); not yet tried on a real phone |
 | Video messages | done | [ADR-0402](../../decisions/ADR-0402-video-messages.md); recording and playback not yet tried on a real phone |
 | Read receipts | open | optional in the baseline; would start off |

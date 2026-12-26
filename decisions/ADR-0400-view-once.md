@@ -24,7 +24,7 @@ screenshots) and names the action `view-once-open`. It does not say how it goes 
 
 ## Consequences
 
-- One-to-one chats only. View once in groups is not built.
+- One-to-one chats only. Groups follow in [ADR-0404](ADR-0404-view-once-in-groups.md).
 - An app from before this build shows nothing for such a message. The sender is not told. Sending only where every device of the
   other person supports it ([ADR-0128](ADR-0128-group-reduction-liveness-membership-consent-and-room-capabilities.md) rule 18) is not
   built.

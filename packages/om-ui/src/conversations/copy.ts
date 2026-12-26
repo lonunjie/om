@@ -493,7 +493,7 @@ export interface AttachmentCopy {
     readonly close: string;
   };
   /** View once (ADR-0400). `photo`, `video` and `voice` label the message. */
-  readonly viewOnce: { readonly toggle: string; readonly hint: string; readonly photo: string; readonly video: string; readonly voice: string; readonly open: string; readonly opened: string; readonly closing: string; readonly noWords: string; readonly failed: string };
+  readonly viewOnce: { readonly toggle: string; readonly hint: string; readonly groupHint: string; readonly photo: string; readonly video: string; readonly voice: string; readonly open: string; readonly opened: string; readonly closing: string; readonly noWords: string; readonly failed: string };
   /** A GIF plays in the chat on a press (ADR-0399). */
   readonly gif: { readonly play: string; readonly stop: string; readonly playName: (name: string) => string; readonly stopName: (name: string) => string };
   readonly downloaded: string;

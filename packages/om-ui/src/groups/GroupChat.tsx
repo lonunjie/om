@@ -7,7 +7,7 @@ import { useMentions } from "../conversations/MentionPicker";
 import type { MentionCandidate } from "../conversations/mentions";
 import { useMemo } from "react";
 import { focusLost, useKeepWriting } from "../shell/primitives/focus";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { asConversationId, asMessageId } from "@om/platform-api";
 import type { ConversationSummary, CoreIntent, GroupId, GroupMessageView, GroupNoticeView, GroupRejoinReviewView, MessageId, ReplyView } from "@om/platform-api";
@@ -209,9 +209,9 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     return {
       canReact: open && paused === null && !limits.includes("react"),
       canReply: onReply !== undefined && open && mayPost,
-      canEdit: canChange && mayPost,
+      canEdit: canChange && mayPost && m.viewOnce === undefined,
       canDelete: canChange,
-      canStar: stars !== undefined && m.redacted !== true,
+      canStar: stars !== undefined && m.redacted !== true && m.viewOnce === undefined,
       canPin: open && detail.canPin === true,
       canRemove: open && !mine && detail.canRedact === true,
       canCopy: onCopyText !== undefined && m.redacted !== true && m.text.trim() !== "",
@@ -294,8 +294,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                         ? <EditForm copy={c.change} text={editing.text} onChange={(next) => { setEditing({ id: m.id, text: next }); }} onSave={() => { act("group-edit-message", { messageId: m.id, text: editing.text }, c.change.editFailed, () => { setEditing(null); }); }} onCancel={() => { setEditing(null); }} />
                         : m.poll !== undefined ? <PollCard question={m.text} poll={m.poll} copy={copy.poll} busy={false} onVote={(optionIds) => { act("group-vote-poll", { pollId: m.id, optionIds }, copy.poll.failed); }} onClose={() => { act("group-close-poll", { pollId: m.id }, copy.poll.failed); }} />
                         : m.text === "" ? null : <div className="om-group-text"><RichText doc={textWithMentions(m.text, mentionsShown(m))} copy={copy.richText} /></div>}
-                      {(attachmentMessageId === undefined || m.attachments === undefined) && m.presentation === undefined || attachmentCopy === undefined ? null : (
-                        <MessageAttachments services={services} item={{ messageId: attachmentMessageId ?? asMessageId(m.id), ...(m.attachments === undefined ? {} : { attachments: m.attachments }), ...(m.presentation === undefined ? {} : { presentation: m.presentation }) }} copy={attachmentCopy}
+                      {(attachmentMessageId === undefined || m.attachments === undefined) && m.presentation === undefined && m.viewOnce === undefined || attachmentCopy === undefined ? null : (
+                        <MessageAttachments services={services} conversationId={asConversationId(groupId)} item={{ messageId: attachmentMessageId ?? asMessageId(m.id), ...(m.attachments === undefined ? {} : { attachments: m.attachments }), ...(m.presentation === undefined ? {} : { presentation: m.presentation }), ...(m.viewOnce === undefined ? {} : { viewOnce: m.viewOnce }) }} copy={attachmentCopy}
                           onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }}
                           renderWebp={expressive === undefined || attachmentMessageId === undefined || m.expressiveFallback === true ? undefined : (index, fallback) => (
                             <ExpressiveAsset services={services} surface={expressive} messageId={attachmentMessageId} source={{ kind: "attachment", index }} size="message" fallback={fallback} />
@@ -322,7 +322,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                     )}
                     {!can.canDelete ? null : (
                       <>
-                        {mayPost ? <IconButton className="om-conv-view__reply" label={`${c.change.edit}: ${gist}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: m.id, text: m.text }); }} /> : null}
+                        {can.canEdit ? <IconButton className="om-conv-view__reply" label={`${c.change.edit}: ${gist}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: m.id, text: m.text }); }} /> : null}
                         <IconButton className="om-conv-view__reply" label={`${c.change.delete}: ${gist}`} icon={<Icon name="trash" size={18} />} onClick={() => { setEditing(null); setDeleting(m.id); }} />
                       </>
                     )}
@@ -369,7 +369,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       {menuMessage === undefined ? null : menu(menuMessage)}
       {viewing === null || attachmentCopy === undefined ? null : (
         <PhotoViewer services={services} start={viewing} copy={attachmentCopy} onClose={() => { setViewing(null); }}
-          photos={photosOf(messages.flatMap((m) => (m.attachmentMessageId === undefined || m.attachments === undefined ? [] : [{ messageId: m.attachmentMessageId, attachments: m.attachments }])), attachmentCopy.file)} />
+          photos={photosOf(messages.flatMap((m) => (m.viewOnce !== undefined || m.attachmentMessageId === undefined || m.attachments === undefined ? [] : [{ messageId: m.attachmentMessageId, attachments: m.attachments }])), attachmentCopy.file)} />
       )}
       {expressive !== undefined && receivedPack !== null && messages.some((m) => m.attachmentMessageId === receivedPack.messageId && !m.outgoing)
         ? <ExpressivePickerSheet services={services} surface={expressive} receivedPack={receivedPack} onClose={() => { setReceivedPack(null); }} /> : null}
@@ -412,7 +412,7 @@ export interface GroupComposerProps {
 }
 
 /** A send with files that has not been answered yet, so that asking again is the same operation and not a second message. */
-interface FileSend { readonly key: StagedItem; readonly intent: CoreIntent; readonly text: string; readonly ids: readonly string[]; readonly replyTo: MessageId | undefined }
+interface FileSend { readonly key: StagedItem; readonly intent: CoreIntent; readonly text: string; readonly once: boolean; readonly ids: readonly string[]; readonly replyTo: MessageId | undefined }
 /** By the first staged file: the tray outlives the composer (another chat, the Omnibar), and so must the wait for its answer. */
 const fileSends = new WeakMap<StagedItem, FileSend>();
 /** The message goes out when every file is stored, however long that takes: the wait ends only when the composer goes. */
@@ -443,6 +443,13 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   const { items, itemsRef, setItems, hasVoice, canAttach, canRecord, canRecordVideo, recording, elapsed, pickFiles, startVideo, startVoice, stopVoice, discardVoice, maxFile, seal } =
     useStaging({ services, att: attachmentCopy, conversationId, capture: upload ? capture : undefined, staged, onStagedChange, allowDirect: false, setNotice });
   const link = useLinkDraft(linkPreviews && detail !== null && detail.protection.disappearingTimer === null, draft);
+  // View once (ADR-0404): offered for one picture, video or voice note, as in a chat.
+  const [onceAsked, setOnceAsked] = useState(false);
+  const onceHint = useId();
+  const single = items.length === 1 && items[0] !== undefined && /^(image|video|audio)\//.test(items[0].mediaType);
+  const once = onceAsked && single;
+  // A switch never carries over to the next file.
+  useEffect(() => { if (items.length === 0) setOnceAsked(false); }, [items.length]);
   const cardSend = useRef<{ readonly key: string; readonly intent: CoreIntent } | null>(null);
   const [waiting, setWaiting] = useState(false);
   const lifetime = useRef<AbortController | null>(null);
@@ -495,20 +502,21 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   }, [services.ctx, groupId]);
   const sendFiles = async (text: string, tray: readonly StagedItem[]): Promise<void> => {
     const held = tray[0] === undefined ? undefined : fileSends.get(tray[0]);
-    if (held !== undefined && held.text === text && held.replyTo === replyTo?.messageId && held.ids.join() === tray.map((i) => i.id).join()) { await deliver(held); return; }
+    if (once && (text.trim() !== "" || replyTo !== undefined && replyTo !== null)) { setNotice(attachmentCopy.viewOnce.noWords); return; }
+    if (held !== undefined && held.once === once && held.text === text && held.replyTo === replyTo?.messageId && held.ids.join() === tray.map((i) => i.id).join()) { await deliver(held); return; }
     setBusy(true);
     setNotice(null);
     try {
-      const sealed = await seal(tray, false);
+      const sealed = await seal(tray, false, once);
       const key = sealed?.[0];
       if (sealed === null || key === undefined) return;
-      const r = resolveIntent(services, "send-attachments", {
+      const r = once ? resolveIntent(services, "send-view-once", { conversationId, blobId: key.blobId ?? "" }) : resolveIntent(services, "send-attachments", {
         conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}),
         attachments: sealed.map((i) => ({ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : i.kind === "video_note" ? { videoNote: true } : {}) })),
       });
       if (r.status !== "intent") { setNotice(c.sendFailed); return; }
       setBusy(false);
-      await deliver({ key, intent: r.intent, text, ids: sealed.map((i) => i.id), replyTo: replyTo?.messageId });
+      await deliver({ key, intent: r.intent, text, once, ids: sealed.map((i) => i.id), replyTo: replyTo?.messageId });
     } catch { setNotice(c.sendFailed); }
     finally { setBusy(false); }
   };
@@ -595,6 +603,15 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     <form className="om-composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       {replyTo ? <ReplyChip copy={c.reply} who={replyTo.who ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}
       <StagedTray items={items} att={attachmentCopy} disabled={locked} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); setNotice(null); }} />
+      {!single ? null : (
+        <div className="om-once-switch">
+          <label className="om-contact__calls">
+            <input type="checkbox" role="switch" checked={once} disabled={locked} aria-describedby={onceHint} onChange={(e) => { setOnceAsked(e.target.checked); setNotice(null); }} />
+            {" "}{attachmentCopy.viewOnce.toggle}
+          </label>
+          {once ? <span id={onceHint} className="om-once-switch__hint">{attachmentCopy.viewOnce.groupHint}</span> : null}
+        </div>
+      )}
       <RecordingBar recording={recording} elapsed={elapsed} att={attachmentCopy} onStop={() => { void stopVoice(); }} onDiscard={discardVoice} />
       <LinkDraft link={link} copy={attachmentCopy.linkPreview} busy={busy} offer={items.length === 0} />
       {mentions.picker}
