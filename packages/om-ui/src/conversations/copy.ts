@@ -141,6 +141,22 @@ export interface ConversationCopy {
     readonly more: readonly string[];
     readonly moreLabel: string;
   };
+  /** Notes to self, kept on this device (ADR-0397). */
+  readonly notes: {
+    readonly title: string;
+    readonly back: string;
+    /** That the notes are nowhere else. */
+    readonly onlyHere: string;
+    readonly input: string;
+    readonly add: string;
+    readonly copy: (start: string) => string;
+    readonly copied: string;
+    readonly copyFailed: string;
+    readonly remove: (start: string) => string;
+    readonly deleteConfirm: string;
+    readonly keep: string;
+    readonly full: string;
+  };
   readonly star: {
     readonly star: string;
     readonly unstar: string;

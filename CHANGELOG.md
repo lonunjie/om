@@ -1,5 +1,6 @@
-# 2026-12-26 PHT — @everyone in groups (not released)
+# 2026-12-26 PHT — @everyone in groups and notes to self (not released)
 
+- **Notes to self** below the chat list ([ADR-0397](decisions/ADR-0397-notes-to-self-on-this-device.md)). Kept on this device only: not sent, synced or backed up.
 - **`@everyone` in a group** calls on every member ([ADR-0396](decisions/ADR-0396-everyone-in-a-group.md)): anyone in a group of up to 32 members, admins and owners above that. It shows the "@" mark in the chat list, muted or not. An older app shows it as words.
 - Nothing was signed or published. Not independently audited; no security claims.
 

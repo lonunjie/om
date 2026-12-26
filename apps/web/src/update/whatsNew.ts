@@ -4,6 +4,7 @@
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
   "0.4.1": [
     "New: pin a chat, mark it unread, star messages and sort chats into folders. These stay on this device only.",
+    "New: notes to self, below your chats. They stay on this device only and are not backed up.",
     "New: ✓✓ shows that the other person's device has your message.",
     "New: read receipts for one-to-one chats. They are off until you turn them on, and you see others' only while you send yours.",
     "With a Beacon that has not been updated, these receipts can wait until the next message you send that person.",

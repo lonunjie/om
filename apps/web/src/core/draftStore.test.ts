@@ -24,6 +24,18 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe("draft store", () => {
+  it("keeps notes to self sealed under their own key, restores them and clears the key when none are left (ADR-0397)", async () => {
+    const { kv, data } = fakeKv();
+    const note = { id: "n1", at: 5, text: "milk" };
+    createDraftStore(() => kv).setNotes(alice, [note]);
+    await vi.advanceTimersByTimeAsync(0);
+    const second = createDraftStore(() => kv); // a reload
+    expect(await second.loadNotes(alice)).toEqual([note]);
+    second.setNotes(alice, []);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...data.keys()]).toEqual([]);
+  });
+
   it("saves a draft shortly after typing stops, sealed under a key of its own, and restores it for a new session", async () => {
     const { kv, data } = fakeKv();
     const first = createDraftStore(() => kv);

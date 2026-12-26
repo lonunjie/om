@@ -20,6 +20,7 @@ These notes are written ahead of the release. Nothing has been signed or publish
 - **Pin** a chat or group to keep it first, or **mark it as unread** ([ADR-0384](../../decisions/ADR-0384-pin-a-chat-and-mark-it-unread-on-this-device.md)). Right click or press and hold its row, or open its details or the group's page.
 - **Starred messages:** star a message and find it again in one list ([ADR-0385](../../decisions/ADR-0385-starred-messages-on-this-device.md)).
 - **Folders** for chats, groups and channels ([ADR-0386](../../decisions/ADR-0386-folders-for-chats-on-this-device.md)). A chat can be in several, and deleting a folder deletes no chat.
+- **Notes to self:** write things down for yourself, below the chat list ([ADR-0397](../../decisions/ADR-0397-notes-to-self-on-this-device.md)). Text only. They are kept on this device, not synced and not backed up.
 - Pins, unread marks, stars and folders are kept on this device only. They are not sent to anyone, not in a backup, and do not appear on your other devices.
 
 ### Group calls

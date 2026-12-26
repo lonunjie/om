@@ -313,3 +313,13 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-msg-info { display: grid; gap: var(--om-space-2); margin: 0; }
 .om-msg-info > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--om-space-2); }
 .om-msg-info dd { margin: 0; }
+
+/* Notes to self (ADR-0397). */
+.om-notes__list { list-style: none; margin: 0; padding: 0 1rem; display: grid; gap: 0.5rem; }
+.om-notes__item { display: flex; align-items: center; gap: 0.25rem; }
+.om-notes__body { flex: 1; min-width: 0; display: grid; gap: 0.125rem; padding: 0.5rem 0.75rem; border-radius: 12px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.om-notes__text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.om-notes__time { font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }
+.om-notes__ask { display: flex; gap: 0.25rem; }
+.om-notes__composer { display: flex; align-items: flex-end; gap: 0.5rem; }
+.om-notes__input { flex: 1; min-width: 0; min-height: 44px; resize: vertical; font: inherit; color: inherit; background: transparent; border: 1px solid var(--om-color-border-strong, currentColor); border-radius: 12px; padding: 0.5rem 0.75rem; }

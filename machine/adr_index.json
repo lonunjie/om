@@ -4472,6 +4472,16 @@
       "amends": [],
       "index_title": "`@everyone` in a group",
       "amended_by": []
+    },
+    {
+      "id": "ADR-0397",
+      "title": "Notes to self, on this device (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). It makes no security claim: the beta keeps saying \"not independently audited; no security cl",
+      "date": "2026-12-26",
+      "path": "decisions/ADR-0397-notes-to-self-on-this-device.md",
+      "amends": [],
+      "index_title": "Notes to self, on this device",
+      "amended_by": []
     }
   ]
 }

@@ -61,7 +61,8 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Channels (Publications) | done | create, post, edit, take back, share, follow, delete; keys in the backup ([ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md)); not yet tried on a real phone |
 | Copy text, photo viewer | done | the viewer is in one-to-one chats; groups get it with photos |
 | `@everyone` in a group, sent as text | done | [ADR-0396](../../decisions/ADR-0396-everyone-in-a-group.md): any member up to 32, admins above |
-| Not planned before the first release: presence, chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
+| Notes to self | done | [ADR-0397](../../decisions/ADR-0397-notes-to-self-on-this-device.md): text, this device only; no sync or backup |
+| Not planned before the first release: presence | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) |
 | Read receipts | open | optional in the baseline; would start off |
 
 | Typed text lost on the iPhone-size browser (a group box after a reload; once the name in New group) | open | five loss paths and the New group remount are fixed (the last five go out in web 0.4.1), though neither failure is proven to be one of them; 960 later repeats of the New group test lost nothing; failed tests record every screen |
