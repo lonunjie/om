@@ -232,7 +232,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       // Only for a message of ours that has gone out: before that there is no sent time to tell.
       canInfo: delivery !== null && isSettled(delivery),
       canStar: stars !== undefined && item.retention !== "view_once",
-      canEdit: canDelete && item.presentation?.locationCard === undefined,
+      // Words are never added to a shared place or card, or to a view-once message (ADR-0400).
+      canEdit: canDelete && item.viewOnce === undefined && item.presentation?.locationCard === undefined && item.presentation?.contactCard === undefined,
       canCopy: onCopyText !== undefined && item.text.trim() !== "" && item.retention !== "view_once",
     };
   };

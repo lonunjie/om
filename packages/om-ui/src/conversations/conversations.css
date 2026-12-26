@@ -322,13 +322,13 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 /* Notes to self (ADR-0397). */
 .om-notes__list { list-style: none; margin: 0; padding: 0 1rem; display: grid; gap: 0.5rem; }
 .om-notes__item { display: flex; align-items: center; gap: 0.25rem; }
-.om-notes__body { flex: 1; min-width: 0; display: grid; gap: 0.125rem; padding: 0.5rem 0.75rem; border-radius: 12px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.om-notes__body { flex: 1; min-width: 0; display: grid; gap: 0.125rem; padding: 0.5rem 0.75rem; border-radius: var(--om-radius-md); background: var(--om-color-bg-raised); }
 .om-notes__text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .om-notes__time { font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }
 .om-notes__ask { display: flex; gap: 0.25rem; }
 .om-notes__composer { display: flex; align-items: flex-end; gap: 0.5rem; }
-.om-notes__input { flex: 1; min-width: 0; min-height: 44px; resize: vertical; font: inherit; color: inherit; background: transparent; border: 1px solid var(--om-color-border-strong, currentColor); border-radius: 12px; padding: 0.5rem 0.75rem; }
-.om-contact-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--om-space-2); padding: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); color: var(--om-color-text); }
+.om-notes__input { flex: 1; min-width: 0; min-height: 44px; resize: vertical; font: inherit; color: var(--om-color-text-primary); background: var(--om-color-bg-canvas); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-lg); padding: 0.5rem 0.75rem; }
+.om-contact-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--om-space-2); padding: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); color: var(--om-color-text-primary); }
 .om-contact-card > p { margin: 0; }
 .om-video-note__player, .om-video-note__live { inline-size: 100%; max-inline-size: 14rem; aspect-ratio: 1; object-fit: cover; border-radius: var(--om-radius-md); background: #000; }
 .om-video-note__live { max-inline-size: 9rem; transform: scaleX(-1); }

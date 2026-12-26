@@ -3,6 +3,7 @@ import { isTerminalOutcome, type ContactCardView, type ConversationId, type Conv
 import { useLiveQuery, useOperation, type SettingsServices } from "../devices/operation";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
+import { InfoMore } from "../shell/primitives/InfoMore";
 import type { ContactCardCopy } from "./copy";
 import { useConversationList } from "./hooks";
 import { firstOutcome, resolveIntent, type ConversationServices } from "./services";
@@ -94,7 +95,7 @@ export function ContactSharingSetting({ services, copy }: { readonly services: S
           onChange={(e) => { void op.run("set-contact-sharing", { enabled: e.target.checked }); }} />
         {" "}<Text as="span" weight="bold">{copy.label}</Text>
       </label>
-      <Text as="p" size="sm" tone="secondary" id={hint}>{copy.hint}</Text>
+      <div id={hint}><InfoMore line={copy.hint} label={copy.moreLabel} more={copy.more} /></div>
       {failed ? <p className="om-settings__status" role="alert">{copy.failed}</p> : null}
     </section>
   );

@@ -2,6 +2,7 @@ import { useId } from "react";
 import { isTerminalOutcome } from "@om/platform-api";
 import { useLiveQuery, useOperation, type SettingsServices } from "../devices/operation";
 import { Text } from "../shell/primitives/Text";
+import { InfoMore } from "../shell/primitives/InfoMore";
 import type { ConversationCopy } from "./copy";
 
 /**
@@ -24,7 +25,7 @@ export function ReadReceiptsSetting({ services, copy }: { readonly services: Set
           onChange={(e) => { void op.run("set-read-receipts", { on: e.target.checked }); }} />
         {" "}<Text as="span" weight="bold">{copy.label}</Text>
       </label>
-      <Text as="p" size="sm" tone="secondary" id={hint}>{value?.available === false ? copy.unavailable : copy.hint}</Text>
+      <div id={hint}>{value?.available === false ? <Text as="p" size="sm" tone="secondary">{copy.unavailable}</Text> : <InfoMore line={copy.hint} label={copy.moreLabel} more={copy.more} />}</div>
       {failed ? <p className="om-settings__status" role="alert">{copy.failed}</p> : null}
     </section>
   );

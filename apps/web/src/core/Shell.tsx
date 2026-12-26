@@ -995,8 +995,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         case "backup": return backup === undefined ? null : <Tiered setting="storage.backupFile"><BackupScreen services={backup} /></Tiered>;
         case "alerts": return alerts === undefined ? null : (
           <>
-            <Tiered setting="notifications.sound"><MessageSoundSetting on={sound.on} onChange={sound.setOn} /></Tiered>
             <Tiered setting="notifications.closedAppAlerts"><AlertsScreen services={services} alerts={sound.alerts ?? alerts} copy={hostBridge() === undefined ? alertsCopy : appAlertsCopy} calls={calls !== undefined} /></Tiered>
+            <Tiered setting="notifications.sound"><MessageSoundSetting on={sound.on} onChange={sound.setOn} /></Tiered>
             {keyOn("notifications.chats") ? <Tiered setting="notifications.chats"><NotificationTypes value={notifyTypes} onChange={setNotifyTypes} groups={keyOn("notifications.rooms")} /></Tiered> : null}
           </>
         );
@@ -1173,7 +1173,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             <RequestsOnTop services={services} requests={requests} contacts={requestContacts} heading={t.requestsHeading} onOpen={() => { go({ kind: "requests" }); }} />
             {list.status === "loading" ? <div className="om-page"><Text>{t.loading}</Text></div> : null}
             {list.status === "failed" ? <div className="om-page"><Text role="alert">{t.loadFailed}</Text></div> : null}
-            {emptyInviteFirst ? (
+            {emptyInviteFirst && !(showNotes && notesOn) ? (
               <div className="om-page">
                 <OmMark size="4rem" className="om-empty-mark" />
                 <InviteFirst
@@ -1190,12 +1190,12 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                 <Button variant="quiet" onClick={() => { select(contact.id); }}>{callCopy.missedFrom(shownName(contact))}</Button>
               </div>;
             }) : null}
-            {split !== null && !emptyInviteFirst ? (showNotes && notesOn ? (
+            {showNotes && notesOn ? (
               <NotesScreen notes={notes} copy={conversationCopy} draft={drafts.get(NOTES_DRAFT_ID as ConversationId) ?? ""} onDraftChange={(next) => { writeDraft(NOTES_DRAFT_ID as ConversationId, next); }}
                 onAdd={(text) => { if (notes.length < MAX_NOTES) keepNotes([...notes, { id: crypto.randomUUID(), at: Date.now(), text }]); }}
                 onRemove={(id) => { keepNotes(notes.filter((n) => n.id !== id)); }}
                 {...(invite === undefined ? {} : { onCopyText: copyText })} onBack={() => { setShowNotes(false); }} />
-            ) : showStarred && starsOn ? (
+            ) : split !== null && !emptyInviteFirst ? (showStarred && starsOn ? (
               <StarredList services={services} stars={starred} copy={conversationCopy} onBack={() => { setShowStarred(false); }}
                 chats={(chatRows ?? []).map((c) => { const n = contactNames.of(c.id); return { id: c.id, name: n === null ? shownName(c) : groupsCopy.sameName.of(shownName(c), n.index, n.of), group: selectedIsGroup(c.id) }; })}
                 // Cleared first, so that asking for the same message again brings it into view again.

@@ -424,6 +424,8 @@ describe("view once (ADR-0400)", () => {
     expect(dispatch.mock.calls.some((c) => c[0].kind === "SendViewOnce")).toBe(true);
     expect(prepare.mock.calls[0]?.[2]).not.toHaveProperty("filename");
     expect(screen.queryByRole("button", { name: "Open once" })).toBeNull();
+    // Words are never added to it afterwards.
+    expect(screen.queryByRole("button", { name: /^Edit:/ })).toBeNull();
   });
 
   it("opens one time: recorded first, then shown, and gone when closed", async () => {
