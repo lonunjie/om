@@ -3145,6 +3145,7 @@ export const callCopy = {
   microphone: "Microphone",
   camera: "Camera",
   speaker: "Speaker",
+  chooseDevices: "Sound and camera",
   defaultDevice: "System default",
   deviceChoice: (label: string, n: number) => `${label} ${String(n)}`,
   playAudio: "Play call audio",

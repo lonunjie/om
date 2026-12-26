@@ -51,6 +51,8 @@
 /* A long name or large text: the name keeps room for words (anything after it moves to a second row), and the initial gives way. */
 .om-conv-view__header { flex-wrap: wrap; container-type: inline-size; }
 .om-conv-view__who { flex: 1 1 8ch; }
+/* Call and contact buttons sit together, so the name keeps its width. */
+.om-conv-view__header > * + .om-icon-button:not(.om-conv-view__back) { margin-inline-start: calc(-1 * var(--om-space-2)); }
 @container (max-width: 19.9em) { .om-conv-view__header > .om-avatar { display: none; } }
 .om-conv-view__notes { display: grid; gap: var(--om-space-2); padding: var(--om-space-3) max(var(--om-space-4), env(safe-area-inset-right)) 0 max(var(--om-space-4), env(safe-area-inset-left)); }
 .om-conv-view__relationship { margin: 0; padding: var(--om-space-2) var(--om-space-3); border-radius: var(--om-radius-md); background: var(--om-color-info-bg); color: var(--om-color-info-fg); font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); }

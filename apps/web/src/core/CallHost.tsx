@@ -72,15 +72,19 @@ function LiveMedia({ call, calls, name }: { readonly call: CoreCallView; readonl
       {needsPlay && remote !== null ? <Button variant="quiet" onClick={() => {
         void element.current?.play().then(() => { setNeedsPlay(false); }, () => { setNeedsPlay(true); });
       }}>{t.playAudio}</Button> : null}
-      {call.state === "active" || call.state === "reconnecting" ? <div className="om-call__controls">
+      {/* Folded, so that Mute and End call stay on a phone's screen with the video (LIVE_CALLS_UX s7). */}
+      {call.state === "active" || call.state === "reconnecting" ? <details className="om-onb__more om-call__devices">
+        <summary>{t.chooseDevices}</summary>
+        <div className="om-call__controls">
         <DeviceChoice label={t.microphone} devices={calls.devices.filter((d) => d.kind === "audioinput" && d.deviceId !== "")} choose={(id) => { calls.selectInput("audio", id); }} />
         {call.media === "video" && calls.cameraAvailable
           ? <DeviceChoice label={t.camera} devices={calls.devices.filter((d) => d.kind === "videoinput" && d.deviceId !== "")} choose={(id) => { calls.selectInput("video", id); }} /> : null}
         {!hasSink ? null : <DeviceChoice label={t.speaker} devices={calls.devices.filter((d) => d.kind === "audiooutput" && d.deviceId !== "")} choose={(id) => {
           void element.current?.setSinkId(id).then(() => { setOutputFailed(false); }, () => { setOutputFailed(true); });
         }} />}
-        {outputFailed ? <p role="alert">{t.outputFailed}</p> : null}
-      </div> : null}
+        </div>
+      </details> : null}
+      {outputFailed ? <p role="alert">{t.outputFailed}</p> : null}
     </>
   );
 }

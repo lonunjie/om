@@ -39,6 +39,8 @@
   max-inline-size: 100%;
   color: inherit;
   background: var(--om-color-bg-surface);
+  border: 1px solid var(--om-color-border);
+  border-radius: var(--om-radius-md);
   font: inherit;
 }
 
