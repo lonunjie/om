@@ -6,7 +6,7 @@ import { closeAll, createGroup, firstLink, joinGroup, openGroup, startLockedPers
 import { injectAxe, reopen, toList } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4179", bypassCSP: true });
-test.setTimeout(900_000);
+test.setTimeout(1_800_000);
 
 const OUT = "../test-results/tour";
 const failed: string[] = [];
@@ -93,6 +93,13 @@ test("tour of the newest screens", async ({ browser }) => {
   const make = async (name: string): Promise<Person> => { const p = await startLockedPerson(browser, name); everyone.push(p); return p; };
   const alice = await make("Alice");
   const link = await firstLink(alice);
+  await part(alice, "notes-first", async () => {
+    await alice.page.getByRole("button", { name: /Omnibar/ }).click();
+    await alice.page.getByRole("combobox", { name: "Omnibar" }).fill("notes");
+    await alice.page.getByRole("option", { name: /Notes to self/ }).click();
+    await expect(alice.page.getByRole("heading", { name: "Notes to self" })).toBeVisible({ timeout: 10_000 });
+    await alice.page.getByRole("button", { name: "Back to chats" }).click();
+  });
   const befriend = async (p: Person, invite: string): Promise<void> => {
     await p.page.getByText("Have an invite?").click();
     await p.page.getByLabel("Invitation link").fill(invite);
@@ -191,7 +198,7 @@ test("tour of the newest screens", async ({ browser }) => {
     await alice.page.getByRole("button", { name: "Record a video message" }).click();
     await alice.page.waitForTimeout(2_500);
     await look(alice, "video-recording");
-    await alice.page.getByRole("button", { name: "Stop", exact: true }).click();
+    await alice.page.getByRole("button", { name: "Stop recording" }).click();
     await expect(alice.page.getByRole("list", { name: "Ready to send" })).toBeVisible();
     await look(alice, "video-staged");
     await alice.page.getByRole("button", { name: "Send", exact: true }).click();

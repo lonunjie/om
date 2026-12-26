@@ -9,6 +9,7 @@ export default defineConfig({
   testMatch: "tour.spec.ts",
   expect: { timeout: 30_000 },
   workers: 1,
+  use: { actionTimeout: 30_000 },
   reporter: [["line"]],
   outputDir: "../test-results/tour-output",
   webServer: [
