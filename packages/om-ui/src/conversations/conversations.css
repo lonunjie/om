@@ -225,6 +225,8 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-contact__form input { font: inherit; padding: var(--om-space-2) var(--om-space-3); border-radius: var(--om-radius-md); border: 1px solid var(--om-hairline); background: var(--om-color-bg-surface); color: inherit; min-block-size: 44px; }
 .om-contact__form p { margin: 0; }
 .om-contact__actions { display: flex; flex-wrap: wrap; gap: var(--om-space-2); }
+.om-contact__disappearing select { min-block-size: var(--om-target-min); max-inline-size: 100%; padding-inline: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); color: var(--om-color-text-primary); font: inherit; }
+.om-contact__report a { display: inline-flex; align-items: center; min-block-size: var(--om-target-min); }
 .om-contact__nearby { display: grid; gap: var(--om-space-1); }
 .om-contact__nearby p { margin: 0; }
 .om-contact__connect, .om-contact__code { display: grid; gap: var(--om-space-2); }

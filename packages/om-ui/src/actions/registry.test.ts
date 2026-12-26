@@ -354,6 +354,16 @@ describe("Core-issued confirmation, step 1 (UI-11, ADR-0181 section 8)", () => {
 });
 
 
+describe("opening a view-once message", () => {
+  it("takes a chat's message id and a group's file reference, and nothing else with a slash", () => {
+    const open = (messageId: string) => createActionRegistry().resolve({ actionId: "view-once-open", params: { conversationId: "c1", messageId }, ctx, origin: "direct" });
+    const ref = `room/${"ab".repeat(32)}/msg-1`;
+    expect(intentOf(open("msg-1"))).toMatchObject({ kind: "ConsumeViewOnce", messageId: "msg-1" });
+    expect(intentOf(open(ref))).toMatchObject({ kind: "ConsumeViewOnce", messageId: ref });
+    expect(open("room/../x")).toEqual({ status: "rejected", code: "invalid_params" });
+  });
+});
+
 describe("how many people a new group takes", () => {
   it("is Core's device cap less the creator's", () => {
     const core = readFileSync(new URL("../../../../crates/om-core/src/groups.rs", import.meta.url), "utf8");

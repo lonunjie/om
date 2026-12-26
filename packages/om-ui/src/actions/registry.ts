@@ -80,6 +80,9 @@ export const MAX_NEW_GROUP_INVITEES = 512 - 1;
 /** The recovery approval link (ADR-0203): its own prefix, never an enrollment link. */
 export const RECOVERY_APPROVAL_LINK = /^om:recover-approve\/[A-Za-z0-9_-]{16,200}$/;
 const id = (v: unknown): string | null => (typeof v === "string" && ID.test(v) ? v : null);
+/** A group screen names a message with files by its file reference, `room/{room}/{id}`; Core reads the id out of it. */
+const ROOM_FILE = /^room\/[0-9a-f]{1,128}\/[A-Za-z0-9_.:-]{1,128}$/;
+const messageWithFile = (v: unknown): string | null => (typeof v === "string" && ROOM_FILE.test(v) ? v : id(v));
 /** The canonical form of a group link (ADR-0373); Core reads what is in it. */
 const GROUP_LINK = /^om:group\/[A-Za-z0-9_-]{16,2600}$/;
 /** A trimmed, non-empty address or address part of at most `max` UTF-16 units with no control characters. */
@@ -530,7 +533,7 @@ const SPECS: Readonly<Record<string, Spec>> = {
     return { intent: (ctx, op) => ({ kind: "SendViewOnce", ctx, operationId: op, conversationId: asConversationId(c), attachments: [{ blobId: b }] }) };
   } },
   "view-once-open": { destructive: false, parse: (p) => {
-    const c = id(p["conversationId"]); const m = id(p["messageId"]);
+    const c = id(p["conversationId"]); const m = messageWithFile(p["messageId"]);
     if (!exactly(p, ["conversationId", "messageId"]) || !c || !m) return null;
     return { intent: (ctx, op) => ({ kind: "ConsumeViewOnce", ctx, operationId: op, conversationId: asConversationId(c), messageId: asMessageId(m) }) };
   } },
