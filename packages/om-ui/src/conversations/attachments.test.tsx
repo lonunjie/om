@@ -433,6 +433,8 @@ describe("view once (ADR-0400)", () => {
     const { container } = render(<ConversationView services={make(h)} conversationId={CONV} copy={testCopy} />);
     await userEvent.click(await screen.findByRole("button", { name: "Open once" }));
     const dialog = await screen.findByRole("dialog", { name: "View once photo" });
+    // Drawn at the top of the page, so nothing around the message can hold it under the app's bars.
+    expect(dialog.closest(".om-photo")?.parentElement).toBe(document.body);
     expect(dialog.querySelector("img")).not.toBeNull();
     await userEvent.click(within(dialog).getByRole("button", { name: testCopy.attachments.photo.close }));
     await screen.findByText("Opened");
