@@ -57,6 +57,12 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
 });
 
+it("says a file is not here when history brought a message without it", async () => {
+  const { h, make } = setup([{ text: "", direction: "incoming" }]);
+  render(<ConversationView services={make(h)} conversationId={CONV} copy={testCopy} />);
+  expect(await screen.findByText(testCopy.view.notHere)).toBeTruthy();
+});
+
 /** Everything but typing, voice and Send sits behind the composer's "+". */
 const openMore = async (): Promise<void> => { await userEvent.click(await screen.findByRole("button", { name: "More" })); };
 const fromMore = async (name: string): Promise<void> => {

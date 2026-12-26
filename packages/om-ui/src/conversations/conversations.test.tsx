@@ -193,6 +193,15 @@ describe("ConversationList row detail", () => {
   });
 });
 
+describe("a message with no words", () => {
+  it("is named in the chat list, never read as no messages", () => {
+    const row = { id: CONV_A, personId: asPersonId("p"), displayName: "Bea", relationship: "active" as const, lastMessageAt: 1, notices: [] };
+    render(<ConversationList conversations={[row]} selectedId={null} onSelect={() => undefined} copy={testCopy} digests={new Map([[CONV_A, { lastText: "", lastFromMe: false, lastDelivery: null, lastSentAt: 1, incomingAt: [] }]])} />);
+    expect(screen.getByText(testCopy.reply.attachment)).toBeTruthy();
+    expect(screen.queryByText(testCopy.list.noActivity)).toBeNull();
+  });
+});
+
 describe("RichTextV1 hostile input", () => {
   const rt = (doc: unknown) => render(<RichText doc={doc} copy={testCopy.richText} />);
   const para = (...children: unknown[]) => ({ version: 1, blocks: [{ type: "paragraph", children }] });

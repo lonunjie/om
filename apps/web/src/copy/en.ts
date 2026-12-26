@@ -95,6 +95,7 @@ export const conversationCopy: ConversationCopy = {
     retry: "Try sending again",
     back: "Back to chats",
     formatTime: (ms) => sentAt(ms),
+    notHere: "A photo, file or voice message that is not on this device",
   },
   reply: {
     action: "Reply",
