@@ -70,6 +70,8 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Sharing a contact | done | signed contact card, off by default; no "Introduced by", one-to-one chats only ([ADR-0401](../../decisions/ADR-0401-sharing-a-contact.md)); not yet tried on a real phone |
 | Video messages | done | [ADR-0402](../../decisions/ADR-0402-video-messages.md); recording and playback not yet tried on a real phone |
 | Read receipts | open | optional in the baseline; would start off |
+| Status (short updates that expire) and live location | waiting for a person | the design puts both after V1; sharing a location once is built ([question](../reports/2026-12-27-status-and-live-location.md)) |
+| "Share your location" in the Android app | open | the host turns WebView geolocation off, so it should fail there; seen in code, not tried on a phone |
 
 | Typed text lost on the iPhone-size browser (a group box after a reload; once the name in New group) | open | five loss paths and the New group remount are fixed (the last five go out in web 0.4.1), though neither failure is proven to be one of them; 960 later repeats of the New group test lost nothing; failed tests record every screen |
 | Android check on a real phone | done in part | 2026-12-24, debug build of `b75f1175`: installs, first screen, Back and the file picker work; sign-in, alerts, saving files and sharing to OM need an account and a person |
