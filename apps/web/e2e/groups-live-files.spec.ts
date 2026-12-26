@@ -55,5 +55,17 @@ test("a photo in a group: sent with words, fetched only when opened", async ({ b
   const [download] = await Promise.all([bob.page.waitForEvent("download"), roomLog(bob).getByRole("button", { name: "Download harbour.png" }).click()]);
   expect(download.suggestedFilename()).toBe("harbour.png");
 
+  // View once in a group (ADR-0404): the member can open it, once.
+  await alice.page.getByRole("button", { name: "More", exact: true }).click();
+  const [second] = await Promise.all([alice.page.waitForEvent("filechooser"), alice.page.getByRole("button", { name: "Attach a file" }).click()]);
+  await second.setFiles({ name: "once.png", mimeType: "image/png", buffer: PHOTO });
+  await alice.page.getByRole("switch", { name: "View once" }).check();
+  await alice.page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(tray).toBeHidden({ timeout: 60_000 });
+  await roomLog(bob).getByRole("button", { name: "Open once" }).click({ timeout: 60_000 });
+  await expect(bob.page.getByRole("dialog", { name: "View once photo" }).locator("img[src^='blob:']")).toBeVisible({ timeout: 60_000 });
+  await bob.page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+  await expect(roomLog(bob).getByText("Opened", { exact: true })).toBeVisible();
+
   for (const p of everyone) expectSealedOnly(p, [/the harbour this morning/, /harbour\.png/]);
 });
