@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, ReactNode, RefObject } from "react";
 import { findSameNames } from "../groups/sameName";
-import { MAX_SUGGESTIONS, activeMentionQuery, insertMention, matchCandidates, mentionRanges } from "./mentions";
+import { EVERYONE, MAX_SUGGESTIONS, activeMentionQuery, insertMention, matchCandidates, mentionRanges } from "./mentions";
 import type { MentionCandidate, MentionPick, MentionRange } from "./mentions";
 
 export interface MentionsCopy {
@@ -12,6 +12,8 @@ export interface MentionsCopy {
   readonly none: string;
   /** Two people with the same or lookalike names: the cue that does not depend on the name, as the people lists use. */
   readonly sameName: (name: string, index: number, of: number) => string;
+  /** What choosing `everyone` does (ADR-0396). */
+  readonly everyone: string;
   /** Read after a mention that names the reader. */
   readonly you: string;
 }
@@ -61,7 +63,7 @@ export function useMentions(o: { readonly candidates: readonly MentionCandidate[
       <ul id={`${id}-list`} className="om-mentions__list" role="listbox" aria-label={copy.listLabel}>
         {shown.map((c, i) => (
           <li key={c.id} id={optionId(i)} role="option" aria-selected={i === index} className="om-mentions__option" onMouseDown={(e) => { e.preventDefault(); choose(c); }}>
-            <bdi>{cue(c)}</bdi>
+            <bdi>{cue(c)}</bdi>{c.note === undefined ? null : <span className="om-mentions__note"> {c.note}</span>}
           </li>
         ))}
       </ul>
@@ -78,7 +80,7 @@ export function useMentions(o: { readonly candidates: readonly MentionCandidate[
       return false;
     },
     onSelect: () => { if (input.current !== null) setCaret(input.current.selectionStart); },
-    ranges: (text) => mentionRanges(text, picks.current),
+    ranges: (text) => mentionRanges(text, picks.current.filter((x) => x.account !== EVERYONE)),
     reset: () => { picks.current = []; },
     picker,
     inputProps: open && shown.length > 0 ? { "aria-autocomplete": "list", "aria-controls": `${id}-list`, "aria-activedescendant": optionId(index) } : {},

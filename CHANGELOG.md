@@ -1,3 +1,8 @@
+# 2026-12-26 PHT — @everyone in groups (not released)
+
+- **`@everyone` in a group** calls on every member ([ADR-0396](decisions/ADR-0396-everyone-in-a-group.md)): anyone in a group of up to 32 members, admins and owners above that. It shows the "@" mark in the chat list, muted or not. An older app shows it as words.
+- Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-25 PHT — Pins, unread marks, starred messages, folders and a Safari question (not released)
 
 - **Pin a chat or mark it unread** ([ADR-0384](decisions/ADR-0384-pin-a-chat-and-mark-it-unread-on-this-device.md)), from the chat's row, its details or the group's page.

@@ -41,6 +41,7 @@ These notes are written ahead of the release. Nothing has been signed or publish
 - **Info** on a message you sent in a one-to-one chat shows when it was sent and when this device got its delivery and read receipts ([ADR-0395](../../decisions/ADR-0395-message-info.md)). A receipt time is when it arrived, which can be later than it happened. Messages whose receipts came before this version show "Time not recorded".
 
 - **A mention mark:** a group where someone mentioned you shows "@" in the chat list, even when muted ([ADR-0393](../../decisions/ADR-0393-mention-mark-in-the-chat-list.md)). A muted group still sends no notification.
+- **`@everyone`** calls on every member of a group ([ADR-0396](../../decisions/ADR-0396-everyone-in-a-group.md)): anyone in a group of up to 32 members, admins and owners above that. It marks the chat the same way.
 - **Chat wallpaper:** a few plain colours and patterns in Settings, Appearance, More ([ADR-0394](../../decisions/ADR-0394-chat-wallpaper.md)). It stays in this browser.
 
 ### If someone floods your Beacon

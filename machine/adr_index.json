@@ -4462,6 +4462,16 @@
       "path": "decisions/ADR-0395-message-info.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0396",
+      "title": "`@everyone` in a group (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). It makes no security claim.",
+      "date": "2026-12-26",
+      "path": "decisions/ADR-0396-everyone-in-a-group.md",
+      "amends": [],
+      "index_title": "`@everyone` in a group",
+      "amended_by": []
     }
   ]
 }

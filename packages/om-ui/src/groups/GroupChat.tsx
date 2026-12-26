@@ -2,7 +2,7 @@ import { PollCard, PollForm } from "./Polls";
 import { RemoveConfirm } from "./RemoveConfirm";
 import { PinnedBar } from "./PinnedBar";
 import { RichText } from "../conversations/richtext";
-import { textWithMentions } from "../conversations/mentions";
+import { EVERYONE, everyoneRanges, mayMentionEveryone, textWithMentions } from "../conversations/mentions";
 import { useMentions } from "../conversations/MentionPicker";
 import type { MentionCandidate } from "../conversations/mentions";
 import { useMemo } from "react";
@@ -195,6 +195,12 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       if (toast === null) setSaid(c.messageActions.copied); else toast.show(c.messageActions.copied);
     }, fail);
   };
+  /** The people a message names, plus `@everyone` when its sender may use it (ADR-0396). */
+  const mentionsShown = (m: GroupMessageView) => {
+    const named = (m.mentions ?? []).map((x) => ({ ...x, me: names.isYou(x.account) }));
+    if (!mayMentionEveryone(detail.people, m.senderAccount)) return named;
+    return [...named, ...everyoneRanges(m.text, named).map((r) => ({ ...r, me: !names.isYou(m.senderAccount) }))];
+  };
   /** What can be done with one message, the same for its buttons and for the touch menu. */
   const offered = (m: GroupMessageView) => {
     const mine = names.isYou(m.senderAccount);
@@ -287,7 +293,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                         : editing?.id === m.id
                         ? <EditForm copy={c.change} text={editing.text} onChange={(next) => { setEditing({ id: m.id, text: next }); }} onSave={() => { act("group-edit-message", { messageId: m.id, text: editing.text }, c.change.editFailed, () => { setEditing(null); }); }} onCancel={() => { setEditing(null); }} />
                         : m.poll !== undefined ? <PollCard question={m.text} poll={m.poll} copy={copy.poll} busy={false} onVote={(optionIds) => { act("group-vote-poll", { pollId: m.id, optionIds }, copy.poll.failed); }} onClose={() => { act("group-close-poll", { pollId: m.id }, copy.poll.failed); }} />
-                        : m.text === "" ? null : <div className="om-group-text"><RichText doc={textWithMentions(m.text, (m.mentions ?? []).map((x) => ({ ...x, me: names.isYou(x.account) })))} copy={copy.richText} /></div>}
+                        : m.text === "" ? null : <div className="om-group-text"><RichText doc={textWithMentions(m.text, mentionsShown(m))} copy={copy.richText} /></div>}
                       {(attachmentMessageId === undefined || m.attachments === undefined) && m.presentation === undefined || attachmentCopy === undefined ? null : (
                         <MessageAttachments services={services} item={{ messageId: attachmentMessageId ?? asMessageId(m.id), ...(m.attachments === undefined ? {} : { attachments: m.attachments }), ...(m.presentation === undefined ? {} : { presentation: m.presentation }) }} copy={attachmentCopy}
                           onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }}
@@ -446,10 +452,14 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     return () => { job.abort(); };
   }, [services.ctx, groupId]);
   const names = usePeopleNames(detail);
-  const candidates = useMemo<readonly MentionCandidate[]>(
-    () => (detail?.people ?? []).filter((p) => p.status === "member" && !p.you).map((p) => ({ id: p.account, name: names.nameOf(p.account) ?? copy.members.someone(names.unnamedNumber(p.account)) })),
-    [detail, names, copy],
-  );
+  const candidates = useMemo<readonly MentionCandidate[]>(() => {
+    const all = detail?.people ?? [];
+    const people: MentionCandidate[] = all.filter((p) => p.status === "member" && !p.you).map((p) => ({ id: p.account, name: names.nameOf(p.account) ?? copy.members.someone(names.unnamedNumber(p.account)) }));
+    const me = all.find((p) => p.you)?.account;
+    // Offered after the people, so a typed name is never taken over by it (ADR-0396).
+    if (people.length > 1 && me !== undefined && mayMentionEveryone(all, me)) people.push({ id: EVERYONE, name: EVERYONE, note: copy.mentions.everyone });
+    return people;
+  }, [detail, names, copy]);
   const mentions = useMentions({ candidates, copy: copy.mentions, draft, onDraftChange, input });
   const [pollOpen, setPollOpen] = useState(false);
   /** Core holds the message until every file is stored; the tray and the words stay until it answers. */

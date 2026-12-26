@@ -427,6 +427,7 @@ export const conversationCopy: ConversationCopy = {
     matches: (count) => (count === 1 ? "1 person matches" : `${String(count)} people match`),
     none: "No one matches",
     sameName: (name, index, of) => `${name} (${String(index)} of ${String(of)})`,
+    everyone: "Everyone in this group",
     you: "(mentions you)",
   },
 };

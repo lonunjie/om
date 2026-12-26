@@ -60,6 +60,7 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Groups larger than 32 people | done | 512 devices with larger groups on (256 off), by measurement on a desktop, not on a phone ([ADR-0369](../../decisions/ADR-0369-group-controls-people-expect.md) amendment) |
 | Channels (Publications) | done | create, post, edit, take back, share, follow, delete; keys in the backup ([ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md)); not yet tried on a real phone |
 | Copy text, photo viewer | done | the viewer is in one-to-one chats; groups get it with photos |
+| `@everyone` in a group, sent as text | done | [ADR-0396](../../decisions/ADR-0396-everyone-in-a-group.md): any member up to 32, admins above |
 | Not planned before the first release: presence, chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
 | Read receipts | open | optional in the baseline; would start off |
 

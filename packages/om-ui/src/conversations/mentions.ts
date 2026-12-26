@@ -5,7 +5,7 @@
  * the words simply drops that mention and a range can never point at the wrong words. Offsets are in code points, as Core counts them.
  */
 
-export interface MentionCandidate { readonly id: string; readonly name: string }
+export interface MentionCandidate { readonly id: string; readonly name: string; /** A short line after the name, for a choice that is not one person. */ readonly note?: string }
 export interface MentionPick { readonly account: string; readonly label: string }
 export interface MentionRange { readonly start: number; readonly end: number; readonly account: string }
 
@@ -33,7 +33,10 @@ export function activeMentionQuery(text: string, caret: number): { readonly from
 export function matchCandidates(all: readonly MentionCandidate[], query: string): readonly MentionCandidate[] {
   const q = query.normalize("NFKC").toLowerCase();
   const rank = (c: MentionCandidate): number => { const n = c.name.normalize("NFKC").toLowerCase(); const i = n.indexOf(q); return i < 0 ? -1 : n.startsWith(q) ? 0 : 1; };
-  return all.map((c) => ({ c, r: rank(c) })).filter((x) => x.r >= 0).sort((a, b) => a.r - b.r || a.c.name.localeCompare(b.c.name)).slice(0, MAX_SUGGESTIONS).map((x) => x.c);
+  const found = all.map((c) => ({ c, r: rank(c) })).filter((x) => x.r >= 0).sort((a, b) => a.r - b.r || a.c.name.localeCompare(b.c.name)).map((x) => x.c);
+  // `everyone` always has a place, after the people, so Enter on a typed name never picks it (ADR-0396).
+  const everyone = found.filter((c) => c.id === EVERYONE);
+  return [...found.filter((c) => c.id !== EVERYONE).slice(0, MAX_SUGGESTIONS - everyone.length), ...everyone];
 }
 
 /** Replace `[from, caret)` with the mention label and a space; returns the new text, the caret after it and the label. */
@@ -62,6 +65,34 @@ export function mentionRanges(text: string, picks: readonly MentionPick[]): read
     }
   }
   return out.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * `@everyone` in a group (ADR-0396) is ordinary text on the wire: each app reads it for itself. It names no account, so it is
+ * never sent as a mention node, and an app that does not know it shows the words.
+ */
+export const EVERYONE = "everyone";
+/** Above this many members only an admin's or owner's `@everyone` counts. */
+export const EVERYONE_OPEN_TO = 32;
+
+export function mayMentionEveryone(people: readonly { readonly account: string; readonly status: string; readonly admin?: boolean; readonly owner?: boolean }[], account: string): boolean {
+  const members = people.filter((p) => p.status === "member");
+  const who = members.find((p) => p.account === account);
+  return who !== undefined && (members.length <= EVERYONE_OPEN_TO || who.admin === true || who.owner === true);
+}
+
+/** Each `@everyone` (any capitals) that stands as its own word and lies outside `taken`, as code-point ranges. */
+export function everyoneRanges(text: string, taken: readonly { readonly start: number; readonly end: number }[] = []): readonly { readonly start: number; readonly end: number }[] {
+  const cps = Array.from(text);
+  const want = `@${EVERYONE}`;
+  const out: { start: number; end: number }[] = [];
+  for (let i = 0; i + want.length <= cps.length; i++) {
+    const end = i + want.length;
+    if (cps.slice(i, end).join("").toLowerCase() !== want) continue;
+    if (isWord(cps[i - 1]) || isWord(cps[end]) || taken.some((r) => i < r.end && end > r.start)) continue;
+    out.push({ start: i, end });
+  }
+  return out;
 }
 
 /** A mention as Core reports it: a code-point range of the text, the person, and whether it names us. */

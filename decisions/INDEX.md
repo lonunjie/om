@@ -401,3 +401,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0393 — A mention mark in the chat list, muted groups included](ADR-0393-mention-mark-in-the-chat-list.md)
 - [ADR-0394 — A chat wallpaper on this device](ADR-0394-chat-wallpaper.md)
 - [ADR-0395 — Message info: when this device got the receipts](ADR-0395-message-info.md)
+- [ADR-0396 — `@everyone` in a group](ADR-0396-everyone-in-a-group.md)

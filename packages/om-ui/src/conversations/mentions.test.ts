@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeMentionQuery, insertMention, matchCandidates, mentionRanges, textWithMentions } from "./mentions";
+import { EVERYONE, MAX_SUGGESTIONS, activeMentionQuery, everyoneRanges, insertMention, matchCandidates, mayMentionEveryone, mentionRanges, textWithMentions } from "./mentions";
 
 describe("mention helpers", () => {
   it("finds the @word under the caret only where a word starts", () => {
@@ -26,5 +26,28 @@ describe("mention helpers", () => {
     const doc = textWithMentions("hi @Bo!", [{ start: 3, end: 6, account: "b".repeat(64), me: true }]);
     expect(doc.blocks[0]?.children).toEqual([{ type: "text", text: "hi " }, { type: "mention", label: "Bo", personId: "b".repeat(64), me: true }, { type: "text", text: "!" }]);
     expect(textWithMentions("plain", [{ start: 9, end: 12 }]).blocks[0]?.children).toEqual([{ type: "text", text: "plain" }]);
+  });
+});
+
+describe("@everyone (ADR-0396)", () => {
+  it("is its own word, any capitals, and never inside a named mention", () => {
+    expect(everyoneRanges("@everyone and @Everyone, not a@everyone or @everyones")).toEqual([{ start: 0, end: 9 }, { start: 14, end: 23 }]);
+    expect(everyoneRanges("@everyone", [{ start: 0, end: 9 }])).toEqual([]);
+  });
+
+  it("is open to all in a small group and to admins in a large one", () => {
+    const small = [{ account: "a", status: "member" }, { account: "b", status: "invited" }];
+    expect(mayMentionEveryone(small, "a")).toBe(true);
+    expect(mayMentionEveryone(small, "b")).toBe(false);
+    const large = Array.from({ length: 33 }, (_, i) => ({ account: String(i), status: "member", owner: i === 1 }));
+    expect(mayMentionEveryone(large, "0")).toBe(false);
+    expect(mayMentionEveryone(large, "1")).toBe(true);
+  });
+
+  it("keeps a place after the people", () => {
+    const people = Array.from({ length: 9 }, (_, i) => ({ id: String(i), name: `Eve ${String(i)}` }));
+    const found = matchCandidates([...people, { id: EVERYONE, name: EVERYONE }], "");
+    expect(found).toHaveLength(MAX_SUGGESTIONS);
+    expect(found.at(-1)?.id).toBe(EVERYONE);
   });
 });
