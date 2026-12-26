@@ -211,7 +211,7 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
   /** A picture or GIF pasted from the clipboard or a keyboard is staged like a picked file; pasted words stay words. */
   const pasteFiles = (e: ClipboardEvent<HTMLTextAreaElement>): boolean => {
     const data = e.clipboardData;
-    if (!canAttach || data.files === undefined || data.files.length === 0 || data.getData("text/plain") !== "") return false;
+    if (!canAttach || data.files.length === 0 || data.getData("text/plain") !== "") return false;
     e.preventDefault();
     void addFiles(Array.from(data.files, (f): PickedFile => ({ name: f.name, size: f.size, mimeType: f.type, bytes: async () => new Uint8Array(await f.arrayBuffer()) })));
     return true;

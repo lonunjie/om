@@ -40,6 +40,6 @@ describe("the message sound (ADR-0398)", () => {
     rerender({ at: { muted: [1, 2], open: [1, 2], other: [1, 2] } });
     expect(play).toHaveBeenCalledTimes(1);
     clock.mockRestore();
-    localStorage.clear();
+    window.localStorage.clear();
   });
 });
