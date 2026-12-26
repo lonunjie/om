@@ -84,7 +84,7 @@ const windowsOf = async (): Promise<readonly WindowLike[]> =>
   (await sw.clients.matchAll({ type: "window", includeUncontrolled: true })).map((c) => ({ visible: c.visibilityState === "visible", post: (m: unknown) => { c.postMessage(m); }, focus: () => c.focus() }));
 const pushDeps: PushDeps = {
   windows: windowsOf,
-  show: (title, o) => sw.registration.showNotification(title, { body: o.body, tag: o.tag }),
+  show: (title, o) => sw.registration.showNotification(title, { body: o.body, tag: o.tag, ...(o.silent === true ? { silent: true } : {}) }),
   read: async (k) => { const v = await idbKv.get(k); return typeof v === "string" ? v : null; },
   open: (url) => sw.clients.openWindow(url),
 };

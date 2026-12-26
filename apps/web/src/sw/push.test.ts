@@ -1,7 +1,7 @@
 // Service-worker side of the push wake (ADR-0210): an empty push becomes one generic notice, or an opaque wake of a window that is open.
 // No fetch, no vault, no capability here: the worker never reads anything but its own two strings.
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_NOTICE, WAKE_MESSAGE, NOTICE_KEY, noticeFrom, onNotificationClick, onPush, type PushDeps, type WindowLike } from "./push";
+import { DEFAULT_NOTICE, WAKE_MESSAGE, NOTICE_KEY, SILENT_KEY, noticeFrom, onNotificationClick, onPush, type PushDeps, type WindowLike } from "./push";
 
 const win = (visible: boolean, focused = false): WindowLike & { posted: unknown[]; focusedNow: boolean } => {
   const w = { visible, posted: [] as unknown[], focusedNow: false, post: (m: unknown) => { w.posted.push(m); }, focus: () => { w.focusedNow = true; return Promise.resolve(); } };
@@ -83,7 +83,7 @@ describe("onNotificationClick", () => {
     } finally {
       vi.unstubAllGlobals();
     }
-    expect(observed).toEqual(["windows", NOTICE_KEY, "om-wake", "windows", "/"]);
+    expect(observed).toEqual(["windows", NOTICE_KEY, SILENT_KEY, "om-wake", "windows", "/"]);
   });
 
   it("nudges the page after a notification click even when it was already open", async () => {

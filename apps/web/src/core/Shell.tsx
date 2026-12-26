@@ -25,7 +25,8 @@ import { GuestPhotoCard, photoCardDue, snoozePhotoCard, useMyPhoto, usePhotoCach
 import { BeaconUpdate, FreeUse, MoreServices, PluginSettings, Portability, type BeaconUpdateServices, type FreeUseServices, type SecretCopyResult } from "@om/ui";
 import { useReadReceipts } from "./useReadReceipts";
 import { HeadingShift, LinkPreviewSetting, ReadReceiptsSetting } from "@om/ui";
-import { NotificationTypes } from "./NotificationTypes";
+import { MessageSoundSetting, NotificationTypes } from "./NotificationTypes";
+import { useMessageSound } from "./messageSound";
 import { mentionTimes, mentionedChats } from "./mentionMarks";
 import { quietSet, readNotifyTypes, writeNotifyTypes, type NotifyTypes } from "./notifyPrefs";
 import { diagLog } from "./diagLog";
@@ -479,6 +480,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // A search hit names a message too; it is kept in memory only (never in the address) and dropped when the chat changes.
   const [hitFocus, setHitFocus] = useState<{ readonly chat: string; readonly messageId: MessageId; readonly ctx: unknown } | null>(null);
   const selected = place.kind === "chats" ? (place.chat as ConversationId | null) : null;
+  // The sound for a new message (ADR-0398): the quiet chats above stay silent here too.
+  const quietNow = useMemo(() => (mutedUntil === null ? null : new Set(quietKey === "" ? [] : quietKey.split("\n").map(asConversationId))), [mutedUntil, quietKey]);
+  const sound = useMessageSound({ digests, quiet: quietNow, openChat: selected, alerts });
   const peerAccount = selected !== null && list.status === "ready" ? list.value.find((x) => x.id === selected)?.peerAccount : undefined;
   // A chat with a disappearing timer sends no previews (ADR-0320 section 4); Core refuses one there too.
   const disappearing = selected !== null && list.status === "ready" && (list.value.find((x) => x.id === selected)?.disappearAfterS ?? 0) > 0;
@@ -989,7 +993,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         case "backup": return backup === undefined ? null : <Tiered setting="storage.backupFile"><BackupScreen services={backup} /></Tiered>;
         case "alerts": return alerts === undefined ? null : (
           <>
-            <Tiered setting="notifications.closedAppAlerts"><AlertsScreen services={services} alerts={alerts} copy={hostBridge() === undefined ? alertsCopy : appAlertsCopy} calls={calls !== undefined} /></Tiered>
+            <Tiered setting="notifications.sound"><MessageSoundSetting on={sound.on} onChange={sound.setOn} /></Tiered>
+            <Tiered setting="notifications.closedAppAlerts"><AlertsScreen services={services} alerts={sound.alerts ?? alerts} copy={hostBridge() === undefined ? alertsCopy : appAlertsCopy} calls={calls !== undefined} /></Tiered>
             {keyOn("notifications.chats") ? <Tiered setting="notifications.chats"><NotificationTypes value={notifyTypes} onChange={setNotifyTypes} groups={keyOn("notifications.rooms")} /></Tiered> : null}
           </>
         );
@@ -1147,7 +1152,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                 onDismissUndeliverable={groupEvents.dismissUndeliverable} onDismissSettingBlocked={groupEvents.dismissSettingBlocked} onDismissAdmitBlocked={groupEvents.dismissAdmitBlocked}
               />
             ) : null}
-            {alerts === undefined || alertShowing ? null : <AlertsAsk alerts={alerts} ready={(chatRows?.length ?? 0) > 0 || [...digests.values()].some((d) => d.incomingAt.length > 0)} />}
+            {alerts === undefined || alertShowing ? null : <AlertsAsk alerts={sound.alerts ?? alerts} ready={(chatRows?.length ?? 0) > 0 || [...digests.values()].some((d) => d.incomingAt.length > 0)} />}
             {incoming?.token != null ? (
               <section className="om-page om-stack">
                 <AcceptInvite

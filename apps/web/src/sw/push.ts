@@ -3,6 +3,8 @@
 // ("New message"). It never opens the vault, derives a capability or fetches: the page does that, when it is opened or already open.
 
 export const NOTICE_KEY = "push-notice";
+/** "1" when the person turned the message sound off (ADR-0398): the notice then makes none. */
+export const SILENT_KEY = "push-silent";
 export const WAKE_MESSAGE = { type: "om.sw/wake" } as const;
 export const NOTICE_TAG = "om-wake";
 /** English fallback; the page stores the person's language under NOTICE_KEY when alerts are turned on. */
@@ -16,7 +18,7 @@ export interface WindowLike {
 
 export interface PushDeps {
   windows(): Promise<readonly WindowLike[]>;
-  show(title: string, options: { readonly body: string; readonly tag: string }): Promise<void>;
+  show(title: string, options: { readonly body: string; readonly tag: string; readonly silent?: boolean }): Promise<void>;
   read(key: string): Promise<string | null>;
   open(url: string): Promise<unknown>;
 }
@@ -43,7 +45,9 @@ export async function onPush(deps: PushDeps): Promise<void> {
   let raw: string | null = null;
   try { raw = await deps.read(NOTICE_KEY); } catch { /* default */ }
   const n = noticeFrom(raw);
-  await deps.show(n.title, { body: n.body, tag: NOTICE_TAG });
+  let silent = false;
+  try { silent = (await deps.read(SILENT_KEY)) === "1"; } catch { /* the usual sound */ }
+  await deps.show(n.title, { body: n.body, tag: NOTICE_TAG, ...(silent ? { silent } : {}) });
 }
 
 export async function onNotificationClick(deps: Pick<PushDeps, "windows" | "open">): Promise<void> {

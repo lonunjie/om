@@ -2,7 +2,7 @@
 // "Group chats" shows only where this build offers groups.
 import { useId } from "react";
 import { Text } from "@om/ui";
-import { notifyTypesCopy as c } from "../copy/en";
+import { messageSoundCopy as s, notifyTypesCopy as c } from "../copy/en";
 import type { NotifyTypes } from "./notifyPrefs";
 
 export function NotificationTypes({ value, onChange, groups }: { readonly value: NotifyTypes; readonly onChange: (next: NotifyTypes) => void; readonly groups: boolean }) {
@@ -21,6 +21,20 @@ export function NotificationTypes({ value, onChange, groups }: { readonly value:
           {" "}<Text as="span" weight="bold">{c.rooms}</Text>
         </label>
       ) : null}
+    </section>
+  );
+}
+
+/** The message sound switch (ADR-0398), at the top of the Notifications page. */
+export function MessageSoundSetting({ on, onChange }: { readonly on: boolean; readonly onChange: (on: boolean) => void }) {
+  const hint = useId();
+  return (
+    <section className="om-settings__group">
+      <label className="om-contact__calls" data-setting="notifications.sound">
+        <input type="checkbox" role="switch" checked={on} aria-describedby={hint} onChange={(e) => { onChange(e.target.checked); }} />
+        {" "}<Text as="span" weight="bold">{s.label}</Text>
+      </label>
+      <Text as="p" size="sm" tone="secondary" id={hint}>{s.hint}</Text>
     </section>
   );
 }

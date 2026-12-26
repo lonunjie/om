@@ -65,6 +65,8 @@ export const SETTINGS_REGISTRY = [
 
   // Off until the person turns it on: the browser needs their tap, and the push service learns when this device is woken (ADR-0210).
   { key: "notifications.closedAppAlerts", kind: "setting", default: false, page: "notifications", section: "alerts", tier: 1, adr: "ADR-0210" },
+  // A short chime for a new message (ADR-0398): follows the notifications switch until the person chooses.
+  { key: "notifications.sound", kind: "setting", default: null, page: "notifications", section: "alerts", tier: 1, adr: "ADR-0398" },
   // Which chats may wake this device (ADR-UIUX-0019 amendment): applied by quieting their mailboxes at the Beacon, as a mute does (ADR-0311).
   { key: "notifications.chats", kind: "setting", default: true, page: "notifications", section: "alerts", tier: 2, adr: "ADR-UIUX-0019" },
   { key: "notifications.rooms", kind: "setting", default: true, page: "notifications", section: "alerts", tier: 2, adr: "ADR-UIUX-0019" },

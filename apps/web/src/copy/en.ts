@@ -1575,6 +1575,7 @@ export const appStrings: AppStrings = {
     "profile.addProfile": "add another profile identity account second new",
     "profile.delete": "delete remove close profile identity account erase leave",
     "notifications.closedAppAlerts": "alerts notifications push notice when closed turn on off",
+    "notifications.sound": "notifications message sound chime tone ding silent quiet noise",
     "notifications.chats": "notifications chats one to one people which",
     "notifications.rooms": "notifications group chats groups rooms which",
     "privacy.lockMethod": "lock password passkey fingerprint face pin how this device opens",
@@ -1622,6 +1623,7 @@ export const appStrings: AppStrings = {
     "profile.addProfile": "Add another profile",
     "profile.delete": "Delete this profile",
     "notifications.closedAppAlerts": "Notifications on this device",
+    "notifications.sound": "Sound for new messages",
     "notifications.chats": "Chats",
     "notifications.rooms": "Group chats",
     "privacy.lockMethod": "How this device opens OM",
@@ -2219,6 +2221,11 @@ export const alertsCopy: AlertsCopy = {
 };
 
 /** Settings > Notifications > More: which chats may wake this device. Applied at your Beacon, like muting a chat. */
+export const messageSoundCopy = {
+  label: "Sound for new messages",
+  hint: "A short chime on this device. Muted chats stay silent",
+} as const;
+
 export const notifyTypesCopy = {
   heading: "Which chats notify you",
   hint: "Turn a kind off and those chats stay quiet here, like a muted chat. You still see every message when you open OM",
