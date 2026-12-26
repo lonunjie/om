@@ -11,6 +11,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -38,6 +39,7 @@ public final class MainActivity extends Activity {
   private static final int REQUEST_MEDIA_PERMISSIONS = 2;
   private static final int REQUEST_SAVE = 3;
   private static final int REQUEST_NOTIFY = 4;
+  private static final int REQUEST_LOCATION = 5;
   /** Whether the app is on screen; the wake service stays quiet then. */
   static volatile boolean visible;
 
@@ -49,6 +51,8 @@ public final class MainActivity extends Activity {
   private HostAlerts alerts;
   private ValueCallback<Uri[]> pendingFiles;
   private PermissionRequest pendingPermission;
+  private GeolocationPermissions.Callback pendingLocation;
+  private String pendingLocationOrigin;
 
   @SuppressLint("SetJavaScriptEnabled")
   @Override
@@ -66,7 +70,8 @@ public final class MainActivity extends Activity {
     s.setDomStorageEnabled(true);
     s.setAllowFileAccess(false);
     s.setAllowContentAccess(false);
-    s.setGeolocationEnabled(false);
+    // For "share where I am" only: one fix, after the person asks in the app and Android's own prompt.
+    s.setGeolocationEnabled(true);
     s.setSupportMultipleWindows(false);
     s.setJavaScriptCanOpenWindowsAutomatically(false);
     // A call's remote audio starts without a tap on the media element, as it does in the installed PWA.
@@ -240,6 +245,29 @@ public final class MainActivity extends Activity {
     public void onPermissionRequestCanceled(PermissionRequest request) {
       if (pendingPermission == request) pendingPermission = null;
     }
+
+    @Override
+    public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+      // Only OM's own page may ask. Nothing is remembered by the WebView: Android's permission is the only record.
+      if (!isOwnOrigin(Uri.parse(origin))) {
+        callback.invoke(origin, false, false);
+        return;
+      }
+      if (locationAllowed()) {
+        callback.invoke(origin, true, false);
+        return;
+      }
+      if (pendingLocation != null) pendingLocation.invoke(pendingLocationOrigin, false, false);
+      pendingLocation = callback;
+      pendingLocationOrigin = origin;
+      // Both together, so Android lets the person choose precise or approximate.
+      requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQUEST_LOCATION);
+    }
+
+    @Override
+    public void onGeolocationPermissionsHidePrompt() {
+      pendingLocation = null;
+    }
   }
 
   @Override
@@ -249,10 +277,20 @@ public final class MainActivity extends Activity {
       alerts.onPermissionResult(results);
       return;
     }
+    if (requestCode == REQUEST_LOCATION) {
+      if (pendingLocation != null) pendingLocation.invoke(pendingLocationOrigin, locationAllowed(), false);
+      pendingLocation = null;
+      return;
+    }
     if (requestCode != REQUEST_MEDIA_PERMISSIONS || pendingPermission == null) return;
     PermissionRequest request = pendingPermission;
     pendingPermission = null;
     grantAllowed(request);
+  }
+
+  private boolean locationAllowed() {
+    return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
   }
 
   /** Grants the web page the resources whose Android permission the person allowed; denies when none were. */

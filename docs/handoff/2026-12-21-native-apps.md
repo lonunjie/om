@@ -32,6 +32,7 @@ and later the Apple Developer Program (USD 99 a year) for iOS. Nothing here need
   until `assetlinks.json` is published it lands in the browser, where a page offers one link back into the app.
 - **Downloads.** A WebView drops `blob:` downloads; the page saves through the host bridge into the system file saver.
   File *picking* works (`onShowFileChooser`).
+- **Location** (sharing where you are once) is mapped the same way; before 2026-12-26 the host had it switched off.
 - **Camera and microphone** need both the web permission and Android's runtime permission; the host maps one to the other
   and grants only OM's own page. Calls in the background: Android may stop the camera and microphone when the app leaves
   the screen unless a foreground service with the `camera`/`microphone` type runs (Android 14+ rules). Not built.

@@ -17,6 +17,7 @@ stays the canonical client. This host adds only platform capabilities; no messag
   `/relay-release/`. Other origins (a person's Beacon, Cloudflare's API) are reached as the web app reaches them.
 - Links to any other site open in the person's browser.
 - Camera and microphone: the page's request is mapped to Android's runtime permission; only OM's own page may ask.
+- Location: only for sharing where you are once. Android asks when the person presses it (precise or approximate is their choice); only OM's own page may ask.
 - File picking through the system picker. Back goes back in OM, then leaves.
 - One bridge, `window.omHost`, for OM's own page only ([ADR-0364](../../decisions/ADR-0364-android-host-bridge-and-persistent-wake.md)):
   save a file through the system saver (`SaveFiles.java`), take a share from another app (`ShareIn.java`), open sign-in in

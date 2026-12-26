@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- OM's Android host (ADR-0355). Permissions are the platform capabilities the web app already asks for in a browser:
-     the network, and the camera and microphone for calls and for scanning an invite code. Nothing is backed up to the
+     the network, the camera and microphone for calls, recordings and scanning an invite code, and location for sharing
+     where you are once. Nothing is backed up to the
      platform's cloud backup: OM's keys and history leave a device only through OM's own sealed backup. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -9,6 +10,9 @@
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+  <!-- "Share where I am": asked for only when the person presses it; never in the background. -->
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
   <!-- Alerts (ADR-0364): asked for only when the person turns notifications on. -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -16,6 +20,8 @@
 
   <uses-feature android:name="android.hardware.camera" android:required="false" />
   <uses-feature android:name="android.hardware.microphone" android:required="false" />
+  <uses-feature android:name="android.hardware.location" android:required="false" />
+  <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
   <application
     android:allowBackup="false"
