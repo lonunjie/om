@@ -53,13 +53,6 @@
       "authority": "executable_guardrail"
     },
     {
-      "path": ".github/workflows/scenario-tmp.yml",
-      "class": "repo_plumbing",
-      "domain": "architecture_process",
-      "license": "Apache-2.0",
-      "authority": "executable_guardrail"
-    },
-    {
       "path": ".github/workflows/verify.yml",
       "class": "repo_plumbing",
       "domain": "architecture_process",
