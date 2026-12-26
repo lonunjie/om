@@ -2,7 +2,7 @@ import { ScheduleForm, ScheduledList } from "./Schedule";
 import type { ScheduleControl } from "./Schedule";
 import { useMentions } from "./MentionPicker";
 import type { MentionCandidate } from "./mentions";
-import { useEffect, useRef, useState, type ClipboardEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, useId } from "react";
 import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 import type { ConversationId, CoreIntent, LocationFix, OperationHandle, OutcomeClass, RejectReason, PickedFile } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
@@ -180,10 +180,19 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
     refocus.current = false;
     if (focusLost() && enterSends()) input.current?.focus({ preventScroll: true });
   }, [busy]);
+  // View once (ADR-0400): offered for one picture, video or voice note that goes through the delivery service.
+  const [onceAsked, setOnceAsked] = useState(false);
+  const onceHint = useId();
+  const single = items.length === 1 && items[0] !== undefined && items[0].direct !== true && /^(image|video|audio)\//.test(items[0].mediaType) ? items[0] : null;
+  const once = onceAsked && single !== null;
+  // A switch never carries over to the next file.
+  useEffect(() => { if (items.length === 0) setOnceAsked(false); }, [items.length]);
+
   const submit = async (): Promise<void> => {
     const text = draftRef.current;
     const tray = itemsRef.current;
     if (busy || recording !== null || (text.trim() === "" && tray.length === 0)) return;
+    if (once && (text.trim() !== "" || replyTo !== undefined && replyTo !== null)) { setNotice(att.viewOnce.noWords); return; }
     refocus.current = input.current?.form?.contains(document.activeElement) === true;
     setBusy(true);
     setNotice(null);
@@ -192,7 +201,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
       const direct = tray.some((i) => i.direct === true);
       if (direct && (tray.some((i) => i.direct !== true) || services.directChannel !== true)) { setNotice(tray.some((i) => i.direct !== true) ? att.direct.alone : att.direct.unavailable); return; }
       if (tray.length > 0) {
-        const sealed = await seal(tray, direct);
+        const sealed = await seal(tray, direct, once);
         if (sealed === null || !alive()) return;
         resolved = sealed;
       }
@@ -200,11 +209,12 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
       const ranges = resolved.length === 0 ? mentions.ranges(text) : [];
       // The card goes only with a text-only message.
       const card = resolved.length === 0 ? link.cardFor(text) : null;
-      const key = `${card === null ? "" : `${card.url}\u0001${card.title}`}\u0000${text}\u0000${resolved.map((i) => i.blobId ?? i.id).join(",")}\u0000${replyTo?.messageId ?? ""}\u0000${ranges.map((r) => `${String(r.start)}-${String(r.end)}-${r.account}`).join(",")}`;
+      const key = `${once ? "once" : ""}${card === null ? "" : `${card.url}\u0001${card.title}`}\u0000${text}\u0000${resolved.map((i) => i.blobId ?? i.id).join(",")}\u0000${replyTo?.messageId ?? ""}\u0000${ranges.map((r) => `${String(r.start)}-${String(r.end)}-${r.account}`).join(",")}`;
       let intent = inflight.current?.key === key ? inflight.current.intent : null;
       if (intent === null) {
         const r = resolved.length === 0
           ? resolveIntent(services, "send-message", { conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}), ...(card === null ? {} : { linkPreview: card }) })
+          : once ? resolveIntent(services, "send-view-once", { conversationId, blobId: resolved[0]?.blobId ?? "" })
           : resolveIntent(services, direct ? "send-attachments-direct" : "send-attachments", {
             conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}),
             attachments: resolved.map((i) => ({ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : {}) })),
@@ -263,6 +273,15 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
     <form className="om-composer" onSubmit={onSubmit}>
       {replyTo ? <ReplyChip copy={copy.reply} who={peerName ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}
       <StagedTray items={items} att={att} disabled={busy} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); }} />
+      {single === null ? null : (
+        <div className="om-once-switch">
+          <label className="om-contact__calls">
+            <input type="checkbox" role="switch" checked={once} disabled={busy} aria-describedby={onceHint} onChange={(e) => { setOnceAsked(e.target.checked); setNotice(null); }} />
+            {" "}{att.viewOnce.toggle}
+          </label>
+          {once ? <span id={onceHint} className="om-once-switch__hint">{att.viewOnce.hint}</span> : null}
+        </div>
+      )}
       <RecordingBar recording={recording} elapsed={elapsed} att={att} onStop={() => { void stopVoice(); }} onDiscard={discardVoice} />
       {spot === null ? null : (
         <div ref={panel} className="om-location-confirm" role="group" aria-labelledby="om-loc-h" tabIndex={-1}>

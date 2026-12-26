@@ -602,8 +602,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         text: &str,
         inputs: &[AttachmentInput],
         reply_to: Option<&str>,
+        view_once: bool,
     ) -> Result<(), CoreError> {
-        let kind = "SendAttachments";
+        let kind = if view_once {
+            "SendViewOnce"
+        } else {
+            "SendAttachments"
+        };
         let reject =
             |s: &mut Self, reason| s.record(op, kind, OutcomeClass::Rejected { reason }, None);
         if inputs.is_empty() || inputs.len() > attach::MAX_ATTACHMENTS {
@@ -668,8 +673,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         let text = text.trim();
         let ids: Vec<Hex> = recs.iter().map(|r| r.blob_id.clone()).collect();
+        // View once (ADR-0400): one picture, video or voice note, with no words, to one person.
+        if view_once
+            && (recs.len() != 1
+                || !text.is_empty()
+                || voice.is_some()
+                || self.st.app.groups.contains_key(conv)
+                || super::view_once::media_of(&recs).is_none())
+        {
+            reject(self, RejectReason::Invalid);
+            return Ok(());
+        }
         let ext = Extensions {
             voice,
+            view_once,
             ..Default::default()
         };
         if self.st.app.groups.contains_key(conv) {

@@ -4099,6 +4099,22 @@
         }
       ]
     },
+    "ViewOnceV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "opens",
+          "type": {
+            "uint": [
+              1,
+              1
+            ]
+          },
+          "req": true,
+          "note": "how many times the receiver may open it; this version allows one (ADR-0400)"
+        }
+      ]
+    },
     "LinkPreviewV1Extension": {
       "fields": [
         {
@@ -14707,6 +14723,17 @@
       "wave": "W0",
       "adr": "ADR-0150; ADR-0151",
       "note": "non-critical V1 list presentation over existing paragraph blocks; a wire-criticality mismatch rejects the containing object, while registered-schema violations and reference/nesting/fallback semantic failures ignore the whole enhancement (ADR-0155); annotations bind only to the carrying event's RichText; no W0 RichText block-type change"
+    },
+    {
+      "name": "om.critical.view-once.v1",
+      "object": "ConversationEvent",
+      "critical": true,
+      "value": {
+        "ref": "ViewOnceV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0400",
+      "note": "one picture, video or voice note in a 1:1 message.create, opened once by the receiver. A device that does not know it refuses the message rather than keep the file openable"
     },
     {
       "name": "om.link-preview.v1",

@@ -13,8 +13,9 @@ import type { ConversationServices } from "./services";
 export interface Photo { readonly messageId: MessageId; readonly index: number; readonly name: string; readonly mediaType: string }
 
 /** The photos of a chat in the order they were sent: what the viewer can page through. */
-export function photosOf(items: readonly Pick<ConversationTimelineItem, "messageId" | "attachments">[], fallbackName: string): readonly Photo[] {
-  return items.flatMap((item) => (item.attachments ?? [])
+export function photosOf(items: readonly Pick<ConversationTimelineItem, "messageId" | "attachments" | "viewOnce">[], fallbackName: string): readonly Photo[] {
+  // A view-once picture is never paged to (ADR-0400).
+  return items.flatMap((item) => (item.viewOnce === undefined ? item.attachments ?? [] : [])
     .filter((a) => a.state === "remote" && isPhoto(a.mediaType))
     .map((a) => ({ messageId: item.messageId, index: a.index, name: safeFileName(a.filename, fallbackName), mediaType: a.mediaType })));
 }

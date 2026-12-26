@@ -1712,6 +1712,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         // Our other device's message (ADR-0318): the same expiry, and the timer it implies is ours too.
         let expires_at_s = ev.delete_at_s(now / 1000).unwrap_or(0);
         super::adopt_timer(&mut r.disappear, ev);
+        let once = ev
+            .view_once()
+            .then(|| super::view_once::media_of(&parts.attachments))
+            .flatten();
         r.messages.push(Msg {
             id,
             outgoing: true,
@@ -1730,6 +1734,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             ext: parts.ext,
             lane: false,
             social: Social {
+                view_once: once,
                 retention: Some(ev.history_retention()),
                 expires_at_s,
                 timer_s: super::implied_timer(ev),

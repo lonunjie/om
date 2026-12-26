@@ -381,6 +381,9 @@ pub struct DisappearRec {
 pub struct Social {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) retention: Option<crate::api::HistoryRetention>,
+    /// What a view-once message holds (ADR-0400); its attachments are emptied once opened here or on a sibling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) view_once: Option<crate::api::ViewOnceMedia>,
     /// When this device deletes the content, in wall-clock seconds (ADR-0318); 0 for content that does not disappear.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub(crate) expires_at_s: u64,
@@ -1666,6 +1669,9 @@ pub struct AppState {
     /// a version with no `data` is a removal. Additive: absent in older records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub my_photo: Option<ProfilePhoto>,
+    /// View-once messages this person has opened, so a copy that arrives later cannot be opened again (ADR-0400).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub opened_once: BTreeSet<String>,
     /// Each contact's latest photo by ConversationID (ADR-0357), kept with its sequence so an older copy never
     /// replaces a newer one. A removal keeps the sequence and drops the picture.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

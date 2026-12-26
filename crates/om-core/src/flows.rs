@@ -57,6 +57,7 @@ mod recovery_watch;
 mod recovery_writer;
 mod reset;
 pub(crate) mod social;
+mod view_once;
 
 pub(crate) use blobs::{attachment_view, attachment_views, presentation, rec_ref};
 use ceremony::KIND_ENROLLED;
@@ -1083,7 +1084,21 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     &draft.text,
                     attachments,
                     draft.reply_to.as_deref(),
+                    false,
                 );
+            }
+            IntentBody::SendViewOnce {
+                conversation_id,
+                attachments,
+            } => {
+                return self.send_attachments(op, conversation_id, "", attachments, None, true);
+            }
+            IntentBody::ConsumeViewOnce {
+                conversation_id,
+                message_id,
+            } => {
+                self.consume_view_once(op, conversation_id, message_id);
+                return Ok(());
             }
             IntentBody::SendAttachmentsDirect {
                 conversation_id,
@@ -2355,6 +2370,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         // Only an attachment that goes through a store holds the event back; a direct one is final here (its reference
         // already carries the read capability and no locations).
         let has_atts = atts.iter().any(|a| !a.direct);
+        let once = ext
+            .as_ref()
+            .filter(|x| x.view_once)
+            .and_then(|_| view_once::media_of(&atts));
         let now = self.now_ms;
         let rel = self
             .st
@@ -2388,7 +2407,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             ext: ext23.as_ref().map(|x| hex(&cbor::encode(x))),
             lane: false,
             social: Social {
-                retention: Some(if expiry_s.is_some() {
+                view_once: once,
+                retention: Some(if once.is_some() {
+                    HistoryRetention::ViewOnce
+                } else if expiry_s.is_some() {
                     HistoryRetention::Disappearing
                 } else {
                     HistoryRetention::Ordinary
@@ -5733,6 +5755,16 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 // The peer's clock is shown as given but never orders authority; arrival order is the timeline.
                 let expires_at_s = ev.delete_at_s(self.now_ms / 1000).unwrap_or(0);
                 adopt_timer(&mut r.disappear, &ev);
+                // View once (ADR-0400): a copy of one already opened on our other device brings no key.
+                let once = ev
+                    .view_once()
+                    .then(|| view_once::media_of(&parts.attachments))
+                    .flatten();
+                let attachments = if once.is_some() && self.st.app.opened_once.contains(&id) {
+                    vec![]
+                } else {
+                    parts.attachments
+                };
                 r.messages.push(Msg {
                     id,
                     outgoing: false,
@@ -5747,10 +5779,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     deleted: false,
                     queued_event: None,
                     fan: vec![],
-                    attachments: parts.attachments,
+                    attachments,
                     ext: parts.ext,
                     lane: false,
                     social: Social {
+                        view_once: once,
                         retention: Some(ev.history_retention()),
                         expires_at_s,
                         timer_s: implied_timer(&ev),

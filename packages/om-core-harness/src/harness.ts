@@ -53,6 +53,8 @@ export interface SeedMessage {
   readonly attachments?: readonly SeedAttachment[];
   /** Index into `attachments` of the voice note. */
   readonly voiceNote?: number;
+  /** An unopened view-once message of this kind (ADR-0400). */
+  readonly viewOnce?: "photo" | "video" | "voice";
   readonly locationCard?: Omit<LocationCardView, "geo">;
   /** Reaction keys the other person has set on this message. */
   readonly reactions?: readonly string[];
@@ -127,6 +129,7 @@ interface MutableMessage {
   delivery: DeliveryState;
   attachments?: AttachmentView[];
   presentation?: PresentationView;
+  viewOnce?: { media: "photo" | "video" | "voice"; opened: boolean };
   replyTo?: MessageId;
   mentions?: readonly { start: number; end: number; accountId: string }[];
   /** Reaction keys set by us and by the other person; a person has each key once. */
@@ -244,7 +247,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
     const reply = replyView(m, all);
     const keys = [...new Set([...(m.mine ?? []), ...(m.theirs ?? [])])];
     const reactions = keys.map((key) => ({ key, count: (m.mine?.has(key) === true ? 1 : 0) + (m.theirs?.has(key) === true ? 1 : 0), mine: m.mine?.has(key) === true }));
-    const extras = { ...(m.edited === true ? { edited: true } : {}), ...(m.timerS === undefined ? {} : { timerS: m.timerS }), ...(reactions.length > 0 ? { reactions } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(m.presentation ? { presentation: m.presentation } : {}), ...(reply ? { reply } : {}), ...(m.mentions === undefined ? {} : { mentions: m.mentions.map((x) => ({ ...x, me: false })) }) };
+    const extras = { ...(m.edited === true ? { edited: true } : {}), ...(m.timerS === undefined ? {} : { timerS: m.timerS }), ...(reactions.length > 0 ? { reactions } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(m.presentation ? { presentation: m.presentation } : {}), ...(m.viewOnce ? { viewOnce: m.viewOnce } : {}), ...(reply ? { reply } : {}), ...(m.mentions === undefined ? {} : { mentions: m.mentions.map((x) => ({ ...x, me: false })) }) };
     return m.direction === "outgoing" && m.operationId !== null
       ? { direction: "outgoing", messageId: m.messageId, operationId: m.operationId, text: m.text, sentAt: m.sentAt, delivery: m.delivery, ...extras }
       : { direction: "incoming", messageId: m.messageId, text: m.text, sentAt: m.sentAt, ...extras };
@@ -587,6 +590,25 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         target.expressive?.delete(sourceKey({ kind: "reaction", key: intent.reaction, mine: true }));
         return record(intent, { kind: "Committed" });
       }
+      case "SendViewOnce": {
+        const conv = conversationFor(intent.ctx, st, intent.conversationId);
+        if (!conv) return rejected("not_found");
+        const blob = blobs.get(intent.attachments[0]?.blobId ?? "");
+        const media = blob?.mediaType.startsWith("image/") ? "photo" : blob?.mediaType.startsWith("video/") ? "video" : blob?.mediaType.startsWith("audio/") ? "voice" : null;
+        if (blob === undefined || media === null || intent.attachments.length !== 1) return rejected("invalid");
+        const messageId = asMessageId(`msg-${String(++messageSeq)}`);
+        conv.messages.push({ messageId, operationId: intent.operationId, direction: "outgoing", text: "", sentAt: clock(), delivery: { state: "sent" }, viewOnce: { media, opened: false } });
+        messageOwner.set(messageId, intent.ctx.profileId);
+        return record(intent, { kind: "Committed" }, messageId);
+      }
+      case "ConsumeViewOnce": {
+        const conv = conversationFor(intent.ctx, st, intent.conversationId);
+        const target = conv?.messages.find((m) => m.messageId === intent.messageId);
+        if (target?.viewOnce === undefined || target.direction !== "incoming" || target.viewOnce.opened) return rejected("not_found");
+        target.viewOnce = { ...target.viewOnce, opened: true };
+        delete target.attachments;
+        return record(intent, { kind: "Committed" }, intent.messageId);
+      }
       case "SendAttachments": {
         const conv = conversationFor(intent.ctx, st, intent.conversationId);
         if (!conv) return rejected("not_found");
@@ -846,6 +868,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
           const target = m.replyTo === undefined ? undefined : seededIds[m.replyTo];
           if (target !== undefined) msg.replyTo = target;
           if (m.timerS !== undefined) msg.timerS = m.timerS;
+          if (m.viewOnce !== undefined) msg.viewOnce = { media: m.viewOnce, opened: false };
           seededIds.push(messageId);
           if (m.expressive !== undefined) msg.expressive = new Map(m.expressive.map(({ source, opened }) => [sourceKey(source), opened]));
           if (m.reactions !== undefined && m.reactions.length > 0) msg.theirs = new Set(m.reactions);

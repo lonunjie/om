@@ -1773,6 +1773,8 @@ impl<R: RngCore + CryptoRng> Core<R> {
             .flat_map(|r| r.messages.iter())
             .chain(st.relationship_history.values().flatten())
             .find(|m| m.id == message_id && !m.deleted)
+            // The sender of a view-once file cannot open it here (ADR-0400).
+            .filter(|m| !(m.outgoing && m.social.view_once.is_some()))
             .and_then(|m| m.attachments.get(index))
             .and_then(crate::flows::rec_ref)
             .ok_or(AttachError::NotFound)
@@ -5323,6 +5325,16 @@ fn timeline_item(
     let reactions = crate::flows::reaction_views(m);
     let edited = m.social.edited;
     let timer_s = timer_view(m);
+    // View once (ADR-0400): the sender is shown no file; the receiver is shown it until it is opened.
+    let once = m.social.view_once.map(|media| ViewOnceView {
+        media,
+        opened: !m.outgoing && m.attachments.is_empty(),
+    });
+    let files = if once.is_some() && m.outgoing {
+        vec![]
+    } else {
+        crate::flows::attachment_views(m, offers)
+    };
     match (&m.operation_id, m.outgoing) {
         (Some(op), true) => TimelineItem::Outgoing {
             message_id: m.id.clone(),
@@ -5336,8 +5348,9 @@ fn timeline_item(
             delivery,
             delivered_at,
             read_at,
-            attachments: crate::flows::attachment_views(m, offers),
+            attachments: files,
             presentation: crate::flows::presentation(m),
+            view_once: once,
             reply,
             reactions,
             edited,
@@ -5357,8 +5370,9 @@ fn timeline_item(
             delivery,
             delivered_at,
             read_at,
-            attachments: crate::flows::attachment_views(m, offers),
+            attachments: files,
             presentation: crate::flows::presentation(m),
+            view_once: once,
             reply,
             reactions,
             edited,
@@ -5373,8 +5387,9 @@ fn timeline_item(
             expires_at: (m.social.expires_at_s > 0)
                 .then(|| m.social.expires_at_s.saturating_mul(1000)),
             timer_s,
-            attachments: crate::flows::attachment_views(m, offers),
+            attachments: files,
             presentation: crate::flows::presentation(m),
+            view_once: once,
             reply,
             reactions,
             edited,
@@ -5433,6 +5448,7 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
             read_at: None,
             attachments: vec![],
             presentation: None,
+            view_once: None,
             reply: None,
             reactions: vec![],
             edited: false,
@@ -5449,6 +5465,7 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
             timer_s: None,
             attachments: vec![],
             presentation: None,
+            view_once: None,
             reply: None,
             reactions: vec![],
             edited: false,

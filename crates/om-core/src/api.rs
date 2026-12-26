@@ -311,6 +311,16 @@ pub enum IntentBody {
     },
     /// A message whose content is attachments the host prepared with `Core::prepare_attachment` (optionally with text).
     /// The objects are uploaded first and the message goes out only once every one is stored.
+    /// One picture, video or voice note the other person can open once, in a 1:1 chat (ADR-0400).
+    SendViewOnce {
+        conversation_id: ConversationId,
+        attachments: Vec<AttachmentInput>,
+    },
+    /// The person opened a view-once message: its key is forgotten here and on their other devices (ADR-0400).
+    ConsumeViewOnce {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
     SendAttachments {
         conversation_id: ConversationId,
         draft: Draft,
@@ -645,6 +655,8 @@ impl IntentBody {
             IntentBody::DeleteMessage { .. } => "DeleteMessage",
             IntentBody::SendExpressive { .. } => "SendExpressive",
             IntentBody::SendAttachments { .. } => "SendAttachments",
+            IntentBody::SendViewOnce { .. } => "SendViewOnce",
+            IntentBody::ConsumeViewOnce { .. } => "ConsumeViewOnce",
             IntentBody::SendAttachmentsDirect { .. } => "SendAttachmentsDirect",
             IntentBody::WithdrawDirectOffer { .. } => "WithdrawDirectOffer",
             IntentBody::SendLocation { .. } => "SendLocation",
@@ -1090,6 +1102,23 @@ pub enum VerificationCode {
     Bound,
 }
 
+/// What a view-once message holds (ADR-0400).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ViewOnceMedia {
+    Photo,
+    Video,
+    Voice,
+}
+
+/// A view-once message as shown. `opened` is only ever true on the receiving side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewOnceView {
+    pub media: ViewOnceMedia,
+    pub opened: bool,
+}
+
 /// Classification for local history projection, decided from the accepted message create.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1132,6 +1161,8 @@ pub enum TimelineItem {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         presentation: Option<PresentationView>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        view_once: Option<ViewOnceView>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         reply: Option<ReplyView>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         reactions: Vec<ReactionView>,
@@ -1159,6 +1190,8 @@ pub enum TimelineItem {
         attachments: Vec<AttachmentView>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         presentation: Option<PresentationView>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        view_once: Option<ViewOnceView>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reply: Option<ReplyView>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -345,6 +345,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         {
             return self.on_own_photo(sender, p).is_some();
         }
+        // So is the note that a view-once message was opened (ADR-0400).
+        if p.get(1).and_then(|v| v.b32()).ok() == Some(super::view_once::OPENED_CODEC)
+            && p.get(2).and_then(|v| v.u()).ok() == Some(1)
+        {
+            return self.on_view_once_opened(sender, p).is_some();
+        }
         if p.get(1).and_then(|v| v.b32()).ok() != Some(CODEC)
             || p.get(2).and_then(|v| v.u()).ok() != Some(1)
         {

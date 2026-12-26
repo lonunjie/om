@@ -45,6 +45,7 @@ These notes are written ahead of the release. Nothing has been signed or publish
 - **`@everyone`** calls on every member of a group ([ADR-0396](../../decisions/ADR-0396-everyone-in-a-group.md)): anyone in a group of up to 32 members, admins and owners above that. It marks the chat the same way.
 - **A sound for new messages** ([ADR-0398](../../decisions/ADR-0398-a-sound-for-new-messages.md)): a short chime, silent for muted chats and the chat on screen. It follows the notifications switch until you choose in Settings, Notifications.
 - **GIFs** ([ADR-0399](../../decisions/ADR-0399-sending-gifs.md)) play in the chat when you press Play, and can be pasted into a one-to-one message box. There is no GIF search.
+- **View once** ([ADR-0400](../../decisions/ADR-0400-view-once.md)): a photo, video or voice recording that the other person can open a single time, in one-to-one chats. A screenshot can still keep it, and an older app does not show it.
 - **Chat wallpaper:** a few plain colours and patterns in Settings, Appearance, More ([ADR-0394](../../decisions/ADR-0394-chat-wallpaper.md)). It stays in this browser.
 
 ### If someone floods your Beacon

@@ -523,6 +523,16 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (items.filter((i) => i.voiceNote !== undefined).length > 1) return null; // one voice note per message
     return { intent: (ctx, op) => ({ kind: "SendAttachments", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }) }, attachments: items }) };
   } },
+  "send-view-once": { destructive: false, parse: (p) => {
+    const c = id(p["conversationId"]); const b = p["blobId"];
+    if (!exactly(p, ["conversationId", "blobId"]) || !c || typeof b !== "string" || !/^[0-9a-f]{64}$/.test(b)) return null;
+    return { intent: (ctx, op) => ({ kind: "SendViewOnce", ctx, operationId: op, conversationId: asConversationId(c), attachments: [{ blobId: b }] }) };
+  } },
+  "view-once-open": { destructive: false, parse: (p) => {
+    const c = id(p["conversationId"]); const m = id(p["messageId"]);
+    if (!exactly(p, ["conversationId", "messageId"]) || !c || !m) return null;
+    return { intent: (ctx, op) => ({ kind: "ConsumeViewOnce", ctx, operationId: op, conversationId: asConversationId(c), messageId: asMessageId(m) }) };
+  } },
   "send-attachments-direct": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]); const t = p["text"]; const a = p["attachments"]; const r = replyOf(p);
     if (!exactly(p, ["conversationId", "text", "attachments", "replyTo"]) || r === null || !c || typeof t !== "string" || t.length > MAX_TEXT || !Array.isArray(a) || a.length < 1 || a.length > 8) return null;

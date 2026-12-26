@@ -4386,6 +4386,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/flows/view_once.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/groups.rs",
       "class": "product_code",
       "domain": "groups",
@@ -4968,6 +4975,13 @@
     },
     {
       "path": "crates/om-core/tests/chat_receipts.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/chat_view_once.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -8748,6 +8762,13 @@
     },
     {
       "path": "decisions/ADR-0399-sending-gifs.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0400-view-once.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -18156,6 +18177,13 @@
     },
     {
       "path": "packages/om-ui/src/conversations/TypingSettings.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/ViewOnce.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

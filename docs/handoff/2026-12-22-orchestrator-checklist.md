@@ -66,6 +66,7 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Sound for new messages | done | [ADR-0398](../../decisions/ADR-0398-a-sound-for-new-messages.md); not yet heard on a real phone |
 | GIFs | done | own files and paste, play on a press, no search ([ADR-0399](../../decisions/ADR-0399-sending-gifs.md)) |
 | Not planned before the first release: presence, chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
+| View once | done | one-to-one chats only, not groups; an older app shows nothing ([ADR-0400](../../decisions/ADR-0400-view-once.md)); not yet tried on a real phone |
 | Read receipts | open | optional in the baseline; would start off |
 
 | Typed text lost on the iPhone-size browser (a group box after a reload; once the name in New group) | open | five loss paths and the New group remount are fixed (the last five go out in web 0.4.1), though neither failure is proven to be one of them; 960 later repeats of the New group test lost nothing; failed tests record every screen |

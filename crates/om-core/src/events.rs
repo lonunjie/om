@@ -580,11 +580,20 @@ pub struct Event {
 
 impl Event {
     pub(crate) fn history_retention(&self) -> crate::api::HistoryRetention {
-        if self.has_expiry || self.body.opt(4).is_some() {
+        if self.view_once() {
+            crate::api::HistoryRetention::ViewOnce
+        } else if self.has_expiry || self.body.opt(4).is_some() {
             crate::api::HistoryRetention::Disappearing
         } else {
             crate::api::HistoryRetention::Ordinary
         }
+    }
+
+    /// A message.create marked to be opened once (ADR-0400).
+    pub(crate) fn view_once(&self) -> bool {
+        self.kind == K_CREATE
+            && crate::present::parse_extensions(self.extensions.as_ref())
+                .is_some_and(|e| e.view_once)
     }
 
     /// When a receiver deletes this event's content, in wall-clock seconds: `min(expiry, receipt + expires_after)`
@@ -955,6 +964,7 @@ mod tests {
             label: Some("Home".into()),
         };
         let ext = Extensions {
+            view_once: false,
             voice: Some(Voice {
                 attachment_index: 0,
                 waveform: Some(vec![3; 20]),

@@ -1,3 +1,8 @@
+# 2026-12-26 PHT — View once (not released)
+
+- **View once** ([ADR-0400](decisions/ADR-0400-view-once.md)): send a photo, video or voice recording that the other person can open a single time, in a one-to-one chat. It is not backed up, forwarded or exported, and a screenshot can still keep it. An older app does not show such a message.
+- Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-26 PHT — Message sounds and GIFs (not released)
 
 - **A sound for new messages** ([ADR-0398](decisions/ADR-0398-a-sound-for-new-messages.md)): a short chime made on the device, silent for muted chats and the chat on screen. It follows the notifications switch until you choose in Settings, Notifications.

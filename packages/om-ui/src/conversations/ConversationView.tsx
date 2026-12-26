@@ -332,7 +332,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                     ) : <RichText doc={richTextFor?.(item) ?? (item.mentions === undefined || item.mentions.length === 0 ? plainTextToRichText(item.text) : textWithMentions(item.text, item.mentions))} copy={copy.richText}
                       emoji={expressive === undefined ? undefined : (index, fallback, interactive) => <ExpressiveAsset interactive={interactive} key={`${item.text}:${String(index)}`} services={services} surface={expressive} messageId={item.messageId} source={{ kind: "inline", index }} size="inline" fallback={<bdi>{fallback}</bdi>} />}
                     />}
-                    <MessageAttachments services={services} item={item} copy={copy.attachments} onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }}
+                    <MessageAttachments services={services} item={item} conversationId={conversationId} copy={copy.attachments} onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }}
                       reviewPack={expressive === undefined || outgoing || services.client.attachments === undefined ? undefined : {
                         label: expressive.copy.review, open: (index) => {
                           setReceivedPack({ messageId: item.messageId, index, sender: shownName(view.summary) });

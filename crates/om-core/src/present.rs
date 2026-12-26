@@ -10,6 +10,9 @@
 use crate::crypto::cbor::V;
 
 pub const EXT_VOICE: &str = "om.voice-note.v1";
+/// A picture, video or voice note to be opened once (ADR-0400). Critical: an app that does not know it refuses the
+/// message rather than keep the file openable.
+pub const EXT_VIEW_ONCE: &str = "om.critical.view-once.v1";
 pub const EXT_LOCATION: &str = "om.location-card.v1";
 pub const EXT_LINK: &str = "om.link-preview.v1";
 
@@ -56,6 +59,7 @@ pub struct Extensions {
     pub voice: Option<Voice>,
     pub location: Option<Location>,
     pub link: Option<LinkPreview>,
+    pub view_once: bool,
 }
 
 // ---------------------------------------------------------------------------------------------- encoding
@@ -115,6 +119,13 @@ pub fn extensions_value(ext: &Extensions) -> Option<V> {
     }
     if let Some(v) = &ext.voice {
         m.push((EXT_VOICE.to_string(), entry(v.value())));
+    }
+    if ext.view_once {
+        let value = V::M(vec![(0, V::U(1))]);
+        m.push((
+            EXT_VIEW_ONCE.to_string(),
+            V::M(vec![(0, V::Bool(true)), (1, value)]),
+        ));
     }
     (!m.is_empty()).then_some(V::TM(m))
 }
@@ -256,6 +267,9 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
         let value = e.get(1).ok()?;
         match id.as_str() {
             EXT_VOICE | EXT_LOCATION | EXT_LINK if critical => return None,
+            // Registered critical: the wrong flag or any other value refuses the message.
+            EXT_VIEW_ONCE if critical && *value == V::M(vec![(0, V::U(1))]) => out.view_once = true,
+            EXT_VIEW_ONCE => return None,
             EXT_VOICE => out.voice = parse_voice(value),
             EXT_LOCATION => out.location = parse_location(value),
             EXT_LINK => out.link = parse_link(value),
@@ -480,6 +494,7 @@ mod tests {
     #[test]
     fn extensions_round_trip_and_bad_values_are_ignored() {
         let ext = Extensions {
+            view_once: false,
             voice: Some(Voice {
                 attachment_index: 0,
                 waveform: Some(vec![7; 32]),

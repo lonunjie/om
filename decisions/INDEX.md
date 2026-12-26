@@ -405,3 +405,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0397 — Notes to self, on this device](ADR-0397-notes-to-self-on-this-device.md)
 - [ADR-0398 — A sound for new messages](ADR-0398-a-sound-for-new-messages.md)
 - [ADR-0399 — Sending GIFs](ADR-0399-sending-gifs.md)
+- [ADR-0400 — View once](ADR-0400-view-once.md)

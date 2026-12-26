@@ -410,3 +410,32 @@ describe("a received GIF (ADR-0399)", () => {
     expect(container.querySelector("img.om-file__gif")).toBeNull();
   });
 });
+
+describe("view once (ADR-0400)", () => {
+  it("is sent from the composer without a file name, and the sender gets no file to open", async () => {
+    const { make, h } = setup();
+    const prepare = vi.spyOn(h.attachments, "prepare");
+    const dispatch = vi.spyOn(h, "dispatch");
+    render(<Screen services={make(h)} capture={{ files: files(picked("beach.png", 64, "image/png")) }} />);
+    await fromMore(testCopy.attachments.attach);
+    await userEvent.click(await screen.findByRole("switch", { name: "View once" }));
+    await userEvent.click(screen.getByRole("button", { name: testCopy.composer.send }));
+    await screen.findByText("View once photo");
+    expect(dispatch.mock.calls.some((c) => c[0].kind === "SendViewOnce")).toBe(true);
+    expect(prepare.mock.calls[0]?.[2]).not.toHaveProperty("filename");
+    expect(screen.queryByRole("button", { name: "Open once" })).toBeNull();
+  });
+
+  it("opens one time: recorded first, then shown, and gone when closed", async () => {
+    const { make, h } = setup([{ text: "", direction: "incoming", attachments: [{ mediaType: "image/png", bytes: bytes(64) }], viewOnce: "photo" }]);
+    const { container } = render(<ConversationView services={make(h)} conversationId={CONV} copy={testCopy} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Open once" }));
+    const dialog = await screen.findByRole("dialog", { name: "View once photo" });
+    expect(dialog.querySelector("img")).not.toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: testCopy.attachments.photo.close }));
+    await screen.findByText("Opened");
+    expect(screen.queryByRole("button", { name: "Open once" })).toBeNull();
+    expect(container.querySelector("img.om-photo__image")).toBeNull();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+});

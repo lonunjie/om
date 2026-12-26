@@ -185,14 +185,15 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
    * Seals each staged file once (a later retry reuses the blob Core already holds) and returns the tray with its blob ids,
    * or `null` when one was refused (said here) or the composer is gone.
    */
-  const seal = async (tray: readonly StagedItem[], direct: boolean): Promise<readonly StagedItem[] | null> => {
+  /** `unnamed` seals without the file name (a view-once file keeps none). */
+  const seal = async (tray: readonly StagedItem[], direct: boolean, unnamed = false): Promise<readonly StagedItem[] | null> => {
     const api = services.client.attachments;
     if (api === undefined) { setNotice(att.refusal({ error: "unsupported" })); return null; }
     if (direct && api.prepareDirect === undefined) { setNotice(att.refusal({ error: "unsupported" })); return null; }
     let sealed = tray;
     for (const item of tray) {
       if (item.blobId !== undefined) continue;
-      const r = await (direct && api.prepareDirect !== undefined ? api.prepareDirect.bind(api) : api.prepare.bind(api))(services.ctx, item.bytes, { mediaType: item.mediaType, ...(item.kind === "file" ? { filename: item.name } : {}), ...(item.durationMs === undefined ? {} : { durationMs: item.durationMs }) });
+      const r = await (direct && api.prepareDirect !== undefined ? api.prepareDirect.bind(api) : api.prepare.bind(api))(services.ctx, item.bytes, { mediaType: item.mediaType, ...(item.kind === "file" && !unnamed ? { filename: item.name } : {}), ...(item.durationMs === undefined ? {} : { durationMs: item.durationMs }) });
       if (!alive()) return null;
       if (!r.ok) {
         // A file the service will not take can never be sent as it is, so it leaves the tray; anything else stays for another try.

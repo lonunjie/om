@@ -990,6 +990,7 @@ fn a_card_whose_fallback_does_not_match_its_point_is_not_drawn() {
         label: Some("x".into()),
     };
     let ext = present::extensions_value(&present::Extensions {
+        view_once: false,
         voice: None,
         location: Some(loc),
         link: None,

@@ -384,6 +384,7 @@ export const conversationCopy: ConversationCopy = {
       availableWhileOnline: "Available while they are online",
       cannotGet: "They offered this file straight from their device. This device cannot receive it yet.",
     },
+    viewOnce: { toggle: "View once", hint: "They can open it once. A screenshot or another camera can still keep it", photo: "View once photo", video: "View once video", voice: "View once voice note", open: "Open once", opened: "Opened", closing: "You cannot open it again after you close this", noWords: "A view once message goes without words or a reply", failed: "It could not be opened. Try again" },
     gif: { play: "Play", stop: "Stop", playName: (name) => `Play ${name}`, stopName: (name) => `Stop ${name}` },
     voice: {
       recording: "Recording",
