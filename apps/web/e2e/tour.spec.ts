@@ -214,7 +214,9 @@ test("tour of the newest screens", async ({ browser }) => {
     await openChat(alice, "Bob");
     await expect(alice.page.locator(".om-conv-view__presence")).toBeVisible({ timeout: 90_000 });
     await look(alice, "presence-header");
-    await alice.page.getByRole("log").getByText("hello bob").tap();
+    // The first tap only puts the keyboard away when a text box has focus.
+    await alice.page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
+    await alice.page.locator(".om-conv-view__bubble").filter({ hasText: "hello bob" }).first().tap();
     await look(alice, "message-actions");
     await alice.page.getByRole("dialog").getByRole("button", { name: "Info" }).click();
     await look(alice, "message-info");
