@@ -454,6 +454,9 @@ export interface AttachmentCopy {
   /** Composer controls. Each names its own action (a voice note is not the Omnibar's voice command). */
   readonly attach: string;
   readonly recordVoice: string;
+  readonly recordVideo: string;
+  /** A video message (ADR-0402). */
+  readonly videoNote: { readonly recording: string; readonly note: string; readonly review: string; readonly play: string; readonly loading: string; readonly denied: string; readonly failed: string };
   readonly shareLocation: string;
   readonly removeStaged: (name: string) => string;
   /** The tray of things waiting to be sent with the message. */

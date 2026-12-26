@@ -1,3 +1,8 @@
+# 2026-12-26 PHT — Video messages (not released)
+
+- **Video messages** ([ADR-0402](decisions/ADR-0402-video-messages.md)): record up to a minute from a chat or group's "+" menu, watch it, then send. It plays only when pressed, and an older app shows it as an ordinary video file.
+- Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-26 PHT — Sharing a contact (not released)
 
 - **Share a contact** ([ADR-0401](decisions/ADR-0401-sharing-a-contact.md)): if a person turns on contact sharing (off by default, Settings, Privacy), their contacts can pass their card to someone else, who can ask to connect. Nothing is sent until that person presses Connect. Turning sharing off stops every card already shared.

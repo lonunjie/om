@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent } from "react";
 import { focusLost } from "../shell/primitives/focus";
 import { PACK_FILE_MEDIA_TYPE } from "@om/platform-api";
-import type { AttachmentPlanView, AudioRecording, FilesApi, LocationApi, MicrophoneApi, PickedFile } from "@om/platform-api";
+import type { AttachmentPlanView, AudioRecording, CameraApi, FilesApi, LocationApi, MicrophoneApi, PickedFile } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
 import { IconButton } from "../shell/primitives/IconButton";
@@ -16,13 +16,14 @@ import "./conversations.css";
 export interface ComposerCapture {
   readonly files?: FilesApi;
   readonly microphone?: MicrophoneApi;
+  readonly camera?: CameraApi;
   readonly location?: LocationApi;
 }
 
 /** Something chosen or recorded and waiting for Send. Held in memory only; Core seals it when the message is sent. */
 export interface StagedItem {
   readonly id: string;
-  readonly kind: "file" | "voice";
+  readonly kind: "file" | "voice" | "video_note";
   readonly name: string;
   readonly mediaType: string;
   readonly size: number;
@@ -37,8 +38,10 @@ export interface StagedItem {
 /** The fixed overhead Core adds to every sealed file; a file this close to the limit is refused before anything is read. */
 const SEAL_OVERHEAD = 16;
 export const MAX_STAGED = 8;
+/** A video message stops by itself after this long (ADR-0402). */
+export const MAX_VIDEO_MS = 60_000;
 
-type Recording = { readonly status: "starting" } | { readonly status: "on"; readonly rec: AudioRecording; readonly startedAt: number };
+type Recording = { readonly video?: boolean } & ({ readonly status: "starting" } | { readonly status: "on"; readonly rec: AudioRecording; readonly startedAt: number; readonly preview?: unknown });
 
 let stagedSeq = 0;
 
@@ -71,12 +74,15 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
     itemsRef.current = next;
     if (onStagedChange) onStagedChange(next); else setOwnStaged(next);
   };
-  const hasVoice = items.some((i) => i.kind === "voice");
+  /** One recording, voice or video, waits for Send at a time. */
+  const hasVoice = items.some((i) => i.kind !== "file");
 
   const files = capture?.files;
   const microphone = capture?.microphone;
   const canAttach = files !== undefined && services.client.attachments !== undefined;
   const canRecord = microphone !== undefined && services.client.attachments !== undefined;
+  const camera = capture?.camera;
+  const canRecordVideo = camera?.startRecording !== undefined && services.client.attachments !== undefined;
 
   /** Said before anything is read or sent: the delivery service's own advertised ceiling. `null`: no limit known yet. */
   const tooBig = (size: number): boolean => {
@@ -148,33 +154,41 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
   // The microphone is never left open: leaving the conversation or the screen ends the recording and drops it.
   useEffect(() => () => { recRef.current?.cancel(); recRef.current = null; }, [conversationId]);
 
-  const startVoice = async (): Promise<void> => {
-    if (microphone === undefined || recording !== null || hasVoice) return;
+  const videoRef = useRef(false);
+  const start = async (video: boolean): Promise<void> => {
+    const begin = video ? camera?.startRecording?.bind(camera) : microphone?.startRecording.bind(microphone);
+    if (begin === undefined || recording !== null || hasVoice) return;
+    const said = video ? att.videoNote : att.voice;
+    videoRef.current = video;
     setNotice(null);
-    setRecording({ status: "starting" });
+    setRecording({ status: "starting", video });
     setElapsed(0);
     let r: AudioRecording | "denied" | "failed";
-    try { r = await microphone.startRecording(); } catch { r = "failed"; }
+    try { r = await begin(); } catch { r = "failed"; }
     if (!alive()) { if (typeof r === "object") r.cancel(); return; }
-    if (r === "denied" || r === "failed") { setRecording(null); setNotice(r === "denied" ? att.voice.denied : att.voice.failed); return; }
+    if (r === "denied" || r === "failed") { setRecording(null); setNotice(r === "denied" ? said.denied : said.failed); return; }
     recRef.current = r;
-    setRecording({ status: "on", rec: r, startedAt: Date.now() });
+    setRecording({ status: "on", video, rec: r, startedAt: Date.now(), ...("preview" in r ? { preview: r.preview } : {}) });
   };
+  const startVoice = (): Promise<void> => start(false);
+  const startVideo = (): Promise<void> => start(true);
   const stopVoice = async (): Promise<void> => {
     const rec = recRef.current;
     if (rec === null) return;
     recRef.current = null;
+    const video = videoRef.current;
     try {
       const out = await rec.stop();
       if (!alive()) return;
       setRecording(null);
       if (out.bytes.length === 0) { setNotice(att.voice.nothing); return; }
       if (tooBig(out.bytes.length)) { setNotice(att.tooBig(maxFile())); return; }
-      setItems([...itemsRef.current, { id: `s${String(++stagedSeq)}`, kind: "voice", name: att.voice.note, mediaType: out.mimeType, size: out.bytes.length, durationMs: out.durationMs, bytes: out.bytes }]);
+      setItems([...itemsRef.current, { id: `s${String(++stagedSeq)}`, kind: video ? "video_note" : "voice", name: video ? att.videoNote.note : att.voice.note, mediaType: out.mimeType, size: out.bytes.length, durationMs: out.durationMs, bytes: out.bytes }]);
     } catch {
-      if (mounted.current) { setRecording(null); setNotice(att.voice.failed); }
+      if (mounted.current) { setRecording(null); setNotice(video ? att.videoNote.failed : att.voice.failed); }
     }
   };
+  useEffect(() => { if (recording?.video === true && recording.status === "on" && elapsed >= MAX_VIDEO_MS) void stopVoice(); }, [elapsed, recording]);
   const discardVoice = (): void => {
     recRef.current?.cancel();
     recRef.current = null;
@@ -217,11 +231,11 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
     return true;
   };
 
-  return { pasteFiles, items, itemsRef, setItems, hasVoice, canAttach, canRecord, recording, elapsed, pickFiles, startVoice, stopVoice, discardVoice, tooBig, maxFile, seal };
+  return { pasteFiles, items, itemsRef, setItems, hasVoice, canAttach, canRecord, canRecordVideo, recording, elapsed, pickFiles, startVideo, startVoice, stopVoice, discardVoice, tooBig, maxFile, seal };
 }
 
 /** The sound just recorded, previewable before it is sent. The object URL lives exactly as long as the item. */
-function VoicePreview({ item, label }: { readonly item: StagedItem; readonly label: string }) {
+function VoicePreview({ item, label, video = false }: { readonly item: StagedItem; readonly label: string; readonly video?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (typeof URL.createObjectURL !== "function") return undefined;
@@ -229,7 +243,7 @@ function VoicePreview({ item, label }: { readonly item: StagedItem; readonly lab
     setUrl(u);
     return () => { URL.revokeObjectURL(u); };
   }, [item]);
-  return url === null ? null : <audio className="om-staged__audio" controls src={url} aria-label={label} />;
+  return url === null ? null : video ? <video className="om-video-note__player" controls playsInline src={url} aria-label={label} /> : <audio className="om-staged__audio" controls src={url} aria-label={label} />;
 }
 
 /** The files and the voice note waiting for Send, each removable. */
@@ -249,13 +263,13 @@ export function StagedTray({ items, att, disabled, onRemove }: { readonly items:
     <ul className="om-staged" aria-label={att.tray}>
       {items.map((item, i) => (
         <li key={item.id} className="om-staged__item" data-kind={item.kind}>
-          <span className="om-staged__icon" aria-hidden="true"><Icon name={item.kind === "voice" ? "mic" : "file"} size={18} /></span>
+          <span className="om-staged__icon" aria-hidden="true"><Icon name={item.kind === "voice" ? "mic" : item.kind === "video_note" ? "video" : "file"} size={18} /></span>
           <span className="om-staged__meta">
-            <bdi className="om-staged__name">{item.kind === "voice" ? att.voice.review : item.name}</bdi>
+            <bdi className="om-staged__name">{item.kind === "voice" ? att.voice.review : item.kind === "video_note" ? att.videoNote.review : item.name}</bdi>
             <span className="om-staged__size">{item.durationMs === undefined ? att.size(item.size) : `${att.voice.duration(item.durationMs)} · ${att.size(item.size)}`}{item.direct === true ? ` · ${att.direct.send}` : ""}</span>
           </span>
-          {item.kind === "voice" ? <VoicePreview item={item} label={att.voice.review} /> : null}
-          <IconButton className="om-staged__remove" label={att.removeStaged(item.kind === "voice" ? att.voice.note : item.name)} icon={<Icon name="close" size={18} />} disabled={disabled} onClick={(e) => { removed.current = { form: e.currentTarget.closest("form"), at: i }; onRemove(item.id); }} />
+          {item.kind === "voice" ? <VoicePreview item={item} label={att.voice.review} /> : item.kind === "video_note" ? <VoicePreview item={item} label={att.videoNote.review} video /> : null}
+          <IconButton className="om-staged__remove" label={att.removeStaged(item.name)} icon={<Icon name="close" size={18} />} disabled={disabled} onClick={(e) => { removed.current = { form: e.currentTarget.closest("form"), at: i }; onRemove(item.id); }} />
         </li>
       ))}
     </ul>
@@ -277,11 +291,16 @@ export function RecordingBar({ recording, elapsed, att, onStop, onDiscard }: { r
       if (focusLost()) form.current?.querySelector<HTMLElement>(".om-composer__send")?.focus({ preventScroll: true });
     }
   }, [status]);
+  const live = useRef<HTMLVideoElement>(null);
+  const preview = recording?.status === "on" ? recording.preview : undefined;
+  useEffect(() => { if (live.current !== null && preview !== undefined && preview !== null) live.current.srcObject = preview as MediaProvider; }, [preview]);
   if (recording === null) return null;
+  const label = recording.video ? att.videoNote.recording : att.voice.recording;
   return (
-    <div ref={bar} className="om-recording" role="group" aria-label={att.voice.recording}>
+    <div ref={bar} className="om-recording" role="group" aria-label={label}>
+      {recording.video ? <video ref={live} className="om-video-note__live" muted autoPlay playsInline aria-hidden="true" /> : null}
       <span className="om-recording__dot" aria-hidden="true" />
-      <span className="om-recording__label" role="status">{att.voice.recording}</span>
+      <span className="om-recording__label" role="status">{label}</span>
       <span className="om-recording__time" aria-hidden="true">{att.voice.elapsed(elapsed)}</span>
       <Button variant="primary" disabled={recording.status !== "on"} onClick={() => { ended.current = true; onStop(); }}>{att.voice.stop}</Button>
       <Button variant="quiet" onClick={() => { ended.current = true; onDiscard(); }}>{att.voice.discard}</Button>

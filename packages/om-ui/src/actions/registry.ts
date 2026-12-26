@@ -508,19 +508,20 @@ const SPECS: Readonly<Record<string, Spec>> = {
   "send-attachments": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]); const t = p["text"]; const a = p["attachments"]; const r = replyOf(p);
     if (!exactly(p, ["conversationId", "text", "attachments", "replyTo"]) || r === null || !c || typeof t !== "string" || t.length > MAX_TEXT || !Array.isArray(a) || a.length < 1 || a.length > 8) return null;
-    const items: { blobId: string; voiceNote?: { waveform?: string } }[] = [];
+    const items: { blobId: string; voiceNote?: { waveform?: string }; videoNote?: boolean }[] = [];
     for (const x of a as unknown[]) {
       if (x === null || typeof x !== "object") return null;
       const o = x as Rec;
       const blobId = o["blobId"];
-      const voice = o["voiceNote"];
+      const voice = o["voiceNote"]; const video = o["videoNote"];
       if (typeof blobId !== "string" || !/^[0-9a-f]{64}$/.test(blobId)) return null;
-      if (voice === undefined) { items.push({ blobId }); continue; }
+      if (video !== undefined && (video !== true || voice !== undefined)) return null;
+      if (voice === undefined) { items.push({ blobId, ...(video === true ? { videoNote: true } : {}) }); continue; }
       const wf = voice !== null && typeof voice === "object" ? (voice as Rec)["waveform"] : undefined;
       if (voice === null || typeof voice !== "object" || (wf !== undefined && (typeof wf !== "string" || !/^([0-9a-f]{2}){16,256}$/.test(wf)))) return null;
       items.push({ blobId, voiceNote: wf === undefined ? {} : { waveform: wf } });
     }
-    if (items.filter((i) => i.voiceNote !== undefined).length > 1) return null; // one voice note per message
+    if (items.filter((i) => i.voiceNote !== undefined).length > 1 || items.filter((i) => i.videoNote === true).length > 1) return null; // one recording of a kind per message
     return { intent: (ctx, op) => ({ kind: "SendAttachments", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }) }, attachments: items }) };
   } },
   "send-view-once": { destructive: false, parse: (p) => {
@@ -536,19 +537,20 @@ const SPECS: Readonly<Record<string, Spec>> = {
   "send-attachments-direct": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]); const t = p["text"]; const a = p["attachments"]; const r = replyOf(p);
     if (!exactly(p, ["conversationId", "text", "attachments", "replyTo"]) || r === null || !c || typeof t !== "string" || t.length > MAX_TEXT || !Array.isArray(a) || a.length < 1 || a.length > 8) return null;
-    const items: { blobId: string; voiceNote?: { waveform?: string } }[] = [];
+    const items: { blobId: string; voiceNote?: { waveform?: string }; videoNote?: boolean }[] = [];
     for (const x of a as unknown[]) {
       if (x === null || typeof x !== "object") return null;
       const o = x as Rec;
       const blobId = o["blobId"];
-      const voice = o["voiceNote"];
+      const voice = o["voiceNote"]; const video = o["videoNote"];
       if (typeof blobId !== "string" || !/^[0-9a-f]{64}$/.test(blobId)) return null;
-      if (voice === undefined) { items.push({ blobId }); continue; }
+      if (video !== undefined && (video !== true || voice !== undefined)) return null;
+      if (voice === undefined) { items.push({ blobId, ...(video === true ? { videoNote: true } : {}) }); continue; }
       const wf = voice !== null && typeof voice === "object" ? (voice as Rec)["waveform"] : undefined;
       if (voice === null || typeof voice !== "object" || (wf !== undefined && (typeof wf !== "string" || !/^([0-9a-f]{2}){16,256}$/.test(wf)))) return null;
       items.push({ blobId, voiceNote: wf === undefined ? {} : { waveform: wf } });
     }
-    if (items.filter((i) => i.voiceNote !== undefined).length > 1) return null; // one voice note per message
+    if (items.filter((i) => i.voiceNote !== undefined).length > 1 || items.some((i) => i.videoNote === true)) return null; // a video message goes through the delivery service
     return { intent: (ctx, op) => ({ kind: "SendAttachmentsDirect", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }) }, attachments: items }) };
   } },
   "withdraw-direct-offer": { destructive: false, parse: (p) => {

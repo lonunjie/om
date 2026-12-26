@@ -55,7 +55,7 @@ export interface WebEnv {
     readonly vibrate?: (pattern: readonly number[]) => boolean;
     readonly clipboard?: { readonly writeText?: (text: string) => Promise<void> };
     readonly mediaDevices?: {
-      readonly getUserMedia?: (c: { audio?: boolean; video?: boolean }) => Promise<MediaStreamLike>;
+      readonly getUserMedia?: (c: { audio?: boolean; video?: boolean | Readonly<Record<string, unknown>> }) => Promise<MediaStreamLike>;
     };
     readonly geolocation?: GeolocationLike;
     readonly serviceWorker?: { readonly ready: Promise<RegistrationLike> };
@@ -71,7 +71,7 @@ export interface WebEnv {
     readonly requestPermission?: () => Promise<NotificationPermissionLike>;
   };
   readonly PushManager?: unknown;
-  readonly MediaRecorder?: { new (stream: MediaStreamLike, options?: { mimeType?: string }): MediaRecorderLike; isTypeSupported?(type: string): boolean };
+  readonly MediaRecorder?: { new (stream: MediaStreamLike, options?: { mimeType?: string; videoBitsPerSecond?: number; audioBitsPerSecond?: number }): MediaRecorderLike; isTypeSupported?(type: string): boolean };
   readonly ServiceWorkerRegistration?: { readonly prototype: object };
   readonly PublicKeyCredential?: {
     readonly isUserVerifyingPlatformAuthenticatorAvailable?: () => Promise<boolean>;

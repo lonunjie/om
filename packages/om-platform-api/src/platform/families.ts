@@ -42,6 +42,15 @@ export interface AudioRecording {
 export interface MicrophoneApi extends MediaAccessApi {
   startRecording(): Promise<AudioRecording | "denied" | "failed">;
 }
+/** A video-message recording in progress (ADR-0402): camera and microphone are in use until `stop` or `cancel`. */
+export interface VideoRecording extends AudioRecording {
+  /** The live picture (a `MediaStream` on the web), shown to the person while recording and kept nowhere. */
+  readonly preview: unknown;
+}
+/** The camera, plus recording a video message. Access is asked only inside `startRecording`, at the moment of need. */
+export interface CameraApi extends MediaAccessApi {
+  startRecording?(): Promise<VideoRecording | "denied" | "failed">;
+}
 /** One-shot position, in E7 degrees (degrees times ten million). No watching, no background location. */
 export interface LocationFix { readonly latE7: number; readonly lonE7: number; readonly accuracyM?: number }
 export interface LocationApi { current(): Promise<LocationFix | "denied" | "unavailable"> }
@@ -73,7 +82,7 @@ export interface FamilyApis {
   share: ShareApi;
   openExternal: OpenExternalApi;
   files: FilesApi;
-  camera: MediaAccessApi;
+  camera: CameraApi;
   microphone: MicrophoneApi;
   location: LocationApi;
   contactsLocal: ContactsLocalApi;

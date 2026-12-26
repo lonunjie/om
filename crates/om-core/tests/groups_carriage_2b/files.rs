@@ -34,6 +34,7 @@ fn file(blob_id: String) -> AttachmentInput {
     AttachmentInput {
         blob_id,
         voice_note: None,
+        video_note: false,
     }
 }
 
@@ -85,6 +86,7 @@ fn several_files_and_a_voice_note_arrive_and_a_delete_drops_them_all() {
             voice_note: Some(VoiceNoteInput {
                 waveform: Some("07".repeat(16)),
             }),
+            video_note: false,
         },
     ];
     send(&mut ps[0], "files", &conv, "both", inputs);

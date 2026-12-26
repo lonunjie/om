@@ -143,6 +143,14 @@ pub(crate) fn presentation_of(
             waveform: v.waveform,
         });
     }
+    if let Some(i) = parsed.video
+        && refs.len() == attachments.len()
+        && present::video_binds(i, &refs)
+    {
+        out.video_note = Some(VideoNoteView {
+            attachment_index: u32::from(i),
+        });
+    }
     if let Some(l) = parsed.location
         && !deleted
         && present::fallback_names_exactly(text, l.lat_e7, l.lon_e7)
@@ -483,6 +491,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             // Direct files only, no voice notes (their presentation is bound to the ordinary path), no repeats.
             if !p.rec.direct
                 || input.voice_note.is_some()
+                || input.video_note
                 || recs.iter().any(|r| r.blob_id == input.blob_id)
             {
                 reject(self, RejectReason::Invalid);
@@ -617,6 +626,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         let mut recs: Vec<AttachRec> = vec![];
         let mut voice: Option<Voice> = None;
+        let mut video: Option<u8> = None;
         for (i, input) in inputs.iter().enumerate() {
             let Some(p) = self.st.app.prepared.get(&input.blob_id) else {
                 reject(self, RejectReason::NotFound);
@@ -651,6 +661,16 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 }
                 voice = Some(v);
             }
+            // A video message (ADR-0402): one per message, and only a video that says how long it is.
+            if input.video_note {
+                let bound = rec_ref(&p.rec)
+                    .is_some_and(|r| r.media_type.starts_with("video/") && r.duration_ms.is_some());
+                if video.is_some() || input.voice_note.is_some() || !bound {
+                    reject(self, RejectReason::Invalid);
+                    return Ok(());
+                }
+                video = Some(i as u8);
+            }
             recs.push(p.rec.clone());
         }
         // The size check is repeated here: the limits may have changed since preparation, and a refusal must come
@@ -678,6 +698,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             && (recs.len() != 1
                 || !text.is_empty()
                 || voice.is_some()
+                || video.is_some()
                 || self.st.app.groups.contains_key(conv)
                 || super::view_once::media_of(&recs).is_none())
         {
@@ -686,6 +707,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         let ext = Extensions {
             voice,
+            video,
             view_once,
             ..Default::default()
         };

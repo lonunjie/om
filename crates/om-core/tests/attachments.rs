@@ -120,6 +120,7 @@ fn input(p: &PreparedAttachment) -> AttachmentInput {
     AttachmentInput {
         blob_id: p.blob_id.clone(),
         voice_note: None,
+        video_note: false,
     }
 }
 
@@ -588,6 +589,7 @@ fn voice_input(p: &PreparedAttachment, waveform: Option<Vec<u8>>) -> AttachmentI
         voice_note: Some(VoiceNoteInput {
             waveform: waveform.map(|w| hex(&w)),
         }),
+        video_note: false,
     }
 }
 
@@ -991,6 +993,7 @@ fn a_card_whose_fallback_does_not_match_its_point_is_not_drawn() {
     };
     let ext = present::extensions_value(&present::Extensions {
         contact: None,
+        video: None,
         view_once: false,
         voice: None,
         location: Some(loc),

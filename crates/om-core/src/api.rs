@@ -140,6 +140,9 @@ pub struct AttachmentInput {
     /// Present on an audio attachment that is a voice note (`om.voice-note.v1`).
     #[serde(default)]
     pub voice_note: Option<VoiceNoteInput>,
+    /// Present on a video attachment recorded as a video message (`om.video-note.v1`, ADR-0402).
+    #[serde(default)]
+    pub video_note: bool,
 }
 
 /// An attachment sealed on this device. The host holds `ciphertext` (staged under `blob_id`) until Core's `PutBlob` for
@@ -1348,6 +1351,12 @@ pub struct AttachmentView {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct VideoNoteView {
+    pub attachment_index: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VoiceNoteView {
     pub attachment_index: u32,
     /// Untrusted, bounded hint (16..256 samples); the client may regenerate it from the audio.
@@ -1381,6 +1390,8 @@ pub struct PresentationView {
     pub link_preview: Option<LinkPreviewView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contact_card: Option<ContactCardView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video_note: Option<VideoNoteView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

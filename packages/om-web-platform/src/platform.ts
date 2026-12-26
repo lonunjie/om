@@ -50,22 +50,26 @@ async function mediaAccess(env: WebEnv, kind: "audio" | "video"): Promise<"grant
 }
 
 const RECORDER_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"] as const;
+const VIDEO_TYPES = ["video/webm;codecs=vp8,opus", "video/mp4", "video/webm"] as const;
+// A video message is small and square where the camera allows: a minute stays near 5 MB.
+const VIDEO_BITS = { videoBitsPerSecond: 600_000, audioBitsPerSecond: 48_000 };
 
-/** Starts a recording. The microphone permission prompt happens here, at the moment of need, and the track is stopped on every exit path. */
-async function startRecording(env: WebEnv): Promise<AudioRecording | "denied" | "failed"> {
+/** Starts a recording. The permission prompt happens here, at the moment of need, and every track is stopped on every exit path. */
+async function startRecording(env: WebEnv, video = false): Promise<(AudioRecording & { readonly preview: unknown }) | "denied" | "failed"> {
   const getUserMedia = env.navigator?.mediaDevices?.getUserMedia;
   const Recorder = env.MediaRecorder;
   if (getUserMedia === undefined || Recorder === undefined) return "failed";
   let stream: MediaStreamLike;
   try {
-    stream = await getUserMedia.call(env.navigator?.mediaDevices, { audio: true });
+    stream = await getUserMedia.call(env.navigator?.mediaDevices, video ? { audio: true, video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 480 } } } : { audio: true });
   } catch {
     return "denied";
   }
   const release = (): void => { for (const t of stream.getTracks()) t.stop(); };
   try {
-    const mimeType = RECORDER_TYPES.find((t) => Recorder.isTypeSupported?.(t) === true);
-    const rec = mimeType === undefined ? new Recorder(stream) : new Recorder(stream, { mimeType });
+    const mimeType = (video ? VIDEO_TYPES : RECORDER_TYPES).find((t) => Recorder.isTypeSupported?.(t) === true);
+    const options = { ...(mimeType === undefined ? {} : { mimeType }), ...(video ? VIDEO_BITS : {}) };
+    const rec = new Recorder(stream, options);
     const chunks: BlobLike[] = [];
     let startedAt = Date.now();
     let finish: ((r: { bytes: Uint8Array; mimeType: string; durationMs: number } | null) => void) | null = null;
@@ -73,7 +77,8 @@ async function startRecording(env: WebEnv): Promise<AudioRecording | "denied" | 
     rec.onstop = () => {
       release();
       const durationMs = Date.now() - startedAt;
-      const type = (rec.mimeType !== "" ? rec.mimeType : (chunks[0]?.type ?? mimeType ?? "audio/webm")).split(";")[0] ?? "audio/webm";
+      const fallback = video ? "video/webm" : "audio/webm";
+      const type = (rec.mimeType !== "" ? rec.mimeType : (chunks[0]?.type ?? mimeType ?? fallback)).split(";")[0] ?? fallback;
       void Promise.all(chunks.map((c) => c.arrayBuffer())).then((parts) => {
         const bytes = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
         let off = 0;
@@ -86,6 +91,7 @@ async function startRecording(env: WebEnv): Promise<AudioRecording | "denied" | 
     rec.start();
     let ended = false;
     return {
+      preview: video ? stream : null,
       stop: () => new Promise((resolve, reject) => {
         if (ended) { reject(new Error("already ended")); return; }
         ended = true;
@@ -217,7 +223,7 @@ const builders: Omit<Builders, "expressiveMedia" | "localDelivery"> = {
   camera: (env) =>
     env.navigator?.mediaDevices?.getUserMedia === undefined
       ? unavailable("no_media_devices")
-      : available({ requestAccess: () => mediaAccess(env, "video") }),
+      : available({ requestAccess: () => mediaAccess(env, "video"), ...(env.MediaRecorder === undefined ? {} : { startRecording: () => startRecording(env, true) }) }),
 
   microphone: (env) =>
     env.navigator?.mediaDevices?.getUserMedia === undefined

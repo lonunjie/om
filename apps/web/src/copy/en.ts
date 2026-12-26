@@ -356,6 +356,7 @@ export const conversationCopy: ConversationCopy = {
   attachments: {
     attach: "Attach a file",
     recordVoice: "Record a voice note",
+    recordVideo: "Record a video message",
     shareLocation: "Share your location",
     removeStaged: (name) => `Remove ${name}`,
     tray: "Ready to send",
@@ -420,6 +421,7 @@ export const conversationCopy: ConversationCopy = {
       nothing: "Nothing was recorded.",
       duration: clock,
     },
+    videoNote: { recording: "Recording video", note: "Video message", review: "Watch before you send", play: "Play video message", loading: "Opening video message", denied: "OM needs your camera and microphone to record. Allow them in your browser settings, then try again.", failed: "Recording did not start. Try again." },
     linkPreview: { card: (host: string) => `Link preview from ${host}`, offer: "Add link preview", titleLabel: "Preview title", remove: "Remove preview", setting: { heading: "Link previews", label: "Offer a preview for links I send", hint: "OM never opens the link to make one. A preview uses only the page title your browser copied with the link, or one you type, and travels sealed in your message. Chats with disappearing messages send none." } },
     location: {
       heading: "Share your location?",

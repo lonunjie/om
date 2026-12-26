@@ -966,6 +966,7 @@ mod tests {
         let ext = Extensions {
             view_once: false,
             contact: None,
+            video: None,
             voice: Some(Voice {
                 attachment_index: 0,
                 waveform: Some(vec![3; 20]),

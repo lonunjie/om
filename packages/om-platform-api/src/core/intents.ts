@@ -42,7 +42,7 @@ export interface SendAttachments extends IntentBase {
   readonly kind: "SendAttachments";
   readonly conversationId: ConversationId;
   readonly draft: Draft;
-  readonly attachments: readonly { readonly blobId: string; readonly voiceNote?: { readonly waveform?: string } }[];
+  readonly attachments: readonly { readonly blobId: string; readonly voiceNote?: { readonly waveform?: string }; /** A video recorded as a video message (ADR-0402). */ readonly videoNote?: boolean }[];
 }
 /** One picture, video or voice note the other person can open once, in a 1:1 chat (ADR-0400). */
 export interface SendViewOnce extends IntentBase {
@@ -60,7 +60,7 @@ export interface SendAttachmentsDirect extends IntentBase {
   readonly kind: "SendAttachmentsDirect";
   readonly conversationId: ConversationId;
   readonly draft: Draft;
-  readonly attachments: readonly { readonly blobId: string; readonly voiceNote?: { readonly waveform?: string } }[];
+  readonly attachments: readonly { readonly blobId: string; readonly voiceNote?: { readonly waveform?: string }; /** A video recorded as a video message (ADR-0402). */ readonly videoNote?: boolean }[];
 }
 /** Take a direct offer back: nothing is served any more. The message stays and says the file was taken back. */
 export interface WithdrawDirectOffer extends IntentBase { readonly kind: "WithdrawDirectOffer"; readonly messageId: MessageId }

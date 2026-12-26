@@ -4115,6 +4115,22 @@
         }
       ]
     },
+    "VideoNoteV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "attachment_index",
+          "type": {
+            "uint": [
+              0,
+              31
+            ]
+          },
+          "req": true,
+          "note": "the video/* attachment with a duration that is shown as a video message (ADR-0402)"
+        }
+      ]
+    },
     "ContactCardV1Extension": {
       "fields": [
         {
@@ -14762,6 +14778,17 @@
       "wave": "W1",
       "adr": "ADR-0400",
       "note": "one picture, video or voice note in a 1:1 message.create, opened once by the receiver. A device that does not know it refuses the message rather than keep the file openable"
+    },
+    {
+      "name": "om.video-note.v1",
+      "object": "ConversationEvent",
+      "critical": false,
+      "value": {
+        "ref": "VideoNoteV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0402",
+      "note": "non-critical: marks one video attachment of a message.create as a video message recorded in the app; an app that does not know it shows an ordinary video file; meaningful only on message.create; an index that names no video with a duration is ignored, never the event (ADR-0155)"
     },
     {
       "name": "om.contact-card.v1",

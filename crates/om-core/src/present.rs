@@ -18,6 +18,8 @@ pub const EXT_VIEW_ONCE: &str = "om.critical.view-once.v1";
 pub const EXT_CONTACT: &str = "om.contact-card.v1";
 /// The largest capsule carried.
 pub const MAX_CONTACT_BYTES: usize = 16 * 1024;
+/// A video attachment recorded in the app, shown as a video message (ADR-0402). Its value is the attachment index.
+pub const EXT_VIDEO: &str = "om.video-note.v1";
 pub const EXT_LOCATION: &str = "om.location-card.v1";
 pub const EXT_LINK: &str = "om.link-preview.v1";
 
@@ -66,6 +68,7 @@ pub struct Extensions {
     pub link: Option<LinkPreview>,
     pub view_once: bool,
     pub contact: Option<Vec<u8>>,
+    pub video: Option<u8>,
 }
 
 // ---------------------------------------------------------------------------------------------- encoding
@@ -126,6 +129,10 @@ pub fn extensions_value(ext: &Extensions) -> Option<V> {
     if let Some(c) = &ext.contact {
         let value = V::M(vec![(0, V::U(1)), (1, V::B(c.clone()))]);
         m.push((EXT_CONTACT.to_string(), entry(value)));
+    }
+    if let Some(i) = ext.video {
+        let value = V::M(vec![(0, V::U(u64::from(i)))]);
+        m.push((EXT_VIDEO.to_string(), entry(value)));
     }
     if let Some(v) = &ext.voice {
         m.push((EXT_VOICE.to_string(), entry(v.value())));
@@ -284,7 +291,9 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
         };
         let value = e.get(1).ok()?;
         match id.as_str() {
-            EXT_VOICE | EXT_LOCATION | EXT_LINK | EXT_CONTACT if critical => return None,
+            EXT_VOICE | EXT_LOCATION | EXT_LINK | EXT_CONTACT | EXT_VIDEO if critical => {
+                return None;
+            }
             // Registered critical: the wrong flag or any other value refuses the message.
             EXT_VIEW_ONCE if critical && *value == V::M(vec![(0, V::U(1))]) => out.view_once = true,
             EXT_VIEW_ONCE => return None,
@@ -292,6 +301,12 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
             EXT_LOCATION => out.location = parse_location(value),
             EXT_LINK => out.link = parse_link(value),
             EXT_CONTACT => out.contact = parse_contact(value),
+            EXT_VIDEO => {
+                out.video = (value.get(0).ok())
+                    .and_then(|v| v.u().ok())
+                    .filter(|i| *i <= 31)
+                    .map(|i| i as u8)
+            }
             _ if critical => return None, // an unknown critical extension is never half-applied
             _ => {}
         }
@@ -396,6 +411,13 @@ pub fn fallback_names_exactly(text: &str, lat_e7: i32, lon_e7: i32) -> bool {
 // ---------------------------------------------------------------------------------------------- bindings
 
 /// A voice note is meaningful only on an audio attachment that carries a duration (ADR-0148 section 3).
+/// A video message names a video that says how long it is.
+pub fn video_binds(index: u8, attachments: &[crate::attach::AttachmentRef]) -> bool {
+    attachments
+        .get(index as usize)
+        .is_some_and(|a| a.media_type.starts_with("video/") && a.duration_ms.is_some())
+}
+
 pub fn voice_binds(v: &Voice, attachments: &[crate::attach::AttachmentRef]) -> bool {
     attachments
         .get(v.attachment_index as usize)
@@ -515,6 +537,7 @@ mod tests {
         let ext = Extensions {
             view_once: false,
             contact: None,
+            video: None,
             voice: Some(Voice {
                 attachment_index: 0,
                 waveform: Some(vec![7; 32]),

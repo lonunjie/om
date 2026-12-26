@@ -4518,6 +4518,15 @@
       "path": "decisions/ADR-0401-sharing-a-contact.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0402",
+      "title": "Video messages",
+      "status": "Accepted by operator delegation (Majal, 2026-12-22: the first release has what people expect from other apps)",
+      "date": "2026-12-26",
+      "path": "decisions/ADR-0402-video-messages.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

@@ -1289,6 +1289,7 @@ fn room_attachment_uses_the_committed_membership_when_the_upload_finishes() {
             attachments: vec![AttachmentInput {
                 blob_id: prepared.blob_id,
                 voice_note: None,
+                video_note: false,
             }],
         },
     );

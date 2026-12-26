@@ -116,7 +116,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
 
   // ---- the tray ----
   const [stickersOpen, setStickersOpen] = useState(false);
-  const { pasteFiles, items, itemsRef, setItems, hasVoice, canAttach, canRecord, recording, elapsed, pickFiles, startVoice, stopVoice, discardVoice, seal } =
+  const { pasteFiles, items, itemsRef, setItems, hasVoice, canAttach, canRecord, canRecordVideo, recording, elapsed, pickFiles, startVideo, startVoice, stopVoice, discardVoice, seal } =
     useStaging({ services, att, conversationId, capture, staged, onStagedChange, incoming, onIncomingTaken, allowDirect: true, setNotice });
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>): void => { if (!pasteFiles(e)) link.onPaste(e); };
   const place = capture?.location;
@@ -217,7 +217,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
           : once ? resolveIntent(services, "send-view-once", { conversationId, blobId: resolved[0]?.blobId ?? "" })
           : resolveIntent(services, direct ? "send-attachments-direct" : "send-attachments", {
             conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}),
-            attachments: resolved.map((i) => ({ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : {}) })),
+            attachments: resolved.map((i) => ({ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : i.kind === "video_note" ? { videoNote: true } : {}) })),
           });
         if (r.status !== "intent") { setNotice(copy.composer.sendFailed); return; }
         intent = r.intent;
@@ -262,6 +262,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
   const more: readonly ComposerMoreItem[] = [
     ...(canAttach ? [{ label: att.attach, icon: "attach" as const, disabled: busy || items.length >= MAX_STAGED, onSelect: () => { void pickFiles(); } }] : []),
     ...(canRecord && !voiceTrails ? [recordItem] : []),
+    ...(canRecordVideo ? [{ label: att.recordVideo, icon: "video" as const, disabled: busy || recording !== null || hasVoice, onSelect: () => { void startVideo(); } }] : []),
     ...(place === undefined ? [] : [{ label: att.shareLocation, icon: "pin" as const, disabled: busy || spot !== null, onSelect: () => { void askLocation(); } }]),
     ...(stickers === undefined ? [] : [{ label: stickers.copy.picker, icon: "smile" as const, onSelect: () => { setStickersOpen(true); } }]),
     ...(schedule === undefined || items.length > 0 || replyTo ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: busy || recording !== null || draft.trim() === "" || scheduling, onSelect: () => { setScheduling(true); } }]),

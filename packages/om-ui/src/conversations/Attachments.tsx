@@ -197,6 +197,36 @@ function VoiceNote({ services, messageId, a, waveform, copy }: { readonly servic
   );
 }
 
+/** A video message (ADR-0402): nothing is fetched or set moving until the person presses Play; then the browser's own controls. */
+function VideoNote({ services, messageId, a, copy }: { readonly services: ConversationServices; readonly messageId: MessageId; readonly a: AttachmentView; readonly copy: AttachmentCopy }) {
+  const { state, run, available } = useOpen(services, messageId, a.index);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => () => { if (url !== null) URL.revokeObjectURL(url); }, [url]);
+  const status = storedText(a, copy, services.directChannel === true);
+  const player = useRef<HTMLVideoElement>(null);
+  useEffect(() => { if (url !== null && focusLost()) player.current?.focus({ preventScroll: true }); }, [url]);
+  const play = async () => {
+    const r = await run();
+    if (r?.ok && typeof URL.createObjectURL === "function") setUrl(URL.createObjectURL(new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: r.mediaType.startsWith("video/") ? r.mediaType : "video/webm" })));
+  };
+  return (
+    <div className="om-voice om-video-note" data-state={a.state}>
+      <span className="om-voice__head">
+        <Icon name="video" size={18} />
+        <span className="om-voice__label">{copy.videoNote.note}</span>
+        {a.durationMs === undefined ? null : <span className="om-voice__time">{copy.voice.duration(a.durationMs)}</span>}
+        {status === null ? null : <span className="om-voice__detail">{status}</span>}
+      </span>
+      {url !== null ? <video ref={player} className="om-video-note__player" controls autoPlay playsInline src={url} aria-label={copy.videoNote.note} /> : a.state === "remote" && available ? (
+        <Button variant="secondary" disabled={state.status === "busy"} onClick={() => { void play(); }}>
+          <Icon name="play" size={16} /> {state.status === "busy" ? copy.videoNote.loading : copy.videoNote.play}
+        </Button>
+      ) : null}
+      <span className="om-file__note" role="status">{state.status === "failed" ? copy.refusal(state.refusal) : ""}</span>
+    </div>
+  );
+}
+
 const degrees = (e7: number): string => (e7 / 10_000_000).toFixed(4);
 
 /** A one-shot point: the numbers, a label and how sure the phone was. No map is fetched, so opening a chat tells nobody where you looked. */
@@ -242,6 +272,7 @@ export function MessageAttachments({ services, item, copy, renderWebp, reviewPac
   const files = item.attachments ?? [];
   const voice = item.presentation?.voiceNote;
   const card = item.presentation?.locationCard;
+  const video = item.presentation?.videoNote;
   const link = item.presentation?.linkPreview;
   const contact = item.presentation?.contactCard;
   // A view-once message shows its own row and nothing that would fetch, save or preview the file (ADR-0400).
@@ -252,6 +283,7 @@ export function MessageAttachments({ services, item, copy, renderWebp, reviewPac
   return (
     <div className="om-attachments">
       {files.map((a) => {
+        if (video?.attachmentIndex === a.index) return <VideoNote key={a.index} services={services} messageId={item.messageId} a={a} copy={copy} />;
         if (voice?.attachmentIndex === a.index) return <VoiceNote key={a.index} services={services} messageId={item.messageId} a={a} waveform={voice.waveform} copy={copy} />;
         const file = <FileChip key={a.index} services={services} messageId={item.messageId} a={a} copy={copy} onView={onViewPhoto === undefined || !isPhoto(a.mediaType) ? undefined : () => { onViewPhoto(item.messageId, a.index); }} />;
         if (a.mediaType === "image/webp" && renderWebp !== undefined) {

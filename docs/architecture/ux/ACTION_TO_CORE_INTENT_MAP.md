@@ -55,6 +55,7 @@ The names below are conceptual typed intents. Implementation APIs may use differ
 | `share-contact` | `ShareContact(person_id, scope, conversation_id)` (ADR-0401) | only a card its subject let contacts share; provenance is preserved; scope `full` only |
 | `set-contact-sharing` | `SetContactSharing(enabled)` (ADR-0401) | off by default; turning it off stops every card already shared |
 | `connect-contact-card` | `ConnectContactCard(conversation_id, message_id)` (ADR-0401) | only on the person's press; sends the ordinary message request |
+| record a video message | PlatformAdapter Camera + Microphone → `SendAttachments` with `videoNote` (ADR-0402) | camera asked only on the press; reviewed before sending |
 | `send-message-request` | typed MessageRequest intent | request constraints stay canonical |
 | `accept-message-request` | `AcceptIntroduction(request_id)` | relationship transition is Core-owned; the requester is `unverified` and the relationship `ACCEPTED_UNBOUND` until both bindings verify (ADR-0181) |
 | `block-person` | `BlockPerson(person_id, scope, confirmation)` | local/provider/capability effects explicit; `confirmation` is a Core-issued single-use nonce from `IssueConfirmation("BlockPerson", person_id)` (ADR-0181); a sender whose request is pending is blocked by dropping the request and remembering their intro key (ADR-0295) |

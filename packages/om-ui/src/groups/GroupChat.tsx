@@ -440,7 +440,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   const conversationId = asConversationId(groupId);
   const upload = detail?.canUpload === true;
   const media = upload && services.client.expressive?.available() === true ? expressive : undefined;
-  const { items, itemsRef, setItems, hasVoice, canAttach, canRecord, recording, elapsed, pickFiles, startVoice, stopVoice, discardVoice, maxFile, seal } =
+  const { items, itemsRef, setItems, hasVoice, canAttach, canRecord, canRecordVideo, recording, elapsed, pickFiles, startVideo, startVoice, stopVoice, discardVoice, maxFile, seal } =
     useStaging({ services, att: attachmentCopy, conversationId, capture: upload ? capture : undefined, staged, onStagedChange, allowDirect: false, setNotice });
   const link = useLinkDraft(linkPreviews && detail !== null && detail.protection.disappearingTimer === null, draft);
   const cardSend = useRef<{ readonly key: string; readonly intent: CoreIntent } | null>(null);
@@ -504,7 +504,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
       if (sealed === null || key === undefined) return;
       const r = resolveIntent(services, "send-attachments", {
         conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}),
-        attachments: sealed.map((i) => ({ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : {}) })),
+        attachments: sealed.map((i) => ({ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : i.kind === "video_note" ? { videoNote: true } : {}) })),
       });
       if (r.status !== "intent") { setNotice(c.sendFailed); return; }
       setBusy(false);
@@ -583,6 +583,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     { label: copy.poll.create, icon: "check", disabled: busy, onSelect: () => { setPollOpen(true); } },
     ...(canAttach ? [{ label: attachmentCopy.attach, icon: "attach" as const, disabled: locked || items.length >= MAX_STAGED, onSelect: () => { void pickFiles(); } }] : []),
     ...(canRecord && !voiceTrails ? [{ label: attachmentCopy.recordVoice, icon: "mic" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVoice(); } }] : []),
+    ...(canRecordVideo ? [{ label: attachmentCopy.recordVideo, icon: "video" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVideo(); } }] : []),
     ...(media === undefined ? [] : [{ label: media.copy.picker, icon: "smile" as const, disabled: busy, onSelect: () => { setStickersOpen(true); } }]),
   ];
   // Whoever may not write gets no box; GroupChat says why. A host may place this apart from GroupChat, so it asks Core itself.

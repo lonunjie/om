@@ -47,6 +47,7 @@ These notes are written ahead of the release. Nothing has been signed or publish
 - **GIFs** ([ADR-0399](../../decisions/ADR-0399-sending-gifs.md)) play in the chat when you press Play, and can be pasted into a one-to-one message box. There is no GIF search.
 - **View once** ([ADR-0400](../../decisions/ADR-0400-view-once.md)): a photo, video or voice recording that the other person can open a single time, in one-to-one chats. A screenshot can still keep it, and an older app does not show it.
 - **Sharing a contact** ([ADR-0401](../../decisions/ADR-0401-sharing-a-contact.md)): when a person lets their contacts share their card (off by default, Settings, Privacy), a contact can pass it on in a one-to-one chat, and the receiver can ask to connect. Turning it off stops every card already shared. It has not been tried on a real phone.
+- **Video messages** ([ADR-0402](../../decisions/ADR-0402-video-messages.md)): record up to a minute in a chat or group, watch it and send it; it plays when pressed. It has not been tried on a real phone, and one browser's recording may not play in another.
 - **Chat wallpaper:** a few plain colours and patterns in Settings, Appearance, More ([ADR-0394](../../decisions/ADR-0394-chat-wallpaper.md)). It stays in this browser.
 
 ### If someone floods your Beacon

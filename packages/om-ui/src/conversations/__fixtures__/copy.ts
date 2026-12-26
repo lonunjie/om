@@ -80,7 +80,7 @@ export const testCopy: ConversationCopy = {
   },
   notices: rec(NOTICES, (n) => `Notice: ${n}`),
   attachments: {
-    attach: "Attach a file", recordVoice: "Record a voice note", shareLocation: "Share your location", removeStaged: (n) => `Remove ${n}`, tray: "Ready to send", waiting: "Waiting to send the files",
+    attach: "Attach a file", recordVoice: "Record a voice note", recordVideo: "Record a video message", shareLocation: "Share your location", removeStaged: (n) => `Remove ${n}`, tray: "Ready to send", waiting: "Waiting to send the files",
     size: (b) => `${String(b)} bytes`, tooBig: (m) => (m === null ? "This file is too big to send right now." : `This file is too big to send right now. Up to ${String(m)} bytes.`),
     refusal: (r) => (r.error === "too_large" ? `Too big: ${String(r.max)}` : `Refused: ${r.error}`),
     file: "File", uploading: "Uploading", keptUntil: (w) => `Kept until ${w}`, download: (n) => `Download ${n}`.trim(), downloading: "Downloading", photo: { open: "View", view: (n) => `View ${n}`, title: (n, t) => `Photo ${String(n)} of ${String(t)}`, previous: "Previous", next: "Next", zoom: "Zoom", save: "Save", close: "Close" }, downloaded: "Download started", saved: "Saved", notSaved: "Not saved", formatDay: (ms) => `day${String(ms)}`,
@@ -91,6 +91,7 @@ export const testCopy: ConversationCopy = {
     },
     viewOnce: { toggle: "View once", hint: "They can open it once. A screenshot or another camera can still keep it", photo: "View once photo", video: "View once video", voice: "View once voice note", open: "Open once", opened: "Opened", closing: "You cannot open it again after you close this", noWords: "A view once message goes without words or a reply", failed: "It could not be opened. Try again" },
     gif: { play: "Play", stop: "Stop", playName: (name) => `Play ${name}`, stopName: (name) => `Stop ${name}` },
+    videoNote: { recording: "Recording video", note: "Video message", review: "Watch before you send", play: "Play video message", loading: "Opening video message", denied: "Camera blocked", failed: "Recording failed" },
     voice: { recording: "Recording", elapsed: (ms) => `${String(Math.round(ms / 1000))}s`, stop: "Stop recording", discard: "Discard", note: "Voice note", review: "Listen before you send", play: "Play voice note", loading: "Opening voice note", denied: "Microphone blocked", failed: "Recording failed", nothing: "Nothing recorded", duration: (ms) => `${String(Math.round(ms / 1000))}s` },
     linkPreview: { card: (host) => `Link preview from ${host}`, offer: "Add link preview", titleLabel: "Preview title", remove: "Remove preview", setting: { heading: "Link previews", label: "Offer a preview for links I send", hint: "OM never opens the link to make one. A preview uses only the page title your browser copied with the link, or one you type, and travels sealed in your message. Chats with disappearing messages send none." } },
     location: { heading: "Share your location?", asking: "Finding where you are", confirm: "This sends where you are right now, once.", send: "Send location", cancel: "Cancel", denied: "Location blocked", unavailable: "Location unavailable", card: "Location", accuracy: (m) => `About ${String(m)} m`, point: (a, o) => `${a}, ${o}` },

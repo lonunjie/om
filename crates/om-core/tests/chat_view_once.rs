@@ -72,6 +72,7 @@ fn prepare(rt: &mut Runtime, ctx: &ProfileExecutionContext, media_type: &str) ->
     AttachmentInput {
         blob_id: p.blob_id,
         voice_note: None,
+        video_note: false,
     }
 }
 
