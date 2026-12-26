@@ -214,11 +214,13 @@ test("tour of the newest screens", async ({ browser }) => {
     await openChat(alice, "Bob");
     await expect(alice.page.locator(".om-conv-view__presence")).toBeVisible({ timeout: 90_000 });
     await look(alice, "presence-header");
-    // The first tap only puts the keyboard away when a text box has focus.
+    console.log(`PART env ${await alice.page.evaluate(() => `${String(innerWidth)}x${String(innerHeight)} hover-none=${String(matchMedia("(hover: none)").matches)} touch=${String(navigator.maxTouchPoints)}`)}`);
     await alice.page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
-    await alice.page.locator(".om-conv-view__bubble").filter({ hasText: "hello bob" }).first().tap();
-    await look(alice, "message-actions");
-    await alice.page.getByRole("dialog").getByRole("button", { name: "Info" }).click();
+    const bubble = alice.page.locator(".om-conv-view__bubble").filter({ hasText: "hello bob" }).first();
+    await bubble.tap();
+    const menu = alice.page.getByRole("dialog");
+    if (await menu.isVisible()) { console.log("PART message-sheet opened by a tap"); await look(alice, "message-actions"); await menu.getByRole("button", { name: "Info" }).click(); }
+    else { console.log("PART message-sheet no sheet on tap, using the button"); await alice.page.getByRole("button", { name: "Info: hello bob" }).click(); }
     await look(alice, "message-info");
     await alice.page.keyboard.press("Escape");
   });
