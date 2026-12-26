@@ -25,6 +25,8 @@
 .om-onb__actions > .om-button { flex: 1 1 auto; white-space: nowrap; }
 .om-onb__actions > .om-button[data-variant="primary"] { flex-basis: 100%; min-block-size: 3rem; }
 .om-onb__actions > .om-button[data-variant="quiet"] { flex: 0 0 auto; margin-inline: auto; }
+/* An info button sits beside the main action it explains, not alone on a line under it. */
+.om-onb__actions > .om-button[data-variant="primary"]:has(+ .om-icon-button) { flex: 1 1 0; }
 .om-onb__accept { padding-block-start: var(--om-space-4); border-block-start: 1px solid var(--om-color-border); }
 
 /* The device's own prompt is open: show that OM is waiting for it, in words, with a ring that turns (a still ring for reduced motion). */
