@@ -4,7 +4,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
 import { newDevice } from "./invite-flow.ts";
-import { chooseOwnRelay, walkSetup } from "./helpers.ts";
+import { chooseOwnRelay, reopen, walkSetup } from "./helpers.ts";
 
 const BASE = "http://localhost:4179";
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpe8wAAAABJRU5ErkJggg==", "base64");
@@ -49,7 +49,7 @@ const openChat = async (page: Page): Promise<void> => {
 };
 const reload = async (page: Page): Promise<void> => {
   await page.reload();
-  await page.getByRole("button", { name: "Settings" }).first().waitFor({ timeout: 60_000 });
+  await reopen(page, 60_000);
   const box = page.getByRole("textbox", { name: /message/i });
   if (!(await box.isVisible())) await openChat(page);
 };
