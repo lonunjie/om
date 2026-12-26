@@ -65,13 +65,13 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Presence (online, last seen) | done | [ADR-0403](../../decisions/ADR-0403-online-and-last-seen.md): off and mutual, answered by each person's own Beacon; decided by the coordinator under the operator's delegation, open to veto; not yet tried on a real phone |
 | Sound for new messages | done | [ADR-0398](../../decisions/ADR-0398-a-sound-for-new-messages.md); not yet heard on a real phone |
 | GIFs | done | own files and paste (chats and groups), play on a press, no search ([ADR-0399](../../decisions/ADR-0399-sending-gifs.md)) |
-| Not planned before the first release: chat folders, starred messages, notes to self | open | optional in [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md) or not in it |
+| Starred messages and chat folders, on this device | done | [ADR-0385](../../decisions/ADR-0385-starred-messages-on-this-device.md), [ADR-0386](../../decisions/ADR-0386-folders-for-chats-on-this-device.md) |
 | View once | done | one-to-one chats and groups; an older app shows nothing ([ADR-0400](../../decisions/ADR-0400-view-once.md), [ADR-0404](../../decisions/ADR-0404-view-once-in-groups.md)); not yet tried on a real phone |
 | Sharing a contact | done | signed contact card, off by default; no "Introduced by", one-to-one chats only ([ADR-0401](../../decisions/ADR-0401-sharing-a-contact.md)); not yet tried on a real phone |
 | Video messages | done | [ADR-0402](../../decisions/ADR-0402-video-messages.md); recording and playback not yet tried on a real phone |
-| Read receipts | open | optional in the baseline; would start off |
+| Read receipts | done | off by default and mutual ([ADR-0388](../../decisions/ADR-0388-read-receipts-off-and-mutual.md)); not yet tried on a real phone |
 | Status (short updates that expire) and live location | waiting for a person | the design puts both after V1; sharing a location once is built ([question](../reports/2026-12-27-status-and-live-location.md)) |
-| "Share your location" in the Android app | open | the host turns WebView geolocation off, so it should fail there; seen in code, not tried on a phone |
+| "Share your location" in the Android app | done | the host had location switched off; fixed, not yet tried on a phone |
 
 | Typed text lost on the iPhone-size browser (a group box after a reload; once the name in New group) | open | five loss paths and the New group remount are fixed (the last five go out in web 0.4.1), though neither failure is proven to be one of them; 960 later repeats of the New group test lost nothing; failed tests record every screen |
 | Android check on a real phone | done in part | 2026-12-24, debug build of `b75f1175`: installs, first screen, Back and the file picker work; sign-in, alerts, saving files and sharing to OM need an account and a person |
@@ -82,9 +82,25 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Linking a device after a recovery that a surviving device also approved | done | [ADR-0374](../../decisions/ADR-0374-linking-a-device-after-a-recovery.md) |
 | Linking a device after a recovery with the safety code alone | waiting for a person | refused with a plain message, nothing changes; needs a ruling: the new device waits the full delay, or it counts as a first contact (recommended, after a security review), or it stays refused ([ADR-0374](../../decisions/ADR-0374-linking-a-device-after-a-recovery.md) section 4) |
 | Someone who never met a recovered person cannot follow a group with them until the two are contacts | open | known limit: [ADR-0229](../../decisions/ADR-0229-room-account-evidence-scope-queue-retirement-preference-causal-evidence-and-reaction-compaction.md) rules out a carrier; [ADR-0374](../../decisions/ADR-0374-linking-a-device-after-a-recovery.md) says what happens |
-| A Core test can fail by chance | open | it searches encrypted bytes for the three letters of a name |
+| A Core test failed by chance | done | it searched encrypted bytes for a three-letter name |
 | Someone new who opens a group link does the normal setup, which names Cloudflare | waiting for a person | works today (set up, then ask to join), and the setup page now says so. Skipping setup would need a guest pass many may use: anyone holding a forwarded link could take up the maker's guest places, against ADR-0354's single-use pass, so it is not built without the operator's ruling |
 | Group calls with more than 4 devices | waiting for a person | built (ADR-0304, ADR-0305, ADR-0381); setup turns it on once OM's Cloudflare OAuth client lists the Realtime scope and `VITE_OM_CF_OAUTH_CALLS_SCOPES` holds its id (ADR-0381, "What the project has to do"). Not yet tried on a real Cloudflare account, nor end to end in the app |
+
+## 6a. Phone-size pass over every screen (2026-12-27)
+
+Walked in Chromium at phone size, light and dark, with a large-text and a 360 or 320 wide pass: first run, joining,
+chats, composer, message actions, groups, channels, one-to-one calls, Settings and recovery. Not walked: group calls,
+a real iPhone or Android phone, a screen reader.
+
+| Item | State | Note |
+|---|---|---|
+| Long names and large text in chat and group headers, and a message box squeezed to one letter a line | done | |
+| Calls: device pickers pushed Mute and End call off the screen | done | they fold under "Sound and camera" |
+| First invite screen and Beacon page: long or repeated explanations; long hints under mute, pin, archive | done | |
+| Accessible names that did not match their words, small drop-downs, duplicate name on a shared contact | done | |
+| A choice card's and a quote's accessible name carries less than all their text | open | the label shown first is in the name; an automated check still flags them |
+| A caller's microphone and camera looked off after a video call connected, in a test browser | open | seen once in the walk with fake devices; the call tests hear the caller, so it may be the walk; check on real phones |
+| Very long names in a header at large text | open | cut after two lines, sometimes in the middle of a word |
 
 ## 7. Release preparation
 | Item | State | Note |
