@@ -16230,20 +16230,6 @@
       "authority": "machine_truth"
     },
     {
-      "path": "machine/file_registry.json",
-      "class": "machine_contract",
-      "domain": "architecture_process",
-      "license": "Apache-2.0",
-      "authority": "machine_truth"
-    },
-    {
-      "path": "machine/file_registry.json",
-      "class": "machine_contract",
-      "domain": "architecture_process",
-      "license": "Apache-2.0",
-      "authority": "machine_truth"
-    },
-    {
       "path": "machine/protocol_evolution_policy.json",
       "class": "machine_truth",
       "domain": "architecture_process",
