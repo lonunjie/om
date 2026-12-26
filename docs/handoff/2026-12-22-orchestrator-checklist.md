@@ -101,6 +101,8 @@ a real iPhone or Android phone, a screen reader.
 | A choice card's and a quote's accessible name carries less than all their text | open | the label shown first is in the name; an automated check still flags them |
 | A caller's microphone and camera looked off after a video call connected, in a test browser | open | seen once in the walk with fake devices; the call tests hear the caller, so it may be the walk; check on real phones |
 | Very long names in a header at large text | open | cut after two lines, sometimes in the middle of a word |
+| The forward panel stays open on Escape when there is no other chat to forward to | open | seen in the walk |
+| The Beacon settings pages say both "Beacon" and "delivery service" | open | pick one wording |
 
 ## 7. Release preparation
 | Item | State | Note |
