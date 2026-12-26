@@ -376,9 +376,12 @@ pub enum IntentBody {
     UnblockPerson {
         person_id: PersonId,
     },
+    /// Send the contact card `person_id` shares into the 1:1 chat `conversation_id` (ADR-0401). Only scope `full` is
+    /// built: the card is whole or not sent.
     ShareContact {
         person_id: PersonId,
         scope: ShareScope,
+        conversation_id: ConversationId,
     },
     SuspendDevice {
         device_id: DeviceId,
@@ -549,6 +552,16 @@ pub enum IntentBody {
         #[serde(default)]
         nickname: Option<String>,
     },
+    /// Let contacts share this person's contact card, or stop (ADR-0401). Off by default; turning it off makes every
+    /// card shared so far stop working.
+    SetContactSharing {
+        enabled: bool,
+    },
+    /// The person pressed Connect on a shared contact card: send that person a message request (ADR-0401).
+    ConnectContactCard {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
     /// This person's own profile photo (ADR-0357): both fields set it (hex of a WebP, JPEG or PNG of at most 32 KiB,
     /// already resized and stripped of metadata on the device), neither removes it. It is sent only to contacts, inside
     /// their 1:1 sessions. Not destructive.
@@ -714,6 +727,8 @@ impl IntentBody {
             IntentBody::SetStrictDeviceNotice { .. } => "SetStrictDeviceNotice",
             IntentBody::SetContactNickname { .. } => "SetContactNickname",
             IntentBody::SetProfilePhoto { .. } => "SetProfilePhoto",
+            IntentBody::SetContactSharing { .. } => "SetContactSharing",
+            IntentBody::ConnectContactCard { .. } => "ConnectContactCard",
             IntentBody::RevokeDevice { .. } => "RevokeDevice",
             IntentBody::StartRecovery { .. } => "StartRecovery",
             IntentBody::VetoRecovery { .. } => "VetoRecovery",
@@ -840,6 +855,10 @@ pub enum Query {
     GetAddresses {
         ctx: ProfileExecutionContext,
     },
+    /// Whether contacts may share this person's contact card (ADR-0401).
+    GetContactSharing {
+        ctx: ProfileExecutionContext,
+    },
     /// The mailboxes this install polls for these chats (ADR-0311), so the host can stop closed-app alerts for a muted
     /// chat: a one-to-one chat's relationship mailboxes, a Room's route queues (ADR-0311 amendment). Unknown ids give
     /// nothing.
@@ -937,6 +956,7 @@ impl Query {
             | Query::GetRecoveryKey { ctx, .. }
             | Query::GetInvite { ctx, .. }
             | Query::GetAddresses { ctx }
+            | Query::GetContactSharing { ctx }
             | Query::GetConversationMailboxes { ctx, .. }
             | Query::GetAddressLookup { ctx, .. }
             | Query::CheckAddress { ctx, .. }
@@ -1054,6 +1074,9 @@ pub struct ConversationSummary {
     /// This person was added without asking because they used an invite set to do that (ADR-0361). Omitted when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub joined_by_invite: bool,
+    /// This person lets contacts share their card and it can be sent on (ADR-0401). Omitted when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shareable_contact: bool,
     /// Changes whenever the contact's profile photo changes (ADR-0357); omitted when there is none. Read the photo
     /// with `GetPhoto`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1356,6 +1379,41 @@ pub struct PresentationView {
     pub location_card: Option<LocationCardView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link_preview: Option<LinkPreviewView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contact_card: Option<ContactCardView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContactSharingView {
+    pub enabled: bool,
+}
+
+/// Where a shared contact card stands for the person looking at it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ContactCardState {
+    /// It can be connected to.
+    Connect,
+    /// A request was already sent from this card.
+    Requested,
+    /// This person is already a contact.
+    Contact,
+    /// It is this person's own card.
+    Own,
+    /// This person shared it; nothing to press.
+    Shared,
+    Expired,
+}
+
+/// Someone's contact card shared into a chat (ADR-0401). `name` is what its subject calls themselves; it is signed by
+/// the card's own key and proves nothing about who they are.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContactCardView {
+    pub name: String,
+    pub expires_at: u64,
+    pub state: ContactCardState,
 }
 
 /// A sender-built link card (ADR-0320). Nothing here was fetched by this device; `host` is read from `url` itself.
@@ -1392,6 +1450,9 @@ pub struct IntroductionRequest {
     /// False when it came through an invite link this profile made.
     #[serde(default)]
     pub via_address: bool,
+    /// True when the request came through this profile's contact card, which a contact passed on (ADR-0401).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub via_contact_card: bool,
     /// Blocked while pending (ADR-0362): not waiting for an answer, and can be unblocked until it expires.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocked: bool,

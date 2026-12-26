@@ -607,9 +607,20 @@ const SPECS: Readonly<Record<string, Spec>> = {
     return { intent: (ctx, op) => ({ kind: "AcceptIntroduction", ctx, operationId: op, requestId: r }) };
   } },
   "share-contact": { destructive: false, parse: (p) => {
-    const person = id(p["personId"]); const scope = oneOf(p["scope"], ["name_only", "full"]);
-    if (person === null || scope === null) return null;
-    return { intent: (ctx, op) => ({ kind: "ShareContact", ctx, operationId: op, personId: asPersonId(person), scope }) };
+    const person = id(p["personId"]); const scope = oneOf(p["scope"], ["name_only", "full"]); const to = id(p["conversationId"]);
+    if (person === null || scope === null || to === null) return null;
+    return { intent: (ctx, op) => ({ kind: "ShareContact", ctx, operationId: op, personId: asPersonId(person), scope, conversationId: asConversationId(to) }) };
+  } },
+  // Turning sharing off only takes something back, and on is off by default: neither needs a Core confirmation (ADR-0401).
+  "set-contact-sharing": { destructive: false, parse: (p) => {
+    const enabled = p["enabled"];
+    if (typeof enabled !== "boolean") return null;
+    return { intent: (ctx, op) => ({ kind: "SetContactSharing", ctx, operationId: op, enabled }) };
+  } },
+  "connect-contact-card": { destructive: false, parse: (p) => {
+    const conversation = id(p["conversationId"]); const message = id(p["messageId"]);
+    if (conversation === null || message === null) return null;
+    return { intent: (ctx, op) => ({ kind: "ConnectContactCard", ctx, operationId: op, conversationId: asConversationId(conversation), messageId: asMessageId(message) }) };
   } },
   "clear-adaptive-navigation": { destructive: false, parse: () => ({ intent: (ctx, op) => ({ kind: "ClearAdaptiveNavigation", ctx, operationId: op }) }) },
   "open-omnibar-result": { destructive: false, parse: (p) => {

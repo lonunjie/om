@@ -13,6 +13,11 @@ pub const EXT_VOICE: &str = "om.voice-note.v1";
 /// A picture, video or voice note to be opened once (ADR-0400). Critical: an app that does not know it refuses the
 /// message rather than keep the file openable.
 pub const EXT_VIEW_ONCE: &str = "om.critical.view-once.v1";
+/// Another person's signed `ContactCapsule`, shared into a 1:1 chat (CONTACT_SHARING; ADR-0401). The text beside it
+/// names them, so an app that does not know this shows that line.
+pub const EXT_CONTACT: &str = "om.contact-card.v1";
+/// The largest capsule carried.
+pub const MAX_CONTACT_BYTES: usize = 16 * 1024;
 pub const EXT_LOCATION: &str = "om.location-card.v1";
 pub const EXT_LINK: &str = "om.link-preview.v1";
 
@@ -60,6 +65,7 @@ pub struct Extensions {
     pub location: Option<Location>,
     pub link: Option<LinkPreview>,
     pub view_once: bool,
+    pub contact: Option<Vec<u8>>,
 }
 
 // ---------------------------------------------------------------------------------------------- encoding
@@ -117,6 +123,10 @@ pub fn extensions_value(ext: &Extensions) -> Option<V> {
     if let Some(l) = &ext.link {
         m.push((EXT_LINK.to_string(), entry(l.value())));
     }
+    if let Some(c) = &ext.contact {
+        let value = V::M(vec![(0, V::U(1)), (1, V::B(c.clone()))]);
+        m.push((EXT_CONTACT.to_string(), entry(value)));
+    }
     if let Some(v) = &ext.voice {
         m.push((EXT_VOICE.to_string(), entry(v.value())));
     }
@@ -128,6 +138,14 @@ pub fn extensions_value(ext: &Extensions) -> Option<V> {
         ));
     }
     (!m.is_empty()).then_some(V::TM(m))
+}
+
+fn parse_contact(v: &V) -> Option<Vec<u8>> {
+    if v.get(0).ok()?.u().ok()? != 1 {
+        return None;
+    }
+    let c = v.get(1).ok()?.b().ok()?;
+    (!c.is_empty() && c.len() <= MAX_CONTACT_BYTES).then(|| c.to_vec())
 }
 
 fn parse_voice(v: &V) -> Option<Voice> {
@@ -266,13 +284,14 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
         };
         let value = e.get(1).ok()?;
         match id.as_str() {
-            EXT_VOICE | EXT_LOCATION | EXT_LINK if critical => return None,
+            EXT_VOICE | EXT_LOCATION | EXT_LINK | EXT_CONTACT if critical => return None,
             // Registered critical: the wrong flag or any other value refuses the message.
             EXT_VIEW_ONCE if critical && *value == V::M(vec![(0, V::U(1))]) => out.view_once = true,
             EXT_VIEW_ONCE => return None,
             EXT_VOICE => out.voice = parse_voice(value),
             EXT_LOCATION => out.location = parse_location(value),
             EXT_LINK => out.link = parse_link(value),
+            EXT_CONTACT => out.contact = parse_contact(value),
             _ if critical => return None, // an unknown critical extension is never half-applied
             _ => {}
         }
@@ -495,6 +514,7 @@ mod tests {
     fn extensions_round_trip_and_bad_values_are_ignored() {
         let ext = Extensions {
             view_once: false,
+            contact: None,
             voice: Some(Voice {
                 attachment_index: 0,
                 waveform: Some(vec![7; 32]),

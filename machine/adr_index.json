@@ -4509,6 +4509,15 @@
       "path": "decisions/ADR-0400-view-once.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0401",
+      "title": "Sharing a contact",
+      "status": "Accepted by operator delegation (Majal, 2026-12-22: the first release has what people expect from other apps)",
+      "date": "2026-12-26",
+      "path": "decisions/ADR-0401-sharing-a-contact.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

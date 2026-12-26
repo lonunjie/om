@@ -327,3 +327,5 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-notes__ask { display: flex; gap: 0.25rem; }
 .om-notes__composer { display: flex; align-items: flex-end; gap: 0.5rem; }
 .om-notes__input { flex: 1; min-width: 0; min-height: 44px; resize: vertical; font: inherit; color: inherit; background: transparent; border: 1px solid var(--om-color-border-strong, currentColor); border-radius: 12px; padding: 0.5rem 0.75rem; }
+.om-contact-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--om-space-2); padding: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); color: var(--om-color-text); }
+.om-contact-card > p { margin: 0; }

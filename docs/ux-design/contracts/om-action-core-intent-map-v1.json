@@ -74,7 +74,7 @@
     {
       "id": "share-contact",
       "path": "core_intent",
-      "intent": "CreateContactCapsule",
+      "intent": "ShareContact",
       "risk": "consequential"
     },
     {

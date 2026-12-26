@@ -37,6 +37,7 @@ fn private_seeds_are_redacted_in_debug_output_of_every_record_that_holds_one() {
         used: false,
         address: None,
         group_link: None,
+        card: false,
         ticket_id: None,
         previous_ticket: None,
         ticket_uses: 0,

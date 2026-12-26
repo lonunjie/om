@@ -13,6 +13,7 @@ import { ArchiveRow } from "./ArchiveRow";
 import type { OrganizeControl } from "./organize";
 import { OrganizeRow } from "./OrganizeRow";
 import { DisappearingRow } from "./DisappearingRow";
+import { ShareContactRow } from "./ContactCard";
 import { NearbyRow } from "./NearbyRow";
 import { TypingSettings } from "./TypingSettings";
 import type { ConversationServices } from "./services";
@@ -23,6 +24,8 @@ export interface ContactDetailProps {
   readonly summary: ConversationSummary;
   readonly ownAccount?: string | undefined;
   readonly copy: ConversationCopy["contact"];
+  /** Sharing this contact's card (ADR-0401). */
+  readonly cardCopy?: ConversationCopy["contactCard"] | undefined;
   readonly onClose: () => void;
   /** Mute this chat on this device (ADR-0311); without it nothing is offered. */
   readonly mute?: MuteControl | undefined;
@@ -35,7 +38,7 @@ export interface ContactDetailProps {
 
 const ACCOUNT_ID = /^[0-9a-f]{64}$/u;
 
-export function ContactDetail({ services, summary, ownAccount, copy, onClose, mute, archive, organize, onMarkedUnread }: ContactDetailProps) {
+export function ContactDetail({ services, summary, ownAccount, copy, cardCopy, onClose, mute, archive, organize, onMarkedUnread }: ContactDetailProps) {
   const op = useOperation(services);
   const [text, setText] = useState(summary.nickname ?? "");
   const [said, setSaid] = useState<"saved" | "cleared" | null>(null);
@@ -76,6 +79,7 @@ export function ContactDetail({ services, summary, ownAccount, copy, onClose, mu
           <p className="om-settings__status" role={status === copy.invalid || status === copy.failed ? "alert" : "status"}>{status}</p>
         </form>
         {summary.disappearAfterS === undefined ? null : <DisappearingRow services={services} summary={summary} seconds={summary.disappearAfterS} copy={copy.disappearing} />}
+        {summary.shareableContact === true && cardCopy !== undefined ? <ShareContactRow services={services} summary={summary} copy={cardCopy} /> : null}
         {mute === undefined ? null : <MuteRow mute={mute} copy={copy.mute} />}
         {organize === undefined ? null : <OrganizeRow organize={organize} copy={copy.organize} onMarkedUnread={() => { onClose(); onMarkedUnread?.(); }} />}
         {archive === undefined ? null : <ArchiveRow archive={archive} copy={copy.archive} />}

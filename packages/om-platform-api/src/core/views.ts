@@ -30,6 +30,8 @@ export interface IntroductionRequest {
   readonly id: string; readonly from: PersonId; readonly displayName: string; readonly verification: VerificationCode;
   /** True when it came through your public address, which anyone who knows it can use; else through an invite link you made. */
   readonly viaAddress?: boolean;
+  /** The request came through this person's contact card, which a contact passed on (ADR-0401). */
+  readonly viaContactCard?: boolean;
   /** Blocked while pending (ADR-0362): not waiting for an answer, and can be unblocked until it expires. */
   readonly blocked?: boolean;
 }
@@ -71,6 +73,8 @@ export interface ConversationSummary {
   readonly blocked?: boolean;
   /** Added without asking, through an invite set to do that (ADR-0361). Absent when false. */
   readonly joinedByInvite?: boolean;
+  /** This person lets contacts share their card, and it can be sent on (ADR-0401). */
+  readonly shareableContact?: boolean;
   /** Changes whenever the contact's profile photo changes (ADR-0357); absent when there is none. Read it with GetPhoto. */
   readonly photoTag?: string;
 }
@@ -167,8 +171,11 @@ export interface LinkPreviewView {
   readonly description?: string;
   readonly imageAttachmentIndex?: number;
 }
+/** Someone's contact card shared into a chat (ADR-0401). `name` is what its subject calls themselves, unchecked. */
+export interface ContactCardView { readonly name: string; readonly expiresAt: number; readonly state: "connect" | "requested" | "contact" | "own" | "shared" | "expired" }
+export interface ContactSharingView { readonly enabled: boolean }
 /** Present only while the message's extensions are valid for the message as it currently reads. */
-export interface PresentationView { readonly voiceNote?: VoiceNoteView; readonly locationCard?: LocationCardView; readonly linkPreview?: LinkPreviewView }
+export interface PresentationView { readonly voiceNote?: VoiceNoteView; readonly locationCard?: LocationCardView; readonly linkPreview?: LinkPreviewView; readonly contactCard?: ContactCardView }
 /**
  * The message a reply answers, as this device can show it. The quoted text is read from the local copy when the timeline is built and is never
  * carried in the reply itself (only the EventID is). When the original is missing, deleted or expired, `available` is false and nothing else is set.

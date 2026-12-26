@@ -111,6 +111,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             used: false,
             address: Some(canonical),
             group_link: None,
+            card: false,
             ticket_id: None,
             previous_ticket: None,
             ticket_uses: 0,

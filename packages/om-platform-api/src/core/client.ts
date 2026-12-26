@@ -6,7 +6,7 @@ import type { ExpressiveApi } from "./expressive";
 import type { GroupApi } from "./groups";
 import type { PrivacyPolicyLevel } from "./intents";
 import type { DevicesView, HistoryTransferView, LinkOfferView, LinkRequestView, RecoveryApprovalOfferView, RecoveryStatusView } from "./devices";
-import type { CallNotice, CallView, AttachmentPlanView, ConfirmationView, DirectOfferView, ConversationSummary, ConversationView, HomeSummary, IntroductionLoad, IntroductionRequest, InviteView, AddressView, AddressLookupView, AddressCheckView, PendingOperationView, ProfileSummary, ReadReceiptsView, ReconnectContactView, RecoveryKeyView } from "./views";
+import type { CallNotice, CallView, AttachmentPlanView, ConfirmationView, DirectOfferView, ConversationSummary, ConversationView, HomeSummary, IntroductionLoad, IntroductionRequest, InviteView, AddressView, ContactSharingView, AddressLookupView, AddressCheckView, PendingOperationView, ProfileSummary, ReadReceiptsView, ReconnectContactView, RecoveryKeyView } from "./views";
 
 export interface GetConversationView { readonly kind: "GetConversationView"; readonly ctx: ProfileExecutionContext; readonly conversationId: ConversationId }
 export interface GetConversationList { readonly kind: "GetConversationList"; readonly ctx: ProfileExecutionContext }
@@ -16,6 +16,7 @@ export interface GetRecoveryKey { readonly kind: "GetRecoveryKey"; readonly ctx:
 export interface GetInvite { readonly kind: "GetInvite"; readonly ctx: ProfileExecutionContext; readonly operationId: OperationId }
 /** This profile's published addresses (ADR-0290). */
 export interface GetAddresses { readonly kind: "GetAddresses"; readonly ctx: ProfileExecutionContext }
+export interface GetContactSharing { readonly kind: "GetContactSharing"; readonly ctx: ProfileExecutionContext }
 /** The mailboxes this install polls for these chats (ADR-0311): a chat's relationship mailboxes, a Room's route queues (its amendment); lowercase hex, sorted. Only the host's push quieting uses them; never shown. */
 export interface GetConversationMailboxes { readonly kind: "GetConversationMailboxes"; readonly ctx: ProfileExecutionContext; readonly conversationIds: readonly ConversationId[] }
 /** The result of a FindAddress operation (`null` until it finished, or once used or expired). */
@@ -53,7 +54,7 @@ export interface GetPhoto { readonly kind: "GetPhoto"; readonly ctx: ProfileExec
 export type CoreQuery =
   | GetConversationView | GetConversationList | GetProfileList | GetIntroductions | GetRecoveryKey | GetInvite | GetHomeSummary
   | GetDevices | GetLinkRequest | GetLinkOffer | GetHistoryTransfer | GetRecoveryStatus | GetRelationshipRestore | GetRecoveryApprovalOffer | GetConfirmation | GetIntroductionLoad
-  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetReadReceipts | GetCallView | GetCallNotices | GetAddresses | GetAddressLookup | CheckAddress | GetConversationMailboxes | GetPhoto;
+  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetReadReceipts | GetCallView | GetCallNotices | GetAddresses | GetContactSharing | GetAddressLookup | CheckAddress | GetConversationMailboxes | GetPhoto;
 
 export interface QueryResultMap {
   GetConversationView: ConversationView;
@@ -64,6 +65,7 @@ export interface QueryResultMap {
   GetRecoveryKey: RecoveryKeyView | null;
   GetInvite: InviteView | null;
   GetAddresses: readonly AddressView[];
+  GetContactSharing: ContactSharingView;
   GetConversationMailboxes: readonly string[];
   GetAddressLookup: AddressLookupView | null;
   CheckAddress: AddressCheckView;

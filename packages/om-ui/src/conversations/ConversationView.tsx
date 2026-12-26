@@ -332,7 +332,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                     ) : <RichText doc={richTextFor?.(item) ?? (item.mentions === undefined || item.mentions.length === 0 ? plainTextToRichText(item.text) : textWithMentions(item.text, item.mentions))} copy={copy.richText}
                       emoji={expressive === undefined ? undefined : (index, fallback, interactive) => <ExpressiveAsset interactive={interactive} key={`${item.text}:${String(index)}`} services={services} surface={expressive} messageId={item.messageId} source={{ kind: "inline", index }} size="inline" fallback={<bdi>{fallback}</bdi>} />}
                     />}
-                    <MessageAttachments services={services} item={item} conversationId={conversationId} copy={copy.attachments} onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }}
+                    <MessageAttachments services={services} item={item} conversationId={conversationId} cardCopy={copy.contactCard} copy={copy.attachments} onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }}
                       reviewPack={expressive === undefined || outgoing || services.client.attachments === undefined ? undefined : {
                         label: expressive.copy.review, open: (index) => {
                           setReceivedPack({ messageId: item.messageId, index, sender: shownName(view.summary) });
@@ -409,7 +409,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       {menuItem === undefined ? null : menu(menuItem)}
       {infoItem?.direction !== "outgoing" ? null : <MessageInfoSheet item={infoItem} copy={copy} onClose={() => { setInfoFor(null); }} />}
       {viewing === null ? null : <PhotoViewer services={services} photos={photosOf(view.timeline, copy.attachments.file)} start={viewing} copy={copy.attachments} onClose={() => { setViewing(null); }} />}
-      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
+      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} cardCopy={copy.contactCard} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
       {expressive !== undefined && receivedPack !== null && view.timeline.some((item) => item.messageId === receivedPack.messageId && item.direction === "incoming")
         ? <ExpressivePickerSheet services={services} surface={expressive} conversationId={conversationId} receivedPack={receivedPack}
             onClose={() => { setReceivedPack(null); }} /> : null}

@@ -2,6 +2,26 @@ import type { ScheduleCopy } from "./Schedule";
 import type { MentionsCopy } from "./MentionPicker";
 import type { AttachmentRefusal, RejectReason, RelationshipStateCode, SecurityNoticeCode, UserActionCode } from "@om/platform-api";
 
+export interface ContactCardCopy {
+  readonly title: string;
+  readonly heading: (name: string) => string;
+  readonly unchecked: string;
+  readonly sameName: string;
+  readonly connect: string;
+  readonly requested: string;
+  readonly contact: string;
+  readonly own: string;
+  readonly expired: string;
+  readonly failed: string;
+  readonly share: string;
+  readonly shareTo: string;
+  readonly to: (name: string) => string;
+  readonly none: string;
+  readonly sent: (name: string) => string;
+  readonly shareFailed: string;
+  readonly setting: { readonly heading: string; readonly label: string; readonly hint: string; readonly failed: string };
+}
+
 /** All user-visible strings for the conversation slice. Components contain no copy; callers supply (localized) text. */
 export interface ConversationCopy {
   readonly list: {
@@ -361,6 +381,8 @@ export interface ConversationCopy {
   };
   /** The one switch for read receipts (ADR-0388). */
   readonly readReceipts: { readonly heading: string; readonly label: string; readonly hint: string; readonly unavailable: string; readonly failed: string };
+  /** Sharing a contact (ADR-0401). */
+  readonly contactCard: ContactCardCopy;
   /** The quiet line under the timeline while the other person's typing hint is up: "Ana is typing". */
   readonly typingNow: (name: string) => string;
   readonly composer: {
@@ -403,6 +425,8 @@ export interface ConversationCopy {
     readonly undo: string;
     /** Instead of `hint` when the request came through the public address. */
     readonly addressHint: string;
+    /** The request came through the person's own contact card (ADR-0401). */
+    readonly cardHint: string;
     readonly pending: string;
     readonly done: string;
     readonly rejected: Readonly<Record<RejectReason, string>>;

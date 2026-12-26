@@ -137,7 +137,7 @@ export function MessageRequest({ services, request, copy, contacts, sameName, sa
       {same === null || sameNameCopy === undefined ? null : <PatternAvatar seed={request.id} />}
       <Text as="p" className="om-request__sender"><bdi>{same === null || sameNameCopy === undefined ? request.displayName : sameNameCopy.of(request.displayName, same.index, same.of)}</bdi> <span className="om-request__unknown">{c.unknownSender}</span>{request.verification === "unverified" ? <> <span className="om-request__unverified" data-verification="unverified">{c.unverified}</span></> : null}</Text>
       {same === null || sameNameCopy === undefined ? null : <Text as="p" size="sm" tone="secondary" className="om-group-samename" data-samename={same.kind}><bdi>{requestLine(sameNameCopy, same)}</bdi></Text>}
-      <Text as="p" size="sm" tone="secondary">{request.viaAddress === true ? c.addressHint : c.hint}</Text>
+      <Text as="p" size="sm" tone="secondary">{request.viaContactCard === true ? c.cardHint : request.viaAddress === true ? c.addressHint : c.hint}</Text>
       {phase === "held" && held?.choice === "accept" ? (
         <div ref={undoRef} className="om-request__held">
           <p className="om-request__holding" role="status">{c.added}</p>

@@ -142,7 +142,7 @@ interface MutableMessage {
 /** Core's offered disappearing timers (ADR-0318). */
 const DISAPPEAR_TIMERS_S: readonly number[] = [300, 3_600, 28_800, 86_400, 604_800, 2_419_200];
 
-interface ConversationState { id: ConversationId; personId: PersonId; displayName: string; nickname?: string; allowCalls?: boolean; disappearAfterS?: number; messages: MutableMessage[]; peerRecovery?: PeerRecoveryView }
+interface ConversationState { id: ConversationId; personId: PersonId; displayName: string; nickname?: string; allowCalls?: boolean; disappearAfterS?: number; messages: MutableMessage[]; peerRecovery?: PeerRecoveryView; shareableContact?: boolean }
 const peerLive = (c: ConversationState): boolean => c.peerRecovery?.state === "waiting" || c.peerRecovery?.state === "ready";
 interface ProfileState {
   label: string;
@@ -164,6 +164,7 @@ interface ProfileState {
   readReceipts?: boolean;
   /** The person's own profile photo as a data URL (ADR-0357); the simulator has no contact to send it to. */
   myPhoto?: string;
+  shareContact?: boolean;
 }
 interface OpRecord {
   operationId: OperationId; profileId: ProfileId; intent: CoreIntent; outcome: OutcomeClass; messageId: MessageId | null;
@@ -324,6 +325,8 @@ export function createHarness(options: HarnessOptions = {}): Harness {
           const available = s.privacyLevel === "recommended";
           return { on: available && s.readReceipts === true, available };
         }
+        case "GetContactSharing":
+          return { enabled: stateFor(q.ctx).shareContact === true };
         case "GetPhoto": {
           const s = stateFor(q.ctx);
           return q.conversationId === undefined ? s.myPhoto ?? null : null;
@@ -673,6 +676,24 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         if (mediaType === undefined && data === undefined) { delete st.myPhoto; return record(intent, { kind: "Committed" }); }
         if (mediaType === undefined || data === undefined || !["image/webp", "image/jpeg", "image/png"].includes(mediaType) || !/^([0-9a-f]{2}){16,32768}$/.test(data)) return rejected("invalid");
         st.myPhoto = `data:${mediaType};base64,${btoa(String.fromCharCode(...(data.match(/../g) ?? []).map((h) => parseInt(h, 16))))}`;
+        return record(intent, { kind: "Committed" });
+      }
+      case "SetContactSharing":
+        st.shareContact = intent.enabled;
+        return record(intent, { kind: "Committed" });
+      case "ShareContact": {
+        const subject = [...st.conversations.values()].find((c) => c.personId === intent.personId && c.id !== intent.conversationId);
+        if (subject?.shareableContact !== true || intent.scope !== "full") return rejected("not_found");
+        const to = conversationFor(intent.ctx, st, intent.conversationId);
+        if (!to) return rejected("not_found");
+        to.messages.push({ messageId: asMessageId(`card-${intent.operationId}`), operationId: intent.operationId, direction: "outgoing", text: `Contact: ${subject.displayName}`, sentAt: clock(), delivery: { state: "sent" }, presentation: { contactCard: { name: subject.displayName, expiresAt: clock() + 86_400_000, state: "shared" } } });
+        return record(intent, { kind: "Committed" });
+      }
+      case "ConnectContactCard": {
+        const target = conversationFor(intent.ctx, st, intent.conversationId)?.messages.find((m) => m.messageId === intent.messageId);
+        const card = target?.presentation?.contactCard;
+        if (target === undefined || card?.state !== "connect") return rejected("not_found");
+        target.presentation = { ...target.presentation, contactCard: { ...card, state: "requested" } };
         return record(intent, { kind: "Committed" });
       }
       case "SetContactNickname": {

@@ -4955,17 +4955,19 @@ impl<R: RngCore + CryptoRng> Core<R> {
                                 )
                                 .chain(rel.messages.iter().filter(|m| !m.deleted && !m.lane).map(
                                     |m| {
-                                        self.overlay_transfers(
-                                            ctx,
-                                            timeline_item(
-                                                m,
-                                                &rel.messages,
-                                                &st.app.direct_offers,
-                                                false,
-                                                &me_hex,
-                                                reads,
-                                            ),
-                                        )
+                                        let mut item = timeline_item(
+                                            m,
+                                            &rel.messages,
+                                            &st.app.direct_offers,
+                                            false,
+                                            &me_hex,
+                                            reads,
+                                        );
+                                        if m.ext.is_some() {
+                                            let now_s = self.clock.now_ms() / 1000;
+                                            crate::flows::fill_card(&mut item, m, &st.app, now_s);
+                                        }
+                                        self.overlay_transfers(ctx, item)
                                     },
                                 ))
                                 .collect(),
@@ -4990,6 +4992,11 @@ impl<R: RngCore + CryptoRng> Core<R> {
                                     .invites
                                     .get(&i.invite_operation_id)
                                     .is_some_and(|r| r.address.is_some()),
+                                via_contact_card: st
+                                    .app
+                                    .invites
+                                    .get(&i.invite_operation_id)
+                                    .is_some_and(|r| r.card),
                                 blocked: i.blocked,
                             })
                             .collect();
@@ -5034,6 +5041,9 @@ impl<R: RngCore + CryptoRng> Core<R> {
                         Ok(to(&v))
                     }
                     Query::GetAddresses { .. } => Ok(to(&crate::flows::address_views(st))),
+                    Query::GetContactSharing { .. } => Ok(to(&ContactSharingView {
+                        enabled: st.app.share_contact,
+                    })),
                     Query::GetConversationMailboxes {
                         conversation_ids, ..
                     } => Ok(to(&conversation_mailboxes(st, conversation_ids))),
@@ -5200,6 +5210,9 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
         closed: r.peer_closed_at.is_some(),
         blocked: r.blocked,
         joined_by_invite: r.joined_by_invite,
+        shareable_contact: r.state == RelState::Active
+            && !r.blocked
+            && crate::flows::held_card(app, &r.id).is_some(),
         photo_tag: app
             .peer_photos
             .get(&r.id)
@@ -5415,6 +5428,7 @@ fn restored_summary(r: &RestoredChat) -> ConversationSummary {
         closed: false,
         blocked: false,
         joined_by_invite: false,
+        shareable_contact: false,
         photo_tag: None,
         relationship: RelationshipStateCode::Restored,
     }

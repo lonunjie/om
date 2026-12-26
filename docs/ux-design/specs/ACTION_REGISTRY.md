@@ -221,6 +221,8 @@ Additional V1 semantic actions include at least:
 | `retract-publication-post` | Publication post | destructive | retraction, not guaranteed Internet erasure |
 | `set-disappearing-policy` | conversation | consequential | lifecycle policy, honest erasure wording |
 | `share-contact` | PersonRecord | consequential | creates ContactCapsule/provenance |
+| `set-contact-sharing` | OwnMessenger | reversible | lets contacts share this person's card (ADR-0401) |
+| `connect-contact-card` | Message | consequential | sends a message request from a shared card (ADR-0401) |
 | `send-message-request` | person/intro target | consequential | ordinary first-contact flow |
 | `block-person` | person | consequential | scope/policy explicit |
 | `report-content` | selected evidence | consequential | selective EvidencePackage; no universal moderator implied |

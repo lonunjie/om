@@ -406,3 +406,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0398 — A sound for new messages](ADR-0398-a-sound-for-new-messages.md)
 - [ADR-0399 — Sending GIFs](ADR-0399-sending-gifs.md)
 - [ADR-0400 — View once](ADR-0400-view-once.md)
+- [ADR-0401 — Sharing a contact](ADR-0401-sharing-a-contact.md)

@@ -21,6 +21,7 @@ pub const LBL_DESCRIPTOR_SIG: &str = "OM-CONTACT-DESCRIPTOR-SIG-v1";
 pub const LBL_TICKET_SIG: &str = "OM-INTRO-TICKET-SIG-v1";
 pub const LBL_PAYLOAD_SIG: &str = "OM-MESSAGE-REQUEST-PAYLOAD-SIG-v1";
 pub const LBL_BINDING_SIG: &str = "OM-INTRO-IDENTITY-BINDING-SIG-v1";
+pub const LBL_CAPSULE_SIG: &str = "OM-CONTACT-CAPSULE-SIG-v1";
 
 /// Core-local labels (not wire registry labels; they never leave the profile except as the link digest).
 const HKDF_SALT: &[u8] = b"om-core:intro-identity/v0";
@@ -80,6 +81,7 @@ pub fn parse_link_token(raw: &[u8]) -> Option<LinkToken> {
 }
 
 pub const TYPE_DESCRIPTOR: u64 = 11;
+pub const TYPE_CAPSULE: u64 = 12;
 pub const TYPE_TICKET: u64 = 15;
 pub const TYPE_PAYLOAD: u64 = 20;
 pub const TYPE_BINDING: u64 = 21;

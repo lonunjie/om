@@ -77,6 +77,7 @@ export const SETTINGS_REGISTRY = [
   // One switch for both directions, off until the person turns it on (ADR-0388).
   { key: "privacy.readReceipts", kind: "setting", default: false, page: "privacy", section: "protection", tier: 2, adr: "ADR-0388" },
   { key: "privacy.linkPreviews", kind: "setting", default: false, page: "privacy", section: "protection", tier: 2, adr: "ADR-0327" },
+  { key: "privacy.contactSharing", kind: "setting", default: false, page: "privacy", section: "protection", tier: 2, adr: "ADR-0401" },
   { key: "privacy.recoveryKey", kind: "action", page: "privacy", section: "recovery", tier: 1, adr: "ADR-0111" },
   { key: "privacy.safetyCode", kind: "action", page: "privacy", section: "recovery", tier: 1, adr: "ADR-0205" },
 

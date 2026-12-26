@@ -124,6 +124,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 used: false,
                 address: None,
                 group_link: Some(join_ref.to_string()),
+                card: false,
                 ticket_id: None,
                 previous_ticket: None,
                 ticket_uses: 0,

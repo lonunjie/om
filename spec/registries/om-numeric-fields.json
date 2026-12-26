@@ -4115,6 +4115,34 @@
         }
       ]
     },
+    "ContactCardV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "version",
+          "type": {
+            "uint": [
+              1,
+              1
+            ]
+          },
+          "req": true,
+          "note": "ADR-0401"
+        },
+        {
+          "key": 1,
+          "name": "capsule",
+          "type": {
+            "bstr": [
+              1,
+              16384
+            ]
+          },
+          "req": true,
+          "note": "the subject's signed-ContactCapsule exactly as signed; a receiver verifies it with the key it names and shows nothing if that fails"
+        }
+      ]
+    },
     "LinkPreviewV1Extension": {
       "fields": [
         {
@@ -14734,6 +14762,17 @@
       "wave": "W1",
       "adr": "ADR-0400",
       "note": "one picture, video or voice note in a 1:1 message.create, opened once by the receiver. A device that does not know it refuses the message rather than keep the file openable"
+    },
+    {
+      "name": "om.contact-card.v1",
+      "object": "ConversationEvent",
+      "critical": false,
+      "value": {
+        "ref": "ContactCardV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0401",
+      "note": "non-critical: a ContactCapsule its subject chose to let contacts share (CONTACT_SHARING; ADR-0033), in a 1:1 message.create whose text names them; an app that does not know it shows the text"
     },
     {
       "name": "om.link-preview.v1",

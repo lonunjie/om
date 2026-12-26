@@ -22,7 +22,9 @@ use crate::state::*;
 use std::sync::OnceLock;
 
 mod calls;
+mod contact_card;
 pub(crate) use calls::eligible_call_device;
+pub(crate) use contact_card::{fill_card, held_card};
 mod address;
 pub(crate) use address::{address_views, lookup_view};
 mod blobs;
@@ -1237,6 +1239,18 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 conversation_id,
                 nickname,
             } => self.set_contact_nickname(conversation_id, nickname.as_deref()),
+            IntentBody::SetContactSharing { enabled } => self.set_contact_sharing(*enabled),
+            IntentBody::ShareContact {
+                person_id,
+                scope: ShareScope::Full,
+                conversation_id,
+            } => {
+                return self.share_contact(op, conversation_id, person_id);
+            }
+            IntentBody::ConnectContactCard {
+                conversation_id,
+                message_id,
+            } => self.connect_contact_card(op, conversation_id, message_id),
             IntentBody::SetProfilePhoto { media_type, data } => {
                 self.set_profile_photo(media_type.as_deref(), data.as_deref())
             }
@@ -1432,6 +1446,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .filter(|(_, i)| !i.revoked && (!i.used || i.reusable()))
             .map(|(k, _)| k.clone())
             .collect();
+        self.st.app.share_contact = false;
         for invite in live {
             let _ = self.revoke_invite(&format!("{op}:close:{invite}"), &invite);
         }
@@ -1623,6 +1638,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 used: false,
                 address: None,
                 group_link: None,
+                card: false,
                 ticket_id: None,
                 previous_ticket: None,
                 ticket_uses: 0,
@@ -3284,6 +3300,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.refresh_wrappers();
         self.prune_ended_keys();
         self.sync_photos();
+        self.maintain_contact_card();
         let active: Vec<String> = self
             .st
             .app
@@ -3648,6 +3665,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 Purpose::PutInvite { operation_id }
                 | Purpose::RevokeInvite { operation_id }
                 | Purpose::ResolveInvite { operation_id, .. }
+                | Purpose::ResolveContactCard { operation_id, .. }
                 | Purpose::ResolveAddressDomain { operation_id, .. }
                 | Purpose::ResolveAddress { operation_id, .. } => {
                     Some((operation_id.clone(), None, None))
@@ -4098,6 +4116,19 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 address,
             } => {
                 let out = self.on_well_known(&operation_id, &address, &bytes.unwrap_or_default());
+                self.set_outcome(&operation_id, out);
+            }
+            Purpose::ResolveContactCard {
+                operation_id,
+                share_id,
+                intro_digest,
+            } => {
+                let out = self.on_contact_card_resolved(
+                    &operation_id,
+                    &share_id,
+                    &intro_digest,
+                    &bytes.unwrap_or_default(),
+                );
                 self.set_outcome(&operation_id, out);
             }
             Purpose::ResolveAddress {
@@ -4690,7 +4721,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return;
         }
         // A reusable address takes one request per requester; the same intro key again is a retry, not a second person.
-        if inv.address.is_some()
+        if (inv.address.is_some() || inv.card)
             && self.st.app.intros.values().any(|r| {
                 r.invite_operation_id == invite_op && r.peer_intro_pk == hex(&peer_intro_pk)
             })
@@ -5198,6 +5229,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 !sibling && self.on_lan_fetch_grant(conv, sender, &p)
             }
             photo::KIND_PROFILE_PHOTO => !sibling && self.on_profile_photo(conv, &p),
+            contact_card::KIND_CONTACT_CARD => !sibling && self.on_contact_card(conv, &sender, &p),
             KIND_ENROLLED => {
                 sibling
                     && match self.on_enrolled(&p) {

@@ -125,6 +125,9 @@ pub struct InviteRec {
     /// A group link this device answers (ADR-0373), by its `join_ref`. Reusable like an address.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_link: Option<Hex>,
+    /// The record behind this person's shared contact card (ADR-0401): reusable, rotating tickets, no address.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub card: bool,
     /// The current ticket of a published address (same first 8 bytes as `invite_id`); absent for an invite.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ticket_id: Option<Hex>,
@@ -148,9 +151,9 @@ pub struct InviteRec {
 }
 
 impl InviteRec {
-    /// Many requests come through it, on rotating tickets: a published address or a group link.
+    /// Many requests come through it, on rotating tickets: a published address, a group link or a contact card.
     pub fn reusable(&self) -> bool {
-        self.address.is_some() || self.group_link.is_some()
+        self.address.is_some() || self.group_link.is_some() || self.card
     }
 
     /// The ticket ids a request may carry: the invite's own id, or a published address's current and previous ticket.
@@ -1052,6 +1055,12 @@ pub enum Purpose {
         operation_id: OperationId,
         address: String,
     },
+    /// The record a shared contact card names, asked when the person pressed Connect (ADR-0401).
+    ResolveContactCard {
+        operation_id: OperationId,
+        share_id: Hex,
+        intro_digest: Hex,
+    },
     ResolveInvite {
         operation_id: OperationId,
         invite_id: Hex,
@@ -1433,6 +1442,16 @@ pub struct ProfilePhoto {
     pub data: Option<Hex>,
 }
 
+/// A contact's shared card as this device holds it; `capsule` is `None` once they turned sharing off.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PeerCard {
+    pub seq: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capsule: Option<Hex>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppState {
@@ -1669,6 +1688,25 @@ pub struct AppState {
     /// a version with no `data` is a removal. Additive: absent in older records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub my_photo: Option<ProfilePhoto>,
+    /// The person lets contacts share their contact card (ADR-0401). Off by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub share_contact: bool,
+    /// The signed `ContactCapsule` contacts hold while sharing is on, and the sequence that orders its changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_card: Option<Hex>,
+    #[serde(default)]
+    pub my_card_expires_s: u64,
+    #[serde(default)]
+    pub card_seq: u64,
+    /// The `card_seq` each contact device was handed, keyed like `photo_sent`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_sent: BTreeMap<String, u64>,
+    /// The cards contacts handed this person, by `ConversationID/sender device`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub peer_cards: BTreeMap<String, PeerCard>,
+    /// Cards this person pressed Connect on: share id to the ConversationID that started.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_connects: BTreeMap<String, String>,
     /// View-once messages this person has opened, so a copy that arrives later cannot be opened again (ADR-0400).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub opened_once: BTreeSet<String>,

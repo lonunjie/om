@@ -1,3 +1,8 @@
+# 2026-12-26 PHT — Sharing a contact (not released)
+
+- **Share a contact** ([ADR-0401](decisions/ADR-0401-sharing-a-contact.md)): if a person turns on contact sharing (off by default, Settings, Privacy), their contacts can pass their card to someone else, who can ask to connect. Nothing is sent until that person presses Connect. Turning sharing off stops every card already shared.
+- Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-26 PHT — View once (not released)
 
 - **View once** ([ADR-0400](decisions/ADR-0400-view-once.md)): send a photo, video or voice recording that the other person can open a single time, in a one-to-one chat. It is not backed up, forwarded or exported, and a screenshot can still keep it. An older app does not show such a message.

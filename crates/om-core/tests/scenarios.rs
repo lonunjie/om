@@ -687,6 +687,7 @@ fn destructive_and_unbuilt_intents_fail_closed() {
         IntentBody::ShareContact {
             person_id: "p".into(),
             scope: ShareScope::NameOnly,
+            conversation_id: "c".into(),
         },
     );
     assert_eq!(
