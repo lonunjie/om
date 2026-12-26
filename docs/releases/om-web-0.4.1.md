@@ -10,6 +10,7 @@ These notes are written ahead of the release. Nothing has been signed or publish
 
 - The setup button now says **Continue to Cloudflare**, with Google or Apple named under it. The heading is **Let's set up your Beacon**, and **What is a Beacon?** under it opens a short explanation with a link to [`HOW_OM_WORKS.md`](../HOW_OM_WORKS.md).
 - Someone who came by an invitation or a group link and reaches setup sees these same words, and is still told who invited them. A guest still chats first.
+- Someone who came by a group link is told there that they can ask to join once set up.
 - **You already use OM:** when the sign-in finds an OM Beacon already in the Cloudflare account, nothing is made by itself. The person can add this device to the OM they use (the code and six digits), recover it on the same Beacon if the other device is lost, start over on it after an explicit confirmation, or say someone else uses that Cloudflare account.
 - **I already use OM**, on the first setup page: scan or type the code from your other device, compare the six digits, and the new device uses your Beacon. No sign-in, and nothing to set up. The device you set your Beacon up on is the one that has to approve. Update OM on that device first: an older app adds the new device without letting it into the Beacon.
 - **An invited person who already uses OM** is asked before a new account is made, and can still switch to their existing OM afterwards.

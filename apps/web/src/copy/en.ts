@@ -4057,6 +4057,8 @@ export const discoveryCopy: DiscoveryCopy = {
  */
 export const joinInviteCopy = {
   heading: (name: string | null): string => (name === null ? "You\u2019re invited" : `${name} invited you`),
+  /** Setup opened from a group link (ADR-0373): the link names nobody, so say what comes after setup. */
+  groupHeading: "You\u2019re invited to a group. Set up first, then ask to join",
   nameLabel: "Your name",
   namePlaceholder: "Your name",
   nameMissing: "Type the name your friend should see.",

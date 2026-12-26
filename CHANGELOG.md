@@ -1,3 +1,8 @@
+# 2026-12-27 PHT — Group link setup says what comes next (not released)
+
+- **Joining by a group link**: someone setting up from a group link is told they can ask to join once set up. Nothing else changed.
+- Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-26 PHT — View once in groups (not released)
 
 - **View once in groups** ([ADR-0404](decisions/ADR-0404-view-once-in-groups.md)): each member can open the photo, video or voice recording one time. A screenshot can still keep it.

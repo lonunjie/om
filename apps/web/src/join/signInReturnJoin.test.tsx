@@ -107,3 +107,10 @@ it("everyone who reaches setup sees the same words, and an invited person is tol
   expect(screen.getByRole("button", { name: beaconExplainerCopy.open })).toBeTruthy();
   expect(screen.getByRole("button", { name: words.start })).toBeTruthy();
 });
+
+it("someone who opened a group link is told they can ask to join once set up", async () => {
+  setPendingGroupLink("https://app.example/#group/x");
+  load(new Map(), "https://app.example/");
+  expect(await screen.findByText(joinInviteCopy.groupHeading)).toBeTruthy();
+  expect(screen.getByRole("button", { name: words.start })).toBeTruthy();
+});

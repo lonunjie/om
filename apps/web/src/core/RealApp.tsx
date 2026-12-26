@@ -584,7 +584,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   // Not on an invite: the invitation lives in this tab's address and would be lost on the way.
   if (homeScreenFirst) return <HomeScreenFirst copy={homeScreenFirstCopy} frame={onboardingCopy.frame} onContinueAnyway={() => { skipHomeScreenFirst(); setHomeScreenFirst(false); }} />;
   // ADR-0376: everyone who reaches setup sees the same words; someone who came by a link is also still told who invited them.
-  const invitedBy = pass !== null || token !== null || groupLink !== null ? joinInviteCopy.heading(getPendingInviteExtras().name) : undefined;
+  const invitedBy = pass !== null || token !== null ? joinInviteCopy.heading(getPendingInviteExtras().name) : groupLink !== null ? joinInviteCopy.groupHeading : undefined;
   // ADR-0186: nobody starts without a delivery service of their own, not even someone who opened an invite link.
   if (first && waitingServices !== undefined) return (
     <>
