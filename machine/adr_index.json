@@ -1647,7 +1647,8 @@
         "ADR-0155",
         "ADR-0156",
         "ADR-0194",
-        "ADR-0222"
+        "ADR-0222",
+        "ADR-0407"
       ]
     },
     {
@@ -1732,7 +1733,8 @@
         "ADR-0157",
         "ADR-0163",
         "ADR-0176",
-        "ADR-0224"
+        "ADR-0224",
+        "ADR-0407"
       ]
     },
     {
@@ -4573,6 +4575,18 @@
       "date": "2026-12-27",
       "path": "decisions/ADR-0406-pictures-heic-and-smaller-photos.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0407",
+      "title": "A file asked for again from your own device",
+      "status": "Accepted. Asked for by the operator (Majal, 2026-12-27: \"Is there a way for devices of the same account to auto sync files? Or when needed?\"",
+      "date": "2026-12-27",
+      "path": "decisions/ADR-0407-a-file-asked-for-again-from-your-own-device.md",
+      "amends": [
+        "ADR-0150",
+        "ADR-0156"
+      ],
       "amended_by": []
     }
   ]

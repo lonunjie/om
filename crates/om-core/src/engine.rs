@@ -1530,6 +1530,76 @@ impl<R: RngCore + CryptoRng> Core<R> {
         ))
     }
 
+    /// Ask the account's other devices to put back a file one of them sent, after the Beacon stopped holding it
+    /// (ADR-0407). `false` when the file was not sent by another device of ours, or there is none to ask.
+    pub fn ask_for_file(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        message_id: &str,
+        index: usize,
+    ) -> Result<(bool, Step), CoreError> {
+        self.slot(ctx)?;
+        let (asked, commit) =
+            self.txn(&ctx.profile_id, |tx| Ok(tx.ask_for_file(message_id, index)))?;
+        Ok((
+            asked,
+            Step {
+                commit,
+                handle: None,
+            },
+        ))
+    }
+
+    /// The BlobIDs of files another of our devices asked this one for.
+    pub fn file_wants(&self, ctx: &ProfileExecutionContext) -> Result<Vec<String>, CoreError> {
+        Ok(self
+            .slot(ctx)?
+            .state
+            .app
+            .blob_wants
+            .iter()
+            .cloned()
+            .collect())
+    }
+
+    /// The host's sealed copy of an asked-for file, or `None` when it kept none. `true` when an upload was queued; the
+    /// host stages the bytes before it performs that upload, as for any other.
+    pub fn answer_file_want(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        blob_id: &str,
+        ciphertext: Option<&[u8]>,
+    ) -> Result<(bool, Step), CoreError> {
+        self.slot(ctx)?;
+        let (queued, commit) = self.txn(&ctx.profile_id, |tx| {
+            Ok(tx.answer_file_want(blob_id, ciphertext))
+        })?;
+        Ok((
+            queued,
+            Step {
+                commit,
+                handle: None,
+            },
+        ))
+    }
+
+    /// Whether the host should keep its sealed copy of an uploaded file (ADR-0407).
+    pub fn keeps_file(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        blob_id: &str,
+    ) -> Result<(bool, Step), CoreError> {
+        self.slot(ctx)?;
+        let (keep, commit) = self.txn(&ctx.profile_id, |tx| Ok(tx.keeps_file(blob_id)))?;
+        Ok((
+            keep,
+            Step {
+                commit,
+                handle: None,
+            },
+        ))
+    }
+
     /// Prepare a send from a confirmed installed pack item. The pack bytes are authenticated
     /// before a fresh conversation blob is sealed. Selecting shared mode is explicit per asset.
     pub fn prepare_expressive(

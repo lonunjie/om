@@ -45,6 +45,7 @@ pub(crate) mod live;
 mod multi;
 mod owed;
 mod own_devices;
+mod own_files;
 pub(crate) mod photo;
 pub(crate) mod preferences;
 mod presence;
@@ -3798,6 +3799,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 | Purpose::RemoveDeviceAdmission { .. }
                 | Purpose::Ack
                 | Purpose::DeleteBlob { .. }
+                | Purpose::RestoreBlob { .. }
                 | Purpose::FetchDeviceKeys { .. }
                 | Purpose::DepositKeys { .. }
                 | Purpose::DepositAcs { .. }
@@ -4073,6 +4075,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             Purpose::RecoveryInbox { kind } => self.inbox_done(kind, Ok(items), &entry.call),
             Purpose::Ack
             | Purpose::DeleteBlob { .. }
+            | Purpose::RestoreBlob { .. }
             | Purpose::RevokeKeyGeneration
             | Purpose::RecoveryFanout => {}
             Purpose::PutBlob {

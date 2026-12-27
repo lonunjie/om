@@ -1299,6 +1299,44 @@ impl Runtime {
         self.core.set_blob_limits(l);
     }
 
+    /// ADR-0407: ask our other devices for a file one of them sent.
+    pub fn ask_for_file(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        message_id: &str,
+        index: usize,
+    ) -> bool {
+        let (asked, step) = self.core.ask_for_file(ctx, message_id, index).expect("ask");
+        assert!(self.settle(&step), "commit");
+        asked
+    }
+
+    /// Whether the host should keep its sealed copy of `blob_id` (ADR-0407).
+    pub fn keeps_file(&mut self, ctx: &ProfileExecutionContext, blob_id: &str) -> bool {
+        let (keep, step) = self.core.keeps_file(ctx, blob_id).expect("keeps");
+        assert!(self.settle(&step), "commit");
+        keep
+    }
+
+    /// Answer another device's ask with our sealed copy, staged for the upload as a host would (ADR-0407).
+    pub fn answer_file_want(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        blob_id: &str,
+        ciphertext: Option<&[u8]>,
+    ) -> bool {
+        let (queued, step) = self
+            .core
+            .answer_file_want(ctx, blob_id, ciphertext)
+            .expect("answer");
+        assert!(self.settle(&step), "commit");
+        if let (true, Some(ct)) = (queued, ciphertext) {
+            self.net
+                .stage_blob(&crate::crypto::unhex(blob_id).unwrap(), ct.to_vec());
+        }
+        queued
+    }
+
     /// Seal an attachment through Core, commit it, and stage the ciphertext as a host would.
     pub fn prepare_attachment(
         &mut self,

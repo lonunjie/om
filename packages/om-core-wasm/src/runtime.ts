@@ -16,6 +16,7 @@ import { MAX_WASM_COMMAND_BYTES, type WasmCore } from "./wasm";
 import { createGroupDriver } from "./groups-driver";
 import { parseGroupCallKeys } from "./group-call-keys";
 import { createDirectDriver } from "./direct-driver";
+import { keepSealed, keptSealed } from "./kept-files";
 import type { DirectCiphertextCache, DirectDriver, DirectTransport, PickedFile } from "./direct-driver";
 import { createRecoveryTicker, randomSessionId } from "./recovery-ticker";
 import type { RecoveryTicker } from "./recovery-ticker";
@@ -466,6 +467,8 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
           else result = await provider.perform(op.call, { ciphertext: staged.value });
         } else result = await provider.perform(op.call);
       } catch { result = { result: "err", error: { kind: "unavailable" } }; }
+      // ADR-0407: a copy of what the store now holds is kept while another of the person's devices could ask for it.
+      if (op.call.call === "put_blob" && result.result !== "err") await keepCopy(ctx, op.call.blobId);
       // Once the store has the object (or definitely refused it) the staged copy has no further use.
       if (op.call.call === "put_blob" && (result.result !== "err" || result.error.kind === "rejected")) await unstage(ctx.profileId, op.call.blobId);
       const progressed = !(result.result === "err" && (result.error.kind === "unavailable" || result.error.kind === "timeout"));
@@ -478,6 +481,35 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     } finally {
       inflight.delete(id);
     }
+  }
+
+  async function keepCopy(ctx: ProfileExecutionContext, blobId: string): Promise<void> {
+    const keep = await exclusive(async () => {
+      const r = core.call({ cmd: "keeps_file", ctx, blobId }) as { keep?: boolean; commit?: Commit | null } | null;
+      await commit(r?.commit ?? null, ctx);
+      return r?.keep === true;
+    });
+    if (!keep) return;
+    const staged = await opts.storage(ctx.profileId).get(STAGE_PREFIX + blobId);
+    if (staged.ok && staged.value !== undefined) await keepSealed(opts.storage(ctx.profileId), blobId, staged.value);
+  }
+
+  /** ADR-0407: another of the person's devices asked for a file sent from here: put the kept copy back. */
+  async function serveFileWants(ctx: ProfileExecutionContext): Promise<boolean> {
+    const wants = core.call({ cmd: "file_wants", ctx }) as string[] | null;
+    let any = false;
+    for (const blobId of wants ?? []) {
+      const held = await keptSealed(opts.storage(ctx.profileId), blobId);
+      if (held === null) continue; // the store could not be read now: the ask stays for the next drain
+      await exclusive(async () => {
+        const staged = held !== undefined && (await stage(ctx.profileId, blobId, held));
+        const r = core.call({ cmd: "answer_file_want", ctx, blobId, ...(staged ? { ciphertext: toHex(held) } : {}) }) as { queued?: boolean; commit?: Commit | null };
+        await commit(r.commit ?? null, ctx);
+        if (r.queued === true) any = true;
+        else if (staged) await unstage(ctx.profileId, blobId);
+      });
+    }
+    return any;
   }
 
   async function pollOnce(ctx: ProfileExecutionContext): Promise<boolean> {
@@ -507,6 +539,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       let moved = false;
       for (const op of ops) if (await runOp(ctx, op)) moved = true;
       if (await pollOnce(ctx)) moved = true;
+      if (await serveFileWants(ctx)) moved = true;
       if (groupDriver !== undefined && (await groupDriver.flush(ctx))) moved = true; // group frames, the 1:1 lane, held frames, route updates
       if (!moved) {
         if ((core.call({ cmd: "net_ops", ctx }) as NetOp[]).length > 0) scheduleRetry(profileId);
@@ -531,6 +564,16 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
   }
 
   const kick = (profileId: ProfileId): void => { if (autoDrain && !disposed) void flush(profileId); };
+
+  async function askOwnDevices(ctx: ProfileExecutionContext, messageId: MessageId, index: number): Promise<boolean> {
+    const asked = await exclusive(async () => {
+      const r = core.call({ cmd: "ask_for_file", ctx, messageId, index }) as { asked?: boolean; commit?: Commit | null } | null;
+      await commit(r?.commit ?? null, ctx);
+      return r?.asked === true;
+    });
+    if (asked) kick(ctx.profileId);
+    return asked;
+  }
 
   // ---------------------------------------------------------------------------------------------- client
 
@@ -1165,6 +1208,8 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
         try { got = await provider.perform(plan.call); } catch { got = { result: "err", error: { kind: "unavailable" } }; }
         if (got.result !== "bytes") {
           const e = got.result === "err" ? got.error : { kind: "unavailable" as const };
+          // ADR-0407: a file this person sent from another of their devices can be put back by that device.
+          if (e.kind === "not_found" && (await askOwnDevices(ctxOf(ctx), messageId, index))) return { ok: false, refusal: { error: "asked_own_device" } };
           return { ok: false, refusal: { error: e.kind === "not_found" ? "not_found" : "unavailable" } };
         }
         const o = core.call({ cmd: "open_attachment", ctx: ctxOf(ctx), messageId, index, ciphertext: got.bytes }) as OpenJson;

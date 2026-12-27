@@ -1151,6 +1151,10 @@ pub enum Purpose {
     DeleteBlob {
         blob_id: Hex,
     },
+    /// Put back a file sent from here that another of our devices asked for (ADR-0407). The message is untouched.
+    RestoreBlob {
+        blob_id: Hex,
+    },
     /// A message copy for another device of the conversation (the peer's or our own).
     DepositFan {
         operation_id: OperationId,
@@ -1723,6 +1727,12 @@ pub struct AppState {
     /// View-once messages this person has opened, so a copy that arrives later cannot be opened again (ADR-0400).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub opened_once: BTreeSet<String>,
+    /// Files another of our devices asked for, waiting for the host's sealed copy (ADR-0407).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub blob_wants: BTreeSet<Hex>,
+    /// Files this device asked its other devices for, and when (ADR-0407).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub blob_asked: BTreeMap<Hex, u64>,
     /// Each contact's latest photo by ConversationID (ADR-0357), kept with its sequence so an older copy never
     /// replaces a newer one. A removal keeps the sequence and drops the picture.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

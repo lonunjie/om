@@ -20,7 +20,9 @@ export interface AttachmentLimits {
 /** Typed refusals before anything leaves the device. The UI owns the words. */
 export type AttachmentRefusal =
   | { readonly error: "too_large"; /** Largest allowed file in bytes. */ readonly max: number }
-  | { readonly error: "storage_full" | "no_blob_store" | "empty" | "invalid" | "not_found" | "integrity_failure" | "unsupported" | "unavailable" };
+  | { readonly error: "storage_full" | "no_blob_store" | "empty" | "invalid" | "not_found" | "integrity_failure" | "unsupported" | "unavailable" }
+  /** ADR-0407: opening only. The file is gone from the Beacon and another of the person's own devices was asked for it. */
+  | { readonly error: "asked_own_device" };
 
 export type AttachmentPrepareResult =
   | { readonly ok: true; readonly blobId: string }

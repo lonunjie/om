@@ -149,7 +149,8 @@ export function createMemoryProvider(): MemoryProvider {
           if (bytes === undefined || bytes.length !== call.length || (await blobDigest(bytes)) !== call.digest) { r = { result: "err", error: { kind: "rejected", reason: "integrity_failure" } }; break; }
           if (bytes.length > blobLimits.maxBlobBytes) { r = { result: "err", error: { kind: "rejected", reason: "too_large" } }; break; }
           const again = puts.get(call.requestId);
-          if (again !== undefined) { r = { result: "bytes", bytes: again }; break; }
+          // As a Home does: an exact retry is answered as before only while the object is still held; after that it is stored anew.
+          if (again !== undefined && objects.has(call.ownerCap.slice(0, 32))) { r = { result: "bytes", bytes: again }; break; }
           if (objects.size >= (blobLimits.maxBlobs ?? 64)) { r = { result: "err", error: { kind: "rejected", reason: "quota" } }; break; }
           const locator = call.ownerCap.slice(0, 32);
           const readCap = `${locator}${"7e".repeat(16)}`;

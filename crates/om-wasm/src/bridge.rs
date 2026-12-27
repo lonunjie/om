@@ -596,6 +596,27 @@ enum Command {
         blob_id: String,
         plaintext: String,
     },
+    /// Ask our other devices to put back a file one of them sent (ADR-0407): `{asked, commit}`.
+    AskForFile {
+        ctx: ProfileExecutionContext,
+        message_id: String,
+        index: usize,
+    },
+    /// The BlobIDs other devices of ours asked this one for: `[hex]`.
+    FileWants {
+        ctx: ProfileExecutionContext,
+    },
+    /// The host's sealed copy of an asked-for file, or none: `{queued, commit}`.
+    AnswerFileWant {
+        ctx: ProfileExecutionContext,
+        blob_id: String,
+        ciphertext: Option<String>,
+    },
+    /// Whether the host should keep its sealed copy of an uploaded file: `{keep, commit}`.
+    KeepsFile {
+        ctx: ProfileExecutionContext,
+        blob_id: String,
+    },
     /// The fetch for one attachment of a message: `{call: get_blob ...}` for the host to perform and hash-check.
     AttachmentFetch {
         ctx: ProfileExecutionContext,
@@ -3019,6 +3040,30 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                     Err(e) => json!({ "refused": enc(&e) }),
                 },
             ),
+            Command::AskForFile {
+                ctx,
+                message_id,
+                index,
+            } => {
+                let (asked, step) = self.core()?.ask_for_file(&ctx, &message_id, index)?;
+                Ok(json!({ "asked": asked, "commit": enc(&step.commit) }))
+            }
+            Command::FileWants { ctx } => Ok(enc(&self.core()?.file_wants(&ctx)?)),
+            Command::AnswerFileWant {
+                ctx,
+                blob_id,
+                ciphertext,
+            } => {
+                let bytes = ciphertext.map(|c| unhex(&c)).transpose()?;
+                let (queued, step) =
+                    self.core()?
+                        .answer_file_want(&ctx, &blob_id, bytes.as_deref())?;
+                Ok(json!({ "queued": queued, "commit": enc(&step.commit) }))
+            }
+            Command::KeepsFile { ctx, blob_id } => {
+                let (keep, step) = self.core()?.keeps_file(&ctx, &blob_id)?;
+                Ok(json!({ "keep": keep, "commit": enc(&step.commit) }))
+            }
             Command::AttachmentFetch {
                 ctx,
                 message_id,

@@ -1,3 +1,8 @@
+# 2026-12-27 PHT — Your own files from your other device (not released)
+
+- **A file you sent from another device** ([ADR-0407](decisions/ADR-0407-a-file-asked-for-again-from-your-own-device.md)): once your Beacon has dropped it, tapping it asks your other device to put it back. Open OM there, then tap again. It does not cover files other people sent you, or files from before the device was linked.
+- Tried in tests with two devices, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-27 PHT — Open in maps, Status fixes, cleared notices (not released)
 
 - **Open in maps**: a shared place has a button on an Android phone, iPhone or iPad. It hands the point to the maps app only when tapped.

@@ -397,6 +397,7 @@ export const conversationCopy: ConversationCopy = {
         case "not_found": return "This file is no longer available. Ask them to send it again.";
         case "integrity_failure": return "This file arrived damaged, so OM did not open it. Ask them to send it again.";
         case "unavailable": return "OM could not get the file right now. Check your connection and try again.";
+        case "asked_own_device": return "OM asked your other device for this file. Open OM there, then try again here.";
       }
     },
     file: "File",
