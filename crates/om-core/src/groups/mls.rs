@@ -114,8 +114,10 @@ pub struct Decrypted {
 
 /// One MLS client. See the module documentation for the contract.
 /// `past_epoch_window` until the group's own value is applied: the default (ADR-0121 rule 4).
+#[cfg(any(test, feature = "test-loopback", feature = "groups-openmls"))]
 pub(super) const PAST_EPOCHS_AT_JOIN: usize = 2;
 /// The wire's upper bound of `past_epoch_window`.
+#[cfg(any(test, feature = "test-loopback", feature = "groups-openmls"))]
 pub(super) const PAST_EPOCHS_MAX: u64 = 8;
 
 pub trait GroupCrypto {
