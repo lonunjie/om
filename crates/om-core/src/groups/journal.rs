@@ -594,7 +594,14 @@ impl crate::state::AppState {
                 return err("epoch_integrity");
             }
             let next = reanchor(&head, info.epoch);
-            self.group_past_push(&head, &vb, &verify_own_body(&un(&c.signed_binding)?)?, None);
+            self.group_past_push(
+                engine,
+                &gid,
+                &head,
+                &vb,
+                &verify_own_body(&un(&c.signed_binding)?)?,
+                None,
+            )?;
             self.groups
                 .insert(e.conversation_id.clone(), super::GroupRec::of(&next));
             self.group_accepted
@@ -620,7 +627,14 @@ impl crate::state::AppState {
             return err("epoch_integrity");
         }
         let mine = Some((e.intent_id.clone(), e.intent_body.clone()));
-        self.group_past_push(&head, &vb, &verify_own_body(&un(&c.signed_binding)?)?, mine);
+        self.group_past_push(
+            engine,
+            &gid,
+            &head,
+            &vb,
+            &verify_own_body(&un(&c.signed_binding)?)?,
+            mine,
+        )?;
         self.groups
             .insert(e.conversation_id.clone(), super::GroupRec::of(&next));
         self.group_accepted
@@ -760,7 +774,7 @@ impl crate::state::AppState {
             superseded = Some(id);
         }
         let info = mls(engine.process_commit(env, &gid, commit))?;
-        self.group_past_push(&head, bd, &vb.body, None);
+        self.group_past_push(engine, &gid, &head, bd, &vb.body, None)?;
         self.groups
             .insert(conv_hex.clone(), super::GroupRec::of(&next));
         self.group_accepted.insert(conv_hex, h(&chash));
@@ -1004,7 +1018,7 @@ impl crate::state::AppState {
             return err("epoch_integrity");
         }
         let next = reanchor(&head, info.epoch);
-        self.group_past_push(&head, &vb.binding, &vb.body, None);
+        self.group_past_push(engine, &gid, &head, &vb.binding, &vb.body, None)?;
         self.groups
             .insert(conv_hex.clone(), super::GroupRec::of(&next));
         self.group_accepted.insert(conv_hex, h(&chash));
@@ -1272,7 +1286,7 @@ impl crate::state::AppState {
             return err("epoch_integrity");
         }
         let next = reanchor(&head, info.epoch);
-        self.group_past_push(&head, bd, &vb.body, None);
+        self.group_past_push(engine, &gid, &head, bd, &vb.body, None)?;
         self.groups
             .insert(conv_hex.clone(), super::GroupRec::of(&next));
         self.group_accepted.insert(conv_hex, h(&chash));

@@ -34,9 +34,11 @@ use super::migration::{
 };
 use super::mls::{
     CommitInfo, CryptoEnv, Decrypted, Endpoint, EpochInfo, GroupCrypto, GroupCryptoLoader,
-    KeyPackage as OmKeyPackage, MlsError, MlsResult, PreparedCommit,
+    KeyPackage as OmKeyPackage, MlsError, MlsResult, PAST_EPOCHS_AT_JOIN, PAST_EPOCHS_MAX,
+    PreparedCommit,
 };
 use crate::crypto::sha256;
+use ::openmls::group::PastEpochDeletionPolicy;
 use ::openmls::prelude::tls_codec::{Deserialize as TlsDe, Serialize as TlsSer};
 use ::openmls::prelude::*;
 use ::openmls_basic_credential::SignatureKeyPair;
@@ -231,7 +233,7 @@ impl OpenMlsGroupCrypto {
         Ok(MlsGroupCreateConfig::builder()
             .ciphersuite(suite_of(profile)?)
             .use_ratchet_tree_extension(true)
-            .max_past_epochs(0)
+            .max_past_epochs(PAST_EPOCHS_AT_JOIN)
             .capabilities(caps())
             .with_group_context_extensions(exts)
             .build())
@@ -334,11 +336,14 @@ impl OpenMlsGroupCrypto {
     }
 
     /// Parse a received handshake or application message, check it is for `g`'s current epoch.
-    fn protocol_message(g: &MlsGroup, bytes: &[u8]) -> MlsResult<ProtocolMessage> {
+    fn wire_message(bytes: &[u8]) -> MlsResult<ProtocolMessage> {
         let m = MlsMessageIn::tls_deserialize_exact(bytes).map_err(|_| E("message_invalid"))?;
-        let pm = m
-            .try_into_protocol_message()
-            .map_err(|_| E("message_invalid"))?;
+        m.try_into_protocol_message()
+            .map_err(|_| E("message_invalid"))
+    }
+
+    fn protocol_message(g: &MlsGroup, bytes: &[u8]) -> MlsResult<ProtocolMessage> {
+        let pm = Self::wire_message(bytes)?;
         if pm.epoch() != g.epoch() {
             return Err(E("wrong_epoch"));
         }
@@ -394,7 +399,7 @@ impl GroupCrypto for OpenMlsGroupCrypto {
         };
         let cfg = MlsGroupJoinConfig::builder()
             .use_ratchet_tree_extension(true)
-            .max_past_epochs(0)
+            .max_past_epochs(PAST_EPOCHS_AT_JOIN)
             .build();
         // On a scratch copy of the store, so no KeyPackage of ours is consumed by reading.
         let scratch = self.scratch();
@@ -807,7 +812,7 @@ impl GroupCrypto for OpenMlsGroupCrypto {
         };
         let cfg = MlsGroupJoinConfig::builder()
             .use_ratchet_tree_extension(true)
-            .max_past_epochs(0)
+            .max_past_epochs(PAST_EPOCHS_AT_JOIN)
             .build();
         let staged = StagedWelcome::new_from_welcome(&self.provider, &cfg, w, None).map_err(
             |e| match e {
@@ -847,16 +852,35 @@ impl GroupCrypto for OpenMlsGroupCrypto {
             .map_err(|_| E("serialize_failed"))
     }
 
+    fn keep_past_epochs(&mut self, group_id: &[u8], window: u64) -> MlsResult<()> {
+        // A group this device has just left has nothing stored any more.
+        let Ok(mut g) = self.load(group_id) else {
+            return Ok(());
+        };
+        let policy = PastEpochDeletionPolicy::MaxEpochs(window.min(PAST_EPOCHS_MAX) as usize);
+        g.set_past_epoch_deletion_policy(&self.provider, policy)
+            .map_err(|_| E("storage_failed"))
+    }
+
     fn decrypt_application(&mut self, group_id: &[u8], ciphertext: &[u8]) -> MlsResult<Decrypted> {
         let mut g = self.load(group_id)?;
         if !g.is_active() {
             return Err(E("unknown_group"));
         }
-        let epoch = g.epoch().as_u64();
-        let pm = Self::protocol_message(&g, ciphertext)?;
-        let processed = g
-            .process_message(&self.provider, pm)
-            .map_err(|_| E("decrypt_failed"))?;
+        let pm = Self::wire_message(ciphertext)?;
+        let (sent, now) = (pm.epoch(), g.epoch());
+        // Only an application message may come from an epoch this group has left.
+        if sent > now || (sent < now && pm.is_handshake_message()) {
+            return Err(E("wrong_epoch"));
+        }
+        let processed = g.process_message(&self.provider, pm).map_err(|_| {
+            E(if sent < now {
+                "wrong_epoch"
+            } else {
+                "decrypt_failed"
+            })
+        })?;
+        let epoch = sent.as_u64();
         let sender = Self::ident(processed.credential());
         match processed.into_content() {
             ProcessedMessageContent::ApplicationMessage(a) => Ok(Decrypted {

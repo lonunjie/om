@@ -121,6 +121,39 @@ struct FGroup {
     /// `om.group_profile` content (hex) a settings Commit wrote (ADR-0328); absent until the group was moved in place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     profile_ext: Option<String>,
+    /// Epochs left behind whose application messages can still be opened, oldest first, at most `keep` of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    past: Vec<FPast>,
+    #[serde(default = "keep_at_join")]
+    keep: usize,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct FPast {
+    epoch: u64,
+    secret: String,
+    members: Vec<String>,
+}
+
+fn keep_at_join() -> usize {
+    PAST_EPOCHS_AT_JOIN
+}
+
+impl FGroup {
+    /// Called before the group moves to its next epoch.
+    fn leave_epoch(&mut self) {
+        self.past.push(FPast {
+            epoch: self.epoch,
+            secret: self.secret.clone(),
+            members: self.members.clone(),
+        });
+        self.trim_past();
+    }
+
+    fn trim_past(&mut self) {
+        let over = self.past.len().saturating_sub(self.keep);
+        self.past.drain(..over);
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -422,6 +455,8 @@ impl GroupCrypto for FakeGroupCrypto {
                 pending: None,
                 profile,
                 profile_ext: None,
+                past: vec![],
+                keep: PAST_EPOCHS_AT_JOIN,
             },
         );
         Ok(())
@@ -513,6 +548,7 @@ impl GroupCrypto for FakeGroupCrypto {
         let profile = group_profile_of(Some(&ext.1)).map_err(|_| E("settings_change_refused"))?;
         let secret = next_secret(&g.secret, commit);
         let g = self.g_mut(group_id)?;
+        g.leave_epoch();
         g.epoch += 1;
         g.secret = secret;
         g.profile = profile;
@@ -606,6 +642,7 @@ impl GroupCrypto for FakeGroupCrypto {
     fn merge_pending(&mut self, group_id: &[u8]) -> MlsResult<EpochInfo> {
         let g = self.g_mut(group_id)?;
         let p = g.pending.take().ok_or(E("no_pending_commit"))?;
+        g.leave_epoch();
         g.epoch = p.resulting_epoch;
         g.members = p.members;
         g.keys = p.keys;
@@ -693,6 +730,7 @@ impl GroupCrypto for FakeGroupCrypto {
             });
         }
         let g = self.g_mut(group_id)?;
+        g.leave_epoch();
         g.epoch = epoch;
         g.members = members;
         g.keys = keys;
@@ -739,6 +777,8 @@ impl GroupCrypto for FakeGroupCrypto {
                 pending: None,
                 profile: w.profile,
                 profile_ext: w.profile_ext,
+                past: vec![],
+                keep: PAST_EPOCHS_AT_JOIN,
             },
         );
         Ok((
@@ -778,24 +818,36 @@ impl GroupCrypto for FakeGroupCrypto {
         ))
     }
 
+    fn keep_past_epochs(&mut self, group_id: &[u8], window: u64) -> MlsResult<()> {
+        if let Ok(g) = self.g_mut(group_id) {
+            g.keep = window.min(PAST_EPOCHS_MAX) as usize;
+            g.trim_past();
+        }
+        Ok(())
+    }
+
     fn decrypt_application(&mut self, group_id: &[u8], ciphertext: &[u8]) -> MlsResult<Decrypted> {
         let m: FApp = unframe("APP", ciphertext)?;
         let g = self.g(group_id)?;
         if m.group_id != hex(group_id) {
             return Err(E("malformed"));
         }
-        if m.epoch != g.epoch {
-            return Err(E("wrong_epoch"));
-        }
-        if !g.members.contains(&m.sender) {
-            return Err(E("not_a_member"));
+        let past = m.epoch != g.epoch;
+        let (secret, members) = if past {
+            let p = g.past.iter().rev().find(|p| p.epoch == m.epoch);
+            p.map(|p| (&p.secret, &p.members)).ok_or(E("wrong_epoch"))?
+        } else {
+            (&g.secret, &g.members)
+        };
+        if !members.contains(&m.sender) {
+            return Err(E(if past { "wrong_epoch" } else { "not_a_member" }));
         }
         let body = unhex(&m.body).map_err(|_| E("malformed"))?;
-        if m.mac != app_mac(&g.secret, m.epoch, &m.sender, &m.nonce, &body) {
-            return Err(E("bad_mac"));
+        if m.mac != app_mac(secret, m.epoch, &m.sender, &m.nonce, &body) {
+            return Err(E(if past { "wrong_epoch" } else { "bad_mac" }));
         }
         Ok(Decrypted {
-            plaintext: app_xor(&g.secret, m.epoch, &m.sender, &m.nonce, &body),
+            plaintext: app_xor(secret, m.epoch, &m.sender, &m.nonce, &body),
             sender: unhex(&m.sender).map_err(|_| E("malformed"))?,
             epoch: m.epoch,
         })

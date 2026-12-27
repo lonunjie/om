@@ -45,8 +45,11 @@ object, label or vector changes; one additive stored field (`groupCarriage.appRe
   re-encrypted (they rekey per epoch anyway).
 - If the sender lost the post capability at the new epoch, receivers refuse the re-sent message, as they would have refused
   the old one; the sender is not told. A small follow-up could check the capability before re-encrypting and say so.
-- The past-epoch window (ADR-0121 rule 4, default 2) is still not implemented in either engine; this fix covers any
-  number of epoch moves for queued frames, but a frame in flight while a Commit lands can still be refused.
+- ~~The past-epoch window (ADR-0121 rule 4, default 2) is still not implemented in either engine.~~ Built 2026-12-27: both
+  engines keep the group's `past_epoch_window` epochs, and a message in flight while a Commit lands is read, authorized
+  as at the epoch it was sent in. Call keys and support messages stay current-epoch only (ADR-0293 F1), and nothing is
+  heard from a device that has since left the Room (ADR-0198 rule 4) or been revoked or quarantined, so a message a
+  removed member sent just before the removal is still lost.
 - **Found, not fixed: Room routes are never renewed before they end.** A per-Room route lasts 30 days (`ROUTE_TTL_S`) and
   is replaced only after a removal (ADR-0189 1.3) or when route debt finds no valid route. A quiet Room with no removal for
   30 days would leave senders with `route_stale` routes ("queue and refresh"), and the design does not say who refreshes or

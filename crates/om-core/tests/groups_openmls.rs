@@ -275,3 +275,43 @@ fn a_removed_device_keeps_no_group_state_and_can_be_added_again() {
         b2.e.export_secret(GID, "l", b"", 16).unwrap()
     );
 }
+
+#[test]
+fn late_messages_open_within_the_window_and_no_further() {
+    let (mut a, mut b1, _) = world();
+    let at_1 = a.e.encrypt_application(env!(a), GID, b"at 1").unwrap();
+    let second_at_1 = a.e.encrypt_application(env!(a), GID, b"also 1").unwrap();
+    let third_at_1 = a.e.encrypt_application(env!(a), GID, b"still 1").unwrap();
+    let step = |a: &mut D, b1: &mut D| {
+        let p = a.e.update_commit(env!(a), GID).unwrap();
+        a.e.merge_pending(GID).unwrap();
+        b1.e.process_commit(env!(b1), GID, &p.commit).unwrap();
+        b1.e.keep_past_epochs(GID, 2).unwrap();
+    };
+    step(&mut a, &mut b1);
+    let d = b1.e.decrypt_application(GID, &at_1).unwrap();
+    assert_eq!((d.plaintext.as_slice(), d.epoch), (&b"at 1"[..], 1));
+    // still once only
+    assert_eq!(
+        b1.e.decrypt_application(GID, &at_1).unwrap_err().0,
+        "wrong_epoch"
+    );
+    step(&mut a, &mut b1);
+    assert_eq!(
+        b1.e.decrypt_application(GID, &second_at_1).unwrap().epoch,
+        1
+    );
+    step(&mut a, &mut b1);
+    assert_eq!(
+        b1.e.decrypt_application(GID, &third_at_1).unwrap_err().0,
+        "wrong_epoch"
+    );
+    // a window of 0 deletes what was kept at once
+    let at_4 = a.e.encrypt_application(env!(a), GID, b"at 4").unwrap();
+    step(&mut a, &mut b1);
+    b1.e.keep_past_epochs(GID, 0).unwrap();
+    assert_eq!(
+        b1.e.decrypt_application(GID, &at_4).unwrap_err().0,
+        "wrong_epoch"
+    );
+}

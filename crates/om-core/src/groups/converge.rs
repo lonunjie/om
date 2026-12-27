@@ -4,8 +4,9 @@
 //! Two valid Commits can share one parent, and MLS cannot undo a merge. So a device keeps, for each group, the last few
 //! parents it moved on from (at most `past_epoch_window`): the state and the devices as they were, and the ADR-0173 rank
 //! of the Commit it merged there. A Commit that arrives late for one of them is judged from what is signed alone: the
-//! binding and the intent, by devices that were in the group at that parent. No old epoch secret is kept, and the order
-//! or time of arrival never counts. If the late Commit sorts first, this device is on a losing branch: it remembers the
+//! binding and the intent, by devices that were in the group at that parent. No old epoch secret is used for that (the
+//! ones the engine keeps for late messages, ADR-0121 rule 4, cannot follow a branch), and the order or time of arrival
+//! never counts. If the late Commit sorts first, this device is on a losing branch: it remembers the
 //! Commit it should be on ([`Wanted`]) and goes on using its branch until a device of the winning one adds it again.
 //! Anything that sorts after is ignored, quietly.
 
@@ -15,6 +16,7 @@ use super::binding::{
 };
 use super::carriage as cg;
 use super::flow::GroupDeviceRec;
+use super::mls::GroupCrypto;
 use super::{Binding, GroupError, GroupRec, GroupState, Intent, LBL_BINDING_HASH, Principal, R};
 use super::{err, op};
 use crate::crypto::cbor::{self, V};
@@ -284,11 +286,13 @@ impl AppState {
     /// committed it). Called with the directory still as it was at the parent, in the same write as the new head.
     pub(super) fn group_past_push(
         &mut self,
+        engine: &mut dyn GroupCrypto,
+        group_id: &[u8],
         parent: &GroupState,
         bd: &Binding,
         body: &[u8],
         mine: Option<(String, String)>,
-    ) {
+    ) -> R<()> {
         let conv = hex(&parent.conversation_id);
         let devices = self.group_devices.get(&conv).cloned().unwrap_or_default();
         let past = self.group_past.entry(conv).or_default();
@@ -308,6 +312,10 @@ impl AppState {
         let over = past.trail.len().saturating_sub(MAX_TRAIL);
         past.trail.drain(..over);
         past.prune_sent(parent.mls_epoch_ref + 1);
+        // ADR-0121 rule 4: the secrets of an epoch that fell out of the window are deleted with this Commit.
+        engine
+            .keep_past_epochs(group_id, parent.policy.past_epoch_window)
+            .map_err(|e| GroupError(e.0))
     }
 
     /// The Commit this device came back by, now that it is known: its parent is judged from here on like any other.

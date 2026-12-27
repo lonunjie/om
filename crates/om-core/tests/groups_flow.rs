@@ -2637,8 +2637,8 @@ fn from_before_calls(devs: &mut [Dev], conv: &[u8]) {
     }
 }
 
-/// `pump`, except that a wire the receiver refuses is lost rather than a test failure: the engine keeps no window for
-/// another epoch yet (slice 4), so a message sent at an epoch the receiver has not merged is refused `wrong_epoch`.
+/// `pump`, except that a wire the receiver refuses is lost rather than a test failure: a message sent at an epoch the
+/// receiver has not merged yet is refused `wrong_epoch`.
 fn pump_lossy(devs: &mut [Dev], from: usize, rep: GroupReply) -> Vec<(usize, GroupEvent)> {
     refresh_heads(devs);
     let mut ev: Vec<(usize, GroupEvent)> = rep.events.into_iter().map(|e| (from, e)).collect();
@@ -5889,5 +5889,92 @@ fn an_admin_with_chosen_rights_starts_calls_and_can_change_who_sends() {
         assert_eq!(starts(&mut devs, 3, &conv), Err("not_authorized"));
         set_room(&mut devs, 1, &conv, Setting::MembersMaySend(true), false);
         assert_eq!(starts(&mut devs, 3, &conv), Ok(()), "old {old}");
+    }
+}
+
+// ---- late messages from an epoch the Room has left (ADR-0121 rule 4) ------------------------------------------------
+
+/// A changes a setting and everyone follows: the Room moves one epoch.
+fn move_epoch(devs: &mut [Dev], conv: &[u8], n: u64) {
+    set_room(
+        devs,
+        0,
+        conv,
+        om_core::groups::room::Setting::MembersMayInvite(n.is_multiple_of(2)),
+        true,
+    );
+}
+
+/// A message from device `from`, encrypted now and held back in the network.
+fn held_message(devs: &mut [Dev], from: usize, conv: &[u8], account: u8, text: &str) -> GroupWire {
+    let mut event_id = [0u8; 16];
+    event_id[..text.len().min(16)].copy_from_slice(&text.as_bytes()[..text.len().min(16)]);
+    let plain = events::Header {
+        event_id,
+        conversation_id: conv.try_into().unwrap(),
+        author_account: [account; 32],
+        author_device: devs[from].id().try_into().unwrap(),
+        clock: events::Hlc {
+            physical_ms: NOW + 10,
+            logical: 0,
+        },
+        kind: events::K_CREATE,
+        body: events::message_create_body_with(Some(text), vec![]),
+    }
+    .encode();
+    craft_plain(devs, from, conv, &plain)
+}
+
+fn arrived(d: &Dev, conv: &[u8], text: &str) -> bool {
+    msgs(d, conv).iter().any(|m| m.text == text)
+}
+
+#[test]
+fn a_message_that_arrives_after_the_room_moved_on_is_still_read() {
+    let (mut devs, conv) = room();
+    let two_back = held_message(&mut devs, 3, &conv, 3, "two epochs late");
+    move_epoch(&mut devs, &conv, 1);
+    let one_back = held_message(&mut devs, 3, &conv, 3, "one epoch late");
+    move_epoch(&mut devs, &conv, 2);
+    for wire in [&two_back, &one_back] {
+        for (i, r) in deliver(&mut devs, 3, wire) {
+            r.unwrap_or_else(|e| panic!("device {i}: {e:?}"));
+        }
+    }
+    for (i, d) in devs.iter().enumerate().take(3) {
+        assert!(arrived(d, &conv, "two epochs late"), "device {i}");
+        assert!(arrived(d, &conv, "one epoch late"), "device {i}");
+    }
+}
+
+#[test]
+fn a_message_older_than_the_window_is_refused() {
+    let (mut devs, conv) = room();
+    let held = held_message(&mut devs, 3, &conv, 3, "three epochs late");
+    for n in 1..=3 {
+        move_epoch(&mut devs, &conv, n);
+    }
+    for (i, r) in deliver(&mut devs, 3, &held) {
+        assert_eq!(r.unwrap_err().0, "wrong_epoch", "device {i}");
+    }
+}
+
+#[test]
+fn a_late_message_of_a_device_revoked_since_is_refused() {
+    let (mut devs, conv) = room();
+    let held = held_message(&mut devs, 3, &conv, 3, "from a lost phone");
+    move_epoch(&mut devs, &conv, 1);
+    let c = devs[3].id();
+    for d in devs.iter_mut().take(3) {
+        d.revoked.push(c.clone());
+    }
+    for (i, r) in deliver(&mut devs, 3, &held) {
+        assert!(
+            r.is_err() || dropped(&r, "sender_not_authorized"),
+            "device {i}: {r:?}"
+        );
+    }
+    for d in devs.iter().take(3) {
+        assert!(!arrived(d, &conv, "from a lost phone"));
     }
 }

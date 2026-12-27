@@ -5755,15 +5755,52 @@ impl AppState {
         ct: &[u8],
         rep: &mut GroupReply,
     ) -> R<()> {
-        let g = self.group_state(conv)?;
+        let mut g = self.group_state(conv)?;
         let gid = self.group_mls_id(conv)?;
         let d = mls(ctx.engine.decrypt_application(&gid, ct))?;
-        let Some(rec) = self.group_dir(conv).get(&h(&d.sender)).cloned() else {
+        // ADR-0121 rule 1: a message is authorized against the Room as it was when it was sent. One that left before a
+        // Commit this device has merged since is judged by the parent kept for that epoch (converge.rs).
+        let past = d.epoch != mls(ctx.engine.epoch(&gid))?;
+        let devices = if past {
+            // Call keys and support messages belong to the epoch they name (ADR-0293 F1).
+            if crate::calls::group_call::is_call_signal(&d.plaintext)
+                || own_devices::is_support(&d.plaintext)
+            {
+                return err("wrong_epoch");
+            }
+            let sent_in = self.group_past.get(&h(conv)).and_then(|kept| {
+                kept.parents.iter().rev().find_map(|p| {
+                    let state = p.state.open().ok()?;
+                    (state.mls_epoch_ref == d.epoch).then(|| (state, p.devices.clone()))
+                })
+            });
+            let Some((state, devices)) = sent_in else {
+                return err("wrong_epoch");
+            };
+            g = state;
+            devices
+        } else {
+            self.group_dir(conv).clone()
+        };
+        let Some(rec) = devices.get(&h(&d.sender)).cloned() else {
             rep.events.push(GroupEvent::Dropped("unknown_sender"));
             return Ok(());
         };
         let account = un(&rec.account)?;
-        // Authorized at the sending epoch: the head is that epoch (this engine keeps no older window yet).
+        // Old epoch secrets are still held by whoever was removed since, so nothing of a device that has left the Room
+        // is heard (ADR-0198 rule 4), nor of one revoked or quarantined (as ADR-0120 K9 does for 1:1).
+        if past
+            && (self
+                .group_dir(conv)
+                .get(&h(&d.sender))
+                .map(|now| &now.account)
+                != Some(&rec.account)
+                || !self.group_commit_authorized(&h(conv), &account, &d.sender, &un(&rec.pk)?))
+        {
+            rep.events
+                .push(GroupEvent::Dropped("sender_not_authorized"));
+            return Ok(());
+        }
         let caps = g.capabilities_of(&Principal::account(account.clone()));
         if crate::calls::group_call::is_call_signal(&d.plaintext) {
             let may = room::may_start_call(&g, &Principal::account(account));

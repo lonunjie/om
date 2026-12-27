@@ -113,6 +113,11 @@ pub struct Decrypted {
 }
 
 /// One MLS client. See the module documentation for the contract.
+/// `past_epoch_window` until the group's own value is applied: the default (ADR-0121 rule 4).
+pub(super) const PAST_EPOCHS_AT_JOIN: usize = 2;
+/// The wire's upper bound of `past_epoch_window`.
+pub(super) const PAST_EPOCHS_MAX: u64 = 8;
+
 pub trait GroupCrypto {
     /// Stable engine tag stored beside the snapshot (for example `"openmls-0.9"`); selects the loader on restore.
     fn engine_tag(&self) -> &'static str;
@@ -294,8 +299,13 @@ pub trait GroupCrypto {
         plaintext: &[u8],
     ) -> MlsResult<Vec<u8>>;
 
-    /// Open an application message. Refused `wrong_epoch` unless it is for the current merged epoch (this engine
-    /// keeps no past-epoch window yet, slice 4), `unknown_group` when this client is not (or no longer) a member.
+    /// How many epochs this group has left that application messages may still be opened from (ADR-0121 rule 4:
+    /// `past_epoch_window`). Secrets further back are deleted at once. A group this device no longer has is not an error.
+    fn keep_past_epochs(&mut self, group_id: &[u8], window: u64) -> MlsResult<()>;
+
+    /// Open an application message of the current merged epoch or of one still kept (see [`Self::keep_past_epochs`]);
+    /// `Decrypted::epoch` is the epoch it was sent in. Refused `wrong_epoch` for a later epoch, or an earlier one that
+    /// cannot be opened here, `unknown_group` when this client is not (or no longer) a member.
     fn decrypt_application(&mut self, group_id: &[u8], ciphertext: &[u8]) -> MlsResult<Decrypted>;
 
     /// The merged epoch of the group.
