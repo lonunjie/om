@@ -164,7 +164,8 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
         next.push({ id: `s${String(++stagedSeq)}`, kind: "file", name: safeFileName(f.name, att.file), mediaType: isPack ? PACK_FILE_MEDIA_TYPE : f.mimeType || "application/octet-stream", size: bytes.length, bytes });
       } catch { refused = att.refusal({ error: "unavailable" }); }
     }
-    setItems(next);
+    // A photo added after full quality was chosen follows that choice, so the switch never reads off while one goes as picked.
+    setItems(next.some((i) => i.full === true) ? withQuality(next, true) : next);
     if (refused !== null) setNotice(refused);
   };
 

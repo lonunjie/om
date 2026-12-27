@@ -10,6 +10,12 @@ import { createHarness, type HarnessOptions, type SeedMessage } from "@om/core-h
 import { createActionRegistry } from "../actions/registry";
 import { testCopy } from "./__fixtures__/copy";
 import { Composer, ConversationView, type ComposerCapture, type ConversationServices } from "./index";
+import * as sendPhoto from "../media/sendPhoto";
+
+vi.mock("../media/sendPhoto", async (original) => {
+  const real = await original<typeof sendPhoto>();
+  return { ...real, photoForSending: vi.fn(real.photoForSending) };
+});
 
 afterEach(cleanup);
 const axeViolations = async (el: Element): Promise<string[]> => {
@@ -415,6 +421,20 @@ describe("a received GIF (ADR-0399)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Stop party.gif" }));
     expect(container.querySelector("img.om-file__gif")).toBeNull();
   });
+});
+
+it("keeps full quality on for a photo added after it was chosen (ADR-0406)", async () => {
+  const smaller = { name: "beach.webp", mediaType: "image/webp" as const, bytes: bytes(10) };
+  vi.mocked(sendPhoto.photoForSending).mockResolvedValueOnce(smaller).mockResolvedValueOnce(smaller);
+  const { h, make } = setup();
+  render(<Screen services={make(h)} capture={{ files: files(picked("beach.jpg", 64, "image/jpeg")) }} />);
+  await fromMore(testCopy.attachments.attach);
+  const full = await screen.findByLabelText<HTMLInputElement>(testCopy.attachments.fullQuality);
+  await userEvent.click(full);
+  await fromMore(testCopy.attachments.attach);
+  const tray = screen.getByRole("list", { name: "Ready to send" });
+  await waitFor(() => { expect(within(tray).getAllByText("beach.jpg")).toHaveLength(2); });
+  expect(full.checked).toBe(true);
 });
 
 describe("view once (ADR-0400)", () => {
