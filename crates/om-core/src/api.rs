@@ -985,6 +985,10 @@ pub enum Query {
     GetReadReceipts {
         ctx: ProfileExecutionContext,
     },
+    /// How far each chat and group was read on any of this account's devices (ADR-0409). Local, never sent.
+    GetSeenMarks {
+        ctx: ProfileExecutionContext,
+    },
     /// The online-and-last-seen switch and, while it is on, what the host needs to act on it (ADR-0403).
     GetPresence {
         ctx: ProfileExecutionContext,
@@ -1028,6 +1032,7 @@ impl Query {
             | Query::GetCallNotices { ctx }
             | Query::GetPrivacyLevel { ctx }
             | Query::GetReadReceipts { ctx }
+            | Query::GetSeenMarks { ctx }
             | Query::GetPresence { ctx }
             | Query::GetPhoto { ctx, .. } => Some(ctx),
         }
@@ -1082,6 +1087,13 @@ pub struct PresenceRoute {
     pub relay_uri: String,
     /// The deposit capability of that route (hex).
     pub capability: String,
+}
+
+/// Answer of `Query::GetSeenMarks`: per conversation id, the time of the newest message of theirs that was read on any
+/// of this account's devices.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenMarksView {
+    pub marks: std::collections::BTreeMap<String, u64>,
 }
 
 /// Answer of `Query::GetReadReceipts`.

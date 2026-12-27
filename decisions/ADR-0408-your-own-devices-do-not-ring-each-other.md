@@ -36,5 +36,5 @@ browser requires a visible notice for every push it delivers. So only a running 
 ## Not covered
 
 - A phone with OM closed keeps a notice it already shows until OM is opened. A native app could clear it later.
-- Opening a chat without replying marks it read on that device only (ADR-0384 keeps read marks on the device).
+- Opening a chat without replying is ADR-0409.
 - The Android app's own background listener still raises a notice for any new item, quiet or not.

@@ -414,3 +414,5 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0406 — Pictures: HEIC where the browser can decode it, and smaller photos sent](ADR-0406-pictures-heic-and-smaller-photos.md)
 - [ADR-0407 — A file asked for again from your own device](ADR-0407-a-file-asked-for-again-from-your-own-device.md)
 - [ADR-0408 — Your own devices do not ring each other](ADR-0408-your-own-devices-do-not-ring-each-other.md)
+- [ADR-0409 — A chat read on one of your devices is read on the others](ADR-0409-a-chat-read-on-one-device-is-read-on-the-others.md)
+- [ADR-0409 — A chat read on one of your devices is read on the others](ADR-0409-a-chat-read-on-one-device-is-read-on-the-others.md)

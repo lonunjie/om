@@ -30,6 +30,10 @@ The settled architecture is an **account-private authenticated E2EE sync channel
 
 **ADR-0148 V1 minimum.** V1 uses this channel for unsent drafts plus an explicit non-authoritative preference allowlist: mute; personal archive/folder/label state; personal bookmarks/pins; topic/thread follow state; and ordinary per-profile appearance/theme selection. Drafts include text/caption and reply/thread/topic compose context. Raw OS file handles are never synchronized; an unsent attachment may be referenced only if its encrypted account-private/blob representation is already portable to the receiving device.
 
+**ADR-0409 (2026-12-27, asked by the operator).** Read marks also travel on this channel: per chat or group, how far the
+person has read, so that a chat read on one device is read on the others. They only move forward, never ring, and follow
+the privacy level read receipts follow.
+
 Concurrent draft edits must not be silently lost to a single timestamp winner: preserve branches, merge deterministically, or surface a conflict until the resolved draft represents the content. Ordinary preferences use typed deterministic convergence. None of these records may send a message or mutate shared conversation/authority state merely because they merged.
 
 The account-private preference channel explicitly excludes AccountControlState/RecoveryPolicy, security floors, credentials, session/ratchet/MLS authority, provider capabilities/deployment credentials, push tokens/endpoints, DeviceVault/app-lock/recovery secrets, per-device notification privacy posture and the active-profile selector. Profile A records never merge into profile B. Revoked/ineligible devices receive no new sync records after revocation propagation.

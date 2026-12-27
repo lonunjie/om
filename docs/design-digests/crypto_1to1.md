@@ -1,6 +1,6 @@
 # Design summary: crypto_1to1
 
-<!-- sources: 447da3cae3431e5b7ebcbfb04e4e7ca896c611ef6eceb80fe84a1aba41254479 -->
+<!-- sources: d18b5d4785840e248d7c395a8f281207b51f2de4b6256c0cd1ccd81594160e72 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Code that holds 1:1 keys or sessions reads the originals in full. These lines are what neighbouring work must not break.
@@ -25,6 +25,6 @@
 - Prekey bundle generations only go up, shared across providers; a rotated provider never resets them. Running out never weakens the handshake. [ASYNC_KEY_MATERIAL §4. Signed-prekey generation; ASYNC_KEY_MATERIAL §9. Depletion]
 - One-time keys are fetched only with a capability the owner issued. [ASYNC_KEY_MATERIAL §2.1]
 - Linking a device always notifies the other devices. [MULTI_DEVICE_SYNC §2026-09-24 device-link visibility]
-- Account-private sync carries drafts and listed preferences only, never authority, keys or floors; a removed device gets nothing new. [MULTI_DEVICE_SYNC §Account-private sync]
+- Account-private sync carries drafts, listed preferences and read marks only, never authority, keys or floors; a removed device gets nothing new. [MULTI_DEVICE_SYNC §Account-private sync; ADR-0409]
 - A linked device makes its own provider admission; no provider credential is sent or synced, and it ends when the device is removed. [MULTI_DEVICE_SYNC §Delivery; ADR-0377]
 - A device owes every other eligible device each 1:1 chat it holds until it knows that device's routes there; handed over only between own devices, never to a removed one. Groups follow over the same lane once every member's app accepts it (ADR-0380). [MULTI_DEVICE_SYNC §Delivery; ADR-0378]

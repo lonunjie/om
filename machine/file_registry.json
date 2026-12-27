@@ -4477,6 +4477,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/flows/seen.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/flows/social.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -8958,6 +8965,13 @@
     },
     {
       "path": "decisions/ADR-0408-your-own-devices-do-not-ring-each-other.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0409-a-chat-read-on-one-device-is-read-on-the-others.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

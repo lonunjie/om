@@ -1114,6 +1114,11 @@ pub enum Purpose {
         conversation_id: String,
         device_id: String,
     },
+    /// The note to another of our devices that a chat was read (ADR-0409). It never rings and is never sent the loud way.
+    DepositSeen {
+        conversation_id: String,
+        device_id: String,
+    },
     /// Our next signed RelaySet version with the delivery keys of its routes, sent inside the relationship.
     /// A `RecoveryNotice` sealed to a contact's route (ADR-0190 3.1; no user operation owns it).
     DepositRecoveryNotice {
@@ -1215,6 +1220,9 @@ impl Purpose {
             | Self::DepositKeys { conversation_id }
             | Self::DepositAcs { conversation_id }
             | Self::DepositPreference {
+                conversation_id, ..
+            }
+            | Self::DepositSeen {
                 conversation_id, ..
             }
             | Self::DepositRecoveryNotice { conversation_id }
@@ -1497,6 +1505,9 @@ pub struct AppState {
     /// Receipts owed to contacts, per conversation (ADR-0387). Never synced, never in a backup or an export.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub receipts: BTreeMap<String, ReceiptsRec>,
+    /// How far each chat was read on any of the account's devices (ADR-0409). Never in a backup or an export.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub seen: BTreeMap<String, crate::flows::SeenRec>,
     /// Read receipts, both ways (ADR-0388). Off until the person turns them on; this device only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read_receipts: bool,

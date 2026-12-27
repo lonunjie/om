@@ -70,6 +70,21 @@ describe("read by replying on another device (ADR-0408)", () => {
     expect(saved).toContain("ann");
   });
 
+  it("marks read what was looked at on another device (ADR-0409)", async () => {
+    const onAllRead = vi.fn();
+    const saved: string[] = [];
+    const draftSync = { load: () => Promise.resolve(new Map()), save: () => undefined, loadSeen: () => Promise.resolve(new Map([[asConversationId("bob"), 0]])), saveSeen: (id: string) => { saved.push(id); } };
+    window.history.replaceState(null, "", "/");
+    const profileId = asProfileId("me");
+    const client = createHarness({ env: {}, clock: () => 1000 });
+    client.seedProfile({ profileId, label: "Me", conversations: [contact("bob", "Bob", "hello")], seenElsewhere: { bob: 1000 } });
+    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+    const store = createProfileScopedState(createMemoryKeyValue());
+    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} draftSync={draftSync} onAllRead={onAllRead} /></ProfileProvider>);
+    await vi.waitFor(() => { expect(onAllRead).toHaveBeenCalled(); });
+    expect(saved).toContain("bob");
+  });
+
   it("keeps the notice while another chat is unread", async () => {
     const { saved, onAllRead } = await run([contact("ann", "Ann", "there?"), contact("bob", "Bob", "hello")]);
     await vi.waitFor(() => { expect(saved).toContain("ann"); });

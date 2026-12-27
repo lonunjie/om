@@ -1421,20 +1421,30 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     }
 
     pub(super) fn deliver_sibling(&mut self, dev: &str, payload: &[u8], preference: bool) -> bool {
+        self.deliver_sibling_as(dev, payload, |conversation_id| {
+            if preference {
+                Purpose::DepositPreference {
+                    conversation_id,
+                    device_id: dev.to_string(),
+                }
+            } else {
+                Purpose::DepositAcs { conversation_id }
+            }
+        })
+    }
+
+    /// [`Self::deliver_sibling`] with the caller naming what the deposit is.
+    pub(super) fn deliver_sibling_as(
+        &mut self,
+        dev: &str,
+        payload: &[u8],
+        purpose_for: impl Fn(String) -> Purpose,
+    ) -> bool {
         for conv in self.sibling_paths() {
             if !self.ensure_dev(&conv, dev, true) {
                 continue;
             }
-            let purpose = if preference {
-                Purpose::DepositPreference {
-                    conversation_id: conv.clone(),
-                    device_id: dev.to_string(),
-                }
-            } else {
-                Purpose::DepositAcs {
-                    conversation_id: conv.clone(),
-                }
-            };
+            let purpose = purpose_for(conv.clone());
             if self
                 .with_dev(&conv, dev, |tx| tx.send_control(&conv, payload, purpose))
                 .unwrap_or(false)

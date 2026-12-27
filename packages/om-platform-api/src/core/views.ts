@@ -15,6 +15,8 @@ export type DeliveryState =
 
 /** `available` is false at the stronger protection levels, which send no receipts at all (ADR-0388). */
 export interface ReadReceiptsView { readonly on: boolean; readonly available: boolean }
+/** Per chat and group, the time of the newest message of theirs that was read on any of this account's devices (ADR-0409). */
+export interface SeenMarksView { readonly marks: Readonly<Record<string, number>> }
 export interface PresenceRoute { readonly relay_uri: string; readonly capability: string }
 /** ADR-0403. The lists are empty while it is off. */
 export interface PresenceView {

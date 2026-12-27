@@ -9,27 +9,26 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const flush = () => act(async () => { await Promise.resolve(); });
 const A = "a" as ConversationId;
 
-function setup(on: boolean) {
+function setup() {
   const seen: string[] = [];
   const s = {
     ctx: {}, registry: { resolve: (r: { params: { conversationId: string } }) => ({ status: "intent", intent: r.params.conversationId }) },
-    client: { query: () => Promise.resolve({ on, available: true }), subscribe: () => () => undefined, dispatch: (i: string) => { seen.push(i); return Promise.resolve(); } },
+    client: { dispatch: (i: string) => { seen.push(i); return Promise.resolve(); } },
   } as unknown as ConversationServices;
   const first: { open: ConversationId | null; at: readonly number[] } = { open: A, at: [1] };
   const h = renderHook(({ open, at }: { open: ConversationId | null; at: readonly number[] }) => { useReadReceipts(s, open, at); }, { initialProps: first });
   return { seen, h };
 }
 
-test("nothing is told while read receipts are off", async () => {
-  const { seen, h } = setup(false);
+test("a chat with nothing of theirs is not told again", async () => {
+  const { seen, h } = setup();
+  h.rerender({ open: A, at: [] });
   await flush();
-  h.rerender({ open: A, at: [1, 2] });
-  await flush();
-  expect(seen).toEqual([]);
+  expect(seen).toEqual([A]); // only the first look, when it still had a message
 });
 
 test("an open chat is told once for what came, and again for something new", async () => {
-  const { seen, h } = setup(true);
+  const { seen, h } = setup();
   await flush();
   h.rerender({ open: A, at: [1] });
   expect(seen).toEqual([A]);
@@ -41,7 +40,7 @@ test("an open chat is told once for what came, and again for something new", asy
 
 test("a hidden window has read nothing until it shows again", async () => {
   const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
-  const { seen } = setup(true);
+  const { seen } = setup();
   await flush();
   expect(seen).toEqual([]);
   state.mockReturnValue("visible");

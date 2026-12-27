@@ -3537,6 +3537,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 tx.maintain_recovery_record();
                 tx.maintain_relays();
                 tx.maintain_receipts();
+                tx.maintain_seen();
                 tx.maintain_calls();
             }
             (v, tx.changed)
@@ -5218,6 +5219,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                         .privacy_level
                         .unwrap_or(crate::api::PrivacyPolicyLevel::Recommended))),
                     Query::GetReadReceipts { .. } => Ok(to(&st.app.read_receipts_view())),
+                    Query::GetSeenMarks { .. } => Ok(to(&st.app.seen_marks_view())),
                     Query::GetPresence { .. } => Ok(to(&st.app.presence_view())),
                     Query::GetPhoto {
                         conversation_id, ..

@@ -61,6 +61,8 @@ mod recovery_rotate;
 mod recovery_watch;
 mod recovery_writer;
 mod reset;
+mod seen;
+pub use seen::SeenRec;
 pub(crate) mod social;
 mod view_once;
 
@@ -533,7 +535,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         inner: &[u8],
         purpose: Purpose,
     ) -> u64 {
-        let silent = self.deposits_quietly(&purpose);
+        // A note that a chat was read is not worth a notice, so it has no loud way (ADR-0409).
+        let silent =
+            matches!(purpose, Purpose::DepositSeen { .. }) || self.deposits_quietly(&purpose);
         let own = self.for_own_device(conv, &purpose);
         let mut call = deposit_call(route, wrapper);
         if let NetCall::Deposit { quiet, or_loud, .. } = &mut call {
@@ -3839,6 +3843,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 | Purpose::DepositKeys { .. }
                 | Purpose::DepositAcs { .. }
                 | Purpose::DepositPreference { .. }
+                | Purpose::DepositSeen { .. }
                 | Purpose::DepositReceipt { .. }
                 | Purpose::DepositRecoveryNotice { .. }
                 | Purpose::DepositRelaySet { .. }
@@ -4181,6 +4186,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             Purpose::DepositKeys { .. }
             | Purpose::DepositAcs { .. }
             | Purpose::DepositPreference { .. }
+            | Purpose::DepositSeen { .. }
             | Purpose::DepositReceipt { .. }
             | Purpose::DepositRecoveryNotice { .. }
             | Purpose::DepositRelaySet { .. }

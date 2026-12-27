@@ -53,7 +53,7 @@ pub(super) fn eligible(head: &Acs, device: &[u8; 16]) -> bool {
         && !head.quarantined.contains(device)
 }
 
-fn item_key(rel: &Relationship) -> Option<String> {
+pub(super) fn item_key(rel: &Relationship) -> Option<String> {
     let canon = rel.canon_id.as_deref()?;
     (rel.state == RelState::Active && !rel.blocked && rel.relink.is_none())
         .then(|| item_id(canon, &rel.peer_account_id))
@@ -258,7 +258,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         };
         // sync_own_head installed only the devices eligible under the verified head.
         self.st.app.outbox.retain(|e| match &e.purpose {
-            Purpose::DepositPreference { device_id, .. } => h16(device_id).ok().is_some_and(|id| {
+            Purpose::DepositPreference { device_id, .. }
+            | Purpose::DepositSeen { device_id, .. } => h16(device_id).ok().is_some_and(|id| {
                 me.peer_devices.iter().any(|(_, account, device, active)| {
                     *active && account == &me.account_id && device == &id
                 }) && me.peer_devices.iter().any(|(_, account, device, active)| {
@@ -348,6 +349,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         // So is another of our devices asking for a file this one sent (ADR-0407).
         if super::own_files::is_want(p) {
             return self.on_file_want(sender, p).is_some();
+        }
+        // So is the note that a chat was read (ADR-0409).
+        if super::seen::is_seen(p) {
+            return self.on_seen(sender, p).is_some();
         }
         // So is the note that a view-once message was opened (ADR-0400).
         if p.get(1).and_then(|v| v.b32()).ok() == Some(super::view_once::OPENED_CODEC)

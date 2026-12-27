@@ -90,7 +90,7 @@ impl crate::state::AppState {
 
 impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// The account's other devices that may be asked or may ask, if this one may.
-    fn other_own_devices(&mut self) -> Option<(Acs, Vec<String>)> {
+    pub(super) fn other_own_devices(&mut self) -> Option<(Acs, Vec<String>)> {
         let (head, ..) = self.acs_head()?;
         let me = self.st.device.as_ref()?.device_id;
         if !eligible(&head, &me) {

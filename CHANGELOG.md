@@ -1,3 +1,8 @@
+# 2026-12-27 PHT — Read on one device, read on the others (not released)
+
+- **Opening a chat** ([ADR-0409](decisions/ADR-0409-a-chat-read-on-one-device-is-read-on-the-others.md)): a chat or group you look at on one device is marked read on your others, and a running OM closes its notice if nothing else is unread. A chat left open on screen counts as read. Privacy levels above Recommended send nothing.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-27 PHT — Your own devices do not ring each other (not released)
 
 - **Your own devices** ([ADR-0408](decisions/ADR-0408-your-own-devices-do-not-ring-each-other.md)): what you write on one device no longer raises "New message" on your others. Replying marks that chat read on them, and a running OM closes its notice. A closed phone keeps a notice it already shows until OM is opened.

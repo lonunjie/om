@@ -77,11 +77,17 @@ impl<R: CryptoRng + RngCore> Tx<'_, R> {
 
     /// The chat is in front of the person: what arrived there and still stands is read.
     pub(super) fn mark_seen(&mut self, conv: &str) -> OutcomeClass {
-        let app = &mut self.st.app;
-        let Some(rel) = app.relationships.get(conv) else {
+        let app = &self.st.app;
+        if !app.relationships.contains_key(conv) && !app.group_msgs.contains_key(conv) {
             return OutcomeClass::Rejected {
                 reason: RejectReason::NotFound,
             };
+        }
+        // Our other devices learn that it was read (ADR-0409), whether receipts are on or not.
+        self.note_seen(conv);
+        let app = &mut self.st.app;
+        let Some(rel) = app.relationships.get(conv) else {
+            return OutcomeClass::Committed; // a group: no receipts
         };
         if let Some(r) = app.receipts.get_mut(conv) {
             for (dev, mut ids) in std::mem::take(&mut r.unseen) {

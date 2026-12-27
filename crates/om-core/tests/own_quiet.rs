@@ -72,3 +72,78 @@ fn an_older_beacon_still_gets_the_copy_to_the_other_device() {
     assert!(texts(&w, PHONE).iter().any(|t| t == "still arrives"));
     assert!(texts(&w, CAROL).iter().any(|t| t == "still arrives"));
 }
+
+/// Laptop and phone on one account, both holding one unread message from Carol. Returns the laptop's and the phone's
+/// id for that chat, and the message's time.
+fn one_unread(w: &mut World) -> (String, String, u64) {
+    w.link(PHONE);
+    let (conv, carol_conv) = w.meet(LAPTOP, CAROL);
+    w.settle();
+    w.settle();
+    send(w, CAROL, "hello", &carol_conv, "are you there?");
+    let phone_conv = w.chats(PHONE)[0].clone();
+    let v: ConversationView = w.p[PHONE].rt.query(Query::GetConversationView {
+        ctx: w.p[PHONE].ctx.clone(),
+        conversation_id: phone_conv.clone(),
+    });
+    let at = v
+        .timeline
+        .iter()
+        .find_map(|t| match t {
+            TimelineItem::Incoming { sent_at, .. } => Some(*sent_at),
+            TimelineItem::Outgoing { .. } => None,
+        })
+        .expect("Carol's message");
+    (conv, phone_conv, at)
+}
+
+fn read_marks(w: &World, who: usize) -> std::collections::BTreeMap<String, u64> {
+    let p = &w.p[who];
+    p.rt.query::<SeenMarksView>(Query::GetSeenMarks { ctx: p.ctx.clone() })
+        .marks
+}
+
+fn open(w: &mut World, who: usize, op: &str, conversation_id: &str) {
+    w.dispatch(
+        who,
+        op,
+        IntentBody::MarkConversationSeen {
+            conversation_id: conversation_id.to_string(),
+        },
+    );
+    w.settle();
+    w.settle();
+}
+
+#[test]
+fn a_chat_opened_on_one_device_is_read_on_the_other_and_rings_nobody() {
+    let mut w = World::new("own-seen");
+    let (conv, phone_conv, at) = one_unread(&mut w);
+    assert!(read_marks(&w, PHONE).is_empty(), "nothing read yet");
+
+    let before = loud(&w);
+    open(&mut w, LAPTOP, "open", &conv);
+    assert_eq!(read_marks(&w, PHONE).get(&phone_conv), Some(&at));
+    assert_eq!(loud(&w), before, "no notice anywhere for reading");
+
+    // Looking again with nothing new sends nothing again.
+    let deposits = w.net.deposit_count();
+    w.later(60_000);
+    let idle = w.net.deposit_count() - deposits;
+    let deposits = w.net.deposit_count();
+    open(&mut w, LAPTOP, "again", &conv);
+    w.later(60_000);
+    assert_eq!(w.net.deposit_count() - deposits, idle);
+}
+
+#[test]
+fn an_older_beacon_never_gets_the_read_note_the_loud_way() {
+    let mut w = World::new("own-seen-old");
+    let (conv, phone_conv, _) = one_unread(&mut w);
+    w.net.refuse_quiet(true);
+    let before = loud(&w);
+    open(&mut w, LAPTOP, "open", &conv);
+    w.later(60_000);
+    assert_eq!(loud(&w), before);
+    assert!(!read_marks(&w, PHONE).contains_key(&phone_conv));
+}

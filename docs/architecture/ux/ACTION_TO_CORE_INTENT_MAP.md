@@ -32,7 +32,7 @@ The names below are conceptual typed intents. Implementation APIs may use differ
 | `send-status` | `SendStatus(conversation_id, text, until)` (ADR-0405) | one per picked person; text only; a day |
 | `edit-message` | `EditMessage(target_event_id, rich_text)` | authorization/expiry checked by Core |
 | `set-read-receipts` | `SetReadReceipts(on)` (ADR-0388) | one switch for both directions, this device only; refused above Recommended |
-| `mark-conversation-seen` | `MarkConversationSeen(conversation_id)` (ADR-0388) | the chat is open in a visible window; does nothing while read receipts are off |
+| `mark-conversation-seen` | `MarkConversationSeen(conversation_id)` (ADR-0388, ADR-0409) | the chat or group is open in a visible window; tells the account's other devices how far it was read, and sends a read receipt only while receipts are on; nothing above Recommended |
 | `set-presence` | `SetPresence(on)` (ADR-0403) | online and last seen; one switch for both directions, this device only; off by default; refused above Recommended |
 | `delete-message` | typed local-delete or canonical delete/redaction intent according to requested scope | UI must label scope honestly |
 | `react-message` | `SetReaction(target_event_id, reaction)` | Core validates capability/epoch |

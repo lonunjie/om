@@ -162,7 +162,7 @@ export interface ShellProps {
   readonly backup?: BackupServices;
   /** Settings > Alerts: a notice when OM is closed (ADR-0210), when the host can offer it (the production entry). */
   readonly alerts?: AlertsServices;
-  /** A reply made on another of your devices left nothing unread here: the host closes its "New message" notice (ADR-0408). */
+  /** What you did on another of your devices left nothing unread here: the host closes its "New message" notice (ADR-0408). */
   readonly onAllRead?: () => void;
   /** Settings > Plugins, only from the engineering entry over the engineering Core (ADR-0268, ADR-0299); no release host supplies it. */
   readonly plugins?: PluginsService;
@@ -507,30 +507,33 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const display = useDisplay();
   const savingCode = place.kind === "safety-code" && safetyCode !== undefined;
   const requests = useRequests(services);
+  const seenMarks = useLiveQuery(services, { kind: "GetSeenMarks", ctx: services.ctx }, "seen-marks");
+  const seenElsewhere = seenMarks.status === "ready" ? seenMarks.value.value.marks : undefined;
   const [alertShowing, setAlertShowing] = useState(false);
   // The open chat is shown, so it is seen; a chat met for the first time starts as seen (history that was here before is not "new").
-  // What stands above your own reply was read, on whichever of your devices you wrote it (ADR-0408).
+  // What stands above your own reply was read, on whichever of your devices you wrote it (ADR-0408), and so is what you
+  // looked at on another of them (ADR-0409).
   useEffect(() => {
     if (seen === null || draftSync?.saveSeen === undefined) return;
     const next = new Map(seen);
-    let readByReply = false;
+    let readElsewhere = false;
     for (const id of chatIds) {
       const d = digests.get(id);
       if (d === undefined) continue;
       const before = next.get(id);
       const latest = d.lastSentAt ?? 0;
       if (id === selected ? (before ?? -1) < latest : before === undefined) { next.set(id, latest); draftSync.saveSeen(id, latest); }
-      const answered = d.answeredUpTo;
-      if (before === undefined || answered === undefined || !d.incomingAt.some((at) => at > before && at <= answered)) continue;
-      readByReply = true;
-      if ((next.get(id) ?? before) < answered) { next.set(id, answered); draftSync.saveSeen(id, answered); }
+      const read = Math.max(d.answeredUpTo ?? 0, seenElsewhere?.[id] ?? 0);
+      if (before === undefined || !d.incomingAt.some((at) => at > before && at <= read)) continue;
+      readElsewhere = true;
+      if ((next.get(id) ?? before) < read) { next.set(id, read); draftSync.saveSeen(id, read); }
     }
     if (next.size !== seen.size || [...next].some(([id, at]) => seen.get(id) !== at)) setSeenTimes(next);
     // Nothing is left to read anywhere, so this device's "New message" notice has nothing to say.
     const allRead = (): boolean => chatIds.every((id) => { const d = digests.get(id); const mark = next.get(id); return d !== undefined && mark !== undefined && d.incomingAt.every((at) => at <= mark); });
-    if (readByReply && requests.invited.length + requests.others.length === 0 && allRead()) onAllRead?.();
-  }, [seen, digests, chatIds, selected, draftSync, requests.invited.length, requests.others.length, onAllRead]);
-  useReadReceipts(services, selected, selected === null ? undefined : chatDigests.get(selected)?.incomingAt);
+    if (readElsewhere && requests.invited.length + requests.others.length === 0 && allRead()) onAllRead?.();
+  }, [seen, digests, chatIds, selected, draftSync, seenElsewhere, requests.invited.length, requests.others.length, onAllRead]);
+  useReadReceipts(services, selected, selected === null ? undefined : digests.get(selected)?.incomingAt);
   useEffect(() => {
     if (guest === undefined || guest.replied) return;
     let first: number | undefined;

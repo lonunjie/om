@@ -72,6 +72,8 @@ export interface SeedProfile {
   /** Seed the "stranger requests are being dropped" flag (default: not throttled). */
   readonly introductionLoad?: IntroductionLoad;
   readonly home?: HomeSummary;
+  /** Chats read on another of the account's devices (ADR-0409): conversation id to message time. */
+  readonly seenElsewhere?: Readonly<Record<string, number>>;
   /** Devices, link and recovery state (default: one current control device, recovery on with a recovery key). */
   readonly account?: SeedDevices;
 }
@@ -162,6 +164,7 @@ interface ProfileState {
   /** The person's own privacy level (Recommended until set). The harness has no recovery timer, so it only keeps it. */
   privacyLevel: PrivacyPolicyLevel;
   readReceipts?: boolean;
+  seenElsewhere?: Readonly<Record<string, number>>;
   presence?: boolean;
   /** The person's own profile photo as a data URL (ADR-0357); the simulator has no contact to send it to. */
   myPhoto?: string;
@@ -326,6 +329,8 @@ export function createHarness(options: HarnessOptions = {}): Harness {
           const available = s.privacyLevel === "recommended";
           return { on: available && s.readReceipts === true, available };
         }
+        case "GetSeenMarks":
+          return { marks: stateFor(q.ctx).seenElsewhere ?? {} };
         case "GetPresence": {
           const s = stateFor(q.ctx);
           const available = s.privacyLevel === "recommended";
@@ -887,6 +892,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         conversations: new Map(), persons: new Map(), introductions: new Map(), confirmations: new Map(),
         introductionLoad: seed.introductionLoad ?? { throttled: false, dropped: 0 },
         identityCreated: false, recoveryKeys: new Map(), invites: new Map(), acceptedInvites: new Set(), home: seed.home ?? DEFAULT_HOME, privacyLevel: "recommended",
+        ...(seed.seenElsewhere === undefined ? {} : { seenElsewhere: seed.seenElsewhere }),
       };
       for (const c of seed.conversations ?? []) {
         if (conversationOwner.has(c.id)) throw new HarnessError("conversation id already seeded");

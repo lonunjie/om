@@ -6,7 +6,7 @@ import type { ExpressiveApi } from "./expressive";
 import type { GroupApi } from "./groups";
 import type { PrivacyPolicyLevel } from "./intents";
 import type { DevicesView, HistoryTransferView, LinkOfferView, LinkRequestView, RecoveryApprovalOfferView, RecoveryStatusView } from "./devices";
-import type { CallNotice, CallView, AttachmentPlanView, ConfirmationView, DirectOfferView, ConversationSummary, ConversationView, HomeSummary, IntroductionLoad, IntroductionRequest, InviteView, AddressView, ContactSharingView, AddressLookupView, AddressCheckView, PendingOperationView, ProfileSummary, PresenceView, ReadReceiptsView, ReconnectContactView, RecoveryKeyView } from "./views";
+import type { CallNotice, CallView, AttachmentPlanView, ConfirmationView, DirectOfferView, ConversationSummary, ConversationView, HomeSummary, IntroductionLoad, IntroductionRequest, InviteView, AddressView, ContactSharingView, AddressLookupView, AddressCheckView, PendingOperationView, ProfileSummary, PresenceView, ReadReceiptsView, SeenMarksView, ReconnectContactView, RecoveryKeyView } from "./views";
 
 export interface GetConversationView { readonly kind: "GetConversationView"; readonly ctx: ProfileExecutionContext; readonly conversationId: ConversationId }
 export interface GetConversationList { readonly kind: "GetConversationList"; readonly ctx: ProfileExecutionContext }
@@ -49,13 +49,14 @@ export interface GetDirectOffers { readonly kind: "GetDirectOffers"; readonly ct
 export interface GetPrivacyLevel { readonly kind: "GetPrivacyLevel"; readonly ctx: ProfileExecutionContext }
 /** Read receipts on this device (ADR-0388). Local, never sent. */
 export interface GetReadReceipts { readonly kind: "GetReadReceipts"; readonly ctx: ProfileExecutionContext }
+export interface GetSeenMarks { readonly kind: "GetSeenMarks"; readonly ctx: ProfileExecutionContext }
 export interface GetPresence { readonly kind: "GetPresence"; readonly ctx: ProfileExecutionContext }
 /** A profile photo as a data URL (ADR-0357): a contact's, or with no `conversationId` this person's own. `null` when there is none. */
 export interface GetPhoto { readonly kind: "GetPhoto"; readonly ctx: ProfileExecutionContext; readonly conversationId?: ConversationId }
 export type CoreQuery =
   | GetConversationView | GetConversationList | GetProfileList | GetIntroductions | GetRecoveryKey | GetInvite | GetHomeSummary
   | GetDevices | GetLinkRequest | GetLinkOffer | GetHistoryTransfer | GetRecoveryStatus | GetRelationshipRestore | GetRecoveryApprovalOffer | GetConfirmation | GetIntroductionLoad
-  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetReadReceipts | GetPresence | GetCallView | GetCallNotices | GetAddresses | GetContactSharing | GetAddressLookup | CheckAddress | GetConversationMailboxes | GetPhoto;
+  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetReadReceipts | GetSeenMarks | GetPresence | GetCallView | GetCallNotices | GetAddresses | GetContactSharing | GetAddressLookup | CheckAddress | GetConversationMailboxes | GetPhoto;
 
 export interface QueryResultMap {
   GetConversationView: ConversationView;
@@ -86,6 +87,7 @@ export interface QueryResultMap {
   GetCallNotices: readonly CallNotice[];
   GetPrivacyLevel: PrivacyPolicyLevel;
   GetReadReceipts: ReadReceiptsView;
+  GetSeenMarks: SeenMarksView;
   GetPresence: PresenceView;
   GetPhoto: string | null;
 }
