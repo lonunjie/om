@@ -22,6 +22,9 @@
 //!   versioned, length-prefixed record (not the library's own persistence format, not `serde_json`), wrapped by
 //!   [`super::store::GroupCryptoRec`] with a hash and the engine tag. The record holds MLS private key material, as the
 //!   fake's did not; it is part of `AppState`, so the host's encrypted-at-rest storage protects it like the device keys.
+//!   The library spells byte strings out as lists of numbers, and each kept past epoch repeats most of the tree, so the
+//!   snapshot packs those lists as raw bytes held once each (format 3, [`pack`]). Unpacking gives back the library's
+//!   values byte for byte.
 //! * **Pending Commit (ADR-0163).** `add_members`/`remove_members` leave the library's own pending-commit state
 //!   (stored with the group), and the exact Commit and Welcome bytes are kept beside it so [`GroupCrypto::pending`]
 //!   returns identical bytes after a restore. `merge_pending` and `discard_pending` close it.
@@ -68,8 +71,9 @@ fn suite_of(profile: u64) -> MlsResult<Ciphersuite> {
 }
 /// Private-use MLS extension type carrying Core's encrypted Room context (ConversationID). Placeholder, see module docs.
 pub const OM_CONTEXT_EXT: u16 = 0xF04D;
-/// Snapshot format written by this build.
-const FORMAT: u32 = 2;
+/// Snapshot format written by this build. Formats 1 and 2 still load; a build that predates 3 refuses it
+/// (`snapshot_too_new`) and leaves it alone.
+const FORMAT: u32 = 3;
 const MAGIC: &[u8; 8] = b"OMMLSv01";
 
 const E: fn(&'static str) -> MlsError = MlsError;
@@ -948,10 +952,18 @@ impl GroupCrypto for OpenMlsGroupCrypto {
             .iter()
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
+        let mut table = pack::Table::default();
+        let packed: Vec<Option<Vec<u8>>> = sorted.values().map(|v| table.pack(v)).collect();
+        let entries = table.into_entries();
+        put_u32(&mut w, entries.len() as u32);
+        for e in &entries {
+            put_bytes(&mut w, e);
+        }
         put_u32(&mut w, sorted.len() as u32);
-        for (k, v) in &sorted {
+        for ((k, v), packed) in sorted.iter().zip(&packed) {
             put_bytes(&mut w, k);
-            put_bytes(&mut w, v);
+            w.push(u8::from(packed.is_some()));
+            put_bytes(&mut w, packed.as_deref().unwrap_or(v));
         }
         put_u32(&mut w, self.pending.len() as u32);
         for (gid, h) in &self.pending {
@@ -983,6 +995,24 @@ fn put_bytes(w: &mut Vec<u8>, b: &[u8]) {
     w.extend_from_slice(b);
 }
 
+/// Test builds only: the library's own store and the leaf's public signature key, for a test that acts as a modified
+/// client holding the same secrets.
+#[cfg(feature = "insecure-test-rng")]
+impl OpenMlsGroupCrypto {
+    pub fn library_store_for_test(&self) -> (BTreeMap<Vec<u8>, Vec<u8>>, Vec<u8>) {
+        let store = self
+            .provider
+            .storage()
+            .values
+            .read()
+            .expect("store lock")
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        (store, self.signer.to_public_vec())
+    }
+}
+
 struct Rd<'a>(&'a [u8]);
 impl<'a> Rd<'a> {
     fn take(&mut self, n: usize) -> MlsResult<&'a [u8]> {
@@ -1001,6 +1031,172 @@ impl<'a> Rd<'a> {
     fn bytes(&mut self) -> MlsResult<Vec<u8>> {
         let n = self.u32()? as usize;
         Ok(self.take(n)?.to_vec())
+    }
+}
+
+/// The reversible packing of a library value: each list of numbers 0 to 255 written as `[1,2,3]` becomes a marker and an
+/// index into a table of byte strings held once. It works on the text, not on the meaning of the JSON, so anything it
+/// does not match stays as it is and unpacking gives back the same bytes.
+mod pack {
+    use super::{E, MlsResult};
+    use std::collections::BTreeMap;
+
+    /// Shorter lists are left as text: a reference would save next to nothing.
+    const MIN_LEN: usize = 8;
+    /// Marks a table reference in a packed value. A value that already holds this byte is not packed.
+    const MARK: u8 = 0;
+
+    #[derive(Default)]
+    pub(super) struct Table(BTreeMap<Vec<u8>, u32>);
+
+    impl Table {
+        /// The packed form of `value`, or `None` when it has to be stored as it is.
+        pub(super) fn pack(&mut self, value: &[u8]) -> Option<Vec<u8>> {
+            if value.contains(&MARK) {
+                return None;
+            }
+            let mut out = Vec::new();
+            let mut i = 0;
+            while i < value.len() {
+                match list_at(&value[i..]) {
+                    Some((bytes, used)) if bytes.len() >= MIN_LEN => {
+                        let next = self.0.len() as u32;
+                        let index = *self.0.entry(bytes).or_insert(next);
+                        out.push(MARK);
+                        out.extend_from_slice(&index.to_be_bytes());
+                        i += used;
+                    }
+                    _ => {
+                        out.push(value[i]);
+                        i += 1;
+                    }
+                }
+            }
+            Some(out)
+        }
+
+        /// The byte strings in the order of their indexes.
+        pub(super) fn into_entries(self) -> Vec<Vec<u8>> {
+            let mut v: Vec<(Vec<u8>, u32)> = self.0.into_iter().collect();
+            v.sort_unstable_by_key(|(_, i)| *i);
+            v.into_iter().map(|(b, _)| b).collect()
+        }
+    }
+
+    /// The list at the start of `s`, only in the one spelling [`unpack`] writes back (no spaces, no leading zeros,
+    /// nothing over 255): its bytes and how much of `s` it takes.
+    fn list_at(s: &[u8]) -> Option<(Vec<u8>, usize)> {
+        if s.first() != Some(&b'[') {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        let mut i = 1;
+        loop {
+            let start = i;
+            let mut n: u32 = 0;
+            while i - start < 3 && s.get(i).is_some_and(u8::is_ascii_digit) {
+                n = n * 10 + u32::from(s[i] - b'0');
+                i += 1;
+            }
+            if i == start || (i - start > 1 && s[start] == b'0') {
+                return None;
+            }
+            bytes.push(u8::try_from(n).ok()?);
+            match s.get(i) {
+                Some(b',') => i += 1,
+                Some(b']') => return Some((bytes, i + 1)),
+                _ => return None,
+            }
+        }
+    }
+
+    pub(super) fn unpack(packed: &[u8], table: &[Vec<u8>]) -> MlsResult<Vec<u8>> {
+        let mut out = Vec::new();
+        let mut rest = packed;
+        while let Some(at) = rest.iter().position(|b| *b == MARK) {
+            out.extend_from_slice(&rest[..at]);
+            let index = rest.get(at + 1..at + 5).ok_or(E("snapshot_corrupt"))?;
+            let index = u32::from_be_bytes(index.try_into().expect("4 bytes")) as usize;
+            let bytes = table.get(index).ok_or(E("snapshot_corrupt"))?;
+            out.push(b'[');
+            for (n, b) in bytes.iter().enumerate() {
+                if n > 0 {
+                    out.push(b',');
+                }
+                if *b >= 100 {
+                    out.push(b'0' + b / 100);
+                }
+                if *b >= 10 {
+                    out.push(b'0' + b / 10 % 10);
+                }
+                out.push(b'0' + b % 10);
+            }
+            out.push(b']');
+            rest = &rest[at + 5..];
+        }
+        out.extend_from_slice(rest);
+        Ok(out)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn back(values: &[&[u8]]) -> (usize, usize) {
+            let mut table = Table::default();
+            let packed: Vec<_> = values.iter().map(|v| table.pack(v)).collect();
+            let entries = table.into_entries();
+            let mut held = 0;
+            for (v, p) in values.iter().zip(&packed) {
+                match p {
+                    Some(p) => {
+                        assert_eq!(unpack(p, &entries).unwrap(), *v);
+                        held += p.len();
+                    }
+                    None => held += v.len(),
+                }
+            }
+            (held, entries.len())
+        }
+
+        #[test]
+        fn every_value_comes_back_byte_for_byte() {
+            let all: Vec<u8> = serde_json::to_vec(&(0..=255u8).collect::<Vec<u8>>()).unwrap();
+            back(&[&all]);
+            back(&[
+                b"",
+                b"[",
+                b"[]",
+                b"[1,2,3]",
+                b"[1,2,3,4,5,6,7,8",
+                b"[1,2,3,4,5,6,7,8,]",
+                b"[01,2,3,4,5,6,7,8]",
+                b"[00,2,3,4,5,6,7,8]",
+                b"[256,2,3,4,5,6,7,8]",
+                b"[1000,2,3,4,5,6,7,8]",
+                b"[-1,2,3,4,5,6,7,8]",
+                b"[1, 2,3,4,5,6,7,8]",
+                b"[1.5,2,3,4,5,6,7,8]",
+                b"[[0,0,0,0,0,0,0,0],[255,255,255,255,255,255,255,255]]",
+                b"[9,[1,2,3,4,5,6,7,8]]",
+                b"a\0[1,2,3,4,5,6,7,8]",
+            ]);
+        }
+
+        #[test]
+        fn a_list_that_repeats_is_held_once() {
+            let list = serde_json::to_vec(&vec![200u8; 1000]).unwrap();
+            let two = [br#"{"a":"#.as_slice(), &list, br#","b":"#, &list, b"}"].concat();
+            let (held, entries) = back(&[&two, &two]);
+            assert_eq!(entries, 1);
+            assert!(held < 60, "{held}");
+        }
+
+        #[test]
+        fn a_reference_outside_the_table_is_refused() {
+            assert!(unpack(&[MARK, 0, 0, 0, 0], &[]).is_err());
+            assert!(unpack(&[MARK, 0, 0], &[vec![1]]).is_err());
+        }
     }
 }
 
@@ -1027,13 +1223,26 @@ impl GroupCryptoLoader for OpenMlsLoader {
         let sig_pk = r.bytes()?;
         // format 1 had no attestation: such a client never binds until Core attests it again
         let attestation = if format >= 2 { r.bytes()? } else { vec![] };
+        // formats 1 and 2 kept each library value as the library wrote it
+        let mut table = vec![];
+        if format >= 3 {
+            for _ in 0..r.u32()? {
+                table.push(r.bytes()?);
+            }
+        }
         let provider = OpenMlsRustCrypto::default();
         let n = r.u32()?;
         {
             let mut m = provider.storage().values.write().expect("store lock");
             for _ in 0..n {
                 let k = r.bytes()?;
+                let packed = if format >= 3 { r.take(1)?[0] } else { 0 };
                 let v = r.bytes()?;
+                let v = match packed {
+                    0 => v,
+                    1 => pack::unpack(&v, &table)?,
+                    _ => return Err(E("snapshot_corrupt")),
+                };
                 m.insert(k, v);
             }
         }

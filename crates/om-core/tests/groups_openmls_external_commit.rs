@@ -44,35 +44,11 @@ macro_rules! env {
     };
 }
 
-/// Open an engine snapshot as a plain OpenMLS store (format: magic, version, device, signature key, attestation,
-/// then the store's key/value pairs), so the test can act as a modified client that holds the same secrets.
-fn raw_store(snapshot: &[u8]) -> (OpenMlsRustCrypto, Vec<u8>) {
-    let mut p = 8;
-    let u32_at = |p: &mut usize| {
-        let n = u32::from_be_bytes(snapshot[*p..*p + 4].try_into().unwrap()) as usize;
-        *p += 4;
-        n
-    };
-    let bytes_at = |p: &mut usize| {
-        let n = u32_at(p);
-        let b = snapshot[*p..*p + n].to_vec();
-        *p += n;
-        b
-    };
-    assert!(u32_at(&mut p) >= 2, "snapshot format with an attestation");
-    let _device = bytes_at(&mut p);
-    let sig_pk = bytes_at(&mut p);
-    let _attestation = bytes_at(&mut p);
+/// The engine's secrets as a plain OpenMLS store, so the test can act as a modified client that holds them.
+fn raw_store(e: &OpenMlsGroupCrypto) -> (OpenMlsRustCrypto, Vec<u8>) {
+    let (store, sig_pk) = e.library_store_for_test();
     let provider = OpenMlsRustCrypto::default();
-    let n = u32_at(&mut p);
-    {
-        let mut m = provider.storage().values.write().unwrap();
-        for _ in 0..n {
-            let k = bytes_at(&mut p);
-            let v = bytes_at(&mut p);
-            m.insert(k, v);
-        }
-    }
+    provider.storage().values.write().unwrap().extend(store);
     (provider, sig_pk)
 }
 
@@ -88,7 +64,7 @@ fn world(profile: u64) -> (D, D) {
 
 /// The outsider's external commit, made from the GroupInfo a member exported.
 fn external_commit(a: &D) -> Vec<u8> {
-    let (ap, sig_pk) = raw_store(&a.e.snapshot());
+    let (ap, sig_pk) = raw_store(&a.e);
     let g = MlsGroup::load(ap.storage(), &GroupId::from_slice(GID))
         .unwrap()
         .unwrap();

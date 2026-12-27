@@ -200,6 +200,11 @@ fn snapshot_restores_a_pending_commit_byte_for_byte_and_the_engine_keeps_working
     assert_eq!(a2.device_id(), &[0xa1; 16]);
     assert_eq!(a2.pending(GID).unwrap().unwrap(), p);
     assert_eq!(a2.snapshot(), snap, "equal state gives equal bytes");
+    assert_eq!(
+        a2.library_store_for_test(),
+        a.e.library_store_for_test(),
+        "packing gives the library's values back byte for byte"
+    );
     let mut r = InsecureTestRng::from_label(b"r");
     let e = &mut CryptoEnv {
         rng: &mut r,

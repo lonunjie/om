@@ -17,6 +17,8 @@ Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/r
 - Beacon settings and setup pages say "Beacon" (`f1faae3`); invitee screens still never do.
 - A group message that arrives after the Room moved on is read (`bad8ec7`, ADR-0121 rule 4).
 - A message a device failed to take is asked for again at once, not after the five minute safety drain (`27ba75a`).
+- The stored group data is packed: 13 MB to 1.5 MB at 256 devices ([measured](../reports/2026-12-27-group-store-size.md)).
+  **One way:** 0.4.1 cannot read it, so a release that carries it should not be rolled back past it.
 
 ## Tests
 
@@ -40,7 +42,6 @@ list), so reading a recording needs a computer or that host allowed. Local Node
 | Getting back files other people sent you, on a second device | the operator's yes to an option in [the design note](../reports/2026-12-27-files-others-sent-on-a-second-device.md); it needs a new read capability, and a frozen object has no field for it ([ADR-0407](../../decisions/ADR-0407-a-file-asked-for-again-from-your-own-device.md)) |
 | Calls with more than 4 people | a Realtime scope ID (ADR-0381) |
 | WebKit delivery flakes above | a failed run's recording, read from a computer that can download it |
-| Kept past-epoch secrets make the group store about three times larger, 9 MB at 256 devices ([measured](../reports/2026-12-27-group-store-size.md)) | a job to store it packed, before large Rooms matter on phones |
 | Two-phone and two-device LAN tests, calls on real phones | the operator's devices |
 
 ## Next steps

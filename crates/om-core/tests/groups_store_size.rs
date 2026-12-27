@@ -6,6 +6,7 @@
 use om_core::crypto::rng::insecure_test_rng::InsecureTestRng;
 use om_core::groups::mls::*;
 use om_core::groups::openmls::OpenMlsGroupCrypto;
+use rand_core::RngCore;
 
 const GID: &[u8] = &[0x6a; 24];
 const CTX: &[u8] = &[9; 32];
@@ -15,7 +16,11 @@ fn client(n: usize) -> (OpenMlsGroupCrypto, InsecureTestRng) {
     let mut id = [0u8; 16];
     id[..8].copy_from_slice(&(n as u64).to_be_bytes());
     let mut e = OpenMlsGroupCrypto::new(&id).unwrap();
-    e.set_attestation(vec![7; ATTESTATION]).unwrap();
+    // Random-looking bytes, as a real signature is. A repeated byte would measure far too small.
+    let mut fill = InsecureTestRng::from_label(&[b'a', n as u8, (n >> 8) as u8]);
+    let mut att = vec![0; ATTESTATION];
+    fill.fill_bytes(&mut att);
+    e.set_attestation(att).unwrap();
     (
         e,
         InsecureTestRng::from_label(&[b's', n as u8, (n >> 8) as u8]),
