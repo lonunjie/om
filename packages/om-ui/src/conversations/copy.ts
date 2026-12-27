@@ -103,7 +103,16 @@ export interface ConversationCopy {
     readonly editFailed: string;
     readonly delete: string;
     readonly deleteTitle: string;
-    /** Says the scope plainly: everyone in this chat, and that a copy already read cannot be called back. */
+    /** Delete for me: this device only, nothing sent. */
+    readonly deleteForMe: string;
+    readonly deleteForMeBody: string;
+    /** Chat info: drop every message of this chat from this device. */
+    readonly clear: string;
+    readonly clearTitle: string;
+    readonly clearBody: string;
+    readonly clearDone: string;
+    readonly clearFailed: string;
+    /** Both choices, with their scope plainly: this device only, or everyone, and that a copy already read cannot be called back. */
     readonly deleteBody: string;
     readonly deleteConfirm: string;
     readonly deleteFailed: string;

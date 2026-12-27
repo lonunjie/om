@@ -23,6 +23,7 @@ use std::sync::OnceLock;
 
 mod calls;
 mod contact_card;
+mod delete_local;
 pub(crate) use calls::eligible_call_device;
 pub(crate) use contact_card::{fill_card, held_card};
 mod address;
@@ -145,6 +146,8 @@ fn read_intro_record(
 pub const INVITE_TTL_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 pub const BUNDLE_TTL_S: u64 = 90 * 24 * 60 * 60;
 pub const MAX_MESSAGE_CHARS: usize = 8000;
+/// Messages one "delete for me" names at most.
+pub const MAX_DELETE_AT_ONCE: usize = 100;
 pub const MAX_LABEL_CHARS: usize = 64;
 /// The most texts kept for one contact while their account recovery is pending (D132). The design names no bound.
 pub const MAX_HELD_FOR_RECOVERY: usize = 64;
@@ -1182,6 +1185,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 conversation_id,
                 message_id,
             } => return self.delete_message(op, conversation_id, message_id),
+            IntentBody::DeleteForMe {
+                conversation_id,
+                message_ids,
+            } => {
+                return self.delete_for_me(op, "DeleteForMe", conversation_id, Some(message_ids));
+            }
+            IntentBody::ClearChat { conversation_id } => {
+                return self.delete_for_me(op, "ClearChat", conversation_id, None);
+            }
             IntentBody::SetReaction {
                 conversation_id,
                 message_id,

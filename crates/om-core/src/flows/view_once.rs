@@ -27,7 +27,7 @@ pub(crate) fn media_of(atts: &[AttachRec]) -> Option<ViewOnceMedia> {
 }
 
 impl<R: RngCore + CryptoRng> Tx<'_, R> {
-    fn forget_view_once(&mut self, message_id: &str) {
+    pub(super) fn forget_view_once(&mut self, message_id: &str) {
         for r in self.st.app.relationships.values_mut() {
             for m in r.messages.iter_mut() {
                 if m.id == message_id && !m.outgoing && m.social.view_once.is_some() {

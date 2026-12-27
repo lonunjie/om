@@ -122,19 +122,21 @@ export function EditForm({ copy, text, onChange, onSave, onCancel }: { readonly 
 }
 
 /** The question before a delete for everyone: it says who loses the message and that a copy already read cannot be called back. */
-export function DeleteConfirm({ copy, onConfirm, onCancel }: { readonly copy: ConversationCopy["change"]; readonly onConfirm: () => void; readonly onCancel: () => void }) {
+export function DeleteConfirm({ copy, onForMe, onForEveryone, onCancel }: { readonly copy: ConversationCopy["change"]; readonly onForMe: () => void; /** Only for a message of ours that can still be taken back for everyone. */ readonly onForEveryone?: (() => void) | undefined; readonly onCancel: () => void }) {
   // Focus lands on Cancel, the safe answer, so the question is heard before anything is deleted.
   const panel = usePanelFocus<HTMLDivElement>(".om-edit__actions > :last-child");
+  // The question, its buttons and the message all go: stay in the chat, on the message itself or the one beside it.
+  const stay = (beside: boolean): void => {
+    const row = panel.current?.closest("li");
+    const at = beside ? (row?.previousElementSibling ?? row?.nextElementSibling) : row;
+    if (at instanceof HTMLElement) { at.tabIndex = -1; at.focus({ preventScroll: true }); }
+  };
   return (
     <div ref={panel} className="om-conv-view__confirm" role="group" aria-label={copy.deleteTitle}>
-      <p>{copy.deleteBody}</p>
+      <p>{onForEveryone === undefined ? copy.deleteForMeBody : copy.deleteBody}</p>
       <span className="om-edit__actions">
-        <Button variant="danger" onClick={() => {
-          // The question, this button and the message's own Delete all go: stay on the message, which says it was deleted.
-          const row = panel.current?.closest("li");
-          if (row) { row.tabIndex = -1; row.focus({ preventScroll: true }); }
-          onConfirm();
-        }}>{copy.deleteConfirm}</Button>
+        {onForEveryone === undefined ? null : <Button variant="danger" onClick={() => { stay(false); onForEveryone(); }}>{copy.deleteConfirm}</Button>}
+        <Button variant={onForEveryone === undefined ? "danger" : "quiet"} onClick={() => { stay(true); onForMe(); }}>{copy.deleteForMe}</Button>
         <Button variant="quiet" onClick={onCancel}>{copy.cancel}</Button>
       </span>
     </div>

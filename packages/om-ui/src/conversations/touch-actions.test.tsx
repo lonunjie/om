@@ -102,7 +102,7 @@ describe("message actions on a touch screen (ADR-UIUX-0021)", () => {
     render(<Screen services={services} onCopyText={() => Promise.resolve(true)} />);
     tap(await bubble("Dinner at seven?"));
     const dialog = menu() as HTMLElement;
-    expect(rows(dialog)).toEqual(["Reply", "Forward", "Copy text"]);
+    expect(rows(dialog)).toEqual(["Reply", "Forward", "Copy text", "Delete"]);
     expect(within(dialog).getByRole("group", { name: testCopy.react.picker })).toBeTruthy();
     expect(await axeViolations(dialog)).toEqual([]);
     // The buttons are still in the page for screen readers and keyboards.

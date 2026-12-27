@@ -303,6 +303,16 @@ pub enum IntentBody {
         conversation_id: ConversationId,
         message_id: MessageId,
     },
+    /// Drop messages from this device only ("delete for me"): nothing is sent and the other side keeps them. A message still
+    /// on its way out, or a live location still being shared, is refused (`conflict`). Either kind of conversation.
+    DeleteForMe {
+        conversation_id: ConversationId,
+        message_ids: Vec<MessageId>,
+    },
+    /// Every message of a conversation, from this device only; what is still on its way out stays.
+    ClearChat {
+        conversation_id: ConversationId,
+    },
     SetReaction {
         conversation_id: ConversationId,
         message_id: MessageId,
@@ -711,6 +721,8 @@ impl IntentBody {
             IntentBody::SetReaction { .. } => "SetReaction",
             IntentBody::EditMessage { .. } => "EditMessage",
             IntentBody::DeleteMessage { .. } => "DeleteMessage",
+            IntentBody::DeleteForMe { .. } => "DeleteForMe",
+            IntentBody::ClearChat { .. } => "ClearChat",
             IntentBody::SendExpressive { .. } => "SendExpressive",
             IntentBody::SendAttachments { .. } => "SendAttachments",
             IntentBody::SendViewOnce { .. } => "SendViewOnce",

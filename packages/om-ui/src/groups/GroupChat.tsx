@@ -178,6 +178,16 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       if (r.ok) { setFailed(null); done?.(); setBump((n) => n + 1); onChanged?.(); } else setFailed(fail);
     });
   };
+  /** Delete for me: from this device only (nothing is sent to the group). */
+  const drop = (messageId: string): void => {
+    const r = resolveIntent(services, "delete-for-me", { conversationId: groupId, messageIds: [messageId] });
+    if (r.status !== "intent") { setFailed(c.change.deleteFailed); return; }
+    const fail = (): void => { setFailed(c.change.deleteFailed); };
+    services.client.dispatch(r.intent).then((h) => firstOutcome(services, h.operationId)).then((o) => {
+      if (o.kind === "Rejected") { fail(); return; }
+      setFailed(null); setDeleting(null); stars?.set(asMessageId(messageId), false); setBump((n) => n + 1); onChanged?.();
+    }, fail);
+  };
   const jumpTo = (target: string): void => {
     const el = document.getElementById(`om-gmsg-${target}`);
     if (el === null) return;
@@ -231,7 +241,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     if (can.canCopy) actions.push({ key: "copy", label: c.messageActions.copyText, icon: "copy", run: () => { copyText(m.text); } });
     if (can.canPin) actions.push({ key: "pin", label: m.pinnedAt === undefined ? c.pin.pin : c.pin.unpin, icon: "pin", run: () => { act("group-pin-message", { messageId: m.id, present: m.pinnedAt === undefined }, c.pin.failed); } });
     if (can.canEdit) actions.push({ key: "edit", label: c.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id: m.id, text: m.text }); } });
-    if (can.canDelete) actions.push({ key: "delete", label: c.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(m.id); } });
+    actions.push({ key: "delete", label: c.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(m.id); } });
     if (can.canRemove) actions.push({ key: "remove", label: c.remove.action, icon: "trash", run: () => { setRemoving(m.id); } });
     return (
       <MessageActionsSheet title={c.messageActions.title} closeLabel={c.messageActions.close} onClose={() => { setActionsFor(null); }} actions={actions}
@@ -284,7 +294,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                 : original === undefined || original.redacted === true ? { messageId: asMessageId(m.replyTo), available: false }
                 : { messageId: asMessageId(original.id), available: true, outgoing: names.isYou(original.senderAccount), preview: Array.from(original.text).slice(0, 140).join("") };
               const can = offered(m);
-              const inTouch = touch && editing?.id !== m.id && (can.canReact || can.canCopy || can.canForward || can.canStar);
+              const inTouch = touch && editing?.id !== m.id;
               const starred = can.canStar && stars?.has(asMessageId(m.id)) === true;
               const react = (key: string, present: boolean): void => { setPicking(null); act("group-react-message", { messageId: m.id, reaction: key, present }, c.react.failed); };
               return (
@@ -326,12 +336,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                     {!can.canRemove ? null : (
                       <IconButton className="om-conv-view__reply" label={`${c.remove.action}: ${gist}`} icon={<Icon name="trash" size={18} />} onClick={() => { setRemoving(m.id); }} />
                     )}
-                    {!can.canDelete ? null : (
-                      <>
-                        {can.canEdit ? <IconButton className="om-conv-view__reply" label={`${c.change.edit}: ${gist}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: m.id, text: m.text }); }} /> : null}
-                        <IconButton className="om-conv-view__reply" label={`${c.change.delete}: ${gist}`} icon={<Icon name="trash" size={18} />} onClick={() => { setEditing(null); setDeleting(m.id); }} />
-                      </>
-                    )}
+                    {can.canEdit ? <IconButton className="om-conv-view__reply" label={`${c.change.edit}: ${gist}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: m.id, text: m.text }); }} /> : null}
+                    <IconButton className="om-conv-view__reply" label={`${c.change.delete}: ${gist}`} icon={<Icon name="trash" size={18} />} onClick={() => { setEditing(null); setDeleting(m.id); }} />
                     {!can.canForward || forwardCopy === undefined ? null : (
                       <IconButton className="om-conv-view__reply" label={`${forwardCopy.action}: ${gist}`} icon={<Icon name="forward" size={18} />} aria-expanded={forwarding === m.id}
                         onClick={() => { setForwardSaid(null); setForwarding((f) => (f === m.id ? null : m.id)); }} />
@@ -348,7 +354,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                     )}
                   </div>
                   {forwarding === m.id && forwardCopy !== undefined ? <ForwardPicker services={services} sourceConversationId={asConversationId(groupId)} messageId={asMessageId(m.id)} files={m.attachments?.length ?? 0} {...(m.attachmentMessageId === undefined ? {} : { fileMessageId: m.attachmentMessageId })} {...(attachmentCopy === undefined ? {} : { refusal: attachmentCopy.refusal })} copy={forwardCopy} onClose={(line) => { setForwarding(null); setForwardSaid(line); }} /> : null}
-                  {deleting === m.id ? <DeleteConfirm copy={c.change} onConfirm={() => { act("group-delete-message", { messageId: m.id }, c.change.deleteFailed, () => { setDeleting(null); }); }} onCancel={() => { setDeleting(null); }} /> : null}
+                  {deleting === m.id ? <DeleteConfirm copy={c.change} onForMe={() => { drop(m.id); }} onForEveryone={can.canDelete ? () => { act("group-delete-message", { messageId: m.id }, c.change.deleteFailed, () => { setDeleting(null); }); } : undefined} onCancel={() => { setDeleting(null); }} /> : null}
                   {removing === m.id && m.redacted !== true ? <RemoveConfirm copy={c.remove} cancel={c.change.cancel} onConfirm={() => { act("group-redact-message", { messageId: m.id }, c.remove.failed, () => { setRemoving(null); }); }} onCancel={() => { setRemoving(null); }} /> : null}
                   <ReactionChips copy={c.react} reactions={m.reactions ?? []} onPick={react} />
                   {m.notSent === true ? <Text as="p" size="sm" tone="secondary" className="om-group-notsent">{c.notSent}</Text> : null}

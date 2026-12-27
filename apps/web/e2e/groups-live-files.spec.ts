@@ -2,6 +2,7 @@
 // Home that holds files). Alice sends a picture with a few words; Bob fetches nothing until he opens it himself; neither the words nor
 // the file name ever reach a Home in the clear.
 import { expect, test } from "@playwright/test";
+import { pressMessageAction, toList } from "./helpers.ts";
 import { closeAll, createGroup, expectSealedOnly, firstLink, hears, joinGroup, openGroup, roomLog, startLockedPerson, type Person } from "./groups-live-people.ts";
 
 test.use({ baseURL: "http://localhost:4179" });
@@ -54,6 +55,23 @@ test("a photo in a group: sent with words, fetched only when opened", async ({ b
   await viewer.getByRole("button", { name: "Close" }).first().click();
   const [download] = await Promise.all([bob.page.waitForEvent("download"), roomLog(bob).getByRole("button", { name: "Download harbour.png" }).click()]);
   expect(download.suggestedFilename()).toBe("harbour.png");
+
+  // Forwarded to Bob's own chat with Alice: sealed again for it, and Alice opens it there (ADR-0410).
+  await pressMessageAction(bob.page.getByRole("button", { name: "Forward: the harbour this morning" }));
+  await bob.page.getByRole("button", { name: "Forward to Alice" }).click();
+  await expect(bob.page.getByText("Forwarded to Alice")).toBeVisible({ timeout: 60_000 });
+  await toList(alice.page);
+  await alice.page.getByRole("option", { name: /Bob/ }).click();
+  const direct = alice.page.getByRole("log");
+  await expect(direct.getByText("the harbour this morning")).toBeVisible({ timeout: 60_000 });
+  const [copy] = await Promise.all([alice.page.waitForEvent("download"), direct.getByRole("button", { name: "Download harbour.png" }).click()]);
+  expect(copy.suggestedFilename()).toBe("harbour.png");
+  // Delete for me there takes it off Alice's screen alone (ADR-0411).
+  await pressMessageAction(alice.page.getByRole("button", { name: "Delete: the harbour this morning" }));
+  await alice.page.getByRole("button", { name: "Delete for me" }).click();
+  await expect(direct.getByText("the harbour this morning")).toHaveCount(0, { timeout: 30_000 });
+  await toList(alice.page);
+  await openGroup(alice, "Trip");
 
   // View once in a group (ADR-0404): the member can open it, once.
   await alice.page.getByRole("button", { name: "More", exact: true }).click();

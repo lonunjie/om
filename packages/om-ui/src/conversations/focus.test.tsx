@@ -16,7 +16,7 @@ function Deleting() {
   return (
     <>
       <button type="button" onClick={() => { setOpen(true); }}>trash</button>
-      {open ? <DeleteConfirm copy={testCopy.change} onConfirm={() => undefined} onCancel={() => { setOpen(false); }} /> : null}
+      {open ? <DeleteConfirm copy={testCopy.change} onForMe={() => undefined} onCancel={() => { setOpen(false); }} /> : null}
     </>
   );
 }
@@ -25,7 +25,7 @@ function Deleted() {
   const [open, setOpen] = useState(true);
   return (
     <ul>
-      <li aria-label="message">{open ? <DeleteConfirm copy={testCopy.change} onConfirm={() => { setOpen(false); }} onCancel={() => undefined} /> : "Message deleted"}</li>
+      <li aria-label="message">{open ? <DeleteConfirm copy={testCopy.change} onForMe={() => undefined} onForEveryone={() => { setOpen(false); }} onCancel={() => undefined} /> : "Message deleted"}</li>
     </ul>
   );
 }
@@ -66,7 +66,7 @@ function Tray() {
 }
 
 describe("focus after an action", () => {
-  it("stays on the message once it is deleted", async () => {
+  it("stays on the message once it is deleted for everyone", async () => {
     render(<Deleted />);
     await userEvent.setup().click(screen.getByRole("button", { name: testCopy.change.deleteConfirm }));
     expect(document.activeElement).toBe(screen.getByRole("listitem", { name: "message" }));

@@ -71,15 +71,22 @@ test("an edit shows on both sides marked Edited, and delete for everyone removes
   await expect(bob.getByRole("log").getByText("hello bob, fixed")).toBeVisible({ timeout: 60_000 });
   await expect(bob.getByRole("log").getByText("Edited")).toBeVisible();
   await expect(alice.getByRole("log").getByText("Edited")).toBeVisible();
-  // Bob has no Edit or Delete on Alice's message.
-  await expect(bob.getByRole("button", { name: /^(Edit|Delete): hello bob/ })).toHaveCount(0);
+  // Bob has no Edit on Alice's message.
+  await expect(bob.getByRole("button", { name: /^Edit: hello bob/ })).toHaveCount(0);
 
   // Alice deletes it for everyone, after being told what that means.
   await pressMessageAction(alice.getByRole("button", { name: "Delete: hello bob, fixed" }));
-  await expect(alice.getByRole("group", { name: "Delete for everyone?" })).toContainText("may still have a copy");
+  await expect(alice.getByRole("group", { name: "Delete this message?" })).toContainText("may still have a copy");
   await alice.getByRole("button", { name: "Delete for everyone" }).click();
   await expect(alice.getByRole("log").getByText("hello bob, fixed")).toHaveCount(0, { timeout: 30_000 });
   await expect(bob.getByRole("log").getByText("hello bob, fixed")).toHaveCount(0, { timeout: 60_000 });
+  await expect(bob.getByRole("log").getByText("hi alice")).toBeVisible();
+
+  // Delete for me on Bob's message: gone for Alice alone, and it stays gone after a reload.
+  await pressMessageAction(alice.getByRole("button", { name: "Delete: hi alice" }));
+  await expect(alice.getByRole("button", { name: "Delete for everyone" })).toHaveCount(0);
+  await alice.getByRole("button", { name: "Delete for me" }).click();
+  await expect(alice.getByRole("log").getByText("hi alice")).toHaveCount(0, { timeout: 30_000 });
   await expect(bob.getByRole("log").getByText("hi alice")).toBeVisible();
 });
 

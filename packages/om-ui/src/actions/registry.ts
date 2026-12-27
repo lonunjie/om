@@ -619,6 +619,17 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (!exactly(p, ["conversationId", "messageId"]) || !c || !m) return null;
     return { intent: (ctx, op) => ({ kind: "DeleteMessage", ctx, operationId: op, conversationId: asConversationId(c), messageId: asMessageId(m) }) };
   } },
+  // Local deletion (EVENT_MODEL "local state"): from this device only, nothing is sent. Core refuses what is still going out.
+  "delete-for-me": { destructive: false, parse: (p) => {
+    const c = id(p["conversationId"]); const m = p["messageIds"];
+    if (!exactly(p, ["conversationId", "messageIds"]) || !c || !Array.isArray(m) || m.length < 1 || m.length > 100 || !m.every((x) => id(x) !== null)) return null;
+    return { intent: (ctx, op) => ({ kind: "DeleteForMe", ctx, operationId: op, conversationId: asConversationId(c), messageIds: (m as readonly string[]).map(asMessageId) }) };
+  } },
+  "clear-chat": { destructive: false, parse: (p) => {
+    const c = id(p["conversationId"]);
+    if (!exactly(p, ["conversationId"]) || !c) return null;
+    return { intent: (ctx, op) => ({ kind: "ClearChat", ctx, operationId: op, conversationId: asConversationId(c) }) };
+  } },
   // Forward one shown message into another chat (MESSENGER_BASELINE_V1 "Forwarding and provenance"). Core sends a new message
   // of ours with the words and the files sealed again (ADR-0410); nothing naming the source chat, message or author goes with it.
   "forward-message": { destructive: false, parse: (p) => {

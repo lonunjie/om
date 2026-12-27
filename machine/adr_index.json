@@ -4636,6 +4636,16 @@
       "amends": [],
       "index_title": "Forwarding a message with files",
       "amended_by": []
+    },
+    {
+      "id": "ADR-0411",
+      "title": "Delete for me, and clear a chat (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). It makes no security claim: the beta keeps saying \"not independently audited; no security cl",
+      "date": "2026-12-27",
+      "path": "decisions/ADR-0411-delete-for-me.md",
+      "amends": [],
+      "index_title": "Delete for me, and clear a chat",
+      "amended_by": []
     }
   ]
 }

@@ -3646,6 +3646,32 @@ impl AppState {
     /// Delete every Room message whose time has come, on this device (EVENT_MODEL "Expiry", groups). The record stays as a
     /// tombstone with no text, reply, mentions, reactions or poll, and the attachment reference (which holds the content
     /// key) is dropped (section 6). Runs at the start of every group step and with Core's own sweep.
+    /// "Delete for me" in a Room (`ids`), or clearing its whole log (`None`): local only, as an expiry. Nothing is sent.
+    pub(crate) fn group_delete_local(
+        &mut self,
+        room: &str,
+        ids: Option<&[crate::api::MessageId]>,
+    ) -> Result<(), crate::api::RejectReason> {
+        let Some(log) = self.group_msgs.get_mut(room) else {
+            return ids.map_or(Ok(()), |_| Err(crate::api::RejectReason::NotFound));
+        };
+        if ids.is_some_and(|ids| {
+            !ids.iter()
+                .all(|id| log.iter().any(|m| m.id == *id && !m.deleted))
+        }) {
+            return Err(crate::api::RejectReason::NotFound);
+        }
+        for m in log.iter_mut() {
+            if !m.deleted && ids.is_none_or(|ids| ids.contains(&m.id)) {
+                tombstone_room_msg(m);
+                if let Some(a) = self.group_attachments.get_mut(room) {
+                    a.remove(&m.id);
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn group_expire(&mut self, now_s: u64) {
         for p in self.group_past.values_mut() {
             p.expire_sent(now_s);

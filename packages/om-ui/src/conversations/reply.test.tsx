@@ -186,23 +186,28 @@ describe("edit and delete", () => {
   it("delete says who it affects before anything is sent, and Cancel sends nothing", async () => {
     const { h, services, container } = await sendOne("oops");
     await userEvent.click(screen.getByRole("button", { name: "Delete: oops" }));
-    const group = screen.getByRole("group", { name: "Delete for everyone?" });
+    const group = screen.getByRole("group", { name: "Delete this message?" });
     expect(group.textContent).toContain("everyone in this chat");
     expect(group.textContent).toContain("may still have a copy");
     expect(await axeViolations(container)).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("group", { name: "Delete for everyone?" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Delete this message?" })).toBeNull();
     expect((await h.pendingOperations(services.ctx)).some((o) => o.intentKind === "DeleteMessage")).toBe(false);
     await userEvent.click(screen.getByRole("button", { name: "Delete: oops" }));
     await userEvent.click(screen.getByRole("button", { name: "Delete for everyone" }));
     await waitFor(() => { expect(screen.queryByText("oops")).toBeNull(); });
   });
 
-  it("the other person's messages offer no Edit or Delete", async () => {
-    const { services } = setup();
+  it("the other person's messages offer no Edit, and delete for me alone", async () => {
+    const { h, services } = setup();
     render(<Screen services={services} />);
     await screen.findByRole("button", { name: "Reply: Dinner at seven?" });
     expect(screen.queryByRole("button", { name: /^Edit:/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Delete:/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Delete: Dinner at seven?" }));
+    expect(screen.queryByRole("button", { name: "Delete for everyone" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Delete for me" }));
+    await waitFor(() => { expect(screen.queryByRole("button", { name: "Reply: Dinner at seven?" })).toBeNull(); });
+    expect((await h.pendingOperations(services.ctx)).map((o) => o.intentKind)).toEqual(["DeleteForMe"]);
   });
+
 });

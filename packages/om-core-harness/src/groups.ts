@@ -65,6 +65,8 @@ export interface GroupSim extends GroupApi {
    * invitations to the group flow as ordinary pending invitations, never accepted.
    */
   setModuleLoaded(loaded: boolean): void;
+  /** "Delete for me" (`ids`) or "clear chat" (`null`) in a group: this device only. `false`: not a group here. */
+  dropLocal(ctx: ProfileExecutionContext, conversationId: ConversationId, ids: ReadonlySet<string> | null): boolean;
   /** Invitations that were lost because the held queue was full (what the real Core counts). */
   simulateHeldOverflow(ctx: ProfileExecutionContext, invites: number, replies?: number): void;
   /** The other person answers an invitation this person sent. `false`: no such outgoing invitation. */
@@ -131,6 +133,13 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
 
   const sim: GroupSim = {
     available: () => loaded,
+    dropLocal(ctx, conversationId, ids) {
+      const g = store(ctx).groups.get(conversationId as string as GroupId);
+      if (g === undefined) return false;
+      g.messages = g.messages.filter((m) => ids !== null && !ids.has(m.id));
+      for (const l of [...changeListeners]) l(ctx.profileId);
+      return true;
+    },
     do(ctx, intent: GroupIntent) {
       if (!loaded) return none();
       const s = store(ctx);

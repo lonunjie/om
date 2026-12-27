@@ -5,6 +5,7 @@ import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
 import { Text } from "../shell/primitives/Text";
 import { Sheet } from "../shell/layout/Sheet";
+import { ClearChatRow } from "../conversations/ClearChatRow";
 import { MuteRow } from "../conversations/MuteRow";
 import { ArchiveRow } from "../conversations/ArchiveRow";
 import type { MuteControl } from "../conversations/mute";
@@ -180,6 +181,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
             </ul>
             {organize === undefined ? null : <OrganizeRow organize={organize} copy={copy.members.organize} onMarkedUnread={() => { onClose(); onMarkedUnread?.(); }} />}
             {archive === undefined ? null : <ArchiveRow archive={archive} copy={copy.members.archive} />}
+            <ClearChatRow services={services} conversationId={detail.summary.conversationId} copy={copy.chat.change} onCleared={() => { onChanged("admin"); }} />
             <GroupLeave services={services} copy={copy} detail={detail} rows={list.rows} onChanged={() => { onChanged("admin"); }} onLeft={onLeft} />
             <RoomScope services={services} copy={copy} detail={detail} />
           </>

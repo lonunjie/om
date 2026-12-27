@@ -160,6 +160,17 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     }, fail);
   };
 
+  /** Delete for me: from this device only. */
+  const drop = (messageId: MessageId): void => {
+    const r = resolveIntent(services, "delete-for-me", { conversationId, messageIds: [messageId] });
+    if (r.status !== "intent") { setChangeFailed(copy.change.deleteFailed); return; }
+    setChangeFailed(null);
+    const fail = (): void => { setChangeFailed(copy.change.deleteFailed); };
+    services.client.dispatch(r.intent).then((h) => firstOutcome(services, h.operationId)).then((o) => {
+      if (o.kind === "Rejected") fail(); else { setDeleting(null); stars?.set(messageId, false); }
+    }, fail);
+  };
+
   /** Set or remove our reaction on a message. A refusal is said once, plainly; the chip simply does not change. */
   const react = (messageId: MessageId, reaction: string, present: boolean): void => {
     const r = resolveIntent(services, "react-message", { conversationId, messageId, reaction, present });
@@ -203,7 +214,11 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     const settled = delivery === null || isSettled(delivery);
     const live = item.readOnly !== true && view.summary.relationship === "active";
     const canDelete = item.direction === "outgoing" && live && settled;
+    const moved = item.presentation?.liveLocation;
     return {
+      // Delete for me: any message but one still on its way out, or a live location still being shared (Core refuses both).
+      canDrop: (delivery === null || (delivery.kind !== "pending" && delivery.kind !== "pending_network" && delivery.kind !== "pending_reconciliation" && delivery.kind !== "waiting_for_peer_recovery"))
+        && !(item.direction === "outgoing" && moved?.point !== undefined && moved.until > Date.now()),
       canReact: live && settled,
       canReply: onReply !== undefined && live && settled,
       canForward: forwardable(item) && settled,
@@ -238,7 +253,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     if (can.canCopy) actions.push({ key: "copy", label: copy.messageActions.copyText, icon: "copy", run: () => { copyText(item.text); } });
     if (can.canEdit) actions.push({ key: "edit", label: copy.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id, text: item.text }); } });
     if (can.canInfo) actions.push({ key: "info", label: copy.info.action, icon: "info", run: () => { setInfoFor(id); } });
-    if (can.canDelete) actions.push({ key: "delete", label: copy.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(id); } });
+    if (can.canDrop) actions.push({ key: "delete", label: copy.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(id); } });
     return (
       <MessageActionsSheet title={copy.messageActions.title} closeLabel={copy.messageActions.close} onClose={() => { setActionsFor(null); }} actions={actions}
         react={!can.canReact ? undefined : {
@@ -298,9 +313,9 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
               // A message that is not settled (sending, waiting, refused) always says so, even in the middle of a run.
               const unsettled = delivery !== null && !isSettled(delivery);
               const timerChange = timerChangeAt(view.timeline, i);
-              const { canReact, canEdit, canDelete, canReply, canForward, canCopy, canStar, canInfo } = offered(item);
+              const { canReact, canEdit, canDelete, canDrop, canReply, canForward, canCopy, canStar, canInfo } = offered(item);
               const starred = canStar && stars?.has(item.messageId) === true;
-              const inTouch = touch && editing?.id !== item.messageId && (canReact || canDelete || canReply || canForward || canCopy || canStar || canInfo);
+              const inTouch = touch && editing?.id !== item.messageId && (canReact || canDrop || canReply || canForward || canCopy || canStar || canInfo);
               return (
                 <li key={item.messageId} id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-direction={item.direction} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
                   {prev !== undefined && sameDay(prev.sentAt, item.sentAt) ? null : <DayLine label={copy.view.day(item.sentAt)} />}
@@ -335,12 +350,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                       custom={expressive === undefined ? null : <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setCustomReaction(item.messageId); }}>{expressive.copy.reactions}</Button>}
                     />
                   )}
-                  {canDelete ? (
-                    <>
-                      {canEdit ? <IconButton className="om-conv-view__reply" label={`${copy.change.edit}: ${messageGist(item, copy)}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: item.messageId, text: item.text }); }} /> : null}
-                      <IconButton className="om-conv-view__reply" label={`${copy.change.delete}: ${messageGist(item, copy)}`} icon={<Icon name="trash" size={18} />} onClick={() => { setEditing(null); setDeleting(item.messageId); }} />
-                    </>
-                  ) : null}
+                  {canEdit ? <IconButton className="om-conv-view__reply" label={`${copy.change.edit}: ${messageGist(item, copy)}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: item.messageId, text: item.text }); }} /> : null}
+                  {canDrop ? <IconButton className="om-conv-view__reply" label={`${copy.change.delete}: ${messageGist(item, copy)}`} icon={<Icon name="trash" size={18} />} onClick={() => { setEditing(null); setDeleting(item.messageId); }} /> : null}
                   {!canReply ? null : (
                     <IconButton
                       className="om-conv-view__reply" label={`${copy.reply.action}: ${messageGist(item, copy)}`} icon={<Icon name="reply" size={18} />}
@@ -365,7 +376,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                   )}
                   </div>
                   {forwarding === item.messageId ? <ForwardPicker services={services} sourceConversationId={conversationId} messageId={item.messageId} files={item.attachments?.length ?? 0} refusal={copy.attachments.refusal} copy={copy.forward} onClose={(said) => { setForwarding(null); setForwardSaid(said); }} /> : null}
-                  {editable && deleting === item.messageId ? <DeleteConfirm copy={copy.change} onConfirm={() => { change("delete-message", item.messageId, null, copy.change.deleteFailed); }} onCancel={() => { setDeleting(null); }} /> : null}
+                  {canDrop && deleting === item.messageId ? <DeleteConfirm copy={copy.change} onForMe={() => { drop(item.messageId); }} onForEveryone={canDelete ? () => { change("delete-message", item.messageId, null, copy.change.deleteFailed); } : undefined} onCancel={() => { setDeleting(null); }} /> : null}
                   <ReactionChips copy={copy.react} reactions={item.reactions ?? []} expressive={expressive === undefined ? undefined : (reaction) => (
                     <>
                       {reaction.mine ? <ExpressiveAsset key="mine" services={services} surface={expressive} messageId={item.messageId} source={{ kind: "reaction", key: reaction.key, mine: true }} size="inline" /> : null}
@@ -397,7 +408,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       {menuItem === undefined ? null : menu(menuItem)}
       {infoItem?.direction !== "outgoing" ? null : <MessageInfoSheet item={infoItem} copy={copy} onClose={() => { setInfoFor(null); }} />}
       {viewing === null ? null : <PhotoViewer services={services} photos={photosOf(view.timeline, copy.attachments.file)} start={viewing} copy={copy.attachments} onClose={() => { setViewing(null); }} />}
-      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} cardCopy={copy.contactCard} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
+      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} cardCopy={copy.contactCard} changeCopy={copy.change} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
       {expressive !== undefined && receivedPack !== null && view.timeline.some((item) => item.messageId === receivedPack.messageId && item.direction === "incoming")
         ? <ExpressivePickerSheet services={services} surface={expressive} conversationId={conversationId} receivedPack={receivedPack}
             onClose={() => { setReceivedPack(null); }} /> : null}

@@ -302,6 +302,23 @@ fn a_groups_file_is_forwarded_sealed_again_into_a_chat_and_back_into_the_group()
     let alice = &mut ps[0];
     let opened = alice.rt.fetch_attachment(&alice.ctx, &id, 0);
     assert_eq!(opened.unwrap().plaintext, b"a photo");
+
+    // "Delete for me" in a group: gone from this device alone.
+    let before = messages(&ps[1], &conv).len();
+    let theirs = messages(&ps[1], &conv)[0].id.clone();
+    let bob = &mut ps[1];
+    bob.rt.dispatch(
+        &bob.ctx,
+        "drop",
+        IntentBody::DeleteForMe {
+            conversation_id: hex(&conv),
+            message_ids: vec![theirs],
+        },
+    );
+    assert_eq!(outcome(&ps[1], "drop"), Some(OutcomeClass::Committed));
+    let shown = |p: &P| messages(p, &conv).iter().filter(|m| !m.deleted).count();
+    assert_eq!(shown(&ps[1]), before - 1);
+    assert_eq!(shown(&ps[0]), before);
 }
 
 /// ADR-0404: each member opens a view-once file once; its sender never.

@@ -157,7 +157,10 @@ describe("everyday chat in a group (D143)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByText("see you there");
     expect(screen.queryByRole("button", { name: "Edit: Dinner at seven?" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Delete: Dinner at seven?" })).toBeNull();
+    // Theirs can be deleted for me, never for everyone.
+    await userEvent.click(screen.getByRole("button", { name: "Delete: Dinner at seven?" }));
+    expect(screen.queryByRole("button", { name: "Delete for everyone" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await userEvent.click(await screen.findByRole("button", { name: "Edit: see you there" }));
     const box = await screen.findByRole("textbox", { name: "Edit message" });
     expect(await axeViolations(container)).toEqual([]);
@@ -167,7 +170,7 @@ describe("everyday chat in a group (D143)", () => {
     await screen.findByText("see you at eight");
     expect(screen.getByText("Edited")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Delete: see you at eight" }));
-    const ask = await screen.findByRole("group", { name: "Delete for everyone?" });
+    const ask = await screen.findByRole("group", { name: "Delete this message?" });
     expect(within(ask).getByText(/everyone in this chat/)).toBeTruthy();
     expect(await axeViolations(container)).toEqual([]);
     await userEvent.click(within(ask).getByRole("button", { name: "Delete for everyone" }));

@@ -417,3 +417,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0409 — A chat read on one of your devices is read on the others](ADR-0409-a-chat-read-on-one-device-is-read-on-the-others.md)
 - [ADR-0409 — A chat read on one of your devices is read on the others](ADR-0409-a-chat-read-on-one-device-is-read-on-the-others.md)
 - [ADR-0410 — Forwarding a message with files](ADR-0410-forwarding-files.md)
+- [ADR-0411 — Delete for me, and clear a chat](ADR-0411-delete-for-me.md)

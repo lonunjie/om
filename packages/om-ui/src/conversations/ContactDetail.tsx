@@ -9,6 +9,7 @@ import type { ConversationCopy } from "./copy";
 import type { MuteControl } from "./mute";
 import { MuteRow } from "./MuteRow";
 import type { ArchiveControl } from "./archive";
+import { ClearChatRow } from "./ClearChatRow";
 import { ArchiveRow } from "./ArchiveRow";
 import type { OrganizeControl } from "./organize";
 import { OrganizeRow } from "./OrganizeRow";
@@ -34,11 +35,13 @@ export interface ContactDetailProps {
   /** Pin and mark unread on this device (ADR-0384), and what leaves the chat after marking it unread. */
   readonly organize?: OrganizeControl | undefined;
   readonly onMarkedUnread?: (() => void) | undefined;
+  /** Words for "Clear chat"; without them it is not offered. */
+  readonly changeCopy?: ConversationCopy["change"] | undefined;
 }
 
 const ACCOUNT_ID = /^[0-9a-f]{64}$/u;
 
-export function ContactDetail({ services, summary, ownAccount, copy, cardCopy, onClose, mute, archive, organize, onMarkedUnread }: ContactDetailProps) {
+export function ContactDetail({ services, summary, ownAccount, copy, cardCopy, onClose, mute, archive, organize, onMarkedUnread, changeCopy }: ContactDetailProps) {
   const op = useOperation(services);
   const [text, setText] = useState(summary.nickname ?? "");
   const [said, setSaid] = useState<"saved" | "cleared" | null>(null);
@@ -83,6 +86,7 @@ export function ContactDetail({ services, summary, ownAccount, copy, cardCopy, o
         {mute === undefined ? null : <MuteRow mute={mute} copy={copy.mute} />}
         {organize === undefined ? null : <OrganizeRow organize={organize} copy={copy.organize} onMarkedUnread={() => { onClose(); onMarkedUnread?.(); }} />}
         {archive === undefined ? null : <ArchiveRow archive={archive} copy={copy.archive} />}
+        {changeCopy === undefined ? null : <ClearChatRow services={services} conversationId={summary.id} copy={changeCopy} />}
         {summary.allowCalls === undefined ? null : <AllowCalls services={services} summary={summary} allowed={summary.allowCalls} copy={copy} />}
         {services.nearby === undefined ? null : <NearbyRow service={services.nearby} conversationId={summary.id} copy={copy.nearby} />}
         {services.typing === undefined ? null : <TypingSettings service={services.typing} copy={copy.typing} />}

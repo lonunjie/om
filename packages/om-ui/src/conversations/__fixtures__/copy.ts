@@ -15,7 +15,7 @@ export const testCopy: ConversationCopy = {
   },
   change: {
     edit: "Edit", editLabel: "Edit message", save: "Save", cancel: "Cancel", edited: "Edited", editFailed: "The edit could not be sent.",
-    delete: "Delete", deleteTitle: "Delete for everyone?", deleteBody: "This removes the message for everyone in this chat. Someone who already read it may still have a copy.",
+    delete: "Delete", deleteTitle: "Delete this message?", deleteForMe: "Delete for me", deleteForMeBody: "It goes from this device only. Others keep their copy.", clear: "Clear chat", clearTitle: "Clear this chat?", clearBody: "Every message here goes from this device only.", clearDone: "Chat cleared", clearFailed: "The chat could not be cleared.", deleteBody: "Delete for everyone removes it for everyone in this chat. Someone who already read it may still have a copy.",
     deleteConfirm: "Delete for everyone", deleteFailed: "The message could not be deleted.",
   },
   forward: {

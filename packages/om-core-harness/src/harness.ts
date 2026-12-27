@@ -583,6 +583,16 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         messageOwner.set(messageId, intent.ctx.profileId);
         return record(intent, { kind: "Committed" }, messageId);
       }
+      case "DeleteForMe":
+      case "ClearChat": {
+        // As Core: from this device only; all the named ones or none.
+        const wanted = intent.kind === "DeleteForMe" ? new Set<string>(intent.messageIds) : null;
+        const conv = conversationFor(intent.ctx, st, intent.conversationId);
+        if (groups.dropLocal(intent.ctx, intent.conversationId, wanted)) return record(intent, { kind: "Committed" });
+        if (!conv || (wanted !== null && [...wanted].some((id) => !conv.messages.some((m) => m.messageId === id)))) return rejected("not_found");
+        conv.messages = conv.messages.filter((m) => wanted !== null && !wanted.has(m.messageId));
+        return record(intent, { kind: "Committed" });
+      }
       case "EditMessage":
       case "DeleteMessage": {
         const conv = conversationFor(intent.ctx, st, intent.conversationId);
