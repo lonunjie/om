@@ -1,6 +1,6 @@
 # ADR-0381 — Setup turns on help for calls in the person's own account
 
-- **Status:** Accepted for engineering, by ADR-0379 (P-09: a choice that follows from it is made, not asked). Off in every build until OM's OAuth client lists the Realtime scope (see "What the project has to do"). No security claim: the beta keeps saying "not independently audited; no security claims".
+- **Status:** Accepted for engineering, by ADR-0379 (P-09: a choice that follows from it is made, not asked). On in the web build since 2026-12-28 (scope `realtime.write`, see "Turning it on"); not released yet. No security claim: the beta keeps saying "not independently audited; no security claims".
 - **Date:** 2026-12-25
 - **Amends:** ADR-0304 rule 6 (the setup is no longer only manual), ADR-0353 (four more kinds of call pass through), ADR-0358 (an update may add settings the Beacon lacks, and its last sentence of decision 7).
 - **Builds on:** ADR-0130 rule 2, ADR-0221, ADR-0304, ADR-0305, ADR-0349, ADR-0353, ADR-0358, ADR-0377, ADR-0379.
@@ -42,21 +42,21 @@ What Cloudflare documents (read 2026-12-25):
 
 For the minutes of the sign-in, the permission also covers Realtime in the whole account, and the page says so (ADR-0130 rule 2). OM's website, which relays these calls, could see the two new secrets as they pass, as it can already see the Worker upload (ADR-0353). Whoever has them can use the person's Realtime allowance outside the Beacon's own stop. They cannot open a call: media stays end-to-end encrypted. The owner can delete the app or key in Cloudflare at any time.
 
-## What the project has to do before it is on
+## Turning it on
 
-1. With an API token of the account that owns OM's OAuth client, read `GET https://api.cloudflare.com/client/v4/oauth/scopes` and note the exact id of the Realtime scope that may write.
-2. Add it to the client as an **optional** scope, so that a person who declines it still gets a Beacon.
-3. Set `VITE_OM_CF_OAUTH_CALLS_SCOPES` to that id in `apps/web/.env.production`, and release.
-4. Try it once on a test account without a payment method, and record here what Cloudflare answers.
+1. Done (2026-12-28 PHT): the scope that may write is `realtime.write`, and OM's client lists it as an **optional** scope, so a person who declines it still gets a Beacon. The operator's agent read this from the account that owns the client; the build environment could not check it (its network does not reach Cloudflare).
+2. Done: `VITE_OM_CF_OAUTH_CALLS_SCOPES=realtime.write` in `apps/web/.env.production`. It reaches people with the next web release.
+3. **Open, the operator's:** try it once on a real free account without a payment method, and record here what Cloudflare answers. Check in the same try that the sign-in opens (a scope the client does not list refuses the whole sign-in) and that no secret's value is in the Worker settings answer.
+
+"Remove my Beacon too" also says that its permission covers Realtime.
 
 ## Consequences
 
-- Until then nothing changes for anybody.
 - If Cloudflare wants a payment method, most free accounts stay without this help. A group call then needs one participant whose Beacon has it.
 - After a lost answer to an upload, an app and a key can stay in the account unused until the next setup or removal. They cost nothing.
 - Reading what is set also brings the values of plain settings to the device, through OM's website (ADR-0353). The app looks at names only and keeps nothing. Cloudflare's page for that call does not say whether a secret's value could be in the answer ([settings](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/script_and_version_settings/methods/get/)); check it in the trial above.
 - An ordinary update that does not ask for help for calls does not look for the owner's own issuer and may drop it (a service binding is not in the list of what an update keeps). That was so before and is not changed here.
-- Not tried on a real Cloudflare account. Tests use a stand-in for the account behind the real pass-through (`apps/web/src/core/cloudflareCalls.test.ts`, `beaconUpdate.test.ts`, `cloudflareSetup.test.ts`, `cfSetupPassthrough.test.ts`) and the real Beacon program in Miniflare with the settings setup makes (`infra/cloudflare-home/test/calls-setup.test.ts`).
+- Not tried on a real Cloudflare account. Tests use a stand-in for the account behind the real pass-through (`apps/web/src/core/cloudflareCalls.test.ts`, `beaconUpdate.test.ts`, `cloudflareSetup.test.ts`, `cfSetupPassthrough.test.ts`), the browser specs' stand-in account (`apps/web/e2e/cloudflare-fixture.ts`) and the real Beacon program in Miniflare with the settings setup makes (`infra/cloudflare-home/test/calls-setup.test.ts`).
 
 ## What calls still cannot do
 

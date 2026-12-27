@@ -1,7 +1,7 @@
 // A stand-in for the person's own Cloudflare account, for the flows that sign in (ADR-0349, ADR-0377): the sign-in page, the token calls and
 // the few API calls OM makes, answered in the browser. The Beacon in it is the second local locked Home (8790), reached under the workers.dev
 // address setup would give it. These answers are test inputs, not observations of the vendor.
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { delegate, mkOnline, mkRoot, signWith } from "../build/testkit.ts";
 import type { BundleManifest } from "../src/update/manifest.ts";
@@ -35,10 +35,12 @@ export interface FakeAccount {
   /** Every call that changes something. */
   readonly changes: string[];
   readonly revoked: { count: number };
+  /** The forwarding apps and TURN keys the account holds for calls (ADR-0381). */
+  readonly realtime: Record<"sfu_apps" | "turn_keys", { uid: string; name: string }[]>;
 }
 
 export async function cloudflareAccount(contexts: readonly BrowserContext[], scripts: readonly string[] = ["om-relay", "my-site"]): Promise<FakeAccount> {
-  const account: FakeAccount = { scripts: new Set(scripts), subdomain: "mine", onDelete: "ok", listsFail: false, admissions: new Map(), changes: [], revoked: { count: 0 } };
+  const account: FakeAccount = { scripts: new Set(scripts), subdomain: "mine", onDelete: "ok", listsFail: false, admissions: new Map(), changes: [], revoked: { count: 0 }, realtime: { sfu_apps: [], turn_keys: [] } };
   for (const context of contexts) await answer(context, account);
   return account;
 }
@@ -66,6 +68,17 @@ async function answer(context: BrowserContext, account: FakeAccount): Promise<vo
     const method = route.request().method();
     const path = API.exec(route.request().url())?.[1] ?? "";
     const ok = (result: unknown) => route.fulfill({ json: { success: true, result } });
+    // Calls (ADR-0381) are kept apart from `changes`, which is about the Beacon itself.
+    if (path.endsWith("/settings")) return ok({ bindings: [{ type: "secret_text", name: "OM_ADMISSION" }] });
+    const calls = /\/realtime\/(sfu_apps|turn_keys)(?:\/([0-9a-f]{32}))?$/.exec(path);
+    if (calls !== null) {
+      const kind = calls[1] as keyof FakeAccount["realtime"];
+      if (method === "GET") return ok(account.realtime[kind]);
+      if (method === "DELETE") { account.realtime[kind] = account.realtime[kind].filter((x) => x.uid !== calls[2]); return ok({}); }
+      const made = { uid: randomBytes(16).toString("hex"), name: (route.request().postDataJSON() as { name: string }).name };
+      account.realtime[kind].push(made);
+      return ok({ ...made, secret: randomBytes(32).toString("hex") });
+    }
     if (method !== "GET") account.changes.push(`${method} ${path}`);
     if (path.startsWith("/accounts?")) return ok([{ id: ACCOUNT, name: "Test account" }]);
     const script = /\/workers\/scripts\/([a-z0-9-]+)/.exec(path)?.[1];

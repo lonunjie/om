@@ -21,6 +21,8 @@ Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/r
   **One way:** 0.4.1 cannot read it, so a release that carries it should not be rolled back past it.
 - "Update" on the Beacon alert opens the sign-in with one press, and pages opened from an alert start at the top (ADR-0359,
   amendment of 2026-12-28).
+- Setup and "Update your Beacon" also turn on help for calls: the sign-in asks for `realtime.write`, optional
+  ([ADR-0381](../../decisions/ADR-0381-setup-turns-on-help-for-calls.md)). Not tried on a real account.
 - A scheduled message going out no longer marks a chat read on the device that sends it (ADR-0408; another of the
   account's devices still counts it, since it cannot tell it apart).
 
@@ -72,7 +74,7 @@ list), so reading a recording needs a computer or that host allowed. Local Node
 | Item | Waits on |
 |---|---|
 | Getting back files other people sent you, on a second device | the operator's yes to an option in [the design note](../reports/2026-12-27-files-others-sent-on-a-second-device.md); it needs a new read capability, and a frozen object has no field for it ([ADR-0407](../../decisions/ADR-0407-a-file-asked-for-again-from-your-own-device.md)) |
-| Calls with more than 4 people | a Realtime scope ID (ADR-0381) |
+| Calls with more than 4 people: the trial on a real free account without a card | the operator ([ADR-0381](../../decisions/ADR-0381-setup-turns-on-help-for-calls.md), "Turning it on") |
 | WebKit delivery flakes above | a failed run's recording, read from a computer that can download it |
 | Two-phone and two-device LAN tests, calls on real phones | the operator's devices |
 

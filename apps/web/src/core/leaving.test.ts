@@ -16,7 +16,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 /** A guest's row; `days`: how far away the end of the 30-day grant is. */
 const guest = (state: string, days: number) => ({ guest_id: "9".repeat(32), state, redeemed_at: 1, expires_at: Math.floor(Date.now() / 1000) + days * 86_400 });
 
-async function rig(o: { backup?: boolean } = {}) {
+async function rig(o: { backup?: boolean; readonly calls?: boolean } = {}) {
   const secrets = createMemorySecretStore();
   for (const b of [BASE, ...(o.backup === true ? [BACKUP] : [])]) { await pendingAdmissionHash(secrets); await adoptAdmission(secrets, b); }
   const net = { up: true, main: 200, sent: [] as string[], refuse: "", scripts: ["om-relay"], guests: [guest("live", 20), guest("expired", -40), guest("removed", -31)] as unknown[] | undefined };
@@ -40,7 +40,7 @@ async function rig(o: { backup?: boolean } = {}) {
   const store: PendingStore = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } };
   const home = (u: string) => { const c = parseProviderUrl(u); if (c === undefined) throw new Error("url"); return { config: c, leaving: false }; };
   const page = { url: "https://app.example/" };
-  const profile = readInstallProfile({ VITE_OM_CF_OAUTH_CLIENT_ID: "x", VITE_OM_CF_OAUTH_AUTHORIZE_URL: "https://auth.example/a", VITE_OM_CF_OAUTH_TOKEN_URL: "https://auth.example/token", VITE_OM_CF_OAUTH_REVOKE_URL: "https://auth.example/r", VITE_OM_CF_API_URL: "https://api.example/v4", VITE_OM_CF_OAUTH_SCOPES: "s", VITE_OM_RELAY_RELEASE_URL: "https://app.example/r" }, page.url);
+  const profile = readInstallProfile({ VITE_OM_CF_OAUTH_CLIENT_ID: "x", VITE_OM_CF_OAUTH_AUTHORIZE_URL: "https://auth.example/a", VITE_OM_CF_OAUTH_TOKEN_URL: "https://auth.example/token", VITE_OM_CF_OAUTH_REVOKE_URL: "https://auth.example/r", VITE_OM_CF_API_URL: "https://api.example/v4", VITE_OM_CF_OAUTH_SCOPES: "s", VITE_OM_RELAY_RELEASE_URL: "https://app.example/r", ...(o.calls === true ? { VITE_OM_CF_OAUTH_CALLS_SCOPES: "c", VITE_OM_CF_CALLS_API_URL: "https://rtc.example/v1" } : {}) }, page.url);
   if (profile === undefined) throw new Error("profile");
   const input: LeavingInput = {
     env: { indexedDB: new IDBFactory(), fetch: fetchFn }, set: { source: "chosen", homes: [home(BASE), ...(o.backup === true ? [home(BACKUP)] : [])] }, secrets, store, reconnect: () => undefined, wait: () => Promise.resolve(),
@@ -127,6 +127,10 @@ describe("the record of what is left", () => {
 });
 
 describe("Remove my Beacon too", () => {
+  it("says it asks for the calls permission only while the build does", async () => {
+    expect((await rig()).leaving().removal?.(BASE)).not.toHaveProperty("asksForCalls");
+    expect((await rig({ calls: true })).leaving().removal?.(BASE)?.asksForCalls).toBe(true);
+  });
   it("survives the sign-in, removes it, and forgets its secret and what was noted about it only then", async () => {
     const r = await rig();
     r.m.set("om-cf-made-v1", "[]");

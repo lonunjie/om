@@ -1,8 +1,9 @@
 // Help for calls (ADR-0381) over a stand-in for the account, through the real pass-through, so every call it makes is one the site lets out.
 // The answers have the shape Cloudflare's API pages give; they are test inputs, not observations of the vendor.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { callsName, prepareCalls, readCallsProfile, type CallsProfile } from "./cloudflareCalls";
-import { deployRelay, removeRelay, updateRelay, type VerifiedRelease } from "./cloudflareInstall";
+import { beginSignIn, deployRelay, readInstallProfile, removeRelay, updateRelay, type VerifiedRelease } from "./cloudflareInstall";
 // @ts-expect-error plain JavaScript that ships in the release folder
 import { handleSetupCall as passThrough } from "../../../../deploy/cloudflare-pages/functions/cf-setup/[[path]].js";
 
@@ -68,6 +69,17 @@ describe("the build's part", () => {
     expect(readCallsProfile(full)).toEqual({ scopes: ["x", "y"], apiBase: "https://rtc.example/v1", stun: "stun:stun.example:3478" });
     for (const over of [{ VITE_OM_CF_OAUTH_CALLS_SCOPES: " " }, { VITE_OM_CF_OAUTH_CALLS_SCOPES: undefined }, { VITE_OM_CF_CALLS_API_URL: "http://rtc.example" }, { VITE_OM_CF_CALLS_API_URL: undefined }]) expect(readCallsProfile({ ...full, ...over })).toBeUndefined();
     expect(readCallsProfile({ ...full, VITE_OM_CF_CALLS_STUN: "javascript:x" })).not.toHaveProperty("stun");
+  });
+
+  it("is on in the production settings: every sign-in but a repair asks for the Realtime scope", async () => {
+    const env = Object.fromEntries(readFileSync(new URL("../../.env.production", import.meta.url), "utf8").split("\n")
+      .filter((l) => l.startsWith("VITE_")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]));
+    const profile = readInstallProfile(env, "https://om.lonunjie.org/");
+    if (profile === undefined) throw new Error("profile");
+    expect(profile.calls).toEqual({ scopes: ["realtime.write"], apiBase: "https://rtc.live.cloudflare.com/v1", stun: "stun:stun.cloudflare.com:3478" });
+    const asked = async (origin: "first_run" | "beacon_repair") => new URL(await beginSignIn(profile, { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }, 0, origin)).searchParams.get("scope");
+    expect(await asked("first_run")).toBe("workers-scripts.admin account-settings.read realtime.write");
+    expect(await asked("beacon_repair")).toBe("workers-scripts.admin account-settings.read");
   });
 });
 

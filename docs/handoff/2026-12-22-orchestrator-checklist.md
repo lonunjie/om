@@ -84,7 +84,7 @@ States: **done** (on main, tests green), **building**, **next**, **waiting for a
 | Someone who never met a recovered person cannot follow a group with them until the two are contacts | open | known limit: [ADR-0229](../../decisions/ADR-0229-room-account-evidence-scope-queue-retirement-preference-causal-evidence-and-reaction-compaction.md) rules out a carrier; [ADR-0374](../../decisions/ADR-0374-linking-a-device-after-a-recovery.md) says what happens |
 | A Core test failed by chance | done | it searched encrypted bytes for a three-letter name |
 | Someone new who opens a group link does the normal setup, which names Cloudflare | waiting for a person | works today (set up, then ask to join), and the setup page now says so. Skipping setup would need a guest pass many may use: anyone holding a forwarded link could take up the maker's guest places, against ADR-0354's single-use pass, so it is not built without the operator's ruling |
-| Group calls with more than 4 devices | waiting for a person | built (ADR-0304, ADR-0305, ADR-0381); setup turns it on once OM's Cloudflare OAuth client lists the Realtime scope and `VITE_OM_CF_OAUTH_CALLS_SCOPES` holds its id (ADR-0381, "What the project has to do"). Not yet tried on a real Cloudflare account, nor end to end in the app |
+| Group calls with more than 4 devices | waiting for a person | built (ADR-0304, ADR-0305, ADR-0381); setup turns it on since 2026-12-28 (`realtime.write`, not released). Waits on the operator's trial on a real free account without a card (ADR-0381, "Turning it on"). Not yet tried on a real Cloudflare account, nor end to end in the app |
 
 ## 6a. Phone-size pass over every screen (2026-12-27)
 
