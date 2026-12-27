@@ -2209,6 +2209,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/handoff.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/handoff.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/historyEngine.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -2861,6 +2875,13 @@
     },
     {
       "path": "apps/web/src/host/scope/services.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/install/AndroidHomeScreenFirst.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -8901,6 +8922,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0406-pictures-heic-and-smaller-photos.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -12184,6 +12212,76 @@
       "authority": "working_record_non_normative"
     },
     {
+      "path": "docs/reports/2026-12-27-ui-polish.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-27-ui-polish/android-home-screen.png",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-27-ui-polish/beacon.png",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-27-ui-polish/chats.png",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-27-ui-polish/help-and-support.png",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-27-ui-polish/name.png",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-27-ui-polish/new-chat.png",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-27-ui-polish/settings.png",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-27-ui-polish/switcher.png",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-27-ui-polish/welcome.png",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
       "path": "docs/reports/README.md",
       "class": "report",
       "domain": "architecture_process",
@@ -14586,6 +14684,20 @@
     },
     {
       "path": "docs/ux-design/design-decisions/ADR-UIUX-0021-message-actions-on-touch-and-phone-first.md",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/design-decisions/ADR-UIUX-0022-android-home-screen-step.md",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
+      "path": "docs/ux-design/design-decisions/ADR-UIUX-0023-profile-at-top-and-quieter-settings.md",
       "class": "design_artifact",
       "domain": "ux_accessibility_personalization",
       "license": "CC-BY-SA-4.0",
@@ -18281,6 +18393,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/conversations/OpenInMaps.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/conversations/OrganizeRow.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -19388,6 +19507,34 @@
     },
     {
       "path": "packages/om-ui/src/index.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/media/decode.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/media/heif.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/media/media.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/media/sendPhoto.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -27512,132 +27659,6 @@
       "domain": "architecture_process",
       "license": "Apache-2.0",
       "authority": "executable_guardrail"
-    },
-    {
-      "path": "apps/web/src/install/AndroidHomeScreenFirst.tsx",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "decisions/ADR-0406-pictures-heic-and-smaller-photos.md",
-      "class": "adr",
-      "domain": "architecture_decisions",
-      "license": "CC-BY-SA-4.0",
-      "authority": "decision_record"
-    },
-    {
-      "path": "docs/reports/2026-12-27-ui-polish.md",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
-    },
-    {
-      "path": "docs/reports/2026-12-27-ui-polish/android-home-screen.png",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
-    },
-    {
-      "path": "docs/reports/2026-12-27-ui-polish/beacon.png",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
-    },
-    {
-      "path": "docs/reports/2026-12-27-ui-polish/chats.png",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
-    },
-    {
-      "path": "docs/reports/2026-12-27-ui-polish/help-and-support.png",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
-    },
-    {
-      "path": "docs/reports/2026-12-27-ui-polish/name.png",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
-    },
-    {
-      "path": "docs/reports/2026-12-27-ui-polish/new-chat.png",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
-    },
-    {
-      "path": "docs/reports/2026-12-27-ui-polish/settings.png",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
-    },
-    {
-      "path": "docs/reports/2026-12-27-ui-polish/switcher.png",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
-    },
-    {
-      "path": "docs/reports/2026-12-27-ui-polish/welcome.png",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
-    },
-    {
-      "path": "docs/ux-design/design-decisions/ADR-UIUX-0022-android-home-screen-step.md",
-      "class": "design_artifact",
-      "domain": "ux_accessibility_personalization",
-      "license": "CC-BY-SA-4.0",
-      "authority": "design_reference"
-    },
-    {
-      "path": "docs/ux-design/design-decisions/ADR-UIUX-0023-profile-at-top-and-quieter-settings.md",
-      "class": "design_artifact",
-      "domain": "ux_accessibility_personalization",
-      "license": "CC-BY-SA-4.0",
-      "authority": "design_reference"
-    },
-    {
-      "path": "packages/om-ui/src/media/decode.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "packages/om-ui/src/media/heif.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "packages/om-ui/src/media/media.test.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "packages/om-ui/src/media/sendPhoto.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
     }
   ]
 }

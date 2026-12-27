@@ -39,6 +39,7 @@ import { createProfileRegistry, type ProfileRegistry } from "./registry";
 import { clearPendingSafetyCode, readPendingSafetyCode, savePendingSafetyCode } from "./safetyCode";
 import { Shell, type DraftSync } from "./Shell";
 import { composerCapture } from "./capture";
+import { clearNoticesWhenShown, mapsOf } from "./handoff";
 import { createAppChannelStore } from "../channels/app";
 import type { ChannelStore } from "../channels/types";
 import { CHANNELS_ON } from "./canary";
@@ -139,7 +140,7 @@ interface Ready {
   readonly drafts: DraftStore;
   /** The identity's encrypted store under the search-index subkey (ADR-0208). */
   readonly searchKv: (profileId: ProfileId) => EncryptedKv;
-  readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">;
+  readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia" | "notificationRemoval">;
   readonly capture: ComposerCapture;
   readonly known: readonly ProfileId[];
   readonly scopeFor?: ScopeFor;
@@ -237,7 +238,7 @@ function Notice({ heading, body }: { readonly heading: string; readonly body: st
   return <main className="om-dev-fail"><Text as="h1">{heading}</Text><Text as="p">{body}</Text></main>;
 }
 
-interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined; readonly beacon: PresenceHost | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices; readonly scopeFor?: ScopeFor; readonly providerEnv: ProviderEnv | undefined; readonly leaving?: Leaving }
+interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia" | "notificationRemoval">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined; readonly beacon: PresenceHost | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices; readonly scopeFor?: ScopeFor; readonly providerEnv: ProviderEnv | undefined; readonly leaving?: Leaving }
 
 /** Which identities exist, which are unlocked, and which one is being created. */
 function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, quietAlerts, beacon, home, alerts, relaySetup, scopeFor, providerEnv, leaving }: ProfilesProps) {
@@ -385,7 +386,7 @@ interface ConnectedProps {
   readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined;
   readonly beacon: PresenceHost | undefined;
   readonly alerts?: AlertsServices;
-  readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia">; readonly capture: ComposerCapture; readonly onAddProfile: () => void; readonly home?: HomeSettingsServices;
+  readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia" | "notificationRemoval">; readonly capture: ComposerCapture; readonly onAddProfile: () => void; readonly home?: HomeSettingsServices;
   readonly forgetIdentity: (id: ProfileId, left: Unfinished) => Promise<void>;
   readonly othersHere: number;
   readonly leaving?: Leaving;
@@ -472,11 +473,14 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
   );
   // The search index at rest, sealed by this identity's vault (ADR-0208); gone with the identity.
   const searchStore = useMemo(() => (activeId === null ? null : createSearchStore(searchKv(activeId))), [searchKv, activeId]);
+  // Opening OM clears its "New message" notice on this device (NotificationRemoval, UI_CORE_PLATFORM_CONTRACT).
+  useEffect(() => clearNoticesWhenShown(platform), [platform]);
   const settingsServices = useMemo(() => (ctx === null ? null : {
     client: rt, registry, ctx, reportForm: privateReportForm,
+    ...mapsOf(globalThis.navigator),
     // Only a client built with a direct-transfer driver (a transport exists, D120) offers files straight to a device and "Send again" (D112); the web app passes none today.
     ...(rt.directDriver === undefined ? {} : { directChannel: true, sendAgain: rt.directDriver.sendAgainFor(ctx) }),
-  }), [rt, registry, ctx]);
+  }), [rt, registry, ctx, platform]);
   // Engineering entry only: the scoped services for this identity, bound to its captured context.
   const scoped = useMemo<EngineeringServices>(() => (ctx === null || scopeFor === undefined ? {} : scopeFor(ctx)), [ctx, scopeFor]);
   // Settings > Import and export (ADR-0342): over the release module's archive command, this identity's own chats through the public

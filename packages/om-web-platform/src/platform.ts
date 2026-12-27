@@ -14,6 +14,18 @@ import type { LanChannelEnvironment } from "./lan/channel";
 const isFn = (v: unknown): boolean => typeof v === "function";
 const perm = (p: "granted" | "denied" | "default"): PermissionState => (p === "default" ? "prompt" : p);
 
+/**
+ * A `geo:` address on Android (the person picks the maps app), the `maps:` address of Apple Maps on an iPhone or iPad (which has no `geo:`
+ * handler), and nothing anywhere else: a computer has no phone maps app to hand the point to. Neither is a web address, so no site is asked.
+ */
+export function mapHrefFor(userAgent: string, maxTouchPoints: number, latE7: number, lonE7: number): string | undefined {
+  const at = `${(latE7 / 10_000_000).toFixed(7)},${(lonE7 / 10_000_000).toFixed(7)}`;
+  if (/Android/i.test(userAgent)) return `geo:${at}?q=${at}`;
+  // An iPad asks for desktop pages and calls itself a Mac; a Mac has no touch screen.
+  if (/iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) return `maps://?ll=${at}&q=${at}`;
+  return undefined;
+}
+
 const toPicked = (f: FileLike): PickedFile => ({
   name: f.name,
   size: f.size,

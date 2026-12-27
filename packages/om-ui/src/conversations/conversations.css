@@ -352,6 +352,7 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 /* Live location and status (ADR-0405). */
 .om-loc--live[data-live="ended"] .om-loc__icon { opacity: 0.6; }
 .om-loc__meta > .om-button { justify-self: start; }
+.om-loc__open { justify-self: start; display: inline-flex; align-items: center; min-block-size: 2.75rem; color: var(--om-color-accent); font-weight: var(--om-weight-medium); }
 .om-location-live { display: flex; flex-wrap: wrap; align-items: center; gap: var(--om-space-2); }
 .om-location-live > p { flex-basis: 100%; margin: 0; }
 .om-status__head { display: flex; align-items: center; gap: var(--om-space-3); }
@@ -359,15 +360,17 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-status__about { margin: 0; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); color: var(--om-color-text-secondary); }
 .om-status__field { display: grid; gap: var(--om-space-2); }
 .om-status__field textarea { box-sizing: border-box; inline-size: 100%; resize: vertical; font: inherit; padding: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); color: var(--om-color-text-primary); }
-.om-status__who { display: grid; gap: var(--om-space-2); margin: 0; padding: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); max-block-size: 40dvh; overflow: auto; }
+.om-status__who { display: grid; gap: var(--om-space-2); margin: 0; padding: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-lg); max-block-size: 40dvh; overflow: auto; }
 .om-status__who label { display: flex; align-items: center; gap: var(--om-space-2); min-block-size: 2.75rem; }
 .om-status__actions { display: flex; flex-wrap: wrap; gap: var(--om-space-2); }
 .om-status__list { display: grid; gap: var(--om-space-3); margin: 0; padding: 0; list-style: none; }
-.om-status__item { display: grid; gap: var(--om-space-2); justify-items: start; padding: var(--om-space-3); border: 1px solid var(--om-hairline); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); }
+.om-status__item { display: grid; gap: var(--om-space-2); justify-items: start; padding: var(--om-space-3); border: 1px solid var(--om-color-border-subtle); border-radius: var(--om-radius-lg); background: var(--om-color-bg-raised); }
 .om-status__from { display: flex; align-items: center; gap: var(--om-space-2); font-weight: var(--om-weight-medium); }
 .om-status__text { overflow-wrap: anywhere; white-space: pre-wrap; }
 .om-status__meta { font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }
 .om-status-row { padding-block: var(--om-space-2); }
+.om-status-row__open { display: flex; align-items: center; justify-content: space-between; gap: var(--om-space-3); inline-size: 100%; min-block-size: 2.75rem; padding: var(--om-space-3) var(--om-space-4); border: 1px solid var(--om-color-border-subtle); border-radius: var(--om-radius-lg); background: var(--om-color-bg-raised); color: var(--om-color-text-primary); font: inherit; text-align: start; cursor: pointer; }
+.om-status-row__title { font-weight: var(--om-weight-medium); }
 .om-status-row__new { margin-inline-start: var(--om-space-2); padding-inline: var(--om-space-2); border-radius: 999px; border: 1px solid currentColor; font-size: var(--om-text-sm-size); }
 /* A photo waiting for Send: a small look at it, and the one choice about it. */
 .om-staged__thumb { display: block; inline-size: 2.75rem; block-size: 2.75rem; object-fit: cover; border-radius: var(--om-radius-md); }

@@ -58,6 +58,20 @@ describe("live location (ADR-0405)", () => {
     }
   });
 
+  it("offers the phone's maps app only where there is one, and only while a place is shown", async () => {
+    const { services } = setup();
+    const withMaps = { ...services, mapHref: (lat: number, lon: number) => `geo:${String(lat)},${String(lon)}` };
+    const { container } = render(<LiveLocationCard services={withMaps} conversationId={CHAT} messageId={asMessageId("m1")} live={running} outgoing={false} copy={testCopy.attachments} />);
+    expect(screen.getByRole("link", { name: testCopy.attachments.location.openInMaps }).getAttribute("href")).toBe("geo:145000000,1210000000");
+    await axeClean(container);
+    cleanup();
+    render(<LiveLocationCard services={withMaps} conversationId={CHAT} messageId={asMessageId("m1")} live={{ ...running, until: Date.now() - 1 }} outgoing={false} copy={testCopy.attachments} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    cleanup();
+    render(<LiveLocationCard services={services} conversationId={CHAT} messageId={asMessageId("m1")} live={running} outgoing={false} copy={testCopy.attachments} />);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("is started from the composer for the time picked, never without that press", async () => {
     const { sent, services } = setup();
     const location = { current: vi.fn(() => Promise.resolve({ latE7: 1, lonE7: 2, accuracyM: 9.4 })) };

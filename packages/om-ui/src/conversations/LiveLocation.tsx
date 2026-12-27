@@ -4,6 +4,7 @@ import type { ConversationId, LiveLocationView, MessageId } from "@om/platform-a
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
 import type { AttachmentCopy } from "./copy";
+import { OpenInMaps } from "./OpenInMaps";
 import { firstOutcome, resolveIntent, type ConversationServices } from "./services";
 
 /** A place that was last moved this long ago is said to be old. */
@@ -47,6 +48,7 @@ export function LiveLocationCard({ services, conversationId, messageId, live, ou
             <span className="om-loc__point">{copy.location.point(degrees(point.latE7), degrees(point.lonE7))}{point.accuracyM === undefined ? "" : ` · ${copy.location.accuracy(point.accuracyM)}`}</span>
             <span className="om-loc__accuracy">{words.until(live.until)}{now - live.updatedAt > STALE_MS ? ` · ${words.updated(live.updatedAt)}` : ""}</span>
             {outgoing && live.refused ? <span className="om-loc__accuracy">{words.refused}</span> : null}
+            <OpenInMaps services={services} latE7={point.latE7} lonE7={point.lonE7} label={copy.location.openInMaps} />
           </>
         )}
         {point === undefined || !outgoing ? null : (

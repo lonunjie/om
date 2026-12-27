@@ -30,6 +30,8 @@ export interface ConversationServices {
   readonly typing?: TypingService;
   /** Online and last seen from a contact's Beacon (ADR-0403), where the host can ask one. */
   readonly presence?: PresenceService;
+  /** Where the device has a maps app, the address that hands a shared point to it (ADR-0405). Unset: no "Open in maps". */
+  readonly mapHref?: (latE7: number, lonE7: number) => string | undefined;
   readonly sendAgain?: (messageId: MessageId, index: number) => void;
   /**
    * The distribution's private abuse-report form (an https address). With it, "Report" shows beside Block on a message request

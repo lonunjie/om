@@ -2,6 +2,8 @@
 import { useId, useState, type SyntheticEvent } from "react";
 import type { ConversationId, ConversationSummary, MessageId } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
+import { IconButton } from "../shell/primitives/IconButton";
+import { Icon } from "../shell/primitives/icons";
 import { Avatar } from "./Avatar";
 import type { StatusCopy } from "./liveCopy";
 import { useNow } from "./LiveLocation";
@@ -96,7 +98,7 @@ export function StatusScreen({ services, chats, copy, picked, onPicked, onBack, 
   return (
     <section className="om-status om-page om-stack" aria-labelledby={headingId}>
       <div className="om-status__head">
-        <Button variant="quiet" onClick={onBack}>{copy.back}</Button>
+        <IconButton label={copy.back} icon={<Icon name="back" />} onClick={onBack} />
         <h2 id={headingId}>{copy.title}</h2>
       </div>
       <p className="om-status__about">{copy.about}</p>
@@ -158,7 +160,10 @@ export function StatusRow({ chats, seenUpTo, copy, onOpen }: { readonly chats: r
   const unseen = statusesOf(chats, now).theirs.filter((s) => s.sentAt > seenUpTo).length;
   return (
     <div className="om-page om-status-row">
-      <Button variant="quiet" onClick={onOpen}>{copy.title}{unseen === 0 ? null : <span className="om-status-row__new">{copy.unseen(unseen)}</span>}</Button>
+      <button type="button" className="om-status-row__open" onClick={onOpen}>
+        <span className="om-status-row__title">{copy.title}{unseen === 0 ? null : <span className="om-status-row__new">{copy.unseen(unseen)}</span>}</span>
+        <Icon name="chevron" size={20} />
+      </button>
     </div>
   );
 }

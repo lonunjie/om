@@ -1,6 +1,6 @@
 # Design summary: messenger baseline
 
-<!-- sources: 3ce4d48a4b664b3387f349882f8c71a6493cbedf504b03e3dd73b6191e0b60c8 -->
+<!-- sources: 435e690d82a8a3fd9d905024b279253cd233f330cebde786ea7c6e5dcbd1a224 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 
