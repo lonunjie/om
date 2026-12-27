@@ -28,6 +28,8 @@ import { LinkDraft, useLinkDraft } from "../conversations/LinkDraft";
 import { MAX_STAGED, RecordingBar, StagedTray, useStaging, withQuality, type ComposerCapture, type StagedItem } from "../conversations/staging";
 import type { AttachmentCopy, ConversationCopy } from "../conversations/copy";
 import { ForwardPicker, forwardable } from "../conversations/Forward";
+import { formatShortcut } from "../conversations/markup";
+import { MAX_SELECTED, SelectionBar } from "../conversations/Selection";
 import { PhotoViewer, photosOf } from "../conversations/PhotoViewer";
 import type { MuteControl } from "../conversations/mute";
 import type { ArchiveControl } from "../conversations/archive";
@@ -127,6 +129,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const [picking, setPicking] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ readonly id: string; readonly text: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  /** Picked messages while several are being chosen; `null` outside that. */
+  const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [marked, setMarked] = useState<string | null>(null);
@@ -251,6 +255,18 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   // Its author puts a message in a topic, or whoever runs topics (Core checks each as every member will).
   const mayMove = (m: GroupMessageView): boolean => detail.canSend && m.redacted !== true && topics.all.some((t) => t.status !== 3)
     && ((names.isYou(m.senderAccount) && mayPost) || detail.canCreateTopics === true);
+  const select = (id?: string): void => {
+    setEditing(null); setDeleting(null); setRemoving(null); setForwarding(null); setPicking(null);
+    setSelected(new Set(id === undefined ? [] : [id]));
+  };
+  const toggle = (id: string): void => {
+    setSelected((now) => {
+      if (now === null) return now;
+      const next = new Set(now);
+      if (!next.delete(id) && next.size < MAX_SELECTED) next.add(id);
+      return next;
+    });
+  };
   const menu = (m: GroupMessageView) => {
     const can = offered(m);
     const actions: MessageAction[] = [];
@@ -261,6 +277,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     if (can.canCopy) actions.push({ key: "copy", label: c.messageActions.copyText, icon: "copy", run: () => { copyText(m.text); } });
     if (can.canPin) actions.push({ key: "pin", label: m.pinnedAt === undefined ? c.pin.pin : c.pin.unpin, icon: "pin", run: () => { act("group-pin-message", { messageId: m.id, present: m.pinnedAt === undefined }, c.pin.failed); } });
     if (can.canEdit) actions.push({ key: "edit", label: c.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id: m.id, text: m.text }); } });
+    actions.push({ key: "select", label: c.select.action, icon: "check", run: () => { select(m.id); } });
     actions.push({ key: "delete", label: c.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(m.id); } });
     if (can.canRemove) actions.push({ key: "remove", label: c.remove.action, icon: "trash", run: () => { setRemoving(m.id); } });
     return (
@@ -315,17 +332,18 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                 : original === undefined || original.redacted === true ? { messageId: asMessageId(m.replyTo), available: false }
                 : { messageId: asMessageId(original.id), available: true, outgoing: names.isYou(original.senderAccount), preview: Array.from(original.text).slice(0, 140).join("") };
               const can = offered(m);
-              const inTouch = touch && editing?.id !== m.id;
+              const inTouch = selected === null && touch && editing?.id !== m.id;
               const starred = can.canStar && stars?.has(asMessageId(m.id)) === true;
               const react = (key: string, present: boolean): void => { setPicking(null); act("group-react-message", { messageId: m.id, reaction: key, present }, c.react.failed); };
               // In the whole group, the first message of a run from one topic says which topic that is.
               const tag = topicId !== null || m.topicId === undefined || (earlier?.kind === "message" && earlier.m.topicId === m.topicId) ? undefined : topics.all.find((t) => t.id === m.topicId);
               return (
-                <li key={m.id} id={`om-gmsg-${m.id}`} className="om-conv-view__item" data-found={marked === m.id ? "true" : undefined} data-direction={direction} data-joined={sameAsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
+                <li key={m.id} id={`om-gmsg-${m.id}`} className="om-conv-view__item" data-found={marked === m.id ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={direction} data-joined={sameAsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
                   {newDay ? <DayLine label={c.day(m.atMs)} /> : null}
                   {firstUnread === m.id ? <UnreadLine label={c.unread} /> : null}
                   {m.outgoing || sameAsPrev ? <VisuallyHidden>{m.outgoing ? c.outgoing : c.incoming}</VisuallyHidden> : <span className="om-group-sender"><bdi>{senderLabel(m.senderAccount)}</bdi></span>}
                   <div className="om-conv-view__row">
+                    {selected === null ? null : <label className="om-conv-view__pick"><input type="checkbox" checked={selected.has(m.id)} aria-label={c.select.message(gist)} onChange={() => { toggle(m.id); }} /></label>}
                     <TouchBubble className="om-conv-view__bubble" onOpenActions={inTouch ? () => { setActionsFor(m.id); } : undefined} onSwipeReply={inTouch && can.canReply ? () => { reply(m); } : undefined}>
                       {tag === undefined ? null : tag.status === 3
                         ? <span className="om-topics__tag"><bdi>{tag.title}</bdi></span>
@@ -349,6 +367,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                       )}
                       {expressive !== undefined && m.expressiveFallback === true ? <Text as="p" size="sm" tone="secondary">{expressive.copy.roomFallback}</Text> : null}
                     </TouchBubble>
+                    {selected !== null ? null : <>
                     {!can.canReact ? null : (
                       <ReactionControl
                         copy={c.react} gist={gist} open={picking === m.id} onToggle={() => { setPicking((p) => (p === m.id ? null : m.id)); }} onClose={() => { setPicking(null); }}
@@ -381,6 +400,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                       <IconButton className="om-conv-view__reply" label={`${starred ? c.star.unstar : c.star.star}: ${gist}`} icon={<Icon name={starred ? "starred" : "star"} size={18} />}
                         onClick={() => { stars?.set(asMessageId(m.id), !starred); }} />
                     )}
+                    </>}
                   </div>
                   {forwarding === m.id && forwardCopy !== undefined ? <ForwardPicker services={services} sourceConversationId={asConversationId(groupId)} messageId={asMessageId(m.id)} files={m.attachments?.length ?? 0} {...(m.attachmentMessageId === undefined ? {} : { fileMessageId: m.attachmentMessageId })} {...(attachmentCopy === undefined ? {} : { refusal: attachmentCopy.refusal })} copy={forwardCopy} onClose={(line) => { setForwarding(null); setForwardSaid(line); }} /> : null}
                   {deleting === m.id ? <DeleteConfirm copy={c.change} onForMe={() => { drop(m.id); }} onForEveryone={can.canDelete ? () => { act("group-delete-message", { messageId: m.id }, c.change.deleteFailed, () => { setDeleting(null); }); } : undefined} onCancel={() => { setDeleting(null); }} /> : null}
@@ -407,7 +427,12 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       )}
       {detail.canSend ? null : <p className="om-group-paused" role="status">{c.paused}</p>}
       {mayPost && paused === null && limitedLine !== null ? <p className="om-group-paused" role="status">{limitedLine}</p> : null}
-      {mayPost && paused === null ? footer : <p className="om-group-paused" role="status">{why}</p>}
+      {selected !== null ? (
+        <SelectionBar services={services} conversationId={asConversationId(groupId)} copy={c.select} {...(forwardCopy === undefined ? {} : { forwardCopy })} {...(attachmentCopy === undefined ? {} : { refusal: attachmentCopy.refusal })}
+          picked={messages.filter((m) => selected.has(m.id)).map((m) => ({ messageId: asMessageId(m.id), files: m.attachments?.length ?? 0, ...(m.attachmentMessageId === undefined ? {} : { fileMessageId: m.attachmentMessageId }), canForward: offered(m).canForward, canDrop: true }))}
+          onDeleted={(ids) => { for (const id of ids) stars?.set(id, false); setBump((n) => n + 1); onChanged?.(); }}
+          onDone={(line) => { setSelected(null); if (line !== null) setForwardSaid(line); }} />
+      ) : mayPost && paused === null ? footer : <p className="om-group-paused" role="status">{why}</p>}
       {menuMessage === undefined ? null : menu(menuMessage)}
       {starting ? <NewTopicSheet services={services} copy={copy} groupId={groupId} onClose={() => { setStarting(false); setBump((n) => n + 1); }} /> : null}
       {moving === null ? null : (
@@ -423,7 +448,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       <p className="om-visually-hidden" role="status">{said}</p>
       {sheet ? (
         <GroupDetails services={services} copy={copy} detail={detail} names={names} invites={invites} notices={notices} chats={chats} onChanged={changed}
-          onClose={() => { setSheet(false); }} onLeft={() => { setSheet(false); setSaid(copy.done.left); onLeft(); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} sharing={sharing} onNewTopic={detail.canSend ? () => { setSheet(false); setStarting(true); } : undefined} />
+          onClose={() => { setSheet(false); }} onLeft={() => { setSheet(false); setSaid(copy.done.left); onLeft(); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} sharing={sharing} onNewTopic={detail.canSend ? () => { setSheet(false); setStarting(true); } : undefined} onSelectMessages={() => { setSheet(false); select(); }} />
       ) : null}
     </section>
   );
@@ -636,7 +661,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     } else setNotice(refused === "invalid" ? c.sendFailed : copy.refused(refused));
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (mentions.onKeyDown(e)) return;
+    if (mentions.onKeyDown(e) || formatShortcut(e, (next) => { onDraftChange(next); })) return;
     if (e.key === "Escape" && replyTo && onCancelReply) { e.preventDefault(); onCancelReply(); return; }
     if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
     if (e.ctrlKey || e.metaKey || (!e.shiftKey && enterSends())) { e.preventDefault(); void submit(); }

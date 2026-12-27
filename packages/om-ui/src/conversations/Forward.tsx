@@ -20,18 +20,23 @@ export const forwardable = (item: Pick<ConversationTimelineItem, "text" | "reten
   && (item.attachments ?? []).every((a) => a.state === "remote" || a.state === "stored_for_later")
   && Object.keys(item.presentation ?? {}).every((k) => k === "voiceNote" || k === "videoNote");
 
+/** One message to forward: its id, how many files it holds and the id that opens them. */
+export interface ForwardSource { readonly messageId: MessageId; readonly files: number; readonly fileMessageId?: MessageId | undefined }
+
 /**
  * The places a message can go to: the other active chats and groups of this profile, by the name the person sees. A tap sends
  * at once: forwarding is a new message of ours, with each file sealed again first (MESSENGER_BASELINE_V1 "Forwarding and
  * provenance", ADR-0410).
  */
-export function ForwardPicker({ services, sourceConversationId, messageId, files = 0, fileMessageId = messageId, refusal, copy, onClose }: {
+export function ForwardPicker({ services, sourceConversationId, messageId, files = 0, fileMessageId, more, refusal, copy, onClose }: {
   readonly services: ConversationServices;
   readonly sourceConversationId: ConversationId;
   readonly messageId: MessageId;
   /** How many files the message holds, the id that opens them, and the words for a file that cannot be fetched. */
   readonly files?: number;
   readonly fileMessageId?: MessageId;
+  /** Further messages of the same chat, sent after this one in order. */
+  readonly more?: readonly ForwardSource[];
   readonly refusal?: (refusal: AttachmentRefusal) => string;
   readonly copy: ConversationCopy["forward"];
   /** Closes the list; `said` is the line to announce (sent, or why not), if any. */
@@ -52,25 +57,29 @@ export function ForwardPicker({ services, sourceConversationId, messageId, files
     setBusy(true);
     const fail = (said = copy.failed): void => { setBusy(false); onClose(said); };
     void (async () => {
-      const attachments: string[] = [];
-      for (let index = 0; index < files; index += 1) {
-        const r = await services.client.attachments?.prepareForward?.(services.ctx, { sourceConversationId, messageId, fileMessageId, index });
-        if (r === undefined) { fail(); return; }
-        if (!r.ok) { fail(refusal?.(r.refusal)); return; }
-        attachments.push(r.blobId);
+      for (const source of [{ messageId, files, fileMessageId }, ...(more ?? [])]) {
+        const attachments: string[] = [];
+        for (let index = 0; index < source.files; index += 1) {
+          const r = await services.client.attachments?.prepareForward?.(services.ctx, { sourceConversationId, messageId: source.messageId, fileMessageId: source.fileMessageId ?? source.messageId, index });
+          if (r === undefined) { fail(); return; }
+          if (!r.ok) { fail(refusal?.(r.refusal)); return; }
+          attachments.push(r.blobId);
+        }
+        const intent = resolveIntent(services, "forward-message", { sourceConversationId, messageId: source.messageId, conversationId: to, ...(source.files === 0 ? {} : { attachments }) });
+        if (intent.status !== "intent") { fail(); return; }
+        const h = await services.client.dispatch(intent.intent);
+        const o = await firstOutcome(services, h.operationId);
+        if (o.kind === "Rejected") { fail(); return; }
       }
-      const intent = resolveIntent(services, "forward-message", { sourceConversationId, messageId, conversationId: to, ...(files === 0 ? {} : { attachments }) });
-      if (intent.status !== "intent") { fail(); return; }
-      const h = await services.client.dispatch(intent.intent);
-      const o = await firstOutcome(services, h.operationId);
-      if (o.kind === "Rejected") fail(); else { setBusy(false); onClose(copy.done(name)); }
+      setBusy(false);
+      onClose(copy.done(name));
     })().catch(() => { fail(); });
   };
   return (
     <div ref={panel} className="om-conv-view__confirm om-forward" role="group" aria-label={copy.title} aria-busy={busy || list.status === "loading"}
       onKeyDown={(e) => { if (e.key === "Escape" && !busy) { e.preventDefault(); e.stopPropagation(); onClose(null); } }}>
       <p>{copy.title}</p>
-      {busy && files > 0 ? <p role="status">{copy.preparing}</p> : null}
+      {busy && (files > 0 || (more ?? []).some((m) => m.files > 0)) ? <p role="status">{copy.preparing}</p> : null}
       {list.status === "ready" && targets.length === 0 ? <p>{copy.none}</p> : null}
       <ul className="om-forward__list">
         {targets.map(({ id, name }) => <li key={id}><Button variant="quiet" disabled={busy} aria-label={copy.to(name)} onClick={() => { send(id, name); }}>{name}</Button></li>)}

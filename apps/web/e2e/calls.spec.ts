@@ -80,7 +80,8 @@ async function pressButton(page: Page, name: string): Promise<void> {
   const backward = "Shift+Tab";
   let key = forward;
   const visited: string[] = [];
-  for (let tab = 0; tab < 80; tab++) {
+  // Each message has its own buttons, so the chat behind a call holds many tab stops.
+  for (let tab = 0; tab < 160; tab++) {
     if (await button.evaluate((element) => document.activeElement === element)) {
       await page.keyboard.press("Enter");
       return;

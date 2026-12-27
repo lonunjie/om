@@ -1,3 +1,4 @@
+import { plainOf } from "./markup";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ConversationId, ConversationTimelineItem, ConversationView, GroupId, MessageId } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
@@ -67,12 +68,12 @@ export function StarredList({ services, stars, chats, copy, onBack, onOpen, onUn
         try { messages = groups?.messages(services.ctx, chat.id as string as GroupId) ?? []; } catch { /* a stale context */ }
         for (const m of messages) {
           if (!ids.has(m.id as MessageId) || m.redacted === true) continue;
-          out.push({ chat, message: m.id as MessageId, text: m.text, at: m.atMs, outgoing: m.outgoing, ...(m.expiresAt === undefined ? {} : { expiresAt: m.expiresAt }) });
+          out.push({ chat, message: m.id as MessageId, text: plainOf(m.text), at: m.atMs, outgoing: m.outgoing, ...(m.expiresAt === undefined ? {} : { expiresAt: m.expiresAt }) });
         }
       } else {
         for (const i of timelines.get(chat.id) ?? []) {
           if (!ids.has(i.messageId) || i.retention === "view_once") continue;
-          out.push({ chat, message: i.messageId, text: i.text, at: i.sentAt, outgoing: i.direction === "outgoing", ...(i.expiresAt === undefined ? {} : { expiresAt: i.expiresAt }) });
+          out.push({ chat, message: i.messageId, text: plainOf(i.text), at: i.sentAt, outgoing: i.direction === "outgoing", ...(i.expiresAt === undefined ? {} : { expiresAt: i.expiresAt }) });
         }
       }
     }

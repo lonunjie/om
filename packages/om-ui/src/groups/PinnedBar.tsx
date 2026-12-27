@@ -1,3 +1,4 @@
+import { plainOf } from "../conversations/markup";
 import { useState } from "react";
 import type { GroupMessageView } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
@@ -16,7 +17,7 @@ export function PinnedBar({ copy, messages, onOpen }: { readonly copy: GroupsCop
   if (latest === undefined) return null;
   const line = (m: GroupMessageView) => (
     <button key={m.id} type="button" className="om-group-pins__item" onClick={() => { setOpen(false); onOpen(m.id); }}>
-      <Icon name="pin" size={16} /><strong>{copy.pinned}</strong><bdi>{m.text === "" ? copy.attachment : m.text}</bdi>
+      <Icon name="pin" size={16} /><strong>{copy.pinned}</strong><bdi>{m.text === "" ? copy.attachment : plainOf(m.text)}</bdi>
     </button>
   );
   return (

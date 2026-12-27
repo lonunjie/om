@@ -133,6 +133,21 @@ export interface ConversationCopy {
     readonly done: (name: string) => string;
     readonly failed: string;
   };
+  /** Picking several messages: to forward them, or delete them from this device. */
+  readonly select: {
+    /** In a message's menu. */
+    readonly action: string;
+    /** In chat or group info. */
+    readonly open: string;
+    /** Accessible name of the box beside a message. */
+    readonly message: (gist: string) => string;
+    readonly count: (n: number) => string;
+    readonly forward: string;
+    readonly delete: string;
+    readonly cancel: string;
+    readonly confirm: (n: number) => string;
+    readonly failed: string;
+  };
   /** Reactions (`reaction.set`): the picker beside a message and the chips under it. */
   readonly react: {
     /** Accessible name of the per-message control that opens the picker. */

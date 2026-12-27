@@ -1,3 +1,4 @@
+import { plainOf } from "../conversations/markup";
 import type { ConversationId, MessageId } from "@om/platform-api";
 import { norm } from "../omnibar/match";
 
@@ -88,7 +89,8 @@ export class LocalSearchIndex {
     const old = new Map<MessageId, Row>();
     for (const r of before?.rows ?? []) old.set(r.messageId, r);
     const rows = kept.map((m): Row => {
-      const text = m.text.length > MAX_TEXT ? m.text.slice(0, MAX_TEXT) : m.text;
+      const words = plainOf(m.text);
+      const text = words.length > MAX_TEXT ? words.slice(0, MAX_TEXT) : words;
       const files = (m.attachments ?? []).flatMap((a) => (a.filename === undefined || a.filename === "" ? [] : [fileKey(a.filename)]));
       const had = old.get(m.messageId);
       return had !== undefined && had.text === text && had.sentAt === m.sentAt && sameFiles(had.files, files) ? had : { messageId: m.messageId, sentAt: m.sentAt, text, key: norm(text), files };

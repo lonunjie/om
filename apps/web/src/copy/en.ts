@@ -141,6 +141,17 @@ export const conversationCopy: ConversationCopy = {
     deleteConfirm: "Delete for everyone",
     deleteFailed: "The message could not be deleted.",
   },
+  select: {
+    action: "Select",
+    open: "Select messages",
+    message: (gist) => `Select: ${gist}`,
+    count: (n) => `${String(n)} selected`,
+    forward: "Forward",
+    delete: "Delete for me",
+    cancel: "Cancel",
+    confirm: (n) => (n === 1 ? "Delete this message from this device?" : `Delete ${String(n)} messages from this device?`),
+    failed: "The messages could not be deleted.",
+  },
   forward: {
     action: "Forward",
     title: "Forward to",
@@ -1213,7 +1224,7 @@ export const groupsCopy: GroupsCopy = {
     removed: "Removed by an admin",
     remove: { action: "Remove for everyone", ask: "Remove this message for everyone?", note: "It is removed from this group on people’s devices. Anyone may already have read or copied it.", confirm: "Remove", failed: "That message was not removed. Try again." },
     notMember: "You are not in this group.", loadFailed: "This group could not be opened.",
-    reply: conversationCopy.reply, react: conversationCopy.react, change: conversationCopy.change, messageActions: conversationCopy.messageActions,
+    reply: conversationCopy.reply, react: conversationCopy.react, change: conversationCopy.change, select: conversationCopy.select, messageActions: conversationCopy.messageActions,
   },
   sameName: {
     of: (name, index, of) => `${name} (${String(index)} of ${String(of)})`,

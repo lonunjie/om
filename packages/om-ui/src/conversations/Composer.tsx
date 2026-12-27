@@ -1,3 +1,4 @@
+import { formatShortcut } from "./markup";
 import { ScheduleForm, ScheduledList } from "./Schedule";
 import type { ScheduleControl } from "./Schedule";
 import { useMentions } from "./MentionPicker";
@@ -251,7 +252,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
 
   const onSubmit = (e: SyntheticEvent): void => { e.preventDefault(); void submit(); };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (mentions.onKeyDown(e)) return;
+    if (mentions.onKeyDown(e) || formatShortcut(e, onDraftChange)) return;
     if (e.key === "Escape" && replyTo && onCancelReply) { e.preventDefault(); onCancelReply(); return; }
     if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
     if (e.ctrlKey || e.metaKey || (!e.shiftKey && enterSends())) { e.preventDefault(); void submit(); }

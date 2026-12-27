@@ -42,6 +42,8 @@ export interface GroupDetailsProps {
   readonly onChanged: (what: "invited" | "removed" | "admin") => void;
   readonly onClose: () => void;
   readonly onLeft: () => void;
+  /** Start picking several messages in the chat behind this sheet. */
+  readonly onSelectMessages?: (() => void) | undefined;
   readonly mute?: MuteControl | undefined;
   readonly archive?: ArchiveControl | undefined;
   readonly organize?: OrganizeControl | undefined;
@@ -64,7 +66,7 @@ export function mayOf(detail: GroupDetailView) {
  * The group's page (ADR-0369): at most five rows, the rest under "More controls" in plain groups. A control the person may not use is
  * not shown. One sheet; each row opens a page inside it with a way back.
  */
-export function GroupDetails({ services, copy, detail, names, invites, notices, chats, onChanged, onClose, onLeft, mute, archive, organize, onMarkedUnread, sharing, onNewTopic }: GroupDetailsProps) {
+export function GroupDetails({ services, copy, detail, names, invites, notices, chats, onChanged, onClose, onLeft, mute, archive, organize, onMarkedUnread, sharing, onNewTopic, onSelectMessages }: GroupDetailsProps) {
   const c = copy.page;
   const rows = copy.settings.rows;
   const [path, setPath] = useState<readonly View[]>([{ k: "top" }]);
@@ -186,6 +188,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
             </ul>
             {organize === undefined ? null : <OrganizeRow organize={organize} copy={copy.members.organize} onMarkedUnread={() => { onClose(); onMarkedUnread?.(); }} />}
             {archive === undefined ? null : <ArchiveRow archive={archive} copy={copy.members.archive} />}
+            {onSelectMessages === undefined ? null : <div className="om-contact__actions"><Button onClick={onSelectMessages}>{copy.chat.select.open}</Button></div>}
             <ClearChatRow services={services} conversationId={detail.summary.conversationId} copy={copy.chat.change} onCleared={() => { onChanged("admin"); }} />
             <GroupLeave services={services} copy={copy} detail={detail} rows={list.rows} onChanged={() => { onChanged("admin"); }} onLeft={onLeft} />
             <RoomScope services={services} copy={copy} detail={detail} />

@@ -20,4 +20,4 @@ Nowhere. A person removes their own local copy.
 ## Consequences
 
 - A recipient, or another device of the sender, may still hold the message.
-- Selecting several messages at once is a screen change only: the intent already takes many.
+- Several messages can be picked (a message's menu, or chat and group info) and forwarded in order or deleted for me, up to 30 at a time.

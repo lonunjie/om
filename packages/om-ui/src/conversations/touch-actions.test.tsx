@@ -102,7 +102,7 @@ describe("message actions on a touch screen (ADR-UIUX-0021)", () => {
     render(<Screen services={services} onCopyText={() => Promise.resolve(true)} />);
     tap(await bubble("Dinner at seven?"));
     const dialog = menu() as HTMLElement;
-    expect(rows(dialog)).toEqual(["Reply", "Forward", "Copy text", "Delete"]);
+    expect(rows(dialog)).toEqual(["Reply", "Forward", "Copy text", "Select", "Delete"]);
     expect(within(dialog).getByRole("group", { name: testCopy.react.picker })).toBeTruthy();
     expect(await axeViolations(dialog)).toEqual([]);
     // The buttons are still in the page for screen readers and keyboards.
@@ -121,7 +121,7 @@ describe("message actions on a touch screen (ADR-UIUX-0021)", () => {
     const remove = await screen.findByRole("button", { name: "Delete: See you there" });
     tap(remove.closest(".om-conv-view__row")?.querySelector(".om-conv-view__bubble") as HTMLElement);
     const dialog = menu() as HTMLElement;
-    expect(rows(dialog)).toEqual(["Reply", "Forward", "Edit", "Info", "Delete"]);
+    expect(rows(dialog)).toEqual(["Reply", "Forward", "Edit", "Info", "Select", "Delete"]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     expect(screen.getByRole("group", { name: testCopy.change.deleteTitle })).toBeTruthy();
     expect(screen.getByText("See you there")).toBeTruthy();

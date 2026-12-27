@@ -4018,7 +4018,7 @@ impl AppState {
         let target = self.group_own(ctx, conv, message_id)?;
         let body = V::M(vec![
             (0, V::B(target.to_vec())),
-            (1, events::rich_text(text)),
+            (1, events::formatted_text(text)),
         ]);
         let needs = self.group_post_cap(conv, message_id);
         if self.group_has_files(conv, message_id) {

@@ -90,6 +90,30 @@ test("an edit shows on both sides marked Edited, and delete for everyone removes
   await expect(bob.getByRole("log").getByText("hi alice")).toBeVisible();
 });
 
+test("bold and italic are typed with markers and shown as formatting on both sides", async ({ browser }) => {
+  const { alice, bob } = await inviteAndChat(browser, BASE);
+  const box = alice.getByRole("textbox", { name: /message/i });
+  await box.fill("*see you* at _eight_");
+  await alice.getByRole("button", { name: /send/i }).click();
+  for (const p of [alice, bob]) {
+    const log = p.getByRole("log");
+    await expect(log.locator("strong", { hasText: "see you" })).toBeVisible({ timeout: 60_000 });
+    await expect(log.locator("em", { hasText: "eight" })).toBeVisible();
+    await expect(log.getByText("*see you*")).toHaveCount(0);
+  }
+
+  // Several at once, from chat info: deleted from Alice's device alone.
+  await alice.getByRole("button", { name: "About Bob" }).click();
+  await alice.getByRole("button", { name: "Select messages" }).click();
+  await alice.getByRole("checkbox", { name: "Select: hello bob" }).check();
+  await alice.getByRole("checkbox", { name: "Select: hi alice" }).check();
+  await alice.getByRole("button", { name: "Delete for me" }).click();
+  await expect(alice.getByRole("group", { name: "Delete 2 messages from this device?" })).toBeVisible();
+  await alice.getByRole("button", { name: "Delete for me" }).click();
+  await expect(alice.getByRole("log").getByText("hello bob")).toHaveCount(0, { timeout: 30_000 });
+  await expect(bob.getByRole("log").getByText("hello bob")).toBeVisible();
+});
+
 test("a mention names the other person, reaches them marked as for them, and stays readable text", async ({ browser }) => {
   const { alice, bob } = await inviteAndChat(browser, BASE);
 

@@ -90,14 +90,61 @@ pub(crate) fn message_text(rt: &V) -> Option<String> {
 }
 
 fn plain_text_with_emoji(rt: &V, emoji: bool) -> Option<String> {
-    fn inlines(v: &V, out: &mut String, depth: u32, emoji: bool) -> Option<()> {
+    let t = read_tree(rt, emoji)?;
+    Some(
+        match crate::markup::write(&t.text, &t.styles, &t.mentions) {
+            Some(w) => w.text,
+            None => t.text,
+        },
+    )
+}
+
+/// What a RichTextV1 value says: its words, the marks on them and where its mentions are.
+struct Tree {
+    text: String,
+    styles: Vec<crate::markup::Style>,
+    mentions: Vec<(usize, usize)>,
+}
+
+fn read_tree(rt: &V, emoji: bool) -> Option<Tree> {
+    fn inlines(v: &V, out: &mut Tree, n: &mut usize, depth: u32, emoji: bool) -> Option<()> {
         if depth > 6 {
             return None;
         }
+        let push = |out: &mut Tree, n: &mut usize, t: &str| {
+            out.text.push_str(t);
+            *n += t.chars().count();
+        };
         for i in v.a().ok()? {
             match i.get(0).ok()?.u().ok()? {
-                1 => out.push_str(i.get(1).ok()?.t().ok()?),
-                2 | 3 => inlines(i.get(4).ok()?, out, depth + 1, emoji)?,
+                1 => {
+                    let start = *n;
+                    push(out, n, i.get(1).ok()?.t().ok()?);
+                    for mark in i.opt(2).and_then(|m| m.a().ok()).into_iter().flatten() {
+                        let Some(mark) = mark.u().ok().and_then(|m| u8::try_from(m).ok()) else {
+                            continue;
+                        };
+                        // Runs that touch are one span.
+                        match out
+                            .styles
+                            .iter_mut()
+                            .find(|s| s.mark == mark && s.end == start)
+                        {
+                            Some(s) => s.end = *n,
+                            None => out.styles.push(crate::markup::Style {
+                                start,
+                                end: *n,
+                                mark,
+                            }),
+                        }
+                    }
+                }
+                2 => inlines(i.get(4).ok()?, out, n, depth + 1, emoji)?,
+                3 => {
+                    let start = *n;
+                    inlines(i.get(4).ok()?, out, n, depth + 1, emoji)?;
+                    out.mentions.push((start, *n));
+                }
                 4 if emoji => {
                     let asset = i.get(6).ok()?;
                     let label = if asset.opt(12)?.t().ok()? == crate::expressive::WEBP {
@@ -105,7 +152,7 @@ fn plain_text_with_emoji(rt: &V, emoji: bool) -> Option<String> {
                     } else {
                         asset.get(13).ok()?
                     };
-                    out.push_str(label.t().ok()?);
+                    push(out, n, label.t().ok()?);
                 }
                 _ => return None,
             }
@@ -115,17 +162,28 @@ fn plain_text_with_emoji(rt: &V, emoji: bool) -> Option<String> {
     if rt.get(0).ok()?.u().ok()? != 1 {
         return None;
     }
-    let mut parts = vec![];
-    for b in rt.get(1).ok()?.a().ok()? {
-        let mut s = String::new();
+    let mut out = Tree {
+        text: String::new(),
+        styles: vec![],
+        mentions: vec![],
+    };
+    let mut n = 0;
+    for (k, b) in rt.get(1).ok()?.a().ok()?.iter().enumerate() {
+        if k > 0 {
+            out.text.push('\n');
+            n += 1;
+        }
         match b.get(0).ok()?.u().ok()? {
-            1 | 2 => inlines(b.get(1).ok()?, &mut s, 0, emoji)?,
-            3 => s.push_str(b.get(2).ok()?.t().ok()?),
+            1 | 2 => inlines(b.get(1).ok()?, &mut out, &mut n, 0, emoji)?,
+            3 => {
+                let t = b.get(2).ok()?.t().ok()?;
+                out.text.push_str(t);
+                n += t.chars().count();
+            }
             _ => return None,
         }
-        parts.push(s);
     }
-    Some(parts.join("\n"))
+    Some(out)
 }
 
 /// Whether a message, edit or poll contains a link (ADR-0371): formatted link text, or text with `http://`, `https://`
@@ -295,35 +353,76 @@ pub fn mention_spans_valid(text: &str, spans: &[MentionSpan]) -> bool {
         })
 }
 
-/// RichTextV1 for `text` with a mention inline over each span: one paragraph; each mention's label is the text it covers,
-/// so the plain-text fallback is exactly `text` (an older client shows the same words, ADR-0150). `None` when the spans
-/// are not [`mention_spans_valid`].
+/// RichTextV1 for a message as typed: `*bold*`, `_italic_` and `~struck~` become marks on the text runs (ADR-0413), and
+/// each span gets a mention inline whose label is the text it covers, so an older client shows the same words (ADR-0150).
+/// `spans` are over `text` as typed. `None` when they are not [`mention_spans_valid`].
 pub fn rich_text_with_mentions(text: &str, spans: &[MentionSpan]) -> Option<V> {
     if !mention_spans_valid(text, spans) {
         return None;
     }
-    let chars: Vec<char> = text.chars().collect();
-    let slice = |a: usize, b: usize| chars[a..b].iter().collect::<String>();
+    let keep: Vec<(usize, usize)> = spans.iter().map(|s| (s.start, s.end)).collect();
+    let parsed = crate::markup::parse(text, &keep);
+    let chars: Vec<char> = parsed.plain.chars().collect();
+    // Text runs of `a..b`, cut wherever the marks change.
+    let runs = |a: usize, b: usize| {
+        let mut cuts = vec![a, b];
+        cuts.extend(
+            parsed
+                .styles
+                .iter()
+                .flat_map(|s| [s.start, s.end])
+                .filter(|&c| c > a && c < b),
+        );
+        cuts.sort_unstable();
+        cuts.dedup();
+        cuts.windows(2)
+            .map(|w| {
+                let mut marks: Vec<u8> = parsed
+                    .styles
+                    .iter()
+                    .filter(|s| s.start <= w[0] && s.end >= w[1])
+                    .map(|s| s.mark)
+                    .collect();
+                marks.sort_unstable();
+                marks.dedup();
+                let mut run = vec![(0, V::U(1)), (1, V::T(chars[w[0]..w[1]].iter().collect()))];
+                if !marks.is_empty() {
+                    let marks = marks.into_iter().map(|m| V::U(u64::from(m))).collect();
+                    run.push((2, V::A(marks)));
+                }
+                V::M(run)
+            })
+            .collect::<Vec<V>>()
+    };
     let mut inlines = vec![];
     let mut at = 0usize;
     for s in spans {
-        if s.start > at {
-            inlines.push(text_inline(&slice(at, s.start)));
+        let (start, end) = (parsed.shift(s.start), parsed.shift(s.end));
+        if start > at {
+            inlines.extend(runs(at, start));
         }
         inlines.push(V::M(vec![
             (0, V::U(3)),
-            (4, V::A(vec![text_inline(&slice(s.start, s.end))])),
+            (4, V::A(runs(start, end))),
             (5, principal_ref(&s.account)),
         ]));
-        at = s.end;
+        at = end;
     }
-    if at < chars.len() || inlines.is_empty() {
-        inlines.push(text_inline(&slice(at, chars.len())));
+    if at < chars.len() {
+        inlines.extend(runs(at, chars.len()));
+    }
+    if inlines.is_empty() {
+        inlines.push(text_inline(""));
     }
     Some(V::M(vec![
         (0, V::U(1)),
         (1, V::A(vec![V::M(vec![(0, V::U(1)), (1, V::A(inlines))])])),
     ]))
+}
+
+/// [`rich_text_with_mentions`] without mentions: a message or an edit of one, as typed.
+pub fn formatted_text(text: &str) -> V {
+    rich_text_with_mentions(text, &[]).unwrap_or_else(|| rich_text(text))
 }
 
 /// The mention set (key 3 of `MessageCreate`): each mentioned account once, in byte order.
@@ -433,6 +532,14 @@ pub fn mention_spans(body: &V) -> Vec<MentionSpan> {
     {
         return vec![];
     }
+    // As the text is shown: marks written back as markers move the positions (ADR-0413).
+    if let Some(t) = body.opt(0).and_then(|rt| read_tree(rt, true))
+        && let Some(written) = crate::markup::write(&t.text, &t.styles, &t.mentions)
+    {
+        for s in &mut out {
+            (s.start, s.end) = written.place(s.start, s.end);
+        }
+    }
     out
 }
 
@@ -524,7 +631,7 @@ pub fn with_expires_after(body: V, seconds: u64) -> V {
 }
 
 pub fn message_create_body(text: &str) -> V {
-    V::M(vec![(0, rich_text(text)), (1, V::A(vec![]))])
+    V::M(vec![(0, formatted_text(text)), (1, V::A(vec![]))])
 }
 
 /// A `message.create` body with optional content and attachment references (inline bytes are never possible: the only
@@ -559,7 +666,7 @@ pub fn message_create_body_mentions(
                 m.push((0, rt));
                 set = Some(mention_set(mentions));
             }
-            None => m.push((0, rich_text(t))),
+            None => m.push((0, formatted_text(t))),
         }
     }
     m.push((1, V::A(attachments)));
@@ -1039,5 +1146,22 @@ mod tests {
         };
         let carried = Hlc::next(full, 100);
         assert!(full < carried && carried < Hlc::next(carried, 100));
+    }
+
+    #[test]
+    fn typed_markers_travel_as_marks_and_read_back_as_typed() {
+        let typed = "*hi @Bob*, _now_";
+        let span = MentionSpan {
+            start: 4,
+            end: 8,
+            account: [7; 32],
+        };
+        let body =
+            message_create_body_mentions(Some(typed), vec![], None, std::slice::from_ref(&span));
+        let content = body.opt(0).unwrap();
+        // No marker is on the wire.
+        assert!(!format!("{content:?}").contains('*'));
+        assert_eq!(message_text(content).unwrap(), typed);
+        assert_eq!(mention_spans(&body), [span]);
     }
 }

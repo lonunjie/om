@@ -388,3 +388,10 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-conv-view__unread { align-self: stretch; display: flex; align-items: center; gap: var(--om-space-2); margin: var(--om-space-2) 0; scroll-margin-block-start: 5rem; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); font-weight: var(--om-weight-medium); }
 .om-conv-view__unread::before, .om-conv-view__unread::after { content: ""; flex: 1; border-block-start: 1px solid var(--om-color-accent); }
 :root[data-wallpaper] .om-conv-view__day { background: var(--om-color-bg-canvas); border-radius: var(--om-radius-md); padding-inline: var(--om-space-2); }
+/* Picking messages: a box beside each, and the bar that says what can be done with them. */
+.om-conv-view__pick { display: flex; align-items: center; justify-content: center; min-inline-size: 44px; min-block-size: 44px; flex: none; }
+.om-conv-view__pick input { inline-size: 20px; block-size: 20px; }
+.om-conv-view__item[data-selecting] .om-conv-view__bubble { cursor: pointer; }
+.om-select { padding: var(--om-space-2) var(--om-space-3); }
+.om-select__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--om-space-2); }
+.om-select__bar > [role="status"] { margin-inline-end: auto; }

@@ -490,7 +490,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         let body = V::M(vec![
             (0, V::B(target.to_vec())),
-            (1, events::rich_text(text)),
+            (1, events::formatted_text(text)),
         ]);
         let Some((_, clock)) = self.queue_event(op, kind, conv, events::K_EDIT, body)? else {
             return Ok(());

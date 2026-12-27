@@ -1,3 +1,4 @@
+import { plainOf } from "./markup";
 import { useEffect, useRef, type ReactNode } from "react";
 import { focusLost, usePanelFocus } from "../shell/primitives/focus";
 import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
@@ -15,7 +16,7 @@ import { DEFAULT_REACTIONS } from "./reactions";
 
 /** A short spoken name for a message, so "Reply" says which one: the start of its text, or that it is an attachment. */
 export const gistOf = (text: string, attachment: string): string => {
-  const t = Array.from(text.trim()).slice(0, 40).join("");
+  const t = Array.from(plainOf(text).trim()).slice(0, 40).join("");
   return t === "" ? attachment : t;
 };
 
@@ -23,7 +24,7 @@ export const gistOf = (text: string, attachment: string): string => {
 export function Quote({ reply, name, copy, onJump }: { readonly reply: ReplyView; readonly name: string; readonly copy: ConversationCopy["reply"]; readonly onJump: (id: MessageId) => void }) {
   if (!reply.available) return <p className="om-quote" data-available="false">{copy.unavailable}</p>;
   const who = reply.outgoing === true ? copy.inReplyToSelf : copy.inReplyTo(name);
-  const text = reply.preview === undefined || reply.preview === "" ? copy.attachment : reply.preview;
+  const text = reply.preview === undefined || reply.preview === "" ? copy.attachment : plainOf(reply.preview);
   return (
     <button type="button" className="om-quote" data-available="true" aria-label={`${who}: ${text}. ${copy.jump}`} onClick={() => { onJump(reply.messageId); }}>
       <span className="om-quote__who" aria-hidden="true"><bdi>{who}</bdi></span>
@@ -39,7 +40,7 @@ export function ReplyChip({ copy, who, outgoing, preview, busy, onCancel }: { re
     <div className="om-composer__reply" role="group" aria-label={label}>
       <span className="om-composer__reply-text">
         <span className="om-composer__reply-who"><bdi>{label}</bdi></span>
-        <span className="om-composer__reply-preview"><bdi>{preview === "" ? copy.attachment : preview}</bdi></span>
+        <span className="om-composer__reply-preview"><bdi>{preview === "" ? copy.attachment : plainOf(preview)}</bdi></span>
       </span>
       <IconButton label={copy.cancel} icon={<Icon name="close" size={18} />} disabled={busy} onClick={onCancel} />
     </div>

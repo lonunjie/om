@@ -18,6 +18,10 @@ export const testCopy: ConversationCopy = {
     delete: "Delete", deleteTitle: "Delete this message?", deleteForMe: "Delete for me", deleteForMeBody: "It goes from this device only. Others keep their copy.", clear: "Clear chat", clearTitle: "Clear this chat?", clearBody: "Every message here goes from this device only.", clearDone: "Chat cleared", clearFailed: "The chat could not be cleared.", deleteBody: "Delete for everyone removes it for everyone in this chat. Someone who already read it may still have a copy.",
     deleteConfirm: "Delete for everyone", deleteFailed: "The message could not be deleted.",
   },
+  select: {
+    action: "Select", open: "Select messages", message: (g) => `Select: ${g}`, count: (n) => `${String(n)} selected`, forward: "Forward", delete: "Delete for me",
+    cancel: "Cancel", confirm: (n) => `Delete ${String(n)} messages from this device?`, failed: "The messages could not be deleted.",
+  },
   forward: {
     action: "Forward", title: "Forward to", to: (n) => `Forward to ${n}`, none: "There is no other chat to forward to yet.", cancel: "Cancel", preparing: "Getting the files ready",
     done: (n) => `Forwarded to ${n}`, failed: "The message could not be forwarded.",

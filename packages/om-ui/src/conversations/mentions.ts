@@ -5,6 +5,8 @@
  * the words simply drops that mention and a range can never point at the wrong words. Offsets are in code points, as Core counts them.
  */
 
+import { parseMarkup } from "./markup";
+
 export interface MentionCandidate { readonly id: string; readonly name: string; /** A short line after the name, for a choice that is not one person. */ readonly note?: string }
 export interface MentionPick { readonly account: string; readonly label: string }
 export interface MentionRange { readonly start: number; readonly end: number; readonly account: string }
@@ -98,20 +100,37 @@ export function everyoneRanges(text: string, taken: readonly { readonly start: n
 /** A mention as Core reports it: a code-point range of the text, the person, and whether it names us. */
 export interface ShownMention { readonly start: number; readonly end: number; readonly account?: string; readonly accountId?: string; readonly me?: boolean }
 
-/** The text as RichTextV1 view nodes with a mention node over each range (ranges that do not fit the text are ignored). */
+/**
+ * The text as RichTextV1 view nodes: a mention node over each range (ranges that do not fit the text are ignored), and the
+ * typed markers read as bold, italic and struck (ADR-0413).
+ */
 export function textWithMentions(text: string, mentions: readonly ShownMention[], youAccount?: string): { readonly version: 1; readonly blocks: readonly { readonly type: "paragraph"; readonly children: readonly unknown[] }[] } {
-  const cps = Array.from(text);
-  const sorted = [...mentions].sort((a, b) => a.start - b.start);
-  const kids: unknown[] = [];
-  let at = 0;
-  for (const m of sorted) {
-    if (m.start < at || m.end <= m.start || m.end > cps.length) continue;
-    if (m.start > at) kids.push({ type: "text", text: cps.slice(at, m.start).join("") });
-    const label = cps.slice(m.start, m.end).join("");
-    const acct = m.account ?? m.accountId;
-    kids.push({ type: "mention", label: label.startsWith("@") ? label.slice(1) : label, ...(acct === undefined ? {} : { personId: acct }), ...(m.me === true || (youAccount !== undefined && acct === youAccount) ? { me: true } : {}) });
-    at = m.end;
+  const length = Array.from(text).length;
+  const fits: ShownMention[] = [];
+  for (const m of [...mentions].sort((a, b) => a.start - b.start)) {
+    if (m.start >= (fits.at(-1)?.end ?? 0) && m.end > m.start && m.end <= length) fits.push(m);
   }
-  if (at < cps.length || kids.length === 0) kids.push({ type: "text", text: cps.slice(at).join("") });
+  const parsed = parseMarkup(text, fits.map((m) => [m.start, m.end]));
+  const cps = Array.from(parsed.plain);
+  /** `node` inside every mark that covers all of `a..b`. */
+  const marked = (node: unknown, a: number, b: number): unknown =>
+    parsed.styles.filter((s) => s.start <= a && s.end >= b).reduce((inner, s) => ({ type: s.mark, children: [inner] }), node);
+  const kids: unknown[] = [];
+  const words = (a: number, b: number): void => {
+    const cuts = [...new Set([a, b, ...parsed.styles.flatMap((s) => [s.start, s.end]).filter((c) => c > a && c < b)])].sort((x, y) => x - y);
+    for (let i = 0; i + 1 < cuts.length; i += 1) kids.push(marked({ type: "text", text: cps.slice(cuts[i], cuts[i + 1]).join("") }, cuts[i] as number, cuts[i + 1] as number));
+  };
+  let at = 0;
+  for (const m of fits) {
+    const start = parsed.shift(m.start);
+    const end = parsed.shift(m.end);
+    words(at, start);
+    const label = cps.slice(start, end).join("");
+    const acct = m.account ?? m.accountId;
+    kids.push(marked({ type: "mention", label: label.startsWith("@") ? label.slice(1) : label, ...(acct === undefined ? {} : { personId: acct }), ...(m.me === true || (youAccount !== undefined && acct === youAccount) ? { me: true } : {}) }, start, end));
+    at = end;
+  }
+  words(at, cps.length);
+  if (kids.length === 0) kids.push({ type: "text", text: "" });
   return { version: 1, blocks: [{ type: "paragraph", children: kids }] };
 }

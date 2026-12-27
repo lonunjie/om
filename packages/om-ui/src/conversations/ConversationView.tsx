@@ -30,6 +30,7 @@ import { DeliveryIndicator, RETRYABLE_REASONS, deliveryOf, isSettled } from "./d
 import { useConversationView } from "./hooks";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, gistOf } from "./chatContext";
 import { ForwardPicker, forwardable } from "./Forward";
+import { MAX_SELECTED, SelectionBar } from "./Selection";
 import { PhotoViewer, photosOf } from "./PhotoViewer";
 import { PeerRecovery } from "./PeerRecovery";
 import { MessageActionsSheet, TouchBubble, useTouchScreen, type MessageAction } from "./touchActions";
@@ -41,6 +42,7 @@ const NO_ITEMS: readonly ConversationTimelineItem[] = [];
 import { SecurityNotices } from "./notices";
 import type { RecoveryContactCopy } from "../recovery/copy";
 import { RichText, plainTextToRichText } from "./richtext";
+import { parseMarkup } from "./markup";
 import { firstOutcome, resolveIntent, type ConversationServices } from "./services";
 import "./conversations.css";
 
@@ -112,6 +114,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   const [reactFailed, setReactFailed] = useState(false);
   const [editing, setEditing] = useState<{ readonly id: MessageId; readonly text: string } | null>(null);
   const [deleting, setDeleting] = useState<MessageId | null>(null);
+  /** Picked messages while several are being chosen; `null` outside that. */
+  const [selected, setSelected] = useState<ReadonlySet<MessageId> | null>(null);
   const [changeFailed, setChangeFailed] = useState<string | null>(null);
   // On a touch screen a message's actions open from the message itself; this is the one whose menu is open.
   const touch = useTouchScreen();
@@ -231,6 +235,18 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       canCopy: onCopyText !== undefined && item.text.trim() !== "" && item.retention !== "view_once",
     };
   };
+  const select = (id?: MessageId): void => {
+    setEditing(null); setDeleting(null); setForwarding(null); setPicking(null);
+    setSelected(new Set(id === undefined ? [] : [id]));
+  };
+  const toggle = (id: MessageId): void => {
+    setSelected((now) => {
+      if (now === null) return now;
+      const next = new Set(now);
+      if (!next.delete(id) && next.size < MAX_SELECTED) next.add(id);
+      return next;
+    });
+  };
   const reply = (item: ConversationTimelineItem): void => {
     onReply?.({ messageId: item.messageId, preview: Array.from(item.text).slice(0, 140).join(""), hasAttachment: (item.attachments?.length ?? 0) > 0, outgoing: item.direction === "outgoing" });
   };
@@ -253,6 +269,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     if (can.canCopy) actions.push({ key: "copy", label: copy.messageActions.copyText, icon: "copy", run: () => { copyText(item.text); } });
     if (can.canEdit) actions.push({ key: "edit", label: copy.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id, text: item.text }); } });
     if (can.canInfo) actions.push({ key: "info", label: copy.info.action, icon: "info", run: () => { setInfoFor(id); } });
+    actions.push({ key: "select", label: copy.select.action, icon: "check", run: () => { select(id); } });
     if (can.canDrop) actions.push({ key: "delete", label: copy.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(id); } });
     return (
       <MessageActionsSheet title={copy.messageActions.title} closeLabel={copy.messageActions.close} onClose={() => { setActionsFor(null); }} actions={actions}
@@ -315,14 +332,15 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
               const timerChange = timerChangeAt(view.timeline, i);
               const { canReact, canEdit, canDelete, canDrop, canReply, canForward, canCopy, canStar, canInfo } = offered(item);
               const starred = canStar && stars?.has(item.messageId) === true;
-              const inTouch = touch && editing?.id !== item.messageId && (canReact || canDrop || canReply || canForward || canCopy || canStar || canInfo);
+              const inTouch = selected === null && touch && editing?.id !== item.messageId && (canReact || canDrop || canReply || canForward || canCopy || canStar || canInfo);
               return (
-                <li key={item.messageId} id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-direction={item.direction} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
+                <li key={item.messageId} id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={item.direction} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
                   {prev !== undefined && sameDay(prev.sentAt, item.sentAt) ? null : <DayLine label={copy.view.day(item.sentAt)} />}
                   {firstUnread === item.messageId ? <UnreadLine label={copy.view.unread} /> : null}
                   {timerChange === null ? null : <p className="om-conv-view__timer-change" data-timer={timerChange}>{copy.contact.disappearing.changed(timerChange)}</p>}
                   <VisuallyHidden>{outgoing ? copy.view.outgoing : copy.view.incoming}</VisuallyHidden>
                   <div className="om-conv-view__row">
+                  {selected === null ? null : <label className="om-conv-view__pick"><input type="checkbox" checked={selected.has(item.messageId)} aria-label={copy.select.message(messageGist(item, copy))} onChange={() => { toggle(item.messageId); }} /></label>}
                   <TouchBubble className="om-conv-view__bubble" data-state={delivery?.kind} data-expressive-only={expressive !== undefined && item.reply === undefined && item.attachments?.length === 1 && item.attachments[0]?.mediaType === "image/webp" ? "" : undefined}
                     onOpenActions={inTouch ? () => { setActionsFor(item.messageId); } : undefined} onSwipeReply={inTouch && canReply ? () => { reply(item); } : undefined}>
                     {item.reply === undefined ? null : <Quote reply={item.reply} name={shownName(view.summary)} copy={copy.reply} onJump={jumpTo} />}
@@ -331,7 +349,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                     ) : item.presentation?.contactCard !== undefined || item.presentation?.liveLocation !== undefined ? null /* the card below says it; the line is for apps without cards (ADR-0401, ADR-0405) */
                     // Words are never empty on their own: this is a file, photo or voice message whose history came here without it.
                     : item.text === "" && (item.attachments?.length ?? 0) === 0 && item.presentation === undefined && item.viewOnce === undefined ? <p className="om-conv-view__original">{copy.view.notHere}</p>
-                    : <RichText doc={richTextFor?.(item) ?? (item.mentions === undefined || item.mentions.length === 0 ? plainTextToRichText(item.text) : textWithMentions(item.text, item.mentions))} copy={copy.richText}
+                    : <RichText doc={richTextFor?.(item) ?? ((item.mentions === undefined || item.mentions.length === 0) && parseMarkup(item.text).styles.length === 0 ? plainTextToRichText(item.text) : textWithMentions(item.text, item.mentions ?? []))} copy={copy.richText}
                       emoji={expressive === undefined ? undefined : (index, fallback, interactive) => <ExpressiveAsset interactive={interactive} key={`${item.text}:${String(index)}`} services={services} surface={expressive} messageId={item.messageId} source={{ kind: "inline", index }} size="inline" fallback={<bdi>{fallback}</bdi>} />}
                     />}
                     <MessageAttachments services={services} item={item} outgoing={item.direction === "outgoing"} conversationId={conversationId} cardCopy={copy.contactCard} copy={copy.attachments} onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }}
@@ -342,6 +360,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                       }}
                       renderWebp={expressive === undefined ? undefined : (index, fallback) => <ExpressiveAsset services={services} surface={expressive} messageId={item.messageId} source={{ kind: "attachment", index }} size="message" fallback={fallback} revision={item.attachments?.find((attachment) => attachment.index === index)?.state} />} />
                   </TouchBubble>
+                  {selected !== null ? null : <>
                   {!canReact ? null : (
                     <ReactionControl
                       copy={copy.react} gist={messageGist(item, copy)} open={picking === item.messageId}
@@ -374,6 +393,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                     <IconButton className="om-conv-view__reply" label={`${copy.info.action}: ${messageGist(item, copy)}`} icon={<Icon name="info" size={18} />}
                       aria-haspopup="dialog" onClick={() => { setInfoFor(item.messageId); }} />
                   )}
+                  </>}
                   </div>
                   {forwarding === item.messageId ? <ForwardPicker services={services} sourceConversationId={conversationId} messageId={item.messageId} files={item.attachments?.length ?? 0} refusal={copy.attachments.refusal} copy={copy.forward} onClose={(said) => { setForwarding(null); setForwardSaid(said); }} /> : null}
                   {canDrop && deleting === item.messageId ? <DeleteConfirm copy={copy.change} onForMe={() => { drop(item.messageId); }} onForEveryone={canDelete ? () => { change("delete-message", item.messageId, null, copy.change.deleteFailed); } : undefined} onCancel={() => { setDeleting(null); }} /> : null}
@@ -403,12 +423,18 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
         <div ref={stick.end} className="om-conv-view__end" aria-hidden="true" />
       </div>
       <JumpToNewest state={stick} copy={copy.view.jump} />
+      {selected === null ? null : (
+        <SelectionBar services={services} conversationId={conversationId} copy={copy.select} forwardCopy={copy.forward} refusal={copy.attachments.refusal}
+          picked={view.timeline.filter((i) => selected.has(i.messageId)).map((i) => { const can = offered(i); return { messageId: i.messageId, files: i.attachments?.length ?? 0, canForward: can.canForward, canDrop: can.canDrop }; })}
+          onDeleted={(ids) => { for (const id of ids) stars?.set(id, false); }}
+          onDone={(said) => { setSelected(null); if (said !== null) setForwardSaid(said); }} />
+      )}
       {services.typing === undefined ? null : <TypingIndicator service={services.typing} conversationId={conversationId} name={shownName(view.summary)} words={copy.typingNow} />}
-      {footer}
+      {selected === null ? footer : null}
       {menuItem === undefined ? null : menu(menuItem)}
       {infoItem?.direction !== "outgoing" ? null : <MessageInfoSheet item={infoItem} copy={copy} onClose={() => { setInfoFor(null); }} />}
       {viewing === null ? null : <PhotoViewer services={services} photos={photosOf(view.timeline, copy.attachments.file)} start={viewing} copy={copy.attachments} onClose={() => { setViewing(null); }} />}
-      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} cardCopy={copy.contactCard} changeCopy={copy.change} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
+      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} cardCopy={copy.contactCard} changeCopy={copy.change} selectLabel={copy.select.open} onSelectMessages={() => { setContactOpen(false); select(); }} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
       {expressive !== undefined && receivedPack !== null && view.timeline.some((item) => item.messageId === receivedPack.messageId && item.direction === "incoming")
         ? <ExpressivePickerSheet services={services} surface={expressive} conversationId={conversationId} receivedPack={receivedPack}
             onClose={() => { setReceivedPack(null); }} /> : null}

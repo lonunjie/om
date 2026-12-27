@@ -52,6 +52,7 @@ pub mod lan_first_contact;
 pub mod lan_frame;
 pub mod lan_route;
 pub mod lan_transfer;
+pub(crate) mod markup;
 #[cfg(feature = "scope-engines")]
 pub mod plugin_component;
 pub mod plugin_control;

@@ -8,7 +8,7 @@ import "./conversations.css";
 /** RichTextV1 view model. Semantic nodes only: there is no HTML, style or script anywhere in the format. */
 export type RichInline =
   | { readonly type: "text"; readonly text: string }
-  | { readonly type: "emphasis" | "strong"; readonly children: readonly RichInline[] }
+  | { readonly type: "emphasis" | "strong" | "strikethrough"; readonly children: readonly RichInline[] }
   | { readonly type: "code"; readonly text: string }
   | { readonly type: "link"; readonly destination: string; readonly children: readonly RichInline[] }
   | { readonly type: "mention"; readonly personId?: string; readonly label: string }
@@ -61,6 +61,7 @@ function renderNode(node: unknown, depth: number, copy: ConversationCopy["richTe
     case "paragraph": return <p className="om-richtext__p">{kids()}</p>;
     case "emphasis": return <em>{kids()}</em>;
     case "strong": return <strong>{kids()}</strong>;
+    case "strikethrough": return <s>{kids()}</s>;
     case "code": return <code className="om-richtext__code">{str(node["text"])}</code>;
     case "mention": {
       const me = node["me"] === true;

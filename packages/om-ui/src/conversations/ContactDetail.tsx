@@ -35,13 +35,16 @@ export interface ContactDetailProps {
   /** Pin and mark unread on this device (ADR-0384), and what leaves the chat after marking it unread. */
   readonly organize?: OrganizeControl | undefined;
   readonly onMarkedUnread?: (() => void) | undefined;
+  /** Start picking several messages in the chat behind this sheet. */
+  readonly selectLabel?: string | undefined;
+  readonly onSelectMessages?: (() => void) | undefined;
   /** Words for "Clear chat"; without them it is not offered. */
   readonly changeCopy?: ConversationCopy["change"] | undefined;
 }
 
 const ACCOUNT_ID = /^[0-9a-f]{64}$/u;
 
-export function ContactDetail({ services, summary, ownAccount, copy, cardCopy, onClose, mute, archive, organize, onMarkedUnread, changeCopy }: ContactDetailProps) {
+export function ContactDetail({ services, summary, ownAccount, copy, cardCopy, onClose, mute, archive, organize, onMarkedUnread, changeCopy, selectLabel, onSelectMessages }: ContactDetailProps) {
   const op = useOperation(services);
   const [text, setText] = useState(summary.nickname ?? "");
   const [said, setSaid] = useState<"saved" | "cleared" | null>(null);
@@ -86,6 +89,7 @@ export function ContactDetail({ services, summary, ownAccount, copy, cardCopy, o
         {mute === undefined ? null : <MuteRow mute={mute} copy={copy.mute} />}
         {organize === undefined ? null : <OrganizeRow organize={organize} copy={copy.organize} onMarkedUnread={() => { onClose(); onMarkedUnread?.(); }} />}
         {archive === undefined ? null : <ArchiveRow archive={archive} copy={copy.archive} />}
+        {onSelectMessages === undefined ? null : <div className="om-contact__actions"><Button onClick={onSelectMessages}>{selectLabel}</Button></div>}
         {changeCopy === undefined ? null : <ClearChatRow services={services} conversationId={summary.id} copy={changeCopy} />}
         {summary.allowCalls === undefined ? null : <AllowCalls services={services} summary={summary} allowed={summary.allowCalls} copy={copy} />}
         {services.nearby === undefined ? null : <NearbyRow service={services.nearby} conversationId={summary.id} copy={copy.nearby} />}

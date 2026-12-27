@@ -57,12 +57,12 @@ describe("group message actions on a touch screen (ADR-UIUX-0021, ADR-0366)", ()
     const { view } = await setup();
     view();
     await tap("meet at six");
-    expect(rows()).toEqual(["Reply", "Copy text", "Pin for everyone", "Delete", "Remove for everyone"]);
+    expect(rows()).toEqual(["Reply", "Copy text", "Pin for everyone", "Select", "Delete", "Remove for everyone"]);
     fireEvent.click(within(menu() as HTMLElement).getByRole("button", { name: "Remove for everyone" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, remove it" }));
     // A removed message offers only clearing it from this device.
     await tap("Removed by an admin");
-    expect(rows()).toEqual(["Delete"]);
+    expect(rows()).toEqual(["Select", "Delete"]);
     expect(screen.queryByRole("button", { name: /^(Reply|Copy text|Pin for everyone|Remove for everyone)/ })).toBeNull();
   });
 
@@ -73,6 +73,21 @@ describe("group message actions on a touch screen (ADR-UIUX-0021, ADR-0366)", ()
     view();
     await waitFor(() => { expect(screen.getByText("meet at six")).toBeTruthy(); });
     await tap("meet at six");
-    expect(rows()).toEqual(["Copy text", "Pin for everyone", "Delete"]);
+    expect(rows()).toEqual(["Copy text", "Pin for everyone", "Select", "Delete"]);
+  });
+
+  it("Select picks messages and deletes them from this device alone", async () => {
+    const { h, services, gid, view } = await setup();
+    h.groups.simulateMessage(services.ctx, gid, "acct-c-ana", "bring bread");
+    view();
+    await tap("meet at six");
+    fireEvent.click(within(menu() as HTMLElement).getByRole("button", { name: "Select" }));
+    expect(screen.queryByText("composer")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: copy.chat.select.message("bring bread") }));
+    fireEvent.click(screen.getByRole("button", { name: copy.chat.select.delete }));
+    fireEvent.click(screen.getByRole("button", { name: copy.chat.select.delete }));
+    await waitFor(() => { expect(screen.queryByText("meet at six")).toBeNull(); });
+    expect(screen.queryByText("bring bread")).toBeNull();
+    expect(screen.getByText("composer")).toBeTruthy();
   });
 });

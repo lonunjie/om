@@ -4661,6 +4661,16 @@
         "ADR-0366"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0413",
+      "title": "Bold, italic and strikethrough, typed with markers (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). It makes no security claim: the beta keeps saying \"not independently audited; no security cl",
+      "date": "2026-12-27",
+      "path": "decisions/ADR-0413-bold-and-italic-as-typed.md",
+      "amends": [],
+      "index_title": "Bold, italic and strikethrough, typed with markers",
+      "amended_by": []
     }
   ]
 }
