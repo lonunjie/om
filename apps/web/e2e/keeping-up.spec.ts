@@ -20,7 +20,7 @@ const scrollTop = (page: Page): Promise<number> => page.locator(".om-conv-view")
 });
 
 test("links open, older messages stay put, new ones are counted and dropped files are staged", async ({ browser, hasTouch }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const { alice, bob } = await inviteAndChat(browser, BASE);
   const log = bob.getByRole("log", { name: "Messages" });
 
@@ -29,8 +29,9 @@ test("links open, older messages stay put, new ones are counted and dropped file
   await expect(link).toHaveAttribute("href", "https://example.org/menu", { timeout: 60_000 });
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
 
-  for (let i = 1; i <= 16; i++) await say(alice, `line ${String(i)} of a long story`);
-  await expect(log.getByText("line 16 of a long story")).toBeInViewport({ timeout: 60_000 });
+  // Enough to be several screens long on a desktop too.
+  for (let i = 1; i <= 30; i++) await say(alice, `line ${String(i)} of a long story`);
+  await expect(log.getByText("line 30 of a long story")).toBeInViewport({ timeout: 60_000 });
   await expect(bob.getByRole("button", { name: "Go to newest message" })).toHaveCount(0);
 
   // Bob reads back to the start, as a wheel or a finger would take him.
