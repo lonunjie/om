@@ -32,6 +32,9 @@ export const MAX_SCHEDULED_ID_CHARS = 64;
 /** The stable Core operation id for one send attempt of a queued item: the same item and attempt always give the same id. */
 export const scheduledOperationId = (item: Pick<ScheduledItem, "id" | "attempt">): OperationId => asOperationId(`sched:${item.id}:${String(item.attempt ?? 0)}`);
 
+/** Whether this device sent the message from its queue: the person wrote it earlier, so it says nothing about what they have read since. */
+export const isScheduledOperation = (operationId: OperationId): boolean => operationId.startsWith("sched:");
+
 export type ScheduleNoticeKind = "late" | "dropped";
 export interface ScheduleNotice { readonly id: string; readonly kind: ScheduleNoticeKind; readonly conversationId: ConversationId; readonly text: string }
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useState } from "react";
@@ -8,6 +8,7 @@ import { asConversationId, asPersonId, asProfileId, type CoreIntent } from "@om/
 import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import { testCopy } from "./__fixtures__/copy";
+import { useConversationDigests } from "./hooks";
 import { Composer, ScheduledList, scheduledOperationId, useScheduledSender, type ConversationServices, type ScheduleControl, type ScheduledItem } from "./index";
 
 afterEach(cleanup);
@@ -28,6 +29,21 @@ function Releasing({ services, initial, now }: { readonly services: Conversation
 }
 
 describe("scheduled send", () => {
+  it("a scheduled message going out does not count as a reply, so what arrived before it stays unread; one written now does", async () => {
+    const h = createHarness({ env: {}, clock: () => 1000 });
+    h.seedProfile({ profileId: ME, label: "Me", conversations: [{ id: CONV, personId: asPersonId("maria"), displayName: "Maria", messages: [{ text: "are you there?", direction: "incoming" }] }] });
+    const services: ConversationServices = { client: h, registry: createActionRegistry({}), ctx: h.contextFor(ME) };
+    const ids = [CONV];
+    const digest = renderHook(() => useConversationDigests(services, ids));
+    render(<Releasing services={services} now={() => 10_000} initial={[item("a", "happy birthday", 9_900)]} />);
+    await waitFor(() => { expect(digest.result.current.get(CONV)?.lastText).toBe("happy birthday"); });
+    expect(digest.result.current.get(CONV)?.answeredUpTo).toBeUndefined();
+    const r = services.registry.resolve({ actionId: "send-message", params: { conversationId: CONV, text: "yes" }, ctx: services.ctx, origin: "direct" });
+    if (r.status !== "intent") throw new Error(r.status);
+    await h.dispatch(r.intent);
+    await waitFor(() => { expect(digest.result.current.get(CONV)?.answeredUpTo).toBeDefined(); });
+  });
+
   it("sends a due item as an ordinary message once, keeps one that is not due, and says nothing when it was on time", async () => {
     const { h, services } = setup();
     render(<Releasing services={services} now={() => 10_000} initial={[item("a", "on time", 9_900), item("b", "tomorrow", 90_000_000)]} />);

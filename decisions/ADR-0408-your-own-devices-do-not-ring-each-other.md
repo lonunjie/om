@@ -38,3 +38,6 @@ browser requires a visible notice for every push it delivers. So only a running 
 - A phone with OM closed keeps a notice it already shows until OM is opened. A native app could clear it later.
 - Opening a chat without replying is ADR-0409.
 - The Android app's own background listener still raises a notice for any new item, quiet or not.
+- A message that goes out from the schedule is not a reply on the device that sends it, since it was written earlier
+  (rule 3 is about the person writing now). Another of your devices cannot tell it from one written now, and still
+  counts it.

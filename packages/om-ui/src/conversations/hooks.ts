@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ConversationId, ConversationSummary, ConversationView, OperationId, OutcomeClass } from "@om/platform-api";
 import { deliveryOf, type DeliveryDisplay } from "./delivery";
+import { isScheduledOperation } from "./scheduledSend";
 import type { ConversationServices } from "./services";
 
 export type Loadable<T> = { readonly status: "loading" } | { readonly status: "failed" } | { readonly status: "ready"; readonly value: T };
@@ -60,7 +61,7 @@ export interface ConversationDigest {
   readonly lastDelivery: DeliveryDisplay | null;
   readonly lastSentAt: number | null;
   readonly incomingAt: readonly number[];
-  /** When the newest message of theirs that stands above one of yours was sent: you replied to it, on this device or another, so it was read (ADR-0408). */
+  /** When the newest message of theirs that stands above one of yours was sent: you replied to it, on this device or another, so it was read (ADR-0408). A message this device sent from its schedule is no reply. */
   readonly answeredUpTo?: number;
 }
 
@@ -69,7 +70,7 @@ const MAX_DIGESTS = 100;
 
 const digestOf = (view: ConversationView): ConversationDigest => {
   const last = view.timeline[view.timeline.length - 1];
-  const mine = view.timeline.map((i) => i.direction).lastIndexOf("outgoing");
+  const mine = view.timeline.map((i) => i.direction === "outgoing" && !isScheduledOperation(i.operationId)).lastIndexOf(true);
   const answered = view.timeline.slice(0, Math.max(mine, 0)).filter((i) => i.direction === "incoming").map((i) => i.sentAt);
   return {
     ...(answered.length === 0 ? {} : { answeredUpTo: Math.max(...answered) }),
