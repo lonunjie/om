@@ -27,6 +27,7 @@ export function NearbyRow({ service, conversationId, copy }: { readonly service:
   const usable = view !== null && service.platform !== "unavailable" && (view.available || view.enabled);
   const reason = service.platform === "unavailable" ? copy.platformUnavailable : view === null ? copy.failed : view.available || view.enabled ? null : copy.notNow;
   const change = (on: boolean): void => {
+    if (busy) return;
     setBusy(true);
     setFailed(false);
     service.set(conversationId, on).then((next) => { setShown({ phase: "ready", view: next }); }, () => { setFailed(true); }).finally(() => { setBusy(false); });
@@ -34,7 +35,7 @@ export function NearbyRow({ service, conversationId, copy }: { readonly service:
   return (
     <div className="om-contact__nearby">
       <label className="om-contact__calls">
-        <input type="checkbox" role="switch" checked={view?.enabled === true} disabled={busy || !usable} aria-describedby={hintId} onChange={(e) => { change(e.target.checked); }} />
+        <input type="checkbox" role="switch" checked={view?.enabled === true} disabled={!usable} aria-busy={busy} aria-describedby={hintId} onChange={(e) => { change(e.target.checked); }} />
         {" "}<Text as="span" weight="bold">{copy.label}</Text>
       </label>
       <Text as="p" size="sm" tone="secondary" id={hintId}>{copy.hint}</Text>

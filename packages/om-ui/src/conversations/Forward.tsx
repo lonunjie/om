@@ -2,6 +2,7 @@ import { useState } from "react";
 import { asConversationId, type ConversationId, type ConversationTimelineItem, type MessageId } from "@om/platform-api";
 import { groupApiOf } from "../groups/services";
 import { Button } from "../shell/primitives/Button";
+import { usePanelFocus } from "../shell/primitives/focus";
 import type { ConversationCopy } from "./copy";
 import { useConversationList } from "./hooks";
 import { firstOutcome, resolveIntent, type ConversationServices } from "./services";
@@ -29,6 +30,8 @@ export function ForwardPicker({ services, sourceConversationId, messageId, copy,
 }) {
   const list = useConversationList(services);
   const [busy, setBusy] = useState(false);
+  // Focus lands on the first place to send to (or Cancel), so Escape and the keyboard work from the start.
+  const panel = usePanelFocus<HTMLDivElement>(".om-forward__list button, .om-edit__actions button");
   // Groups this person may write in are targets too (ADR-0368); Core checks again.
   const groups = groupApiOf(services);
   const rooms = (groups?.list(services.ctx) ?? [])
@@ -46,7 +49,8 @@ export function ForwardPicker({ services, sourceConversationId, messageId, copy,
     }, fail);
   };
   return (
-    <div className="om-conv-view__confirm om-forward" role="group" aria-label={copy.title} aria-busy={busy || list.status === "loading"}>
+    <div ref={panel} className="om-conv-view__confirm om-forward" role="group" aria-label={copy.title} aria-busy={busy || list.status === "loading"}
+      onKeyDown={(e) => { if (e.key === "Escape" && !busy) { e.preventDefault(); e.stopPropagation(); onClose(null); } }}>
       <p>{copy.title}</p>
       {list.status === "ready" && targets.length === 0 ? <p>{copy.none}</p> : null}
       <ul className="om-forward__list">

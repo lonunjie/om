@@ -140,7 +140,8 @@ export function RoomSettings({ services, copy, detail, show, may, onChanged }: R
           <Text as="p" size="sm" tone="secondary">{c.timer.hint}</Text>
           <label htmlFor={timerId}>{c.timer.label}</label>{" "}
           {/* Turning it off or making it longer is less strict, so Core asks for the confirmation below first. */}
-          <select id={timerId} value={String(p.disappearingTimer ?? 0)} disabled={busy} onChange={(event) => {
+          <select id={timerId} value={String(p.disappearingTimer ?? 0)} aria-busy={busy} onChange={(event) => {
+            if (busy) return;
             const s = Number(event.target.value);
             choose({ disappearing_timer: s === 0 ? null : s });
           }}>

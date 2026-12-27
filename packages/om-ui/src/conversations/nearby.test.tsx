@@ -79,6 +79,27 @@ describe("find each other on the same Wi-Fi", () => {
     expect(calls).toEqual([true, false]);
   });
 
+  it("keeps keyboard focus while Core answers, and takes no second change until it has", async () => {
+    let answer: (v: NearbyView) => void = () => undefined;
+    const calls: boolean[] = [];
+    const service: NearbyService = {
+      platform: "available",
+      state: () => Promise.resolve({ enabled: false, available: true }),
+      set: (_id, on) => { calls.push(on); return new Promise<NearbyView>((r) => { answer = r; }); },
+    };
+    const sheet = await openSheet(setup(service));
+    const toggle = await nearbySwitch(sheet);
+    toggle.focus();
+    await userEvent.keyboard(" ");
+    await userEvent.keyboard(" ");
+    expect(calls).toEqual([true]);
+    expect(toggle.disabled).toBe(false);
+    expect(document.activeElement).toBe(toggle);
+    act(() => { answer({ enabled: true, available: true }); });
+    await waitFor(() => { expect(toggle.checked).toBe(true); });
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it("shows what Core answers, not what was tapped", async () => {
     const { service } = fake({ enabled: false, available: true }, "available", () => ({ enabled: false, available: false }));
     const sheet = await openSheet(setup(service));

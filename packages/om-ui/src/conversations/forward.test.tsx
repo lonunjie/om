@@ -48,6 +48,20 @@ describe("forward", () => {
     expect(container.querySelector("[aria-expanded='true']")).toBeNull();
   });
 
+  it("takes focus, closes on Escape and gives focus back, also with no other chat to send to", async () => {
+    const h = createHarness({ env: {}, clock: () => 1000 });
+    h.seedProfile({ profileId: ME, label: "Me", conversations: [{ id: MARIA, personId: asPersonId("maria"), displayName: "Maria", messages: [{ text: "Dinner at seven?", direction: "incoming" }] }] });
+    const services: ConversationServices = { client: h, registry: createActionRegistry({}), ctx: h.contextFor(ME) };
+    render(<ConversationView services={services} conversationId={MARIA} copy={testCopy} />);
+    const open = await screen.findByRole("button", { name: "Forward: Dinner at seven?" });
+    await userEvent.click(open);
+    const panel = await screen.findByRole("group", { name: "Forward to" });
+    await waitFor(() => { expect(panel.contains(document.activeElement)).toBe(true); });
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Forward to" })).toBeNull();
+    expect(document.activeElement).toBe(open);
+  });
+
   it("offers Forward for text alone, not for files, places or disappearing messages", () => {
     const base = { messageId: asMessageId("m1"), direction: "incoming", text: "hi", sentAt: 1 } as unknown as ConversationTimelineItem;
     expect(forwardable(base)).toBe(true);

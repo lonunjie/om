@@ -142,7 +142,7 @@ export function ModerationSettings({ services, copy, detail, label, onChanged }:
           {detail.canSlowMode !== true ? null : (
             <>
               <label htmlFor={id}>{m.slowLabel}</label>{" "}
-              <select id={id} value={String(slow ?? 0)} disabled={busy} onChange={(e) => { const s = Number(e.target.value); void run({ slow_mode: s === 0 ? null : s }); }}>
+              <select id={id} value={String(slow ?? 0)} aria-busy={busy} onChange={(e) => { if (busy) return; const s = Number(e.target.value); void run({ slow_mode: s === 0 ? null : s }); }}>
                 <option value="0">{m.off}</option>
                 {choices.map((s) => <option key={s} value={String(s)}>{m.span(s)}</option>)}
               </select>
