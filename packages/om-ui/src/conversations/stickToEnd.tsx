@@ -35,6 +35,7 @@ export function useStickToEnd(count: number, newestMine: boolean): StickToEnd {
   const atEnd = useRef(true);
   // While our own smooth scroll is on its way, the places it passes are not where the person chose to be.
   const following = useRef(false);
+  const lastTop = useRef(0);
   const seen = useRef<number | null>(null);
 
   useEffect(() => {
@@ -42,21 +43,18 @@ export function useStickToEnd(count: number, newestMine: boolean): StickToEnd {
     const scroller = scrollerOf(el);
     if (scroller === null) return;
     const moved = (): void => {
-      const near = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < NEAR_BOTTOM_PX;
-      if (!near && following.current) return;
-      if (near) following.current = false;
+      const top = scroller.scrollTop;
+      const near = scroller.scrollHeight - top - scroller.clientHeight < NEAR_BOTTOM_PX;
+      // Our own scroll only goes down; a move up is the person taking over.
+      if (!near && following.current && top >= lastTop.current) { lastTop.current = top; return; }
+      following.current = false;
+      lastTop.current = top;
       atEnd.current = near;
       setAway(!near);
       if (near) setFresh(false);
     };
-    const took = (): void => { following.current = false; };
-    const taking = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
     scroller.addEventListener("scroll", moved, { passive: true });
-    for (const type of taking) scroller.addEventListener(type, took, { passive: true });
-    return () => {
-      scroller.removeEventListener("scroll", moved);
-      for (const type of taking) scroller.removeEventListener(type, took);
-    };
+    return () => { scroller.removeEventListener("scroll", moved); };
   }, [el]);
 
   const go = (smooth: boolean): void => {
@@ -65,6 +63,8 @@ export function useStickToEnd(count: number, newestMine: boolean): StickToEnd {
     setFresh(false);
     if (el === null || typeof el.scrollIntoView !== "function") return;
     following.current = smooth;
+    // Where our scroll starts from, also when there is nowhere to go and no scroll is reported.
+    lastTop.current = scrollerOf(el)?.scrollTop ?? 0;
     el.scrollIntoView({ block: "end", behavior: smooth ? "smooth" : "auto" });
   };
 

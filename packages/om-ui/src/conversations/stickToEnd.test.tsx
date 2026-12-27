@@ -21,7 +21,7 @@ function Chat({ count, mine = false }: { readonly count: number; readonly mine?:
 function scrolled(fromEnd: number): void {
   const pane = screen.getByTestId("pane");
   for (const [key, value] of [["scrollHeight", 2000], ["clientHeight", 500], ["scrollTop", 1500 - fromEnd]] as const) Object.defineProperty(pane, key, { configurable: true, value });
-  act(() => { fireEvent.wheel(pane); fireEvent.scroll(pane); });
+  act(() => { fireEvent.scroll(pane); });
 }
 
 describe("staying at the newest message", () => {
@@ -44,6 +44,14 @@ describe("staying at the newest message", () => {
     fireEvent.click(button);
     expect(jumps).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("notices someone scrolling up when a new message gave nothing to scroll", () => {
+    const view = render(<Chat count={3} />);
+    scrolled(0);
+    view.rerender(<Chat count={4} />); // followed, but the pane was already at the end: no scroll is reported
+    scrolled(900);
+    expect(screen.getByRole("button", { name: "Newest message" })).toBeTruthy();
   });
 
   it("follows your own message from anywhere", () => {
