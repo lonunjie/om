@@ -6,7 +6,7 @@ import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import "./conversations.css";
 
 // Stops at spaces, quotes, angle brackets, and the invisible marks that reorder text.
-const CANDIDATE = /https:\/\/[^\s<>"'`\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/gi;
+const CANDIDATE = /https:\/\/[^\s<>"'`\p{Cc}\p{Cf}]+/giu;
 const PLAIN_AUTHORITY = /^[a-z0-9-]+(\.[a-z0-9-]+)+\.?(:\d{1,5})?$/i;
 const MAX_URL = 2048;
 const PAIRS: Readonly<Record<string, string>> = { ")": "(", "]": "[", "}": "{" };
@@ -26,7 +26,7 @@ function trimmed(found: string): string {
 /** The address to open, or null when the written words must stay text. */
 export function linkDestination(written: string): string | null {
   if (written.length > MAX_URL) return null;
-  const authority = written.slice("https://".length).split(/[/?#\\]/, 1)[0] ?? "";
+  const authority = written.slice(written.indexOf("//") + 2).split(/[/?#\\]/, 1)[0] ?? "";
   if (!PLAIN_AUTHORITY.test(authority)) return null;
   try {
     const url = new URL(written);

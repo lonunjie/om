@@ -12,7 +12,7 @@ describe("addresses in messages", () => {
     const { container } = show("see https://example.org/a_(b)?q=1#x, or (https://example.com/menu).");
     expect(hrefs()).toEqual(["https://example.org/a_(b)?q=1#x", "https://example.com/menu"]);
     expect(container.textContent).toBe("see https://example.org/a_(b)?q=1#x (opens outside), or (https://example.com/menu (opens outside)).");
-    const link = screen.getAllByRole("link")[0]!;
+    const link = screen.getByRole("link", { name: /a_/ });
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("title")).toBe("https://example.org/a_(b)?q=1#x");
