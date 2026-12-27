@@ -15,7 +15,7 @@ function drop(files: File[], target: Element = document.body, types = ["Files"])
 
 test("gives dropped files to the open chat and never lets the browser open them", () => {
   const take = vi.fn<(files: readonly PickedFile[]) => void>();
-  const h = renderHook((f: typeof take | undefined) => { useFileDrop(f); }, { initialProps: take as typeof take | undefined });
+  const h = renderHook((f: typeof take | undefined) => { useFileDrop(f); }, { initialProps: take });
   const e = drop([new File(["hi"], "a.txt", { type: "text/plain" })]);
   expect(e.defaultPrevented).toBe(true);
   expect(take).toHaveBeenCalledTimes(1);
