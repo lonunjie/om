@@ -16,6 +16,7 @@ Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/r
 - Keyboard focus stays after a switch, a list or Forward (`65dc6e5`).
 - Beacon settings and setup pages say "Beacon" (`f1faae3`); invitee screens still never do.
 - A group message that arrives after the Room moved on is read (`bad8ec7`, ADR-0121 rule 4).
+- A message a device failed to take is asked for again at once, not after the five minute safety drain (`27ba75a`).
 
 ## Tests
 
@@ -23,9 +24,12 @@ Desktop Chrome, Firefox and WebKit, and the phone sizes of Chrome and WebKit, ru
 ([`browser-tests.yml`](../../.github/workflows/browser-tests.yml)). Flaky on `825a8be` to `f1faae3`, passing on retry or
 in another run: WebKit group and starred messages that do not arrive in time (`groups-live-rooms`,
 `groups-live-moderation`, `starred`), Firefox `page.goto` timeouts (driver), one Chromium screenshot protocol error.
-The late-epoch loss fixed in `bad8ec7` could be behind some of the WebKit ones; this is inferred, not shown.
+The late-epoch loss fixed in `bad8ec7`, or the stall fixed in `27ba75a`, could be behind some of the WebKit ones; this is
+inferred, not shown.
 
-Browsers cannot be downloaded in the cloud workspace, so browser runs and screenshots come from GitHub only. Local Node
+Browsers cannot be downloaded in the cloud workspace, so browser runs and screenshots come from GitHub only. The result
+folders of a failed run cannot be downloaded there either (GitHub's artifact storage host is not on the network's allow
+list), so reading a recording needs a computer or that host allowed. Local Node
 22 fails a few unit tests that pass on Node 24. A full Core build fills the disk unless `CARGO_INCREMENTAL=0` and
 `CARGO_PROFILE_DEV_DEBUG=0`.
 
@@ -35,11 +39,12 @@ Browsers cannot be downloaded in the cloud workspace, so browser runs and screen
 |---|---|
 | Getting back files other people sent you, on a second device | the operator's yes to an option in [the design note](../reports/2026-12-27-files-others-sent-on-a-second-device.md); it needs a new read capability, and a frozen object has no field for it ([ADR-0407](../../decisions/ADR-0407-a-file-asked-for-again-from-your-own-device.md)) |
 | Calls with more than 4 people | a Realtime scope ID (ADR-0381) |
-| WebKit delivery flakes above | someone to trace one from a failed run's recording |
-| Kept past-epoch secrets make the group store bigger in very large Rooms (profile 4, off by default); not measured | a measurement before larger Rooms are turned on |
+| WebKit delivery flakes above | a failed run's recording, read from a computer that can download it |
+| Kept past-epoch secrets make the group store about three times larger, 9 MB at 256 devices ([measured](../reports/2026-12-27-group-store-size.md)) | a job to store it packed, before large Rooms matter on phones |
 | Two-phone and two-device LAN tests, calls on real phones | the operator's devices |
 
 ## Next steps
 
 1. Look at the latest `browser-tests` and `verify` runs on main.
-2. Take open rows from the checklist that need no operator decision and no real phone.
+2. The open rows of the checklist that need no decision and no real phone need a browser (typed text lost on the
+   iPhone-size screen) or are cosmetic (accessible names an automated check flags).
