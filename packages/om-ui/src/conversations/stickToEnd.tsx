@@ -1,5 +1,6 @@
 // A chat opens on its newest message and follows new ones while you are at the end or the new one is yours. Reading further up, it
 // stays where you are and offers a way back down (no layout shift: MOTION_AND_PERFORMANCE "Layout stability").
+import { UNREAD_ID } from "./dividers";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../shell/primitives/icons";
 
@@ -72,7 +73,12 @@ export function useStickToEnd(count: number, newestMine: boolean): StickToEnd {
     if (el === null || count < 0) return;
     const before = seen.current;
     seen.current = count;
-    if (before === null) go(false);
+    // Something unread opens at its line, not past it; otherwise at the end.
+    if (before === null) {
+      const unread = el.parentElement?.querySelector<HTMLElement>(`#${UNREAD_ID}`);
+      if (unread === null || unread === undefined || typeof unread.scrollIntoView !== "function") go(false);
+      else unread.scrollIntoView({ block: "start", behavior: "auto" });
+    }
     else if (count > before) {
       if (newestMine || atEnd.current) go(!calm());
       else setFresh(true);

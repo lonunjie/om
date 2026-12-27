@@ -382,3 +382,9 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 /* Back to the newest message, above the writing box, only while reading further up. */
 .om-jump { position: sticky; inset-block-end: var(--om-space-2); z-index: var(--om-z-sticky); block-size: 0; display: flex; justify-content: flex-end; align-items: flex-end; padding-inline-end: max(var(--om-space-3), env(safe-area-inset-right)); }
 .om-jump__button { display: inline-flex; align-items: center; justify-content: center; gap: var(--om-space-2); min-inline-size: var(--om-target-min); min-block-size: var(--om-target-min); padding-inline: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: 999px; background: var(--om-color-bg-surface); color: var(--om-color-text-primary); font: inherit; box-shadow: var(--om-elevation-1); cursor: pointer; }
+
+.om-conv-view__day { align-self: center; margin: var(--om-space-2) 0; color: var(--om-color-text-secondary); font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); }
+/* Not colour alone: the words, between two rules. The margin keeps it clear of the sticky header when the chat opens at it. */
+.om-conv-view__unread { align-self: stretch; display: flex; align-items: center; gap: var(--om-space-2); margin: var(--om-space-2) 0; scroll-margin-block-start: 5rem; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); font-weight: var(--om-weight-medium); }
+.om-conv-view__unread::before, .om-conv-view__unread::after { content: ""; flex: 1; border-block-start: 1px solid var(--om-color-accent); }
+:root[data-wallpaper] .om-conv-view__day { background: var(--om-color-bg-canvas); border-radius: var(--om-radius-md); padding-inline: var(--om-space-2); }

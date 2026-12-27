@@ -1,4 +1,5 @@
 import { PollCard, PollForm } from "./Polls";
+import { DayLine, sameDay, UnreadLine, useFirstUnread } from "../conversations/dividers";
 import { JumpToNewest, useStickToEnd } from "../conversations/stickToEnd";
 import { RemoveConfirm } from "./RemoveConfirm";
 import { PinnedBar } from "./PinnedBar";
@@ -95,6 +96,8 @@ export interface GroupChatProps {
   readonly pageRequest?: number | undefined;
   /** How a group link is copied, shared and drawn on this host (ADR-0373). */
   readonly sharing?: GroupSharing | undefined;
+  /** How far this group had been read when it was opened (ADR-0393 counts the same way). */
+  readonly readUpTo?: number | undefined;
 }
 
 type Entry = { readonly kind: "message"; readonly m: GroupMessageView } | { readonly kind: "notice"; readonly n: GroupNoticeView };
@@ -107,7 +110,7 @@ function timeline(messages: readonly GroupMessageView[], notices: readonly Group
 }
 
 /** A group is an ordinary conversation with more people: the same header, bubbles and rhythm as a chat, plus who said it and a people sheet. */
-export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, organize, stars, pageRequest = 0, sharing, forwardCopy }: GroupChatProps) {
+export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, organize, stars, pageRequest = 0, sharing, forwardCopy, readUpTo }: GroupChatProps) {
   const c = copy.chat;
   const api = groupApiOf(services);
   const [bump, setBump] = useState(0);
@@ -132,6 +135,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const [forwarding, setForwarding] = useState<string | null>(null);
   const [forwardSaid, setForwardSaid] = useState<string | null>(null);
   const [receivedPack, setReceivedPack] = useState<{ messageId: MessageId; index: number; sender: string } | null>(null);
+  const firstUnread = useFirstUnread(readUpTo, detail === null ? null : messages, (m) => (m.outgoing ? null : m.atMs), (m) => m.id);
   const count = detail === null ? -1 : messages.length + notices.length;
   const newest = messages.at(-1);
   // Yours only when the newest thing is your message, not a notice after it.
@@ -267,6 +271,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
               if (e.kind === "notice") return <NoticeLine key={`n-${String(e.n.atMs)}-${String(i)}`} copy={copy} notice={e.n} who={whoLabel(e.n.byAccount)} whom={(a) => (names.isYou(a) ? null : shown(a, names.nameOf(a) ?? copy.notices.someone))} />;
               const m = e.m;
               const prev = entries[i - 1];
+              const earlier = entries.slice(0, i).findLast((x) => x.kind === "message");
+              const newDay = earlier?.kind !== "message" || !sameDay(earlier.m.atMs, m.atMs);
               const next = entries[i + 1];
               const sameAsPrev = prev?.kind === "message" && prev.m.senderAccount === m.senderAccount && m.atMs - prev.m.atMs < RUN_GAP_MS;
               const lastOfRun = next?.kind !== "message" || next.m.senderAccount !== m.senderAccount || next.m.atMs - m.atMs >= RUN_GAP_MS;
@@ -283,6 +289,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
               const react = (key: string, present: boolean): void => { setPicking(null); act("group-react-message", { messageId: m.id, reaction: key, present }, c.react.failed); };
               return (
                 <li key={m.id} id={`om-gmsg-${m.id}`} className="om-conv-view__item" data-found={marked === m.id ? "true" : undefined} data-direction={direction} data-joined={sameAsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
+                  {newDay ? <DayLine label={c.day(m.atMs)} /> : null}
+                  {firstUnread === m.id ? <UnreadLine label={c.unread} /> : null}
                   {m.outgoing || sameAsPrev ? <VisuallyHidden>{m.outgoing ? c.outgoing : c.incoming}</VisuallyHidden> : <span className="om-group-sender"><bdi>{senderLabel(m.senderAccount)}</bdi></span>}
                   <div className="om-conv-view__row">
                     <TouchBubble className="om-conv-view__bubble" onOpenActions={inTouch ? () => { setActionsFor(m.id); } : undefined} onSwipeReply={inTouch && can.canReply ? () => { reply(m); } : undefined}>

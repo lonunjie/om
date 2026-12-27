@@ -58,6 +58,9 @@ test("links open, older messages stay put, new ones are counted and dropped file
   await visibility("visible");
   await expect(bob).toHaveTitle("Chats · OM");
 
+  // Each day is headed once.
+  await expect(log.getByText("Today", { exact: true })).toHaveCount(1);
+
   if (hasTouch) return; // nothing is dragged onto a phone
   const files = await bob.evaluateHandle(() => {
     const data = new DataTransfer();

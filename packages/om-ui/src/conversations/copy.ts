@@ -57,6 +57,10 @@ export interface ConversationCopy {
   readonly view: {
     /** The way back down while reading further up: its name, and its words once something new arrived. */
     readonly jump: { readonly newest: string; readonly fresh: string };
+    /** The heading where a new day starts. */
+    readonly day: (epochMs: number) => string;
+    /** The line above what arrived since this chat was last looked at. */
+    readonly unread: string;
     readonly label: string;
     readonly empty: string;
     readonly loadFailed: string;

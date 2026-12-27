@@ -1278,10 +1278,11 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               archive={archiveFor(selected)}
               organize={organizeFor(selected)}
               stars={starsFor(selected)}
+              readUpTo={seen?.get(selected)}
             />
           ) : (
             <ConversationView key={selected} sameName={contactNames.of(selected)}
-              {...(showPhotoCard ? { footer: <GuestPhotoCard inviter={peerName} onPick={changePhoto} onLater={() => { snoozePhotoCard(services.ctx.profileId, Date.now()); setPhotoCardTick((n) => n + 1); }} /> } : {})} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} organize={organizeFor(selected)} stars={starsFor(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
+              {...(showPhotoCard ? { footer: <GuestPhotoCard inviter={peerName} onPick={changePhoto} onLater={() => { snoozePhotoCard(services.ctx.profileId, Date.now()); setPhotoCardTick((n) => n + 1); }} /> } : {})} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} organize={organizeFor(selected)} stars={starsFor(selected)} readUpTo={seen?.get(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
               callActions={calls === undefined ? undefined : (contact) => contact.allowCalls === undefined ? null : (
                 <div className="om-call__controls">
                   <IconButton label={callCopy.audio} icon={<Icon name="phone" />} onClick={() => { calls.start(contact, "audio"); }} />

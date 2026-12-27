@@ -1,4 +1,5 @@
 import { textWithMentions } from "./mentions";
+import { DayLine, sameDay, UnreadLine, useFirstUnread } from "./dividers";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { ConversationId, ConversationSummary, ConversationTimelineItem, MessageId } from "@om/platform-api";
@@ -88,6 +89,8 @@ export interface ConversationViewProps {
   readonly stars?: StarControl | undefined;
   /** Puts a message's text on the clipboard, at the person's request. Without it the touch menu offers no copy. */
   readonly onCopyText?: ((text: string) => Promise<boolean>) | undefined;
+  /** How far this chat had been read when it was opened; what is theirs and newer is under an "unread" line. */
+  readonly readUpTo?: number | undefined;
 }
 
 /** Messages from one person within this gap read as one run: the time (and the tail of the bubble) is shown once. */
@@ -96,7 +99,7 @@ const RUN_GAP_MS = 5 * 60 * 1000;
 /** A short spoken name for a message, so "Reply" says which one. */
 const messageGist = (item: ConversationTimelineItem, copy: ConversationCopy): string => gistOf(item.text, copy.reply.attachment);
 
-export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, callNotices, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, mute, archive, organize, stars, onCopyText }: ConversationViewProps) {
+export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, callNotices, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, mute, archive, organize, stars, onCopyText, readUpTo }: ConversationViewProps) {
   const photoOf = usePhotoSource();
   const state = useConversationView(services, conversationId);
   const expressive = services.client.expressive?.available() === true ? surface : undefined;
@@ -126,6 +129,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   const count = timeline?.length ?? -1;
   const newest = timeline?.[timeline.length - 1];
   const newestOutgoing = newest?.direction === "outgoing";
+  const firstUnread = useFirstUnread(readUpTo, timeline, (i) => (i.direction === "incoming" ? i.sentAt : null), (i) => i.messageId);
   const stick = useStickToEnd(count, newestOutgoing);
 
   // A search hit opens the chat at the exact message: scroll it to the middle, mark it for a moment (no motion if reduced), once per target.
@@ -299,6 +303,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
               const inTouch = touch && editing?.id !== item.messageId && (canReact || canDelete || canReply || canForward || canCopy || canStar || canInfo);
               return (
                 <li key={item.messageId} id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-direction={item.direction} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
+                  {prev !== undefined && sameDay(prev.sentAt, item.sentAt) ? null : <DayLine label={copy.view.day(item.sentAt)} />}
+                  {firstUnread === item.messageId ? <UnreadLine label={copy.view.unread} /> : null}
                   {timerChange === null ? null : <p className="om-conv-view__timer-change" data-timer={timerChange}>{copy.contact.disappearing.changed(timerChange)}</p>}
                   <VisuallyHidden>{outgoing ? copy.view.outgoing : copy.view.incoming}</VisuallyHidden>
                   <div className="om-conv-view__row">

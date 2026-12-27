@@ -42,7 +42,7 @@ export const groupsTestCopy: GroupsCopy = {
   },
   chat: {
     label: "Group messages", back: "Back", people: (n) => `${String(n)} people`, openPeople: (g, count) => `People in ${g}, ${count}`, empty: "No messages yet", incoming: "From", outgoing: "You said",
-    formatTime: (ms) => `t${String(ms)}`, jump: { newest: "Newest message", fresh: "New messages" }, composerLabel: "Message the group", placeholder: "Message", send: "Send", more: "More", moreClose: "Close", sendFailed: "Not sent", paused: "Updating", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
+    formatTime: (ms) => `t${String(ms)}`, jump: { newest: "Newest message", fresh: "New messages" }, day: (ms) => `day${String(ms)}`, unread: "Unread messages", composerLabel: "Message the group", placeholder: "Message", send: "Send", more: "More", moreClose: "Close", sendFailed: "Not sent", paused: "Updating", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
     star: { star: "Star", unstar: "Unstar", marked: "Starred" },
     pin: { pin: "Pin for everyone", unpin: "Unpin for everyone", label: "Pinned messages", pinned: "Pinned", attachment: "Attachment", all: (n) => `All pinned (${String(n)})`, failed: "Pin failed" },
     removed: "Removed by an admin",
