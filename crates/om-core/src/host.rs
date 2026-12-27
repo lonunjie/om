@@ -221,6 +221,10 @@ pub enum NetCall {
         /// The Home must not turn this one into a notice (ADR-0387). One that cannot promise that answers `NotFound`.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         quiet: bool,
+        /// Only with `quiet`: a Home that will not take it quietly (it does not know how, or is holding what can wait) is
+        /// sent it the ordinary way at once, so it is never late (ADR-0408).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        or_loud: bool,
     },
     /// Relay acknowledgement that everything up to `seq` is durably processed (frees relay storage).
     Ack {

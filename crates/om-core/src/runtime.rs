@@ -665,7 +665,11 @@ impl LoopbackNetwork {
             } if s.blocked.contains(u) => NetResult::Err {
                 error: NetError::Unavailable,
             },
-            NetCall::Deposit { quiet: true, .. } if s.no_quiet => NetResult::Err {
+            NetCall::Deposit {
+                quiet: true,
+                or_loud: false,
+                ..
+            } if s.no_quiet => NetResult::Err {
                 error: NetError::NotFound,
             },
             NetCall::Deposit {
@@ -673,8 +677,10 @@ impl LoopbackNetwork {
                 relay_uri,
                 bytes,
                 quiet,
+                ..
             } => {
-                s.quiet_deposits += u64::from(*quiet);
+                // An older Home takes an `or_loud` one the ordinary way.
+                s.quiet_deposits += u64::from(*quiet && !s.no_quiet);
                 if let (Some(now), Some(exp)) = (s.home_now_s, crate::flows::wrapper_expiry(bytes))
                     && exp.saturating_add(crate::crypto::delivery::CLOCK_SKEW) < now
                 {

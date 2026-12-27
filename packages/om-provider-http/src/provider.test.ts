@@ -103,6 +103,21 @@ describe("failure classification (stubbed Home)", () => {
     const old = mk(() => typed(new HomeError("not_found")));
     expect(await old.perform({ ...d, quiet: true })).toEqual({ result: "err", error: { kind: "not_found" } });
   });
+
+  it("goes the ordinary way at once where the Home will not take it quietly", async () => {
+    for (const refusal of ["quota", "not_found"] as const) {
+      const paths: string[] = [];
+      const p = mk((url) => {
+        paths.push(new URL(url).pathname);
+        return url.endsWith("-quiet") ? typed(new HomeError(refusal)) : new Response(null, { status: 204 });
+      });
+      const d = { ...deposit, mailbox: toHex(rand(16)), quiet: true, orLoud: true };
+      expect(await p.perform(d)).toEqual({ result: "ok" });
+      // The quiet path is left alone while it is held back; the copy still goes.
+      expect(await p.perform(d)).toEqual({ result: "ok" });
+      expect(paths.filter((x) => x.startsWith("/v1/relay/"))).toEqual(["/v1/relay/deposit-quiet", "/v1/relay/deposit", "/v1/relay/deposit"]);
+    }
+  });
 });
 
 describe("a guest mailbox that is closing (R-266, PC-D06)", () => {

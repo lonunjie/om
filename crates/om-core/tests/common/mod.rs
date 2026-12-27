@@ -344,6 +344,7 @@ impl FakeRequester {
             relay_uri: Some(accept.route.relay_uri.clone()),
             bytes: wrapper,
             quiet: false,
+            or_loud: false,
         });
     }
 }

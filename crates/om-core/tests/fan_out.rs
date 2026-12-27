@@ -592,6 +592,7 @@ fn our_other_device_gets_a_copy_and_what_it_sends_appears_once_as_ours() {
             relay_uri: Some(s(&route["relayUri"])),
             bytes: w.clone(),
             quiet: false,
+            or_loud: false,
         });
         p.alice.poll(&p.a);
     }
@@ -686,6 +687,7 @@ fn crossed(seed: u8) -> bool {
         relay_uri: Some(s(&route["relayUri"])),
         bytes: w,
         quiet: false,
+        or_loud: false,
     });
     p.alice.poll(&p.a);
     // Now Bob2 reads what Alice sent.
@@ -726,6 +728,7 @@ fn crossed(seed: u8) -> bool {
             relay_uri: Some(s(&route["relayUri"])),
             bytes: w,
             quiet: false,
+            or_loud: false,
         });
         p.alice.poll(&p.a);
         assert!(texts(&p.alice, &p.a, &p.a_conv).contains(&"first from bob2".to_string()));
@@ -748,6 +751,7 @@ fn crossed(seed: u8) -> bool {
         relay_uri: Some(s(&route["relayUri"])),
         bytes: w,
         quiet: false,
+        or_loud: false,
     });
     p.alice.poll(&p.a);
     let t = texts(&p.alice, &p.a, &p.a_conv);

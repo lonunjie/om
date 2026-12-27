@@ -162,6 +162,8 @@ export interface ShellProps {
   readonly backup?: BackupServices;
   /** Settings > Alerts: a notice when OM is closed (ADR-0210), when the host can offer it (the production entry). */
   readonly alerts?: AlertsServices;
+  /** A reply made on another of your devices left nothing unread here: the host closes its "New message" notice (ADR-0408). */
+  readonly onAllRead?: () => void;
   /** Settings > Plugins, only from the engineering entry over the engineering Core (ADR-0268, ADR-0299); no release host supplies it. */
   readonly plugins?: PluginsService;
   /** Settings > Import and export (history archives), only from the engineering entry (ADR-0299); no release host supplies it. */
@@ -194,7 +196,7 @@ export function Shell(props: ShellProps) {
   return <PhotoSourceContext.Provider value={photos}><ShellBody {...props} /></PhotoSourceContext.Provider>;
 }
 
-function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, deleting, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest, channels }: ShellProps) {
+function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, deleting, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest, channels, onAllRead }: ShellProps) {
   useAlertsRefresh(services, alerts); // renews the Home's registration at start when alerts are on (ADR-0210)
   const inviteScan = useQrScanner(scannerCopy);
   const mine = useMyPhoto(services);
@@ -507,17 +509,27 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const requests = useRequests(services);
   const [alertShowing, setAlertShowing] = useState(false);
   // The open chat is shown, so it is seen; a chat met for the first time starts as seen (history that was here before is not "new").
+  // What stands above your own reply was read, on whichever of your devices you wrote it (ADR-0408).
   useEffect(() => {
     if (seen === null || draftSync?.saveSeen === undefined) return;
     const next = new Map(seen);
+    let readByReply = false;
     for (const id of chatIds) {
       const d = digests.get(id);
       if (d === undefined) continue;
+      const before = next.get(id);
       const latest = d.lastSentAt ?? 0;
-      if (id === selected ? (next.get(id) ?? -1) < latest : !next.has(id)) { next.set(id, latest); draftSync.saveSeen(id, latest); }
+      if (id === selected ? (before ?? -1) < latest : before === undefined) { next.set(id, latest); draftSync.saveSeen(id, latest); }
+      const answered = d.answeredUpTo;
+      if (before === undefined || answered === undefined || !d.incomingAt.some((at) => at > before && at <= answered)) continue;
+      readByReply = true;
+      if ((next.get(id) ?? before) < answered) { next.set(id, answered); draftSync.saveSeen(id, answered); }
     }
     if (next.size !== seen.size || [...next].some(([id, at]) => seen.get(id) !== at)) setSeenTimes(next);
-  }, [seen, digests, chatIds, selected, draftSync]);
+    // Nothing is left to read anywhere, so this device's "New message" notice has nothing to say.
+    const allRead = (): boolean => chatIds.every((id) => { const d = digests.get(id); const mark = next.get(id); return d !== undefined && mark !== undefined && d.incomingAt.every((at) => at <= mark); });
+    if (readByReply && requests.invited.length + requests.others.length === 0 && allRead()) onAllRead?.();
+  }, [seen, digests, chatIds, selected, draftSync, requests.invited.length, requests.others.length, onAllRead]);
   useReadReceipts(services, selected, selected === null ? undefined : chatDigests.get(selected)?.incomingAt);
   useEffect(() => {
     if (guest === undefined || guest.replied) return;

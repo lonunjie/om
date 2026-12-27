@@ -44,6 +44,40 @@ async function mount(conversations: ReturnType<typeof contact>[], introductions:
   return render(display === undefined ? shell : <DisplayContext.Provider value={display}>{shell}</DisplayContext.Provider>);
 }
 
+describe("read by replying on another device (ADR-0408)", () => {
+  /** Ann wrote, and you answered; the other chats hold one unread message each. Every chat was last shown before that. */
+  const run = async (conversations: ReturnType<typeof contact>[]) => {
+    window.history.replaceState(null, "", "/");
+    const profileId = asProfileId("me");
+    const client = createHarness({ env: {}, clock: () => 1000 });
+    client.seedProfile({ profileId, label: "Me", conversations });
+    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+    await client.dispatch({ kind: "SendMessage", ctx: services.ctx, operationId: asOperationId("answer"), conversationId: asConversationId("ann"), draft: { text: "yes" } });
+    const saved: string[] = [];
+    const onAllRead = vi.fn();
+    const draftSync = {
+      load: () => Promise.resolve(new Map()), save: () => undefined,
+      loadSeen: () => Promise.resolve(new Map(conversations.map((c) => [c.id, 0]))), saveSeen: (id: string) => { saved.push(id); },
+    };
+    const store = createProfileScopedState(createMemoryKeyValue());
+    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} draftSync={draftSync} onAllRead={onAllRead} /></ProfileProvider>);
+    return { saved, onAllRead };
+  };
+
+  it("marks the chat read and, with nothing else unread, lets the host close its notice", async () => {
+    const { saved, onAllRead } = await run([contact("ann", "Ann", "there?")]);
+    await vi.waitFor(() => { expect(onAllRead).toHaveBeenCalled(); });
+    expect(saved).toContain("ann");
+  });
+
+  it("keeps the notice while another chat is unread", async () => {
+    const { saved, onAllRead } = await run([contact("ann", "Ann", "there?"), contact("bob", "Bob", "hello")]);
+    await vi.waitFor(() => { expect(saved).toContain("ann"); });
+    expect(saved).not.toContain("bob");
+    expect(onAllRead).not.toHaveBeenCalled();
+  });
+});
+
 describe("message requests (ADR-0360)", () => {
   const viaAddress = (id: string, displayName: string) => ({ ...introduction(id, displayName), viaAddress: true });
 

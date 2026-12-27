@@ -1453,6 +1453,8 @@ pub struct Sealed {
     pub device: Vec<u8>,
     pub wrapper: Vec<u8>,
     pub entry: RelayEntry,
+    /// The device is one of our own: the host deposits it without ringing (ADR-0408). Set by the engine.
+    pub own: bool,
 }
 
 /// The key id a wrapper names (to find which of this device's routes it is for), read without opening it.

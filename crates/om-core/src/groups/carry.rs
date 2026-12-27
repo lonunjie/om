@@ -922,6 +922,7 @@ impl AppState {
             device: device.to_vec(),
             wrapper,
             entry,
+            own: false,
         }])
     }
 
@@ -1116,6 +1117,7 @@ impl AppState {
                 device: d,
                 wrapper,
                 entry,
+                own: false,
             });
         }
         // the invitee's devices are Room members now: later frames to them use the same routes

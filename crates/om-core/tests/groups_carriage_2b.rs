@@ -283,6 +283,11 @@ fn flush(ps: &mut [P], from: usize) -> Vec<(usize, Result<GroupReply, GroupError
             let to = (0..ps.len())
                 .find(|i| ps[*i].device_hex() == hex(&s.device))
                 .expect("a destination Core");
+            // Only a frame for another device of the sender's own account goes without ringing (ADR-0408).
+            let mine: DevicesView = ps[from].rt.query(Query::GetDevices {
+                ctx: ps[from].ctx.clone(),
+            });
+            assert_eq!(s.own, mine.devices.iter().any(|d| d.id == hex(&s.device)));
             got.push((to, ps[to].open(&s.wrapper)));
         }
         done.push(it.id);
@@ -2008,6 +2013,7 @@ fn route_distribution_survives_offline_expiry_and_restart_with_two_survivors() {
         relay_uri: Some(recovered[0].relay_uri.clone()),
         bytes: vec![1, 2, 3],
         quiet: false,
+        or_loud: false,
     };
     assert_eq!(net.perform(&old_deposit), om_core::host::NetResult::Ok);
     for grant in recovered {

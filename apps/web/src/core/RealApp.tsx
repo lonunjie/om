@@ -39,7 +39,7 @@ import { createProfileRegistry, type ProfileRegistry } from "./registry";
 import { clearPendingSafetyCode, readPendingSafetyCode, savePendingSafetyCode } from "./safetyCode";
 import { Shell, type DraftSync } from "./Shell";
 import { composerCapture } from "./capture";
-import { clearNoticesWhenShown, mapsOf } from "./handoff";
+import { clearNotice, clearNoticesWhenShown, mapsOf } from "./handoff";
 import { createAppChannelStore } from "../channels/app";
 import type { ChannelStore } from "../channels/types";
 import { CHANNELS_ON } from "./canary";
@@ -475,6 +475,7 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
   const searchStore = useMemo(() => (activeId === null ? null : createSearchStore(searchKv(activeId))), [searchKv, activeId]);
   // Opening OM clears its "New message" notice on this device (NotificationRemoval, UI_CORE_PLATFORM_CONTRACT).
   useEffect(() => clearNoticesWhenShown(platform), [platform]);
+  const onAllRead = useCallback(() => { clearNotice(platform); }, [platform]);
   const settingsServices = useMemo(() => (ctx === null ? null : {
     client: rt, registry, ctx, reportForm: privateReportForm,
     ...mapsOf(globalThis.navigator),
@@ -528,7 +529,7 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
     <>
     <DeviceNotices services={settingsServices} copy={devicesCopy} />
     <Shell
-      key={`${activeId}:${ctx.generation}`} services={shellServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} {...(deleting === undefined ? {} : { deleting })} lock={lock} backup={backup} channels={channels} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(portability === undefined ? {} : { portability })}
+      key={`${activeId}:${ctx.generation}`} services={shellServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} {...(deleting === undefined ? {} : { deleting })} lock={lock} backup={backup} channels={channels} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} onAllRead={onAllRead} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(portability === undefined ? {} : { portability })}
       guest={{ active: guestRec !== null, onSwitched: markUseExisting, stage: guestStageNow, replied: guestRec?.replyAt !== undefined, ...(guestRec?.closesAt === undefined ? {} : { closesAt: guestRec.closesAt }), onFinished: () => { clearGuest(); setGuestRec(null); }, onReply: (at) => { const g = readGuest(); if (g !== null && g.replyAt === undefined) { const next = { ...g, replyAt: at }; writeGuest(next); setGuestRec(next); } } }}
       incoming={{ token, newChatAfter, autoAccept: guestRec !== null, onAccepted: (known) => { clearPendingInvite(); expectNewChat(known); }, onDeclined: clearPendingInvite, onNewChatOpened: clearExpectedNewChat }}
       {...(pending === null ? {} : { safetyCode: { keyOperationId: pending, platform, onResolved: resolve } })}

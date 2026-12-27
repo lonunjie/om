@@ -10,6 +10,12 @@ export function mapsOf(nav: Pick<Navigator, "userAgent" | "maxTouchPoints">): { 
   return { mapHref: (latE7, lonE7) => mapHrefFor(nav.userAgent, nav.maxTouchPoints, latE7, lonE7) };
 }
 
+/** Takes this device's "New message" notice off the screen, where the platform can. */
+export function clearNotice(platform: Pick<PlatformAdapter, "notificationRemoval">): void {
+  const removal = platform.notificationRemoval();
+  if (removal.state !== "unavailable") void removal.api.remove(NOTICE_TAG).catch(() => 0);
+}
+
 /** Clears this device's "New message" notice now and each time OM comes back on screen. The Android app does the same itself. */
 export function clearNoticesWhenShown(platform: Pick<PlatformAdapter, "notificationRemoval">, given?: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">): () => void {
   const removal = platform.notificationRemoval();

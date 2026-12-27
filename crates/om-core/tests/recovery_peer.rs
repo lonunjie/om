@@ -331,6 +331,7 @@ impl World {
             relay_uri: Some(s(&route["relayUri"])),
             bytes: w,
             quiet: false,
+            or_loud: false,
         });
         assert!(matches!(r, NetResult::Ok), "{r:?}");
     }

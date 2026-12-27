@@ -2459,7 +2459,8 @@
       "path": "decisions/ADR-0210-push-wake-through-the-persons-own-home.md",
       "amends": [],
       "amended_by": [
-        "ADR-0387"
+        "ADR-0387",
+        "ADR-0408"
       ]
     },
     {
@@ -4041,7 +4042,8 @@
       "amends": [],
       "amended_by": [
         "ADR-0387",
-        "ADR-0405"
+        "ADR-0405",
+        "ADR-0408"
       ]
     },
     {
@@ -4400,7 +4402,8 @@
         "ADR-0379"
       ],
       "amended_by": [
-        "ADR-0405"
+        "ADR-0405",
+        "ADR-0408"
       ]
     },
     {
@@ -4586,6 +4589,19 @@
       "amends": [
         "ADR-0150",
         "ADR-0156"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0408",
+      "title": "Your own devices do not ring each other",
+      "status": "Accepted. Asked for by the operator (Majal, 2026-12-27: \"Can notifications also be synced? Like notif in phone and desktop, then when i open",
+      "date": "2026-12-27",
+      "path": "decisions/ADR-0408-your-own-devices-do-not-ring-each-other.md",
+      "amends": [
+        "ADR-0210",
+        "ADR-0356",
+        "ADR-0387"
       ],
       "amended_by": []
     }

@@ -1,3 +1,8 @@
+# 2026-12-27 PHT — Your own devices do not ring each other (not released)
+
+- **Your own devices** ([ADR-0408](decisions/ADR-0408-your-own-devices-do-not-ring-each-other.md)): what you write on one device no longer raises "New message" on your others. Replying marks that chat read on them, and a running OM closes its notice. A closed phone keeps a notice it already shows until OM is opened.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-27 PHT — Your own files from your other device (not released)
 
 - **A file you sent from another device** ([ADR-0407](decisions/ADR-0407-a-file-asked-for-again-from-your-own-device.md)): once your Beacon has dropped it, tapping it asks your other device to put it back. Open OM there, then tap again. It does not cover files other people sent you, or files from before the device was linked.

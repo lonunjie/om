@@ -115,6 +115,7 @@ fn a_message_over_a_lan_route_is_an_ordinary_sealed_delivery_and_a_retry_applies
             relay_uri: Some(route["relayUri"].as_str().unwrap().to_string()),
             bytes,
             quiet: false,
+            or_loud: false,
         });
     }
     bob.poll(&b);

@@ -1773,6 +1773,7 @@ fn sealed_json(v: &[Sealed]) -> Value {
                     "device": hex(&s.device),
                     "wrapper": hex(&s.wrapper),
                     "entry": serde_json::to_value(&s.entry).unwrap_or(Value::Null),
+                    "own": s.own,
                 })
             })
             .collect(),

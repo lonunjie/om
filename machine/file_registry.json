@@ -5625,6 +5625,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/tests/own_quiet.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/tests/owner_recovery_ceremony.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -8950,6 +8957,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0408-your-own-devices-do-not-ring-each-other.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -12220,6 +12234,13 @@
     },
     {
       "path": "docs/reports/2026-12-22-phone-first-and-open-suggestions.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-27-files-others-sent-on-a-second-device.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

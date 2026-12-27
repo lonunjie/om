@@ -567,7 +567,8 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
    * has its capability derived, as before routes existed.
    * A `quiet` one has its own path and its own back-off: what the Home holds back there must not hold back a message (ADR-0387).
    */
-  async function deposit(targetHex: string, bytesHex: string, relayUri: string | undefined, quiet: boolean): Promise<NetResult> {
+  /** `orLoud` (ADR-0408): a Home that will not take the deposit quietly gets it the ordinary way at once, so it is never late. */
+  async function deposit(targetHex: string, bytesHex: string, relayUri: string | undefined, quiet: boolean, orLoud = false): Promise<NetResult> {
     const target = fromHex(targetHex);
     const bytes = fromHex(bytesHex);
     let cap: Uint8Array;
@@ -583,11 +584,17 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     const not = await ready(t);
     if (not) return not;
     const key = `${quiet ? "quiet" : "deposit"}:${t.base}:${targetHex}`;
+    const loud = quiet && orLoud;
+    if (loud && blocked(key)) return deposit(targetHex, bytesHex, relayUri, false);
     const r = await mutate(`${t.base}/v1/relay/deposit${quiet ? "-quiet" : ""}`, {
       method: "POST",
       body: encodeDepositRequest({ requestId: await requestId("deposit", target, bytes), cap, envelope: bytes }),
     }, key, t);
     if (isResult(r)) return r;
+    if (r.kind === "home" && loud && (r.error.name === "quota" || r.error.name === "not_found")) {
+      backOff(key, r.error.retryAfterSeconds); // ask quietly again later
+      return deposit(targetHex, bytesHex, relayUri, false);
+    }
     if (r.kind === "home") return mapError(r.error, key);
     clear(key);
     return { result: "ok" };
@@ -882,7 +889,7 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
   async function send(call: NetCall, extra: PerformExtra | undefined): Promise<NetResult> {
     try {
       switch (call.call) {
-        case "deposit": return await deposit(call.mailbox, call.bytes, call.relayUri, call.quiet === true);
+        case "deposit": return await deposit(call.mailbox, call.bytes, call.relayUri, call.quiet === true, call.orLoud === true);
         case "ack": return await ack(call.mailbox, call.seq, call.kind, call.relayUri, call.capability);
         case "open_queue": return await openQueue(call);
         case "admit_device": return await deviceAdmission(call.relayUri, call.admissionHash, true);

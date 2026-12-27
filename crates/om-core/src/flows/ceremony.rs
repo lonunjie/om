@@ -409,6 +409,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 relay_uri: Some(uri.to_string()),
                 bytes,
                 quiet: false,
+                or_loud: false,
             },
             Purpose::DepositCeremony {
                 operation_id: op.to_string(),

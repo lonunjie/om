@@ -1420,6 +1420,7 @@ fn relationship_restore_probe_replays_the_same_notice_once_after_contact_restart
             relay_uri: None,
             bytes: wrapped.clone(),
             quiet: false,
+            or_loud: false,
         }),
         NetResult::Ok
     ));
@@ -2106,6 +2107,7 @@ mod room_rejoin {
                     bytes,
                     relay_uri: None,
                     quiet: false,
+                    or_loud: false,
                 }),
                 NetResult::Ok
             ));

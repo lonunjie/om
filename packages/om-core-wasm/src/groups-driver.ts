@@ -28,6 +28,8 @@ export interface SealedFrame {
   readonly device: string;
   readonly wrapper: string;
   readonly entry: { readonly relayUri: string; readonly capability: string };
+  /** The device is one of our own, so nothing should ring for it (ADR-0408). */
+  readonly own?: boolean;
 }
 /** One frame Core owns until it is deposited. `to` and `wire` go back to `frameSend` unchanged. */
 export interface GroupOutItem { readonly id: number; readonly intentId: string | null; readonly to: GroupTarget; readonly wire: GroupWire }
@@ -246,7 +248,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
   /** Deposit one sealed wrapper. A relay that refuses it for good (a revoked or unknown route) ends it; an outage repeats it. */
   async function deposit(s: SealedFrame): Promise<Deposited> {
     let r;
-    try { r = await provider.perform({ call: "deposit", mailbox: s.entry.capability, relayUri: s.entry.relayUri, bytes: s.wrapper }); } catch { return "retry"; }
+    try { r = await provider.perform({ call: "deposit", mailbox: s.entry.capability, relayUri: s.entry.relayUri, bytes: s.wrapper, ...(s.own === true ? { quiet: true, orLoud: true } : {}) }); } catch { return "retry"; }
     if (r.result !== "err") return "done";
     if (r.error.kind === "unavailable" || r.error.kind === "timeout") return "retry";
     return "refused";

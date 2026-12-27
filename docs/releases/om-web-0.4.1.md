@@ -2,7 +2,7 @@
 
 OM is in beta. It has not been independently audited, and we make no security claims.
 
-These notes are written ahead of the release. Nothing has been signed or published as 0.4.1 yet. It goes with delivery service (relay) release 0.6.0. It also works with 0.5.0, but a Beacon on 0.5.0 cannot serve a second device until its owner updates it (Settings, Your Beacon).
+0.4.1 went live on 2026-12-27 with delivery service (relay) release 0.6.0, from commit `c4aa4728`. It also works with 0.5.0, but a Beacon on 0.5.0 cannot serve a second device until its owner updates it (Settings, Your Beacon).
 
 ## What changed since 0.4.0
 

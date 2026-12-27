@@ -60,6 +60,8 @@ export interface ConversationDigest {
   readonly lastDelivery: DeliveryDisplay | null;
   readonly lastSentAt: number | null;
   readonly incomingAt: readonly number[];
+  /** When the newest message of theirs that stands above one of yours was sent: you replied to it, on this device or another, so it was read (ADR-0408). */
+  readonly answeredUpTo?: number;
 }
 
 /** Rows past this many are shown without a preview: each digest is a live query. */
@@ -67,7 +69,10 @@ const MAX_DIGESTS = 100;
 
 const digestOf = (view: ConversationView): ConversationDigest => {
   const last = view.timeline[view.timeline.length - 1];
+  const mine = view.timeline.map((i) => i.direction).lastIndexOf("outgoing");
+  const answered = view.timeline.slice(0, Math.max(mine, 0)).filter((i) => i.direction === "incoming").map((i) => i.sentAt);
   return {
+    ...(answered.length === 0 ? {} : { answeredUpTo: Math.max(...answered) }),
     lastText: last === undefined ? null : last.text.replace(/\s+/g, " ").trim(),
     lastFromMe: last?.direction === "outgoing",
     lastDelivery: last?.direction === "outgoing" ? deliveryOf(last.delivery) : null,

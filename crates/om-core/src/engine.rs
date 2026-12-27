@@ -1037,13 +1037,36 @@ impl<R: RngCore + CryptoRng> Core<R> {
         ctx: &ProfileExecutionContext,
         out: &crate::groups::flow::Outbound,
     ) -> Result<(Result<Vec<Sealed>, GroupError>, Step), CoreError> {
-        if AppState::carry_frame_changes_nothing(&out.wire) {
-            return self.carry_read(ctx, |app, env| {
+        let sealed = if AppState::carry_frame_changes_nothing(&out.wire) {
+            self.carry_read(ctx, |app, env| {
                 let out = app.group_app_current(out);
                 app.carry_device_frame_out(env, &out)
-            });
+            })
+        } else {
+            self.carry_txn(ctx, |app, env| app.carry_frame_out(env, out))
+        };
+        self.mark_own(ctx, out, sealed)
+    }
+
+    /// Frames for another device of our own account are deposited without ringing it (ADR-0408).
+    #[allow(clippy::type_complexity)]
+    fn mark_own(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        out: &crate::groups::flow::Outbound,
+        sealed: Result<(Result<Vec<Sealed>, GroupError>, Step), CoreError>,
+    ) -> Result<(Result<Vec<Sealed>, GroupError>, Step), CoreError> {
+        let (mut frames, step) = sealed?;
+        let account = self.slot(ctx)?.state.device.as_ref().map(|d| d.account_id);
+        if let (crate::groups::flow::Target::Device { account: to, .. }, Some(mine), Ok(frames)) =
+            (&out.to, account, &mut frames)
+            && to[..] == mine[..]
+        {
+            for frame in frames {
+                frame.own = true;
+            }
         }
-        self.carry_txn(ctx, |app, env| app.carry_frame_out(env, out))
+        Ok((frames, step))
     }
 
     /// A send step that changes nothing: no transaction, so the state is neither copied nor serialized. A host seals
@@ -1160,10 +1183,12 @@ impl<R: RngCore + CryptoRng> Core<R> {
         ctx: &ProfileExecutionContext,
         out: &crate::groups::flow::Outbound,
     ) -> Result<(Result<Vec<Sealed>, GroupError>, Step), CoreError> {
-        if !matches!(*out.wire, crate::groups::flow::GroupWire::Welcome { .. }) {
-            return self.carry_read(ctx, |app, env| app.carry_device_large_send(env, out));
-        }
-        self.carry_txn(ctx, |app, env| app.carry_large_send(env, out))
+        let sealed = if matches!(*out.wire, crate::groups::flow::GroupWire::Welcome { .. }) {
+            self.carry_txn(ctx, |app, env| app.carry_large_send(env, out))
+        } else {
+            self.carry_read(ctx, |app, env| app.carry_device_large_send(env, out))
+        };
+        self.mark_own(ctx, out, sealed)
     }
 
     /// ADR-0318: read a received wrapper's large-frame pointer (where to fetch the blob) without changing anything.

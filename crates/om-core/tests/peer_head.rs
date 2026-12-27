@@ -219,6 +219,7 @@ fn deliver(p: &mut Pair, wrapper: &[u8]) {
         relay_uri: Some(s(&route["relayUri"])),
         bytes: wrapper.to_vec(),
         quiet: false,
+        or_loud: false,
     });
     assert!(matches!(r, NetResult::Ok), "{r:?}");
     p.alice.poll(&p.a);

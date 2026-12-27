@@ -354,7 +354,25 @@ fn deposit_call(route: &RelayEntry, bytes: Vec<u8>) -> NetCall {
         relay_uri: (!route.is_legacy()).then(|| route.relay_uri.clone()),
         bytes,
         quiet: false,
+        or_loud: false,
     }
+}
+
+/// `route`'s deposit call for new `bytes`, ringing as `old` did.
+fn deposit_again(old: &NetCall, route: &RelayEntry, bytes: Vec<u8>) -> NetCall {
+    let mut call = deposit_call(route, bytes);
+    if let (
+        NetCall::Deposit { quiet, or_loud, .. },
+        NetCall::Deposit {
+            quiet: q,
+            or_loud: l,
+            ..
+        },
+    ) = (&mut call, old)
+    {
+        (*quiet, *or_loud) = (*q, *l);
+    }
+    call
 }
 
 /// The authenticated-but-public `expires_at` (key 7) of a `SealedDeliveryEnvelope` (object type 23); `None` for any
@@ -477,6 +495,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         id
     }
 
+    /// Whether this deposit goes to another device of our own account and is what the person did on this one, which is
+    /// no news to announce there (ADR-0408). A change to the account or a recovery still rings.
+    fn for_own_device(&self, conv: &str, purpose: &Purpose) -> bool {
+        !matches!(
+            purpose,
+            Purpose::DepositAcs { .. } | Purpose::DepositRecoveryNotice { .. }
+        ) && self
+            .st
+            .device
+            .as_ref()
+            .zip(self.st.app.relationships.get(conv))
+            .is_some_and(|(d, r)| r.peer_account_id == hex(&d.account_id))
+    }
+
     /// Enqueue a deposit of a session-sealed `inner` envelope to `route`, remembering the inner envelope so a route
     /// that makes no progress can be replaced by another of the peer's routes without changing the EventID.
     fn enqueue_sealed(
@@ -501,10 +533,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         inner: &[u8],
         purpose: Purpose,
     ) -> u64 {
-        let quiet = self.deposits_quietly(&purpose);
+        let silent = self.deposits_quietly(&purpose);
+        let own = self.for_own_device(conv, &purpose);
         let mut call = deposit_call(route, wrapper);
-        if let NetCall::Deposit { quiet: q, .. } = &mut call {
-            *q = quiet;
+        if let NetCall::Deposit { quiet, or_loud, .. } = &mut call {
+            *quiet = silent || own;
+            // What must never ring (a live location move) is not sent loudly to one's own device either.
+            *or_loud = own && !silent;
         }
         let id = self.enqueue(call, purpose);
         if let Some(e) = self.st.app.outbox.iter_mut().find(|e| e.id == id) {
@@ -3511,7 +3546,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         };
         let moved = !same(&route);
         if let Some(e) = self.st.app.outbox.get_mut(pos) {
-            e.call = deposit_call(&route, wrapper);
+            e.call = deposit_again(&e.call, &route, wrapper);
             e.fails = 0;
             if moved && let Some(f) = e.failover.as_mut() {
                 f.tried.clear();
@@ -3553,7 +3588,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return;
         };
         if let Some(e) = self.st.app.outbox.get_mut(pos) {
-            e.call = deposit_call(&route, wrapper);
+            e.call = deposit_again(&e.call, &route, wrapper);
             if let Some(f) = e.failover.as_mut() {
                 f.tried = tried;
             }
