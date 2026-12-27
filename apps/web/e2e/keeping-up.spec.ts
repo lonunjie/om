@@ -6,10 +6,11 @@ import { inviteAndChat } from "./invite-flow.ts";
 const BASE = "http://localhost:4177";
 test.use({ baseURL: BASE });
 
-async function say(page: Page, text: string): Promise<void> {
+/** `shows`: words that stand together on the screen (an address in the message is its own element). */
+async function say(page: Page, text: string, shows = text): Promise<void> {
   await page.getByRole("textbox", { name: /message/i }).fill(text);
   await page.getByRole("button", { name: /send/i }).click();
-  await expect(page.getByRole("log", { name: "Messages" }).getByText(text, { exact: false }).last()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("log", { name: "Messages" }).getByText(shows).last()).toBeVisible({ timeout: 60_000 });
 }
 
 /** The pane that scrolls around the conversation. */
@@ -23,7 +24,7 @@ test("links open, older messages stay put, new ones are counted and dropped file
   const { alice, bob } = await inviteAndChat(browser, BASE);
   const log = bob.getByRole("log", { name: "Messages" });
 
-  await say(alice, "the menu is at https://example.org/menu.");
+  await say(alice, "the menu is at https://example.org/menu.", "the menu is at");
   const link = log.getByRole("link", { name: /https:\/\/example\.org\/menu/ });
   await expect(link).toHaveAttribute("href", "https://example.org/menu", { timeout: 60_000 });
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
