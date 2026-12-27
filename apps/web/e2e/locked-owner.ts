@@ -27,7 +27,7 @@ export async function lockedOwner(page: Page, beacon = LOCAL, name = "Lena"): Pr
   await seedPending(page, beacon.secret);
   await page.getByRole("button", { name: "Say hi" }).click();
   await chooseOwnRelay(page);
-  await page.getByLabel("Address of your delivery service").fill(beacon.address);
+  await page.getByLabel("Address of your Beacon").fill(beacon.address);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 });
   await walkSetup(page, { name });

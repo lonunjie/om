@@ -68,7 +68,7 @@ test("add a backup delivery service, see both, then move away from the first", a
   await seedPending(page, hex(E2E_ADMISSION_SECRET));
   await page.getByRole("button", { name: "Say hi" }).click();
   await chooseOwnRelay(page);
-  await page.getByLabel("Address of your delivery service").fill(LOCKED_RELAY);
+  await page.getByLabel("Address of your Beacon").fill(LOCKED_RELAY);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 }); // connected: first run now offers "Start new" and "I already use OM" (D24)
   await walkSetup(page, { stopAt: "invite" });
@@ -90,11 +90,11 @@ test("add a backup delivery service, see both, then move away from the first", a
   await page.getByRole("button", { name: "Add a backup Beacon" }).click();
   const shown = (await page.getByText(/^[0-9a-f]{64}$/).textContent()) ?? "";
   expect(shown).not.toBe("");
-  await page.getByLabel("Address of your delivery service").fill("http://127.0.0.1:1");
+  await page.getByLabel("Address of your Beacon").fill("http://127.0.0.1:1");
   await page.getByRole("button", { name: "Check and add" }).click();
   await expect(page.getByRole("alert").filter({ hasText: /could not reach/i })).toBeVisible();
   expect(await read(page, "om-app-config", "config", "homes-v1")).toEqual([{ url: LOCKED_RELAY }]); // a typo stores nothing
-  await page.getByLabel("Address of your delivery service").fill(LOCKED_RELAY_2);
+  await page.getByLabel("Address of your Beacon").fill(LOCKED_RELAY_2);
   await page.getByRole("button", { name: "Check and add" }).click();
   await expect(page.getByText("Added. OM will use it as a backup the next time it connects.")).toBeVisible();
   expect(await read(page, "om-app-config", "config", "homes-v1")).toEqual([{ url: LOCKED_RELAY }, { url: LOCKED_RELAY_2 }]);

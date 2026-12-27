@@ -86,7 +86,7 @@ test("a backup in the account of the main Beacon: refused by address and by sign
   };
   await openBackups();
   await page.getByRole("button", { name: "Add a backup Beacon" }).click();
-  await page.getByLabel("Address of your delivery service").fill(SECOND_BEACON);
+  await page.getByLabel("Address of your Beacon").fill(SECOND_BEACON);
   await page.getByRole("button", { name: "Check and add" }).click();
   await expect(page.getByText("That Beacon is in the same account as your main one, so it would not be a backup. Nothing was added.")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Continue to Cloudflare" }).click();

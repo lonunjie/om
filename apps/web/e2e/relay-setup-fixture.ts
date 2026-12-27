@@ -99,7 +99,7 @@ export async function rehearseSetup(context: BrowserContext, options: RehearsalO
       if (options.failures && validDeploys === 1) return html("Free plan limit reached", tryAgain);
       if (options.failures && validDeploys === 2) return html("Deployment failed", tryAgain);
       deployed = true;
-      return html("Deployment complete", `<p>Address of your delivery service</p><output>${LOCKED_RELAY}</output>`);
+      return html("Deployment complete", `<p>Address of your Beacon</p><output>${LOCKED_RELAY}</output>`);
     }],
   ]);
 

@@ -73,7 +73,7 @@ test("the alerts switch: off until turned on, registers at the Home, renews on r
     await seedPending(p, hex(E2E_ADMISSION_SECRET));
     await p.getByRole("button", { name: "Say hi" }).click();
     await chooseOwnRelay(p);
-    await p.getByLabel("Address of your delivery service").fill(LOCKED_RELAY);
+    await p.getByLabel("Address of your Beacon").fill(LOCKED_RELAY);
     await p.getByRole("button", { name: "Check and continue" }).click();
     await expect(p.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 });
     await walkSetup(p, { stopAt: "invite" });

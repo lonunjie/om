@@ -52,7 +52,7 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
   }), E2E_ADMISSION_SECRET.toString("hex"));
   await page.getByRole("button", { name: "Say hi" }).click();
   await chooseOwnRelay(page);
-  await page.getByLabel("Address of your delivery service").fill(LOCKED_RELAY);
+  await page.getByLabel("Address of your Beacon").fill(LOCKED_RELAY);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 });
 

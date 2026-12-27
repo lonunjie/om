@@ -8,8 +8,8 @@ import { CLOUDFLARE_SIGNUP, DEPLOY, GITHUB_SIGNUP, GITLAB_SIGNUP, SETUP_APP, reh
 
 test.use({ baseURL: SETUP_APP, serviceWorkers: "block" });
 
-const ADDRESS = "Address of your delivery service";
-const HEADING = "Set up your delivery service";
+const ADDRESS = "Address of your Beacon";
+const HEADING = "Set up your Beacon";
 const FORGE = "2. A GitHub or GitLab account";
 
 /** Reads one entry of the adapter's secret store (a tiny IndexedDB) from the page, as hex, or null. */

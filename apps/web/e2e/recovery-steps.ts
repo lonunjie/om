@@ -27,7 +27,7 @@ export async function connectToHome(page: Page): Promise<void> {
   await seedPending(page, hex(E2E_ADMISSION_SECRET));
   await page.getByRole("button", { name: "Say hi" }).click();
   await chooseOwnRelay(page);
-  await page.getByLabel("Address of your delivery service").fill(HOME);
+  await page.getByLabel("Address of your Beacon").fill(HOME);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 });
 }

@@ -27,7 +27,7 @@ async function setUp(page: Page): Promise<void> {
   await page.getByRole("region", { name: "1. A Cloudflare account" }).getByRole("button", { name: "I have it" }).click();
   await page.getByRole("region", { name: "2. A GitHub or GitLab account" }).getByRole("button", { name: "I have it" }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByLabel("Address of your delivery service").fill(LOCKED_RELAY);
+  await page.getByLabel("Address of your Beacon").fill(LOCKED_RELAY);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await walkSetup(page, { stopAt: "invite" });
 }

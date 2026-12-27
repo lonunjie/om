@@ -110,7 +110,7 @@ describe("English copy catalog", () => {
     const noButton = allowed.map(([, s]) => s.replaceAll("Free. You can sign in there with Google or Apple", "")).join("\n");
     expect(noButton).not.toMatch(/\b(?:Google|Apple|Microsoft|WebAuthn|PRF|IndexedDB)\b/);
     expect(allowed.map(([, s]) => s).join("\n")).not.toMatch(MACHINE_CODES);
-    // The choice itself, and everything around it, says "delivery service" and never the technical names.
+    // The choice itself, and everything around it, says "Beacon" (the operator's word) and never the technical names.
     // (The example address is a real address shape, "om-relay" being the setup's default name; it is not prose.)
     // OM_ADMISSION is the literal name of the box on Cloudflare's deploy form (the person must match it letter for letter); it is a field
     // name, not prose, so it is removed before the plain-words check. Operator test of the real flow, 2026-11-04.
@@ -150,11 +150,12 @@ describe("English copy catalog", () => {
     expect(c.signIn.failed.refused).toMatch(/not yours/);
     expect(c.signIn.account).toMatch(/Stop if Cloudflare asks for payment details/);
   });
-  it("the Advanced delivery-service copy says \"delivery service\" and never the technical names", () => {
+  it("the more-than-one-Beacon copy says \"Beacon\" and never the technical names", () => {
     const text = all("h.advanced", homeCopy.advanced).filter(([path]) => path !== "h.advanced.add.relay.cloudflare.addressExample" && !path.startsWith("h.advanced.add.relay.cloudflare.steps") && path !== "h.advanced.add.relay.cloudflare.signIn.permission").map(([, s]) => s).join("\n");
     expect(text).not.toMatch(/\b(?:relay|Worker|Durable|admission|hash|SHA)\b/i);
     expect(text).not.toMatch(/\bHome\b/);
-    expect(text).toMatch(/delivery service/);
+    expect(text).toMatch(/Beacon/);
+    expect(text).not.toMatch(/delivery service/i);
   });
   it("a contact's recovery is calm, never certain, names no protocol term, and says what each action does (ADR-0190)", () => {
     const c = recoveryCopy.contact;

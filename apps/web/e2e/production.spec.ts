@@ -23,14 +23,14 @@ test("without a delivery service first run stops at the setup page, and says so 
   await expect(page.getByText("LOOPBACK")).toHaveCount(0);
   await expect(page.getByLabel("Your name")).toHaveCount(0);
   await chooseOwnRelay(page);
-  await expect(page.getByRole("heading", { name: "Set up your delivery service" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up your Beacon" })).toBeVisible();
   await expect(page.getByText(/^[0-9a-f]{64}$/)).toBeVisible();
   // The production build carries the one-click setup link (the person's own template deployment), which opens in a new tab.
   const link = page.getByRole("link", { name: /Open Cloudflare setup/ });
   await expect(link).toHaveAttribute("href", "https://deploy.workers.cloudflare.com/?url=https://github.com/lonunjie/om-relay");
   await expect(link).toHaveAttribute("target", "_blank");
   // An address that is not a delivery service is explained and changes nothing.
-  await page.getByLabel("Address of your delivery service").fill("http://not-secure.example");
+  await page.getByLabel("Address of your Beacon").fill("http://not-secure.example");
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("alert")).toContainText("must start with https://");
   await expect(page.getByLabel("Your name")).toHaveCount(0);
@@ -41,5 +41,5 @@ test("without a delivery service first run stops at the setup page, and says so 
   await page.getByRole("button", { name: "Say hi" }).click();
   await expect(page.getByText("Welcome back. Your setup value is the same as before.", { exact: false })).toBeVisible();
   await expect(page.getByText(value)).toBeVisible();
-  await expect(page.getByLabel("Address of your delivery service")).toBeVisible();
+  await expect(page.getByLabel("Address of your Beacon")).toBeVisible();
 });

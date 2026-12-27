@@ -43,7 +43,7 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
 
   await page.getByRole("button", { name: "Say hi" }).click();
   await chooseOwnRelay(page);
-  await page.getByLabel("Address of your delivery service").fill(LOCKED_RELAY);
+  await page.getByLabel("Address of your Beacon").fill(LOCKED_RELAY);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible();
   await walkSetup(page, { stopAt: "invite", name: "Alice" });

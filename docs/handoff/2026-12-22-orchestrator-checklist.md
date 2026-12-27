@@ -106,7 +106,7 @@ a real iPhone or Android phone, a screen reader.
 | The forward panel stays open on Escape when there is no other chat to forward to | done | the list takes focus and closes on Escape in every case (2026-12-27) |
 | Keyboard focus was lost when the same-Wi-Fi switch or a group's timer or slow-mode list was changed | done | they stay enabled while the change is saved; found in a retried Firefox browser test (2026-12-27) |
 | Operator's UI notes of 2026-12-27 (names, errors, HEIC, Android step, settings, invite sheet, wording, motion) | done | [`ADR-UIUX-0022`](../ux-design/design-decisions/ADR-UIUX-0022-android-home-screen-step.md), [`ADR-UIUX-0023`](../ux-design/design-decisions/ADR-UIUX-0023-profile-at-top-and-quieter-settings.md), [`ADR-0406`](../../decisions/ADR-0406-pictures-heic-and-smaller-photos.md); HEIC decoding and the feel of the motion not tried on a real phone |
-| The Beacon settings pages say both "Beacon" and "delivery service" | open | pick one wording |
+| The Beacon settings pages say both "Beacon" and "delivery service" | done | "Beacon", the operator's word of 2026-12-21, on the settings and setup pages (2026-12-27) |
 
 ## 7. Release preparation
 | Item | State | Note |
