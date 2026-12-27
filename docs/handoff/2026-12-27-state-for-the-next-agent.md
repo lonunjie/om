@@ -32,7 +32,8 @@ Desktop Chrome, Firefox and WebKit, and the phone sizes of Chrome and WebKit, ru
 in another run: WebKit group and starred messages that do not arrive in time (`groups-live-rooms`,
 `groups-live-moderation`, `starred`), Firefox `page.goto` timeouts (driver), one Chromium screenshot protocol error.
 The late-epoch loss fixed in `bad8ec7`, or the stall fixed in `27ba75a`, could be behind some of the WebKit ones; this is
-inferred, not shown.
+inferred, not shown. On `43e943c` the iPhone-size WebKit run also lost a delivery in `existing-om` (both tries, then passed on a
+rerun of the shard) and was flaky in `delete-profile` (a channel post).
 
 Browsers cannot be downloaded in the cloud workspace, so browser runs and screenshots come from GitHub only. The result
 folders of a failed run cannot be downloaded there either (GitHub's artifact storage host is not on the network's allow
