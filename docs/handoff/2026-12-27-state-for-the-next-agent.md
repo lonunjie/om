@@ -56,6 +56,10 @@ The late-epoch loss fixed in `bad8ec7`, or the stall fixed in `27ba75a`, could b
 inferred, not shown. On `43e943c` the iPhone-size WebKit run also lost a delivery in `existing-om` (both tries, then passed on a
 rerun of the shard) and was flaky in `delete-profile` (a channel post).
 
+The parity pass is green on `18d5b28` (web checks, desktop and phone browsers). Seen once on the way and gone on the
+next run: desktop Chromium did not find a message by search after a reload (`attachments`), and WebKit lost a typed
+draft across a reload (`invite-link`, passed on retry).
+
 Browsers cannot be downloaded in the cloud workspace, so browser runs and screenshots come from GitHub only. The result
 folders of a failed run cannot be downloaded there either (GitHub's artifact storage host is not on the network's allow
 list), so reading a recording needs a computer or that host allowed. Local Node
