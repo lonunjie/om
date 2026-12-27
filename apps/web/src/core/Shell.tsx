@@ -539,7 +539,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const mentioned = useMemo(() => mentionedChats(groupRows.mentions, seen, selected), [groupRows, seen, selected]);
   const select = (id: ConversationId): void => { markUnread(id, false); go({ kind: "chats", chat: id }); };
   const statusArea = useStatusArea(services, list.status === "ready" ? list.value : [], conversationCopy.status, {
-    open: place.kind === "status", onOpen: () => { go({ kind: "status" }); }, onClose: () => { back(CHATS); }, openChat: select,
+    open: place.kind === "status", onOpen: () => { go({ kind: "status" }); }, onClose: () => { back(CHATS); }, onLeave: () => { go(CHATS, { replace: true }); }, openChat: select,
   });
   const toChats = (): void => { back(CHATS); };
 
