@@ -206,9 +206,18 @@ export interface SendExpressive extends IntentBase {
   readonly asset: { readonly source: "prepared"; readonly blobId: string };
 }
 
+/** Follow our place for a limited time in a one-to-one chat (ADR-0405). `durationS` is 900, 3600 or 28800. */
+export interface StartLiveLocation extends IntentBase { readonly kind: "StartLiveLocation"; readonly conversationId: ConversationId; readonly latE7: number; readonly lonE7: number; readonly accuracyM?: number; readonly durationS: number; readonly note?: string }
+/** The next place of a live location this device started. Never rings. */
+export interface UpdateLiveLocation extends IntentBase { readonly kind: "UpdateLiveLocation"; readonly conversationId: ConversationId; readonly messageId: MessageId; readonly latE7: number; readonly lonE7: number; readonly accuracyM?: number }
+/** End a live location; `note` replaces the message's words. */
+export interface StopLiveLocation extends IntentBase { readonly kind: "StopLiveLocation"; readonly conversationId: ConversationId; readonly messageId: MessageId; readonly note: string }
+/** One person's copy of a status (ADR-0405); `until` is the same for everyone it goes to, at most a day ahead. */
+export interface SendStatus extends IntentBase { readonly kind: "SendStatus"; readonly conversationId: ConversationId; readonly text: string; readonly until: number }
+
 export type CoreIntent =
   | OfferControllerChange | JoinControllerChange | ConfirmControllerChange | CancelControllerChange
-  | SendExpressive | SendMessage | SendMessageMentioning | SendMessageWithLinkPreview | ForwardMessage | SendViewOnce | ConsumeViewOnce | SendAttachments | SendAttachmentsDirect | WithdrawDirectOffer | SendLocation | SetReaction | EditMessage | DeleteMessage | RetryDelivery | SwitchIdentityProfile | AcceptIntroduction | BlockPerson | UnblockPerson | ShareContact | SetContactSharing | ConnectContactCard
+  | SendExpressive | SendMessage | SendMessageMentioning | SendMessageWithLinkPreview | ForwardMessage | SendViewOnce | ConsumeViewOnce | SendAttachments | SendAttachmentsDirect | WithdrawDirectOffer | SendLocation | StartLiveLocation | UpdateLiveLocation | StopLiveLocation | SendStatus | SetReaction | EditMessage | DeleteMessage | RetryDelivery | SwitchIdentityProfile | AcceptIntroduction | BlockPerson | UnblockPerson | ShareContact | SetContactSharing | ConnectContactCard
   | SuspendDevice | ChangePrivacyPolicy | ClearAdaptiveNavigation | OpenOmnibarResult | ShareStaticLocation
   | RevokeInvite | StartCall | AcceptCall | DeclineCall | EndCall | UpdateCallIce | SetCallMedia | SetContactAllowCalls | SetDisappearingTimer | SetReadReceipts | SetPresence | MarkConversationSeen | PinNavigationTarget | RestoreHistory
   | CreateIdentityProfile | ConfirmRecoveryKeyStored | IssueConfirmation | CreateInvite | SetInviteAutoAccept | ReconnectContact | AcceptInvitation
@@ -219,7 +228,7 @@ export type CoreIntentKind = CoreIntent["kind"];
 
 export const INTENT_KINDS: readonly CoreIntentKind[] = [
   "OfferControllerChange", "JoinControllerChange", "ConfirmControllerChange", "CancelControllerChange",
-  "SendExpressive", "SendMessage", "SendMessageMentioning", "SendMessageWithLinkPreview", "ForwardMessage", "SendViewOnce", "ConsumeViewOnce", "SendAttachments", "SendAttachmentsDirect", "WithdrawDirectOffer", "SendLocation", "SetReaction", "EditMessage", "DeleteMessage", "RetryDelivery", "SwitchIdentityProfile", "AcceptIntroduction", "BlockPerson", "UnblockPerson", "ShareContact", "SetContactSharing", "ConnectContactCard",
+  "SendExpressive", "SendMessage", "SendMessageMentioning", "SendMessageWithLinkPreview", "ForwardMessage", "SendViewOnce", "ConsumeViewOnce", "SendAttachments", "SendAttachmentsDirect", "WithdrawDirectOffer", "SendLocation", "StartLiveLocation", "UpdateLiveLocation", "StopLiveLocation", "SendStatus", "SetReaction", "EditMessage", "DeleteMessage", "RetryDelivery", "SwitchIdentityProfile", "AcceptIntroduction", "BlockPerson", "UnblockPerson", "ShareContact", "SetContactSharing", "ConnectContactCard",
   "SuspendDevice", "ChangePrivacyPolicy", "ClearAdaptiveNavigation", "OpenOmnibarResult", "ShareStaticLocation",
   "RevokeInvite", "StartCall", "AcceptCall", "DeclineCall", "EndCall", "UpdateCallIce", "SetCallMedia", "SetContactAllowCalls", "SetDisappearingTimer", "SetReadReceipts", "SetPresence", "MarkConversationSeen", "PinNavigationTarget", "RestoreHistory",
   "CreateIdentityProfile", "ConfirmRecoveryKeyStored", "IssueConfirmation", "CreateInvite", "SetInviteAutoAccept", "ReconnectContact", "AcceptInvitation",

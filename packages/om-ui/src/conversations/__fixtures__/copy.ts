@@ -81,7 +81,11 @@ export const testCopy: ConversationCopy = {
   },
   notices: rec(NOTICES, (n) => `Notice: ${n}`),
   attachments: {
-    attach: "Attach a file", recordVoice: "Record a voice note", recordVideo: "Record a video message", shareLocation: "Share your location", removeStaged: (n) => `Remove ${n}`, tray: "Ready to send", waiting: "Waiting to send the files",
+    attach: "Attach a file", recordVoice: "Record a voice note", recordVideo: "Record a video message", shareLocation: "Share your location", live: {
+      offer: "Or share it live", for15Minutes: "15 minutes", for1Hour: "1 hour", for8Hours: "8 hours", hint: "Only while OM is open.", note: "Sharing my live location", endedNote: "Live location ended",
+      card: "Live location", ended: "Live location ended", until: (at) => `Until ${String(at)}`, updated: (at) => `updated ${String(at)}`, stop: "Stop sharing", stopFailed: "Could not stop it.",
+      refused: "Moves cannot reach them.", already: "Already sharing here.", sharing: (first, others) => `Sharing with ${first} +${String(others)}`, noPlace: "No place",
+    }, removeStaged: (n) => `Remove ${n}`, tray: "Ready to send", waiting: "Waiting to send the files",
     size: (b) => `${String(b)} bytes`, tooBig: (m) => (m === null ? "This file is too big to send right now." : `This file is too big to send right now. Up to ${String(m)} bytes.`),
     refusal: (r) => (r.error === "too_large" ? `Too big: ${String(r.max)}` : `Refused: ${r.error}`),
     file: "File", uploading: "Uploading", keptUntil: (w) => `Kept until ${w}`, download: (n) => `Download ${n}`.trim(), downloading: "Downloading", photo: { open: "View", view: (n) => `View ${n}`, title: (n, t) => `Photo ${String(n)} of ${String(t)}`, previous: "Previous", next: "Next", zoom: "Zoom", save: "Save", close: "Close" }, downloaded: "Download started", saved: "Saved", notSaved: "Not saved", formatDay: (ms) => `day${String(ms)}`,
@@ -98,6 +102,11 @@ export const testCopy: ConversationCopy = {
     location: { heading: "Share your location?", asking: "Finding where you are", confirm: "This sends where you are right now, once.", send: "Send location", cancel: "Cancel", denied: "Location blocked", unavailable: "Location unavailable", card: "Location", accuracy: (m) => `About ${String(m)} m`, point: (a, o) => `${a}, ${o}` },
   },
   richText: { opensExternally: "(opens external site)", unsupported: "[unsupported content]", truncated: "[content truncated]", attachment: "[attachment]", unsafeLink: "[link disabled]", mentionsYou: "(mentions you)" },
+  status: {
+    title: "Status", about: "Gone after a day", unseen: (n) => `${String(n)} new`, back: "Back", add: "New status", words: "Your status", placeholder: "What is happening?", who: "Who can see it",
+    all: "Everyone here", post: "Post", cancel: "Cancel", privacy: "Only the people you pick get it.", noPeople: "No people yet.", failed: (first, others) => `Not sent to ${first} +${String(others)}`, yours: "Yours",
+    others: "From your people", empty: "Nothing new", sentTo: (n) => `Sent to ${String(n)}`, remove: "Delete", removeFailed: "Could not delete it.", reply: "Reply", left: (ms) => `${String(Math.round(ms / 3_600_000))} h left`,
+  },
   schedule: {
     action: "Schedule for later", title: "Schedule this message", when: "Send at", confirm: "Schedule", cancel: "Cancel",
     deviceNote: "OM sends this from this device. It goes out at that time only while OM is open on this device. If OM is closed then, it goes out the next time you open OM, and you are told it went out late. Other people just see a normal message.",

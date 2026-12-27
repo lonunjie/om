@@ -85,6 +85,10 @@ export interface ConversationSummary {
   readonly shareableContact?: boolean;
   /** Changes whenever the contact's profile photo changes (ADR-0357); absent when there is none. Read it with GetPhoto. */
   readonly photoTag?: string;
+  /** Live locations this device is sharing here (ADR-0405); absent when none. */
+  readonly liveShares?: readonly LiveShareView[];
+  /** Statuses in this chat, theirs and ours (ADR-0405); they are not in the timeline. Absent when none. */
+  readonly statuses?: readonly StatusView[];
 }
 
 /** Where this device stands on one recovery of a contact's account. `stale` is never shown (the account moved on). */
@@ -168,6 +172,18 @@ export interface LocationCardView {
   readonly accuracyM?: number;
   readonly label?: string;
 }
+/** A location followed for a limited time (ADR-0405). Ended when `point` is absent or `until` has passed. */
+export interface LiveLocationView {
+  readonly until: number;
+  readonly updatedAt: number;
+  readonly point?: LocationCardView;
+  /** Their delivery service cannot take moves without announcing each one, so none are sent. */
+  readonly refused: boolean;
+}
+/** A live location this device is sharing in a chat (ADR-0405). Past `until` it should be ended. */
+export interface LiveShareView { readonly messageId: MessageId; readonly until: number }
+/** One status, theirs or our copy to one person (ADR-0405). */
+export interface StatusView { readonly messageId: MessageId; readonly outgoing: boolean; readonly text: string; readonly sentAt: number; readonly until: number }
 /**
  * A sender-built link card (ADR-0320). Nothing in it was fetched by this device. Every text field is the sender's and untrusted; `host` is read
  * from `url` itself, never from the title.
@@ -183,7 +199,7 @@ export interface LinkPreviewView {
 export interface ContactCardView { readonly name: string; readonly expiresAt: number; readonly state: "connect" | "requested" | "contact" | "own" | "shared" | "expired" }
 export interface ContactSharingView { readonly enabled: boolean }
 /** Present only while the message's extensions are valid for the message as it currently reads. */
-export interface PresentationView { readonly voiceNote?: VoiceNoteView; readonly locationCard?: LocationCardView; readonly linkPreview?: LinkPreviewView; readonly contactCard?: ContactCardView; readonly videoNote?: { readonly attachmentIndex: number } }
+export interface PresentationView { readonly voiceNote?: VoiceNoteView; readonly locationCard?: LocationCardView; readonly linkPreview?: LinkPreviewView; readonly contactCard?: ContactCardView; readonly videoNote?: { readonly attachmentIndex: number }; readonly liveLocation?: LiveLocationView }
 /**
  * The message a reply answers, as this device can show it. The quoted text is read from the local copy when the timeline is built and is never
  * carried in the reply itself (only the EventID is). When the original is missing, deleted or expired, `available` is false and nothing else is set.

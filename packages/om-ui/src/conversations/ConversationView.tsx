@@ -233,7 +233,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       canInfo: delivery !== null && isSettled(delivery),
       canStar: stars !== undefined && item.retention !== "view_once",
       // Words are never added to a shared place or card, or to a view-once message (ADR-0400).
-      canEdit: canDelete && item.viewOnce === undefined && item.presentation?.locationCard === undefined && item.presentation?.contactCard === undefined,
+      canEdit: canDelete && item.viewOnce === undefined && item.presentation?.liveLocation === undefined && item.presentation?.locationCard === undefined && item.presentation?.contactCard === undefined,
       canCopy: onCopyText !== undefined && item.text.trim() !== "" && item.retention !== "view_once",
     };
   };
@@ -332,13 +332,13 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                     {item.reply === undefined ? null : <Quote reply={item.reply} name={shownName(view.summary)} copy={copy.reply} onJump={jumpTo} />}
                     {editable && editing?.id === item.messageId ? (
                       <EditForm copy={copy.change} text={editing.text} onChange={(next) => { setEditing({ id: item.messageId, text: next }); }} onSave={() => { change("edit-message", item.messageId, editing.text, copy.change.editFailed); }} onCancel={() => { setEditing(null); }} />
-                    ) : item.presentation?.contactCard !== undefined ? null /* the card below says the name; the line is for apps without cards (ADR-0401) */
+                    ) : item.presentation?.contactCard !== undefined || item.presentation?.liveLocation !== undefined ? null /* the card below says it; the line is for apps without cards (ADR-0401, ADR-0405) */
                     // Words are never empty on their own: this is a file, photo or voice message whose history came here without it.
                     : item.text === "" && (item.attachments?.length ?? 0) === 0 && item.presentation === undefined && item.viewOnce === undefined ? <p className="om-conv-view__original">{copy.view.notHere}</p>
                     : <RichText doc={richTextFor?.(item) ?? (item.mentions === undefined || item.mentions.length === 0 ? plainTextToRichText(item.text) : textWithMentions(item.text, item.mentions))} copy={copy.richText}
                       emoji={expressive === undefined ? undefined : (index, fallback, interactive) => <ExpressiveAsset interactive={interactive} key={`${item.text}:${String(index)}`} services={services} surface={expressive} messageId={item.messageId} source={{ kind: "inline", index }} size="inline" fallback={<bdi>{fallback}</bdi>} />}
                     />}
-                    <MessageAttachments services={services} item={item} conversationId={conversationId} cardCopy={copy.contactCard} copy={copy.attachments} onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }}
+                    <MessageAttachments services={services} item={item} outgoing={item.direction === "outgoing"} conversationId={conversationId} cardCopy={copy.contactCard} copy={copy.attachments} onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }}
                       reviewPack={expressive === undefined || outgoing || services.client.attachments === undefined ? undefined : {
                         label: expressive.copy.review, open: (index) => {
                           setReceivedPack({ messageId: item.messageId, index, sender: shownName(view.summary) });
@@ -395,7 +395,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                     <span className="om-conv-view__foot">
                       <time dateTime={new Date(item.sentAt).toISOString()}>{copy.view.formatTime(item.sentAt)}</time>
                       {starred ? <span className="om-conv-view__starred"><Icon name="starred" size={12} /><VisuallyHidden>{copy.star.marked}</VisuallyHidden></span> : null}
-                      {item.edited === true ? <span className="om-conv-view__edited">{copy.change.edited}</span> : null}
+                      {item.edited === true && item.presentation?.liveLocation === undefined ? <span className="om-conv-view__edited">{copy.change.edited}</span> : null}
                       {delivery ? <DeliveryIndicator delivery={delivery} copy={copy.delivery} /> : null}
                       {delivery?.kind === "rejected" && item.readOnly !== true && view.summary.relationship !== "restored" && RETRYABLE_REASONS.has(delivery.reason)
                         ? <Button variant="quiet" disabled={retrying.current.has(item.messageId)} onClick={() => { retry(item.messageId); }}>{copy.view.retry}</Button>

@@ -25,7 +25,7 @@ Both are ordinary messages between two people, marked by a non-critical extensio
 5. **One share per chat per device** at a time.
 6. **No trail.** An OM app keeps only the newest point. Sent moves that were replaced are dropped from the sending device's queue records.
 7. **Moves never ring.** They use the quiet deposit (ADR-0387). A Beacon without it gets no moves, and the sender is told; the end of the share still goes the ordinary way, so the other person is never left watching a place that stopped.
-8. **Only while OM is open.** The web app cannot read the location while it is closed or the screen is off, and says so before sharing starts. Reopened within the time limit, it carries on, with the on-screen notice and Stop. A move is sent only when the place changed by more than about 30 metres, at most about once a minute, with a slow heartbeat.
+8. **Only while OM is on screen.** The web app cannot read the location while it is closed or the screen is off, and says so before sharing starts. Reopened within the time limit, it carries on, with the on-screen notice and Stop. A move is sent only when the place changed by more than about 30 metres, at most about once a minute, with a slow heartbeat.
 
 ### Status (`om.status.v1`)
 

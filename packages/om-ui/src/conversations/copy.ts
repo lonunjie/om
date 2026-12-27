@@ -1,3 +1,4 @@
+import type { LiveCopy, StatusCopy } from "./liveCopy";
 import type { ScheduleCopy } from "./Schedule";
 import type { MentionsCopy } from "./MentionPicker";
 import type { AttachmentRefusal, RejectReason, RelationshipStateCode, SecurityNoticeCode, UserActionCode } from "@om/platform-api";
@@ -456,6 +457,8 @@ export interface ConversationCopy {
   readonly mentions: MentionsCopy;
   /** Device-local scheduled send (ADR-0224). */
   readonly schedule: ScheduleCopy;
+  /** Status (ADR-0405). */
+  readonly status: StatusCopy;
 }
 
 export interface AttachmentCopy {
@@ -466,6 +469,8 @@ export interface AttachmentCopy {
   /** A video message (ADR-0402). */
   readonly videoNote: { readonly recording: string; readonly note: string; readonly review: string; readonly play: string; readonly loading: string; readonly denied: string; readonly failed: string };
   readonly shareLocation: string;
+  /** Sharing it for a time (ADR-0405). */
+  readonly live: LiveCopy;
   readonly removeStaged: (name: string) => string;
   /** The tray of things waiting to be sent with the message. */
   readonly tray: string;

@@ -4,6 +4,7 @@ import type { SettingKey, SettingsPageId } from "../core/settingsRegistry.ts";
 import type { AddressErrorCode, ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { createElement, Fragment } from "react";
 import type { BeaconExplainerCopy, PhotoPickerCopy, BeaconUpdateCopy, BridgeCopy, CommunitiesCopy, HomeScreenFirstCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
+import { liveEn, statusEn } from "./enLive";
 
 /** Names of the offered disappearing timers (ADR-0318), by seconds. */
 const DISAPPEAR_NAMES: Readonly<Record<number, string>> = { 300: "5 minutes", 3600: "1 hour", 28800: "8 hours", 86400: "1 day", 604800: "1 week", 2419200: "4 weeks" };
@@ -376,6 +377,7 @@ export const conversationCopy: ConversationCopy = {
     recordVoice: "Record a voice note",
     recordVideo: "Record a video message",
     shareLocation: "Share your location",
+    live: liveEn,
     removeStaged: (name) => `Remove ${name}`,
     tray: "Ready to send",
     waiting: "Waiting to send the files",
@@ -462,6 +464,7 @@ export const conversationCopy: ConversationCopy = {
     unsafeLink: "[link turned off]",
     mentionsYou: "(mentions you)",
   },
+  status: statusEn,
   schedule: {
     action: "Schedule for later", title: "Schedule this message", when: "Send at", confirm: "Schedule", cancel: "Cancel",
     deviceNote: "OM sends this from this device. It goes out at that time only while OM is open on this device. If OM is closed then, it goes out the next time you open OM, and you are told it went out late. Other people just see a normal message.",

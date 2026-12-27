@@ -2,6 +2,9 @@
 
 **Question for the operator:** should both stay out of the first release, as the design says?
 
+**Answered the same day:** "Build them." Both are built under
+[ADR-0405](../../decisions/ADR-0405-status-and-live-location.md). The text below is what was asked at the time.
+
 ## Design sources read
 [`messenger_baseline.md`](../design-digests/messenger_baseline.md) (summary) and the first-release matrix of
 [`MESSENGER_BASELINE_V1.md`](../architecture/events/MESSENGER_BASELINE_V1.md), with the matching lines of ADR-0148 and

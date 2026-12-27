@@ -1,3 +1,9 @@
+# 2026-12-27 PHT — Status and live location (not released)
+
+- **Live location** ([ADR-0405](decisions/ADR-0405-status-and-live-location.md)): share where you are with one person for 15 minutes, 1 hour or 8 hours, with Stop on every screen. It only moves while OM is open on screen.
+- **Status** (same record): a short text to the people you pick, gone after a day. No views or reactions. Text only.
+- Not tried on a real phone. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-27 PHT — Group link setup says what comes next (not released)
 
 - **Joining by a group link**: someone setting up from a group link is told they can ask to join once set up. Nothing else changed.

@@ -45,6 +45,11 @@ fn running(m: &Msg, now_s: u64) -> Option<Live> {
     live_of(m).filter(|l| l.point.is_some() && l.until_s > now_s)
 }
 
+/// A live location of ours that has not been ended, even one whose time is up.
+fn unended(m: &Msg) -> Option<Live> {
+    running(m, 0)
+}
+
 /// A live location this device started and is still running: the one it may move.
 pub(crate) fn shared_here(m: &Msg, now_s: u64) -> Option<u64> {
     m.operation_id.as_ref()?;
@@ -239,7 +244,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let now_s = self.now_s();
         let Some(live) = self
             .message_of(conv, message_id)
-            .and_then(|m| running(m, now_s))
+            .and_then(unended)
         else {
             self.refuse(op, kind, RejectReason::Expired);
             return Ok(());

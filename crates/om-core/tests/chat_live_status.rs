@@ -293,3 +293,24 @@ fn an_older_beacon_still_gets_a_status_the_ordinary_way() {
     post(&mut p, "Hello all");
     assert_eq!(summary(&p.bob, &p.b).statuses.len(), 1);
 }
+
+#[test]
+fn a_share_whose_time_is_up_can_still_be_ended_so_its_last_place_goes() {
+    let mut p = active_pair();
+    start(&mut p, 900);
+    let message_id = summary(&p.alice, &p.a).live_shares[0].message_id.clone();
+    p.alice.clock.set(p.alice.clock.get() + 901_000);
+    let conversation_id = p.a_conv.clone();
+    alice_does(
+        &mut p,
+        IntentBody::StopLiveLocation {
+            conversation_id,
+            message_id,
+            note: "Live location ended".into(),
+        },
+    );
+    assert!(summary(&p.alice, &p.a).live_shares.is_empty());
+    let (live, text) = bob_live(&p);
+    assert!(live.point.is_none());
+    assert_eq!(text, "Live location ended");
+}

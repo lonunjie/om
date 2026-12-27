@@ -26,6 +26,10 @@ The names below are conceptual typed intents. Implementation APIs may use differ
 | `send-attachments-direct` | `SendAttachmentsDirect(conversation_id, attachments)` | oversize file offered straight to the other person; the message is sent at once and only the file waits (G-O1); shown only when the host reports a direct channel |
 | `withdraw-direct-offer` | `WithdrawDirectOffer(message_id)` | takes an unserved direct offer back; Core decides state |
 | `download-attachment` | `FetchAttachment(blob_id, policy)` | BlobID/ciphertext rules remain Core/storage authority |
+| `start-live-location` | `StartLiveLocation(conversation_id, point, duration)` (ADR-0405) | one-to-one; started by a press; 15 minutes, 1 hour or 8 hours |
+| `update-live-location` | `UpdateLiveLocation(conversation_id, message_id, point)` (ADR-0405) | sent by the app while on screen, only for a share this device started |
+| `stop-live-location` | `StopLiveLocation(conversation_id, message_id, note)` (ADR-0405) | a visible Stop, and at the end time |
+| `send-status` | `SendStatus(conversation_id, text, until)` (ADR-0405) | one per picked person; text only; a day |
 | `edit-message` | `EditMessage(target_event_id, rich_text)` | authorization/expiry checked by Core |
 | `set-read-receipts` | `SetReadReceipts(on)` (ADR-0388) | one switch for both directions, this device only; refused above Recommended |
 | `mark-conversation-seen` | `MarkConversationSeen(conversation_id)` (ADR-0388) | the chat is open in a visible window; does nothing while read receipts are off |

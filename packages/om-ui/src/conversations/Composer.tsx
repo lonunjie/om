@@ -144,17 +144,19 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
     return { handle, outcome: await firstOutcome(services, handle.operationId) };
   };
 
-  const sendLocation = async (fix: LocationFix): Promise<void> => {
+  /** `liveFor`: seconds to keep sharing for (ADR-0405); absent sends this one place. */
+  const sendLocation = async (fix: LocationFix, liveFor?: number): Promise<void> => {
     if (busy) return;
     setBusy(true);
     setNotice(null);
     try {
-      const key = `${String(fix.latE7)},${String(fix.lonE7)},${String(fix.accuracyM)}`;
+      const key = `${String(fix.latE7)},${String(fix.lonE7)},${String(fix.accuracyM)},${String(liveFor)}`;
       let intent = locInflight.current?.key === key ? locInflight.current.intent : null;
       if (intent === null) {
         const params: Record<string, unknown> = { conversationId, latE7: fix.latE7, lonE7: fix.lonE7 };
         if (fix.accuracyM !== undefined) params["accuracyM"] = Math.min(1_000_000, Math.max(1, Math.round(fix.accuracyM)));
-        const r = resolveIntent(services, "send-location", params);
+        if (liveFor !== undefined) { params["durationS"] = liveFor; params["note"] = att.live.note; }
+        const r = resolveIntent(services, liveFor === undefined ? "send-location" : "start-live-location", params);
         if (r.status !== "intent") { setNotice(copy.composer.sendFailed); return; }
         intent = r.intent;
         locInflight.current = { key, intent };
@@ -162,7 +164,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
       const { handle, outcome } = await settle(intent);
       if (!alive()) return;
       if (clearsDraft(outcome)) { locInflight.current = null; setSpot(null); onSent?.(handle); }
-      else if (outcome.kind === "Rejected") { locInflight.current = null; setSpot(null); setNotice(refusal(outcome.reason)); }
+      else if (outcome.kind === "Rejected") { locInflight.current = null; setSpot(null); setNotice(liveFor !== undefined && outcome.reason === "conflict" ? att.live.already : refusal(outcome.reason)); }
       else if (outcome.kind === "NeedsUserAction") setNotice(copy.composer.needsAction[outcome.action]);
     } catch {
       if (mounted.current) setNotice(copy.composer.sendFailed);
@@ -294,6 +296,13 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
               <div className="om-location-confirm__actions">
                 <Button variant="primary" disabled={busy} onClick={() => { void sendLocation(spot.fix); }}>{att.location.send}</Button>
                 <Button variant="quiet" disabled={busy} onClick={() => { setSpot(null); locInflight.current = null; }}>{att.location.cancel}</Button>
+              </div>
+              <div className="om-location-live" role="group" aria-label={att.live.offer}>
+                <p>{att.live.offer}</p>
+                {([[900, att.live.for15Minutes], [3600, att.live.for1Hour], [28800, att.live.for8Hours]] as const).map(([seconds, label]) => (
+                  <Button key={seconds} variant="secondary" disabled={busy} onClick={() => { void sendLocation(spot.fix, seconds); }}>{label}</Button>
+                ))}
+                <p className="om-location-confirm__point">{att.live.hint}</p>
               </div>
             </>
           )}

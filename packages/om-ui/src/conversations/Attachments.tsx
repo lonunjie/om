@@ -8,6 +8,7 @@ import { Icon } from "../shell/primitives/icons";
 import { ContactCard } from "./ContactCard";
 import type { AttachmentCopy, ContactCardCopy } from "./copy";
 import { resolveIntent, type ConversationServices } from "./services";
+import { LiveLocationCard } from "./LiveLocation";
 import { ViewOnceMessage } from "./ViewOnce";
 import "./conversations.css";
 
@@ -258,7 +259,9 @@ export function LinkPreviewCard({ card, copy }: { readonly card: LinkPreviewView
 }
 
 /** Everything a message carries besides its text. The text is always shown too (a card never replaces it). */
-export function MessageAttachments({ services, item, copy, renderWebp, reviewPack, onViewPhoto, conversationId, cardCopy }: {
+export function MessageAttachments({ services, item, copy, renderWebp, reviewPack, onViewPhoto, conversationId, cardCopy, outgoing }: {
+  /** Whether the message is ours, so a live location offers Stop (ADR-0405). */
+  readonly outgoing?: boolean | undefined;
   /** The words of a shared contact card, which only a 1:1 chat shows (ADR-0401). */
   readonly cardCopy?: ContactCardCopy | undefined;
   /** The 1:1 chat, which a view-once message needs to be opened. */
@@ -275,11 +278,12 @@ export function MessageAttachments({ services, item, copy, renderWebp, reviewPac
   const video = item.presentation?.videoNote;
   const link = item.presentation?.linkPreview;
   const contact = item.presentation?.contactCard;
+  const live = item.presentation?.liveLocation;
   // A view-once message shows its own row and nothing that would fetch, save or preview the file (ADR-0400).
   if (item.viewOnce !== undefined && conversationId !== undefined) {
     return <div className="om-attachments"><ViewOnceMessage services={services} conversationId={conversationId} item={item} once={item.viewOnce} copy={copy} /></div>;
   }
-  if (files.length === 0 && card === undefined && link === undefined && contact === undefined) return null;
+  if (files.length === 0 && card === undefined && link === undefined && contact === undefined && live === undefined) return null;
   return (
     <div className="om-attachments">
       {files.map((a) => {
@@ -297,6 +301,7 @@ export function MessageAttachments({ services, item, copy, renderWebp, reviewPac
         return file;
       })}
       {card === undefined ? null : <LocationCard card={card} copy={copy} />}
+      {live === undefined || conversationId === undefined ? null : <LiveLocationCard services={services} conversationId={conversationId} messageId={item.messageId} live={live} outgoing={outgoing === true} copy={copy} />}
       {link === undefined ? null : <LinkPreviewCard card={link} copy={copy} />}
       {contact === undefined || conversationId === undefined || cardCopy === undefined ? null : <ContactCard services={services} conversationId={conversationId} messageId={item.messageId} card={contact} copy={cardCopy} />}
     </div>

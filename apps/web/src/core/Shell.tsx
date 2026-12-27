@@ -24,6 +24,8 @@ import { PhotoPicker, PhotoSourceContext, type PreparedPhoto } from "@om/ui";
 import { GuestPhotoCard, photoCardDue, snoozePhotoCard, useMyPhoto, usePhotoCache } from "./photos";
 import { BeaconUpdate, FreeUse, MoreServices, PluginSettings, Portability, type BeaconUpdateServices, type FreeUseServices, type SecretCopyResult } from "@om/ui";
 import { useReadReceipts } from "./useReadReceipts";
+import { LiveSharing } from "./LiveSharing";
+import { useStatusArea } from "./useStatusArea";
 import { ContactSharingSetting, HeadingShift, LinkPreviewSetting, PresenceSetting, ReadReceiptsSetting } from "@om/ui";
 import { MessageSoundSetting, NotificationTypes } from "./NotificationTypes";
 import { useMessageSound } from "./messageSound";
@@ -535,6 +537,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   }, [seen, digests, selected]);
   const mentioned = useMemo(() => mentionedChats(groupRows.mentions, seen, selected), [groupRows, seen, selected]);
   const select = (id: ConversationId): void => { markUnread(id, false); go({ kind: "chats", chat: id }); };
+  const statusArea = useStatusArea(services, list.status === "ready" ? list.value : [], conversationCopy.status, select);
   const toChats = (): void => { back(CHATS); };
 
   // Omnibar (find or do) and the new-conversation sheet. Both are local: nothing typed in the Omnibar leaves this device.
@@ -1102,6 +1105,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const emptyInviteFirst = reconnectContacts.length === 0 && list.status === "ready" && list.value.length === 0 && groups.groups.length === 0 && groups.invites.length === 0 && heldGroups.held.invitations.length === 0 && heldGroups.held.overflow.invites === 0 && heldGroups.held.overflow.replies === 0 && invite !== undefined && incoming?.token == null && channelSurface.rows.length === 0;
   return (
     <>
+      <LiveSharing services={services} chats={list.status === "ready" ? list.value : []} location={capture?.location} copy={conversationCopy.attachments.live} onOpen={(id) => { select(id); }} />
       <AppShell
         {...common}
         conversationOpen={selected !== null}
@@ -1190,7 +1194,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                 <Button variant="quiet" onClick={() => { select(contact.id); }}>{callCopy.missedFrom(shownName(contact))}</Button>
               </div>;
             }) : null}
-            {showNotes && notesOn ? (
+            {statusArea.screen !== null ? statusArea.screen : showNotes && notesOn ? (
               <NotesScreen notes={notes} copy={conversationCopy} draft={drafts.get(NOTES_DRAFT_ID as ConversationId) ?? ""} onDraftChange={(next) => { writeDraft(NOTES_DRAFT_ID as ConversationId, next); }}
                 onAdd={(text) => { if (notes.length < MAX_NOTES) keepNotes([...notes, { id: crypto.randomUUID(), at: Date.now(), text }]); }}
                 onRemove={(id) => { keepNotes(notes.filter((n) => n.id !== id)); }}
@@ -1211,6 +1215,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               </section>
             ) : (
               <>
+                {statusArea.row}
                 {!foldersOn ? null : <FolderBar folders={folders} selectedId={folder?.id ?? null} onSelect={setFolderId} onEdit={() => { setFolderSheet({ chat: null }); }} copy={conversationCopy.folders} />}
                 <ConversationList key={`chats:${folder?.id ?? ""}`} organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(inFolder(withChannels(split.shown, channelSurface.rows), folder), pinned ?? new Set())} selectedId={selected} onSelect={select} copy={folder === undefined ? conversationCopy : { ...conversationCopy, list: { ...conversationCopy.list, empty: conversationCopy.folders.empty } }} digests={new Map([...digests, ...channelSurface.digests])} drafts={drafts} unread={new Map([...unread, ...channelSurface.unread])} marks={new Map([...groupRows.marks, ...channelSurface.marks])} markIcons={channelSurface.markIcons} sameNameCopy={groupsCopy.sameName} muted={mutedNow} mentioned={mentioned} />
                 {split.archived.length === 0 ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowArchived(true); }}>{conversationCopy.list.showArchived(split.archived.length)}</Button></div>}

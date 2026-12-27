@@ -129,6 +129,14 @@ const mentionsOf = (raw: unknown, text: string): readonly { readonly start: numb
 const validReactionKey = (k: string): boolean =>
   /\P{White_Space}/u.test(k) && !/[\p{Cc}\p{Cs}]/u.test(k) && new TextEncoder().encode(k).length <= 64;
 const exactly = (p: Rec, allowed: readonly string[]): boolean => Object.keys(p).every((k) => allowed.includes(k));
+/** A device fix in E7 degrees, or null when any part is out of range. */
+const liveFix = (p: Rec): { readonly latE7: number; readonly lonE7: number; readonly accuracyM?: number } | null => {
+  const lat = p["latE7"]; const lon = p["lonE7"]; const acc = p["accuracyM"];
+  const inRange = (v: unknown, max: number): v is number => typeof v === "number" && Number.isInteger(v) && Math.abs(v) <= max;
+  if (!inRange(lat, 900_000_000) || !inRange(lon, 1_800_000_000)) return null;
+  if (acc !== undefined && !(typeof acc === "number" && Number.isInteger(acc) && acc >= 1 && acc <= 1_000_000)) return null;
+  return { latE7: lat, lonE7: lon, ...(acc === undefined ? {} : { accuracyM: acc }) };
+};
 
 /** One Room setting with exactly one field of the expected type. Only what a screen offers is accepted: not `open` joining, not wider history, not a timer (ADR-0189 gives no durations or widening choices). */
 const MEMBER_RIGHTS: readonly GroupMemberRight[] = ["upload", "react", "pin", "change_info"];
@@ -571,6 +579,28 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const label = text(p["label"]); const note = text(p["note"]);
     if (label === null || note === null) return null;
     return { intent: (ctx, op) => ({ kind: "SendLocation", ctx, operationId: op, conversationId: asConversationId(c), latE7: lat, lonE7: lon, ...(acc === undefined ? {} : { accuracyM: acc }), ...(label === undefined ? {} : { label }), ...(note === undefined ? {} : { note }) }) };
+  } },
+  // Live location (ADR-0405): started by a press, moved while OM is open, ended by a press or at its time.
+  "start-live-location": { destructive: false, parse: (p) => {
+    const c = id(p["conversationId"]); const fix = liveFix(p); const d = p["durationS"]; const note = p["note"];
+    if (!exactly(p, ["conversationId", "latE7", "lonE7", "accuracyM", "durationS", "note"]) || !c || fix === null || (d !== 900 && d !== 3600 && d !== 28800)) return null;
+    if (note !== undefined && (typeof note !== "string" || note.length > 256)) return null;
+    return { intent: (ctx, op) => ({ kind: "StartLiveLocation", ctx, operationId: op, conversationId: asConversationId(c), ...fix, durationS: d, ...(note === undefined ? {} : { note }) }) };
+  } },
+  "update-live-location": { destructive: false, parse: (p) => {
+    const c = id(p["conversationId"]); const m = id(p["messageId"]); const fix = liveFix(p);
+    if (!exactly(p, ["conversationId", "messageId", "latE7", "lonE7", "accuracyM"]) || !c || !m || fix === null) return null;
+    return { intent: (ctx, op) => ({ kind: "UpdateLiveLocation", ctx, operationId: op, conversationId: asConversationId(c), messageId: asMessageId(m), ...fix }) };
+  } },
+  "stop-live-location": { destructive: false, parse: (p) => {
+    const c = id(p["conversationId"]); const m = id(p["messageId"]); const note = p["note"];
+    if (!exactly(p, ["conversationId", "messageId", "note"]) || !c || !m || typeof note !== "string" || note.trim() === "" || note.length > 256) return null;
+    return { intent: (ctx, op) => ({ kind: "StopLiveLocation", ctx, operationId: op, conversationId: asConversationId(c), messageId: asMessageId(m), note }) };
+  } },
+  "send-status": { destructive: false, parse: (p) => {
+    const c = id(p["conversationId"]); const t = p["text"]; const u = p["until"];
+    if (!exactly(p, ["conversationId", "text", "until"]) || !c || typeof t !== "string" || t.trim() === "" || Array.from(t).length > 500 || typeof u !== "number" || !Number.isSafeInteger(u) || u <= 0) return null;
+    return { intent: (ctx, op) => ({ kind: "SendStatus", ctx, operationId: op, conversationId: asConversationId(c), text: t, until: u }) };
   } },
   // One reaction of ours on a message: set or removed. The key is a Unicode token; Core validates it again (1 to 64 bytes, no control characters).
   "react-message": { destructive: false, parse: (p) => {

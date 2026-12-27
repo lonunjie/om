@@ -203,3 +203,7 @@ a.om-menu__row { text-decoration: none; }
 
 /* Guests sits right under the delivery service page: keep its heading clear of the button above. */
 .om-guests { margin-block-start: var(--om-space-4); }
+
+/* Shown on every screen while a live location is shared (ADR-0405). */
+.om-live-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--om-space-3); padding: var(--om-space-2) max(var(--om-space-4), env(safe-area-inset-right)) var(--om-space-2) max(var(--om-space-4), env(safe-area-inset-left)); border-block-end: 1px solid var(--om-color-border); background: var(--om-color-bg-surface); color: var(--om-color-text-primary); }
+.om-live-bar__what { display: flex; align-items: center; gap: var(--om-space-2); min-inline-size: 0; min-block-size: 2.75rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }

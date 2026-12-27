@@ -20,7 +20,7 @@ A one-shot location tells where someone was once. A live location tells where th
 
 ## Platform access
 
-The web app asks for location only when the person presses to share, and reads it only while the app is open and the share runs. No background permission is requested. A native shell that could read it in the background would need a new decision.
+The web app asks for location only when the person presses to share, and reads it only while the app is on screen and a share runs. No background permission is requested. A native shell that could read it in the background would need a new decision.
 
 ## Verification
 
