@@ -1,6 +1,6 @@
 // Runs on Firefox and WebKit (device-key path: no authenticator in headless runs). Chromium has its own specs.
 import { expect, test } from "@playwright/test";
-import { BUNDLE_URL, noPasskeys, onboard } from "./helpers.ts";
+import { BUNDLE_URL, noPasskeys, onboard, openSettings } from "./helpers.ts";
 
 test("onboarding with a passphrase, QR code, Settings > Devices and Recovery", async ({ page, browserName }, info) => {
   await noPasskeys(page);
@@ -12,7 +12,7 @@ test("onboarding with a passphrase, QR code, Settings > Devices and Recovery", a
   await page.getByRole("button", { name: "Show my QR" }).click();
   await expect(page.getByRole("figure", { name: "QR code for your invite" }).locator("svg path")).toBeVisible();
 
-  await page.getByRole("button", { name: "Settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Devices" }).click();
   await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
   await expect(page.getByText("No other devices are linked.")).toBeVisible();
