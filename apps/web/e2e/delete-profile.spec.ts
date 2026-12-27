@@ -75,11 +75,15 @@ test("the contact is told, the channel is gone from the Beacon, and the Beacon g
   await page.getByRole("button", { name: "Remove my Beacon too" }).click();
   await expect(page.getByRole("heading", { name: "Remove your Beacon for good" })).toBeVisible();
   expect(cloud.changes).toEqual([]);
+  // What setup made there for calls goes too; something of the person's own stays.
+  cloud.realtime.sfu_apps.push({ uid: "1".repeat(32), name: "OM calls (om-relay)" }, { uid: "2".repeat(32), name: "My own app" });
+  cloud.realtime.turn_keys.push({ uid: "3".repeat(32), name: "OM calls (om-relay)" });
   await page.getByRole("button", { name: "Sign in and remove it" }).click();
   await atSignIn(page, "Allow");
   await expect(page.getByRole("heading", { name: "Your Beacon is removed" })).toBeVisible({ timeout: 60_000 });
   expect(cloud.changes).toEqual([`DELETE /accounts/${"a".repeat(32)}/workers/scripts/om-relay?force=true`]);
   expect([...cloud.scripts]).toEqual(["my-site"]);
+  expect([cloud.realtime.sfu_apps.map((x) => x.name), cloud.realtime.turn_keys]).toEqual([["My own app"], []]);
   expect(cloud.revoked.count).toBe(1);
   // A reload says the same, and then this device starts afresh, with no Beacon.
   await page.reload();

@@ -4322,7 +4322,7 @@
     {
       "id": "ADR-0381",
       "title": "Setup turns on help for calls in the person's own account",
-      "status": "Accepted for engineering, by ADR-0379 (P-09: a choice that follows from it is made, not asked). Off in every build until OM's OAuth client l",
+      "status": "Accepted for engineering, by ADR-0379 (P-09: a choice that follows from it is made, not asked). On in the web build since 2026-12-28 (scope ",
       "date": "2026-12-25",
       "path": "decisions/ADR-0381-setup-turns-on-help-for-calls.md",
       "amends": [

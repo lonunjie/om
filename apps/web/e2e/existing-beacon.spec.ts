@@ -70,6 +70,8 @@ test("someone else uses this account: a second Beacon is made and the first is l
   await walkSetup(page, { name: "Maya" });
   const made = cloud.changes.map((c) => c.replace(/\/accounts\/a+\/workers/, "").replace(/om-relay-[a-z2-7]{16}/, "<new>"));
   expect(made).toEqual(["PUT /scripts/<new>", "POST /scripts/<new>/subdomain"]);
+  // The new Beacon got a forwarding app and a TURN key of its own (ADR-0381).
+  for (const kind of [cloud.realtime.sfu_apps, cloud.realtime.turn_keys]) expect(kind.map((x) => x.name)).toEqual([expect.stringMatching(/^OM calls \(om-relay-[a-z2-7]{16}\)$/)]);
 });
 
 test("a backup in the account of the main Beacon: refused by address and by sign-in, and one that is there already says so", async ({ page, context }) => {

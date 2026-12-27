@@ -2846,6 +2846,7 @@ export const leftBehindCopy = {
       "You sign in to Cloudflare first. While OM removes the Beacon, Cloudflare lets it manage every Worker (small online program) in your account, not only OM's. OM deletes only your Beacon and hands the permission back.",
       "The steps pass through OM's website for that minute. It keeps nothing.",
     ],
+    calls: "The permission also covers everything Cloudflare calls Realtime in your account. OM deletes only what it made there for your Beacon's calls.",
     devices: "A device of yours that has not opened OM since may not have heard yet that the profile is closed.",
     yes: "Sign in and remove it",
     no: "Back",

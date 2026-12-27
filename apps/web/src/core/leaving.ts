@@ -63,6 +63,8 @@ export type RemovalOutcome =
   | { readonly kind: "failed"; readonly reason: CloudflareSetupFailure | "unknown" | "still_there"; readonly revokeFailed: boolean; readonly detail?: string };
 
 export interface BeaconRemoval {
+  /** The sign-in also asks for the calls permission (ADR-0381), and the page says so. */
+  readonly asksForCalls?: boolean;
   readonly start: () => Promise<boolean>;
   readonly startPending: () => boolean;
   readonly isReturn: () => boolean;
@@ -177,6 +179,7 @@ export function createLeaving({ env, set, reconnect, signIn, secrets = createInd
     if (signIn === undefined || relayAddress(baseUrl) === undefined) return undefined;
     const session = createSignInSession({ ...signIn, origin: "beacon_remove" });
     return {
+      ...(signIn.profile.calls === undefined ? {} : { asksForCalls: true }),
       start: session.start,
       startPending: session.startPending,
       isReturn: session.isReturn,

@@ -77,7 +77,7 @@ export function LeftBehind({ leaving, left: first, onDone }: { readonly leaving:
         ) : null}
         {state.k === "confirm" ? (
           <>
-            <InfoMore line={c.confirm.body} more={c.confirm.more} label={c.confirm.info} />
+            <InfoMore line={c.confirm.body} more={removal?.asksForCalls === true ? [...c.confirm.more, c.confirm.calls] : c.confirm.more} label={c.confirm.info} />
             <Text as="p">{guests}</Text>
             {left.devices.ended > 0 ? <Text as="p">{c.confirm.devices}</Text> : null}
             <div className="om-onb__actions">
