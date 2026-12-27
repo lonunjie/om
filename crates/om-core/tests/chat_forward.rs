@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Forwarding a message into another chat (MESSENGER_BASELINE_V1 "Forwarding and provenance", EVENT_MODEL "Forwarding is
-//! new authorship"): a new message authored by the forwarder with the text alone; no reply link, no mention set and
-//! nothing naming the source chat travels.
+//! new authorship"): a new message authored by the forwarder with the source's words and files; no reply link, no mention
+//! set and nothing naming the source chat travels. Files are sealed again for the new message (ADR-0410).
 
 mod common;
 
 use om_core::api::*;
+use om_core::attach::{AttachError, Meta};
 use om_core::runtime::{LoopbackNetwork, Runtime, settle_all};
 
 fn ids(rt: &Runtime, c: &ProfileExecutionContext) -> Vec<String> {
@@ -155,6 +156,7 @@ fn a_forward_carries_the_text_alone_into_the_other_chat() {
             source_conversation_id: ab.clone(),
             message_id: src.clone(),
             conversation_id: ac.clone(),
+            attachments: vec![],
         },
     );
     settle(&mut alice, &mut bob, &mut carol);
@@ -205,6 +207,7 @@ fn an_unknown_message_or_chat_is_refused_and_nothing_is_sent() {
             source_conversation_id: ab.clone(),
             message_id: "msg-00".into(),
             conversation_id: ab.clone(),
+            attachments: vec![],
         },
     );
     alice.dispatch(
@@ -214,9 +217,172 @@ fn an_unknown_message_or_chat_is_refused_and_nothing_is_sent() {
             source_conversation_id: ab.clone(),
             message_id: src,
             conversation_id: "conv-nope".into(),
+            attachments: vec![],
         },
     );
     settle_all(&mut [(&mut alice, &a), (&mut bob, &b)]);
     assert_eq!(timeline(&alice, &a, &ab).len(), 1);
     assert_eq!(timeline(&bob, &b, &ba).len(), 1);
+}
+
+fn files_of(i: &TimelineItem) -> (String, Vec<AttachmentView>, Option<PresentationView>) {
+    match i {
+        TimelineItem::Incoming {
+            message_id,
+            attachments,
+            presentation,
+            ..
+        }
+        | TimelineItem::Outgoing {
+            message_id,
+            attachments,
+            presentation,
+            ..
+        } => (
+            message_id.clone(),
+            attachments.clone(),
+            presentation.clone(),
+        ),
+    }
+}
+
+fn file(rt: &mut Runtime, ctx: &ProfileExecutionContext, media_type: &str, n: u8) -> String {
+    let meta = Meta {
+        media_type: media_type.into(),
+        filename: Some(format!("f{n}")),
+        duration_ms: media_type.starts_with("audio/").then_some(1500),
+        ..Default::default()
+    };
+    let bytes = vec![n; 3000];
+    rt.prepare_attachment(ctx, &bytes, meta).unwrap().blob_id
+}
+
+#[test]
+fn a_forward_with_files_seals_each_again_and_takes_no_other_file() {
+    let net = LoopbackNetwork::default();
+    let mut alice = Runtime::new("alice", &net);
+    let mut bob = Runtime::new("bob", &net);
+    let mut carol = Runtime::new("carol", &net);
+    let a = common::create_profile(&mut alice, "p-a", "Alice");
+    let b = common::create_profile(&mut bob, "p-b", "Bob");
+    let c = common::create_profile(&mut carol, "p-c", "Carol");
+    let (ab, ba) = connect(&mut alice, &a, &mut bob, &b, "ab");
+    let (ac, ca) = connect(&mut alice, &a, &mut carol, &c, "ac");
+
+    let voice = file(&mut bob, &b, "audio/ogg", 1);
+    let doc = file(&mut bob, &b, "application/pdf", 2);
+    bob.dispatch(
+        &b,
+        "s",
+        IntentBody::SendAttachments {
+            conversation_id: ba.clone(),
+            draft: Draft {
+                text: "two files".into(),
+                reply_to: None,
+            },
+            attachments: vec![
+                AttachmentInput {
+                    blob_id: voice,
+                    voice_note: Some(VoiceNoteInput {
+                        waveform: Some("07".repeat(32)),
+                    }),
+                    video_note: false,
+                },
+                AttachmentInput {
+                    blob_id: doc,
+                    voice_note: None,
+                    video_note: false,
+                },
+            ],
+        },
+    );
+    settle_all(&mut [(&mut alice, &a), (&mut bob, &b), (&mut carol, &c)]);
+    let (src, source_files, source_shown) = files_of(&timeline(&alice, &a, &ab)[0]);
+    assert_eq!(source_files.len(), 2);
+
+    let forward = |attachments: Vec<String>| IntentBody::ForwardMessage {
+        source_conversation_id: ab.clone(),
+        message_id: src.clone(),
+        conversation_id: ac.clone(),
+        attachments,
+    };
+    let rejected =
+        |rt: &Runtime, op: &str| matches!(rt.outcome(&a, op), Some(OutcomeClass::Rejected { .. }));
+    // No copies, one copy, the two in the wrong order, and a file that is not a copy are all refused.
+    let first = alice
+        .prepare_forward(&a, &ab, &src, &src, 0)
+        .unwrap()
+        .blob_id;
+    let second = alice
+        .prepare_forward(&a, &ab, &src, &src, 1)
+        .unwrap()
+        .blob_id;
+    let other = file(&mut alice, &a, "application/pdf", 9);
+    for (op, copies) in [
+        ("none", vec![]),
+        ("one", vec![first.clone()]),
+        ("swapped", vec![second.clone(), first.clone()]),
+        ("other", vec![first.clone(), other]),
+    ] {
+        alice.dispatch(&a, op, forward(copies));
+        assert!(rejected(&alice, op), "{op}");
+    }
+    alice.dispatch(&a, "fw", forward(vec![first.clone(), second]));
+    assert!(!rejected(&alice, "fw"));
+    settle_all(&mut [(&mut alice, &a), (&mut bob, &b), (&mut carol, &c)]);
+
+    let got = timeline(&carol, &c, &ca);
+    assert_eq!(got.len(), 1);
+    assert_eq!(parts(&got[0]).1, "two files");
+    let (id, files, shown) = files_of(&got[0]);
+    assert_ne!(id, src);
+    assert_eq!(shown, source_shown, "the voice note stays a voice note");
+    for (i, f) in files.iter().enumerate() {
+        assert_ne!(f.blob_id, source_files[i].blob_id, "a new object");
+        assert_eq!(f.filename, source_files[i].filename);
+        assert_eq!(
+            carol.fetch_attachment(&c, &id, i).unwrap().plaintext,
+            vec![i as u8 + 1; 3000]
+        );
+    }
+    // A copy is used once.
+    alice.dispatch(&a, "again", forward(vec![first]));
+    assert!(rejected(&alice, "again"));
+
+    // Bytes that are not the source file's, and a message that disappears, give no copy.
+    assert_eq!(
+        alice.prepare_forward(&a, &ab, "msg-00", &src, 0).err(),
+        Some(AttachError::NotFound)
+    );
+    alice.dispatch(
+        &a,
+        "timer",
+        IntentBody::SetDisappearingTimer {
+            conversation_id: ab.clone(),
+            seconds: 86400,
+        },
+    );
+    let photo = file(&mut alice, &a, "image/png", 3);
+    alice.dispatch(
+        &a,
+        "gone",
+        IntentBody::SendAttachments {
+            conversation_id: ab.clone(),
+            draft: Draft {
+                text: String::new(),
+                reply_to: None,
+            },
+            attachments: vec![AttachmentInput {
+                blob_id: photo,
+                voice_note: None,
+                video_note: false,
+            }],
+        },
+    );
+    settle_all(&mut [(&mut alice, &a), (&mut bob, &b), (&mut carol, &c)]);
+    let (gone, ..) = files_of(timeline(&alice, &a, &ab).last().unwrap());
+    assert_eq!(
+        alice.prepare_forward(&a, &ab, &gone, &gone, 0).err(),
+        Some(AttachError::Invalid)
+    );
 }

@@ -237,6 +237,7 @@ fn text_is_forwarded_into_and_out_of_a_group_and_a_link_preview_goes_with_its_me
                 source_conversation_id: from.into(),
                 message_id: message_id.into(),
                 conversation_id: to.into(),
+                attachments: vec![],
             },
         );
     };
@@ -260,6 +261,47 @@ fn text_is_forwarded_into_and_out_of_a_group_and_a_link_preview_goes_with_its_me
     assert_eq!(outcome(&ps[1], "in"), Some(OutcomeClass::Committed));
     drain(&mut ps, 1);
     assert_eq!(messages(&ps[0], &conv).last().unwrap().text, "plain");
+}
+
+#[test]
+fn a_groups_file_is_forwarded_sealed_again_into_a_chat_and_back_into_the_group() {
+    let (mut ps, conv) = pair();
+    let photo = prepare(&mut ps[0], "image/png", b"a photo");
+    send(&mut ps[0], "files", &conv, "look", vec![file(photo)]);
+    flush_net(&mut ps[0]);
+    drain(&mut ps, 0);
+    let got = messages(&ps[1], &conv).pop().unwrap();
+    let (reference, files) = got.attachment_view.unwrap();
+    let direct = ps[1].rels[&0].clone();
+    for (op, to) in [("to-chat", direct), ("to-group", hex(&conv))] {
+        let bob = &mut ps[1];
+        let copy = bob
+            .rt
+            .prepare_forward(&bob.ctx, &hex(&conv), &got.id, &reference, 0)
+            .unwrap()
+            .blob_id;
+        assert_ne!(copy, files[0].blob_id);
+        bob.rt.dispatch(
+            &bob.ctx,
+            op,
+            IntentBody::ForwardMessage {
+                source_conversation_id: hex(&conv),
+                message_id: got.id.clone(),
+                conversation_id: to,
+                attachments: vec![copy],
+            },
+        );
+        flush_net(bob);
+        let got = outcome(bob, op);
+        assert!(!matches!(got, Some(OutcomeClass::Rejected { .. })), "{op}");
+    }
+    drain(&mut ps, 1);
+    let back = messages(&ps[0], &conv).pop().unwrap();
+    assert_eq!(back.text, "look");
+    let (id, _) = back.attachment_view.unwrap();
+    let alice = &mut ps[0];
+    let opened = alice.rt.fetch_attachment(&alice.ctx, &id, 0);
+    assert_eq!(opened.unwrap().plaintext, b"a photo");
 }
 
 /// ADR-0404: each member opens a view-once file once; its sender never.

@@ -277,12 +277,14 @@ pub enum IntentBody {
     /// Forward a shown message of one chat into another (MESSENGER_BASELINE_V1 "Forwarding and provenance"): a new
     /// `message.create` authored by us in `conversation_id`, carrying only the message's text. Nothing of the source
     /// travels: no ConversationID, EventID, author, reply link or mention set (a mention's label stays as plain text).
-    /// A message with files, a place or a sticker is refused for now (`Invalid`): its media would have to be fetched
-    /// and sealed again for the destination. Either conversation may be a group (ADR-0368).
+    /// Files are sealed again for the new message first (`prepare_forward_attachment`, ADR-0410) and named here, one for
+    /// each file of the source. A place or a sticker is refused (`Invalid`). Either conversation may be a group (ADR-0368).
     ForwardMessage {
         source_conversation_id: ConversationId,
         message_id: MessageId,
         conversation_id: ConversationId,
+        #[serde(default)]
+        attachments: Vec<String>,
     },
     RetryDelivery {
         message_id: MessageId,

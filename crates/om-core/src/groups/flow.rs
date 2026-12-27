@@ -4120,23 +4120,6 @@ impl AppState {
             .is_ok_and(|g| g.policy.disappearing_timer.is_some_and(|t| t > 0))
     }
 
-    /// The text of a group message that may be forwarded (ADR-0315): shown, not disappearing, and text alone.
-    pub(crate) fn group_forwardable_text(&self, room: &str, id: &str) -> Option<Result<&str, ()>> {
-        let m = self
-            .group_msgs
-            .get(room)?
-            .iter()
-            .find(|m| m.id == id && !m.deleted)?;
-        let plain = m.poll.is_none()
-            && m.expires_at_s == 0
-            && !m.text.trim().is_empty()
-            && !self
-                .group_attachments
-                .get(room)
-                .is_some_and(|a| a.contains_key(id));
-        Some(if plain { Ok(m.text.as_str()) } else { Err(()) })
-    }
-
     /// Whether this member can still open a view-once message of this Room (ADR-0404).
     pub(crate) fn group_view_once_openable(&self, room: &str, id: &str) -> bool {
         self.group_msgs.get(room).is_some_and(|log| {

@@ -36,6 +36,7 @@ mod group_links;
 pub(crate) use blobs::{presentation_of, read_attachments};
 pub use expressive::RoomUpload;
 pub(crate) use group_links::link_op;
+mod forward;
 mod group_lane;
 #[cfg(feature = "local-delivery")]
 pub(crate) mod lan_delivery;
@@ -1108,12 +1109,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 source_conversation_id,
                 message_id,
                 conversation_id,
+                attachments,
             } => {
                 return self.forward_message(
                     op,
                     source_conversation_id,
                     message_id,
                     conversation_id,
+                    attachments,
                 );
             }
             IntentBody::SendExpressive {
@@ -1134,14 +1137,21 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     &draft.text,
                     attachments,
                     draft.reply_to.as_deref(),
-                    false,
+                    "SendAttachments",
                 );
             }
             IntentBody::SendViewOnce {
                 conversation_id,
                 attachments,
             } => {
-                return self.send_attachments(op, conversation_id, "", attachments, None, true);
+                return self.send_attachments(
+                    op,
+                    conversation_id,
+                    "",
+                    attachments,
+                    None,
+                    "SendViewOnce",
+                );
             }
             IntentBody::ConsumeViewOnce {
                 conversation_id,
@@ -2043,65 +2053,6 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             reply_to,
             &[],
         )
-    }
-
-    /// Forward a shown message into another chat (MESSENGER_BASELINE_V1 "Forwarding and provenance"; EVENT_MODEL
-    /// "Forwarding is new authorship"). The new message is composed exactly like a typed one, from the source's text
-    /// alone: no reply link, no mention set (labels stay as plain text) and nothing that names the source chat, message
-    /// or author. A message with attachments or presentation extensions is refused (`Invalid`) until its media can be
-    /// sealed again for the destination, and so is a disappearing or view-once one; a deleted, hidden or unknown one is
-    /// `NotFound`.
-    fn forward_message(
-        &mut self,
-        op: &OperationId,
-        source_conv: &str,
-        message_id: &str,
-        conv: &str,
-    ) -> Result<(), CoreError> {
-        let kind = "ForwardMessage";
-        // A disappearing or view-once message never outlives its own terms in another chat.
-        let source = if self.st.app.groups.contains_key(source_conv) {
-            self.st
-                .app
-                .group_forwardable_text(source_conv, message_id)
-                .map(|t| t.map(str::to_owned))
-        } else {
-            self.st
-                .app
-                .relationships
-                .get(source_conv)
-                .and_then(|r| {
-                    r.messages
-                        .iter()
-                        .find(|m| m.id == message_id && !m.lane && !m.deleted)
-                })
-                .map(|m| {
-                    let plain = m.attachments.is_empty()
-                        && m.ext.is_none()
-                        && !m.text.trim().is_empty()
-                        && !matches!(
-                            m.social.retention,
-                            Some(HistoryRetention::Disappearing | HistoryRetention::ViewOnce)
-                        );
-                    if plain { Ok(m.text.clone()) } else { Err(()) }
-                })
-        };
-        let text = match source {
-            Some(Ok(text)) => text,
-            refused => {
-                let reason = if refused.is_some() {
-                    RejectReason::Invalid
-                } else {
-                    RejectReason::NotFound
-                };
-                self.record(op, kind, OutcomeClass::Rejected { reason }, None);
-                return Ok(());
-            }
-        };
-        if self.st.app.groups.contains_key(conv) {
-            return self.send_room_text(op, kind, conv, &text, None, &[], None);
-        }
-        self.compose(op, kind, conv, Some(&text), vec![], None, None, &[])
     }
 
     /// Set a 1:1 chat's disappearing timer (ADR-0318). Only an active, unblocked chat has one; any value other than

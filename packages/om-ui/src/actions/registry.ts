@@ -620,11 +620,13 @@ const SPECS: Readonly<Record<string, Spec>> = {
     return { intent: (ctx, op) => ({ kind: "DeleteMessage", ctx, operationId: op, conversationId: asConversationId(c), messageId: asMessageId(m) }) };
   } },
   // Forward one shown message into another chat (MESSENGER_BASELINE_V1 "Forwarding and provenance"). Core sends a new message
-  // of ours with the text alone; nothing naming the source chat, message or author goes with it.
+  // of ours with the words and the files sealed again (ADR-0410); nothing naming the source chat, message or author goes with it.
   "forward-message": { destructive: false, parse: (p) => {
-    const s = id(p["sourceConversationId"]); const m = id(p["messageId"]); const c = id(p["conversationId"]);
-    if (!exactly(p, ["sourceConversationId", "messageId", "conversationId"]) || !s || !m || !c) return null;
-    return { intent: (ctx, op) => ({ kind: "ForwardMessage", ctx, operationId: op, sourceConversationId: asConversationId(s), messageId: asMessageId(m), conversationId: asConversationId(c) }) };
+    const s = id(p["sourceConversationId"]); const m = id(p["messageId"]); const c = id(p["conversationId"]); const a = p["attachments"];
+    if (!exactly(p, ["sourceConversationId", "messageId", "conversationId", "attachments"]) || !s || !m || !c) return null;
+    if (a !== undefined && (!Array.isArray(a) || a.length < 1 || a.length > 8 || !a.every((b) => id(b) !== null))) return null;
+    const blobs = a as readonly string[] | undefined;
+    return { intent: (ctx, op) => ({ kind: "ForwardMessage", ctx, operationId: op, sourceConversationId: asConversationId(s), messageId: asMessageId(m), conversationId: asConversationId(c), ...(blobs === undefined ? {} : { attachments: blobs }) }) };
   } },
   "retry-message": { destructive: false, parse: (p) => {
     const m = id(p["messageId"]);

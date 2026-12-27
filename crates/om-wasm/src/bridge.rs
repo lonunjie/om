@@ -590,6 +590,15 @@ enum Command {
         plaintext: String,
         meta: Meta,
     },
+    /// One file of a message being forwarded (ADR-0410): Core opens `ciphertext` with the source's reference and seals the
+    /// same bytes again. Answers as `PrepareAttachment`; the plaintext never leaves Core.
+    PrepareForwardAttachment {
+        ctx: ProfileExecutionContext,
+        source_conversation_id: String,
+        message_id: String,
+        index: usize,
+        ciphertext: String,
+    },
     /// The ciphertext of a prepared or outgoing attachment again from its plaintext (a host that lost its staged bytes).
     RestageAttachment {
         ctx: ProfileExecutionContext,
@@ -3025,6 +3034,27 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                         json!({ "prepared": enc(&prepared), "commit": enc(&step.commit) })
                     }
                     // A refusal can still carry a commit (housekeeping the same transition did); the host finishes it.
+                    Err(e) => json!({ "refused": enc(&e), "commit": enc(&step.commit) }),
+                })
+            }
+            Command::PrepareForwardAttachment {
+                ctx,
+                source_conversation_id,
+                message_id,
+                index,
+                ciphertext,
+            } => {
+                let (out, step) = self.core()?.prepare_forward_attachment(
+                    &ctx,
+                    &source_conversation_id,
+                    &message_id,
+                    index,
+                    &unhex(&ciphertext)?,
+                )?;
+                Ok(match out {
+                    Ok(prepared) => {
+                        json!({ "prepared": enc(&prepared), "commit": enc(&step.commit) })
+                    }
                     Err(e) => json!({ "refused": enc(&e), "commit": enc(&step.commit) }),
                 })
             }

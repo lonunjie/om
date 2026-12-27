@@ -4626,6 +4626,16 @@
         "ADR-0408"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0410",
+      "title": "Forwarding a message with files (delegated; additive)",
+      "status": "Accepted (delegated design decision; additive). It makes no security claim: the beta keeps saying \"not independently audited; no security cl",
+      "date": "2026-12-27",
+      "path": "decisions/ADR-0410-forwarding-files.md",
+      "amends": [],
+      "index_title": "Forwarding a message with files",
+      "amended_by": []
     }
   ]
 }

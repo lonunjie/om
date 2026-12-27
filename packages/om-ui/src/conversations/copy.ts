@@ -118,6 +118,8 @@ export interface ConversationCopy {
     readonly to: (name: string) => string;
     readonly none: string;
     readonly cancel: string;
+    /** Shown while the message's files are fetched and sealed for the other chat. */
+    readonly preparing: string;
     /** Said once it went: "Forwarded to Maria". */
     readonly done: (name: string) => string;
     readonly failed: string;

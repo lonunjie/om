@@ -1555,6 +1555,36 @@ impl<R: RngCore + CryptoRng> Core<R> {
         ))
     }
 
+    /// Seal a file of a shown message again, to forward it (ADR-0410). `ciphertext` is what `attachment_fetch` gave; Core
+    /// opens it against that message's own reference, so the plaintext never leaves Core. Like [`Core::prepare_attachment`]
+    /// otherwise.
+    pub fn prepare_forward_attachment(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        source_conversation_id: &str,
+        message_id: &str,
+        index: usize,
+        ciphertext: &[u8],
+    ) -> Result<(Result<PreparedAttachment, crate::attach::AttachError>, Step), CoreError> {
+        self.slot(ctx)?;
+        let (out, commit) = self.txn(&ctx.profile_id, |tx| {
+            Ok(tx.prepare_forward(
+                tx.blob_limits,
+                source_conversation_id,
+                message_id,
+                index,
+                ciphertext,
+            ))
+        })?;
+        Ok((
+            out,
+            Step {
+                commit,
+                handle: None,
+            },
+        ))
+    }
+
     /// Ask the account's other devices to put back a file one of them sent, after the Beacon stopped holding it
     /// (ADR-0407). `false` when the file was not sent by another device of ours, or there is none to ask.
     pub fn ask_for_file(

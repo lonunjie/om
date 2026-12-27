@@ -1,4 +1,4 @@
-import type { MessageId, ProfileExecutionContext } from "./ids";
+import type { ConversationId, MessageId, ProfileExecutionContext } from "./ids";
 
 /** What the sender knows about a file besides its bytes (untrusted display data on the receiving side). */
 export interface AttachmentMeta {
@@ -28,6 +28,16 @@ export type AttachmentPrepareResult =
   | { readonly ok: true; readonly blobId: string }
   | { readonly ok: false; readonly refusal: AttachmentRefusal };
 
+/** The file of an existing message, for forwarding it (ADR-0410). */
+export interface ForwardedFile {
+  readonly sourceConversationId: ConversationId;
+  /** The source message, as `ForwardMessage` names it. */
+  readonly messageId: MessageId;
+  /** The id `open` takes for that message's files (in a group, `attachmentMessageId`). */
+  readonly fileMessageId: MessageId;
+  readonly index: number;
+}
+
 export type AttachmentOpenResult =
   | { readonly ok: true; readonly bytes: Uint8Array; readonly mediaType: string; readonly filename?: string }
   | { readonly ok: false; readonly refusal: AttachmentRefusal };
@@ -46,6 +56,11 @@ export interface AttachmentApi {
    * typed reason when the file would fit the delivery service (use `prepare`) or cannot be sent at all.
    */
   prepareDirect?(ctx: ProfileExecutionContext, bytes: Uint8Array, meta: AttachmentMeta): Promise<AttachmentPrepareResult>;
+  /**
+   * Seal one file of a message again for `ForwardMessage` (ADR-0410): Core fetches, checks and re-seals it, and the bytes
+   * never reach the UI in the clear.
+   */
+  prepareForward?(ctx: ProfileExecutionContext, file: ForwardedFile): Promise<AttachmentPrepareResult>;
   /** Fetch from the sender's store, check the digest, decrypt. Resolves with a typed refusal, never partial content. */
   open(ctx: ProfileExecutionContext, messageId: MessageId, index: number): Promise<AttachmentOpenResult>;
 }

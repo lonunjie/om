@@ -370,6 +370,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             id.clone(),
             PreparedBlob {
                 expressive: None,
+                forward_of: None,
                 rec: AttachRec {
                     blob_id: id.clone(),
                     reference: hex(&cbor::encode(&r.to_v())).into(),
@@ -449,6 +450,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             id.clone(),
             PreparedBlob {
                 expressive: None,
+                forward_of: None,
                 rec: AttachRec {
                     blob_id: id.clone(),
                     reference: hex(&cbor::encode(&r.to_v())).into(),
@@ -621,13 +623,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         text: &str,
         inputs: &[AttachmentInput],
         reply_to: Option<&str>,
-        view_once: bool,
+        // The intent this send answers: `SendViewOnce` alone sends view-once (ADR-0400); a forward names itself.
+        kind: &str,
     ) -> Result<(), CoreError> {
-        let kind = if view_once {
-            "SendViewOnce"
-        } else {
-            "SendAttachments"
-        };
+        let view_once = kind == "SendViewOnce";
         let reject =
             |s: &mut Self, reason| s.record(op, kind, OutcomeClass::Rejected { reason }, None);
         if inputs.is_empty() || inputs.len() > attach::MAX_ATTACHMENTS {

@@ -3,14 +3,14 @@
 // identity), polls mailboxes, and fans changes out to observers and subscribers.
 import { captureProfileContext, isTerminalOutcome, PACK_FILE_MAX_BYTES } from "@om/platform-api";
 import type {
-  CallRoute, CallView, AttachmentApi, AttachmentLimits, AttachmentMeta, AttachmentOpenResult, AttachmentPrepareResult, AttachmentRefusal,
+  CallRoute, CallView, AttachmentApi, AttachmentLimits, AttachmentMeta, AttachmentOpenResult, AttachmentPrepareResult, AttachmentRefusal, ForwardedFile,
   CoreClient, CoreIntent, CoreQuery, DecodedExpressive, ExpressiveApi, ExpressivePackInput, ExpressivePackIntent, ExpressivePackQuery, ExpressiveQueryResult, ExpressiveSource, OpenedExpressive, ValidatedExpressiveAsset, EncryptedKv, GroupApi, GroupCallKeyChange, GroupCallView, GroupDetailView, GroupId, GroupEvent, GroupOutbound, GroupInviteView, GroupLinkPreview, GroupMessageView, GroupNoticeView, GroupRejoinView, GroupScopeView, GroupTopicView, GroupStep, GroupSummaryView, HomeSummary, OperationHandle, OperationId, OutcomeClass, PendingOperationView,
   ProfileExecutionContext, ProfileId, QueryResult, RecoveryStatusView, Unsubscribe,
 } from "@om/platform-api";
 import { asConversationId, asProfileGeneration, asProfileId } from "@om/platform-api";
 import type { MessageId } from "@om/platform-api";
 import type { ChannelOp, ChannelReply } from "./channels";
-import type { BackupHeader, BackupPlan, BlobLimits, RecoveryPlace, Commit, DirectFetchProgress, DirectFrame, ImportSummary, Inbound, NetOp, NetResult, PollTarget, Provider, DepositRevocation, QueueRetirement, RoomRouteMint, RoomRouteOffer, Record as CoreRecord } from "./types";
+import type { BackupHeader, BackupPlan, BlobLimits, RecoveryPlace, Commit, DirectFetchProgress, DirectFrame, ImportSummary, Inbound, NetCall, NetOp, NetResult, PollTarget, Provider, DepositRevocation, QueueRetirement, RoomRouteMint, RoomRouteOffer, Record as CoreRecord } from "./types";
 import { CoreCallError, CoreStorageError, fromHex, toHex } from "./types";
 import { MAX_WASM_COMMAND_BYTES, type WasmCore } from "./wasm";
 import { createGroupDriver } from "./groups-driver";
@@ -573,6 +573,24 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     });
     if (asked) kick(ctx.profileId);
     return asked;
+  }
+
+  /** A sealed file from its store; where it is gone and we sent it from another device, that device is asked (ADR-0407). */
+  async function fetchSealed(ctx: ProfileExecutionContext, call: NetCall, messageId: MessageId, index: number): Promise<{ readonly ok: true; readonly bytes: string } | { readonly ok: false; readonly refusal: AttachmentRefusal }> {
+    let got: NetResult;
+    try { got = await provider.perform(call); } catch { got = { result: "err", error: { kind: "unavailable" } }; }
+    if (got.result === "bytes") return { ok: true, bytes: got.bytes };
+    const e = got.result === "err" ? got.error : { kind: "unavailable" as const };
+    if (e.kind === "not_found" && (await askOwnDevices(ctxOf(ctx), messageId, index))) return { ok: false, refusal: { error: "asked_own_device" } };
+    return { ok: false, refusal: { error: e.kind === "not_found" ? "not_found" : "unavailable" } };
+  }
+
+  /** The end of every seal: durable first, then the sealed bytes staged for the upload. */
+  async function keepPrepared(ctx: ProfileExecutionContext, r: PrepareJson): Promise<AttachmentPrepareResult> {
+    await commit(r.commit, ctx); // the identities are durable before the sealed bytes are used
+    if (r.prepared === undefined) return { ok: false, refusal: refusalOf(r.refused) };
+    if (!(await stage(ctx.profileId, r.prepared.blobId, fromHex(r.prepared.ciphertext)))) return { ok: false, refusal: { error: "unavailable" } };
+    return { ok: true, blobId: r.prepared.blobId };
   }
 
   // ---------------------------------------------------------------------------------------------- client
@@ -1159,14 +1177,22 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     attachments: {
       limits: () => limits,
       refreshLimits,
+      async prepareForward(ctx, file: ForwardedFile): Promise<AttachmentPrepareResult> {
+        await ensureLimits();
+        const plan = core.call({ cmd: "attachment_fetch", ctx: ctxOf(ctx), messageId: file.fileMessageId, index: file.index }) as OpenJson;
+        if (plan.call === undefined) return { ok: false, refusal: refusalOf(plan.refused) };
+        const got = await fetchSealed(ctx, plan.call, file.fileMessageId, file.index);
+        if (!got.ok) return got;
+        return exclusive(async () => {
+          const r = core.call({ cmd: "prepare_forward_attachment", ctx: ctxOf(ctx), sourceConversationId: file.sourceConversationId, messageId: file.messageId, index: file.index, ciphertext: got.bytes }) as PrepareJson;
+          return keepPrepared(ctx, r);
+        });
+      },
       async prepare(ctx, bytes, meta: AttachmentMeta): Promise<AttachmentPrepareResult> {
         await ensureLimits();
         return exclusive(async () => {
           const r = core.call({ cmd: "prepare_attachment", ctx: ctxOf(ctx), plaintext: toHex(bytes), meta }) as PrepareJson;
-          await commit(r.commit, ctx); // the identities are durable before the sealed bytes are used
-          if (r.prepared === undefined) return { ok: false, refusal: refusalOf(r.refused) };
-          if (!(await stage(ctx.profileId, r.prepared.blobId, fromHex(r.prepared.ciphertext)))) return { ok: false, refusal: { error: "unavailable" } };
-          return { ok: true, blobId: r.prepared.blobId };
+          return keepPrepared(ctx, r);
         });
       },
       async prepareDirect(ctx, bytes, meta: AttachmentMeta): Promise<AttachmentPrepareResult> {
@@ -1204,14 +1230,8 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
           }
           return { ok: false, refusal: refusalOf(plan.refused) };
         }
-        let got: NetResult;
-        try { got = await provider.perform(plan.call); } catch { got = { result: "err", error: { kind: "unavailable" } }; }
-        if (got.result !== "bytes") {
-          const e = got.result === "err" ? got.error : { kind: "unavailable" as const };
-          // ADR-0407: a file this person sent from another of their devices can be put back by that device.
-          if (e.kind === "not_found" && (await askOwnDevices(ctxOf(ctx), messageId, index))) return { ok: false, refusal: { error: "asked_own_device" } };
-          return { ok: false, refusal: { error: e.kind === "not_found" ? "not_found" : "unavailable" } };
-        }
+        const got = await fetchSealed(ctx, plan.call, messageId, index);
+        if (!got.ok) return got;
         const o = core.call({ cmd: "open_attachment", ctx: ctxOf(ctx), messageId, index, ciphertext: got.bytes }) as OpenJson;
         if (o.opened === undefined) return { ok: false, refusal: refusalOf(o.refused) };
         return { ok: true, bytes: fromHex(o.opened.plaintext), mediaType: o.opened.mediaType, ...(o.opened.filename ? { filename: o.opened.filename } : {}) };

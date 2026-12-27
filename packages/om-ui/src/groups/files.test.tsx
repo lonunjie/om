@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asConversationId, asMessageId, asOperationId, asPersonId, asProfileId } from "@om/platform-api";
+import { type AttachmentApi, asConversationId, asMessageId, asOperationId, asPersonId, asProfileId } from "@om/platform-api";
 import type { CoreIntent, FilesApi, GroupDetailView, GroupMessageView, MicrophoneApi, OutcomeClass, PickedFile } from "@om/platform-api";
 import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
@@ -179,16 +179,36 @@ describe("a group's files, cards and forwarding", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
-  it("forwards text alone to a chat, and offers it for no file or card", async () => {
+  it("forwards words and files to a chat, sealing each file again first, and offers no card", async () => {
     const s = await setup((d) => d, [photo, card, plain]);
     render(<GroupChat services={s.services} copy={copy} groupId={s.gid} chats={[]} onLeft={() => undefined} attachmentCopy={att} forwardCopy={testCopy.forward} />);
     const forward = screen.getAllByRole("button", { name: new RegExp(`^${testCopy.forward.action}:`) });
-    expect(forward).toHaveLength(1);
+    expect(forward).toHaveLength(2);
     await userEvent.click(screen.getByRole("button", { name: `${testCopy.forward.action}: Lunch at noon` }));
     await userEvent.click(within(screen.getByRole("group", { name: testCopy.forward.title })).getByRole("button", { name: testCopy.forward.to("Ana") }));
     expect(s.sent).toEqual([expect.objectContaining({ kind: "ForwardMessage", sourceConversationId: s.gid, messageId: "t1", conversationId: ANA })]);
     s.settle({ kind: "Committed" });
     expect(await screen.findByText(testCopy.forward.done("Ana"))).toBeTruthy();
+  });
+
+  it("forwards a group's photo under the id that opens it, and says why when it cannot be fetched", async () => {
+    const s = await setup((d) => d, [photo]);
+    const again = vi.fn<NonNullable<AttachmentApi["prepareForward"]>>()
+      .mockResolvedValueOnce({ ok: true, blobId: "cd".repeat(32) }).mockResolvedValueOnce({ ok: false, refusal: { error: "not_found" } });
+    Object.assign(s.services.client.attachments as AttachmentApi, { prepareForward: again });
+    render(<GroupChat services={s.services} copy={copy} groupId={s.gid} chats={[]} onLeft={() => undefined} attachmentCopy={att} forwardCopy={testCopy.forward} />);
+    const open = async (): Promise<void> => {
+      await userEvent.click(screen.getByRole("button", { name: new RegExp(`^${testCopy.forward.action}:`) }));
+      await userEvent.click(within(screen.getByRole("group", { name: testCopy.forward.title })).getByRole("button", { name: testCopy.forward.to("Ana") }));
+    };
+    await open();
+    await waitFor(() => { expect(s.sent).toEqual([expect.objectContaining({ kind: "ForwardMessage", messageId: "p1", attachments: ["cd".repeat(32)] })]); });
+    expect(again).toHaveBeenCalledWith(s.services.ctx, { sourceConversationId: s.gid, messageId: "p1", fileMessageId: "room/g/p1", index: 0 });
+    s.settle({ kind: "Committed" });
+    await screen.findByText(testCopy.forward.done("Ana"));
+    await open();
+    expect(await screen.findByText(att.refusal({ error: "not_found" }))).toBeTruthy();
+    expect(s.sent).toHaveLength(1);
   });
 
   it("offers a group as a place to forward a chat's message to", async () => {

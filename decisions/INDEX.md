@@ -416,3 +416,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0408 — Your own devices do not ring each other](ADR-0408-your-own-devices-do-not-ring-each-other.md)
 - [ADR-0409 — A chat read on one of your devices is read on the others](ADR-0409-a-chat-read-on-one-device-is-read-on-the-others.md)
 - [ADR-0409 — A chat read on one of your devices is read on the others](ADR-0409-a-chat-read-on-one-device-is-read-on-the-others.md)
+- [ADR-0410 — Forwarding a message with files](ADR-0410-forwarding-files.md)

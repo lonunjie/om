@@ -194,6 +194,7 @@ fn the_timer_follows_the_newest_message_and_every_device_deletes_at_expiry() {
             source_conversation_id: ab.clone(),
             message_id: ok_id,
             conversation_id: ab.clone(),
+            attachments: vec![],
         },
     );
     assert_eq!(

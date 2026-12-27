@@ -533,6 +533,10 @@ pub struct DirectOfferRec {
 pub struct PreparedBlob {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) expressive: Option<crate::expressive::Presentation>,
+    /// Sealed again from a file of a shown message, to forward it (ADR-0410): the source chat, message and file index.
+    /// Only the forward of that message takes it; it never leaves this device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) forward_of: Option<(String, String, u8)>,
     pub rec: AttachRec,
     pub created_ms: u64,
 }

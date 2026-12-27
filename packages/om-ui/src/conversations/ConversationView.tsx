@@ -364,7 +364,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                       aria-haspopup="dialog" onClick={() => { setInfoFor(item.messageId); }} />
                   )}
                   </div>
-                  {forwarding === item.messageId ? <ForwardPicker services={services} sourceConversationId={conversationId} messageId={item.messageId} copy={copy.forward} onClose={(said) => { setForwarding(null); setForwardSaid(said); }} /> : null}
+                  {forwarding === item.messageId ? <ForwardPicker services={services} sourceConversationId={conversationId} messageId={item.messageId} files={item.attachments?.length ?? 0} refusal={copy.attachments.refusal} copy={copy.forward} onClose={(said) => { setForwarding(null); setForwardSaid(said); }} /> : null}
                   {editable && deleting === item.messageId ? <DeleteConfirm copy={copy.change} onConfirm={() => { change("delete-message", item.messageId, null, copy.change.deleteFailed); }} onCancel={() => { setDeleting(null); }} /> : null}
                   <ReactionChips copy={copy.react} reactions={item.reactions ?? []} expressive={expressive === undefined ? undefined : (reaction) => (
                     <>

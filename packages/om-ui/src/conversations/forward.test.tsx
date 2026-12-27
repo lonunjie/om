@@ -48,6 +48,30 @@ describe("forward", () => {
     expect(container.querySelector("[aria-expanded='true']")).toBeNull();
   });
 
+  it("forwards a photo and a voice note, each sealed again for the other chat", async () => {
+    const h = createHarness({ env: {}, clock: () => 1000 });
+    h.seedProfile({
+      profileId: ME, label: "Me",
+      conversations: [
+        { id: MARIA, personId: asPersonId("maria"), displayName: "Maria", messages: [{ text: "", direction: "incoming", voiceNote: 0, attachments: [{ mediaType: "audio/ogg", bytes: Uint8Array.of(1, 2), durationMs: 900 }] }] },
+        { id: SAM, personId: asPersonId("sam"), displayName: "Sam", messages: [] },
+      ],
+    });
+    const services: ConversationServices = { client: h, registry: createActionRegistry({}), ctx: h.contextFor(ME) };
+    render(<ConversationView services={services} conversationId={MARIA} copy={testCopy} />);
+    await userEvent.click(await screen.findByRole("button", { name: /^Forward:/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Forward to Sam" }));
+    expect(await screen.findByText("Forwarded to Sam")).toBeTruthy();
+    const view = await h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: SAM });
+    const source = await h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: MARIA });
+    const [sent] = view.timeline;
+    expect(sent?.presentation?.voiceNote).toEqual({ attachmentIndex: 0 });
+    expect(sent?.attachments).toHaveLength(1);
+    expect(sent?.attachments?.[0]?.blobId).not.toBe(source.timeline[0]?.attachments?.[0]?.blobId);
+    const opened = await h.attachments.open(services.ctx, sent?.messageId ?? asMessageId("?"), 0);
+    expect(opened).toMatchObject({ ok: true, bytes: Uint8Array.of(1, 2) });
+  });
+
   it("takes focus, closes on Escape and gives focus back, also with no other chat to send to", async () => {
     const h = createHarness({ env: {}, clock: () => 1000 });
     h.seedProfile({ profileId: ME, label: "Me", conversations: [{ id: MARIA, personId: asPersonId("maria"), displayName: "Maria", messages: [{ text: "Dinner at seven?", direction: "incoming" }] }] });
@@ -62,19 +86,26 @@ describe("forward", () => {
     expect(document.activeElement).toBe(open);
   });
 
-  it("offers Forward for text alone, not for files, places or disappearing messages", () => {
+  it("offers Forward for words and stored files, not for places, cards, direct files or disappearing messages", () => {
     const base = { messageId: asMessageId("m1"), direction: "incoming", text: "hi", sentAt: 1 } as unknown as ConversationTimelineItem;
+    const file = (state: string) => ({ ...base, text: "", attachments: [{ index: 0, state }] }) as unknown as ConversationTimelineItem;
     expect(forwardable(base)).toBe(true);
     expect(forwardable({ ...base, text: " " })).toBe(false);
-    expect(forwardable({ ...base, attachments: [{}] } as unknown as ConversationTimelineItem)).toBe(false);
-    expect(forwardable({ ...base, presentation: {} })).toBe(false);
+    expect(forwardable(file("remote"))).toBe(true);
+    expect(forwardable(file("stored_for_later"))).toBe(true);
+    for (const state of ["uploading", "remote_direct", "waiting_for_recipient", "delivered_locally", "not_offered"]) expect(forwardable(file(state))).toBe(false);
+    expect(forwardable({ ...base, presentation: { voiceNote: { attachmentIndex: 0 } } })).toBe(true);
+    expect(forwardable({ ...base, presentation: { locationCard: { latE7: 0, lonE7: 0, geo: "geo:0,0" } } })).toBe(false);
     expect(forwardable({ ...base, retention: "view_once" })).toBe(false);
+    expect(forwardable({ ...base, retention: "disappearing" })).toBe(false);
   });
 
   it("the registry takes exactly a source chat, a message and a destination", () => {
     const { services } = setup();
     const ok = services.registry.resolve({ actionId: "forward-message", params: { sourceConversationId: "a", messageId: "m1", conversationId: "b" }, ctx: services.ctx, origin: "direct" });
     expect(ok).toMatchObject({ status: "intent", intent: { kind: "ForwardMessage", sourceConversationId: "a", messageId: "m1", conversationId: "b" } });
+    expect(services.registry.resolve({ actionId: "forward-message", params: { sourceConversationId: "a", messageId: "m1", conversationId: "b", attachments: ["ab".repeat(32)] }, ctx: services.ctx, origin: "direct" })).toMatchObject({ intent: { attachments: ["ab".repeat(32)] } });
+    expect(services.registry.resolve({ actionId: "forward-message", params: { sourceConversationId: "a", messageId: "m1", conversationId: "b", attachments: [] }, ctx: services.ctx, origin: "direct" })).toEqual({ status: "rejected", code: "invalid_params" });
     expect(services.registry.resolve({ actionId: "forward-message", params: { messageId: "m1", conversationId: "b" }, ctx: services.ctx, origin: "direct" })).toEqual({ status: "rejected", code: "invalid_params" });
   });
 });

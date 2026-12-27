@@ -25,7 +25,7 @@ import { MessageAttachments } from "../conversations/Attachments";
 import { LinkDraft, useLinkDraft } from "../conversations/LinkDraft";
 import { MAX_STAGED, RecordingBar, StagedTray, useStaging, withQuality, type ComposerCapture, type StagedItem } from "../conversations/staging";
 import type { AttachmentCopy, ConversationCopy } from "../conversations/copy";
-import { ForwardPicker } from "../conversations/Forward";
+import { ForwardPicker, forwardable } from "../conversations/Forward";
 import { PhotoViewer, photosOf } from "../conversations/PhotoViewer";
 import type { MuteControl } from "../conversations/mute";
 import type { ArchiveControl } from "../conversations/archive";
@@ -217,9 +217,9 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       canPin: open && detail.canPin === true,
       canRemove: open && !mine && detail.canRedact === true,
       canCopy: onCopyText !== undefined && m.redacted !== true && m.text.trim() !== "",
-      // Text alone, as in a chat: no file, card or poll, and nothing that disappears (ADR-0315, ADR-0368).
-      canForward: forwardCopy !== undefined && m.redacted !== true && m.notSent !== true && m.text.trim() !== ""
-        && m.poll === undefined && m.expiresAt === undefined && m.attachments === undefined && m.presentation === undefined,
+      // As in a chat: words and files, no card or poll, and nothing that disappears (ADR-0315, ADR-0368, ADR-0410).
+      canForward: forwardCopy !== undefined && m.redacted !== true && m.notSent !== true && m.poll === undefined && m.expiresAt === undefined
+        && forwardable(m) && (m.attachments === undefined || (m.attachmentMessageId !== undefined && attachmentCopy !== undefined)),
     };
   };
   const menu = (m: GroupMessageView) => {
@@ -347,7 +347,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                         onClick={() => { stars?.set(asMessageId(m.id), !starred); }} />
                     )}
                   </div>
-                  {forwarding === m.id && forwardCopy !== undefined ? <ForwardPicker services={services} sourceConversationId={asConversationId(groupId)} messageId={asMessageId(m.id)} copy={forwardCopy} onClose={(line) => { setForwarding(null); setForwardSaid(line); }} /> : null}
+                  {forwarding === m.id && forwardCopy !== undefined ? <ForwardPicker services={services} sourceConversationId={asConversationId(groupId)} messageId={asMessageId(m.id)} files={m.attachments?.length ?? 0} {...(m.attachmentMessageId === undefined ? {} : { fileMessageId: m.attachmentMessageId })} {...(attachmentCopy === undefined ? {} : { refusal: attachmentCopy.refusal })} copy={forwardCopy} onClose={(line) => { setForwarding(null); setForwardSaid(line); }} /> : null}
                   {deleting === m.id ? <DeleteConfirm copy={c.change} onConfirm={() => { act("group-delete-message", { messageId: m.id }, c.change.deleteFailed, () => { setDeleting(null); }); }} onCancel={() => { setDeleting(null); }} /> : null}
                   {removing === m.id && m.redacted !== true ? <RemoveConfirm copy={c.remove} cancel={c.change.cancel} onConfirm={() => { act("group-redact-message", { messageId: m.id }, c.remove.failed, () => { setRemoving(null); }); }} onCancel={() => { setRemoving(null); }} /> : null}
                   <ReactionChips copy={c.react} reactions={m.reactions ?? []} onPick={react} />

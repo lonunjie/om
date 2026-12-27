@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { asConversationId, type ConversationId, type ConversationTimelineItem, type MessageId } from "@om/platform-api";
+import { asConversationId, type AttachmentRefusal, type ConversationId, type ConversationTimelineItem, type MessageId } from "@om/platform-api";
 import { groupApiOf } from "../groups/services";
 import { Button } from "../shell/primitives/Button";
 import { usePanelFocus } from "../shell/primitives/focus";
@@ -9,21 +9,30 @@ import { firstOutcome, resolveIntent, type ConversationServices } from "./servic
 import { shownName } from "./shownName";
 
 /**
- * A message can be forwarded when it is text alone: a photo, file, voice note, place or sticker would have to be fetched and
- * sealed again for the other chat, which Core does not do yet (it refuses them), and a disappearing or view-once message
- * never outlives its own terms elsewhere. A message still being sent waits.
+ * What can go to another chat: words and files, a voice or video note included. A place, card, link preview, sticker or poll
+ * stays where it was sent (Core refuses them), a disappearing or view-once message never outlives its own terms elsewhere,
+ * and a file must be stored to be read again (not one passed straight between devices). A message still being sent waits.
  */
-export const forwardable = (item: ConversationTimelineItem): boolean =>
-  item.text.trim() !== "" && (item.retention === undefined || item.retention === "ordinary") && (item.attachments?.length ?? 0) === 0 && item.presentation === undefined;
+export const forwardable = (item: Pick<ConversationTimelineItem, "text" | "retention" | "viewOnce" | "attachments" | "presentation">): boolean =>
+  (item.text.trim() !== "" || (item.attachments?.length ?? 0) > 0)
+  && (item.retention === undefined || item.retention === "ordinary")
+  && item.viewOnce === undefined
+  && (item.attachments ?? []).every((a) => a.state === "remote" || a.state === "stored_for_later")
+  && Object.keys(item.presentation ?? {}).every((k) => k === "voiceNote" || k === "videoNote");
 
 /**
  * The places a message can go to: the other active chats and groups of this profile, by the name the person sees. A tap sends
- * at once (forwarding is a new message of ours with the text alone, MESSENGER_BASELINE_V1 "Forwarding and provenance").
+ * at once: forwarding is a new message of ours, with each file sealed again first (MESSENGER_BASELINE_V1 "Forwarding and
+ * provenance", ADR-0410).
  */
-export function ForwardPicker({ services, sourceConversationId, messageId, copy, onClose }: {
+export function ForwardPicker({ services, sourceConversationId, messageId, files = 0, fileMessageId = messageId, refusal, copy, onClose }: {
   readonly services: ConversationServices;
   readonly sourceConversationId: ConversationId;
   readonly messageId: MessageId;
+  /** How many files the message holds, the id that opens them, and the words for a file that cannot be fetched. */
+  readonly files?: number;
+  readonly fileMessageId?: MessageId;
+  readonly refusal?: (refusal: AttachmentRefusal) => string;
   readonly copy: ConversationCopy["forward"];
   /** Closes the list; `said` is the line to announce (sent, or why not), if any. */
   readonly onClose: (said: string | null) => void;
@@ -40,18 +49,28 @@ export function ForwardPicker({ services, sourceConversationId, messageId, copy,
   const chats = list.status === "ready" ? list.value.filter((c) => c.id !== sourceConversationId && c.relationship === "active").map((c) => ({ id: c.id, name: shownName(c) })) : [];
   const targets = [...chats, ...rooms];
   const send = (to: ConversationId, name: string): void => {
-    const r = resolveIntent(services, "forward-message", { sourceConversationId, messageId, conversationId: to });
-    if (r.status !== "intent") { onClose(copy.failed); return; }
     setBusy(true);
-    const fail = (): void => { setBusy(false); onClose(copy.failed); };
-    services.client.dispatch(r.intent).then((h) => firstOutcome(services, h.operationId)).then((o) => {
+    const fail = (said = copy.failed): void => { setBusy(false); onClose(said); };
+    void (async () => {
+      const attachments: string[] = [];
+      for (let index = 0; index < files; index += 1) {
+        const r = await services.client.attachments?.prepareForward?.(services.ctx, { sourceConversationId, messageId, fileMessageId, index });
+        if (r === undefined) { fail(); return; }
+        if (!r.ok) { fail(refusal?.(r.refusal)); return; }
+        attachments.push(r.blobId);
+      }
+      const intent = resolveIntent(services, "forward-message", { sourceConversationId, messageId, conversationId: to, ...(files === 0 ? {} : { attachments }) });
+      if (intent.status !== "intent") { fail(); return; }
+      const h = await services.client.dispatch(intent.intent);
+      const o = await firstOutcome(services, h.operationId);
       if (o.kind === "Rejected") fail(); else { setBusy(false); onClose(copy.done(name)); }
-    }, fail);
+    })().catch(() => { fail(); });
   };
   return (
     <div ref={panel} className="om-conv-view__confirm om-forward" role="group" aria-label={copy.title} aria-busy={busy || list.status === "loading"}
       onKeyDown={(e) => { if (e.key === "Escape" && !busy) { e.preventDefault(); e.stopPropagation(); onClose(null); } }}>
       <p>{copy.title}</p>
+      {busy && files > 0 ? <p role="status">{copy.preparing}</p> : null}
       {list.status === "ready" && targets.length === 0 ? <p>{copy.none}</p> : null}
       <ul className="om-forward__list">
         {targets.map(({ id, name }) => <li key={id}><Button variant="quiet" disabled={busy} aria-label={copy.to(name)} onClick={() => { send(id, name); }}>{name}</Button></li>)}

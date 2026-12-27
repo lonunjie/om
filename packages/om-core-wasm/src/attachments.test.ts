@@ -97,6 +97,30 @@ describe.skipIf(!present)("attachments through the real Core and the loopback st
     expect(mine?.attachments?.[0]?.state).toBe("stored_for_later");
   });
 
+  it("a forwarded file is sealed again for the other chat and opens there (ADR-0410)", async () => {
+    const provider = createMemoryProvider();
+    const { alice, bob, aConv, bConv } = await connect(provider);
+    const file = bytesOf(5000);
+    const prep = await bob.rt.attachments.prepare(bob.ctx, file, { mediaType: "application/pdf", filename: "plan.pdf" });
+    if (!prep.ok) throw new Error(JSON.stringify(prep));
+    await bob.rt.dispatch({ kind: "SendAttachments", ctx: bob.ctx, operationId: op("att1"), conversationId: asConversationId(bConv), draft: { text: "here" }, attachments: [{ blobId: prep.blobId }] });
+    await settle(alice, bob);
+    const got = await lastItem(alice, aConv);
+    const messageId = got?.messageId as MessageId;
+    const again = await alice.rt.attachments.prepareForward?.(alice.ctx, { sourceConversationId: asConversationId(aConv), messageId, fileMessageId: messageId, index: 0 });
+    if (again?.ok !== true) throw new Error(JSON.stringify(again));
+    expect(again.blobId).not.toBe(prep.blobId);
+    // Back into the same chat is enough to see it arrive: the destination is any chat of ours.
+    await alice.rt.dispatch({ kind: "ForwardMessage", ctx: alice.ctx, operationId: op("fw"), sourceConversationId: asConversationId(aConv), messageId, conversationId: asConversationId(aConv), attachments: [again.blobId] });
+    await settle(alice, bob);
+    expect(await outcome(alice, "fw")).toEqual({ kind: "Committed" });
+    const back = await lastItem(bob, bConv);
+    expect(back?.text).toBe("here");
+    expect(back?.attachments?.[0]?.blobId).toBe(again.blobId);
+    const opened = await bob.rt.attachments.open(bob.ctx, back?.messageId as MessageId, 0);
+    expect(opened).toMatchObject({ ok: true, bytes: file, filename: "plan.pdf" });
+  });
+
   it("a file over the advertised limit is refused before sealing, in a typed way, and nothing is sent", async () => {
     const provider = createMemoryProvider();
     provider.setBlobLimits({ maxBlobBytes: 1024 });

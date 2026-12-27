@@ -561,14 +561,25 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         return record(intent, held ? { kind: "PendingNetwork" } : armed ? { kind: "PendingReconciliation" } : { kind: "Committed" }, messageId);
       }
       case "ForwardMessage": {
-        // As Core: a new message of ours with the source's text alone; a message with files, a place or a sticker is refused.
+        // As Core: a new message of ours with the source's words and files (ADR-0410); a place or a sticker is refused.
         const from = conversationFor(intent.ctx, st, intent.sourceConversationId);
         const to = conversationFor(intent.ctx, st, intent.conversationId);
         const src = from?.messages.find((m) => m.messageId === intent.messageId);
         if (!to || src === undefined) return rejected("not_found");
-        if ((src.attachments?.length ?? 0) > 0 || src.presentation !== undefined || src.expressive !== undefined || src.text.trim() === "") return rejected("invalid");
+        const files = src.attachments ?? [];
+        const extras = Object.keys(src.presentation ?? {}).some((k) => k !== "voiceNote" && k !== "videoNote");
+        if (extras || src.expressive !== undefined || (src.text.trim() === "" && files.length === 0)) return rejected("invalid");
+        const copies = (intent.attachments ?? []).map((id) => ({ id, blob: blobs.get(id) }));
+        if (copies.length !== files.length || copies.some((c) => c.blob === undefined || c.blob.owner !== intent.ctx.profileId)) return rejected("invalid");
+        const attachments = copies.map(({ id, blob }, index): AttachmentView => ({
+          index, blobId: id, mediaType: blob?.mediaType ?? "application/octet-stream", size: blob?.bytes.length ?? 0, state: "stored_for_later",
+          ...(blob?.filename === undefined ? {} : { filename: blob.filename }),
+        }));
         const messageId = asMessageId(`msg-${String(++messageSeq)}`);
-        to.messages.push({ messageId, operationId: intent.operationId, direction: "outgoing", text: src.text, sentAt: clock(), delivery: { state: "sent" } });
+        to.messages.push({
+          messageId, operationId: intent.operationId, direction: "outgoing", text: src.text, sentAt: clock(), delivery: { state: "sent" },
+          ...(attachments.length === 0 ? {} : { attachments }), ...(src.presentation === undefined ? {} : { presentation: src.presentation }),
+        });
         messageOwner.set(messageId, intent.ctx.profileId);
         return record(intent, { kind: "Committed" }, messageId);
       }
@@ -857,6 +868,14 @@ export function createHarness(options: HarnessOptions = {}): Harness {
       if (limits !== null && bytes.length + 16 <= limits.maxBlobBytes) return { ok: false, refusal: { error: "invalid" } }; // it fits the delivery service: the ordinary path
       const blobId = newBlobId();
       blobs.set(blobId, { bytes: bytes.slice(), mediaType: meta.mediaType, filename: meta.filename, owner: ctx.profileId });
+      return { ok: true, blobId };
+    }),
+    prepareForward: (ctx, file) => settle(() => {
+      const att = [...stateFor(ctx).conversations.values()].flatMap((c) => c.messages).find((m) => m.messageId === file.fileMessageId)?.attachments?.[file.index];
+      const blob = att === undefined ? undefined : blobs.get(att.blobId);
+      if (blob === undefined) return { ok: false, refusal: { error: "not_found" } };
+      const blobId = newBlobId();
+      blobs.set(blobId, { ...blob, bytes: blob.bytes.slice(), owner: ctx.profileId });
       return { ok: true, blobId };
     }),
     open: (ctx, messageId, index) => settle(() => {

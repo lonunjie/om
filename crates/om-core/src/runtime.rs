@@ -1377,6 +1377,33 @@ impl Runtime {
         }
     }
 
+    /// What a host does to forward one file (ADR-0410): fetch it as for opening, have Core seal it again, stage the new
+    /// bytes. `file_message_id` is the id the attachment API takes for the source message.
+    pub fn prepare_forward(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        source_conversation_id: &str,
+        message_id: &str,
+        file_message_id: &str,
+        index: usize,
+    ) -> Result<PreparedAttachment, crate::attach::AttachError> {
+        let plan = self.core.attachment_fetch(ctx, file_message_id, index)?;
+        let NetResult::Bytes { bytes } = self.net.perform(&plan) else {
+            return Err(crate::attach::AttachError::NotFound);
+        };
+        let (out, step) = self
+            .core
+            .prepare_forward_attachment(ctx, source_conversation_id, message_id, index, &bytes)
+            .expect("prepare forward");
+        assert!(self.settle(&step), "commit");
+        let p = out?;
+        self.net.stage_blob(
+            &crate::crypto::unhex(&p.blob_id).unwrap(),
+            p.ciphertext.clone(),
+        );
+        Ok(p)
+    }
+
     /// Stands in for the driver topping Core's route offers up from the provider adapter (done before every dispatch).
     pub fn supply_routes(&mut self, n: usize) {
         let homes = self.homes.clone();

@@ -1,6 +1,6 @@
 # Design summary: messenger baseline
 
-<!-- sources: 435e690d82a8a3fd9d905024b279253cd233f330cebde786ea7c6e5dcbd1a224 -->
+<!-- sources: 739d2d484a38ab66d651fe2c812c7876653f3c1a8e21302f6788fb912c183cd3 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 
@@ -23,7 +23,7 @@
 - Reply is within one conversation only; a cross-conversation reply is malformed. [MESSENGER_BASELINE_V1 §Reply and quote]
 - Edit changes text and caption only, never binary content; only the author. Delete is a tombstone; "delete for me" is local; never promise remote erasure. Moderation removal is `moderation.redact`, never shown as the author's delete. [MESSENGER_BASELINE_V1 §Message editing; MESSENGER_BASELINE_V1 §Author deletion; EVENT_MODEL §message.delete]
 - Forward is a new message by the forwarder: no source ids, accounts or mentions carried. [MESSENGER_BASELINE_V1 §Forwarding; ADR-0128]
-- Built forward: text only, one tap on a 1:1 chat sends; no media, stickers, disappearing or view-once; no "forwarded" label yet. [ADR-0315 §Decision]
+- Built forward: one tap on a chat or group sends words and files, each sealed again (voice and video notes stay); no places, cards, stickers, polls, direct files, disappearing or view-once; no "forwarded" label yet. [ADR-0315 §Decision; ADR-0410 §Decision]
 - Shared `pin.set` is room state; a personal bookmark is local. Polls are not anonymous and never labelled so; a vote after close is ignored. [MESSENGER_BASELINE_V1 §Shared pin; MESSENGER_BASELINE_V1 §Poll semantics]
 - Receipts, typing, presence are optional and privacy controlled; group read receipts may default off. Typing is ephemeral, never stored. [EVENT_MODEL §receipt.update; EVENT_MODEL §Ephemeral signals]
 - Built typing: two switches (send, show), both off; only on an already open direct channel of a 1:1, never through a Beacon, never in groups. [ADR-0288 §Decision; ADR-0204 §Decision]
