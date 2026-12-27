@@ -38,19 +38,23 @@ describe("Support OM", () => {
   it("offers the personal invite, the public post and other ways; the money entry hides while no link is set", async () => {
     const onInvite = vi.fn();
     const { container } = render(<SupportOm onInvite={onInvite} money={null} />);
-    expect(screen.getByRole("heading", { name: supportCopy.heading })).toBeTruthy();
+    const row = screen.getByRole("button", { name: new RegExp(supportCopy.heading) });
+    expect(screen.queryByRole("button", { name: new RegExp(supportCopy.invite.title) })).toBeNull();
+    await userEvent.click(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
     await userEvent.click(screen.getByRole("button", { name: new RegExp(supportCopy.invite.title) }));
     expect(onInvite).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(supportCopy.money.title)).toBeNull();
     expect((await axe.run(container, noAxeNoise)).violations.map((v) => v.id)).toEqual([]);
   });
 
-  it("shows the money entry last, quiet, opened in a new tab, only with an https link", () => {
+  it("shows the money entry last, quiet, opened in a new tab, only with an https link", async () => {
     expect(supportUrl("http://example.test/give")).toBeNull();
     expect(supportUrl("not a url")).toBeNull();
     expect(supportUrl(null)).toBeNull();
     expect(supportUrl("https://example.test/give")).toBe("https://example.test/give");
     render(<SupportOm money="https://example.test/give" />);
+    await userEvent.click(screen.getByRole("button", { name: new RegExp(supportCopy.heading) }));
     const link = screen.getByRole("link", { name: new RegExp(supportCopy.money.title) });
     expect(link.getAttribute("href")).toBe("https://example.test/give");
     expect(link.getAttribute("target")).toBe("_blank");
@@ -58,8 +62,9 @@ describe("Support OM", () => {
     expect(rows[rows.length - 1]?.contains(link)).toBe(true);
   });
 
-  it("leaves the invite out where the host has no invite", () => {
+  it("leaves the invite out where the host has no invite", async () => {
     render(<SupportOm money={null} />);
+    await userEvent.click(screen.getByRole("button", { name: new RegExp(supportCopy.heading) }));
     expect(screen.queryByRole("button", { name: new RegExp(supportCopy.invite.title) })).toBeNull();
   });
 

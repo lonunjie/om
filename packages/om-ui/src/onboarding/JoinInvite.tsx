@@ -89,7 +89,7 @@ export function JoinInvite({ copy, frame, inviter, onJoin, onNormalSetup, onOthe
         )}
         <label htmlFor="om-join-name" className="om-onb__sr">{copy.nameLabel}</label>
         <input
-          id="om-join-name" ref={field} className="om-onb__input om-onb__input--text" type="text" value={name} maxLength={NAME_MAX * 2}
+          id="om-join-name" ref={field} className="om-onb__input om-onb__input--text om-onb__input--name" type="text" enterKeyHint="go" value={name} maxLength={NAME_MAX * 2}
           placeholder={copy.namePlaceholder} autoComplete="nickname" autoCapitalize="words" spellCheck={false} aria-invalid={shown && problem !== null}
           onChange={(e) => { setName(e.target.value); }}
           onKeyDown={(e) => { if (e.key === "Enter") join(); }}

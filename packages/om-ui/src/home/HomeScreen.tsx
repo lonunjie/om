@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../shell/primitives/Button";
+import { Icon } from "../shell/primitives/icons";
 import { Text } from "../shell/primitives/Text";
 import "../devices/devices.css";
 import type { HomeCopy } from "./copy";
@@ -117,8 +118,9 @@ export function HomeScreen({ services, copy, refreshMs = 4000, facts, copyText, 
         </section>
       )}
 
-      {several ? null : <section className="om-settings__group" aria-labelledby="om-home-change-h">
-        <Text as="h2" size="lg" weight="bold" id="om-home-change-h">{copy.changeHeading}</Text>
+      {/* Most people never change their Beacon: the form waits behind its heading (open while none is set). */}
+      {several ? null : <details className="om-settings-more om-home__change" open={current.baseUrl === undefined ? true : undefined}>
+        <summary className="om-settings-more__summary"><Text as="h2" size="md" weight="bold" id="om-home-change-h">{copy.changeHeading}</Text><Icon name="chevron" size={20} /></summary>
         <Text as="p">{copy.changeBody}</Text>
         <form className="om-settings__form" onSubmit={(e) => { e.preventDefault(); check(); }}>
           <label className="om-settings__field">
@@ -150,7 +152,7 @@ export function HomeScreen({ services, copy, refreshMs = 4000, facts, copyText, 
             ) : null}
           </div>
         )}
-      </section>}
+      </details>}
 
       {services.media === undefined ? null : <MediaAllowance media={services.media} copy={copy.media} />}
 

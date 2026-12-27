@@ -14,7 +14,7 @@ import { flushSync } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type MessageId, type OperationId } from "@om/platform-api";
 import {
-  AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ExpressivePackImport, ConnectedProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
+  AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions,
   GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupApiOf, useGroupEvents, useGroups, useHeldGroupInvites,
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type OnboardingPlatform,
@@ -57,7 +57,6 @@ import { APPEARANCES, DENSITIES, MOTIONS, TEXT_SIZES, WALLPAPERS, type DisplayPr
 import "./shell.css";
 import { HelpScreen } from "./HelpScreen";
 import { MadeOf, SupportOm } from "./SupportScreen";
-import { supportUrl } from "./supportShare";
 import { DeleteIdentityScreen } from "./DeleteIdentityScreen";
 import type { BeaconUse } from "./leaving";
 import { BackupScreen } from "./BackupScreen";
@@ -209,7 +208,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const canUseExisting = guest?.active === true && onIdentityClosed !== undefined && deleting?.othersHere === 0;
   const [usingExisting, setUsingExisting] = useState(false);
   const [moveAsked, setMoveAsked] = useState(false);
-  const { profiles } = useProfiles();
+  const { profiles, switchTo } = useProfiles();
+  // On a phone with more than one identity, your photo opens them, with Settings below (operator, 2026-12-27; ADR-UIUX-0023).
+  const [switching, setSwitching] = useState(false);
   const expressive = expressiveHost !== undefined && services.client.expressive?.available() === true
     ? { ...expressiveHost, ...(capture?.files === undefined ? {} : { files: capture.files }), copy: expressiveCopy } : undefined;
   const calls = useCallSurface(services, callDriver, callMedia);
@@ -667,8 +668,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     "devices.useExisting": canUseExisting,
     // Install OM shows only while OM is not installed and this browser can install it (or, on iOS, be told how).
     "help.install": installState.kind === "promptable" || installState.kind === "ios-manual",
-    // The personal invite opens the usual invite sheet; "Support development" shows only when the build carries a link.
-    "help.invite": invite !== undefined, "help.supportDevelopment": supportUrl() !== null,
+
     // Kinds of chat can be quieted only where muting reaches the Beacon; group chats only where groups are offered.
     "notifications.chats": draftSync?.onMutedNow !== undefined, "notifications.rooms": draftSync?.onMutedNow !== undefined && groupsOffered,
   };
@@ -745,23 +745,32 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     if (share.files.length > 0) setShared((m) => new Map(m).set(selected, share.files));
     clearShare();
   }, [share, selected, list]);
-  const profileControl = (
+  // Who you are, as your photo alone, where other messengers keep it: at the top of the chat list (operator, 2026-12-27;
+  // ADR-UIUX-0023). With more than one identity, a phone's photo opens them. On wide screens both stay in the top bar.
+  const manyHere = mode === "compact" && profiles.length > 1;
+  const meControl = (
+    <Button
+      variant="quiet" className="om-me" aria-pressed={settings !== null} data-many={manyHere || undefined} aria-haspopup={manyHere ? "dialog" : undefined}
+      aria-label={`${name}, ${t.settings}${attention ? `, ${t.settingsNeedsAttention}` : ""}`}
+      onClick={() => { if (manyHere) setSwitching(true); else if (settings === null) go({ kind: "settings", page: "menu" }); else toChatsRoot(); }}
+    >
+      <span className="om-me__avatar"><Avatar name={name} photo={mine.photo} /></span>
+    </Button>
+  );
+  const profileControl = mode === "compact" ? undefined : (
     <>
       <ConnectedProfileSwitcher labels={switcherLabels} />
-      {settings !== null && mode === "compact" ? (
-        <Button variant="quiet" onClick={toChatsRoot}><Icon name="chat" size={20} />{t.chats}</Button>
-      ) : (
-        <Button
-          variant="quiet" className="om-me" aria-pressed={settings !== null}
-          aria-label={`${name}, ${t.settings}${attention ? `, ${t.settingsNeedsAttention}` : ""}`}
-          onClick={() => { if (settings === null) go({ kind: "settings", page: "menu" }); else toChatsRoot(); }}
-        >
-          <span className="om-me__avatar"><Avatar name={name} photo={mine.photo} /></span>
-          <span className="om-me__name">{name}</span>
-        </Button>
-      )}
+      {meControl}
     </>
   );
+  const switchSheet = switching ? (
+    <Sheet title={t.switchProfile.title} closeLabel={t.switchProfile.close} onClose={() => { setSwitching(false); }}>
+      <div className="om-switch">
+        <ProfileSwitcher profiles={profiles} activeProfileId={me?.id ?? null} labels={switcherLabels} onSwitch={(id) => { setSwitching(false); switchTo(id); }} />
+        <Button variant="quiet" onClick={() => { setSwitching(false); go({ kind: "settings", page: "menu" }); }}><Icon name="settings" size={20} />{t.settings}</Button>
+      </div>
+    </Sheet>
+  ) : null;
   const shortcut = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform) ? "\u2318K" : "Ctrl K";
   const omniEntries = useMemo<readonly OmniEntry[]>(() => {
     const out: OmniEntry[] = [];
@@ -873,10 +882,11 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     return true;
   };
   const channelEntries = channels === undefined ? null : (
-    <div className="om-channel__actions">
+    <section className="om-channel__actions" aria-labelledby="om-new-channels-h">
+      <div><Text as="h3" size="md" weight="bold" id="om-new-channels-h">{channelsCopy.section}</Text><Text as="p" size="sm" tone="secondary">{channelsCopy.sectionLine}</Text></div>
       {channelSurface.canCreate ? <Button onClick={() => { setNewChat(null); channelSurface.openCreate(); }}><Icon name="megaphone" size={20} />{channelsCopy.newChannel}</Button> : null}
       <Button variant="quiet" onClick={() => { setNewChat(null); channelSurface.openLink(); }}><Icon name="link" size={20} />{channelsCopy.openLink}</Button>
-    </div>
+    </section>
   );
   // Starting a conversation is an action within Chats, so it is a sheet over the place, not another place (COMPONENT_BEHAVIOR_AND_STATES.md s8).
   const newChatSheet = newChat !== null && invite !== undefined ? (
@@ -886,13 +896,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         focusChoice={newChat.focus} {...(newChat.link === undefined ? {} : { initialLink: newChat.link })}
         onAccepted={() => { setAcceptedAfter(chatIdsAtOpen.current); setNewChat(null); }}
       />
+      {DISCOVERY ? <FindByAddress services={services} copy={discoveryCopy.find} /> : null}
       {channelEntries}
-      {DISCOVERY ? (
-        <>
-          <FindByAddress services={services} copy={discoveryCopy.find} />
-          <MyAddress services={services} platform={invite.platform} copy={discoveryCopy.mine} />
-        </>
-      ) : null}
     </Sheet>
   ) : null;
 
@@ -1068,11 +1073,12 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               page={settings} onOpen={(page) => { openSettings(page); }} pages={ALL_PAGES.filter(pageOn)} sectionOn={sectionOn}
               name={name} address={myAddress} photo={mine.photo}
               onSafetyCode={safetyCode === undefined ? undefined : () => { go({ kind: "safety-code" }); }}
+              onBack={mode === "compact" ? toChatsRoot : undefined}
             />
           )}
           detail={settings === "menu" ? <div className="om-page om-page--empty"><span className="om-empty-art" aria-hidden="true"><Icon name="settings" size={72} /></span></div> : (
             <div className="om-page">
-              <SubPage label={t.backToSettings} onBack={() => { back({ kind: "settings", page: "menu" }); }}>
+              <SubPage key={settings} label={t.backToSettings} onBack={() => { back({ kind: "settings", page: "menu" }); }}>
                 <div className="om-stack om-settings-page" data-settings-page={settings}>
                   {titled ? <Text as="h1" size="xl" weight="bold">{t.settingsPages[settings].title}</Text> : null}
                   {settings === "profile" ? (
@@ -1115,10 +1121,14 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         ) : (
           <>
             <header className="om-page-head om-page-head--row">
+              {mode === "compact" ? meControl : null}
               <Text as="h1" size="xl" weight="bold">{t.chats}</Text>
               <span className="om-page-head__actions">
-                {groupsOffered ? <Button variant="quiet" onClick={startNewGroup}><Icon name="users" size={20} />{groupsCopy.newGroup.action}</Button> : null}
-                {invite !== undefined && !emptyInviteFirst ? <Button variant="quiet" onClick={() => { openNew("share"); }}><Icon name="plus" size={20} />{t.newConversation.action}</Button> : null}
+                {/* On a phone the two ways to start are icons beside the title (ADR-UIUX-0023); wider screens have room for words. */}
+                {groupsOffered ? (mode === "compact" ? <IconButton label={groupsCopy.newGroup.action} icon={<Icon name="users" />} onClick={startNewGroup} />
+                  : <Button variant="quiet" onClick={startNewGroup}><Icon name="users" size={20} />{groupsCopy.newGroup.action}</Button>) : null}
+                {invite !== undefined && !emptyInviteFirst ? (mode === "compact" ? <IconButton label={t.newConversation.action} icon={<Icon name="plus" />} onClick={() => { openNew("share"); }} />
+                  : <Button variant="quiet" onClick={() => { openNew("share"); }}><Icon name="plus" size={20} />{t.newConversation.action}</Button>) : null}
               </span>
             </header>
             {share === null ? null : (
@@ -1140,7 +1150,6 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                 body: <GuestBar variant="bar" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(onUseExisting === undefined ? {} : { onUseExisting })} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />,
               } : undefined}
             />
-            {expressive === undefined ? null : <div className="om-page"><ExpressivePackImport services={services} surface={expressive} /></div>}
             {ROOMS_OFFERED ? <HeldGroupInvites
               copy={groupsCopy} chats={list.status === "ready" ? list.value : []} groupsReady={groups.available || groupsSetup === undefined}
               held={heldGroups.held} onOpen={() => { setGroupsGateOpen("invitation"); }} onAcknowledge={heldGroups.acknowledge}
@@ -1292,6 +1301,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       />
       {inviteScan.dialog}
       {newChatSheet}
+      {switchSheet}
       {!foldersOn || folderSheet === null ? null : folderSheet.chat === null
         ? <EditFoldersSheet folders={folders} copy={conversationCopy.folders} onChange={changeFolders} onClose={() => { setFolderSheet(null); }} />
         : <ChatFoldersSheet folders={folders} chat={folderSheet.chat} name={chatName(folderSheet.chat)} copy={conversationCopy.folders} onChange={changeFolders} onClose={() => { setFolderSheet(null); }} />}
@@ -1384,8 +1394,10 @@ export const PAGE_TINT: Readonly<Partial<Record<SettingsPageId, (typeof TINTS)[n
  * Settings (ADR-UIUX-0019): the profile card, the seven main-list rows and a small Advanced row. Reached from the profile area,
  * not a tab: Chats stays the compact root. Typing anywhere searches it, by the new names and the old ones.
  */
-function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, photo, onSafetyCode }: {
+function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, photo, onSafetyCode, onBack }: {
   readonly photo?: string | undefined;
+  /** On a phone, the way back to Chats is a button at the top (nothing sits at the bottom but search). */
+  readonly onBack?: (() => void) | undefined;
   readonly page: SettingsPage; readonly onOpen: (p: SettingsPageId) => void; readonly pages: readonly SettingsPageId[];
   readonly sectionOn: Readonly<Record<SettingsSection, boolean>>; readonly name: string; readonly address: string | undefined; readonly onSafetyCode: (() => void) | undefined;
 }) {
@@ -1429,7 +1441,10 @@ function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, photo, on
   );
   return (
     <nav aria-label={t.settingsHeading} className="om-menu">
-      <header className="om-page-head"><Text as="h1" size="xl" weight="bold">{t.settingsHeading}</Text></header>
+      <header className="om-page-head om-page-head--row">
+        {onBack === undefined ? null : <IconButton label={t.backToChats} icon={<Icon name="back" />} onClick={onBack} />}
+        <Text as="h1" size="xl" weight="bold">{t.settingsHeading}</Text>
+      </header>
       <div className="om-page om-menu__search">
         <label className="om-search">
           <span className="om-search__icon" aria-hidden="true"><Icon name="search" size={20} /></span>

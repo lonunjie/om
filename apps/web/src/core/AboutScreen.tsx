@@ -2,7 +2,7 @@
 // that serves the app (CLIENTHOST_UPDATE_LIFECYCLE rule 4), Install OM while OM is not installed, What's new and the open-source
 // licenses. The licenses are generated at build time (build/licenses.ts) and fetched only when asked for.
 import { useState } from "react";
-import { Button, Icon, Text } from "@om/ui";
+import { Button, Icon, Sheet, Text } from "@om/ui";
 import { appStrings as t } from "../copy/en";
 import type { InstallState } from "../install/useInstall";
 import { notesFor } from "../update/whatsNew";
@@ -57,34 +57,46 @@ export function AboutApp({ install, copyText, version = appVersion(), build = ap
   );
 }
 
+/** One line that opens (operator, 2026-12-27): the notes are there for whoever wants them. */
 function WhatsNew({ version }: { readonly version: string }) {
   const notes = notesFor(version);
   return (
-    <section className="om-settings__group" aria-labelledby="om-whatsnew-h">
-      <Text as="h2" size="lg" weight="bold" id="om-whatsnew-h">{c.whatsNew.heading(version)}</Text>
+    <details className="om-settings-more">
+      <summary className="om-settings-more__summary"><span>{c.whatsNew.heading(version)}</span><Icon name="chevron" size={20} /></summary>
       {notes.length === 0 ? <Text as="p" size="sm" tone="secondary">{c.whatsNew.none}</Text> : <ul className="om-whatsnew">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-    </section>
+    </details>
   );
 }
 
 type Loaded = { readonly k: "closed" } | { readonly k: "loading" } | { readonly k: "failed" } | { readonly k: "open"; readonly text: string };
 
-/** Fetched from this site only when asked (`licenses.txt`, built from the real dependency tree), shown as plain text. */
+/**
+ * One row that opens the licences on a sheet of their own, closed with its button (operator, 2026-12-27). Fetched from this site
+ * only when asked (`licenses.txt`, built from the real dependency tree), shown as plain text.
+ */
 export function Licenses({ fetchText = async () => { const r = await fetch("/licenses.txt"); if (!r.ok) throw new Error(String(r.status)); return r.text(); } }: { readonly fetchText?: () => Promise<string> }) {
   const [state, setState] = useState<Loaded>({ k: "closed" });
   const load = (): void => {
     setState({ k: "loading" });
-    fetchText().then((text) => { setState({ k: "open", text }); }, () => { setState({ k: "failed" }); });
+    fetchText().then((text) => { setState((now) => (now.k === "closed" ? now : { k: "open", text })); }, () => { setState((now) => (now.k === "closed" ? now : { k: "failed" })); });
   };
   return (
-    <section className="om-settings__group" aria-labelledby="om-licenses-h">
-      <Text as="h2" size="lg" weight="bold" id="om-licenses-h">{c.licenses.title}</Text>
-      <Text as="p" size="sm" tone="secondary">{c.licenses.hint}</Text>
-      {state.k === "open" ? <pre className="om-diag om-licenses" tabIndex={0} aria-label={c.licenses.label}>{state.text}</pre> : (
-        <div className="om-onb__actions"><Button onClick={load} disabled={state.k === "loading"}>{c.licenses.show}</Button></div>
+    <>
+      <ul className="om-menu__list">
+        <li>
+          <button type="button" className="om-menu__row" aria-haspopup="dialog" onClick={load}>
+            <span className="om-menu__text"><span className="om-menu__title">{c.licenses.title}</span><span className="om-menu__hint">{c.licenses.hint}</span></span>
+            <Icon name="chevron" size={20} />
+          </button>
+        </li>
+      </ul>
+      {state.k === "closed" ? null : (
+        <Sheet title={c.licenses.title} closeLabel={c.licenses.close} onClose={() => { setState({ k: "closed" }); }}>
+          {state.k === "open" ? <pre className="om-diag om-licenses" tabIndex={0} aria-label={c.licenses.label}>{state.text}</pre> : null}
+          {state.k === "loading" ? <p role="status">{c.licenses.loading}</p> : null}
+          {state.k === "failed" ? <><p role="alert">{c.licenses.failed}</p><Button onClick={load}>{c.licenses.retry}</Button></> : null}
+        </Sheet>
       )}
-      {state.k === "loading" ? <p role="status">{c.licenses.loading}</p> : null}
-      {state.k === "failed" ? <p role="alert">{c.licenses.failed}</p> : null}
-    </section>
+    </>
   );
 }

@@ -411,3 +411,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0403 — Online and last seen](ADR-0403-online-and-last-seen.md)
 - [ADR-0404 — View once in groups](ADR-0404-view-once-in-groups.md)
 - [ADR-0405 — Status and live location](ADR-0405-status-and-live-location.md)
+- [ADR-0406 — Pictures: HEIC where the browser can decode it, and smaller photos sent](ADR-0406-pictures-heic-and-smaller-photos.md)

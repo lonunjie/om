@@ -179,7 +179,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
         return keepFreeUse(main, {
           kind: "ok",
           view: {
-            percent: freeUsePercent(u), state: u.state, resetsAt: u.window.resetsAt,
+            percent: freeUsePercent(u), state: u.state, resetsAt: u.window.resetsAt, cloudflare: new URL(main).hostname.endsWith(".workers.dev"),
             // The parser keeps only the names it knows, so anything else never reaches the screen.
             metrics: u.metrics.map((m): FreeUseMetric => ({ name: FREE_USE_NAMES[m.name], used: m.used, ceiling: m.ceiling })),
           },

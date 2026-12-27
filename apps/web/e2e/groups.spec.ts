@@ -2,7 +2,7 @@
 // the Work profile has an invitation waiting; accept it, open the group, send, see a reply, open the people list, add someone,
 // leave. Also create a new group and see that the people chosen are only invited.
 import { expect, test } from "@playwright/test";
-import { noPasskeys, onboard } from "./helpers.ts";
+import { noPasskeys, onboard, switchIdentity } from "./helpers.ts";
 import { shot } from "./invite-flow.ts";
 
 interface DevGroups {
@@ -13,7 +13,7 @@ interface DevGroups {
 test("groups: accept an invitation, talk, add and leave; create a group and its people stay invited", async ({ page }) => {
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite" });
-  await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
+  await switchIdentity(page, "Work");
 
   // The invitation says who asked, and what joining means; nothing happens until the person answers.
   const invites = page.getByRole("region", { name: "Group invitations" });

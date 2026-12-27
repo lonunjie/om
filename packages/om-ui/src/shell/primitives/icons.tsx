@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 export type IconName =
   | "copy" | "back" | "send" | "settings" | "chevron" | "plus" | "chat" | "share" | "link" | "qr" | "check" | "search" | "lock" | "devices" | "shield" | "delivery" | "userPlus" | "close" | "scan" | "download" | "omni" | "attach" | "mic" | "pin" | "pinned" | "star" | "starred" | "file" | "play" | "users" | "user" | "reply" | "smile" | "edit" | "trash" | "phone" | "video" | "bellOff" | "display" | "forward" | "info" | "folder"
-  | "bell" | "bug" | "lightbulb" | "shieldX" | "sparkle" | "book" | "help" | "sliders" | "beacon" | "archive" | "key" | "keyOff" | "fingerprint" | "lockOpen" | "log" | "external" | "eye" | "layers" | "megaphone" | "heart";
+  | "bell" | "bug" | "lightbulb" | "shieldX" | "sparkle" | "book" | "help" | "sliders" | "beacon" | "archive" | "key" | "keyOff" | "fingerprint" | "lockOpen" | "log" | "external" | "eye" | "layers" | "megaphone" | "heart" | "more";
 
 const PATHS: Readonly<Record<IconName, ReactNode>> = {
   phone: <path d="M6 3h4l1.5 5-2.5 2a13 13 0 0 0 5 5l2-2.5 5 1.5v4c0 1.7-1.4 3-3 3C10 20.5 3.5 14 3 6c0-1.6 1.3-3 3-3z" />,
@@ -20,6 +20,7 @@ const PATHS: Readonly<Record<IconName, ReactNode>> = {
   send: <path d="M12 19V5M5 12l7-7 7 7" />,
   chevron: <path d="M9 5l7 7-7 7" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  more: <path d="M12 5.5v.01M12 12v.01M12 18.5v.01" strokeWidth={3} />,
   // A cog: eight teeth round a hub (not rays, which read as a sun).
   settings: <><path d="M10.17 4.62L10.36 2.14L13.64 2.14L13.83 4.62L15.92 5.49L17.81 3.86L20.14 6.19L18.51 8.08L19.38 10.17L21.86 10.36L21.86 13.64L19.38 13.83L18.51 15.92L20.14 17.81L17.81 20.14L15.92 18.51L13.83 19.38L13.64 21.86L10.36 21.86L10.17 19.38L8.08 18.51L6.19 20.14L3.86 17.81L5.49 15.92L4.62 13.83L2.14 13.64L2.14 10.36L4.62 10.17L5.49 8.08L3.86 6.19L6.19 3.86L8.08 5.49Z" /><circle cx="12" cy="12" r="3" /></>,
   chat: <path d="M5 4.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z" />,

@@ -1,14 +1,14 @@
 // The same-name and lookalike cues on one-to-one surfaces (ADR-0197, relay status D139) on the dev harness: a message request whose name looks like a
 // contact's says so calmly before accept (`?requestcue`), and two contacts with the same name are told apart in the list and the header (`?dupnames`). No dialog stops anyone.
 import { expect, test, type Page } from "@playwright/test";
-import { noPasskeys, walkSetup } from "./helpers.ts";
+import { noPasskeys, walkSetup, switchIdentity } from "./helpers.ts";
 
 async function open(page: Page, query: string): Promise<void> {
   await noPasskeys(page);
   await page.goto(`/?${query}`);
   await page.getByRole("button", { name: "Say hi" }).click();
   await walkSetup(page, { stopAt: "invite" });
-  await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
+  await switchIdentity(page, "Work");
 }
 
 test("requests: a name that looks like a contact's gets a calm line, a pattern, and accept stays one tap", async ({ page }) => {

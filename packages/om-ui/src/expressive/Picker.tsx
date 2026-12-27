@@ -45,21 +45,7 @@ export function ExpressivePickerSheet({ onClose, ...props }: ControlProps & { re
   </Sheet>;
 }
 
-/** A host file can be reviewed without opening a conversation or staging a send. */
-export function ExpressivePackImport({ services, surface }: Pick<ControlProps, "services" | "surface">) {
-  const [file, setFile] = useState<PickedFile | null>(null);
-  const [status, setStatus] = useState("");
-  if (services.client.expressive?.available() !== true) return null;
-  return <>
-    <PackFileChooser surface={surface} disabled={file !== null} onError={setStatus} onFile={(next) => {
-      setStatus("");
-      setFile(next);
-    }} />
-    <p role="status">{status}</p>
-    {file === null ? null : <ExpressivePickerSheet services={services} surface={surface} localPack={file} onClose={() => { setFile(null); }} />}
-  </>;
-}
-
+/** Picks or drops a sticker pack file (ADR-0254): it sits under the list of packs. */
 function PackFileChooser({ surface, disabled, onFile, onError }: {
   readonly surface: ExpressiveSurface;
   readonly disabled: boolean;

@@ -154,7 +154,7 @@ export function ProtectDevice({ services, vault, copy, onProtected, onVaultReady
         <div className="om-onb__field">
           <label htmlFor="om-name" className="om-onb__sr">{copy.name.label}</label>
           <input
-            id="om-name" ref={nameField} className="om-onb__input om-onb__input--text" type="text" value={name} disabled={busy} maxLength={NAME_MAX * 2}
+            id="om-name" ref={nameField} className="om-onb__input om-onb__input--text om-onb__input--name" type="text" placeholder={copy.name.label} enterKeyHint="go" value={name} disabled={busy} maxLength={NAME_MAX * 2}
             autoComplete="nickname" autoCapitalize="words" spellCheck={false} aria-invalid={nameShown && nameProblem !== null}
             onChange={(e) => { setName(e.target.value); }}
           />

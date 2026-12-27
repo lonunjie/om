@@ -49,6 +49,9 @@ export function InviteFirst({ services, platform, copy, renderQr, scanQr, otherC
   const [autoAdd, setAutoAdd] = useState(true);
   const autoAddRef = useRef(true);
   const [busy, setBusy] = useState(false);
+  // One way out, the one this device has (operator, 2026-12-27): the share sheet, which can copy too; else Copy. Copy also
+  // appears when sharing fails.
+  const [shareFailedOnce, setShareFailedOnce] = useState(false);
   const mounted = useRef(true);
   const inviteRef = useRef<InviteView | null>(null);
   /** An invite the provider has not confirmed yet (a slow Home): later clicks wait on it instead of creating another. */
@@ -161,8 +164,9 @@ export function InviteFirst({ services, platform, copy, renderQr, scanQr, otherC
       const cap = platform.share();
       if (cap.state === "unavailable") { await copyLink(view, copy.sharedByCopy); return; } // no share sheet here: the link is copied and shown
       const res = await cap.api.share({ title: copy.shareTitle, text: copy.shareText, url: linkOf(view) });
-      if (res === "failed") say("alert", copy.shareFailed);
+      if (res === "failed") { setShareFailedOnce(true); say("alert", copy.shareFailed); }
     } catch {
+      setShareFailedOnce(true);
       say("alert", copy.shareFailed);
     } finally {
       if (mounted.current) setBusy(false);
@@ -218,16 +222,18 @@ export function InviteFirst({ services, platform, copy, renderQr, scanQr, otherC
   // The pressed button switches itself off while it works, and so do the others: come back to it afterwards.
   const remember = useReturnAfterBusy(busy);
   const run = (fn: () => Promise<void>) => (): void => { remember(); void fn(); };
+  const canShare = platform.share().state !== "unavailable";
 
   return (
     <section className="om-onb__step" aria-labelledby="om-onb-invite-h">
       <StepHeading id="om-onb-invite-h">{copy.heading}</StepHeading>
       {copy.body ? <Text as="p">{copy.body}</Text> : null}
       <div className="om-onb__actions" role="group" aria-label={copy.heading} data-hidden-actions={hidden.join(" ")}>
-        <Button variant="primary" disabled={busy} data-sheet-initial={focusChoice === "share" ? "" : undefined} onClick={run(share)}><Icon name="share" size={20} />{copy.share}</Button>
+        {canShare ? <Button variant="primary" disabled={busy} data-sheet-initial={focusChoice === "share" ? "" : undefined} onClick={run(share)}><Icon name="share" size={20} />{copy.share}</Button>
+          : <Button variant="primary" disabled={busy} data-sheet-initial={focusChoice === "share" ? "" : undefined} onClick={run(copyClick)}><Icon name="link" size={20} />{copy.copyLink}</Button>}
         {scanQr && !hidden.includes("camera_unavailable") ? <Button disabled={busy} data-sheet-initial={focusChoice === "scan" ? "" : undefined} onClick={run(scan)}><Icon name="scan" size={20} />{copy.scan}</Button> : null}
         {renderQr ? <Button disabled={busy} data-sheet-initial={focusChoice === "qr" ? "" : undefined} onClick={run(qr)}><Icon name="qr" size={20} />{copy.showQr}</Button> : null}
-        <Button variant="quiet" disabled={busy} onClick={run(copyClick)}><Icon name="link" size={20} />{copy.copyLink}</Button>
+        {canShare && shareFailedOnce ? <Button variant="quiet" disabled={busy} onClick={run(copyClick)}><Icon name="link" size={20} />{copy.copyLink}</Button> : null}
       </div>
       <label className="om-onb__auto">
         <input type="checkbox" role="switch" checked={autoAdd} onChange={(e) => {
@@ -251,8 +257,7 @@ export function InviteFirst({ services, platform, copy, renderQr, scanQr, otherC
       ) : null}
       <details className="om-onb__more" open={initialLink !== undefined && initialLink !== "" ? true : undefined}>
       <summary>{copy.haveInvite}</summary>
-      <form className="om-onb__accept" aria-labelledby="om-onb-accept-h" onSubmit={(e) => { e.preventDefault(); void acceptLink(pasted); }}>
-        <Text as="h3" size="md" weight="bold" id="om-onb-accept-h">{copy.acceptHeading}</Text>
+      <form className="om-onb__accept" aria-label={copy.acceptHeading} onSubmit={(e) => { e.preventDefault(); void acceptLink(pasted); }}>
         <label className="om-onb__field">
           <span>{copy.acceptLabel}</span>
           <input

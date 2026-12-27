@@ -21,25 +21,34 @@ const isStandalone = (): boolean => {
 const isIos = (): boolean =>
   /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
+// The browser offers once per page load, often before the screen that shows the button exists (and the landing page's own
+// button unmounts when it is left), so the offer is held here and every screen reads the same one.
+let offer: BeforeInstallPromptEvent | null = null;
+let added = false;
+const watchers = new Set<() => void>();
+const tell = (): void => { for (const w of watchers) w(); };
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); offer = e as BeforeInstallPromptEvent; tell(); });
+  window.addEventListener("appinstalled", () => { added = true; offer = null; tell(); });
+}
+
 /** Where the browser supports it, hands out a one-shot install action; on iOS Safari there is none, so the caller shows a hint. */
 export function useInstall(): InstallState {
-  const [event, setEvent] = useState<BeforeInstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState<boolean>(() => isStandalone());
+  const [event, setEvent] = useState<BeforeInstallPromptEvent | null>(() => offer);
+  const [installed, setInstalled] = useState<boolean>(() => added || isStandalone());
   useEffect(() => {
-    const onPrompt = (e: Event): void => { e.preventDefault(); setEvent(e as BeforeInstallPromptEvent); };
-    const onInstalled = (): void => { setInstalled(true); setEvent(null); };
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    window.addEventListener("appinstalled", onInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
-      window.removeEventListener("appinstalled", onInstalled);
-    };
+    const read = (): void => { setEvent(offer); if (added) setInstalled(true); };
+    watchers.add(read);
+    read();
+    return () => { watchers.delete(read); };
   }, []);
   const install = useCallback(() => {
-    if (event === null) return;
-    setEvent(null); // the event can be used once
-    void event.prompt().catch(() => undefined);
-  }, [event]);
+    const e = offer;
+    if (e === null) return;
+    offer = null; // the event can be used once
+    tell();
+    void e.prompt().catch(() => undefined);
+  }, []);
   if (installed) return { kind: "installed" };
   if (event !== null) return { kind: "promptable", install };
   if (isIos()) return { kind: "ios-manual" };
@@ -52,6 +61,11 @@ export function useInstall(): InstallState {
  */
 export const isIosBrowserTab = (): boolean => {
   try { return isIos() && !isStandalone(); } catch { return false; }
+};
+
+/** An Android browser tab, not the app on the Home Screen (ADR-UIUX-0022). */
+export const isAndroidBrowserTab = (): boolean => {
+  try { return /android/i.test(navigator.userAgent) && !isStandalone(); } catch { return false; }
 };
 
 /** iPhone or iPad, opened from the Home Screen: its storage is empty even for someone who set OM up in Safari (ADR-0389). */

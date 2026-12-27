@@ -41,7 +41,7 @@ async function person(browser: Browser, name: string): Promise<Page> {
 }
 
 async function connect(alice: Page, bob: Page): Promise<void> {
-  await alice.getByRole("switch", { name: "Add them automatically" }).uncheck();
+  await alice.getByRole("switch", { name: "Add whoever opens it first" }).uncheck();
   await alice.getByRole("button", { name: "Show my QR" }).click();
   const link = (await alice.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   await bob.getByText("Have an invite?").click();
@@ -85,7 +85,7 @@ test("new message kinds wait for someone who is away, and survive reloads", asyn
   const alice = await person(browser, "Alice");
   const bob = await person(browser, "Bob");
   try {
-    await alice.getByRole("switch", { name: "Add them automatically" }).uncheck();
+    await alice.getByRole("switch", { name: "Add whoever opens it first" }).uncheck();
     await alice.getByRole("button", { name: "Show my QR" }).click();
     const link = (await alice.locator("code[translate=no]").first().textContent())?.trim() ?? "";
     await bob.getByText("Have an invite?").click();

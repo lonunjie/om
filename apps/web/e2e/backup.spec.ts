@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { addIdentity, noPasskeys, onboard, reopen, walkSetup, toList, closeSettings } from "./helpers.ts";
+import { addIdentity, noPasskeys, onboard, reopen, walkSetup, toList, closeSettings, switchIdentity as pickIdentity, openSettings } from "./helpers.ts";
 
 const CORE = "http://localhost:4176";
 test.use({ baseURL: CORE });
@@ -15,16 +15,14 @@ const PASSWORD = "correct horse battery staple";
 
 async function switchIdentity(page: Page): Promise<void> {
   await toList(page);
-  const other = page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator(":not([aria-current])"));
-  await other.click();
-  await expect(page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator("[aria-current]"))).toHaveCount(1);
+  await pickIdentity(page);
 }
 
 /** Alice and Bob in one browser, with a short conversation in both directions. Leaves Alice as the current identity. */
 async function talk(page: Page): Promise<void> {
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite", name: "Alice" });
-  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
+  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
@@ -56,7 +54,7 @@ async function talk(page: Page): Promise<void> {
 
 async function openBackupPage(page: Page): Promise<void> {
   await toList(page);
-  await page.getByRole("button", { name: "Settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: /^Chats and storage/ }).click();
   await expect(page.getByRole("heading", { name: "Backup file", exact: true })).toBeVisible();
 }

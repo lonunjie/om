@@ -10,7 +10,7 @@
 
 .om-omni { position: fixed; inset: 0; z-index: var(--om-z-overlay); display: flex; flex-direction: column; justify-content: flex-end; }
 .om-omni__scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--om-color-text-primary) 32%, transparent); }
-.om-omni__panel { position: relative; display: flex; flex-direction: column; max-block-size: 72dvh; background: var(--om-color-bg-overlay); border-block-start: 1px solid var(--om-color-border-subtle); box-shadow: var(--om-elevation-3); animation: om-omni-in var(--om-motion-standard) var(--om-ease-enter) both; }
+.om-omni__panel { position: relative; display: flex; flex-direction: column; max-block-size: 72dvh; background: var(--om-color-bg-overlay); border-block-start: 1px solid var(--om-color-border-subtle); box-shadow: var(--om-elevation-3); animation: om-omni-in var(--om-motion-slow) var(--om-ease-spatial) backwards; }
 .om-omni__results { flex: 1 1 auto; min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding-block: var(--om-space-2); }
 .om-omni__heading { margin: 0; padding: var(--om-space-2) max(var(--om-space-4), env(safe-area-inset-left)); font-size: var(--om-text-sm-size); font-weight: var(--om-weight-bold); color: var(--om-color-text-secondary); }
 .om-omni__none { margin: 0; padding: var(--om-space-4) max(var(--om-space-4), env(safe-area-inset-left)); color: var(--om-color-text-secondary); overflow-wrap: anywhere; }
@@ -27,7 +27,7 @@
 .om-omni__bar { flex: none; display: flex; align-items: center; gap: var(--om-space-2); padding: var(--om-space-2) max(var(--om-space-3), env(safe-area-inset-right)) calc(var(--om-space-2) + env(safe-area-inset-bottom, 0px)) max(var(--om-space-3), env(safe-area-inset-left)); border-block-start: 1px solid var(--om-hairline); background: var(--om-color-bg-surface); }
 .om-omni__input { flex: 1 1 auto; min-inline-size: 0; box-sizing: border-box; min-block-size: var(--om-target-min); padding-inline: var(--om-space-4); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-canvas); color: var(--om-color-text-primary); font: inherit; }
 .om-omni__input::placeholder { color: var(--om-color-text-muted); }
-@keyframes om-omni-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes om-omni-in { from { opacity: 0; transform: translateY(2rem); } to { opacity: 1; transform: none; } }
 
 @media (min-width: 600px) {
   .om-omni { justify-content: flex-start; align-items: center; padding-block-start: 12dvh; }

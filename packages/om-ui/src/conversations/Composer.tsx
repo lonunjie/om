@@ -10,7 +10,7 @@ import { Icon } from "../shell/primitives/icons";
 import { IconButton } from "../shell/primitives/IconButton";
 import type { ConversationCopy } from "./copy";
 import { firstOutcome, resolveIntent, type ConversationServices } from "./services";
-import { MAX_STAGED, RecordingBar, StagedTray, useStaging, type ComposerCapture, type StagedItem } from "./staging";
+import { MAX_STAGED, RecordingBar, StagedTray, useStaging, withQuality, type ComposerCapture, type StagedItem } from "./staging";
 import { ComposerMore, type ComposerMoreItem } from "./ComposerMore";
 import { ExpressivePickerSheet } from "../expressive/Picker";
 import type { ExpressiveSurface } from "../expressive/host";
@@ -275,7 +275,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
       {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={draft} held={schedule.items.length} onDone={() => { setScheduling(false); onDraftChange(""); mentions.reset(); }} onCancel={() => { setScheduling(false); }} /> : null}
     <form className="om-composer" onSubmit={onSubmit}>
       {replyTo ? <ReplyChip copy={copy.reply} who={peerName ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}
-      <StagedTray items={items} att={att} disabled={busy} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); }} />
+      <StagedTray items={items} att={att} disabled={busy} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); }} onQuality={(full) => { setItems(withQuality(itemsRef.current, full)); }} />
       {single === null ? null : (
         <div className="om-once-switch">
           <label className="om-contact__calls">

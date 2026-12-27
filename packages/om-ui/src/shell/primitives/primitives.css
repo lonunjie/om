@@ -28,7 +28,7 @@
   font: inherit;
   font-weight: var(--om-weight-medium);
   cursor: pointer;
-  transition: background-color var(--om-motion-instant) var(--om-ease-enter), transform var(--om-motion-quick) var(--om-ease-enter);
+  transition: background-color var(--om-motion-instant) var(--om-ease-enter), transform var(--om-motion-standard) var(--om-ease-spring);
 }
 
 .om-icon-button {
@@ -147,3 +147,50 @@ input[type="checkbox"], input[type="radio"] {
 .om-info-more__body { display: grid; gap: var(--om-space-2); padding: var(--om-space-3); border-radius: var(--om-radius-md); background: var(--om-color-bg-sunken); }
 .om-info-more__body[hidden] { display: none; }
 .om-info-more__body > .om-text { margin: 0; }
+
+/* Text fields: one soft, rounded look on every screen (the browser's square default reads as dated). Zero specificity, so any
+   screen's own class still wins. The border keeps 3:1 against the page. 1rem text stops iOS zooming in on focus. */
+:where(input:not([type]), input[type="text"], input[type="password"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"], input[type="number"], textarea, select) {
+  box-sizing: border-box;
+  min-block-size: 3rem;
+  max-inline-size: 100%;
+  padding: var(--om-space-2) var(--om-space-4);
+  border: 1px solid var(--om-color-border);
+  border-radius: var(--om-radius-lg);
+  background: var(--om-color-bg-surface);
+  color: var(--om-color-text-primary);
+  font: inherit;
+  font-size: 1rem;
+  transition: border-color var(--om-motion-quick) var(--om-ease-enter);
+}
+:where(input, textarea, select):focus-visible { border-color: var(--om-color-accent); }
+:where(input, textarea)::placeholder { color: var(--om-color-text-muted); }
+:where(input, textarea, select)[aria-invalid="true"] { border-color: var(--om-color-danger-fg); }
+
+/* A problem looks like one and arrives where it can be seen: the danger tint, a bar, and one short rise (none with reduced
+   motion, where the tokens are zero). role="alert" also reads it aloud. Zero specificity: a screen's own style wins. */
+:where(p, span)[role="alert"] {
+  display: block;
+  padding: var(--om-space-3) var(--om-space-4);
+  border-inline-start: 3px solid var(--om-color-danger-fg);
+  border-radius: var(--om-radius-md);
+  background: var(--om-color-danger-bg);
+  color: var(--om-color-danger-fg);
+  font-size: var(--om-text-sm-size);
+  line-height: var(--om-text-sm-line);
+  text-align: start;
+  animation: om-problem-in var(--om-motion-slow) var(--om-ease-spring) both;
+}
+.om-text[role="alert"][role="alert"] { color: var(--om-color-danger-fg); }
+@keyframes om-problem-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@media (forced-colors: active) { :where(p, span)[role="alert"] { border: 2px solid CanvasText; } }
+
+/* Folds open and close smoothly where the browser can animate to their natural height (ADR-UIUX-0023); elsewhere they snap. */
+@supports (interpolate-size: allow-keywords) {
+  :root { interpolate-size: allow-keywords; }
+  details::details-content { block-size: 0; overflow: clip; overflow-clip-margin: 4px; transition: block-size var(--om-motion-standard) var(--om-ease-move), content-visibility var(--om-motion-standard) allow-discrete; }
+  details[open]::details-content { block-size: auto; }
+}
+
+/* Buttons drawn without their own class still use the app's typeface. */
+:where(button) { font-family: inherit; }

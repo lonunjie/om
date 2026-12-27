@@ -5,7 +5,8 @@ import type { AttachmentPlanView, AudioRecording, CameraApi, FilesApi, LocationA
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
 import { IconButton } from "../shell/primitives/IconButton";
-import { safeFileName } from "./Attachments";
+import { isPhoto, safeFileName } from "./Attachments";
+import { photoForSending } from "../media/sendPhoto";
 import type { AttachmentCopy } from "./copy";
 import type { ConversationServices } from "./services";
 import "./conversations.css";
@@ -33,7 +34,24 @@ export interface StagedItem {
   readonly blobId?: string;
   /** Too big for the delivery service: it goes straight to the other person while they are online, in a message of its own. */
   readonly direct?: boolean;
+  /** A photo has two forms, the smaller one and the file as picked (ADR-0406): the one not chosen waits here. */
+  readonly other?: { readonly name: string; readonly mediaType: string; readonly bytes: Uint8Array };
+  /** The person chose the file as picked. */
+  readonly full?: boolean;
 }
+
+/** Swaps every photo in the tray to the chosen form. A form that was already sealed is sealed again. */
+export function withQuality(items: readonly StagedItem[], full: boolean): readonly StagedItem[] {
+  return items.map((i) => {
+    if (i.other === undefined || (i.full ?? false) === full) return i;
+    const { other } = i;
+    const rest = Object.fromEntries(Object.entries(i).filter(([k]) => k !== "blobId" && k !== "other")) as Omit<StagedItem, "blobId" | "other">;
+    return { ...rest, name: other.name, mediaType: other.mediaType, bytes: other.bytes, size: other.bytes.length, full, other: { name: i.name, mediaType: i.mediaType, bytes: i.bytes } };
+  });
+}
+
+/** A file worth looking at as a photo; what it really is gets decided from its bytes. */
+const mayBePhoto = (f: PickedFile): boolean => f.mimeType.startsWith("image/") || /\.(heic|heif)$/i.test(f.name);
 
 /** The fixed overhead Core adds to every sealed file; a file this close to the limit is refused before anything is read. */
 const SEAL_OVERHEAD = 16;
@@ -109,6 +127,22 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
     for (const f of picked) {
       if (next.length >= MAX_STAGED) break;
       const isPack = services.client.expressive?.available() === true && (f.mimeType === PACK_FILE_MEDIA_TYPE || f.name.toLowerCase().endsWith(".ompack"));
+      let read: Uint8Array | undefined;
+      if (!isPack && mayBePhoto(f)) {
+        try {
+          read = await f.bytes();
+          const smaller = await photoForSending(safeFileName(f.name, att.file), read);
+          if (!alive()) return;
+          if (smaller === "heic_unsupported") refused = att.heicAsFile;
+          else if (smaller !== "as_is" && !tooBig(smaller.bytes.length)) {
+            // The file as picked is offered too, unless the delivery service would not take it.
+            const other = tooBig(read.length) ? undefined : { name: safeFileName(f.name, att.file), mediaType: f.mimeType || "application/octet-stream", bytes: read };
+            next.push({ id: `s${String(++stagedSeq)}`, kind: "file", name: smaller.name, mediaType: smaller.mediaType, size: smaller.bytes.length, bytes: smaller.bytes, ...(other === undefined ? {} : { other }) });
+            continue;
+          }
+          if (!alive()) return;
+        } catch { /* unreadable here: handled below like any other file */ }
+      }
       if (tooBig(f.size)) {
         if (isPack || !allowDirect) { refused = att.tooBig(maxFile()); continue; }
         // Core says whether a file this big may still go straight to them; we only offer it where this host can do that.
@@ -125,7 +159,7 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
         continue;
       }
       try {
-        const bytes = await f.bytes();
+        const bytes = read ?? await f.bytes();
         if (!alive()) return;
         next.push({ id: `s${String(++stagedSeq)}`, kind: "file", name: safeFileName(f.name, att.file), mediaType: isPack ? PACK_FILE_MEDIA_TYPE : f.mimeType || "application/octet-stream", size: bytes.length, bytes });
       } catch { refused = att.refusal({ error: "unavailable" }); }
@@ -246,8 +280,21 @@ function VoicePreview({ item, label, video = false }: { readonly item: StagedIte
   return url === null ? null : video ? <video className="om-video-note__player" controls playsInline src={url} aria-label={label} /> : <audio className="om-staged__audio" controls src={url} aria-label={label} />;
 }
 
+/** A small look at a photo before it is sent. The object URL lives exactly as long as the item. */
+function Thumb({ item }: { readonly item: StagedItem }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (typeof URL.createObjectURL !== "function") return undefined;
+    const u = URL.createObjectURL(new Blob([item.bytes as Uint8Array<ArrayBuffer>], { type: item.mediaType }));
+    setUrl(u);
+    return () => { URL.revokeObjectURL(u); };
+  }, [item.bytes, item.mediaType]);
+  return url === null ? <Icon name="file" size={18} /> : <img className="om-staged__thumb" src={url} alt="" />;
+}
+
 /** The files and the voice note waiting for Send, each removable. */
-export function StagedTray({ items, att, disabled, onRemove }: { readonly items: readonly StagedItem[]; readonly att: AttachmentCopy; readonly disabled: boolean; readonly onRemove: (id: string) => void }) {
+export function StagedTray({ items, att, disabled, onRemove, onQuality }: { readonly items: readonly StagedItem[]; readonly att: AttachmentCopy; readonly disabled: boolean; readonly onRemove: (id: string) => void; readonly onQuality: (full: boolean) => void }) {
+  const photos = items.filter((i) => i.other !== undefined);
   // A removed row takes its button with it: focus goes to the next file, else back to the composer.
   const removed = useRef<{ readonly form: HTMLFormElement | null; readonly at: number } | null>(null);
   useEffect(() => {
@@ -259,11 +306,13 @@ export function StagedTray({ items, att, disabled, onRemove }: { readonly items:
     (left[Math.min(r.at, left.length - 1)] ?? r.form?.querySelector<HTMLElement>(".om-composer__more, .om-composer__input"))?.focus({ preventScroll: true });
   }, [items.length]);
   if (items.length === 0) return null;
+  const full = photos.length > 0 && photos.every((i) => i.full === true);
   return (
+    <>
     <ul className="om-staged" aria-label={att.tray}>
       {items.map((item, i) => (
         <li key={item.id} className="om-staged__item" data-kind={item.kind}>
-          <span className="om-staged__icon" aria-hidden="true"><Icon name={item.kind === "voice" ? "mic" : item.kind === "video_note" ? "video" : "file"} size={18} /></span>
+          <span className="om-staged__icon" aria-hidden="true">{item.kind === "file" && item.direct !== true && isPhoto(item.mediaType) ? <Thumb item={item} /> : <Icon name={item.kind === "voice" ? "mic" : item.kind === "video_note" ? "video" : "file"} size={18} />}</span>
           <span className="om-staged__meta">
             <bdi className="om-staged__name">{item.kind === "voice" ? att.voice.review : item.kind === "video_note" ? att.videoNote.review : item.name}</bdi>
             <span className="om-staged__size">{item.durationMs === undefined ? att.size(item.size) : `${att.voice.duration(item.durationMs)} · ${att.size(item.size)}`}{item.direct === true ? ` · ${att.direct.send}` : ""}</span>
@@ -273,6 +322,13 @@ export function StagedTray({ items, att, disabled, onRemove }: { readonly items:
         </li>
       ))}
     </ul>
+    {photos.length === 0 ? null : (
+      <label className="om-staged__quality">
+        <input type="checkbox" role="switch" checked={full} disabled={disabled} onChange={(e) => { onQuality(e.target.checked); }} />
+        <span>{att.fullQuality}{full ? <span className="om-staged__quality-note">{att.fullQualityNote}</span> : null}</span>
+      </label>
+    )}
+    </>
   );
 }
 

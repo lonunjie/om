@@ -4,7 +4,7 @@
 // Checked: the bytes are equal, only ciphertext was kept, the durable write comes before the receipt, the sender ends confirmed, and a cut
 // mid-transfer resumes instead of starting over.
 import { expect, test, type Page } from "@playwright/test";
-import { addIdentity, noPasskeys, onboard, walkSetup } from "./helpers.ts";
+import { addIdentity, noPasskeys, onboard, walkSetup, switchIdentity } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4176" });
 
@@ -34,7 +34,7 @@ interface Outcome { readonly ok: boolean; readonly reason?: string; readonly equ
 async function contacts(page: Page): Promise<void> {
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite" });
-  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
+  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/\/#invite\//);
@@ -45,7 +45,7 @@ async function contacts(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Accept invitation" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
   // Setup ends in the new identity's own Chats; the request is waiting for the first identity.
-  await page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator(":not([aria-current])")).click();
+  await switchIdentity(page);
   await page.getByRole("region", { name: "Message request" }).getByRole("button", { name: "Accept", exact: true }).click();
   await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
 }

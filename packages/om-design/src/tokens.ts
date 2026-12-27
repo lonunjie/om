@@ -156,6 +156,19 @@ export const ELEVATION = {
 export const MOTION_DURATION = { instant: "80ms", quick: "150ms", standard: "220ms", slow: "350ms" } as const;
 export const MOTION_EASING = {
   enter: "cubic-bezier(0, 0, 0.2, 1)", exit: "cubic-bezier(0.4, 0, 1, 1)", move: "cubic-bezier(0.4, 0, 0.2, 1)",
+  /** A small settle past the target and back, for a press being let go. Never enough to blur text. */
+  spring: "cubic-bezier(0.34, 1.3, 0.64, 1)",
+  /** For a sheet or page arriving: quick off the mark, a long soft landing. */
+  spatial: "cubic-bezier(0.2, 0, 0, 1)",
+} as const;
+/**
+ * The spring shapes of Material 3 Expressive's motion scheme (Android's Compose Material3, Apache-2.0), sampled into CSS
+ * `linear()` over the durations above (ADR-UIUX-0023): damping 0.6 / stiffness 800 ("fast spatial") for a press let go, and
+ * 0.8 / 380 ("default spatial") for a sheet or page. Browsers without `linear()` keep the curves above.
+ */
+export const MOTION_SPRING = {
+  spring: "linear(0, 0.089, 0.288, 0.518, 0.729, 0.893, 1.004, 1.068, 1.093, 1.092, 1.076, 1.055, 1.034, 1.016, 1.004, 0.996, 0.992, 0.991, 0.992, 0.994, 1)",
+  spatial: "linear(0, 0.056, 0.185, 0.339, 0.492, 0.629, 0.743, 0.832, 0.898, 0.946, 0.977, 0.997, 1.008, 1.014, 1.015, 1.014, 1.013, 1.01, 1.008, 1.006, 1)",
 } as const;
 export const REDUCED_MOTION_DURATION = "0.01ms";
 

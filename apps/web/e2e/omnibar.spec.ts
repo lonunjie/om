@@ -42,7 +42,7 @@ test("Omnibar: open from a chat, find a setting, Ctrl+K from anywhere; new conve
   await shot(alice, "21-list-with-actions");
   await alice.getByRole("button", { name: "New conversation" }).click();
   const sheet = alice.getByRole("dialog", { name: "New conversation" });
-  await expect(sheet.getByRole("button", { name: "Share invite link" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Copy link" })).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Show my QR" })).toBeVisible();
   await sheet.getByRole("button", { name: "Show my QR" }).click();
   await expect(sheet.getByRole("figure", { name: "QR code for your invite" })).toBeVisible();

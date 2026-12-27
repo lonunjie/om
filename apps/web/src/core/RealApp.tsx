@@ -12,7 +12,8 @@ import type { AlertsServices, ComposerCapture, DeviceLinkRequest, PluginsService
 import type { NearbyLinkService, NearbyService } from "../../../../packages/om-ui/src/conversations/nearby";
 import type { TypingService } from "../../../../packages/om-ui/src/conversations/typing";
 import { InstallAffordance } from "../install/InstallAffordance";
-import { homeScreenFirstSkipped, isIosBrowserTab, isIosHomeScreenApp, skipHomeScreenFirst } from "../install/useInstall";
+import { homeScreenFirstSkipped, isAndroidBrowserTab, isIosBrowserTab, isIosHomeScreenApp, skipHomeScreenFirst } from "../install/useInstall";
+import { AndroidHomeScreenFirst } from "../install/AndroidHomeScreenFirst";
 import { usePendingGroupLink } from "../invite/pendingGroupLink";
 import { getPendingInviteExtras, clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
@@ -546,7 +547,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   // version first, then starts the sign-in by itself): the person has already seen the landing page by then.
   const [started, setStarted] = useState(!first || wantsExisting() || token !== null || groupLink !== null || relayJustConnected() || relaySetup?.cloudflare?.isReturn() === true || relaySetup?.cloudflare?.startPending?.() === true);
   const registry = useMemo<ActionRegistry>(() => createActionRegistry(), []);
-  const [homeScreenFirst, setHomeScreenFirst] = useState(() => !started && first && token === null && groupLink === null && isIosBrowserTab() && !homeScreenFirstSkipped()); // never in the middle of a setup
+  const [homeScreenFirst, setHomeScreenFirst] = useState<"ios" | "android" | null>(() => (!started && first && token === null && groupLink === null && !homeScreenFirstSkipped() ? (isIosBrowserTab() ? "ios" : isAndroidBrowserTab() ? "android" : null) : null)); // never in the middle of a setup
   const { theme } = useTheme();
   // An invite that came with a guest pass opens a one-field join screen instead of the landing page and setup (ADR-0354).
   const joinHost = getJoinHost();
@@ -582,7 +583,12 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   if (!started) return <Landing onGetStarted={() => { setStarted(true); }} installSlot={<InstallAffordance />} />;
   // iPhone and iPad in a browser tab: the Home Screen app keeps its own storage, so an account made here would not be there (ADR-UIUX-0020).
   // Not on an invite: the invitation lives in this tab's address and would be lost on the way.
-  if (homeScreenFirst) return <HomeScreenFirst copy={homeScreenFirstCopy} frame={onboardingCopy.frame} onContinueAnyway={() => { skipHomeScreenFirst(); setHomeScreenFirst(false); }} />;
+  if (homeScreenFirst !== null) {
+    const past = (): void => { skipHomeScreenFirst(); setHomeScreenFirst(null); };
+    return homeScreenFirst === "ios"
+      ? <HomeScreenFirst copy={homeScreenFirstCopy} frame={onboardingCopy.frame} onContinueAnyway={past} />
+      : <AndroidHomeScreenFirst onDone={past} />;
+  }
   // ADR-0376: everyone who reaches setup sees the same words; someone who came by a link is also still told who invited them.
   const invitedBy = pass !== null || token !== null ? joinInviteCopy.heading(getPendingInviteExtras().name) : groupLink !== null ? joinInviteCopy.groupHeading : undefined;
   // ADR-0186: nobody starts without a delivery service of their own, not even someone who opened an invite link.

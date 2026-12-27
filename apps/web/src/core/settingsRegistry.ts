@@ -115,14 +115,10 @@ export const SETTINGS_REGISTRY = [
   { key: "help.diagnosticLog", kind: "action", page: "help", section: "help", tier: 1, adr: "ADR-UIUX-0019" },
   // A short plain-words page on the pieces (ROADMAP, operator 2026-12-21). Tier 1: it answers "what is this" before anyone asks support.
   { key: "help.madeOf", kind: "action", page: "help", section: "madeOf", tier: 1, adr: "ADR-UIUX-0019" },
-  // Support OM (operator, 2026-12-21): spreading the word first, money last and folded. Tier 2: a new row starts one tier deeper
-  // than its author thinks, and nothing here may press anyone (no growth pressure, AGENT_UX_BRIEF 1). Nothing is sent or posted
-  // without the person's own press.
-  { key: "help.invite", kind: "action", page: "help", section: "support", tier: 2, adr: "ADR-UIUX-0019" },
-  { key: "help.sharePost", kind: "action", page: "help", section: "support", tier: 2, adr: "ADR-UIUX-0019" },
-  { key: "help.otherWays", kind: "action", page: "help", section: "support", tier: 2, adr: "ADR-UIUX-0019" },
-  { key: "help.supportDevelopment", kind: "action", page: "help", section: "support", tier: 2, adr: "ADR-UIUX-0019" },
-  { key: "help.version", kind: "action", page: "help", section: "about", tier: 1, adr: "ADR-UIUX-0019" },
+  // Support OM (operator, 2026-12-21; 2026-12-27: a row of its own, not under "More"): spreading the word first, money last.
+  // It stays closed until pressed and nothing is sent or posted without the person's own press (no growth pressure, AGENT_UX_BRIEF 1).
+  { key: "help.support", kind: "action", page: "help", section: "support", tier: 1, adr: "ADR-UIUX-0023" },
+  { key: "help.version", kind: "action", page: "help", section: "about", tier: 2, adr: "ADR-UIUX-0023" },
   { key: "help.install", kind: "action", page: "help", section: "about", tier: 1, adr: "ADR-UIUX-0019" },
   { key: "help.whatsNew", kind: "action", page: "help", section: "about", tier: 2, adr: "ADR-UIUX-0019" },
   { key: "help.licenses", kind: "action", page: "help", section: "about", tier: 2, adr: "ADR-UIUX-0019" },

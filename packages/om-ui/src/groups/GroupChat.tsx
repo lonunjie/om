@@ -21,7 +21,7 @@ import { Avatar } from "../conversations/Avatar";
 import { firstOutcome, resolveIntent, settledOutcome, type ConversationServices } from "../conversations/services";
 import { MessageAttachments } from "../conversations/Attachments";
 import { LinkDraft, useLinkDraft } from "../conversations/LinkDraft";
-import { MAX_STAGED, RecordingBar, StagedTray, useStaging, type ComposerCapture, type StagedItem } from "../conversations/staging";
+import { MAX_STAGED, RecordingBar, StagedTray, useStaging, withQuality, type ComposerCapture, type StagedItem } from "../conversations/staging";
 import type { AttachmentCopy, ConversationCopy } from "../conversations/copy";
 import { ForwardPicker } from "../conversations/Forward";
 import { PhotoViewer, photosOf } from "../conversations/PhotoViewer";
@@ -602,7 +602,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     <>
     <form className="om-composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       {replyTo ? <ReplyChip copy={c.reply} who={replyTo.who ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}
-      <StagedTray items={items} att={attachmentCopy} disabled={locked} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); setNotice(null); }} />
+      <StagedTray items={items} att={attachmentCopy} disabled={locked} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); setNotice(null); }} onQuality={(full) => { setItems(withQuality(itemsRef.current, full)); }} />
       {!single ? null : (
         <div className="om-once-switch">
           <label className="om-contact__calls">

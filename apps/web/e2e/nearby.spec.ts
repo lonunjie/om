@@ -2,7 +2,7 @@
 // (`?nearby=on|policy|device`; without it the row is not offered at all). Looks at both reference sizes: `OM_SHOTS=<dir>` saves a
 // screenshot of each state. The row's behaviour against a real Core is covered by the om-core and om-core-wasm suites.
 import { expect, test, type Page } from "@playwright/test";
-import { noPasskeys } from "./helpers.ts";
+import { noPasskeys, switchIdentity } from "./helpers.ts";
 
 const SIZES = [{ name: "phone", width: 390, height: 844 }, { name: "desktop", width: 1280, height: 800 }] as const;
 const SHOTS = process.env["OM_SHOTS"];
@@ -12,8 +12,8 @@ async function openSheet(page: Page, query: string): Promise<void> {
   await page.goto(`/?${query}`);
   await page.getByRole("button", { name: "Say hi" }).click();
   await page.getByRole("textbox", { name: "Your name" }).fill("Tester");
-  await page.getByRole("button", { name: "Next: Secure your identity" }).click();
-  await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
+  await page.getByRole("button", { name: "Protect my chats" }).click();
+  await switchIdentity(page, "Work");
   await page.getByRole("listbox", { name: "Conversations" }).getByRole("option", { name: /Ana Reyes/ }).click();
   await page.getByRole("button", { name: "About Ana Reyes" }).click();
   await expect(page.getByRole("dialog", { name: "About Ana Reyes" })).toBeVisible();

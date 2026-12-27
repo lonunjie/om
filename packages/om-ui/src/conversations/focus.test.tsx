@@ -59,7 +59,7 @@ function Tray() {
   const [items, setItems] = useState<readonly StagedItem[]>(["a", "b"].map((id) => ({ id, kind: "file" as const, name: `${id}.txt`, mediaType: "text/plain", size: 1, bytes: new Uint8Array(1) })));
   return (
     <form>
-      <StagedTray items={items} att={testCopy.attachments} disabled={false} onRemove={(id) => { setItems(items.filter((i) => i.id !== id)); }} />
+      <StagedTray items={items} att={testCopy.attachments} disabled={false} onRemove={(id) => { setItems(items.filter((i) => i.id !== id)); }} onQuality={() => undefined} />
       <textarea className="om-composer__input" aria-label="box" />
     </form>
   );

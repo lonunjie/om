@@ -480,6 +480,11 @@ export interface AttachmentCopy {
   readonly size: (bytes: number) => string;
   /** The file is over what the delivery service takes: said before anything is sent. */
   readonly tooBig: (maxBytes: number | null) => string;
+  /** The switch that sends photos as picked instead of the smaller copy (ADR-0406), and what that adds. */
+  readonly fullQuality: string;
+  readonly fullQualityNote: string;
+  /** A HEIC photo this device cannot redraw: it goes as the file it is. */
+  readonly heicAsFile: string;
   /** Typed refusals from Core when a file is prepared or opened. */
   readonly refusal: (r: AttachmentRefusal) => string;
   /** On a message. */

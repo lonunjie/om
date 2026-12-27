@@ -19,6 +19,8 @@ export async function newDevice(browser: Browser, base: string): Promise<Page> {
   // Only Chromium has clipboard permissions to grant; elsewhere the copy still runs, it is just not read back.
   const permissions = browser.browserType().name() === "chromium" ? ["clipboard-read", "clipboard-write"] : [];
   const ctx = await browser.newContext({ viewport: size, baseURL: base, permissions });
+  // Without a share sheet the sheet offers Copy link, which these tests read back (ADR-UIUX-0023).
+  await ctx.addInitScript(() => { Object.defineProperty(navigator, "share", { value: undefined, configurable: true }); });
   const page = await ctx.newPage();
   await noPasskeys(page);
   return page;
@@ -32,7 +34,7 @@ export async function inviteAndChat(browser: Browser, base: string): Promise<{ r
 
   // Alice copies her link with one tap and gets told what to do with it.
   await shot(alice, "01-alice-ready");
-  await alice.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
+  await alice.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
   await alice.getByRole("button", { name: "Copy link" }).click();
   await expect(alice.getByText(/Link copied/)).toBeAttached(); // a green tick for the eye, the words for a screen reader
   await alice.getByRole("button", { name: "Show my QR" }).click();
@@ -49,10 +51,10 @@ export async function inviteAndChat(browser: Browser, base: string): Promise<{ r
   expect(new URL(bob.url()).hash).toBe("");
   await shot(bob, "04-bob-name");
   // Pressing the button without a name says why, instead of doing nothing.
-  await bob.getByRole("button", { name: "Next: Secure your identity" }).click();
+  await bob.getByRole("button", { name: "Protect my chats" }).click();
   await expect(bob.getByRole("alert")).toContainText("Type your name first");
   await bob.getByLabel("Your name").fill("Bob");
-  await bob.getByRole("button", { name: "Next: Secure your identity" }).click();
+  await bob.getByRole("button", { name: "Protect my chats" }).click();
 
   // After setup his one decision is "Accept this invite?"; nothing was sent before this.
   await expect(bob.getByRole("heading", { name: "Accept this invite?" })).toBeVisible({ timeout: 60_000 });

@@ -382,6 +382,9 @@ export const conversationCopy: ConversationCopy = {
     tray: "Ready to send",
     waiting: "Waiting to send the files",
     size: fileSize,
+    fullQuality: "Send in full quality",
+    fullQualityNote: "Sends the file as it is, including hidden details such as where the photo was taken.",
+    heicAsFile: "This browser can\u2019t convert HEIC photos, so it will go as the original file, with its hidden details such as location.",
     tooBig: (max) => (max === null ? "This file is too big to send right now." : `This file is too big to send right now. Files up to ${fileSize(max)} can be sent.`),
     refusal: (r) => {
       switch (r.error) {
@@ -565,15 +568,15 @@ const HOME_RESULT: HomeCopy["result"] = {
 
 const https = (hostAndPath: string): string => ["https", hostAndPath].join("://");
 const OBSERVER: Readonly<Record<HomeObserverCode, string>> = {
-  sponsor_sees_metadata: "The person or group running your delivery service can see who talks to whom and when, but not what is said.",
-  host_sees_metadata: "The service that delivers your messages can see who talks to whom and when, but not what is said.",
-  host_sees_ciphertext: "The service that delivers your messages stores your messages only in scrambled form.",
-  no_third_party: "No outside party sits between you and your delivery service.",
+  sponsor_sees_metadata: "Whoever runs your Beacon can see who talks to whom and when, never what is said",
+  host_sees_metadata: "Your Beacon can see who talks to whom and when, never what is said",
+  host_sees_ciphertext: "Your Beacon only ever holds your messages locked",
+  no_third_party: "Nobody else sits between you and your Beacon",
 };
 const ORIGIN: Readonly<Record<ClientOriginChoiceCode, string>> = {
-  default_origin: "You are using OM from its standard web address.",
-  independent_origin_available: "You can choose to run OM from an address you control.",
-  independent_origin_active: "You are running OM from an address you control.",
+  default_origin: "You use OM from its usual web address",
+  independent_origin_available: "You can also run OM from your own web address",
+  independent_origin_active: "You run OM from your own web address",
 };
 
 /** The optional photo circle (ADR-0357), on the setup name screen and in Settings > Profile. */
@@ -581,8 +584,9 @@ const PHOTO_PICKER = {
   add: "Add a photo",
   change: "Change your photo",
   remove: "Remove photo",
-  notAPicture: "That file is not a picture OM can use",
-  tooLarge: "That picture is too large, try another",
+  notAPicture: "OM can\u2019t open that file as a picture. Choose a photo such as a JPG, PNG or WebP.",
+  heicUnsupported: "This is a HEIC photo, and this browser can\u2019t open those. Choose a JPG or PNG, or take a screenshot of the photo and use that.",
+  tooLarge: "That picture is too big. Choose one under 60 MB.",
 } as const;
 
 const onboardingBase: OnboardingCopy = {
@@ -594,7 +598,7 @@ const onboardingBase: OnboardingCopy = {
   },
   protect: {
     heading: "What should we call you?",
-    action: "Next: Secure your identity",
+    action: "Protect my chats",
     working: "Setting up",
     passkeyUser: { name: "OM", displayName: "OM" },
     defaultProfileLabel: "Me",
@@ -673,8 +677,8 @@ const onboardingBase: OnboardingCopy = {
     copyFailed: "Copying did not work. Select the link and copy it by hand.",
     sharedByCopy: "Link copied",
     linkLabel: "Your invite link",
-    autoAdd: "Add them automatically",
-    autoAddHint: "The first person to use it within a day. Turn off if others can see where you send it",
+    autoAdd: "Add whoever opens it first",
+    autoAddHint: "No need to accept them yourself. Works for one person, for one day. Turn it off if others might see the link",
     expires: (ms) => `Expires ${timeFormat.format(ms)}`,
     showQr: "Show my QR",
     qrLabel: "QR code for your invite",
@@ -725,15 +729,15 @@ const onboardingBase: OnboardingCopy = {
     queued: "Still sending. Keep this page open.",
   },
   home: {
-    toggle: "What is the delivery service?",
-    heading: "About your delivery service",
+    toggle: "What is a Beacon?",
+    heading: "About your Beacon",
     loading: "Loading",
-    loadFailed: "Facts about your delivery service could not be loaded.",
-    intro: "The delivery service is a small online service that carries your messages. It holds each one, still locked, until the other person's device collects it. It cannot read them, and your chats and keys stay on your devices.",
-    tier: (tier) => (tier === "none" ? "You have not picked a delivery service yet, so OM cannot send anything." : `Service level: ${tier}`),
+    loadFailed: "Couldn't load these facts",
+    intro: "A Beacon passes your messages along. It keeps each one, locked, until the other person's device picks it up. It can't read them, and your chats and keys stay on your devices.",
+    tier: (tier) => (tier === "none" ? "No Beacon yet, so OM can't send anything" : "A Beacon is set up"),
     observers: OBSERVER,
-    migrationAvailable: "You can move your delivery service to a different host later.",
-    migrationUnavailable: "Moving your delivery service is not available yet.",
+    migrationAvailable: "You can move to a different Beacon later",
+    migrationUnavailable: "Moving to a different Beacon isn't available yet",
     origin: ORIGIN,
   },
   relay: {
@@ -978,7 +982,7 @@ export interface AppStrings {
     readonly servedBy: (host: string) => string;
     readonly install: { readonly title: string; readonly hint: string; readonly iosTitle: string; readonly iosHint: string };
     readonly whatsNew: { readonly title: string; readonly hint: string; readonly heading: (version: string) => string; readonly none: string };
-    readonly licenses: { readonly title: string; readonly hint: string; readonly show: string; readonly loading: string; readonly failed: string; readonly label: string };
+    readonly licenses: { readonly title: string; readonly hint: string; readonly close: string; readonly retry: string; readonly loading: string; readonly failed: string; readonly label: string };
   };
   /** Settings > Your Beacon > What your Beacon can see. Plain facts from the metadata design; no security claims. */
   readonly beaconSees: { readonly heading: string; readonly cannot: string; readonly sees: readonly string[]; readonly runner: string; readonly beta: string };
@@ -1009,6 +1013,7 @@ export interface AppStrings {
   readonly safetyCode: { readonly reminder: string; readonly action: string };
   /** The new-conversation action beside the chat list (NAVIGATION_AND_OMNIBAR.md, default shell). */
   readonly newConversation: { readonly action: string; readonly title: string; readonly close: string };
+  readonly switchProfile: { readonly title: string; readonly close: string };
   readonly omniNameCue: { readonly same: string; readonly alike: string };
   /** Omnibar results that are actions, not places. */
   readonly omniActions: { readonly invite: string; readonly scan: string; readonly showQr: string; readonly useLink: string; readonly chats: string; readonly settings: string };
@@ -1529,7 +1534,7 @@ export function mixLines(main: readonly string[], other: readonly string[], ever
 export const appStrings: AppStrings = {
   chats: "Chats",
   back: "Back to chats",
-  omnibar: "Find or do",
+  omnibar: "Search",
   profile: "Identity",
   loading: "Loading",
   loadFailed: "This could not be loaded. Try again in a moment.",
@@ -1652,10 +1657,7 @@ export const appStrings: AppStrings = {
     "help.diagnosticLog": "diagnostic log logs debug report problem bug troubleshoot copy",
     "advanced.plugins": "plugins add-ons extensions permissions",
     "help.madeOf": "what is om made of how does it work pieces app beacon keys explained",
-    "help.invite": "invite someone friend family share my invite link",
-    "help.sharePost": "share post tell everyone spread the word social media x threads bluesky facebook whatsapp telegram reddit",
-    "help.otherWays": "other ways to help contribute translate test review code design accessibility star",
-    "help.supportDevelopment": "support development donate donation money sponsor fund give",
+    "help.support": "support om share invite post tell others spread the word social media other ways to help contribute translate test donate donation money sponsor fund give",
     "help.version": "version build number about which copy site served",
     "help.install": "install app home screen add window desktop",
     "help.whatsNew": "what's new whats new changes update release notes changelog",
@@ -1702,10 +1704,7 @@ export const appStrings: AppStrings = {
     "help.diagnosticLog": "Add a diagnostic log",
     "advanced.plugins": "Plugin settings",
     "help.madeOf": "What OM is made of",
-    "help.invite": "Invite someone",
-    "help.sharePost": "Tell more people about OM",
-    "help.otherWays": "Other ways to help",
-    "help.supportDevelopment": "Support development",
+    "help.support": "Support OM",
     "help.version": "Version and build",
     "help.install": "Install OM",
     "help.whatsNew": "What's new",
@@ -1738,7 +1737,8 @@ export const appStrings: AppStrings = {
     licenses: {
       title: "Open-source licenses",
       hint: "OM's own license and the libraries it is built with",
-      show: "Show the licenses",
+      close: "Close",
+      retry: "Try again",
       loading: "Loading",
       failed: "Could not load the licenses. Check your connection and try again.",
       label: "Open-source licenses",
@@ -1748,12 +1748,12 @@ export const appStrings: AppStrings = {
     heading: "What your Beacon can see",
     cannot: "Your Beacon cannot read your messages, photos or files. They are locked on your device before they leave it, and only the people in the chat can open them.",
     sees: [
-      "When a message arrives and when it is collected, and roughly how big it is.",
-      "The size of a locked photo or file, but not its name or what is in it.",
-      "The internet address of each device that connects to it, as any website can.",
-      "From the timing, it may be able to work out who talks to whom and when, but never what is said.",
+      "When a message arrives and is picked up, and roughly how big it is",
+      "How big a locked photo or file is, never its name or what's in it",
+      "The internet address of each device, like any website does",
+      "From timing, it could work out who talks to whom and when, never what's said",
     ],
-    runner: "Whoever runs your Beacon, you or the person or company you chose, could see the same things.",
+    runner: "Whoever runs your Beacon (you, or someone you picked) could see the same",
     beta: "OM is in beta. It has not been independently audited, and we make no security claims.",
   },
   storageUsed: {
@@ -1828,6 +1828,7 @@ export const appStrings: AppStrings = {
     action: "Save my safety code",
   },
   newConversation: { action: "New conversation", title: "New conversation", close: "Close" },
+  switchProfile: { title: "Switch profile", close: "Close" },
   omniNameCue: { same: "Same name as another contact", alike: "Name looks similar to another contact’s" },
   omniActions: {
     invite: "Invite someone to chat", scan: "Scan QR code", showQr: "Show my QR", useLink: "Use this invite link", chats: "Chats", settings: "Settings",
@@ -1844,9 +1845,9 @@ export const appStrings: AppStrings = {
 
 export const omnibarCopy: OmnibarCopy = {
   name: "Omnibar",
-  triggerText: "Find or do…",
+  triggerText: "Search",
   openAction: "Open Omnibar",
-  placeholder: "Find or do…",
+  placeholder: "Search",
   close: "Close Omnibar",
   results: "Results",
   suggested: "Suggested",
@@ -2577,22 +2578,22 @@ export const copyNoticeCopy: CopyNoticeCopy = {
 
 export const homeCopy: HomeCopy = {
   heading: "How your messages travel",
-  intro: "Your Beacon holds each message, still locked, until the other person's device collects it. It cannot read them, and your chats and keys stay on your devices.",
-  currentHeading: "The Beacon you are using",
+  intro: "Your Beacon keeps each message, locked, until the other person's device picks it up. It can't read them.",
+  currentHeading: "Your Beacon now",
   none: "No Beacon is set up. Nothing leaves this device until you choose one.",
   address: (url) => `Address: ${url}`,
   showAddress: "Show address",
   hideAddress: "Hide address",
-  source: { chosen: "You chose this Beacon.", default: "This is the Beacon that came with this version of OM." },
-  checkingCurrent: "Checking how your Beacon is doing.",
-  selfReported: "This is what the Beacon says about itself; OM cannot confirm who runs it.",
+  source: { chosen: "You picked this one", default: "This one came with OM" },
+  checkingCurrent: "Checking that it works",
+  selfReported: "That is its own word. OM can't check who runs it.",
   changeHeading: "Use a different Beacon",
-  changeBody: "Type the address of the Beacon you want to use. OM asks it who it is before you can choose it. Nothing is changed until you confirm.",
+  changeBody: "Paste its address. OM checks it first, and nothing changes until you say so.",
   urlLabel: "Beacon address",
-  urlHint: "It starts with https:// and has no password, question mark or extra parts.",
+  urlHint: "Starts with https://",
   check: "Check this Beacon",
   checking: "Checking this address.",
-  changeWarning: "Both people in a conversation need to use the same Beacon. Changing yours can cut you off from conversations you already have until the other person changes theirs too.",
+  changeWarning: "Both people in a chat need the same Beacon. Chats you already have may pause until the other person switches too.",
   useThis: "Use this Beacon",
   useAnyway: "Use it anyway",
   alreadyUsing: "This is the Beacon you are already using.",
@@ -2606,7 +2607,7 @@ export const homeCopy: HomeCopy = {
   result: HOME_RESULT,
   lost: {
     heading: "Some messages cannot reach you here",
-    body: (n) => `${plural(n, "mailbox", "mailboxes")} at this Beacon could not be set up, because someone else already holds ${n === 1 ? "it" : "them"}. Messages for ${n === 1 ? "that conversation" : "those conversations"} will not arrive. This can happen if someone learned a mailbox address before you first used it. Ask the other person to invite you again, or choose a different Beacon.`,
+    body: (n) => `OM couldn't set up ${plural(n, "mailbox", "mailboxes")} on this Beacon because something else already uses ${n === 1 ? "it" : "them"}, so messages for ${n === 1 ? "that chat" : "those chats"} won't arrive. That can happen if the address got out before you first used it. Ask the other person to invite you again, or use a different Beacon.`,
     item: (reference) => `Reference ${reference}`,
   },
   back: "Back to settings",
@@ -3165,7 +3166,7 @@ export const expressiveCopy: ExpressiveCopy = {
   close: "Close",
   loading: "Loading…",
   loadFailed: "Sticker packs couldn’t be loaded. Try again.",
-  empty: "There are no sticker packs on this device.",
+  empty: "No stickers on this device yet. Add a sticker pack from a file, or open one someone sends you.",
   emptyItems: "There are no items for this action in this pack.",
   recents: "Recent",
   favourites: "Favourites",
@@ -3201,9 +3202,9 @@ export const expressiveCopy: ExpressiveCopy = {
   removeFailed: "The pack couldn’t be removed. Try again.",
   removed: "Pack removed from this device.",
   review: "Review pack",
-  importFile: "Choose pack file",
-  dropFile: "Drop a pack file here.",
-  choosePackFile: "Choose one .ompack file.",
+  importFile: "Add stickers from a file",
+  dropFile: "Or drop a sticker pack file (.ompack) here",
+  choosePackFile: "Choose one sticker pack file (.ompack).",
   packTooLarge: "This pack file is too large.",
   packNeedsEarlier: "This pack needs an earlier version.",
   packChanged: "The pack has changed. Open it for review again.",
@@ -4024,7 +4025,7 @@ export const discoveryCopy: DiscoveryCopy = {
     heading: "Find someone by their address",
     label: "Their address",
     placeholder: "name@example.org",
-    privacy: "Looking up an address asks the web address after the @ who that name is. That site sees your internet address and that someone asked, but not who you are in OM. Nothing reaches the person until you choose Send request.",
+    privacy: "The site after the @ sees your internet address, not who you are in OM. The person hears nothing until you send a request.",
     search: "Look up",
     searching: "Looking up…",
     invalid: ADDRESS_INVALID,
@@ -4185,8 +4186,8 @@ const freeUseClock = (seconds: number): string => new Date(seconds * 1000).toLoc
 
 /** Settings > Your Beacon: today's share of the Beacon's free daily allowance (ADR-0356). One-line text has no full stop. */
 export const freeUseCopy: FreeUseCopy = {
-  heading: "Free use today",
-  today: (percent) => `Today: ${String(percent)}% of your free use`,
+  heading: "Today's use",
+  today: (percent, cloudflare) => (cloudflare ? `Free Cloudflare account: ${String(percent)}% of today's limit used` : `${String(percent)}% of your Beacon's daily limit used`),
   loading: "Checking today's use",
   readFailed: "Couldn't check today's use",
   retry: "Try again",
@@ -4196,7 +4197,7 @@ export const freeUseCopy: FreeUseCopy = {
   ofCeiling: (used, ceiling) => `${used} of ${ceiling} free`,
   startsAgain: (resetsAt) => `Starts again at ${freeUseClock(resetsAt)}`,
   counted: "Your Beacon counts this itself, so it can run a little behind",
-  nearTitle: "Most of today's free use is gone",
+  nearTitle: "Close to today's limit",
   nearBody: (resetsAt) => `It starts again at ${freeUseClock(resetsAt)}. If it runs low before then, photos and files wait first, then new messages.`,
   uploadsTitle: "Photos and files are waiting",
   uploadsBody: (resetsAt) => `Your Beacon holds new photos and files until ${freeUseClock(resetsAt)}, so messages keep arriving. Messages already here are safe.`,
@@ -4304,6 +4305,19 @@ export const homeScreenFirstCopy: HomeScreenFirstCopy = {
   continueAnyway: "Continue in the browser anyway",
 };
 
+/** An Android browser tab, before setup (ADR-UIUX-0022). Both ways keep the same chats there, so it is an offer, not a warning. */
+export const androidHomeScreenCopy: HomeScreenFirstCopy = {
+  heading: "Add OM to your Home Screen",
+  steps: ["Tap the \u22ee menu", "Choose Add to Home screen or Install app", "Open OM from your Home Screen"],
+  why: [
+    "It opens full screen, like any other app, and is one tap away.",
+    "You can do this later too. On Android, your chats are the same either way.",
+  ],
+  whyLabel: "Why the Home Screen",
+  continueAnyway: "Not now",
+  install: "Install OM",
+};
+
 /** iPhone and iPad Home Screen app, first run: someone who set OM up in Safari links this app to it (ADR-0389). */
 export const safariSetupCopy = {
   choice: "Already set up in Safari?",
@@ -4339,6 +4353,8 @@ export const channelsCopy = {
   untitled: "Channel",
   newChannel: "New channel",
   openLink: "Open a channel link",
+  section: "Channels",
+  sectionLine: "Posts from one person or a team to many readers",
   close: "Close",
   keywords: "channel public posts broadcast announcements",
   create: {

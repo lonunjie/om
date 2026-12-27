@@ -9,7 +9,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { decodeDepositRequest, decodeDrainResponse, decodeKeyPublish, encodeAckRequest, encodeDrainRequest, readBundleFacts, toBase64Url } from "@om/home-wire";
-import { noPasskeys, onboard, walkSetup, addIdentity, reopen, toList } from "./helpers.ts";
+import { noPasskeys, onboard, walkSetup, addIdentity, reopen, toList, switchIdentity } from "./helpers.ts";
 
 test.skip(process.env["OM_LIVE_RELAY"] !== "1", "opt-in: set OM_LIVE_RELAY=1 (this talks to the live Home)");
 test.skip(!process.env["OM_LIVE_RELAY_URL"], "set OM_LIVE_RELAY_URL to the live Home's https address (not kept in this public repo)");
@@ -22,9 +22,7 @@ type Who = "alice" | "bob";
 async function asIdentity(page: Page, state: { who: Who }, who: Who): Promise<void> {
   if (state.who === who) return;
   await toList(page);
-  const other = page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator(":not([aria-current])"));
-  await other.click();
-  await expect(page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator("[aria-current]"))).toHaveCount(1);
+  await switchIdentity(page);
   state.who = who;
 }
 
@@ -140,7 +138,7 @@ test("two fresh identities exchange messages through the LIVE Home with the prod
     // (A local Home, used to compare request counts, shows the loopback banner by design.)
     if (!/^http:\/\/(127\.0\.0\.1|localhost)/.test(HOME)) await expect(page.getByText("E2E LOCAL RELAY")).toHaveCount(0);
     await expect(page.getByText("Not connected yet")).toHaveCount(0);
-    await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
+    await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
     await page.getByRole("button", { name: "Show my QR" }).click();
     const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
     expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+(?:~[A-Za-z0-9_-]+){0,2}$/);

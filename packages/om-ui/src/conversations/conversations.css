@@ -369,3 +369,7 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-status__meta { font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }
 .om-status-row { padding-block: var(--om-space-2); }
 .om-status-row__new { margin-inline-start: var(--om-space-2); padding-inline: var(--om-space-2); border-radius: 999px; border: 1px solid currentColor; font-size: var(--om-text-sm-size); }
+/* A photo waiting for Send: a small look at it, and the one choice about it. */
+.om-staged__thumb { display: block; inline-size: 2.75rem; block-size: 2.75rem; object-fit: cover; border-radius: var(--om-radius-md); }
+.om-staged__quality { display: flex; align-items: center; gap: var(--om-space-2); min-block-size: var(--om-target-min); padding-inline: var(--om-space-3); font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); }
+.om-staged__quality-note { display: block; color: var(--om-color-text-secondary); }

@@ -3,10 +3,12 @@
  * at 256 by 256 pixels and saved again as WebP (JPEG where the browser cannot write WebP). Drawing it again keeps only
  * the pixels, so EXIF data such as the place and the camera is gone. The result stays under Core's 32 KiB cap.
  */
+import { decodePicture, type DecodeProblem } from "../media/decode";
+
 export const PHOTO_SIDE = 256;
 export const PHOTO_MAX_BYTES = 32 * 1024;
-/** Pictures larger than this are refused before decoding, so a huge file cannot stall the device. */
-export const PHOTO_MAX_INPUT_BYTES = 30 * 1024 * 1024;
+/** Pictures larger than this are refused before decoding, so a huge file cannot stall the device. Phone cameras stay well under it. */
+export const PHOTO_MAX_INPUT_BYTES = 60 * 1024 * 1024;
 
 export interface PreparedPhoto {
   readonly mediaType: "image/webp" | "image/jpeg";
@@ -16,7 +18,7 @@ export interface PreparedPhoto {
   readonly url: string;
 }
 
-export type PhotoProblem = "not_a_picture" | "too_large";
+export type PhotoProblem = DecodeProblem | "too_large";
 
 const toHex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const toBase64 = (b: Uint8Array): string => {
@@ -36,13 +38,10 @@ const encode = (canvas: HTMLCanvasElement, type: string, quality: number): Promi
 
 export async function preparePhoto(file: Blob): Promise<PreparedPhoto | PhotoProblem> {
   if (file.size > PHOTO_MAX_INPUT_BYTES) return "too_large";
-  if (file.type !== "" && !file.type.startsWith("image/")) return "not_a_picture";
-  let bitmap: ImageBitmap;
-  try {
-    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-  } catch {
-    return "not_a_picture";
-  }
+  // Some Android pickers hand a HEIC over with no type, or as plain bytes.
+  if (file.type !== "" && file.type !== "application/octet-stream" && !file.type.startsWith("image/")) return "not_a_picture";
+  const bitmap = await decodePicture(file);
+  if (typeof bitmap === "string") return bitmap;
   const { sx, sy, side } = centreSquare(bitmap.width, bitmap.height);
   const canvas = document.createElement("canvas");
   canvas.width = PHOTO_SIDE;

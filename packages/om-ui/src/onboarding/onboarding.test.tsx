@@ -381,7 +381,8 @@ describe("invite_first", () => {
     const r = rig();
     const tp = makePlatform({ share: "unavailable", camera: "granted" });
     const { view } = await toInviteFirst(r, tp);
-    expect(screen.getByRole("button", { name: "Share invite link" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy link" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Share invite link" })).toBeNull(); // one way out: what this device has
     expect(screen.getByRole("button", { name: "Accept invitation" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Show my QR" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Scan QR" })).toBeNull();
@@ -390,10 +391,10 @@ describe("invite_first", () => {
     expect(tp.contactsTouched.n).toBe(0);
   });
 
-  it("share falls back to showing the link when Share is unavailable", async () => {
+  it("without a share sheet, Copy link shows the link too", async () => {
     const r = rig();
     await toInviteFirst(r, makePlatform({ share: "unavailable" }));
-    await click("Share invite link");
+    await click("Copy link");
     expect((await screen.findByText(/^om:invite\//)).textContent).toMatch(/^om:invite\/[A-Za-z0-9_-]{22}$/);
     expect(screen.getByText("Expires at 604801000")).toBeTruthy();
   });
@@ -492,7 +493,7 @@ describe("invite_first", () => {
   it("an invite Core rejects stays on the step with the reason", async () => {
     const r = rig();
     await toInviteFirst(r, makePlatform({ share: "unavailable" }));
-    await click("Share invite link");
+    await click("Copy link");
     const own = (await screen.findByText(/^om:invite\//)).textContent;
     await userEvent.click(screen.getByRole("textbox", { name: "Invitation link" }));
     await userEvent.paste(own);
@@ -523,9 +524,9 @@ describe("invite_first without a provider (audit M5)", () => {
   it("creating an invite settles on a queued message instead of a dead end", async () => {
     const r = rig();
     await toInviteFirst(r, makePlatform({ share: "unavailable" }), { client: noProvider(r), settleTimeoutMs: 30 });
-    await click("Share invite link");
+    await click("Copy link");
     expect((await screen.findByRole("status")).textContent).toBe("Saved on this device; it goes out when connected");
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Share invite link" }).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Copy link" }).disabled).toBe(false);
   });
 
   it("accepting a link settles on the same queued message and does not advance", async () => {
@@ -568,9 +569,9 @@ describe("invite_first with a slow provider", () => {
     const r = rig();
     const s = slow(r);
     await toInviteFirst(r, makePlatform({ share: "unavailable" }), { client: s.client, settleTimeoutMs: 30 });
-    await click("Share invite link");
+    await click("Copy link");
     expect((await screen.findByRole("status")).textContent).toBe("Saved on this device; it goes out when connected");
-    await click("Share invite link");
+    await click("Copy link");
     expect(s.created).toHaveLength(1);
     expect(screen.queryByText(/^om:invite\//)).toBeNull();
     s.release();
@@ -648,7 +649,7 @@ describe("invite links people can actually open", () => {
 
   it("shows, shares, copies and encodes the web link, never Core's om: form", async () => {
     const r = rig();
-    const tp = makePlatform({ share: "shared", clipboard: "unsupported" });
+    const tp = makePlatform({ share: "failed", clipboard: "unsupported" });
     await toInviteFirst(r, tp, { shareLink, renderQr: (p: string) => <svg role="img" aria-label={`qr:${p}`} /> });
     await click("Share invite link");
     const shown = (await screen.findByText(/^https:\/\/om\.example\/#invite\//)).textContent;
@@ -662,14 +663,15 @@ describe("invite links people can actually open", () => {
     expect(await screen.findByRole("img", { name: `qr:${shown}` })).toBeTruthy();
   });
 
-  it("without a share sheet the Share button copies the link and says so", async () => {
+  it("without a share sheet, Copy link copies the web link and says so", async () => {
     const r = rig();
     const tp = makePlatform({ share: "unavailable", clipboard: "unsupported" });
     await toInviteFirst(r, tp, { shareLink });
-    await click("Share invite link");
+    expect(screen.queryByRole("button", { name: "Share invite link" })).toBeNull();
+    await click("Copy link");
     await waitFor(() => { expect(tp.written).toHaveLength(1); });
     expect(tp.written[0]).toMatch(/^https:\/\/om\.example\/#invite\//);
-    expect((await screen.findByRole("status")).textContent).toBe("Link copied");
+    expect((await screen.findByRole("status")).textContent).toBe("Copied");
   });
 
   it("a copy that cannot happen says so instead of pretending", async () => {

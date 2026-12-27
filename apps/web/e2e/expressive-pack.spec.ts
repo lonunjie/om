@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup } from "./helpers.ts";
+import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, switchIdentity } from "./helpers.ts";
 
 const APP = "http://localhost:4179";
 const vectors = JSON.parse(readFileSync(new URL("../../../verification/vectors/pack-file-vectors.json", import.meta.url), "utf8")) as {
@@ -47,7 +47,7 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible();
   await walkSetup(page, { stopAt: "invite", name: "Alice" });
-  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
+  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/#invite\/[A-Za-z0-9_-]+$/);
@@ -66,7 +66,7 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(log.getByText("faces.ompack")).toBeVisible();
 
-  await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Bob", exact: true }).click();
+  await switchIdentity(page, "Bob", true);
   await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
   const review = log.getByRole("button", { name: "Review pack" });
   await expect(review).toBeVisible();
@@ -93,23 +93,29 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
   await expect(picker.getByText("Sticker sent.")).toBeVisible();
   await picker.getByRole("button", { name: "Close", exact: true }).click();
 
-  // The browser's file chooser opens the same review directly from Chats. Refusing leaves the old release active.
+  // The sticker picker's file button opens the same review. Refusing leaves the old release active.
   requests.length = 0;
-  const choose = page.getByRole("button", { name: "Choose pack file" });
+  const openStickers = async (): Promise<void> => {
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await stickers.click();
+  };
+  await openStickers();
+  const choose = picker.getByRole("button", { name: "Add stickers from a file" });
   await pick(page, choose, "faces-update.ompack", successor.hex);
-  const update = dialog.getByRole("button", { name: "Update Little faces" });
+  const update = picker.getByRole("button", { name: "Update Little faces" });
   await expect(update).toBeVisible();
-  await expect(dialog.getByText("Signed by", { exact: true })).toBeVisible();
+  await expect(picker.getByText("Signed by", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  await expect(picker).toBeHidden();
+  await openStickers();
   await pick(page, choose, "faces-update.ompack", successor.hex);
   await update.click();
-  await expect(dialog.getByText("Pack saved on this device.")).toBeVisible();
+  await expect(picker.getByText("Pack saved on this device.")).toBeVisible();
   expect(blobReads()).toEqual([]);
   expect(thirdParty()).toEqual([]);
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await picker.getByRole("button", { name: "Close", exact: true }).click();
 
-  await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Alice", exact: true }).click();
+  await switchIdentity(page, "Alice", true);
   await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
   await expect(log.getByText("🙂", { exact: true })).toBeVisible();
   const openImage = log.getByRole("button", { name: "Show image" });

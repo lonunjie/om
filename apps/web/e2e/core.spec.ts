@@ -2,7 +2,7 @@
 // each with its own vault, talking through the TEST loopback provider. Everything user-visible goes through the same
 // shell and typed intents as production; only the transport is the loopback.
 import { expect, test, type Page } from "@playwright/test";
-import { noPasskeys, onboard, walkSetup, addIdentity, reopen, toList } from "./helpers.ts";
+import { noPasskeys, onboard, walkSetup, addIdentity, reopen, toList, switchIdentity as pickIdentity } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4176" });
 
@@ -17,9 +17,7 @@ async function asIdentity(page: Page, state: { who: Who }, who: Who): Promise<vo
 
 async function switchIdentity(page: Page): Promise<void> {
   await toList(page);
-  const other = page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator(":not([aria-current])"));
-  await other.click();
-  await expect(page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator("[aria-current]"))).toHaveCount(1);
+  await pickIdentity(page);
 }
 
 test("two identities on the real Core: invite, introduction, messages both ways, sealed on the wire", async ({ page }) => {
@@ -28,7 +26,7 @@ test("two identities on the real Core: invite, introduction, messages both ways,
   // Alice: first run, then show her invite link.
   await onboard(page, { stopAt: "invite" });
   await expect(page.getByText("E2E LOOPBACK PROVIDER, NOT PRODUCTION")).toBeVisible();
-  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
+  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+(?:~[A-Za-z0-9_-]+){0,2}$/);

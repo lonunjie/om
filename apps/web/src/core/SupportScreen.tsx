@@ -3,19 +3,19 @@
 // spreading the word first and money last; nothing is posted, sent or shared until the person presses a button, and every word
 // of a post can be changed first.
 import { useId, useState } from "react";
-import { Button, Icon, InfoMore, Text, type IconName } from "@om/ui";
+import { Button, Icon, Text, type IconName } from "@om/ui";
 import { madeOfCopy as m, supportCopy as c } from "../copy/en";
 import { Tiered } from "./settingsTiers";
 import { PLACES, PROJECT_PAGE, PUBLIC_SITE, composePost, placeUrl, supportUrl, type Place } from "./supportShare";
 
 /** Each row's own glyph; none repeats elsewhere in Settings (settingsIcons.test.ts). */
-export const SUPPORT_ICONS = { madeOf: "layers", invite: "share", post: "megaphone", otherWays: "users", money: "heart" } as const satisfies Readonly<Record<string, IconName>>;
+export const SUPPORT_ICONS = { madeOf: "layers", support: "heart", invite: "share", post: "megaphone", otherWays: "users", money: "sparkle" } as const satisfies Readonly<Record<string, IconName>>;
 
-function DisclosureRow({ icon, title, hint, open, onToggle }: { readonly icon: IconName; readonly title: string; readonly hint: string; readonly open: boolean; readonly onToggle: () => void }) {
+function DisclosureRow({ icon, title, hint, open, onToggle, tint }: { readonly icon: IconName; readonly title: string; readonly hint: string; readonly open: boolean; readonly onToggle: () => void; readonly tint?: "rose" }) {
   return (
     <ul className="om-menu__list">
       <li>
-        <button type="button" className="om-menu__row" aria-expanded={open} onClick={onToggle}>
+        <button type="button" className="om-menu__row" data-tint={tint} aria-expanded={open} onClick={onToggle}>
           <span className="om-menu__icon" aria-hidden="true"><Icon name={icon} size={22} /></span>
           <span className="om-menu__text"><span className="om-menu__title">{title}</span><span className="om-menu__hint">{hint}</span></span>
           <Icon name="chevron" size={20} />
@@ -52,7 +52,7 @@ export function MadeOf({ initiallyOpen = false }: { readonly initiallyOpen?: boo
 type Said = { readonly kind: "none" } | { readonly kind: "status" | "alert"; readonly text: string };
 
 /**
- * Support OM. `onInvite` opens the person's own invite (the usual invite sheet, with its link, copy and share); `share` is the
+ * Support OM: one row with its heart, among the other rows of Help and about (operator, 2026-12-27), opening in place. `onInvite` opens the person's own invite (the usual invite sheet, with its link, copy and share); `share` is the
  * device's share sheet where there is one; `copyText` puts text on the clipboard. Each is left out where the host has none.
  */
 export function SupportOm({ onInvite, share, copyText, random, open: initiallyOpen = null, money = supportUrl() }: {
@@ -63,6 +63,7 @@ export function SupportOm({ onInvite, share, copyText, random, open: initiallyOp
   readonly open?: "post" | "otherWays" | null;
   readonly money?: string | null;
 }) {
+  const [shown, setShown] = useState(initiallyOpen !== null);
   const [open, setOpen] = useState<"post" | "otherWays" | null>(initiallyOpen);
   const [text, setText] = useState(() => composePost(random));
   const [said, setSaid] = useState<Said>({ kind: "none" });
@@ -94,11 +95,12 @@ export function SupportOm({ onInvite, share, copyText, random, open: initiallyOp
     );
   };
   return (
-    <section className="om-settings__group" aria-labelledby="om-support-h">
-      <Text as="h2" size="lg" weight="bold" id="om-support-h">{c.heading}</Text>
-      <InfoMore label={c.infoLabel} line={c.line} more={[...c.more]} />
+    <Tiered setting="help.support">
+      <div className="om-settings__group">
+      <DisclosureRow icon={SUPPORT_ICONS.support} tint="rose" title={c.heading} hint={c.line} open={shown} onToggle={() => { setShown((v) => !v); }} />
+      {!shown ? null : <div className="om-stack om-support">
+      {c.more.map((line) => <Text as="p" size="sm" tone="secondary" key={line}>{line}</Text>)}
       {onInvite === undefined ? null : (
-        <Tiered setting="help.invite">
           <ul className="om-menu__list">
             <li>
               <button type="button" className="om-menu__row" onClick={onInvite}>
@@ -108,9 +110,8 @@ export function SupportOm({ onInvite, share, copyText, random, open: initiallyOp
               </button>
             </li>
           </ul>
-        </Tiered>
       )}
-      <Tiered setting="help.sharePost">
+      <div>
         <DisclosureRow icon={SUPPORT_ICONS.post} title={c.post.title} hint={c.post.hint} open={open === "post"} onToggle={() => { toggle("post"); }} />
         {open === "post" ? (
           <div className="om-stack om-support__post">
@@ -132,8 +133,8 @@ export function SupportOm({ onInvite, share, copyText, random, open: initiallyOp
             {said.kind === "none" ? null : <p role={said.kind}>{said.text}</p>}
           </div>
         ) : null}
-      </Tiered>
-      <Tiered setting="help.otherWays">
+      </div>
+      <div>
         <DisclosureRow icon={SUPPORT_ICONS.otherWays} title={c.otherWays.title} hint={c.otherWays.hint} open={open === "otherWays"} onToggle={() => { toggle("otherWays"); }} />
         {open === "otherWays" ? (
           <div className="om-stack">
@@ -141,9 +142,8 @@ export function SupportOm({ onInvite, share, copyText, random, open: initiallyOp
             <a href={PROJECT_PAGE} target="_blank" rel="noopener noreferrer">{c.otherWays.project}<span className="om-visually-hidden"> {c.post.newTab}</span></a>
           </div>
         ) : null}
-      </Tiered>
+      </div>
       {money === null ? null : (
-        <Tiered setting="help.supportDevelopment">
           <ul className="om-menu__list">
             <li>
               <a className="om-menu__row" href={money} target="_blank" rel="noopener noreferrer">
@@ -154,8 +154,9 @@ export function SupportOm({ onInvite, share, copyText, random, open: initiallyOp
               </a>
             </li>
           </ul>
-        </Tiered>
       )}
-    </section>
+      </div>}
+      </div>
+    </Tiered>
   );
 }

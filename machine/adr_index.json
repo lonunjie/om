@@ -4565,6 +4565,15 @@
         "ADR-0387"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0406",
+      "title": "Pictures: HEIC where the browser can decode it, and smaller photos sent",
+      "status": "Accepted by operator request (Majal, 2026-12-27: support HEIC, WebP and AVIF; limit or shrink very large pictures).",
+      "date": "2026-12-27",
+      "path": "decisions/ADR-0406-pictures-heic-and-smaller-photos.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

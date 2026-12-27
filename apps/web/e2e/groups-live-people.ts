@@ -83,7 +83,7 @@ export async function openByGroupLink(browser: Browser, name: string, link: stri
   await page.goto(link);
   await startNew(page);
   await page.getByLabel("Your name").fill(name);
-  await page.getByRole("button", { name: "Next: Secure your identity" }).click();
+  await page.getByRole("button", { name: "Protect my chats" }).click();
   // Not `walkSetup`: the join sheet may already cover the empty chat list, and the app restarts once for the groups files.
   await expect(page.getByRole("dialog", { name: "Join a group" })).toBeVisible({ timeout: 120_000 });
   return p;
@@ -127,7 +127,7 @@ export async function startLockedPerson(browser: Browser, name: string): Promise
 
 /** The person's own invite link, from the first-run invite screen (and leaves that screen). */
 export async function firstLink(p: Person): Promise<string> {
-  await p.page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
+  await p.page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
   await p.page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await p.page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/\/#invite\//);
@@ -140,7 +140,7 @@ export async function nextLink(p: Person): Promise<string> {
   await toList(p.page);
   await p.page.getByRole("button", { name: "New conversation" }).click();
   const sheet = p.page.getByRole("dialog", { name: "New conversation" });
-  await sheet.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
+  await sheet.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
   await sheet.getByRole("button", { name: "Show my QR" }).click();
   await expect(sheet.getByRole("figure", { name: "QR code for your invite" })).toBeVisible();
   const link = (await sheet.locator("code[translate=no]").first().textContent())?.trim() ?? "";
@@ -157,7 +157,7 @@ export async function joinByLink(browser: Browser, name: string, link: string, i
   await page.goto(link);
   await expect(page.getByRole("heading", { name: "What should we call you?" })).toBeVisible();
   await page.getByLabel("Your name").fill(name);
-  await page.getByRole("button", { name: "Next: Secure your identity" }).click();
+  await page.getByRole("button", { name: "Protect my chats" }).click();
   await expect(page.getByRole("heading", { name: "Accept this invite?" })).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Accept invite" }).click();
   await expect(page.getByRole("heading", { name: inviter.name })).toBeVisible({ timeout: 60_000 });

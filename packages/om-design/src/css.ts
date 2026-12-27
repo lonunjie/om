@@ -1,7 +1,7 @@
 // Generates the static CSS custom-property files from the token data. `pnpm exec vitest run packages/om-design`
 // fails if src/css/*.css drift from these; regenerate with OM_WRITE_CSS=1.
 import {
-  COMPACT_SPACE, ELEVATION, FONT_STACK, FONT_WEIGHT, MIN_TARGET_PX, MOTION_DURATION, MOTION_EASING, OM_CALM, RADIUS, REDUCED_MOTION_DURATION,
+  COMPACT_SPACE, ELEVATION, FONT_STACK, FONT_WEIGHT, MIN_TARGET_PX, MOTION_DURATION, MOTION_EASING, MOTION_SPRING, OM_CALM, RADIUS, REDUCED_MOTION_DURATION,
   RESERVED_COLOR_ROLES, RESERVED_DARK, RESERVED_LIGHT, SPACE, TEXT_SIZE_STEPS, THEME_COLOR_ROLES, TYPE_SCALE, Z_LAYER,
   type ReservedPalette, type Theme,
 } from "./tokens";
@@ -27,6 +27,7 @@ export const generateTokensCss = (): string => {
   return [
     "/* Generated from src/tokens.ts by src/css.ts. Do not edit by hand. */",
     block(":root", base),
+    "@supports (animation-timing-function: linear(0, 1)) {\n" + block(":root", Object.entries(MOTION_SPRING).map(([k, v]) => decl(`ease-${k}`, v)), "  ") + "\n}",
     "@media (prefers-reduced-motion: reduce) {\n" + block(":root:not([data-motion=\"full\"])", reduced, "  ") + "\n}",
     block(":root[data-motion=\"reduced\"]", reduced),
     ...Object.entries(TEXT_SIZE_STEPS).map(([k, v]) => `:root[data-text="${k}"] { font-size: ${v}; }`),

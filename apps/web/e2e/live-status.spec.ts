@@ -1,7 +1,7 @@
 // Live location and Status (ADR-0405) between two people through the local reference Home: the real Core, a real position
 // from the browser, and nothing readable on the wire.
 import { expect, test, type Page } from "@playwright/test";
-import { noPasskeys, onboard, walkSetup, addIdentity, toList } from "./helpers.ts";
+import { noPasskeys, onboard, walkSetup, addIdentity, toList, switchIdentity } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4177", permissions: ["geolocation"], geolocation: { latitude: 14.5, longitude: 121 } });
 
@@ -14,9 +14,7 @@ type Who = "alice" | "bob";
 async function asIdentity(page: Page, state: { who: Who }, who: Who): Promise<void> {
   if (state.who === who) return;
   await toList(page);
-  const other = page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator(":not([aria-current])"));
-  await other.click();
-  await expect(page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator("[aria-current]"))).toHaveCount(1);
+  await switchIdentity(page);
   state.who = who;
 }
 
@@ -26,7 +24,7 @@ test("a live location moves and stops, and a status reaches the person picked", 
   await noPasskeys(page);
 
   await onboard(page, { stopAt: "invite" });
-  await page.getByRole("switch", { name: "Add them automatically" }).uncheck();
+  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck();
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   await addIdentity(page);

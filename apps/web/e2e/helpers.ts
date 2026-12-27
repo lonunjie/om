@@ -34,7 +34,7 @@ export async function chooseOwnRelay(page: Page): Promise<void> {
 
 export interface OnboardOptions { readonly passphrase?: string; readonly stopAt?: "protected" | "invite"; readonly name?: string }
 
-/** Walks first run on the dev harness. Returns how long the "Next: Secure your identity" step took (Argon2id shows up here). */
+/** Walks first run on the dev harness. Returns how long the "Protect my chats" step took (Argon2id shows up here). */
 export async function onboard(page: Page, o: OnboardOptions = {}): Promise<{ readonly lockMs: number }> {
   await page.goto("/");
   await page.getByRole("button", { name: "Say hi" }).click();
@@ -49,7 +49,7 @@ export async function startNew(page: Page): Promise<void> {
   if (await choice.isVisible()) await choice.click();
 }
 
-/** The setup steps after the landing page: one tap on "Next: Secure your identity" lands on the empty Chats list, whose invite buttons are the first thing shown. */
+/** The setup steps after the landing page: one tap on "Protect my chats" lands on the empty Chats list, whose invite buttons are the first thing shown. */
 export async function walkSetup(page: Page, o: OnboardOptions = {}): Promise<{ readonly lockMs: number }> {
   await startNew(page);
   if (o.passphrase !== undefined) {
@@ -60,11 +60,12 @@ export async function walkSetup(page: Page, o: OnboardOptions = {}): Promise<{ r
   }
   await page.getByLabel("Your name").fill(o.name ?? "Tester");
   const t0 = Date.now();
-  await page.getByRole("button", { name: "Next: Secure your identity" }).click();
+  await page.getByRole("button", { name: "Protect my chats" }).click();
   // With a second identity the previous person's Chats (which also has this heading) is still on screen until setup finishes: wait for the new name to be the current one.
   const who = o.name ?? "Tester";
   const identities = page.getByRole("list", { name: "Identities" });
-  if ((await identities.count()) > 0) await expect(identities.getByRole("button", { name: `${who} (current)` })).toBeVisible({ timeout: 60_000 });
+  const me = page.getByRole("button", { name: new RegExp(`^${who}, Settings`) });
+  await expect(identities.getByRole("button", { name: `${who} (current)` }).or(me).first()).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("heading", { name: "Invite someone to chat" })).toBeVisible({ timeout: 60_000 });
   const lockMs = Date.now() - t0;
   // Setup ends at once on the empty Chats list, which carries the invite buttons (there is no second setup page). `stopAt` is kept
@@ -75,7 +76,7 @@ export async function walkSetup(page: Page, o: OnboardOptions = {}): Promise<{ r
 
 /** The optional safety-code flow, from the "Save my safety code" reminder at the top of Settings (the reminder card is the first thing in Settings). */
 export async function saveSafetyCode(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Save my safety code" }).click();
   const items = page.getByRole("list", { name: "Safety code" }).getByRole("listitem");
   await expect(items.first()).toBeVisible();
@@ -89,14 +90,36 @@ export async function saveSafetyCode(page: Page): Promise<void> {
     await box.fill(groups[n - 1] ?? "");
   }
   await page.getByRole("button", { name: "Confirm" }).click();
-  await page.getByRole("button", { name: "Settings" }).click();
+  await openSettings(page);
   await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save my safety code" })).toHaveCount(0);
 }
 
+/** The identities: on a phone they wait behind your photo at the top of Chats (ADR-UIUX-0023), elsewhere they are in the top bar. */
+export async function identityList(page: Page): Promise<Locator> {
+  const list = page.getByRole("list", { name: "Identities" });
+  const photo = page.locator("button.om-me[aria-haspopup=dialog]");
+  await expect(list.or(photo).first()).toBeVisible({ timeout: 60_000 });
+  if (!(await list.isVisible())) await photo.click();
+  return list;
+}
+
+/** Switches to the named identity, or to the one that is not current. */
+export async function switchIdentity(page: Page, name?: string, exact = false): Promise<void> {
+  const list = await identityList(page);
+  await (name === undefined ? list.getByRole("button").and(page.locator(":not([aria-current])")) : list.getByRole("button", { name, exact })).click();
+}
+
+/** Settings, from the photo or the top bar; on a phone with several identities it is the last choice behind the photo. */
+export async function openSettings(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Settings" }).click();
+  const sheet = page.getByRole("dialog", { name: "Switch profile" });
+  if (await sheet.isVisible()) await sheet.getByRole("button", { name: "Settings" }).click();
+}
+
 /** A further identity in the same browser: Settings > Profile > Add another profile, then the same setup steps as a first run. */
 export async function addIdentity(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: /open your profile/ }).click();
   await page.getByRole("button", { name: /Add another profile/ }).click();
 }

@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const copy: FreeUseCopy = {
   heading: "Free use",
-  today: (p) => `Today: ${String(p)}% of your free use`,
+  today: (p, cf) => `${cf ? "Cloudflare " : ""}Today: ${String(p)}% of your free use`,
   loading: "Checking",
   readFailed: "Couldn't check",
   retry: "Try again",

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Avatar } from "../conversations/Avatar";
 import { preparePhoto } from "./photo";
-import type { PreparedPhoto } from "./photo";
+import type { PhotoProblem, PreparedPhoto } from "./photo";
 import "./profile.css";
 
 export interface PhotoPickerCopy {
@@ -11,8 +11,14 @@ export interface PhotoPickerCopy {
   readonly change: string;
   readonly remove: string;
   readonly notAPicture: string;
+  /** A HEIC photo (common on newer phones) that this browser has no way to open. */
+  readonly heicUnsupported: string;
   readonly tooLarge: string;
 }
+
+/** The words for why a picture was not taken. */
+export const photoProblemWords = (r: PhotoProblem, copy: PhotoPickerCopy): string =>
+  r === "too_large" ? copy.tooLarge : r === "heic_unsupported" ? copy.heicUnsupported : copy.notAPicture;
 
 /**
  * A tappable photo circle (ADR-0357): the person's initial until they pick a picture, then the picture. Picking never
@@ -45,8 +51,7 @@ export function PhotoPicker({ name, photo, onPick, onRemove, copy, size = "lg", 
           setBusy(true);
           void preparePhoto(file).then((r) => {
             setBusy(false);
-            if (r === "not_a_picture") setProblem(copy.notAPicture);
-            else if (r === "too_large") setProblem(copy.tooLarge);
+            if (typeof r === "string") setProblem(photoProblemWords(r, copy));
             else { setProblem(null); onPick(r); }
           });
         }}

@@ -5,9 +5,8 @@ import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHarness, type SeedExpressivePack } from "@om/core-harness";
 import { asConversationId, asMessageId, asOperationId, asPersonId, asProfileId, PACK_FILE_MAX_BYTES, PACK_FILE_MEDIA_TYPE, type ExpressiveMediaApi, type GroupMessageView } from "@om/platform-api";
-import { ConversationView, ExpressivePickerControl, GroupChat, GroupComposer, ProfileProvider, SecurityNotices, ThemeProvider, createActionRegistry, createMemoryKeyValue, createProfileScopedState, type ExpressiveSurface } from "@om/ui";
+import { ConversationView, ExpressivePickerControl, GroupChat, GroupComposer, SecurityNotices, ThemeProvider, createActionRegistry, type ExpressiveSurface } from "@om/ui";
 import { conversationCopy, expressiveCopy, groupsCopy } from "../copy/en";
-import { Shell } from "../core/Shell";
 import { devExpressiveHost, expressiveFixture, expressiveRichText, inlineMessage } from "./expressiveFixture";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -322,29 +321,24 @@ describe("expressive media", () => {
 });
 
 describe("pack files", () => {
-  it.each(["picker", "drop"])("reviews a host %s file before allowing the staged install", async (source) => {
-    window.history.replaceState(null, "", "/");
+  it.each(["picker", "drop"])("reviews a %s file from the sticker picker before allowing the staged install", async (source) => {
     const { services, surface, fixture } = setup();
     const { client, ctx } = services;
     const installFile = vi.spyOn(client.expressive, "do");
     const discard = vi.spyOn(client.expressive, "discardPackFile");
-    const store = createProfileScopedState(createMemoryKeyValue());
-    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profile}>
-      <Shell services={services} expressiveHost={surface} />
-    </ProfileProvider>);
+    render(<Screen {...{ services, surface }} />);
     const user = userEvent.setup();
-    const choose = screen.getByRole("button", { name: expressiveCopy.importFile });
     const open = async () => {
-      if (source === "picker") await user.click(choose);
-      else fireEvent.drop(screen.getByText(expressiveCopy.dropFile), { dataTransfer: { types: ["Files"], files: [{
+      await user.click(button("Stickers"));
+      if (source === "picker") await user.click(await screen.findByRole("button", { name: expressiveCopy.importFile }));
+      else fireEvent.drop(await screen.findByText(expressiveCopy.dropFile), { dataTransfer: { types: ["Files"], files: [{
         name: "faces.ompack", type: PACK_FILE_MEDIA_TYPE, size: packFile.length,
         arrayBuffer: () => Promise.resolve(packFile.slice().buffer),
       }] } });
-      const review = within(await screen.findByRole("dialog", { name: expressiveCopy.review }));
+      const review = within(await screen.findByRole("dialog"));
       expect(await review.findByRole("heading", { name: fixture.preview.title })).toBe(document.activeElement);
       expect(review.getByText(expressiveCopy.signedBy)).toBeTruthy();
       expect(review.getByText(/2 items/).textContent).toContain(expressiveCopy.size(fixture.preview.size));
-      expect(review.queryByRole("checkbox", { name: expressiveCopy.allowUploadReuse })).toBeNull();
       return review.getByRole("button", { name: expressiveCopy.install(fixture.preview.title) });
     };
 
@@ -354,7 +348,7 @@ describe("pack files", () => {
     expect(await client.expressive.query(ctx, { kind: "packs" })).toEqual([]);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.activeElement).toBe(choose);
+    expect(document.activeElement).toBe(button("Stickers"));
     expect(discard).toHaveBeenCalledTimes(1);
     expect(await client.expressive.query(ctx, { kind: "packs" })).toEqual([]);
 
@@ -385,9 +379,9 @@ describe("pack files", () => {
       expect((await screen.findByText("File sent by")).textContent).toBe("File sent by Ana");
     } else {
       await user.click(button("Stickers"));
-      if (source === "picker") await user.click(await screen.findByRole("button", { name: "Choose pack file" }));
+      if (source === "picker") await user.click(await screen.findByRole("button", { name: expressiveCopy.importFile }));
       else {
-        const drop = await screen.findByText("Drop a pack file here.");
+        const drop = await screen.findByText(expressiveCopy.dropFile);
         fireEvent.drop(drop, { dataTransfer: { types: ["Files"], files: [{
           name: "faces.ompack", type: "", size: packFile.length,
           arrayBuffer: () => Promise.resolve(packFile.slice().buffer),
@@ -419,7 +413,7 @@ describe("pack files", () => {
     const bytes = vi.fn(() => Promise.resolve(packFile));
     render(<Screen {...{ services, surface }} />);
     const user = await pick();
-    const choose = await screen.findByRole("button", { name: "Choose pack file" });
+    const choose = await screen.findByRole("button", { name: expressiveCopy.importFile });
     pickFile.mockResolvedValueOnce([{ name: "big.ompack", size: PACK_FILE_MAX_BYTES + 1, mimeType: "", bytes }]);
     await user.click(choose);
     expect(await screen.findByText(expressiveCopy.packTooLarge)).toBeTruthy();

@@ -14,7 +14,7 @@ export interface AppCopy {
 
 const FALLBACK: AppCopy = {
   labels: { navigation: "Main", list: "Chats", detail: "Conversation", skipToContent: "Skip to content" },
-  chats: "Chats", back: "Back", selectConversation: "No conversation selected.", omnibar: "Find or do", profile: "Profile",
+  chats: "Chats", back: "Back", selectConversation: "No conversation selected.", omnibar: "Search", profile: "Profile",
   notConnected: { heading: "Open conversation", body: "" },
 };
 

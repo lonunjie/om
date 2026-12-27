@@ -1,14 +1,14 @@
 // Two contacts who show the same name (GROUPS_AND_SPACES_UX section 10) on the dev harness (`?dupnames` adds the second Ana):
 // the invitation, the new-group pick list and the people sheet each say so in one calm line, with a pattern and "1 of 2", and no dialog stops the person.
 import { expect, test } from "@playwright/test";
-import { noPasskeys, walkSetup } from "./helpers.ts";
+import { noPasskeys, walkSetup, switchIdentity } from "./helpers.ts";
 
 test("groups: people who share a name are told apart without a modal", async ({ page }) => {
   await noPasskeys(page);
   await page.goto("/?dupnames");
   await page.getByRole("button", { name: "Say hi" }).click();
   await walkSetup(page, { stopAt: "invite" });
-  await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
+  await switchIdentity(page, "Work");
 
   const invites = page.getByRole("region", { name: "Group invitations" });
   await expect(invites.getByText("2 of your contacts are named Ana Reyes.")).toBeVisible();
@@ -38,7 +38,7 @@ test("groups: a lookalike name gets the same calm cues and says it looks similar
   await page.goto("/?lookalike");
   await page.getByRole("button", { name: "Say hi" }).click();
   await walkSetup(page, { stopAt: "invite" });
-  await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
+  await switchIdentity(page, "Work");
 
   const invites = page.getByRole("region", { name: "Group invitations" });
   await expect(invites.getByText("2 people here have names that look similar to Ana Reyes. A name does not show who someone is.")).toBeVisible();

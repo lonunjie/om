@@ -15,6 +15,8 @@ export interface FreeUseView {
   readonly metrics: readonly FreeUseMetric[];
   /** When the allowance starts again, POSIX seconds (midnight UTC). */
   readonly resetsAt: number;
+  /** The Beacon answers at a Cloudflare address (`*.workers.dev`). A paid account can't be told apart from a free one. */
+  readonly cloudflare?: boolean;
 }
 /** `unavailable`: not this device's Beacon to read, or it does not count; the section then shows nothing. */
 export type FreeUseResult = { readonly kind: "ok"; readonly view: FreeUseView } | { readonly kind: "unavailable" } | { readonly kind: "failed" };
@@ -26,8 +28,8 @@ export interface FreeUseServices {
 
 export interface FreeUseCopy {
   readonly heading: string;
-  /** The ring's line, e.g. "Today: 12% of your free use". */
-  readonly today: (percent: number) => string;
+  /** The ring's line. `cloudflare`: the Beacon runs on Cloudflare's own address, so its free daily limit can be named. */
+  readonly today: (percent: number, cloudflare: boolean) => string;
   readonly loading: string;
   readonly readFailed: string;
   readonly retry: string;
@@ -126,7 +128,7 @@ export function FreeUse({ services, copy }: { readonly services: FreeUseServices
               <circle className="om-free-use__track" cx="20" cy="20" r={RADIUS} />
               <circle className="om-free-use__arc" cx="20" cy="20" r={RADIUS} strokeDasharray={`${String((ROUND * percent) / 100)} ${String(ROUND)}`} transform="rotate(-90 20 20)" />
             </svg>
-            <span className="om-free-use__line">{copy.today(percent)}</span>
+            <span className="om-free-use__line">{copy.today(percent, v.cloudflare === true)}</span>
           </button>
           {level === "near" ? (
             <div className="om-free-use__notice" role="status">

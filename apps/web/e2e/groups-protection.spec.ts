@@ -2,7 +2,7 @@
 // its settings, see the notices and the honest states, at phone and desktop width, with axe checks. The shipped Core's own behaviour is
 // covered by the Rust tests; this is the screens.
 import { expect, test, type Page } from "@playwright/test";
-import { injectAxe, noPasskeys, onboard } from "./helpers.ts";
+import { injectAxe, noPasskeys, onboard, switchIdentity } from "./helpers.ts";
 import { shot } from "./invite-flow.ts";
 
 test.use({ bypassCSP: true }); // only so the test can inject axe; the app's own policy is covered elsewhere
@@ -42,7 +42,7 @@ for (const [label, size] of [["phone", { width: 390, height: 844 }], ["desktop",
     await page.setViewportSize(size);
     await noPasskeys(page);
     await onboard(page, { stopAt: "invite" });
-    await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
+    await switchIdentity(page, "Work");
 
     // Create with Hardened: Recommended is pre-selected, the other levels say what they mean in one line each.
     await page.getByRole("button", { name: "New group" }).click();

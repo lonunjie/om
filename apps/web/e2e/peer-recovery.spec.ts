@@ -1,7 +1,7 @@
 // A contact recovering their account (ADR-0190) on the dev harness, at phone and desktop widths: the one calm banner, "This isn't them",
 // the Hardened-or-Maximum "Yes, it's them" with its consent words, and the honest send refusal. The harness plays Core's side of it.
 import { expect, test, type Page } from "@playwright/test";
-import { injectAxe, noPasskeys, onboard } from "./helpers.ts";
+import { injectAxe, noPasskeys, onboard, switchIdentity } from "./helpers.ts";
 import { shot } from "./invite-flow.ts";
 
 test.use({ bypassCSP: true }); // only so the test can inject axe; the app's own policy is covered elsewhere
@@ -11,7 +11,7 @@ const SIZES = [{ name: "phone", width: 390, height: 780 }, { name: "desktop", wi
 async function openChat(page: Page, name: RegExp): Promise<void> {
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite" });
-  await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
+  await switchIdentity(page, "Work");
   await page.getByRole("option", { name }).click();
 }
 

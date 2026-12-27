@@ -47,6 +47,8 @@
 .om-onb__field { display: flex; flex-direction: column; gap: var(--om-space-1); }
 .om-onb__input { box-sizing: border-box; min-block-size: var(--om-target-min); font: inherit; font-family: monospace; }
 .om-onb__input--text { font-family: inherit; }
+/* The name on the first screen: the one thing to type, so it is large, centred under the photo and easy to hit. */
+.om-onb__input--name { inline-size: 100%; min-block-size: 3.75rem; border-radius: var(--om-radius-pill); font-size: var(--om-text-xl-size); font-weight: var(--om-weight-medium); text-align: center; }
 /* The system file control keeps its own words, set like the rest of the page, with a button that matches the others. */
 .om-onb__input[type="file"] { display: flex; align-items: center; font-family: inherit; }
 .om-onb__input[type="file"]::file-selector-button { min-block-size: var(--om-target-min); margin-inline-end: var(--om-space-2); padding-inline: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md, 0.5rem); background: transparent; color: inherit; font: inherit; cursor: pointer; }

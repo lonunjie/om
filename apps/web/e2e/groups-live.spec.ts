@@ -4,7 +4,7 @@
 // and polled from per-Room mailboxes. The groups module is a lazily loaded signed asset (ADR-0187): the page does not fetch it at first load, fetches
 // and verifies it when a person first uses groups, then restarts onto it. The bundle is dev-marked only because the local Home needs the loopback flags. The Home only ever sees sealed objects; the test checks that on the wire.
 import { expect, test, type Page } from "@playwright/test";
-import { noPasskeys, onboard, walkSetup, addIdentity, toList } from "./helpers.ts";
+import { noPasskeys, onboard, walkSetup, addIdentity, toList, switchIdentity } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4180" });
 
@@ -14,9 +14,7 @@ type Who = "alice" | "bob";
 async function asIdentity(page: Page, state: { who: Who }, who: Who): Promise<void> {
   if (state.who === who) return;
   await toList(page);
-  const other = page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator(":not([aria-current])"));
-  await other.click();
-  await expect(page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator("[aria-current]"))).toHaveCount(1);
+  await switchIdentity(page);
   state.who = who;
 }
 
@@ -28,7 +26,7 @@ test("groups on the real Core: invite over the 1:1, join, a message each way bet
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite" });
   await expect(page.getByText("E2E LOCAL RELAY, NOT PRODUCTION")).toBeVisible();
-  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
+  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   await addIdentity(page);

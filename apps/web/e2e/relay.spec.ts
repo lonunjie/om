@@ -3,7 +3,7 @@
 // each other through it, and a reload does not lose the install's right to its own mailboxes. Everything the Home sees
 // is captured on the wire and checked for plaintext and for capabilities in URLs.
 import { expect, test, type Page } from "@playwright/test";
-import { noPasskeys, onboard, walkSetup, addIdentity, reopen, toList } from "./helpers.ts";
+import { noPasskeys, onboard, walkSetup, addIdentity, reopen, toList, switchIdentity } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4177" });
 
@@ -13,9 +13,7 @@ type Who = "alice" | "bob";
 async function asIdentity(page: Page, state: { who: Who }, who: Who): Promise<void> {
   if (state.who === who) return;
   await toList(page);
-  const other = page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator(":not([aria-current])"));
-  await other.click();
-  await expect(page.getByRole("list", { name: "Identities" }).getByRole("button").and(page.locator("[aria-current]"))).toHaveCount(1);
+  await switchIdentity(page);
   state.who = who;
 }
 
@@ -27,7 +25,7 @@ test("two identities talk through the configured reference Home; the Home sees o
   await onboard(page, { stopAt: "invite" });
   await expect(page.getByText("E2E LOCAL RELAY, NOT PRODUCTION")).toBeVisible();
   await expect(page.getByText("Not connected yet")).toHaveCount(0);
-  await page.getByRole("switch", { name: "Add them automatically" }).uncheck(); // this test accepts by hand (ADR-0361)
+  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
   await page.getByRole("button", { name: "Show my QR" }).click();
   const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
   expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+(?:~[A-Za-z0-9_-]+){0,2}$/);
@@ -107,9 +105,10 @@ test("Settings shows the Home in use with what it says about itself, and refuses
   await expect(page.getByText(`Address: ${RELAY}`)).toBeHidden(); // raw address stays behind a disclosure
   await page.getByRole("button", { name: "Show address" }).click();
   await expect(page.getByText(`Address: ${RELAY}`)).toBeVisible();
-  await expect(page.getByText("Moving your delivery service is not available yet.").or(page.getByText("You can move your delivery service to a different host later.")).first()).toBeVisible();
+  await expect(page.getByText("Moving to a different Beacon isn't available yet").or(page.getByText("You can move to a different Beacon later")).first()).toBeVisible();
   await expect(page.getByText("This address answered and calls itself")).toBeVisible();
   await expect(page.getByText("It reports that it is working normally.")).toBeVisible();
+  await page.getByRole("heading", { name: "Use a different Beacon" }).click();
   await page.getByLabel("Beacon address").fill("http://home.example");
   await page.getByRole("button", { name: "Check this Beacon" }).click();
   await expect(page.getByRole("alert")).toContainText("must start with https://");

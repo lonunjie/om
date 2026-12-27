@@ -2,7 +2,7 @@
 // the module): the person sees a calm entry, nothing is accepted, tapping it gets the groups ready, and the ordinary invitation card then
 // offers Join. Also the plain notice when some invitations could not be kept.
 import { expect, test, type Page } from "@playwright/test";
-import { noPasskeys, onboard } from "./helpers.ts";
+import { noPasskeys, onboard, switchIdentity } from "./helpers.ts";
 import { shot } from "./invite-flow.ts";
 
 interface DevGroups {
@@ -18,7 +18,7 @@ interface DevGroups {
 async function openWork(page: Page): Promise<void> {
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite" });
-  await page.getByRole("list", { name: "Identities" }).getByRole("button", { name: "Work" }).click();
+  await switchIdentity(page, "Work");
 }
 
 test("a held group invitation: calm entry, tap gets groups ready, then Join is asked; nothing is accepted before", async ({ page }) => {

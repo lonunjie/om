@@ -2,7 +2,7 @@
 // the one gentle card that offers a guest a photo after their first message.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { asConversationId, type ProfileId } from "@om/platform-api";
-import { Button, firstOutcome, preparePhoto, resolveIntent, type ConversationServices, type PhotoSource, type PreparedPhoto } from "@om/ui";
+import { Button, firstOutcome, photoProblemWords, preparePhoto, resolveIntent, type ConversationServices, type PhotoSource, type PreparedPhoto } from "@om/ui";
 import { appStrings as t } from "../copy/en";
 
 /** This person's own photo as a data URL (`undefined` for none), and a way to change or remove it. */
@@ -96,9 +96,8 @@ export function GuestPhotoCard({ inviter, onPick, onLater }: { readonly inviter:
           setBusy(true);
           void preparePhoto(file).then((r) => {
             setBusy(false);
-            if (r === "not_a_picture") setProblem(c.picker.notAPicture);
-            else if (r === "too_large") setProblem(c.picker.tooLarge);
-            else onPick(r);
+            if (typeof r === "string") setProblem(photoProblemWords(r, c.picker));
+            else { setProblem(null); onPick(r); }
           });
         }}
       />

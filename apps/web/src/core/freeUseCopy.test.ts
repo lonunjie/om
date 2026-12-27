@@ -4,12 +4,18 @@ import { describe, expect, it } from "vitest";
 import { freeUseCopy } from "../copy/en";
 
 const resetsAt = 1_800_000_000;
-const oneLine = [freeUseCopy.heading, freeUseCopy.today(83), freeUseCopy.nearTitle, freeUseCopy.uploadsTitle, freeUseCopy.fullTitle, freeUseCopy.startsAgain(resetsAt), freeUseCopy.counted, freeUseCopy.storedNearTitle, freeUseCopy.storedFullTitle, freeUseCopy.storedNote, freeUseCopy.metric.rows, freeUseCopy.metric.stored];
+const oneLine = [freeUseCopy.heading, freeUseCopy.today(83, false), freeUseCopy.nearTitle, freeUseCopy.uploadsTitle, freeUseCopy.fullTitle, freeUseCopy.startsAgain(resetsAt), freeUseCopy.counted, freeUseCopy.storedNearTitle, freeUseCopy.storedFullTitle, freeUseCopy.storedNote, freeUseCopy.metric.rows, freeUseCopy.metric.stored];
 const bodies = [freeUseCopy.nearBody(resetsAt), freeUseCopy.uploadsBody(resetsAt), freeUseCopy.fullBody(resetsAt)];
 
 describe("free-use notices", () => {
   it("one-line text ends without a full stop", () => {
     for (const line of oneLine) expect(line.endsWith("."), line).toBe(false);
+  });
+
+  // The one exception (operator, 2026-12-27): a Beacon at Cloudflare's address says whose free account the figure is for.
+  it("names the free Cloudflare account only for a Beacon on Cloudflare's address", () => {
+    expect(freeUseCopy.today(83, true)).toBe("Free Cloudflare account: 83% of today's limit used");
+    expect(freeUseCopy.today(83, false)).not.toMatch(/cloudflare/i);
   });
 
   it("use plain words: no relay, Worker, Home or Cloudflare", () => {

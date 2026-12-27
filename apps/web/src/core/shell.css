@@ -11,6 +11,7 @@
 .om-page--empty { block-size: 100%; box-sizing: border-box; display: grid; place-items: center; text-align: center; }
 .om-stack { display: grid; gap: var(--om-space-3); }
 .om-page-head--row { display: flex; align-items: center; justify-content: space-between; gap: var(--om-space-3); }
+.om-page-head--row > h1 { flex: 1 1 auto; min-inline-size: 0; }
 .om-page-head { padding: var(--om-space-4) max(var(--om-space-4), env(safe-area-inset-right)) var(--om-space-2) max(var(--om-space-4), env(safe-area-inset-left)); }
 .om-card { display: grid; gap: var(--om-space-3); padding: var(--om-space-4); border-radius: var(--om-radius-lg); background: var(--om-color-bg-raised); box-shadow: var(--om-elevation-1); animation: om-rise var(--om-motion-standard) var(--om-ease-enter) both; }
 .om-shell:not([data-layout="compact"]) .om-conv-view__back { display: none; }
@@ -20,6 +21,9 @@
 .om-menu__row { display: flex; align-items: center; gap: var(--om-space-3); inline-size: 100%; box-sizing: border-box; min-block-size: 4rem; padding: var(--om-space-3) max(var(--om-space-4), env(safe-area-inset-right)) var(--om-space-3) max(var(--om-space-4), env(safe-area-inset-left)); border: 0; border-block-end: 1px solid var(--om-hairline); background: transparent; color: var(--om-color-text-primary); font: inherit; text-align: start; cursor: pointer; transition: background-color var(--om-motion-instant) var(--om-ease-enter); }
 a.om-menu__row { text-decoration: none; }
 .om-menu__row:active { background: var(--om-color-bg-sunken); }
+/* The row's icon gives under the finger and springs back, as Android's controls do (ADR-UIUX-0023). */
+.om-menu__icon, .om-settings-card__avatar { transition: transform var(--om-motion-standard) var(--om-ease-spring); }
+.om-menu__row:active .om-menu__icon, .om-settings-card:active .om-settings-card__avatar { transform: scale(0.86); transition-duration: var(--om-motion-instant); }
 @media (hover: hover) { .om-menu__row:hover { background: var(--om-color-bg-sunken); } }
 .om-menu__row[aria-current="page"] { background: var(--om-color-selection-bg); box-shadow: inset 3px 0 0 var(--om-color-accent); } /* selection is a tint plus a bar, never colour alone */
 .om-menu__text { flex: 1 1 auto; min-inline-size: 0; display: grid; gap: 2px; }
@@ -45,11 +49,22 @@ a.om-menu__row { text-decoration: none; }
 .om-menu__row[data-tint="warning"] .om-menu__icon, [data-settings-page] .om-menu__row[data-tint="warning"] .om-menu__icon {
   background: color-mix(in oklab, var(--om-color-danger-bg) 65%, var(--om-color-warning-bg)); color: color-mix(in oklab, var(--om-color-danger-fg) 65%, var(--om-color-warning-fg));
 }
+/* Support OM's heart: the accent turned to a warm rose, so it is friendly and never reads as the red of an error. */
+@supports (color: oklch(from red l c h)) {
+  .om-menu__row[data-tint="rose"] .om-menu__icon, [data-settings-page] .om-menu__row[data-tint="rose"] .om-menu__icon { background: oklch(from var(--om-color-accent-soft) l c 355); color: oklch(from var(--om-color-accent) l c 355); }
+}
 .om-menu__row--small .om-menu__icon { background: var(--om-color-bg-sunken); color: var(--om-color-text-secondary); }
 .om-menu__row--small[aria-current="page"] .om-menu__icon { background: var(--om-color-text-secondary); color: var(--om-color-bg-surface); }
 /* The main list's groups sit apart, a small gap and a hairline between them. */
-.om-menu__list--group { border-block-start: 1px solid var(--om-hairline); }
 .om-menu__list--group + .om-menu__list--group { margin-block-start: var(--om-space-3); }
+/* Settings rows in rounded groups, each apart from the next (operator, 2026-12-27, after ColorOS; ADR-UIUX-0023). */
+.om-menu .om-menu__list, .om-menu > .om-settings-card, .om-subpage .om-menu__list { overflow: hidden; border: 1px solid var(--om-color-border-subtle); border-radius: var(--om-radius-lg); background: var(--om-color-bg-raised); }
+.om-menu .om-menu__list, .om-menu > .om-settings-card { margin-inline: var(--om-space-3); }
+.om-menu > .om-settings-card { inline-size: calc(100% - 2 * var(--om-space-3)); margin-block-end: var(--om-space-3); }
+.om-menu .om-menu__list > li:last-child > .om-menu__row, .om-subpage .om-menu__list > li:last-child > .om-menu__row { border-block-end: 0; }
+.om-menu > .om-settings-card { border-block-end: 1px solid var(--om-color-border-subtle); }
+/* The groups are their own separators on a settings page. */
+.om-subpage .om-settings-section + .om-settings-section, .om-subpage .om-settings-more { border-block-start: 0; }
 /* A row that opens another site ends in an arrow leaving a box, not a chevron. */
 .om-menu__row > .om-icon:last-child { flex: none; }
 /* The early notifications ask: one card, the bell, one big button. */
@@ -68,16 +83,23 @@ a.om-menu__row { text-decoration: none; }
 
 /* A page opened from a menu: a round arrow on the heading's line, no label (phones only). The heading makes room for it; the page keeps its full width. */
 .om-subpage { position: relative; }
+/* Beside the list, a newly opened page slides in (on a phone the whole pane does, in the shell). */
+.om-shell:not([data-layout="compact"]) .om-subpage { animation: om-page-in var(--om-motion-slow) var(--om-ease-spatial) backwards; }
 .om-subpage__back { position: absolute; inset-block-start: 0; inset-inline-start: calc(-1 * var(--om-space-2)); }
 .om-subpage__body h1, .om-subpage__body .om-onb__heading { min-block-size: var(--om-target-min); display: flex; align-items: center; margin-block: 0; }
 .om-shell[data-layout="compact"] .om-subpage__body h1, .om-shell[data-layout="compact"] .om-subpage__body .om-onb__heading { padding-inline-start: 2.5rem; }
 .om-shell:not([data-layout="compact"]) .om-subpage__back { display: none; }
 
 /* The signed-in person, in place of the word "Settings". */
-.om-me { gap: var(--om-space-2); max-inline-size: 100%; padding-inline: var(--om-space-2) var(--om-space-4); }
+.om-me { flex: none; inline-size: var(--om-target-min); padding: 0; border-radius: 50%; }
 .om-me__avatar { display: inline-flex; flex: none; }
-.om-me[aria-pressed="true"] { background: var(--om-color-selection-bg); }
-.om-me__name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A small chevron on the photo says there is more than one identity behind it. */
+.om-me[data-many] { position: relative; }
+.om-me[data-many]::after { content: ""; position: absolute; inset-inline-end: 0.1rem; inset-block-end: 0.25rem; inline-size: 0.4rem; block-size: 0.4rem; border-inline-end: 2px solid var(--om-color-text-secondary); border-block-end: 2px solid var(--om-color-text-secondary); transform: rotate(45deg); pointer-events: none; }
+.om-switch { display: grid; gap: var(--om-space-3); }
+.om-switch .om-profile-switcher { display: grid; gap: var(--om-space-2); }
+.om-switch .om-profile-switcher button { inline-size: 100%; }
+.om-me[aria-pressed="true"] { background: var(--om-color-selection-bg); box-shadow: 0 0 0 2px var(--om-color-accent); }
 
 /* An empty pane is a quiet picture, not a sentence. */
 .om-empty-art { color: var(--om-color-text-muted); opacity: 0.45; }
@@ -149,7 +171,7 @@ a.om-menu__row { text-decoration: none; }
 .om-settings-card__avatar, .om-settings-profile__avatar { flex: none; display: grid; place-items: center; inline-size: 3rem; block-size: 3rem; }
 /* The profile photo has "Remove photo" under it: let the box grow, or the button prints over the next heading. */
 .om-settings-profile__avatar { block-size: auto; inline-size: auto; min-inline-size: 3rem; }
-.om-menu__list--advanced { margin-block-start: var(--om-space-4); border-block-start: 1px solid var(--om-hairline); }
+.om-menu__list--advanced { margin-block-start: var(--om-space-4); }
 .om-menu__row--small { min-block-size: var(--om-target-min); }
 .om-menu__row--small .om-menu__title { font-weight: var(--om-weight-regular, 400); }
 .om-menu__row--small .om-menu__hint { display: none; }
