@@ -242,10 +242,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     ) -> Result<(), CoreError> {
         let kind = "StopLiveLocation";
         let now_s = self.now_s();
-        let Some(live) = self
-            .message_of(conv, message_id)
-            .and_then(unended)
-        else {
+        let Some(live) = self.message_of(conv, message_id).and_then(unended) else {
             self.refuse(op, kind, RejectReason::Expired);
             return Ok(());
         };
