@@ -47,7 +47,7 @@ Each move and each status copy is one deposit on the recipient's Beacon. An 8-ho
 ## Not covered
 
 - Groups.
-- Background location in a native shell: the Android host currently turns WebView geolocation off, so sharing a location (once or live) does not work there. Changing that needs its own decision.
+- Background location in a native shell. The Android host reads the location only when the person shares (commit cc96bf4), and a live share there follows the same on-screen rule; this was not tried on a phone. Reading it in the background needs its own decision.
 - Status photos.
 
 ## Verification
