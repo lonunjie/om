@@ -584,5 +584,7 @@ export interface AttachmentCopy {
     readonly card: string;
     readonly accuracy: (m: number) => string;
     readonly point: (lat: string, lon: string) => string;
+    /** On a shared place, where the device has a maps app. */
+    readonly openInMaps: string;
   };
 }

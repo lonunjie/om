@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { degrade, describeLimits, requireCapability } from "@om/platform-api";
 import type { CapabilityState } from "@om/platform-api";
 import type { RegistrationLike, WebEnv } from "./env";
-import { createWebPlatform } from "./platform";
+import { createWebPlatform, mapHrefFor } from "./platform";
 
 const { decodeExpressiveAsset } = vi.hoisted(() => ({ decodeExpressiveAsset: vi.fn() }));
 vi.mock("./expressive/driver", () => ({ decodeExpressiveAsset }));
@@ -221,5 +221,15 @@ describe("local delivery row", () => {
     expect(platform.capabilities().families.localDelivery).toEqual({ state: "partial", detail: "not_probed" });
     expect(await api.api.probe()).toBe("unavailable");
     expect(peer).toHaveBeenCalled();
+  });
+});
+
+describe("handing a place to the maps app", () => {
+  it("uses geo: on Android, Apple Maps on an iPhone or iPad, and nothing on a computer", () => {
+    expect(mapHrefFor("Mozilla/5.0 (Linux; Android 16; Pixel 7)", 5, 145_000_000, 1_210_000_000)).toBe("geo:14.5000000,121.0000000?q=14.5000000,121.0000000");
+    expect(mapHrefFor("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)", 5, -145_000_000, 1)).toBe("maps://?ll=-14.5000000,0.0000001&q=-14.5000000,0.0000001");
+    expect(mapHrefFor("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5, 0, 0)).toContain("maps://");
+    expect(mapHrefFor("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0, 0, 0)).toBeUndefined();
+    expect(mapHrefFor("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 0, 0, 0)).toBeUndefined();
   });
 });

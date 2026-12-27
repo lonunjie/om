@@ -60,6 +60,10 @@ test("a live location moves and stops, and a status reaches the person picked", 
   await page.getByRole("option").click();
   await expect(page.getByRole("log").getByText("14.5100", { exact: false })).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: info.outputPath("received.png") });
+  // A phone is offered its maps app for the place; a computer is not. Nothing is fetched to make the link.
+  const maps = page.getByRole("log").getByRole("link", { name: "Open in maps" });
+  if (info.project.name.startsWith("phone")) await expect(maps).toHaveAttribute("href", /^geo:14\.5100000,121\.0000000\?q=/);
+  else await expect(maps).toHaveCount(0);
 
   await asIdentity(page, me, "alice");
   await page.getByRole("button", { name: "Stop sharing" }).first().click();
@@ -87,6 +91,15 @@ test("a live location moves and stops, and a status reaches the person picked", 
   await page.getByRole("button", { name: /Status/ }).click();
   await expect(page.getByText("at the beach today")).toBeVisible();
   await page.screenshot({ path: info.outputPath("status.png") });
+  // Status is a place: nothing is wider than the screen, the controls are big enough to tap, and Back leaves it for the list.
+  await expect(page).toHaveURL(/\/status$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  for (const control of await page.getByRole("region", { name: "Status" }).getByRole("button").all()) {
+    expect((await control.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(40);
+  }
+  await page.goBack();
+  await expect(page).not.toHaveURL(/\/status$/);
+  await page.getByRole("button", { name: /Status/ }).click();
   await page.getByRole("button", { name: "Reply" }).click();
   await expect(page.getByRole("log")).toBeVisible();
   await expect(page.getByRole("log").getByText("at the beach today")).toHaveCount(0);

@@ -1,3 +1,10 @@
+# 2026-12-27 PHT — Open in maps, Status fixes, cleared notices (not released)
+
+- **Open in maps**: a shared place has a button on an Android phone, iPhone or iPad. It hands the point to the maps app only when tapped.
+- **Status**: the phone's Back button now leaves it for the chat list, and its row and cards match the other screens.
+- **Notices**: opening OM clears its "New message" notice on that device. It does not clear notices on your other devices.
+- Not tried on a real phone. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-27 PHT — Status and live location (not released)
 
 - **Live location** ([ADR-0405](decisions/ADR-0405-status-and-live-location.md)): share where you are with one person for 15 minutes, 1 hour or 8 hours, with Stop on every screen. It only moves while OM is open on screen.

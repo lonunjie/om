@@ -36,6 +36,12 @@ Both are ordinary messages between two people, marked by a non-critical extensio
 5. **Kept out of the chat** and its "last message" time; shown in one Status place reached from the chat list. It never rings (quiet deposit; an older Beacon gets the ordinary way, so it still arrives and may show "New message").
 6. **It can be taken back**, by deleting it, like any message.
 
+### Added 2026-12-27: "Open in maps", and Status has an address
+
+A shared place, one-shot or live, has **Open in maps** on an Android phone, an iPhone or an iPad. It is a link the person follows: `geo:`
+on Android, Apple Maps' `maps:` on iPhone and iPad. Nothing is sent or fetched until it is tapped; then the maps app gets the point. A computer
+shows no button. Status is now the place `/status`, so the phone's Back button leaves it for the chat list.
+
 ## What an older app does
 
 It shows the text (with the `geo:` place for live location) as a normal message in the chat, updated by each edit. A status stays there until the chat's own timer removes it, because an older app does not act on `expires_after`. Forwarding either is refused by apps that know them.

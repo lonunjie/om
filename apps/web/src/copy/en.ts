@@ -454,6 +454,7 @@ export const conversationCopy: ConversationCopy = {
       cancel: "Cancel",
       denied: "OM cannot see your location. Allow it in your browser settings, then try again.",
       unavailable: "OM could not find your location. Try again.",
+      openInMaps: "Open in maps",
       card: "Location",
       accuracy: (m) => `About ${plural(m, "metre", "metres")}`,
       point: (lat, lon) => `${lat}, ${lon}`,

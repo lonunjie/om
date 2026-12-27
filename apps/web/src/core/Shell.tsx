@@ -538,7 +538,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   }, [seen, digests, selected]);
   const mentioned = useMemo(() => mentionedChats(groupRows.mentions, seen, selected), [groupRows, seen, selected]);
   const select = (id: ConversationId): void => { markUnread(id, false); go({ kind: "chats", chat: id }); };
-  const statusArea = useStatusArea(services, list.status === "ready" ? list.value : [], conversationCopy.status, select);
+  const statusArea = useStatusArea(services, list.status === "ready" ? list.value : [], conversationCopy.status, {
+    open: place.kind === "status", onOpen: () => { go({ kind: "status" }); }, onClose: () => { back(CHATS); }, onLeave: () => { go(CHATS, { replace: true }); }, openChat: select,
+  });
   const toChats = (): void => { back(CHATS); };
 
   // Omnibar (find or do) and the new-conversation sheet. Both are local: nothing typed in the Omnibar leaves this device.

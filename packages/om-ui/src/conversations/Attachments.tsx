@@ -9,6 +9,7 @@ import { ContactCard } from "./ContactCard";
 import type { AttachmentCopy, ContactCardCopy } from "./copy";
 import { resolveIntent, type ConversationServices } from "./services";
 import { LiveLocationCard } from "./LiveLocation";
+import { OpenInMaps } from "./OpenInMaps";
 import { ViewOnceMessage } from "./ViewOnce";
 import "./conversations.css";
 
@@ -231,7 +232,7 @@ function VideoNote({ services, messageId, a, copy }: { readonly services: Conver
 const degrees = (e7: number): string => (e7 / 10_000_000).toFixed(4);
 
 /** A one-shot point: the numbers, a label and how sure the phone was. No map is fetched, so opening a chat tells nobody where you looked. */
-export function LocationCard({ card, copy }: { readonly card: LocationCardView; readonly copy: AttachmentCopy }) {
+export function LocationCard({ card, copy, services }: { readonly card: LocationCardView; readonly copy: AttachmentCopy; readonly services: Pick<ConversationServices, "mapHref"> }) {
   return (
     <div className="om-loc" role="group" aria-label={copy.location.card}>
       <span className="om-loc__icon" aria-hidden="true"><Icon name="pin" /></span>
@@ -239,6 +240,7 @@ export function LocationCard({ card, copy }: { readonly card: LocationCardView; 
         <bdi className="om-loc__label">{card.label ?? copy.location.card}</bdi>
         <span className="om-loc__point">{copy.location.point(degrees(card.latE7), degrees(card.lonE7))}</span>
         {card.accuracyM === undefined ? null : <span className="om-loc__accuracy">{copy.location.accuracy(card.accuracyM)}</span>}
+        <OpenInMaps services={services} latE7={card.latE7} lonE7={card.lonE7} label={copy.location.openInMaps} />
       </span>
     </div>
   );
@@ -300,7 +302,7 @@ export function MessageAttachments({ services, item, copy, renderWebp, reviewPac
         }
         return file;
       })}
-      {card === undefined ? null : <LocationCard card={card} copy={copy} />}
+      {card === undefined ? null : <LocationCard card={card} copy={copy} services={services} />}
       {live === undefined || conversationId === undefined ? null : <LiveLocationCard services={services} conversationId={conversationId} messageId={item.messageId} live={live} outgoing={outgoing === true} copy={copy} />}
       {link === undefined ? null : <LinkPreviewCard card={link} copy={copy} />}
       {contact === undefined || conversationId === undefined || cardCopy === undefined ? null : <ContactCard services={services} conversationId={conversationId} messageId={item.messageId} card={contact} copy={cardCopy} />}
