@@ -46,10 +46,13 @@ export interface WakeHub {
   share(mailboxes: readonly string[]): void;
   /** Declares interest in a mailbox and the newest sequence the caller already holds. Opens its socket if needed. Never throws, never waits. */
   watch(mailboxHex: string, after: number): void;
-  /** True when a live socket vouches that nothing newer than `after` (and than the last drain) exists, so a drain would find nothing. */
+  /**
+   * True when a live socket vouches that nothing newer than `after` (and than the last drain) exists, so a drain would find
+   * nothing. False while the caller has not moved past what the last drain handed it: its step failed, and it needs them again.
+   */
   quiet(mailboxHex: string, after: number): boolean;
-  /** Records that a drain returned items up to `seq` (0 when it found none). */
-  drained(mailboxHex: string, seq: number): void;
+  /** Records that a drain returned items up to `seq` (0 when it found none). `whole`: it read to the end of the mailbox. */
+  drained(mailboxHex: string, seq: number, whole?: boolean): void;
   /** Called when a socket reports something newer than the caller holds. */
   onWake(listener: () => void): () => void;
   /** Asks the same listeners to collect now without a socket saying so (a push told the page to look, ADR-0210). */
@@ -66,6 +69,8 @@ interface Link {
   head: number;
   after: number;
   drainedUpTo: number;
+  /** The newest item the last drain handed the caller (0: it found none). */
+  handed: number;
   verifiedAt: number;
   failures: number;
   retry: ReturnType<typeof setTimeout> | undefined;
@@ -221,7 +226,7 @@ export function createWakeHub(opts: WakeHubOptions): WakeHub {
       let l = links.get(mailbox);
       if (!l) {
         if (links.size >= socketLimit()) return;
-        l = { mailbox, ws: undefined, state: "down", head: 0, after, drainedUpTo: 0, verifiedAt: 0, failures: 0, retry: undefined, ping: undefined, pong: undefined, connect: undefined, gaveUp: false };
+        l = { mailbox, ws: undefined, state: "down", head: 0, after, drainedUpTo: 0, handed: 0, verifiedAt: 0, failures: 0, retry: undefined, ping: undefined, pong: undefined, connect: undefined, gaveUp: false };
         links.set(mailbox, l);
       }
       if (after > l.after) l.after = after;
@@ -229,16 +234,17 @@ export function createWakeHub(opts: WakeHubOptions): WakeHub {
     },
     quiet(mailbox, after) {
       const l = links.get(mailbox);
-      if (!l || l.state !== "live") return false;
+      if (!l || l.state !== "live" || after < l.handed) return false;
       if (l.head > Math.max(after, l.drainedUpTo)) return false;
       return now() - l.verifiedAt < safetyMs;
     },
-    drained(mailbox, seq) {
+    drained(mailbox, seq, whole = true) {
       const l = links.get(mailbox);
       if (!l) return;
+      if (whole || seq > 0) l.handed = seq;
       if (seq > l.drainedUpTo) l.drainedUpTo = seq;
       // A real drain that found nothing newer than the socket announced is as good as a fresh `ready`.
-      if (l.state === "live" && l.head <= Math.max(l.drainedUpTo, l.after)) l.verifiedAt = now();
+      if (whole && l.state === "live" && l.head <= Math.max(l.drainedUpTo, l.after)) l.verifiedAt = now();
     },
     nudge() { notify(); },
     onWake(listener) {

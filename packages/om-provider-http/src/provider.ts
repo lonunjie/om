@@ -519,7 +519,7 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
       cursor = page.next;
     }
     ackIds.set(mailboxHex, ids);
-    if (complete || !ask) hub.drained(mailboxHex, out.reduce((m, i) => Math.max(m, i.seq), 0));
+    hub.drained(mailboxHex, out.reduce((m, i) => Math.max(m, i.seq), 0), complete);
     return { items: out, complete };
   }
 

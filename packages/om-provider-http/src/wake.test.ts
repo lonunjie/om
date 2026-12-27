@@ -104,7 +104,23 @@ describe("wake hub (client side of om.relay.wake.v1)", () => {
     expect(hub.quiet("aa", 0)).toBe(false);
     expect(hub.quiet("aa", 3)).toBe(true); // Core holds seq 3 now
     hub.drained("aa", 3);
+    expect(hub.quiet("aa", 3)).toBe(true);
+  });
+
+  it("is loud while the caller has not taken what a drain handed it, so a failed step is asked again", async () => {
+    await live();
+    hub.drained("aa", 3); // handed to the caller, whose step then failed: it still holds 0
+    expect(hub.quiet("aa", 0)).toBe(false);
+    expect(hub.quiet("aa", 3)).toBe(true);
+    hub.drained("aa", 0); // a drain that finds none (they were acknowledged elsewhere) ends it
     expect(hub.quiet("aa", 0)).toBe(true);
+  });
+
+  it("a drain that did not read to the end does not count as the safety drain", async () => {
+    await live({ safetyMs: 1000 });
+    vi.advanceTimersByTime(1001);
+    hub.drained("aa", 0, false);
+    expect(hub.quiet("aa", 0)).toBe(false);
   });
 
   it("a ready frame ahead of what the caller holds notifies; one at or below it does not", async () => {
