@@ -25,6 +25,27 @@ Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/r
 A bug hunt over the items above (2026-12-27, by reading the code, not on real devices) found that one bug. It read
 status and live location only briefly.
 
+## Parity with other messengers (2026-12-27, compared from code, desktop and phone sizes)
+
+Built in this pass, on main, unreleased: web addresses in messages, channel posts and notes open (https with a plain host
+only); reading further up is no longer interrupted by new group messages, with a button back to the newest; group
+message times show the day; files can be dragged onto the window (desktop); the tab title and installed app icon count
+unread messages.
+
+Still missing, most used first. None of these is built:
+
+| Gap | Needs |
+|---|---|
+| Forward a photo, video or file (text only today) | Core work: fetch and seal again for the destination ([ADR-0315](../../decisions/ADR-0315-forward-a-message-text-alone-sent-on-tap.md) left it for later; baseline "Forwarding" allows it) |
+| "Delete for me", and deleting a whole chat | Core local delete (the design makes it local state); search and backups must follow |
+| Separators between days, and an "unread messages" line on opening a chat | UI only, no decision; the next cheap one |
+| Bold, italic and lists while writing | Core sending RichTextV1 (receiving already renders it) |
+| Select several messages to forward or delete | UI, after the two rows above it |
+| Scheduled send in groups | a safe retry ([ADR-0368](../../decisions/ADR-0368-group-files.md)) |
+| Communities, group topics | the operator: engineering module only, no screens ([ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md) rule 11) |
+
+Typing hints in groups are not a gap: the design leaves them out ([ADR-0204](../../decisions/ADR-0204-typing-indicators.md)).
+
 ## Tests
 
 Desktop Chrome, Firefox and WebKit, and the phone sizes of Chrome and WebKit, run on GitHub

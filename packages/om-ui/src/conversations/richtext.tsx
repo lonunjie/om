@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
+import { linked } from "./linkify";
 import type { ConversationCopy } from "./copy";
 import "./conversations.css";
 
@@ -51,11 +52,12 @@ function renderNodes(v: unknown, depth: number, copy: ConversationCopy["richText
 
 function renderNode(node: unknown, depth: number, copy: ConversationCopy["richText"], budget: Budget, interactive: boolean): ReactNode {
   if (depth > MAX_DEPTH || ++budget.nodes > MAX_NODES) return <span className="om-richtext__truncated">{copy.truncated}</span>;
-  if (typeof node === "string") return node;
+  // Addresses in words are linked unless these words are already another link's label.
+  if (typeof node === "string") return interactive ? linked(node, copy.opensExternally) : node;
   if (!isRec(node)) return null;
   const kids = (allowControls = interactive): ReactNode => renderNodes(node["children"], depth + 1, copy, budget, allowControls);
   switch (node["type"]) {
-    case "text": return str(node["text"]);
+    case "text": return interactive ? linked(str(node["text"]), copy.opensExternally) : str(node["text"]);
     case "paragraph": return <p className="om-richtext__p">{kids()}</p>;
     case "emphasis": return <em>{kids()}</em>;
     case "strong": return <strong>{kids()}</strong>;

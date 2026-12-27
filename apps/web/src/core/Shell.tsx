@@ -30,6 +30,8 @@ import { ContactSharingSetting, HeadingShift, LinkPreviewSetting, PresenceSettin
 import { MessageSoundSetting, NotificationTypes } from "./NotificationTypes";
 import { useMessageSound } from "./messageSound";
 import { mentionTimes, mentionedChats } from "./mentionMarks";
+import { titleWithCount, useAppBadge, useUnreadCount } from "./useUnreadTitle";
+import { useFileDrop } from "./useFileDrop";
 import { quietSet, readNotifyTypes, writeNotifyTypes, type NotifyTypes } from "./notifyPrefs";
 import { diagLog } from "./diagLog";
 import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
@@ -634,6 +636,10 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   }, []);
   const closeGroupLink = (): void => { setPendingGroupLink(null); };
   const channelOpen = channelOfRow(selected) !== null;
+  // Files dragged onto the window go to the open chat's tray (never sent until Send); a channel or a chat with no box takes none.
+  const dropInto = selected === null || channelOpen ? null : selected;
+  const restored = list.status === "ready" && list.value.some((c) => c.id === dropInto && c.relationship === "restored");
+  useFileDrop(dropInto === null || restored || guest?.stage === "send_waits" ? undefined : (files) => { setShared((m) => new Map(m).set(dropInto, files)); });
   // An address that names nothing real (a chat that is not here, a step this host does not have) falls back to the root, not to an error.
   const relinked = selected === null ? undefined : chatRows?.find((c) => c.relinkedFrom === selected);
   useEffect(() => {
@@ -733,8 +739,12 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // Each place has its own tab title (never a chat name), and a change of place moves focus to the page, not to a control that left.
   const placeKey = JSON.stringify(place);
   const first = useRef(true);
+  const unreadCount = useUnreadCount(unread, quietNow, selected, digests);
+  useAppBadge(unreadCount);
   useEffect(() => {
-    document.title = placeTitle(place, { app: t.appName, chats: t.chats, settings: t.settingsHeading, safetyCode: t.safetyCode.action });
+    document.title = titleWithCount(placeTitle(place, { app: t.appName, chats: t.chats, settings: t.settingsHeading, safetyCode: t.safetyCode.action }), unreadCount);
+  }, [placeKey, unreadCount]);
+  useEffect(() => {
     // The diagnostic log keeps which part of the app opened, never which chat.
     diagLog.add("open", { place: place.kind === "settings" ? `settings/${place.page}` : place.kind === "chats" ? (place.chat === null ? "chats" : "chat") : place.kind });
     if (first.current) { first.current = false; return; }
@@ -1299,6 +1309,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             onSent={() => { setGroupTick((n) => n + 1); groups.refresh(); }}
             replyTo={replies.get(selected) ?? null} onCancelReply={() => { setReplies((m) => { const n = new Map(m); n.delete(selected); return n; }); }}
             trailing={<OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />}
+            {...(shared.has(selected) ? { incoming: shared.get(selected) as readonly PickedFile[], onIncomingTaken: () => { setShared((m) => { const n = new Map(m); n.delete(selected); return n; }); } } : {})}
           />
         ) : guest?.stage === "send_waits" && selected !== null ? (
           <GuestBar variant="composer" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(onUseExisting === undefined ? {} : { onUseExisting })} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />

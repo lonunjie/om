@@ -3,8 +3,8 @@
 // open, follow, share and delete one. Everything comes from a `ChannelStore`; the shell places the pieces.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SyntheticEvent, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, type ConversationId, type ConversationSummary, type ShareApi } from "@om/platform-api";
-import { Button, Icon, IconButton, MessageActionsSheet, Sheet, Text, TouchBubble, useReturnAfterBusy, useTouchScreen, type ConversationDigest, type IconName } from "@om/ui";
-import { channelsCopy as copy } from "../copy/en";
+import { Button, Icon, IconButton, MessageActionsSheet, Sheet, Text, TouchBubble, useReturnAfterBusy, useTouchScreen, useStickToEnd, JumpToNewest, linked, type ConversationDigest, type IconName } from "@om/ui";
+import { channelsCopy as copy, conversationCopy } from "../copy/en";
 import { CHANNEL_TEXT_MAX_LENGTH } from "./link";
 import type { Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot } from "./types";
 import "./screens.css";
@@ -215,8 +215,7 @@ export function ChannelPage({ channel, onBack, onShare, onAbout, onEdit, onTakeB
   readonly onPostFocused: () => void;
 }) {
   const touch = useTouchScreen();
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { (end.current as Partial<HTMLDivElement> | null)?.scrollIntoView?.({ block: "end" }); }, [channel.posts.length]); // jsdom has none
+  const stick = useStickToEnd(channel.posts.length, channel.own);
   const own = channel.own && !channel.deleting;
   const timeline = useRef<HTMLOListElement>(null);
   // After the sheet has gone (its own focus return runs first).
@@ -250,7 +249,7 @@ export function ChannelPage({ channel, onBack, onShare, onAbout, onEdit, onTakeB
               <li key={post.postId} tabIndex={-1} data-post={post.postId} className="om-conv-view__item" data-direction={channel.own ? "outgoing" : "incoming"} data-last="true">
                 <div className="om-conv-view__row">
                   <TouchBubble className="om-conv-view__bubble" onOpenActions={own && touch && !post.retracted ? () => { onActions(post); } : undefined}>
-                    {post.retracted ? <p className="om-channel__text om-channel__gone">{copy.page.takenBack}</p> : <p className="om-channel__text"><bdi>{post.text}</bdi></p>}
+                    {post.retracted ? <p className="om-channel__text om-channel__gone">{copy.page.takenBack}</p> : <p className="om-channel__text"><bdi>{linked(post.text, conversationCopy.richText.opensExternally)}</bdi></p>}
                   </TouchBubble>
                   {own && !post.retracted ? (
                     <>
@@ -268,8 +267,9 @@ export function ChannelPage({ channel, onBack, onShare, onAbout, onEdit, onTakeB
             ))}
           </ol>
         )}
-        <div ref={end} className="om-conv-view__end" />
+        <div ref={stick.end} className="om-conv-view__end" />
       </div>
+      <JumpToNewest state={stick} copy={conversationCopy.view.jump} />
     </div>
   );
 }

@@ -1,0 +1,103 @@
+// A chat opens on its newest message and follows new ones while you are at the end or the new one is yours. Reading further up, it
+// stays where you are and offers a way back down (no layout shift: MOTION_AND_PERFORMANCE "Layout stability").
+import { useEffect, useRef, useState } from "react";
+import { Icon } from "../shell/primitives/icons";
+
+/** Closer to the end than this counts as being at the end. */
+export const NEAR_BOTTOM_PX = 160;
+
+/** The nearest ancestor that scrolls, which is the pane around the conversation, not the conversation itself. */
+const scrollerOf = (el: HTMLElement): HTMLElement | null => {
+  for (let p = el.parentElement; p !== null; p = p.parentElement) {
+    const oy = getComputedStyle(p).overflowY;
+    if (oy === "auto" || oy === "scroll") return p;
+  }
+  return null;
+};
+
+const calm = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export interface StickToEnd {
+  /** For the element after the last message. */
+  readonly end: (el: HTMLDivElement | null) => void;
+  /** Reading further up. */
+  readonly away: boolean;
+  /** Something new arrived below since. */
+  readonly fresh: boolean;
+  readonly jump: () => void;
+}
+
+/** `count`: how much is in the chat (below 0 while it loads). `newestMine`: the newest entry is one this person just sent. */
+export function useStickToEnd(count: number, newestMine: boolean): StickToEnd {
+  const [el, end] = useState<HTMLDivElement | null>(null);
+  const [away, setAway] = useState(false);
+  const [fresh, setFresh] = useState(false);
+  const atEnd = useRef(true);
+  // While our own smooth scroll is on its way, the places it passes are not where the person chose to be.
+  const following = useRef(false);
+  const seen = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (el === null) return;
+    const scroller = scrollerOf(el);
+    if (scroller === null) return;
+    const moved = (): void => {
+      const near = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < NEAR_BOTTOM_PX;
+      if (!near && following.current) return;
+      if (near) following.current = false;
+      atEnd.current = near;
+      setAway(!near);
+      if (near) setFresh(false);
+    };
+    const took = (): void => { following.current = false; };
+    const taking = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    scroller.addEventListener("scroll", moved, { passive: true });
+    for (const type of taking) scroller.addEventListener(type, took, { passive: true });
+    return () => {
+      scroller.removeEventListener("scroll", moved);
+      for (const type of taking) scroller.removeEventListener(type, took);
+    };
+  }, [el]);
+
+  const go = (smooth: boolean): void => {
+    atEnd.current = true;
+    setAway(false);
+    setFresh(false);
+    if (el === null || typeof el.scrollIntoView !== "function") return;
+    following.current = smooth;
+    el.scrollIntoView({ block: "end", behavior: smooth ? "smooth" : "auto" });
+  };
+
+  useEffect(() => {
+    if (el === null || count < 0) return;
+    const before = seen.current;
+    seen.current = count;
+    if (before === null) go(false);
+    else if (count > before) {
+      if (newestMine || atEnd.current) go(!calm());
+      else setFresh(true);
+    }
+  }, [el, count, newestMine]);
+
+  return { end, away, fresh, jump: () => { go(!calm()); } };
+}
+
+export interface JumpCopy {
+  /** The button while reading further up. */
+  readonly newest: string;
+  /** Its words once something new has arrived below. */
+  readonly fresh: string;
+}
+
+export function JumpToNewest({ state, copy }: { readonly state: StickToEnd; readonly copy: JumpCopy }) {
+  return (
+    <div className="om-jump">
+      {state.away ? (
+        <button type="button" className="om-jump__button" aria-label={state.fresh ? copy.fresh : copy.newest} onClick={state.jump}>
+          {state.fresh ? <span>{copy.fresh}</span> : null}
+          <Icon name="down" size={20} />
+        </button>
+      ) : null}
+    </div>
+  );
+}

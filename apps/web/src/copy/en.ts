@@ -96,6 +96,7 @@ export const conversationCopy: ConversationCopy = {
     retry: "Try sending again",
     back: "Back to chats",
     formatTime: (ms) => sentAt(ms),
+    jump: { newest: "Go to newest message", fresh: "New messages" },
     notHere: "A photo, file or voice message that is not on this device",
   },
   reply: {
@@ -1182,7 +1183,8 @@ export const groupsCopy: GroupsCopy = {
   },
   chat: {
     label: "Group messages", back: "Back to chats", people: (n) => `${String(n)} ${n === 1 ? "person" : "people"}`, openPeople: (g, count) => `People in ${g}, ${count}`,
-    empty: "No messages yet. Say hello.", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(ms)),
+    empty: "No messages yet. Say hello.", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => sentAt(ms),
+    jump: { newest: "Go to newest message", fresh: "New messages" },
     composerLabel: "Message the group", placeholder: "Message", send: "Send", more: "More", moreClose: "Close", sendFailed: "That was not sent. Try again.",
     paused: "The group is being updated. You can write again in a moment.", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
     star: { star: "Star", unstar: "Unstar", marked: "Starred" },

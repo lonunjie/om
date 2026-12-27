@@ -55,6 +55,8 @@ export interface ConversationCopy {
     readonly hideArchived: string;
   };
   readonly view: {
+    /** The way back down while reading further up: its name, and its words once something new arrived. */
+    readonly jump: { readonly newest: string; readonly fresh: string };
     readonly label: string;
     readonly empty: string;
     readonly loadFailed: string;

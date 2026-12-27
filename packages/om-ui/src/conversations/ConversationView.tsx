@@ -15,6 +15,7 @@ import type { ArchiveControl } from "./archive";
 import type { OrganizeControl } from "./organize";
 import type { StarControl } from "./star";
 import { shownName } from "./shownName";
+import { JumpToNewest, useStickToEnd } from "./stickToEnd";
 import { PresenceStatus } from "./Presence";
 import { TypingIndicator } from "./TypingIndicator";
 import { PatternAvatar } from "../groups/PatternAvatar";
@@ -91,16 +92,6 @@ export interface ConversationViewProps {
 
 /** Messages from one person within this gap read as one run: the time (and the tail of the bubble) is shown once. */
 const RUN_GAP_MS = 5 * 60 * 1000;
-const NEAR_BOTTOM_PX = 160;
-
-/** The nearest ancestor that scrolls, which is the pane around the conversation, not the conversation itself. */
-const scrollerOf = (el: HTMLElement): HTMLElement | null => {
-  for (let p = el.parentElement; p !== null; p = p.parentElement) {
-    const oy = getComputedStyle(p).overflowY;
-    if (oy === "auto" || oy === "scroll") return p;
-  }
-  return null;
-};
 
 /** A short spoken name for a message, so "Reply" says which one. */
 const messageGist = (item: ConversationTimelineItem, copy: ConversationCopy): string => gistOf(item.text, copy.reply.attachment);
@@ -128,8 +119,6 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   // Forward: the message whose chat list is open, and the one line said after (sent, copied, or not).
   const [forwarding, setForwarding] = useState<MessageId | null>(null);
   const [forwardSaid, setForwardSaid] = useState<string | null>(null);
-  const end = useRef<HTMLDivElement>(null);
-  const seen = useRef<{ readonly count: number } | null>(null);
   const fullTimeline = state.status === "loading" || state.status === "failed" ? null : state.value.view.timeline;
   // A disappearing message leaves the screen the moment it expires (ADR-0318), before Core's next batch deletes it.
   const unexpired = useUnexpired(fullTimeline ?? NO_ITEMS);
@@ -137,21 +126,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   const count = timeline?.length ?? -1;
   const newest = timeline?.[timeline.length - 1];
   const newestOutgoing = newest?.direction === "outgoing";
-  // Opening a conversation shows its newest message; a new one follows if it is yours, or if you were already reading the end.
-  useEffect(() => {
-    const el = end.current;
-    if (el === null || count < 0) return;
-    const first = seen.current === null;
-    const grew = seen.current !== null && count > seen.current.count;
-    seen.current = { count };
-    if (!first && !grew) return;
-    const scroller = scrollerOf(el);
-    const nearEnd = scroller === null || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < NEAR_BOTTOM_PX + el.offsetHeight;
-    if (!first && !newestOutgoing && !nearEnd) return;
-    if (typeof el.scrollIntoView !== "function") return;
-    const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollIntoView({ block: "end", behavior: first || calm ? "auto" : "smooth" });
-  }, [count, newestOutgoing]);
+  const stick = useStickToEnd(count, newestOutgoing);
 
   // A search hit opens the chat at the exact message: scroll it to the middle, mark it for a moment (no motion if reduced), once per target.
   const [marked, setMarked] = useState<MessageId | null>(null);
@@ -408,8 +383,9 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
           </ol>
         )}
         {callNotices}
-        <div ref={end} className="om-conv-view__end" aria-hidden="true" />
+        <div ref={stick.end} className="om-conv-view__end" aria-hidden="true" />
       </div>
+      <JumpToNewest state={stick} copy={copy.view.jump} />
       {services.typing === undefined ? null : <TypingIndicator service={services.typing} conversationId={conversationId} name={shownName(view.summary)} words={copy.typingNow} />}
       {footer}
       {menuItem === undefined ? null : menu(menuItem)}

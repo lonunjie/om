@@ -137,6 +137,7 @@ export interface GroupsCopy {
   };
   readonly chat: {
     readonly label: string;
+    readonly jump: { readonly newest: string; readonly fresh: string };
     readonly back: string;
     readonly people: (n: number) => string;
     /** The name of the button showing how many people are in a group; it repeats the count the button shows. */

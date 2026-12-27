@@ -1,4 +1,5 @@
 import { PollCard, PollForm } from "./Polls";
+import { JumpToNewest, useStickToEnd } from "../conversations/stickToEnd";
 import { RemoveConfirm } from "./RemoveConfirm";
 import { PinnedBar } from "./PinnedBar";
 import { RichText } from "../conversations/richtext";
@@ -10,7 +11,7 @@ import { focusLost, useKeepWriting } from "../shell/primitives/focus";
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { asConversationId, asMessageId } from "@om/platform-api";
-import type { ConversationSummary, CoreIntent, GroupId, GroupMessageView, GroupNoticeView, GroupRejoinReviewView, MessageId, ReplyView } from "@om/platform-api";
+import type { ConversationSummary, CoreIntent, GroupId, GroupMessageView, GroupNoticeView, GroupRejoinReviewView, MessageId, PickedFile, ReplyView } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
 import { IconButton } from "../shell/primitives/IconButton";
@@ -131,14 +132,11 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const [forwarding, setForwarding] = useState<string | null>(null);
   const [forwardSaid, setForwardSaid] = useState<string | null>(null);
   const [receivedPack, setReceivedPack] = useState<{ messageId: MessageId; index: number; sender: string } | null>(null);
-  const end = useRef<HTMLDivElement>(null);
-  const count = messages.length + notices.length;
-  useEffect(() => {
-    const el = end.current;
-    if (el === null || typeof el.scrollIntoView !== "function") return;
-    const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollIntoView({ block: "end", behavior: calm ? "auto" : "smooth" });
-  }, [count]);
+  const count = detail === null ? -1 : messages.length + notices.length;
+  const newest = messages.at(-1);
+  // Yours only when the newest thing is your message, not a notice after it.
+  const stick = useStickToEnd(count, newest?.outgoing === true && notices.every((n) => n.atMs <= newest.atMs));
+
   const shownFocus = useRef<string | null>(null);
   const hasFocus = focusMessageId !== undefined && messages.some((m) => m.id === focusMessageId);
   useEffect(() => {
@@ -358,8 +356,9 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
             })}
           </ol>
         )}
-        <div ref={end} className="om-conv-view__end" aria-hidden="true" />
+        <div ref={stick.end} className="om-conv-view__end" aria-hidden="true" />
       </div>
+      <JumpToNewest state={stick} copy={c.jump} />
       {events === undefined ? null : (
         <GroupStatus copy={copy} states={events.states} scope={{ groupId, groupName: group }} onDismissUndeliverable={events.dismissUndeliverable} onDismissSettingBlocked={events.dismissSettingBlocked} onDismissAdmitBlocked={events.dismissAdmitBlocked} />
       )}
@@ -407,6 +406,9 @@ export interface GroupComposerProps {
   /** Controlled tray (the parent keeps it across remounts); without it the composer keeps its own. */
   readonly staged?: readonly StagedItem[];
   readonly onStagedChange?: (next: readonly StagedItem[]) => void;
+  /** Files handed to this chat (dragged onto the window), staged once like picked ones. */
+  readonly incoming?: readonly PickedFile[];
+  readonly onIncomingTaken?: () => void;
   /** The person turned Link previews on (ADR-0320). A group with a disappearing timer offers none whatever this says. */
   readonly linkPreviews?: boolean;
 }
@@ -421,7 +423,7 @@ const UNTIL_ANSWERED_MS = 2_147_483_647;
 const enterSends = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
 
 /** The same pill, "+" sheet, tray and voice button as a chat's. The draft stays until the step went through; a refusal is said and the words stay. */
-export function GroupComposer({ services, copy, groupId, draft, onDraftChange, trailing, onSent, replyTo, onCancelReply, expressive, attachmentCopy, capture, staged, onStagedChange, linkPreviews = false }: GroupComposerProps) {
+export function GroupComposer({ services, copy, groupId, draft, onDraftChange, trailing, onSent, replyTo, onCancelReply, expressive, attachmentCopy, capture, staged, onStagedChange, incoming, onIncomingTaken, linkPreviews = false }: GroupComposerProps) {
   const c = copy.chat;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -439,9 +441,11 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   const wait = useSecondsLeft(slow === null ? null : next);
   const conversationId = asConversationId(groupId);
   const upload = detail?.canUpload === true;
+  // A member who may not send files keeps none: dropped ones are let go rather than appearing later.
+  useEffect(() => { if (detail !== null && !upload && incoming !== undefined) onIncomingTaken?.(); }, [detail !== null, upload, incoming]);
   const media = upload && services.client.expressive?.available() === true ? expressive : undefined;
   const { pasteFiles, items, itemsRef, setItems, hasVoice, canAttach, canRecord, canRecordVideo, recording, elapsed, pickFiles, startVideo, startVoice, stopVoice, discardVoice, maxFile, seal } =
-    useStaging({ services, att: attachmentCopy, conversationId, capture: upload ? capture : undefined, staged, onStagedChange, allowDirect: false, setNotice });
+    useStaging({ services, att: attachmentCopy, conversationId, capture: upload ? capture : undefined, staged, onStagedChange, incoming: upload ? incoming : undefined, onIncomingTaken, allowDirect: false, setNotice });
   const link = useLinkDraft(linkPreviews && detail !== null && detail.protection.disappearingTimer === null, draft);
   // View once (ADR-0404): offered for one picture, video or voice note, as in a chat.
   const [onceAsked, setOnceAsked] = useState(false);

@@ -8,7 +8,7 @@ const rec = <K extends string>(keys: readonly K[], f: (k: K) => string): Readonl
 
 export const testCopy: ConversationCopy = {
   list: { label: "Conversations", empty: "No conversations", noActivity: "No activity", joinedByInvite: "Joined with your invite", unread: (n) => `${String(n)} unread`, you: "You:", draft: "Draft:", securityNotice: "Security notice", muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", mentioned: "You were mentioned", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read", folders: "Folders" }, showArchived: (n) => `Archived (${String(n)})`, archivedLabel: "Archived chats", hideArchived: "Back to chats" },
-  view: { label: "Messages", empty: "No messages", loadFailed: "Could not load", incoming: "Received:", outgoing: "Sent:", retry: "Retry sending", back: "Back to conversations", formatTime: (ms) => `t${String(ms)}`, notHere: "Not on this device" },
+  view: { jump: { newest: "Newest message", fresh: "New messages" }, label: "Messages", empty: "No messages", loadFailed: "Could not load", incoming: "Received:", outgoing: "Sent:", retry: "Retry sending", back: "Back to conversations", formatTime: (ms) => `t${String(ms)}`, notHere: "Not on this device" },
   reply: {
     action: "Reply", replyingTo: (n) => `Replying to ${n}`, replyingToSelf: "Replying to yourself", cancel: "Cancel reply",
     inReplyTo: (n) => `In reply to ${n}`, inReplyToSelf: "In reply to you", unavailable: "Original message unavailable", attachment: "Attachment", jump: "Go to the original message",

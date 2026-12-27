@@ -1,5 +1,6 @@
 // Notes to self (ADR-0397): words a person keeps for themselves, on this device only. Nothing here is a chat or a message: no
 // ConversationID, no event, nothing sent, synced or backed up. The host seals the list in the identity's own encrypted store.
+import { linked } from "./linkify";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { Button } from "../shell/primitives/Button";
@@ -76,7 +77,7 @@ export function NotesScreen({ notes, copy, draft, onDraftChange, onAdd, onRemove
         {notes.map((n) => (
           <li key={n.id} className="om-notes__item">
             <div className="om-notes__body">
-              <span className="om-notes__text"><bdi>{n.text}</bdi></span>
+              <span className="om-notes__text"><bdi>{linked(n.text, copy.richText.opensExternally)}</bdi></span>
               <time className="om-notes__time" dateTime={new Date(n.at).toISOString()}>{copy.view.formatTime(n.at)}</time>
             </div>
             {asking === n.id ? (

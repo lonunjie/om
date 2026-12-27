@@ -151,6 +151,8 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 
 .om-richtext__p { margin: 0; white-space: pre-wrap; }
 .om-richtext__code { font-family: var(--om-font-mono); }
+/* The bubble's own text colour keeps its contrast; the line under it says it is a link. */
+.om-autolink { color: inherit; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .om-richtext__destination { font-size: 0.875em; overflow-wrap: anywhere; }
 .om-richtext__list { margin: 0; padding-inline-start: var(--om-space-5, 1.5em); }
 
@@ -376,3 +378,7 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-staged__thumb { display: block; inline-size: 2.75rem; block-size: 2.75rem; object-fit: cover; border-radius: var(--om-radius-md); }
 .om-staged__quality { display: flex; align-items: center; gap: var(--om-space-2); min-block-size: var(--om-target-min); padding-inline: var(--om-space-3); font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); }
 .om-staged__quality-note { display: block; color: var(--om-color-text-secondary); }
+
+/* Back to the newest message, above the writing box, only while reading further up. */
+.om-jump { position: sticky; inset-block-end: var(--om-space-2); z-index: var(--om-z-sticky); block-size: 0; display: flex; justify-content: flex-end; align-items: flex-end; padding-inline-end: max(var(--om-space-3), env(safe-area-inset-right)); }
+.om-jump__button { display: inline-flex; align-items: center; justify-content: center; gap: var(--om-space-2); min-inline-size: var(--om-target-min); min-block-size: var(--om-target-min); padding-inline: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: 999px; background: var(--om-color-bg-surface); color: var(--om-color-text-primary); font: inherit; box-shadow: var(--om-elevation-1); cursor: pointer; }
