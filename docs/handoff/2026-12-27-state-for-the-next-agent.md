@@ -19,6 +19,11 @@ Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/r
 - A message a device failed to take is asked for again at once, not after the five minute safety drain (`27ba75a`).
 - The stored group data is packed: 13 MB to 1.5 MB at 256 devices ([measured](../reports/2026-12-27-group-store-size.md)).
   **One way:** 0.4.1 cannot read it, so a release that carries it should not be rolled back past it.
+- A scheduled message going out no longer marks a chat read on the device that sends it (ADR-0408; another of the
+  account's devices still counts it, since it cannot tell it apart).
+
+A bug hunt over the items above (2026-12-27, by reading the code, not on real devices) found that one bug. It read
+status and live location only briefly.
 
 ## Tests
 
