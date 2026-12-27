@@ -56,14 +56,14 @@ function sentAt(ms: number, now: Date = new Date()): string {
   if (then.toDateString() === now.toDateString()) return clockFormat.format(then);
   return (then.getFullYear() === now.getFullYear() ? timeFormat : withYearFormat).format(then);
 }
-const dayFormat = new Intl.DateTimeFormat("en", { weekday: "long", month: "short", day: "numeric" });
-const dayWithYearFormat = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" });
+const headingDayFormat = new Intl.DateTimeFormat("en", { weekday: "long", month: "short", day: "numeric" });
+const headingYearFormat = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" });
 /** The heading over a day's messages. */
 function dayOf(ms: number, now: Date = new Date()): string {
   const then = new Date(ms);
   if (then.toDateString() === now.toDateString()) return "Today";
   if (then.toDateString() === new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString()) return "Yesterday";
-  return (then.getFullYear() === now.getFullYear() ? dayFormat : dayWithYearFormat).format(then);
+  return (then.getFullYear() === now.getFullYear() ? headingDayFormat : headingYearFormat).format(then);
 }
 const shortDay = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
 /** "at 3:04 PM" today, "Dec 3, 3:04 PM" before that (ADR-0403). */
