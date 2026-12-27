@@ -1267,6 +1267,14 @@ fn endpoint_binding_a_welcome_with_a_leaf_no_validated_head_proves_is_refused() 
 
 /// A, B1, B2 are in the Room; A then invites C (its own account, one device) and C accepts; returns the Add reply.
 fn adding_c(b_knows_c: bool) -> (Vec<Dev>, Vec<u8>, Vec<(usize, GroupEvent)>) {
+    adding_c_after(b_knows_c, |_, _| {})
+}
+
+/// As [`adding_c`], with `before` run once A and B are in and before C is invited.
+fn adding_c_after(
+    b_knows_c: bool,
+    before: impl FnOnce(&mut Vec<Dev>, &[u8]),
+) -> (Vec<Dev>, Vec<u8>, Vec<(usize, GroupEvent)>) {
     let (mut devs, inv) = offered(|_| {});
     let siblings = vec![devs[2].release()];
     let d = &mut devs[1];
@@ -1300,6 +1308,7 @@ fn adding_c(b_knows_c: bool) -> (Vec<Dev>, Vec<u8>, Vec<(usize, GroupEvent)>) {
             .unwrap();
         pump(&mut devs, 0, rep);
     }
+    before(&mut devs, &conv);
     devs.push(Dev::new(0xc1, 3));
     let rc = with_rel(&mut devs[0], 3, RelState::Active);
     with_rel(&mut devs[3], 1, RelState::Active);
@@ -3308,9 +3317,8 @@ fn removing_a_member_from_the_room_takes_it_out_of_the_call() {
     );
 }
 
-// ---- Room topics and moderator removal carried in the Room (ADR-0303 slice 1; engineering builds only) -------------
+// ---- Room topics and moderator removal carried in the Room (ADR-0303 slice 1, ADR-0412) --------------------------
 
-#[cfg(feature = "scope-engines")]
 fn topics(d: &Dev, conv: &[u8]) -> Vec<GroupTopicView> {
     match d
         .app
@@ -3324,7 +3332,6 @@ fn topics(d: &Dev, conv: &[u8]) -> Vec<GroupTopicView> {
     }
 }
 
-#[cfg(feature = "scope-engines")]
 fn topics_as(d: &Dev, conv: &[u8]) -> Vec<GroupTopicView> {
     match d
         .app
@@ -3341,7 +3348,6 @@ fn topics_as(d: &Dev, conv: &[u8]) -> Vec<GroupTopicView> {
     }
 }
 
-#[cfg(feature = "scope-engines")]
 fn try_do(devs: &mut [Dev], i: usize, intent: GroupIntent) -> Result<(), GroupError> {
     let d = &mut devs[i];
     let rep = d.app.group_do(ctx!(d), intent)?;
@@ -3349,7 +3355,6 @@ fn try_do(devs: &mut [Dev], i: usize, intent: GroupIntent) -> Result<(), GroupEr
     Ok(())
 }
 
-#[cfg(feature = "scope-engines")]
 #[test]
 fn room_topics_travel_in_the_room_and_every_device_agrees() {
     let (mut devs, conv) = room();
@@ -3402,6 +3407,8 @@ fn room_topics_travel_in_the_room_and_every_device_agrees() {
             conversation_id: conv.clone(),
             topic_id: topic.clone(),
             text: "first thoughts".into(),
+            reply_to: None,
+            mentions: vec![],
         },
     );
     for d in &devs {
@@ -3500,7 +3507,102 @@ fn room_topics_travel_in_the_room_and_every_device_agrees() {
     assert_eq!(back.group_topic_log, devs[2].app.group_topic_log);
 }
 
-#[cfg(feature = "scope-engines")]
+#[test]
+fn a_newcomer_is_told_the_topics_and_a_reply_stays_in_its_topic() {
+    let (mut devs, conv, _) = adding_c_after(true, |devs, conv| {
+        for title in ["Plans", "Old news"] {
+            go(
+                devs,
+                0,
+                GroupIntent::CreateTopic {
+                    conversation_id: conv.to_vec(),
+                    title: title.into(),
+                },
+            );
+        }
+        let second = topics(&devs[0], conv)[1].id.clone();
+        go(
+            devs,
+            0,
+            GroupIntent::SetTopicStatus {
+                conversation_id: conv.to_vec(),
+                topic_id: second,
+                status: 2,
+            },
+        );
+    });
+    let told = |d: &Dev| {
+        topics(d, &conv)
+            .into_iter()
+            .map(|t| (t.id, t.title, t.status))
+            .collect::<Vec<_>>()
+    };
+    // C came in after both topics were made, and the others hold each once
+    assert_eq!(told(&devs[3]).len(), 2);
+    for d in &devs {
+        assert_eq!(told(d), told(&devs[0]));
+    }
+    let topic = told(&devs[0])[0].0.clone();
+    go(
+        &mut devs,
+        3,
+        GroupIntent::SendInTopic {
+            conversation_id: conv.clone(),
+            topic_id: topic.clone(),
+            text: "count me in".into(),
+            reply_to: None,
+            mentions: vec![],
+        },
+    );
+    let asked = msgs(&devs[0], &conv).last().unwrap().id.clone();
+    say(&mut devs, 1, &conv, "good", Some(&asked));
+    for d in &devs {
+        assert_eq!(
+            msgs(d, &conv).last().unwrap().topic.as_deref(),
+            Some(topic.as_str())
+        );
+    }
+}
+
+#[test]
+fn admins_of_a_group_from_before_topics_can_make_them() {
+    let (mut devs, conv) = room();
+    // every device holds the group as it was before topics: no role names them
+    for d in &mut devs {
+        let mut g = d.app.group(&conv).unwrap().unwrap();
+        for r in &mut g.role_definitions {
+            r.grants
+                .retain(|c| !c.ends_with("topic") && !c.ends_with("topics"));
+        }
+        d.app.groups.insert(
+            om_core::crypto::hex(&conv),
+            om_core::groups::GroupRec::of(&g),
+        );
+    }
+    go(
+        &mut devs,
+        0,
+        GroupIntent::CreateTopic {
+            conversation_id: conv.clone(),
+            title: "Later".into(),
+        },
+    );
+    for d in &devs {
+        assert_eq!(topics(d, &conv)[0].title, "Later");
+    }
+    assert!(
+        try_do(
+            &mut devs,
+            3,
+            GroupIntent::CreateTopic {
+                conversation_id: conv.clone(),
+                title: "Not an admin".into(),
+            }
+        )
+        .is_err()
+    );
+}
+
 #[test]
 fn a_moderator_removes_another_members_message_for_everyone() {
     let (mut devs, conv) = room();
@@ -3562,7 +3664,6 @@ fn a_moderator_removes_another_members_message_for_everyone() {
     );
 }
 
-#[cfg(feature = "scope-engines")]
 #[test]
 fn a_forged_topic_or_removal_from_a_member_without_the_capability_is_dropped() {
     let (mut devs, conv) = room();

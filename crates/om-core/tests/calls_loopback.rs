@@ -498,6 +498,7 @@ fn unsupported_receiver_and_ordinary_context_never_turn_a_signal_into_chat() {
             draft: Draft {
                 text: "still a chat".into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     );
@@ -656,6 +657,7 @@ fn legacy_ratchet_reader_skips_call_ciphertext_and_still_opens_chat() {
             draft: Draft {
                 text: "ordinary chat still decrypts".into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     );

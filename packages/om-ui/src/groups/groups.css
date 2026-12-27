@@ -91,3 +91,9 @@
 
 /* Drop-downs in a sheet are as easy to press as its buttons, and look like the other fields. */
 .om-sheet select { min-block-size: var(--om-target-min); max-inline-size: 100%; padding-inline: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); color: var(--om-color-text-primary); font: inherit; }
+.om-topics { display: flex; gap: var(--om-space-2); overflow-x: auto; flex: none; padding: var(--om-space-2) var(--om-space-4); border-block-end: 1px solid var(--om-color-border); }
+.om-topics__chip { flex: none; display: inline-flex; align-items: center; gap: var(--om-space-1); max-inline-size: 60%; min-block-size: var(--om-target-min); min-inline-size: var(--om-target-min); justify-content: center; padding: 0 var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-lg); background: transparent; color: var(--om-color-text-secondary); font: inherit; font-size: var(--om-text-sm-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.om-topics__chip[aria-pressed="true"] { background: var(--om-color-bg-sunken); color: var(--om-color-text-primary); font-weight: 600; }
+.om-topics__actions { display: flex; flex-wrap: wrap; gap: var(--om-space-2); margin-block: var(--om-space-4) var(--om-space-2); }
+.om-topics__list { display: grid; gap: var(--om-space-2); }
+.om-topics__tag { display: block; max-inline-size: 100%; margin-block-end: var(--om-space-1); padding: 0 var(--om-space-2); border: 0; background: none; color: var(--om-color-text-secondary); font: inherit; font-size: var(--om-text-sm-size); text-align: start; overflow-wrap: anywhere; cursor: pointer; }

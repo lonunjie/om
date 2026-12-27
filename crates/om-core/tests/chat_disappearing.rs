@@ -73,6 +73,7 @@ fn send(rt: &mut Runtime, ctx: &ProfileExecutionContext, op: &str, conv: &str, t
             draft: Draft {
                 text: text.into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     );

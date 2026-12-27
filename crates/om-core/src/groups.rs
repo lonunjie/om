@@ -223,12 +223,13 @@ fn registry() -> &'static om_codec::Registry {
 
 // ------------------------------------------------------------------ capability registry
 
-/// What a Room's creator holds: every W1 capability, and in engineering builds the topic capabilities the Room carriage
-/// uses (ADR-0303 slice 1). ADR-0371 adds the four moderation capabilities in every build, ADR-0382 starting a call.
+/// What a Room's creator holds: every W1 capability, the two topic capabilities (ADR-0412), and in engineering builds
+/// installing a service and adding a bridge (ADR-0303 slice 3). ADR-0371 adds the four moderation capabilities in every build, ADR-0382 starting a call.
 fn admin_grants(w1: &[String]) -> Vec<String> {
     let mut grants = w1.to_vec();
     grants.extend(moderation::ADMIN_CAPS.iter().map(|c| c.to_string()));
     grants.push(room::CAP_START_CALL.into());
+    grants.extend(flow::TOPIC_CAPS_ADMIN.iter().map(|c| c.to_string()));
     #[cfg(feature = "scope-engines")]
     grants.extend(flow::SCOPE_ADMIN_CAPS.iter().map(|c| c.to_string()));
     grants
@@ -701,6 +702,17 @@ impl GroupState {
             if let Some(d) = self.role_definitions.iter().find(|d| &d.id == r) {
                 out.extend(d.grants.iter().cloned());
             }
+        }
+        // A group made before topics shipped names no topic capability, so nobody there could ever be given one: its
+        // admins hold both (ADR-0412). Every member computes the same from the same state.
+        if !(self.role_definitions.iter()).any(|d| {
+            d.grants
+                .iter()
+                .any(|c| c == crate::room_topics::CREATE_TOPIC)
+        }) && m.role_ids.iter().any(|r| {
+            (self.role_definitions.iter()).any(|d| &d.id == r && d.display_name == "Admin")
+        }) {
+            out.extend(flow::TOPIC_CAPS_ADMIN.iter().map(|c| c.to_string()));
         }
         // A restriction wins over every grant (SCOPED_PERMISSIONS "Restrictions", ADR-0371).
         self.moderation().reduce(p, &mut out);

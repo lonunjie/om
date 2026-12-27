@@ -90,6 +90,7 @@ impl Duo {
                 draft: Draft {
                     text: text.into(),
                     reply_to: None,
+                    topic_id: None,
                 },
             },
         );

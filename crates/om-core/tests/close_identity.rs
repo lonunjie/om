@@ -27,6 +27,7 @@ fn send(w: &mut World, alice: bool, op: &str) -> Option<OutcomeClass> {
             draft: Draft {
                 text: "still there?".into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     );

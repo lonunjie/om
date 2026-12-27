@@ -29,6 +29,7 @@ fn a_recovered_account_reads_its_old_history_and_the_restore_changes_no_authorit
             draft: Draft {
                 text: "Lunch tomorrow?".into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     );
@@ -74,6 +75,7 @@ fn a_recovered_account_reads_its_old_history_and_the_restore_changes_no_authorit
             draft: Draft {
                 text: "hi".into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     );

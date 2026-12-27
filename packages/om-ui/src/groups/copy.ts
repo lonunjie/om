@@ -521,23 +521,36 @@ export interface GroupsCopy {
     readonly reason: (code: string, kind: "admit" | "setting") => string;
     readonly label: string;
   };
-  /** A Room's topics, services and bridges (ADR-0303). Shown only in the engineering build, whose client exposes them. */
+  /** Topics of a group (ADR-0412). */
+  readonly topics: {
+    /** Names the row of topic buttons. */
+    readonly label: string;
+    readonly all: string;
+    /** The sheet and button that start one. */
+    readonly create: string;
+    readonly createButton: string;
+    readonly name: string;
+    readonly tooLong: string;
+    readonly options: (title: string) => string;
+    readonly rename: string;
+    readonly resolve: string;
+    readonly reopen: string;
+    readonly resolved: string;
+    readonly archive: string;
+    readonly archiveNote: string;
+    readonly close: string;
+    readonly openTopic: (title: string) => string;
+    readonly move: string;
+    readonly noTopic: string;
+    readonly moveFailed: string;
+    readonly empty: string;
+    readonly placeholder: (title: string) => string;
+  };
+  /** A Room's services and bridges (ADR-0303). Shown only in the engineering build, whose client exposes them. */
   readonly scope: {
     readonly title: string;
     /** Says once that this is a test-build section and that everyone's changes show here. */
     readonly note: string;
-    readonly topics: string;
-    readonly noTopics: string;
-    /** 1 open, 2 resolved, 3 archived. */
-    readonly status: (status: 1 | 2 | 3) => string;
-    readonly newTopic: string;
-    readonly create: string;
-    readonly titleTooLong: string;
-    readonly resolve: string;
-    readonly reopen: string;
-    readonly archive: string;
-    /** Said for screen readers after a topic change went through. */
-    readonly changed: string;
     readonly services: string;
     readonly noServices: string;
     readonly bridges: string;

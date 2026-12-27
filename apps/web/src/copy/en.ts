@@ -1472,11 +1472,15 @@ export const groupsCopy: GroupsCopy = {
       return code === "not_authorized" ? "You can no longer change this group's settings. Nothing changed." : "Nothing changed. You can try again from the group's settings.";
     },
   },
+  topics: {
+    label: "Topics", all: "All", create: "New topic", createButton: "Create topic", name: "Topic name", tooLong: "That name is too long. Use a shorter one.",
+    options: (t) => `Change topic ${t}`, rename: "Save name", resolve: "Mark resolved", reopen: "Reopen", resolved: "Resolved:", archive: "Archive",
+    archiveNote: "Archiving hides the topic. Its messages stay in All.", close: "Close", openTopic: (t) => `Open topic ${t}`,
+    move: "Move to topic", noTopic: "No topic", moveFailed: "The message was not moved. Try again.", empty: "No messages in this topic yet.",
+    placeholder: (t) => `Message in ${t}`,
+  },
   scope: {
-    title: "Topics, services and bridges", note: "Test build only. Changes anyone in the group makes show here.",
-    topics: "Topics", noTopics: "No topics yet.", status: (st) => (st === 1 ? "Open" : st === 2 ? "Resolved" : "Archived"),
-    newTopic: "New topic", create: "Create topic", titleTooLong: "That title is too long. Use a shorter one.",
-    resolve: "Mark resolved", reopen: "Reopen", archive: "Archive", changed: "Topic updated.",
+    title: "Services and bridges", note: "Test build only. Changes anyone in the group makes show here.",
     services: "Connected services", noServices: "No services in this group.", bridges: "Bridges", noBridges: "No bridges in this group.",
     version: (n) => `Version ${String(n)}`,
     frozen: "Paused. Two different updates arrived, so OM uses neither until its owner publishes a new one.",

@@ -1028,8 +1028,7 @@ enum GroupIntentJson {
         conversation_id: String,
         message_id: String,
     },
-    /// Room topics and moderator removal (ADR-0303 slice 1). Engineering builds only; elsewhere refused
-    /// `not_in_this_build`.
+    /// Room topics (ADR-0303 slice 1, ADR-0412).
     CreateTopic {
         conversation_id: String,
         title: String,
@@ -1048,6 +1047,10 @@ enum GroupIntentJson {
         conversation_id: String,
         topic_id: String,
         text: String,
+        #[serde(default)]
+        reply_to: Option<String>,
+        #[serde(default)]
+        mentions: Vec<WireMention>,
     },
     MoveToTopic {
         conversation_id: String,
@@ -1382,10 +1385,21 @@ impl GroupIntentJson {
                 conversation_id,
                 topic_id,
                 text,
+                reply_to,
+                mentions,
             } => GroupIntent::SendInTopic {
                 conversation_id: unhex(&conversation_id)?,
                 topic_id,
                 text,
+                reply_to,
+                mentions: mentions
+                    .into_iter()
+                    .map(|m| om_core::groups::flow::GroupMention {
+                        start: m.start,
+                        end: m.end,
+                        account: m.account,
+                    })
+                    .collect(),
             },
             Self::MoveToTopic {
                 conversation_id,

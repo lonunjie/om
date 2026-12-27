@@ -100,6 +100,9 @@ pub struct Draft {
     /// The message this one replies to (`reply_to`, EVENT_MODEL): a message of the same conversation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<MessageId>,
+    /// The group topic it is sent in (TopicID, hex); a 1:1 chat has none and ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "topicId")]
+    pub topic_id: Option<String>,
 }
 
 /// The preview the composer offers to send (ADR-0320). Every field is checked and bounded by Core.

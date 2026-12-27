@@ -4144,7 +4144,9 @@
       "date": "2026-12-22",
       "path": "decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0412"
+      ]
     },
     {
       "id": "ADR-0366",
@@ -4157,7 +4159,8 @@
       ],
       "index_title": "What people expect of groups",
       "amended_by": [
-        "ADR-0382"
+        "ADR-0382",
+        "ADR-0412"
       ]
     },
     {
@@ -4645,6 +4648,18 @@
       "path": "decisions/ADR-0411-delete-for-me.md",
       "amends": [],
       "index_title": "Delete for me, and clear a chat",
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0412",
+      "title": "Group topics for everyone",
+      "status": "Accepted. The operator was told that communities and group topics waited for their decision and answered \"Yes to all you've suggested. Build",
+      "date": "2026-12-28",
+      "path": "decisions/ADR-0412-group-topics-in-every-build.md",
+      "amends": [
+        "ADR-0365",
+        "ADR-0366"
+      ],
       "amended_by": []
     }
   ]

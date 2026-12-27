@@ -1139,7 +1139,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     conversation_id,
                     &draft.text,
                     attachments,
-                    draft.reply_to.as_deref(),
+                    (draft.reply_to.as_deref(), draft.topic_id.as_deref()),
                     "SendAttachments",
                 );
             }
@@ -1152,7 +1152,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     conversation_id,
                     "",
                     attachments,
-                    None,
+                    (None, None),
                     "SendViewOnce",
                 );
             }
@@ -2195,7 +2195,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 "SendMessage",
                 conv,
                 &draft.text,
-                draft.reply_to.as_deref(),
+                (draft.reply_to.as_deref(), draft.topic_id.as_deref()),
                 &mentions,
                 present::extensions_value(&ext),
             );
@@ -2218,7 +2218,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         kind: &str,
         room: &str,
         text: &str,
-        reply_to: Option<&str>,
+        (reply_to, topic): (Option<&str>, Option<&str>),
         mentions: &[crate::groups::flow::GroupMention],
         extension: Option<V>,
     ) -> Result<(), CoreError> {
@@ -2233,6 +2233,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     reply_to,
                     mentions,
                     extension,
+                    topic,
                     presentation: None,
                 },
             )

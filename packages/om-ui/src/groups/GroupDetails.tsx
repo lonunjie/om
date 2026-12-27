@@ -45,6 +45,8 @@ export interface GroupDetailsProps {
   readonly mute?: MuteControl | undefined;
   readonly archive?: ArchiveControl | undefined;
   readonly organize?: OrganizeControl | undefined;
+  /** Start the group's next topic (ADR-0412); offered to whoever may. */
+  readonly onNewTopic?: (() => void) | undefined;
   readonly onMarkedUnread?: (() => void) | undefined;
   readonly sharing?: GroupSharing | undefined;
 }
@@ -62,7 +64,7 @@ export function mayOf(detail: GroupDetailView) {
  * The group's page (ADR-0369): at most five rows, the rest under "More controls" in plain groups. A control the person may not use is
  * not shown. One sheet; each row opens a page inside it with a way back.
  */
-export function GroupDetails({ services, copy, detail, names, invites, notices, chats, onChanged, onClose, onLeft, mute, archive, organize, onMarkedUnread, sharing }: GroupDetailsProps) {
+export function GroupDetails({ services, copy, detail, names, invites, notices, chats, onChanged, onClose, onLeft, mute, archive, organize, onMarkedUnread, sharing, onNewTopic }: GroupDetailsProps) {
   const c = copy.page;
   const rows = copy.settings.rows;
   const [path, setPath] = useState<readonly View[]>([{ k: "top" }]);
@@ -157,6 +159,9 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
               {nav(c.people, "people", copy.chat.people(detail.summary.members))}
               {may.full ? nav(rows.send.title, "send", p.membersMaySend !== false ? rows.send.everyone : rows.send.admins) : null}
               {may.full ? nav(rows.add.title, "add", p.membersMayInvite ? rows.add.anyone : rows.add.admins) : null}
+              {onNewTopic === undefined || detail.canCreateTopics !== true ? null : (
+                <li><button type="button" className="om-group-nav" onClick={onNewTopic}><span className="om-group-nav__text">{copy.topics.create}</span><Icon name="plus" size={16} /></button></li>
+              )}
             </ul>
             {mute === undefined ? null : <MuteRow mute={mute} copy={copy.members.mute} />}
             <ul className="om-group-navs">{nav(c.more, "more")}</ul>

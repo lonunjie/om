@@ -1156,6 +1156,7 @@ fn send_text(c: &mut Contact, op: &str, text: &str) -> Option<OutcomeClass> {
             draft: Draft {
                 text: text.into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     )

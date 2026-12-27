@@ -15,6 +15,7 @@ fn send(w: &mut World, from: usize, op: &str, conversation_id: &str, text: &str)
             draft: Draft {
                 text: text.into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     );

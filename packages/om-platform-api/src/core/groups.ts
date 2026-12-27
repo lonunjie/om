@@ -59,14 +59,14 @@ export type GroupIntent =
   /** Delete our own message for everyone in the Room; refused `not_author` for another member's (`message.delete`). */
   | { readonly kind: "delete_message"; readonly conversationId: GroupId; readonly messageId: string }
   /**
-   * Room topics (ADR-0303 slice 1), engineering builds only: elsewhere refused `not_in_this_build`.
+   * Room topics (ADR-0303 slice 1, ADR-0412).
    * Creating a topic needs `room.create_topic`; renaming or changing its status, its creator or `room.manage_topics`; moving
    * a message, its author or `room.manage_topics`.
    */
   | { readonly kind: "create_topic"; readonly conversationId: GroupId; readonly title: string }
   | { readonly kind: "rename_topic"; readonly conversationId: GroupId; readonly topicId: string; readonly title: string }
   | { readonly kind: "set_topic_status"; readonly conversationId: GroupId; readonly topicId: string; readonly status: GroupTopicStatus }
-  | { readonly kind: "send_in_topic"; readonly conversationId: GroupId; readonly topicId: string; readonly text: string }
+  | { readonly kind: "send_in_topic"; readonly conversationId: GroupId; readonly topicId: string; readonly text: string; readonly replyTo?: string; readonly mentions?: readonly GroupMentionInput[] }
   | { readonly kind: "move_to_topic"; readonly conversationId: GroupId; readonly messageId: string; readonly topicId?: string }
   /** Pin or unpin a message for everyone in the Room (`pin.set`); needs `room.pin` (ADR-0366 point 5). */
   | { readonly kind: "set_pin"; readonly conversationId: GroupId; readonly messageId: string; readonly present: boolean }
@@ -289,7 +289,7 @@ export type GroupEvent =
   | { readonly kind: "message_changed"; readonly conversationId: GroupId; readonly id: string }
   /** Something arrived that nothing of ours precedes or authorizes; nothing changed. */
   | { readonly kind: "dropped"; readonly reason: string }
-  /** A topic of the Room was created, renamed or changed status (ADR-0303, engineering builds only). */
+  /** A topic of the Room was created, renamed or changed status (ADR-0303, ADR-0412). */
   | { readonly kind: "topics_changed"; readonly conversationId: GroupId }
   /** A service or bridge head or record of the Room was accepted (ADR-0303 slice 3, engineering builds only). */
   | { readonly kind: "scope_changed"; readonly conversationId: GroupId }
@@ -479,6 +479,8 @@ export interface GroupDetailView {
   readonly canRedact?: boolean;
   /** This person may pin messages for everyone. */
   readonly canPin?: boolean;
+  /** This person may start a topic (ADR-0412). Missing on older Core builds. */
+  readonly canCreateTopics?: boolean;
   /** This person may change what members may do, and remove people (ADR-0369). */
   readonly canManageRoles?: boolean;
   readonly canRemoveMembers?: boolean;
@@ -593,7 +595,7 @@ export interface GroupMessageView {
   readonly notSent?: true;
   /** Pinned for everyone: when, by the pinning device's clock (for order only). Absent when not pinned. */
   readonly pinnedAt?: number;
-  /** The Room topic it is placed in (ADR-0303, engineering builds only). */
+  /** The Room topic it is placed in (ADR-0303, ADR-0412). */
   readonly topicId?: string;
   /** Present when this message is a poll; `text` is then its question. */
   readonly poll?: GroupPollView;
@@ -606,7 +608,7 @@ export interface GroupMessageView {
 }
 /** 1 open, 2 resolved, 3 archived. */
 export type GroupTopicStatus = 1 | 2 | 3;
-/** A Room topic (ADR-0303, engineering builds only). */
+/** A Room topic (ADR-0303, ADR-0412). */
 export interface GroupTopicView {
   readonly id: string;
   readonly title: string;

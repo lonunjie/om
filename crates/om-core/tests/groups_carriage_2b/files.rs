@@ -47,6 +47,7 @@ fn send(p: &mut P, op: &str, conv: &[u8], text: &str, attachments: Vec<Attachmen
             draft: Draft {
                 text: text.into(),
                 reply_to: None,
+                topic_id: None,
             },
             attachments,
         },
@@ -208,6 +209,7 @@ fn text_is_forwarded_into_and_out_of_a_group_and_a_link_preview_goes_with_its_me
             draft: Draft {
                 text: format!("see {url}"),
                 reply_to: None,
+                topic_id: None,
             },
             mentions: vec![],
             link_preview: LinkPreviewInput {

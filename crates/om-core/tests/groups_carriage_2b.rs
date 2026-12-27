@@ -1290,6 +1290,7 @@ fn room_attachment_uses_the_committed_membership_when_the_upload_finishes() {
             draft: Draft {
                 text: String::new(),
                 reply_to: None,
+                topic_id: None,
             },
             attachments: vec![AttachmentInput {
                 blob_id: prepared.blob_id,

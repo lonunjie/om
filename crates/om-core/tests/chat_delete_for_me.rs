@@ -83,6 +83,7 @@ fn say(rt: &mut Runtime, ctx: &ProfileExecutionContext, op: &str, conv: &str, te
         IntentBody::SendMessage {
             conversation_id: conv.into(),
             draft: Draft {
+                topic_id: None,
                 text: text.into(),
                 reply_to: None,
             },

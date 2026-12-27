@@ -1497,6 +1497,7 @@ fn relationship_restore_probe_explicit_reintroduction_allows_new_messages() {
             draft: Draft {
                 text: text.into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     );
@@ -1589,6 +1590,7 @@ fn relationship_restore_probe_owner_invitation_resumes_existing_contact_thread()
             draft: Draft {
                 text: text.into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     );

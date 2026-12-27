@@ -94,6 +94,7 @@ fn send(
             draft: Draft {
                 text: text.into(),
                 reply_to: None,
+                topic_id: None,
             },
             mentions: vec![],
             link_preview: LinkPreviewInput {

@@ -1,6 +1,6 @@
 # Design summary: groups
 
-<!-- sources: 5787a7a9df85f9f2f25d4b284338e361f7968b8488e3b4dcc895823735567918 -->
+<!-- sources: e0965ab591200de877bb6dfb8bfa9a0b59bfa71219f4bca1c9393ee6c4c3110f -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Group code itself needs the originals in full.
@@ -79,4 +79,4 @@
 - Buffering of early state events, past-epoch window, expiry, attachments, mentions and threads were not built for group events when ADR-0198 landed; check code before relying on either. [ADR-0198 §Evidence and what is not covered]
 - ReInit is not sent or applied, no floor is recorded; only the in-place limit move is wired. [ADR-0286 §Consequences; ADR-0331 §Decision]
 - Key updates (kind 5, frame 11): profile 4 only, no ACS change, lose every same-parent race, timing not enforced by receivers. [ADR-0331 §Decision]
-- Topics, services and bridges shared across a group are engineering builds only. [ADR-0303 §Decision; ADR-0366 §Decision]
+- Services and bridges, not Topics, are engineering-only. [ADR-0412 §Decision; ADR-0303 §Decision]

@@ -175,7 +175,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         if source.files.is_empty() {
             if self.st.app.groups.contains_key(conv) {
-                return self.send_room_text(op, kind, conv, &source.text, None, &[], None);
+                return self.send_room_text(op, kind, conv, &source.text, (None, None), &[], None);
             }
             return self.compose(op, kind, conv, Some(&source.text), vec![], None, None, &[]);
         }
@@ -195,6 +195,6 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 video_note: source.ext.video.is_some_and(|v| v as usize == i),
             })
             .collect();
-        self.send_attachments(op, conv, &source.text, &inputs, None, kind)
+        self.send_attachments(op, conv, &source.text, &inputs, (None, None), kind)
     }
 }

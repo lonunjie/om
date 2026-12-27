@@ -1,6 +1,6 @@
 # Design summary: communities, broadcast and topics
 
-<!-- sources: d70b8c84bc8ffd7760bd35ccf67b71a49e574007f15e3cf9acb2aad0248de5c6 -->
+<!-- sources: 9166b539d00528d00baeca26606ca762477e682b7fbe7768f4cbe72a07648832 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 
@@ -33,7 +33,7 @@
 - Stored as pages of at most 64 KiB on the owner's Beacon (feature `om.publication.mirror.v1`): public GET without identifiers, owner-only PUT, delete leaves a tombstone; 10 channels, 16 MiB each. At 80% of the day's free use reads are held, at 90% writes. [ADR-0365 §Decision]
 - Followed channels are checked on open and at most every 15 minutes on screen; no alerts while closed. Only the creating device posts; keys and the publish capability go in the sealed backup, never in a plain export or the RecoveryRecord. [ADR-0365 §Decision; ADR-0365 §Amendment 2026-12-23: channel keys in the sealed backup]
 - Following is kept per identity (at most 64), never synced or backed up; opening a link without following keeps nothing and nothing is asked before. A Beacon sees a reader's network address, time, channel and pages, held-page tag, app origin and browser; no name, cookie or follower id. [ADR-0365 §Amendment 2026-12-23: the app's host layer]
-- Core feature `publications` ships in release modules; Spaces, delegated authority, topics and the directory stay engineering only. [ADR-0365 §Decision; ADR-0335 §Decision]
+- Core feature `publications` ships in release modules; Spaces, delegated authority and the directory stay engineering only; group topics are in every build. [ADR-0365 §Decision; ADR-0335 §Decision; ADR-0412 §Decision]
 - Not in this version: photos or files in posts, comments, several publishers, search or list, following without OM. [ADR-0365 §Not in this version]
 
 ## Topics and threads
@@ -46,4 +46,4 @@
 ## Built and not built (as the sources state)
 - Scope is authorized for engineering; releasing Spaces or claiming moderation guarantees still waits for independent vectors and review (under ADR-0340 gathered later). [ADR-0261 §Decision]
 - No wire object for a join request: join actions are rejected as unsupported and offers are read-only; no community search. [ADR-0273 §Decisions]
-- Topics between group members run in engineering builds only; Space-level carriage and bans beyond redaction have no carrier. [ADR-0303 §What stays open; ADR-0303 §Decision]
+- Topics between group members are in every build (ADR-0412); Space-level carriage and bans beyond redaction have no carrier. [ADR-0303 §What stays open; ADR-0303 §Decision]

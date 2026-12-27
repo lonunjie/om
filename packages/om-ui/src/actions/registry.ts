@@ -322,6 +322,8 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const mentions = mentionsOf(p["mentions"], t);
     if (mentions === null) return null;
     // A sender-built link card (ADR-0320, ADR-0327): only a title this device already held or the person typed; its link is a word of the text.
+    const topic = p["topicId"] === undefined ? undefined : id(p["topicId"]);
+    if (topic === null) return null;
     const lp = p["linkPreview"];
     if (lp !== undefined) {
       if (typeof lp !== "object" || lp === null || Array.isArray(lp)) return null;
@@ -330,9 +332,11 @@ const SPECS: Readonly<Record<string, Spec>> = {
       const title = cleanTitle(o["title"]);
       if (title === "") return null;
       const linkPreview = { url: o["url"], title };
-      return { intent: (ctx, op) => ({ kind: "SendMessageWithLinkPreview", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }) }, ...(mentions.length === 0 ? {} : { mentions: mentions.map((m) => ({ start: m.start, end: m.end, accountId: m.account })) }), linkPreview }) };
+      const topic = p["topicId"] === undefined ? undefined : id(p["topicId"]);
+      if (topic === null) return null;
+      return { intent: (ctx, op) => ({ kind: "SendMessageWithLinkPreview", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }) }, ...(mentions.length === 0 ? {} : { mentions: mentions.map((m) => ({ start: m.start, end: m.end, accountId: m.account })) }), linkPreview }) };
     }
-    if (mentions.length > 0) return { intent: (ctx, op) => ({ kind: "SendMessageMentioning", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }) }, mentions: mentions.map((m) => ({ start: m.start, end: m.end, accountId: m.account })) }) };
+    if (mentions.length > 0) return { intent: (ctx, op) => ({ kind: "SendMessageMentioning", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }) }, mentions: mentions.map((m) => ({ start: m.start, end: m.end, accountId: m.account })) }) };
     return { intent: (ctx, op) => ({ kind: "SendMessage", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }) } }) };
   } },
   // Ordinary groups (ADR-0177). They go to `client.groups.do`, never to the generic CoreIntent path. A person's own tap is the only origin:
@@ -511,6 +515,23 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (!exactly(p, ["conversationId", "title"]) || g === null || typeof t !== "string" || t.trim() === "" || new TextEncoder().encode(t).length > MAX_TOPIC_TITLE_BYTES) return null;
     return { group: { kind: "create_topic", conversationId: asGroupId(g), title: t } };
   } },
+  "group-send-in-topic": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const topic = id(p["topicId"]); const t = p["text"]; const r = p["replyTo"] === undefined ? undefined : id(p["replyTo"]);
+    if (!exactly(p, ["conversationId", "topicId", "text", "replyTo", "mentions"]) || g === null || topic === null || r === null || typeof t !== "string" || t.trim() === "" || t.length > MAX_TEXT) return null;
+    const mentions = mentionsOf(p["mentions"], t);
+    if (mentions === null) return null;
+    return { group: { kind: "send_in_topic", conversationId: asGroupId(g), topicId: topic, text: t, ...(r === undefined ? {} : { replyTo: r }), ...(mentions.length === 0 ? {} : { mentions }) } };
+  } },
+  "group-rename-topic": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const topic = id(p["topicId"]); const t = p["title"];
+    if (!exactly(p, ["conversationId", "topicId", "title"]) || g === null || topic === null || typeof t !== "string" || t.trim() === "" || new TextEncoder().encode(t).length > MAX_TOPIC_TITLE_BYTES) return null;
+    return { group: { kind: "rename_topic", conversationId: asGroupId(g), topicId: topic, title: t } };
+  } },
+  "group-move-to-topic": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const m = id(p["messageId"]); const topic = p["topicId"] === undefined ? undefined : id(p["topicId"]);
+    if (!exactly(p, ["conversationId", "messageId", "topicId"]) || g === null || m === null || topic === null) return null;
+    return { group: { kind: "move_to_topic", conversationId: asGroupId(g), messageId: m, ...(topic === undefined ? {} : { topicId: topic }) } };
+  } },
   "group-set-topic-status": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]); const t = id(p["topicId"]); const st = p["status"];
     if (!exactly(p, ["conversationId", "topicId", "status"]) || g === null || t === null || (st !== 1 && st !== 2 && st !== 3)) return null;
@@ -518,7 +539,8 @@ const SPECS: Readonly<Record<string, Spec>> = {
   } },
   "send-attachments": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]); const t = p["text"]; const a = p["attachments"]; const r = replyOf(p);
-    if (!exactly(p, ["conversationId", "text", "attachments", "replyTo"]) || r === null || !c || typeof t !== "string" || t.length > MAX_TEXT || !Array.isArray(a) || a.length < 1 || a.length > 8) return null;
+    const topic = p["topicId"] === undefined ? undefined : id(p["topicId"]);
+    if (!exactly(p, ["conversationId", "text", "attachments", "replyTo", "topicId"]) || r === null || topic === null || !c || typeof t !== "string" || t.length > MAX_TEXT || !Array.isArray(a) || a.length < 1 || a.length > 8) return null;
     const items: { blobId: string; voiceNote?: { waveform?: string }; videoNote?: boolean }[] = [];
     for (const x of a as unknown[]) {
       if (x === null || typeof x !== "object") return null;
@@ -533,7 +555,7 @@ const SPECS: Readonly<Record<string, Spec>> = {
       items.push({ blobId, voiceNote: wf === undefined ? {} : { waveform: wf } });
     }
     if (items.filter((i) => i.voiceNote !== undefined).length > 1 || items.filter((i) => i.videoNote === true).length > 1) return null; // one recording of a kind per message
-    return { intent: (ctx, op) => ({ kind: "SendAttachments", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }) }, attachments: items }) };
+    return { intent: (ctx, op) => ({ kind: "SendAttachments", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }) }, attachments: items }) };
   } },
   "send-view-once": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]); const b = p["blobId"];
@@ -631,7 +653,7 @@ const SPECS: Readonly<Record<string, Spec>> = {
     return { intent: (ctx, op) => ({ kind: "ClearChat", ctx, operationId: op, conversationId: asConversationId(c) }) };
   } },
   // Forward one shown message into another chat (MESSENGER_BASELINE_V1 "Forwarding and provenance"). Core sends a new message
-  // of ours with the words and the files sealed again (ADR-0410); nothing naming the source chat, message or author goes with it.
+  // of ours with the words and the files sealed again (ADR-0412); nothing naming the source chat, message or author goes with it.
   "forward-message": { destructive: false, parse: (p) => {
     const s = id(p["sourceConversationId"]); const m = id(p["messageId"]); const c = id(p["conversationId"]); const a = p["attachments"];
     if (!exactly(p, ["sourceConversationId", "messageId", "conversationId", "attachments"]) || !s || !m || !c) return null;

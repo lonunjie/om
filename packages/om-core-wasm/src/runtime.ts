@@ -47,7 +47,7 @@ export interface CoreRuntimeOptions {
   readonly groupCalls?: boolean;
   /** Engineering opt-in for larger Rooms (ADR-0324, ADR-0330): new Rooms start on profile 4 and a coordinator may raise a Room's limit in place. Public builds leave this off until a phone has been measured at 512 leaves. */
   readonly largeRooms?: boolean;
-  /** ENGINEERING ONLY (ADR-0299, ADR-0303): expose the Room's topics, services and bridges as `groups.topics` and `groups.scope`. Release builds never pass it. */
+  /** ENGINEERING ONLY (ADR-0299, ADR-0303): expose the Room's services and bridges as `groups.scope`. Release builds never pass it. */
   readonly roomScope?: boolean;
   /** Engineering opt-in, paired with the expressive-media Wasm artifact. Public builds omit it. */
   readonly expressiveMedia?: boolean;
@@ -653,11 +653,11 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     recentChanges: (ctx, conversationId) => {
       try { return (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "recent_changes", conversationId } }) as { notices?: GroupNoticeView[] }).notices ?? []; } catch { return []; }
     },
+    // A module without the query (an older groups module) reads as empty rather than failing the screen.
+    topics: (ctx: ProfileExecutionContext, conversationId: GroupId) => {
+      try { return (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "topics", conversationId } }) as { topics?: GroupTopicView[] }).topics ?? []; } catch { return []; }
+    },
     ...(opts.roomScope !== true ? {} : {
-      // A module without these queries (an older or release groups module) reads as empty rather than failing the screen.
-      topics: (ctx: ProfileExecutionContext, conversationId: GroupId) => {
-        try { return (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "topics", conversationId } }) as { topics?: GroupTopicView[] }).topics ?? []; } catch { return []; }
-      },
       scope: (ctx: ProfileExecutionContext, conversationId: GroupId) => {
         try { return (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "scope", conversationId } }) as { scope?: GroupScopeView[] }).scope ?? []; } catch { return []; }
       },

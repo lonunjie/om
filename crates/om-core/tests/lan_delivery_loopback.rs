@@ -82,6 +82,7 @@ fn a_message_over_a_lan_route_is_an_ordinary_sealed_delivery_and_a_retry_applies
             draft: Draft {
                 text: "over the wifi".into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     );

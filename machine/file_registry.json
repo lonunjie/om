@@ -1131,6 +1131,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/groups-live-topics.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/groups-live.spec.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -9049,6 +9056,13 @@
     },
     {
       "path": "decisions/ADR-0411-delete-for-me.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0412-group-topics-in-every-build.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -19479,6 +19493,20 @@
     },
     {
       "path": "packages/om-ui/src/groups/RoomSettings.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/groups/Topics.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/groups/Topics.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

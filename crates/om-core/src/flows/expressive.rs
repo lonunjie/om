@@ -19,6 +19,8 @@ pub struct RoomUpload {
     more: Vec<AttachRec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reply_to: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    topic: Option<String>,
     /// The key-23 map (hex) to send with the message: the voice-note hint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     extension: Option<Hex>,
@@ -40,6 +42,7 @@ pub(super) struct RoomSend {
     /// At least one.
     pub files: Vec<AttachRec>,
     pub reply_to: Option<String>,
+    pub topic: Option<String>,
     pub extension: Option<Hex>,
     pub presentation: Option<media::Presentation>,
 }
@@ -214,6 +217,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 text,
                 files: vec![rec],
                 reply_to: None,
+                topic: None,
                 extension: None,
                 presentation: Some(presentation),
             };
@@ -378,6 +382,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             presentation: send.presentation,
             more: files.collect(),
             reply_to: send.reply_to,
+            topic: send.topic,
             extension: send.extension,
         };
         let mid = room_upload_mid(op);
@@ -469,6 +474,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     reply_to: upload.reply_to.as_deref(),
                     mentions: &[],
                     extension,
+                    topic: upload.topic.as_deref(),
                     presentation: upload.presentation.as_ref(),
                 },
             )

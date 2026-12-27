@@ -76,6 +76,7 @@ fn send(p: &mut Pair, from_alice: bool, op: &str, text: &str, reply_to: Option<&
     let draft = Draft {
         text: text.into(),
         reply_to: reply_to.map(str::to_string),
+        topic_id: None,
     };
     if from_alice {
         p.alice.dispatch(
@@ -240,6 +241,7 @@ fn a_receipt_that_cannot_go_now_goes_later_and_keeps_nothing_waiting() {
             draft: Draft {
                 text: "hello".into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     );

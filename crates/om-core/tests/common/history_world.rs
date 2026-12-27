@@ -102,6 +102,7 @@ impl World {
                     draft: Draft {
                         text: format!("alice says {i}"),
                         reply_to: None,
+                        topic_id: None,
                     },
                 },
             );
@@ -114,6 +115,7 @@ impl World {
                     draft: Draft {
                         text: format!("carol says {i}"),
                         reply_to: None,
+                        topic_id: None,
                     },
                 },
             );

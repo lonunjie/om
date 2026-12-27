@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Room topics carried in the Room itself (ADR-0303 slice 1). Engineering builds only
-//! (`scope-engines`, ADR-0268).
+//! Room topics carried in the Room itself (ADR-0303 slice 1), in every build since ADR-0412.
 //!
 //! The bodies are the frozen W1 ones (kinds 7 and 11 to 14, `message.create` key 6); the Room's MLS sender and the
 //! capabilities it held at acceptance authorize them, never what the event claims. Topic state is the pure
@@ -16,6 +15,14 @@ const K_TOPIC_STATUS: u64 = 13;
 const K_MESSAGE_TOPIC: u64 = 14;
 /// Accepted topic operations kept per Room; past it new topic operations are refused (ADR-0303 rule 7).
 pub(super) const MAX_TOPIC_RECORDS: usize = 4096;
+/// Who has just come in, for [`AppState::group_topics_tell_newcomers`].
+pub(super) struct Newcomer<'a> {
+    /// The account that let them in.
+    pub by: &'a [u8],
+    /// Whether that Commit was made on this device.
+    pub by_this_device: bool,
+}
+
 const TOPIC_CAPS: [&str; 3] = [
     crate::room_topics::CREATE_TOPIC,
     crate::room_topics::MANAGE_TOPICS,
@@ -26,12 +33,15 @@ pub(super) fn is_scope_kind(kind: u64) -> bool {
     (K_TOPIC_CREATE..=K_MESSAGE_TOPIC).contains(&kind)
 }
 
-/// The capabilities a W1 creator holds in an engineering build: topics are W3 capabilities, granted to the Room's Admin
-/// role only where the topic carriage exists (ADR-0303 slice 1); installing a service and adding a bridge likewise
-/// (ADR-0303 slice 3, ADR-0309).
-pub(crate) const ADMIN_EXTRA: [&str; 4] = [
+/// The topic capabilities a Room's Admin role holds (ADR-0412).
+pub(crate) const TOPIC_CAPS_ADMIN: [&str; 2] = [
     crate::room_topics::CREATE_TOPIC,
     crate::room_topics::MANAGE_TOPICS,
+];
+/// What a W1 creator holds beside them in an engineering build: installing a service and adding a bridge (ADR-0303
+/// slice 3, ADR-0309).
+#[cfg(feature = "scope-engines")]
+pub(crate) const ADMIN_EXTRA: [&str; 2] = [
     crate::service_room_member::INSTALL,
     crate::bridge_room::ADD_BRIDGE,
 ];
@@ -98,7 +108,13 @@ fn replay(t: &mut RoomTopics, r: &GroupTopicRec) -> Result<(), TopicError> {
 /// The Room's topic reducer as its accepted operations leave it.
 pub(super) fn rebuild(log: &[GroupTopicRec]) -> RoomTopics {
     let mut t = RoomTopics::new();
-    for r in log {
+    // Topics first, so a change that arrived before its topic applies once the topic is here (ADR-0121 rule 6).
+    let made = |r: &&GroupTopicRec| r.kind == K_TOPIC_CREATE;
+    for r in log
+        .iter()
+        .filter(made)
+        .chain(log.iter().filter(|r| !made(r)))
+    {
         // every record was accepted once; a replay that refuses now changes nothing
         let _ = replay(&mut t, r);
     }
@@ -147,7 +163,13 @@ impl AppState {
             return Err("too_many_topic_events");
         }
         let mut t = rebuild(log);
-        replay(&mut t, &rec).map_err(|e| match e {
+        let early = matches!(rec.kind, K_TOPIC_UPDATE | K_TOPIC_STATUS);
+        let applied = match replay(&mut t, &rec) {
+            // kept, and it applies when its topic arrives; the sender's capabilities are kept with it
+            Err(TopicError::UnknownTopic) if early => Ok(()),
+            other => other,
+        };
+        applied.map_err(|e| match e {
             TopicError::NotAuthorized => "sender_not_authorized",
             TopicError::Duplicate => "duplicate_topic",
             TopicError::UnknownTopic => "unknown_topic",
@@ -229,6 +251,14 @@ impl AppState {
                 ) else {
                     return Applied::Refused("unsupported_event");
                 };
+                let unchanged = (self.group_topic_log.get(&h(conv))).is_some_and(|l| {
+                    rebuild(l)
+                        .topic(&topic)
+                        .is_some_and(|t| t.status as u64 == status)
+                });
+                if unchanged {
+                    return Applied::Nothing;
+                }
                 GroupTopicRec {
                     topic: Some(hex(&topic)),
                     status: Some(status as u8),
@@ -310,8 +340,59 @@ impl AppState {
         };
         match self.group_topic_accept(conv, rec) {
             Ok(()) => Applied::Topics,
-            Err("duplicate") => Applied::Nothing,
+            // a topic told again to a newcomer is one this device already has
+            Err("duplicate" | "duplicate_topic") => Applied::Nothing,
             Err(why) => Applied::Refused(why),
+        }
+    }
+
+    /// Say the Room's open topics again when someone (or a new device of a member) has just come in: they were told in
+    /// messages sent before it could read them (ADR-0412). One account speaks, the same one on every device: whoever
+    /// let the newcomer in if they may create topics, else the first member account that may.
+    pub(super) fn group_topics_tell_newcomers(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        newcomer: Newcomer<'_>,
+        rep: &mut GroupReply,
+    ) {
+        let Ok(g) = self.group_state(conv) else {
+            return;
+        };
+        let may = |g: &GroupState, account: &[u8]| {
+            g.capabilities_of(&Principal::account(account.to_vec()))
+                .contains(crate::room_topics::CREATE_TOPIC)
+        };
+        let speaks = if may(&g, newcomer.by) {
+            newcomer.by_this_device
+        } else {
+            g.membership
+                .iter()
+                .filter(|m| may(&g, &m.principal.id))
+                .map(|m| &m.principal.id)
+                .min()
+                .is_some_and(|first| *first == ctx.my_account)
+        };
+        if !speaks {
+            return;
+        }
+        for t in self.group_topics(conv, &h(&ctx.my_account)) {
+            let Some(id) = h16(&t.id) else { continue };
+            if t.status == 3 {
+                continue;
+            }
+            let body = V::M(vec![(0, V::B(id.to_vec())), (1, V::T(t.title))]);
+            let needs = Some(crate::room_topics::CREATE_TOPIC);
+            if self
+                .group_emit(ctx, conv, K_TOPIC_CREATE, body, needs, rep)
+                .is_err()
+            {
+                return;
+            }
+            if t.status != 1 {
+                let body = V::M(vec![(0, V::B(id.to_vec())), (1, V::U(u64::from(t.status)))]);
+                let _ = self.group_emit(ctx, conv, K_TOPIC_STATUS, body, None, rep);
+            }
         }
     }
 
@@ -370,7 +451,25 @@ impl AppState {
         )
     }
 
-    fn group_topic_known(&self, conv: &[u8], topic: &str) -> R<[u8; 16]> {
+    /// `message.create` key 6 for a message being sent: the topic chosen, or the one of the message it answers, so a
+    /// reply stays where the thing it answers is.
+    pub(super) fn group_place_in_topic(
+        &self,
+        conv: &[u8],
+        body: &mut V,
+        topic: Option<&str>,
+        reply_to: Option<&str>,
+    ) {
+        let topic = topic
+            .map(str::to_owned)
+            .or_else(|| self.group_shown(conv, reply_to?)?.topic.clone())
+            .and_then(|t| self.group_topic_known(conv, &t).ok());
+        if let (Some(id), V::M(entries)) = (topic, body) {
+            entries.push((6, V::B(id.to_vec())));
+        }
+    }
+
+    pub(super) fn group_topic_known(&self, conv: &[u8], topic: &str) -> R<[u8; 16]> {
         if !check_topic(self.group_topic_log.get(&h(conv)), topic) {
             return err("not_found");
         }
@@ -424,25 +523,6 @@ impl AppState {
         self.group_emit(ctx, conv, K_TOPIC_STATUS, body, None, rep)
     }
 
-    pub(super) fn group_send_in_topic(
-        &mut self,
-        ctx: &mut GroupCtx<'_>,
-        conv: &[u8],
-        topic: &str,
-        text: &str,
-        rep: &mut GroupReply,
-    ) -> R<()> {
-        if text.is_empty() || text.len() > MAX_TEXT_BYTES {
-            return err("bad_text");
-        }
-        let id = self.group_topic_known(conv, topic)?;
-        let mut body = events::message_create_body_reply(Some(text), vec![], None);
-        if let V::M(entries) = &mut body {
-            entries.push((6, V::B(id.to_vec())));
-        }
-        self.group_emit(ctx, conv, events::K_CREATE, body, Some(CAP_POST), rep)
-    }
-
     pub(super) fn group_move_to_topic(
         &mut self,
         ctx: &mut GroupCtx<'_>,
@@ -493,6 +573,27 @@ mod tests {
         }
         .encode();
         events::parse(&bytes).expect("parses")
+    }
+
+    #[test]
+    fn a_change_that_came_before_its_topic_applies_when_the_topic_arrives() {
+        let rec = |kind, event: u8, title: Option<&str>, status| GroupTopicRec {
+            kind,
+            actor: "aa".into(),
+            caps: TOPIC_CAPS.iter().map(|c| c.to_string()).collect(),
+            clock: u64::from(event),
+            event: hex(&[event; 16]),
+            topic: Some(hex(&[9; 16])),
+            title: title.map(str::to_owned),
+            status,
+            ..GroupTopicRec::default()
+        };
+        let early = [
+            rec(K_TOPIC_STATUS, 2, None, Some(2)),
+            rec(K_TOPIC_CREATE, 1, Some("Plans"), None),
+        ];
+        let t = rebuild(&early);
+        assert_eq!(t.topic(&[9; 16]).map(|t| t.status as u8), Some(2));
     }
 
     #[test]

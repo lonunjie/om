@@ -3,6 +3,7 @@ import { DayLine, sameDay, UnreadLine, useFirstUnread } from "../conversations/d
 import { JumpToNewest, useStickToEnd } from "../conversations/stickToEnd";
 import { RemoveConfirm } from "./RemoveConfirm";
 import { PinnedBar } from "./PinnedBar";
+import { chooseTopic, MoveTopicSheet, NewTopicSheet, TopicBar, useTopics } from "./Topics";
 import { RichText } from "../conversations/richtext";
 import { EVERYONE, everyoneRanges, mayMentionEveryone, textWithMentions } from "../conversations/mentions";
 import { useMentions } from "../conversations/MentionPicker";
@@ -10,6 +11,7 @@ import type { MentionCandidate } from "../conversations/mentions";
 import { useMemo } from "react";
 import { focusLost, useKeepWriting } from "../shell/primitives/focus";
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { KeyboardEvent, ReactNode } from "react";
 import { asConversationId, asMessageId } from "@om/platform-api";
 import type { ConversationSummary, CoreIntent, GroupId, GroupMessageView, GroupNoticeView, GroupRejoinReviewView, MessageId, PickedFile, ReplyView } from "@om/platform-api";
@@ -134,15 +136,25 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const [viewing, setViewing] = useState<{ readonly messageId: MessageId; readonly index: number } | null>(null);
   const [forwarding, setForwarding] = useState<string | null>(null);
   const [forwardSaid, setForwardSaid] = useState<string | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const topics = useTopics(services, groupId);
+  const topicId = topics.open?.id ?? null;
+  /** What the timeline shows: the whole group, or the messages of the open topic. */
+  const inView = topicId === null ? messages : messages.filter((m) => m.topicId === topicId);
   const [receivedPack, setReceivedPack] = useState<{ messageId: MessageId; index: number; sender: string } | null>(null);
   const firstUnread = useFirstUnread(readUpTo, detail === null ? null : messages, (m) => (m.outgoing ? null : m.atMs), (m) => m.id);
-  const count = detail === null ? -1 : messages.length + notices.length;
-  const newest = messages.at(-1);
+  const count = detail === null ? -1 : inView.length + (topicId === null ? notices.length : 0);
+  const newest = inView.at(-1);
   // Yours only when the newest thing is your message, not a notice after it.
   const stick = useStickToEnd(count, newest?.outgoing === true && notices.every((n) => n.atMs <= newest.atMs));
 
   const shownFocus = useRef<string | null>(null);
-  const hasFocus = focusMessageId !== undefined && messages.some((m) => m.id === focusMessageId);
+  const hasFocus = focusMessageId !== undefined && inView.some((m) => m.id === focusMessageId);
+  const focusElsewhere = focusMessageId !== undefined && !hasFocus && messages.some((m) => m.id === focusMessageId);
+  useEffect(() => {
+    if (focusElsewhere && shownFocus.current !== focusMessageId) chooseTopic(services, groupId, null);
+  }, [focusElsewhere, focusMessageId, services, groupId]);
   useEffect(() => {
     if (focusMessageId === undefined) { shownFocus.current = null; return; }
     if (!hasFocus || shownFocus.current === focusMessageId) return;
@@ -161,7 +173,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const group = detail.summary.name;
   const shown = (a: string, name: string): string => { const s = names.sameName(a); return s === null ? name : copy.sameName.of(name, s.index, s.of); };
   const senderLabel = (a: string): string => { const n = names.nameOf(a); return n === null ? copy.members.someone(names.unnamedNumber(a)) : shown(a, n); };
-  const entries = timeline(messages, notices);
+  const entries = timeline(inView, topicId === null ? notices : []);
   // Core's answer, never a role label: replies, edits and the composer need it; reactions do not.
   const mayPost = detail.canPost !== false;
   // A paused or limited person reads why they cannot write, and until about when (ADR-0371).
@@ -189,7 +201,11 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     }, fail);
   };
   const jumpTo = (target: string): void => {
-    const el = document.getElementById(`om-gmsg-${target}`);
+    let el = document.getElementById(`om-gmsg-${target}`);
+    if (el === null && topicId !== null) {
+      flushSync(() => { chooseTopic(services, groupId, null); });
+      el = document.getElementById(`om-gmsg-${target}`);
+    }
     if (el === null) return;
     const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
@@ -227,17 +243,21 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       canPin: open && detail.canPin === true,
       canRemove: open && !mine && detail.canRedact === true,
       canCopy: onCopyText !== undefined && m.redacted !== true && m.text.trim() !== "",
-      // As in a chat: words and files, no card or poll, and nothing that disappears (ADR-0315, ADR-0368, ADR-0410).
+      // As in a chat: words and files, no card or poll, and nothing that disappears (ADR-0315, ADR-0368, ADR-0412).
       canForward: forwardCopy !== undefined && m.redacted !== true && m.notSent !== true && m.poll === undefined && m.expiresAt === undefined
         && forwardable(m) && (m.attachments === undefined || (m.attachmentMessageId !== undefined && attachmentCopy !== undefined)),
     };
   };
+  // Its author puts a message in a topic, or whoever runs topics (Core checks each as every member will).
+  const mayMove = (m: GroupMessageView): boolean => detail.canSend && m.redacted !== true && topics.all.some((t) => t.status !== 3)
+    && ((names.isYou(m.senderAccount) && mayPost) || detail.canCreateTopics === true);
   const menu = (m: GroupMessageView) => {
     const can = offered(m);
     const actions: MessageAction[] = [];
     if (can.canReply) actions.push({ key: "reply", label: c.reply.action, icon: "reply", run: () => { reply(m); } });
     if (can.canForward && forwardCopy !== undefined) actions.push({ key: "forward", label: forwardCopy.action, icon: "forward", run: () => { setForwardSaid(null); setForwarding(m.id); } });
     if (can.canStar) { const on = stars?.has(asMessageId(m.id)) === true; actions.push({ key: "star", label: on ? c.star.unstar : c.star.star, icon: on ? "starred" : "star", run: () => { stars?.set(asMessageId(m.id), !on); } }); }
+    if (mayMove(m)) actions.push({ key: "topic", label: copy.topics.move, icon: "folder", run: () => { setMoving(m.id); } });
     if (can.canCopy) actions.push({ key: "copy", label: c.messageActions.copyText, icon: "copy", run: () => { copyText(m.text); } });
     if (can.canPin) actions.push({ key: "pin", label: m.pinnedAt === undefined ? c.pin.pin : c.pin.unpin, icon: "pin", run: () => { act("group-pin-message", { messageId: m.id, present: m.pinnedAt === undefined }, c.pin.failed); } });
     if (can.canEdit) actions.push({ key: "edit", label: c.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id: m.id, text: m.text }); } });
@@ -273,9 +293,10 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       {names.sharedNames.map((g) => <Text key={g.name} as="p" size="sm" tone="secondary" className="om-group-samename"><bdi>{(g.kind === "alike" ? copy.sameName.alike : copy.sameName.here)(g.name, g.count)}</bdi></Text>)}
       {failed === null ? null : <p className="om-conv-view__relationship" role="status">{failed}</p>}
       {forwardSaid === null ? null : <p className="om-conv-view__relationship" role="status">{forwardSaid}</p>}
+      <TopicBar services={services} copy={copy} groupId={groupId} topics={topics} canCreate={detail.canCreateTopics === true && detail.canSend} onChanged={() => { setBump((n) => n + 1); }} />
       <PinnedBar copy={c.pin} messages={messages} onOpen={jumpTo} />
       <div role="log" aria-label={c.label} className="om-conv-view__log">
-        {entries.length === 0 ? <p className="om-conv-view__empty">{c.empty}</p> : (
+        {entries.length === 0 ? <p className="om-conv-view__empty">{topicId === null ? c.empty : copy.topics.empty}</p> : (
           <ol className="om-conv-view__timeline">
             {entries.map((e, i) => {
               if (e.kind === "notice") return <NoticeLine key={`n-${String(e.n.atMs)}-${String(i)}`} copy={copy} notice={e.n} who={whoLabel(e.n.byAccount)} whom={(a) => (names.isYou(a) ? null : shown(a, names.nameOf(a) ?? copy.notices.someone))} />;
@@ -297,6 +318,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
               const inTouch = touch && editing?.id !== m.id;
               const starred = can.canStar && stars?.has(asMessageId(m.id)) === true;
               const react = (key: string, present: boolean): void => { setPicking(null); act("group-react-message", { messageId: m.id, reaction: key, present }, c.react.failed); };
+              // In the whole group, the first message of a run from one topic says which topic that is.
+              const tag = topicId !== null || m.topicId === undefined || (earlier?.kind === "message" && earlier.m.topicId === m.topicId) ? undefined : topics.all.find((t) => t.id === m.topicId);
               return (
                 <li key={m.id} id={`om-gmsg-${m.id}`} className="om-conv-view__item" data-found={marked === m.id ? "true" : undefined} data-direction={direction} data-joined={sameAsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
                   {newDay ? <DayLine label={c.day(m.atMs)} /> : null}
@@ -304,6 +327,9 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                   {m.outgoing || sameAsPrev ? <VisuallyHidden>{m.outgoing ? c.outgoing : c.incoming}</VisuallyHidden> : <span className="om-group-sender"><bdi>{senderLabel(m.senderAccount)}</bdi></span>}
                   <div className="om-conv-view__row">
                     <TouchBubble className="om-conv-view__bubble" onOpenActions={inTouch ? () => { setActionsFor(m.id); } : undefined} onSwipeReply={inTouch && can.canReply ? () => { reply(m); } : undefined}>
+                      {tag === undefined ? null : tag.status === 3
+                        ? <span className="om-topics__tag"><bdi>{tag.title}</bdi></span>
+                        : <button type="button" className="om-topics__tag" aria-label={copy.topics.openTopic(tag.title)} onClick={() => { chooseTopic(services, groupId, tag.id); }}><bdi>{tag.title}</bdi></button>}
                       {quoted === undefined ? null : <Quote reply={quoted} name={original === undefined ? "" : senderLabel(original.senderAccount)} copy={c.reply} onJump={(id) => { jumpTo(id); }} />}
                       {m.redacted === true ? <Text as="p" size="sm" tone="secondary">{c.removed}</Text>
                         : editing?.id === m.id
@@ -348,6 +374,9 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                         onClick={() => { reply(m); }}
                       />
                     )}
+                    {!mayMove(m) ? null : (
+                      <IconButton className="om-conv-view__reply" label={`${copy.topics.move}: ${gist}`} icon={<Icon name="folder" size={18} />} onClick={() => { setMoving(m.id); }} />
+                    )}
                     {!can.canStar ? null : (
                       <IconButton className="om-conv-view__reply" label={`${starred ? c.star.unstar : c.star.star}: ${gist}`} icon={<Icon name={starred ? "starred" : "star"} size={18} />}
                         onClick={() => { stars?.set(asMessageId(m.id), !starred); }} />
@@ -380,6 +409,11 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       {mayPost && paused === null && limitedLine !== null ? <p className="om-group-paused" role="status">{limitedLine}</p> : null}
       {mayPost && paused === null ? footer : <p className="om-group-paused" role="status">{why}</p>}
       {menuMessage === undefined ? null : menu(menuMessage)}
+      {starting ? <NewTopicSheet services={services} copy={copy} groupId={groupId} onClose={() => { setStarting(false); setBump((n) => n + 1); }} /> : null}
+      {moving === null ? null : (
+        <MoveTopicSheet copy={copy} topics={topics} current={messages.find((m) => m.id === moving)?.topicId} onClose={() => { setMoving(null); }}
+          onPick={(to) => { const messageId = moving; setMoving(null); act("group-move-to-topic", { messageId, ...(to === null ? {} : { topicId: to }) }, copy.topics.moveFailed); }} />
+      )}
       {viewing === null || attachmentCopy === undefined ? null : (
         <PhotoViewer services={services} start={viewing} copy={attachmentCopy} onClose={() => { setViewing(null); }}
           photos={photosOf(messages.flatMap((m) => (m.viewOnce !== undefined || m.attachmentMessageId === undefined || m.attachments === undefined ? [] : [{ messageId: m.attachmentMessageId, attachments: m.attachments }])), attachmentCopy.file)} />
@@ -389,7 +423,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       <p className="om-visually-hidden" role="status">{said}</p>
       {sheet ? (
         <GroupDetails services={services} copy={copy} detail={detail} names={names} invites={invites} notices={notices} chats={chats} onChanged={changed}
-          onClose={() => { setSheet(false); }} onLeft={() => { setSheet(false); setSaid(copy.done.left); onLeft(); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} sharing={sharing} />
+          onClose={() => { setSheet(false); }} onLeft={() => { setSheet(false); setSaid(copy.done.left); onLeft(); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} sharing={sharing} onNewTopic={detail.canSend ? () => { setSheet(false); setStarting(true); } : undefined} />
       ) : null}
     </section>
   );
@@ -449,6 +483,9 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   // Read again after a send, so that the wait of slow mode starts at once.
   const [sent, setSent] = useState(0);
   const { detail } = useGroupChat(services, groupId, sent);
+  // What is written while a topic is open goes into it.
+  const topic = useTopics(services, groupId).open;
+  const inTopic = topic === null ? {} : { topicId: topic.id };
   const slow = detail?.slowMode ?? null;
   // Null for whoever may remove others' messages: they do not wait (ADR-0371). Each person's own app keeps it.
   const next = detail?.nextMessageMs;
@@ -465,7 +502,8 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   const [onceAsked, setOnceAsked] = useState(false);
   const onceHint = useId();
   const single = items.length === 1 && items[0] !== undefined && /^(image|video|audio)\//.test(items[0].mediaType);
-  const once = onceAsked && single;
+  // A view-once message, a poll and a sticker have no place for a topic, so they are offered outside one.
+  const once = onceAsked && single && topic === null;
   // A switch never carries over to the next file.
   useEffect(() => { if (items.length === 0) setOnceAsked(false); }, [items.length]);
   const cardSend = useRef<{ readonly key: string; readonly intent: CoreIntent } | null>(null);
@@ -529,6 +567,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
       const key = sealed?.[0];
       if (sealed === null || key === undefined) return;
       const r = once ? resolveIntent(services, "send-view-once", { conversationId, blobId: key.blobId ?? "" }) : resolveIntent(services, "send-attachments", {
+        ...inTopic,
         conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}),
         attachments: sealed.map((i) => ({ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : i.kind === "video_note" ? { videoNote: true } : {}) })),
       });
@@ -575,10 +614,12 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     const card = link.cardFor(text);
     let refused: string | null = null;
     if (card !== null) {
-      const ok = await sendCard({ conversationId: groupId, text, linkPreview: card, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}) });
+      const ok = await sendCard({ conversationId: groupId, text, linkPreview: card, ...inTopic, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}) });
       if (!ok) refused = "invalid";
     } else {
-      const r = ranges.length > 0
+      const r = topic !== null
+        ? await runGroupAction(services, "group-send-in-topic", { conversationId: groupId, topicId: topic.id, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}) })
+        : ranges.length > 0
         ? await runGroupAction(services, "group-send-mentions", { conversationId: groupId, text, mentions: ranges, ...(replyTo ? { replyTo: replyTo.messageId } : {}) })
         : replyTo
           ? await runGroupAction(services, "group-send-reply", { conversationId: groupId, text, replyTo: replyTo.messageId })
@@ -606,11 +647,11 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   // Voice takes Send's place while there is nothing to send; with words or a file waiting it moves behind "+".
   const voiceTrails = canRecord && !sendable && recording === null && !hasVoice;
   const more: readonly ComposerMoreItem[] = [
-    { label: copy.poll.create, icon: "check", disabled: busy, onSelect: () => { setPollOpen(true); } },
+    ...(topic === null ? [{ label: copy.poll.create, icon: "check" as const, disabled: busy, onSelect: () => { setPollOpen(true); } }] : []),
     ...(canAttach ? [{ label: attachmentCopy.attach, icon: "attach" as const, disabled: locked || items.length >= MAX_STAGED, onSelect: () => { void pickFiles(); } }] : []),
     ...(canRecord && !voiceTrails ? [{ label: attachmentCopy.recordVoice, icon: "mic" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVoice(); } }] : []),
     ...(canRecordVideo ? [{ label: attachmentCopy.recordVideo, icon: "video" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVideo(); } }] : []),
-    ...(media === undefined ? [] : [{ label: media.copy.picker, icon: "smile" as const, disabled: busy, onSelect: () => { setStickersOpen(true); } }]),
+    ...(media === undefined || topic !== null ? [] : [{ label: media.copy.picker, icon: "smile" as const, disabled: busy, onSelect: () => { setStickersOpen(true); } }]),
   ];
   // Whoever may not write gets no box; GroupChat says why. A host may place this apart from GroupChat, so it asks Core itself.
   if (detail !== null && (detail.canPost === false || detail.people.some((p) => p.you && p.pausedUntil != null))) {
@@ -621,7 +662,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     <form className="om-composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       {replyTo ? <ReplyChip copy={c.reply} who={replyTo.who ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}
       <StagedTray items={items} att={attachmentCopy} disabled={locked} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); setNotice(null); }} onQuality={(full) => { setItems(withQuality(itemsRef.current, full)); }} />
-      {!single ? null : (
+      {!single || topic !== null ? null : (
         <div className="om-once-switch">
           <label className="om-contact__calls">
             <input type="checkbox" role="switch" checked={once} disabled={locked} aria-describedby={onceHint} onChange={(e) => { setOnceAsked(e.target.checked); setNotice(null); }} />
@@ -635,7 +676,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
       {mentions.picker}
       <ComposerMore label={c.more} closeLabel={c.moreClose} items={more} />
       <textarea
-        ref={input} className="om-composer__input" aria-label={c.composerLabel} placeholder={c.placeholder} rows={1} value={draft}
+        ref={input} className="om-composer__input" aria-label={c.composerLabel} placeholder={topic === null ? c.placeholder : copy.topics.placeholder(topic.title)} rows={1} value={draft}
         spellCheck={false} autoComplete="off" autoCorrect="off" readOnly={waiting} onChange={mentions.onChange} onPaste={(e) => { if (!pasteFiles(e)) link.onPaste(e); }} onSelect={mentions.onSelect} onKeyDown={onKeyDown} {...mentions.inputProps}
       />
       {trailing}

@@ -203,6 +203,7 @@ impl Fleet {
                 draft: Draft {
                     text: "hi".into(),
                     reply_to: None,
+                    topic_id: None,
                 },
             },
         );

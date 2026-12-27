@@ -421,6 +421,7 @@ fn say(rt: &mut Runtime, ctx: &ProfileExecutionContext, op: &str, text: &str) {
             draft: Draft {
                 text: text.into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     );
@@ -518,6 +519,7 @@ fn a_fresh_device_can_read_the_old_history_and_nothing_else() {
             draft: Draft {
                 text: "hi".into(),
                 reply_to: None,
+                topic_id: None,
             },
         },
     );

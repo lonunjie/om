@@ -45,6 +45,7 @@ fn sent() -> Sent {
             draft: Draft {
                 text: "look".into(),
                 reply_to: None,
+                topic_id: None,
             },
             attachments: vec![AttachmentInput {
                 blob_id: blob_id.clone(),
