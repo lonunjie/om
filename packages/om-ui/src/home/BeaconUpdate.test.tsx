@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { testCopy } from "../onboarding/__fixtures__/copy";
@@ -35,11 +35,40 @@ describe("Update your Beacon", () => {
     expect(s.signIn.start).toHaveBeenCalledOnce();
   });
 
-  it("finishes a return from the sign-in page at once and then says the Beacon is up to date", async () => {
+  it("finishes a return from the sign-in page at once and then says the Beacon is up to date, and nothing about a new version", async () => {
     const s = services({ isReturn: true });
     render(<BeaconUpdate services={s} copy={copy} />);
-    expect((await screen.findByText("Up to date")).getAttribute("role")).toBe("status");
+    expect(await screen.findByRole("heading", { name: "Up to date" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "New version" })).toBeNull();
     expect(s.signIn.finish).toHaveBeenCalledOnce();
+  });
+
+  it("opens the sign-in by itself, once, when the alert's button was the press", async () => {
+    const s = services({ available: false });
+    const onStarted = vi.fn();
+    const { rerender } = render(<BeaconUpdate services={s} copy={copy} startNow onStarted={onStarted} />);
+    expect(screen.getByRole("heading", { name: "New version" })).toBeTruthy(); // on the page at once, before any answer
+    await vi.waitFor(() => { expect(s.signIn.start).toHaveBeenCalledOnce(); });
+    expect(onStarted).toHaveBeenCalled();
+    rerender(<BeaconUpdate services={s} copy={copy} startNow={false} onStarted={onStarted} />);
+    expect(s.signIn.start).toHaveBeenCalledOnce();
+  });
+
+  it("offers the button again when the sign-in page is left with Back and the page comes back as it was", async () => {
+    const s = services();
+    render(<BeaconUpdate services={s} copy={copy} startNow />);
+    await vi.waitFor(() => { expect(screen.getByRole("status").textContent).toBe(signInCopy.opening); });
+    const event = new Event("pageshow");
+    Object.defineProperty(event, "persisted", { value: true });
+    act(() => { globalThis.dispatchEvent(event); });
+    expect(screen.getByRole("button", { name: /Update now/ })).toBeTruthy();
+  });
+
+  it("is on the page at once when an alert led here, and starts nothing", () => {
+    const s = services({ available: false });
+    render(<BeaconUpdate services={s} copy={copy} asked />);
+    expect(screen.getByRole("button", { name: /Update now/ })).toBeTruthy();
+    expect(s.signIn.start).not.toHaveBeenCalled();
   });
 
   it("keeps the card with the reason when it failed", async () => {

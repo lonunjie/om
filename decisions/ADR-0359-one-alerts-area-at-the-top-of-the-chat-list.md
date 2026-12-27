@@ -23,7 +23,7 @@ An owner learned that a Beacon update was ready, or that the free daily allowanc
 | 3 | Your Beacon isn't answering (added 2026-12-22, ADR-0358 amendment) | Repair (opens Settings > Your Beacon) | 1 day |
 | 4 | Guest: finish setting up by a day, or the place has ended | the setup sign-in | no |
 | 5 | Photos and files are waiting (90%) | none | 4 hours |
-| 6 | Beacon update is ready | Update (opens Settings > Your Beacon) | 3 days |
+| 6 | Beacon update is ready | Update (opens the setup sign-in; amendment of 2026-12-28) | 3 days |
 | 7 | Guest: finish setting up | the setup sign-in | until OM is next opened |
 
 A new day's free-use reading is a new occurrence, so yesterday's "Not now" does not hide it.
@@ -37,3 +37,25 @@ A new day's free-use reading is a new occurrence, so yesterday's "Not now" does 
 - The guest bar moved into the area and now has "Not now", as ADR-0354 decision 7 describes it ("dismissible, back at next launch"). Its first line lost its full stop.
 - The info button's details (`InfoMore`) never actually hid, on every screen that uses it, because a style rule overrode `hidden`. Fixed with this change.
 - A free-use step reached while OM is closed is shown at the next open; there is no push for it.
+
+## Amendment 2026-12-28: "Update" opens the sign-in
+
+Operator, 2026-12-28, from an Android phone: "Would it be better, if we can reduce the taps and update goes to the login screen
+right away?" The button had opened Settings > Your Beacon scrolled past the card, so the second button was above the screen.
+
+1. **Update** goes to Settings > Your Beacon and the sign-in opens from the card there, with no second press. The card is where a
+   failure, "Check again" and the result show, and the return from the sign-in lands on it. A newer OM is still put in place
+   first where one is out (ADR-0358). Leaving the sign-in with Back shows the card with its button.
+2. **What the card said before the sign-in** (what happens, the account-wide permission of ADR-0130 rule 2, help for calls
+   where the sign-in asks for it, which account) is behind the alert's info button. Cloudflare's own page lists the permission
+   again before the person allows it. Nothing is changed or deployed without that sign-in.
+3. **Repair** still only opens the card: a silent Beacon has several possible causes, and the card says so before the press.
+4. **A page starts at its top.** A Beacon card an alert leads to is on the page at once. Opening a Settings page starts at
+   the top, and scrolls only to a thing further down than the middle of the screen. Once the update is done, the card's heading
+   is the result.
+
+Design sources read for this amendment: the `client_endpoint_distribution` and `ux_accessibility_personalization` documents
+and ADRs `tools/design_gate.py needs` lists for these paths, [`AGENT_UX_BRIEF.md`](../docs/ux-design/AGENT_UX_BRIEF.md),
+ADR-0358, ADR-0359, ADR-0381; the summaries of discovery_first_contact, relay_reachability and
+provider_deployment_supply_chain. Tests:
+`apps/web/e2e/beacon-update.spec.ts`, `SystemAlerts.test.tsx`, `BeaconUpdate.test.tsx`.

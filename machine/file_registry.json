@@ -893,6 +893,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/beacon-update.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/bridges.config.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",

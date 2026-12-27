@@ -97,7 +97,7 @@ interface Shown extends ActiveAlert {
 export interface SystemAlertsProps {
   readonly freeUse?: FreeUseServices | undefined;
   readonly update?: BeaconUpdateServices | undefined;
-  /** Opens where the Beacon is updated. */
+  /** Starts the update: the sign-in opens (ADR-0359, amended 2026-12-28). */
   readonly onUpdate: () => void;
   readonly repair?: BeaconUpdateServices | undefined;
   /** Opens where the Beacon is repaired. */
@@ -138,7 +138,12 @@ export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, onMo
   if (spent !== undefined) active.push({ id: "beacon.spent", occurrence: String(spent.resetsAt), line: c.spentLine, more: [c.spentBody(spent.resetsAt)] });
   if (repairNeeded && spent === undefined && onRepair !== undefined) active.push({ id: "beacon.repair", occurrence: "down", line: c.repairLine, more: [beaconRepairCopy.body], action: { label: c.repairAction, run: onRepair } });
   if (joins !== undefined) active.push({ id: "group.join", occurrence: joins.occurrence, line: joins.devices === true ? c.joinDeviceLine(joins.group) : c.joinLine(joins.count, joins.group), more: [joins.devices === true ? c.joinDeviceMore : c.joinMore], action: { label: c.joinAction, run: joins.open } });
-  if (updateReady) active.push({ id: "beacon.update", occurrence: "ready", line: c.updateLine, more: [beaconUpdateCopy.body], action: { label: c.updateAction, run: onUpdate } });
+  // The button opens the sign-in itself, so what the card says before it (ADR-0130 rule 2: the permission) is behind the info button here.
+  if (updateReady) {
+    const words = beaconUpdateCopy.signIn;
+    const more = [beaconUpdateCopy.body, words.intro, words.permission, ...(update?.signIn.asksForCalls === true ? [words.calls] : []), words.account];
+    active.push({ id: "beacon.update", occurrence: "ready", line: c.updateLine, more, action: { label: c.updateAction, run: onUpdate } });
+  }
   if (guest !== undefined) active.push({ id: guest.closing ? "guest.closing" : "guest.finish", occurrence: guest.occurrence, body: guest.body });
 
   const alert = pickAlert(active, now());

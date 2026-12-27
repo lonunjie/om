@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BeaconUpdateServices, FreeUseServices, FreeUseView } from "@om/ui";
-import { freeUseCopy, systemAlertsCopy as c } from "../copy/en";
+import { beaconUpdateCopy, freeUseCopy, systemAlertsCopy as c } from "../copy/en";
 import { SystemAlerts } from "./SystemAlerts";
 import { resetSystemAlertsForTest } from "./systemAlerts";
 
@@ -53,6 +53,13 @@ describe("the alerts area", () => {
     expect(info.getAttribute("aria-expanded")).toBe("true");
     await userEvent.click(screen.getByRole("button", { name: c.later }));
     expect(await screen.findByText("guest bar")).toBeTruthy();
+  });
+
+  it("keeps what the update's sign-in asks for behind the info button, since the button opens the sign-in", async () => {
+    render(<SystemAlerts onUpdate={() => undefined} update={update(() => true)} />);
+    await screen.findByRole("button", { name: c.updateAction });
+    for (const text of [beaconUpdateCopy.body, beaconUpdateCopy.signIn.intro, beaconUpdateCopy.signIn.permission, beaconUpdateCopy.signIn.account]) expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText(beaconUpdateCopy.signIn.calls)).toBeNull(); // this sign-in does not ask for help for calls
   });
 
   it("says the Beacon is unusually busy, offers the move, and keeps the waiting notice once put away", async () => {

@@ -164,6 +164,9 @@ export interface CloudflareSignInProps {
   readonly onUseExisting?: () => void;
   /** Unique id prefix: the block can appear on two screens. */
   readonly idPrefix: string;
+  /** The person already pressed a button elsewhere that asked for this sign-in: it starts at once, and `onStarted` says it was taken. */
+  readonly startNow?: boolean | undefined;
+  readonly onStarted?: (() => void) | undefined;
   /**
    * First run: the page owns the whole screen. While the setup works it shows the loading screen (the live mark, the real step and these
    * playful lines) instead of the page, so nothing else stays beside it; `layout` wraps every other state (the card itself when idle,
@@ -184,8 +187,8 @@ type State =
   | { readonly k: "ready_with_note"; readonly revokeFailed: boolean; readonly callsOff: boolean }
   | { readonly k: "failed"; readonly reason: CloudflareSetupFailure; readonly revokeFailed: boolean; readonly detail?: string };
 
-export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waiting, layout, onAddDevice, onUseExisting }: CloudflareSignInProps) {
-  const [state, setState] = useState<State>(() => (services.isReturn() ? { k: "working", step: "signing_in" } : services.startPending?.() === true ? { k: "working", step: "opening" } : { k: "idle" }));
+export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waiting, layout, onAddDevice, onUseExisting, startNow, onStarted }: CloudflareSignInProps) {
+  const [state, setState] = useState<State>(() => (services.isReturn() ? { k: "working", step: "signing_in" } : startNow === true || services.startPending?.() === true ? { k: "working", step: "opening" } : { k: "idle" }));
   const mounted = useRef(true);
   const ran = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -211,11 +214,21 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
 
   // The return from the sign-in page is finished once, as soon as the page shows.
   useEffect(() => {
+    if (startNow === true) onStarted?.();
     if (ran.current) return;
     if (services.isReturn()) { ran.current = true; settle(services.finish(progress)); return; }
-    // The page reloaded into a newer version for a sign-in already pressed: carry on without a second press.
-    if (services.startPending?.() === true) { ran.current = true; start(); }
-  }, [services]);
+    // Pressed already, here or before the page reloaded into a newer version: carry on without a second press.
+    if (startNow === true || services.startPending?.() === true) { ran.current = true; start(); }
+  }, [services, startNow]);
+
+  // Back from the sign-in page can bring this page back as it was left, still "opening": offer the button again.
+  useEffect(() => {
+    const restored = (e: Event): void => {
+      if ((e as PageTransitionEvent).persisted) setState((s) => (s.k === "working" && s.step === "opening" ? { k: "idle" } : s));
+    };
+    globalThis.addEventListener("pageshow", restored);
+    return () => { globalThis.removeEventListener("pageshow", restored); };
+  }, []);
 
   function start(): void {
     setState({ k: "working", step: "opening" });

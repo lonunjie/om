@@ -11,7 +11,7 @@ import { parseChannelLink } from "../channels/link";
 import type { ChannelStore } from "../channels/types";
 import { useIncomingShare, type IncomingShare, type ShareStore } from "../share/incomingShare";
 import { flushSync } from "react-dom";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type MessageId, type OperationId } from "@om/platform-api";
 import {
   AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
@@ -285,6 +285,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     const first = waiting[0];
     return first === undefined ? null : { chat: first.chat, group: first.group, count: waiting.length, devices: waiting.every((w) => w.device), occurrence: waiting.map((w) => w.invite).sort().join() };
   }, [groupApi, groups.groups, services.ctx]);
+  // The Beacon card an alert's button led to (ADR-0359): there at once, and for the update its sign-in opens without a second press.
+  const [cardAsked, setCardAsked] = useState<"update" | "update-start" | "repair" | null>(null);
+  const updateTaken = useCallback((): void => { setCardAsked((c) => (c === "update-start" ? "update" : c)); }, []);
   const [pageAsked, setPageAsked] = useState<{ readonly chat: ConversationId; readonly n: number } | null>(null);
   // What the group carriage reports in the background (held, undeliverable, blocked), shown as honest states; a driver-less build reports nothing.
   const groupEvents = useGroupEvents(services, () => { groups.refresh(); });
@@ -712,7 +715,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const onUseExisting = canUseExisting ? (): void => { setUsingExisting(true); openSettings("devices", "devices", "devices.useExisting"); } : undefined;
   useEffect(() => {
     const target = sectionToShow.current;
-    if (settings === null) setMoveAsked(false);
+    if (settings === null) { setMoveAsked(false); setCardAsked(null); }
     if (target === undefined || settings === null) return;
     const el = (target.key === undefined ? null : document.querySelector(`[data-settings-pass] [data-setting=${JSON.stringify(target.key)}]`))
       ?? (target.section === undefined ? null : document.querySelector(`[data-settings-section="${target.section}"]`));
@@ -720,8 +723,20 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     sectionToShow.current = undefined;
     const fold = el.closest("details");
     if (fold !== null) fold.open = true;
+    // A page is read from its top. Only something further down than the middle of the screen is scrolled to.
+    const pane = el.closest(".om-shell__detail");
+    if (pane !== null) {
+      const view = pane.getBoundingClientRect();
+      if (el.getBoundingClientRect().top - view.top <= view.height / 2) return;
+    }
     (el as Partial<Element>).scrollIntoView?.({ block: "start" }); // jsdom has none
   });
+  // The pane is the same element from one page to the next on a wider screen, so each page starts at its own top. Before the
+  // effect above (a layout effect), which then moves to the thing asked for.
+  useLayoutEffect(() => {
+    const pane = settings === null ? null : document.querySelector(".om-shell__detail");
+    if (pane !== null) pane.scrollTop = 0;
+  }, [settings]);
   useEffect(() => { if (noSuchPlace) go(CHATS, { replace: true }); }, [noSuchPlace, go]);
   // The address bar shows the place's own address ("/index.html" and "/nope" become "/"), so what is shown can be copied and reopened.
   useEffect(() => { if (!noSuchPlace && placeUrl(place) !== raw) go(place, { replace: true }); }, [raw, place, noSuchPlace, go]);
@@ -1006,8 +1021,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         );
         case "delivery": return home === undefined ? null : (
           <>
-            {home.repair === undefined ? null : <Tiered setting="beacon.repair"><BeaconUpdate services={home.repair} copy={beaconRepairCopy} idPrefix="om-beacon-repair" /></Tiered>}
-            {home.update === undefined ? null : <Tiered setting="beacon.update"><BeaconUpdate services={home.update} copy={beaconUpdateCopy} /></Tiered>}
+            {home.repair === undefined ? null : <Tiered setting="beacon.repair"><BeaconUpdate services={home.repair} copy={beaconRepairCopy} idPrefix="om-beacon-repair" asked={cardAsked === "repair"} /></Tiered>}
+            {home.update === undefined ? null : <Tiered setting="beacon.update"><BeaconUpdate services={home.update} copy={beaconUpdateCopy} asked={cardAsked === "update"} startNow={cardAsked === "update-start"} onStarted={updateTaken} /></Tiered>}
             {home.calls === undefined ? null : <Tiered setting="beacon.calls"><BeaconUpdate services={home.calls} copy={beaconCallsCopy} idPrefix="om-beacon-calls" /></Tiered>}
             {home.freeUse === undefined ? null : <Tiered setting="beacon.freeUse"><FreeUse services={home.freeUse} copy={freeUseCopy} /></Tiered>}
             <Tiered setting="beacon.service"><HomeScreen services={home} copy={homeCopy} showMore={false} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} /></Tiered>
@@ -1169,8 +1184,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             <SystemAlerts
               onShowing={setAlertShowing}
               joins={joins === null ? undefined : { count: joins.count, devices: joins.devices, group: joins.group, occurrence: joins.occurrence, open: () => { setPageAsked((n) => ({ chat: joins.chat, n: (n?.n ?? 0) + 1 })); select(joins.chat); } }}
-              freeUse={home?.freeUse} update={home?.update} onUpdate={() => { openSettings("beacon", "delivery", "beacon.update"); }}
-              repair={home?.repair} onRepair={() => { openSettings("beacon", "delivery", "beacon.repair"); }}
+              freeUse={home?.freeUse} update={home?.update} onUpdate={() => { setCardAsked("update-start"); openSettings("beacon", "delivery", "beacon.update"); }}
+              repair={home?.repair} onRepair={() => { setCardAsked("repair"); openSettings("beacon", "delivery", "beacon.repair"); }}
               onMove={home?.more === undefined ? undefined : () => { setMoveAsked(true); openSettings("beacon", "delivery", "beacon.moreServices"); }}
               guest={guest !== undefined && (guest.stage === "bar" || (guest.closesAt !== undefined && guest.stage !== "send_waits")) ? {
                 closing: guest.closesAt !== undefined, occurrence: String(guest.closesAt ?? "setup"),

@@ -15,27 +15,40 @@ export interface BeaconUpdateCopy {
   readonly signIn: CloudflareSignInCopy;
 }
 
+export interface BeaconUpdateProps {
+  readonly services: BeaconUpdateServices;
+  readonly copy: BeaconUpdateCopy;
+  readonly idPrefix?: string;
+  /** The person came here for this card from an alert: it is on the page at once, so nothing grows above where they were put. */
+  readonly asked?: boolean | undefined;
+  /** The alert's button was the press: the sign-in opens without a second one. `onStarted` says it was taken. */
+  readonly startNow?: boolean | undefined;
+  readonly onStarted?: (() => void) | undefined;
+}
+
 /**
  * Settings > Your Beacon: "Update your Beacon" (ADR-0358), and with its own services and words "Repair your Beacon". Shows nothing while the Beacon is up to date or cannot be asked: no badge, no
  * bar, no pressure. The page never fetches, verifies or deploys anything itself; the host does.
  */
-export function BeaconUpdate({ services, copy, idPrefix = "om-beacon-update" }: { readonly services: BeaconUpdateServices; readonly copy: BeaconUpdateCopy; readonly idPrefix?: string }) {
-  const [state, setState] = useState<"hidden" | "offer" | "done">(() => (services.signIn.isReturn() || services.signIn.startPending?.() === true ? "offer" : "hidden"));
+export function BeaconUpdate({ services, copy, idPrefix = "om-beacon-update", asked = false, startNow = false, onStarted }: BeaconUpdateProps) {
+  const [state, setState] = useState<"hidden" | "offer" | "done">(() => (asked || startNow || services.signIn.isReturn() || services.signIn.startPending?.() === true ? "offer" : "hidden"));
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => {
     if (state !== "hidden") return;
     services.available().then((yes) => { if (live.current && yes) setState("offer"); }, () => { /* not known: nothing is offered */ });
   }, [services]);
+  useEffect(() => { if (asked || startNow) setState((s) => (s === "hidden" ? "offer" : s)); }, [asked, startNow]);
 
   if (state === "hidden") return null;
   return (
     <section className="om-settings__group" aria-labelledby={`${idPrefix}-h`}>
-      <Text as="h2" size="lg" weight="bold" id={`${idPrefix}-h`}>{copy.heading}</Text>
-      {state === "done" ? <Text as="p" role="status">{copy.done}</Text> : (
+      {/* Once done, the result is the heading: "A new version is ready" over "up to date" would say two things. */}
+      {state === "done" ? <div role="status"><Text as="h2" size="lg" weight="bold" id={`${idPrefix}-h`}>{copy.done}</Text></div> : (
         <>
+          <Text as="h2" size="lg" weight="bold" id={`${idPrefix}-h`}>{copy.heading}</Text>
           <Text as="p">{copy.body}</Text>
-          <CloudflareSignIn services={services.signIn} copy={copy.signIn} idPrefix={idPrefix} onConnected={() => { setState("done"); }} />
+          <CloudflareSignIn services={services.signIn} copy={copy.signIn} idPrefix={idPrefix} startNow={startNow} onStarted={onStarted} onConnected={() => { setState("done"); }} />
         </>
       )}
     </section>

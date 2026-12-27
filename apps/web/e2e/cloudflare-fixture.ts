@@ -77,10 +77,12 @@ async function answer(context: BrowserContext, account: FakeAccount): Promise<vo
       return account.onDelete === "lost" ? route.abort() : ok(null);
     }
     if (method === "PUT" && script !== undefined) {
-      const hash = /"name":"OM_ADMISSION","text":"([0-9a-f]{64})"/.exec(route.request().headers()["x-test-metadata"] ?? "")?.[1];
-      if (hash === undefined) return route.fulfill({ status: 400, json: { success: false } });
+      const metadata = route.request().headers()["x-test-metadata"] ?? "";
+      const hash = /"name":"OM_ADMISSION","text":"([0-9a-f]{64})"/.exec(metadata)?.[1];
+      // An update (ADR-0358) sends no setup value and keeps what is there; anything else must set one.
+      if (hash === undefined && !(account.scripts.has(script) && metadata.includes('"keep_bindings"'))) return route.fulfill({ status: 400, json: { success: false } });
       account.scripts.add(script);
-      account.admissions.set(script, hash);
+      if (hash !== undefined) account.admissions.set(script, hash);
       return ok({ id: script });
     }
     if (method === "POST" && script !== undefined) return ok({ enabled: true });
