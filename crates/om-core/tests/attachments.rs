@@ -998,6 +998,8 @@ fn a_card_whose_fallback_does_not_match_its_point_is_not_drawn() {
         voice: None,
         location: Some(loc),
         link: None,
+        live: None,
+        status_until_s: None,
     })
     .unwrap();
     // no token at all; a different point; the right point plus a second one

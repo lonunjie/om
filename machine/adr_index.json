@@ -1713,7 +1713,8 @@
         "ADR-0151"
       ],
       "amended_by": [
-        "ADR-0157"
+        "ADR-0157",
+        "ADR-0405"
       ]
     },
     {
@@ -3645,7 +3646,9 @@
       "date": "2026-12-14",
       "path": "decisions/ADR-0318-disappearing-messages-in-one-to-one-chats.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0405"
+      ]
     },
     {
       "id": "ADR-0319",
@@ -4035,7 +4038,8 @@
       "path": "decisions/ADR-0356-free-use-ring-batched-counter-on-every-owned-beacon.md",
       "amends": [],
       "amended_by": [
-        "ADR-0387"
+        "ADR-0387",
+        "ADR-0405"
       ]
     },
     {
@@ -4393,7 +4397,9 @@
         "ADR-0356",
         "ADR-0379"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0405"
+      ]
     },
     {
       "id": "ADR-0388",
@@ -4544,6 +4550,20 @@
       "date": "2026-12-26",
       "path": "decisions/ADR-0404-view-once-in-groups.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0405",
+      "title": "Status and live location",
+      "status": "Accepted. The scope is the operator's ruling; the details are by the agent under it and ADR-0379 (P-09), and the operator may change them.",
+      "date": "2026-12-27",
+      "path": "decisions/ADR-0405-status-and-live-location.md",
+      "amends": [
+        "ADR-0155",
+        "ADR-0318",
+        "ADR-0356",
+        "ADR-0387"
+      ],
       "amended_by": []
     }
   ]

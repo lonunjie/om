@@ -4941,35 +4941,51 @@ impl<R: RngCore + CryptoRng> Core<R> {
                                         .get(conversation_id)
                                         .into_iter()
                                         .flat_map(|history| {
-                                            history.iter().filter(|m| !m.deleted).map(|m| {
-                                                timeline_item(
-                                                    m,
-                                                    history,
-                                                    &st.app.direct_offers,
-                                                    true,
-                                                    &me_hex,
-                                                    reads,
-                                                )
-                                            })
+                                            history
+                                                .iter()
+                                                .filter(|m| {
+                                                    !m.deleted
+                                                        && crate::flows::live::status_until(m)
+                                                            .is_none()
+                                                })
+                                                .map(|m| {
+                                                    timeline_item(
+                                                        m,
+                                                        history,
+                                                        &st.app.direct_offers,
+                                                        true,
+                                                        &me_hex,
+                                                        reads,
+                                                    )
+                                                })
                                         }),
                                 )
-                                .chain(rel.messages.iter().filter(|m| !m.deleted && !m.lane).map(
-                                    |m| {
-                                        let mut item = timeline_item(
-                                            m,
-                                            &rel.messages,
-                                            &st.app.direct_offers,
-                                            false,
-                                            &me_hex,
-                                            reads,
-                                        );
-                                        if m.ext.is_some() {
-                                            let now_s = self.clock.now_ms() / 1000;
-                                            crate::flows::fill_card(&mut item, m, &st.app, now_s);
-                                        }
-                                        self.overlay_transfers(ctx, item)
-                                    },
-                                ))
+                                .chain(
+                                    rel.messages
+                                        .iter()
+                                        .filter(|m| {
+                                            !m.deleted
+                                                && !m.lane
+                                                && crate::flows::live::status_until(m).is_none()
+                                        })
+                                        .map(|m| {
+                                            let mut item = timeline_item(
+                                                m,
+                                                &rel.messages,
+                                                &st.app.direct_offers,
+                                                false,
+                                                &me_hex,
+                                                reads,
+                                            );
+                                            if m.ext.is_some() {
+                                                let now_s = self.clock.now_ms() / 1000;
+                                                crate::flows::fill_card(
+                                                    &mut item, m, &st.app, now_s,
+                                                );
+                                            }
+                                            self.overlay_transfers(ctx, item)
+                                        }),
+                                )
                                 .collect(),
                         }))
                     }
@@ -5192,7 +5208,7 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
             .messages
             .iter()
             .rev()
-            .find(|m| !m.lane)
+            .find(|m| !m.lane && crate::flows::live::status_until(m).is_none())
             .map(|m| m.sent_at)
             .or_else(|| {
                 app.relationship_history
@@ -5205,6 +5221,37 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
                     .and_then(|backup| backup.messages.last())
                     .map(|m| m.sent_at)
             }),
+        live_shares: r
+            .messages
+            .iter()
+            .filter(|_| r.state == RelState::Active && !r.blocked)
+            .filter_map(|m| {
+                // The host drops the ones whose time has passed: only it knows what time it is shown.
+                crate::flows::live::shared_here(m, 0).map(|until| LiveShareView {
+                    message_id: m.id.clone(),
+                    until: until.saturating_mul(1000),
+                })
+            })
+            .collect(),
+        statuses: r
+            .messages
+            .iter()
+            .filter(|m| !m.deleted && !m.lane && !r.blocked)
+            .filter_map(|m| {
+                crate::flows::live::status_until(m).map(|until| StatusView {
+                    message_id: m.id.clone(),
+                    outgoing: m.outgoing,
+                    text: m.text.clone(),
+                    sent_at: m.sent_at,
+                    // Sooner where the chat's own timer takes it first.
+                    until: match m.social.expires_at_s {
+                        0 => until,
+                        at => at.min(until),
+                    }
+                    .saturating_mul(1000),
+                })
+            })
+            .collect(),
         notices,
         peer_recovery: peer_recovery_view(r, app),
         relinked_from: r.relinked_from.clone(),
@@ -5422,6 +5469,8 @@ fn restored_summary(r: &RestoredChat) -> ConversationSummary {
         allow_calls: None,
         disappear_after_s: None,
         last_message_at: r.messages.last().map(|m| m.sent_at),
+        live_shares: vec![],
+        statuses: vec![],
         notices: vec![],
         peer_account: None,
         peer_recovery: None,

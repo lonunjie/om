@@ -1,13 +1,14 @@
 # Design summary: messenger baseline
 
-<!-- sources: 65fdaf2bd49e50fa8cee2a8524782cefc2a2e2d2da6bcb0d26210f7b342d15f0 -->
+<!-- sources: f39e9fdcdeff93f9e90b0021fa74dcc0fb60e5891a6db18ffa7d4d8417e8b08b -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 
 ## Scope
 - V1 must feel like a normal messenger. Each feature is core interoperable, standard optional, local/account-private, or later; a client may not reclassify it. [MESSENGER_BASELINE_V1 §Decision summary; ADR-0088]
 - Local or account-private only, never conversation authority: drafts, mute, archive, folders, search, personal bookmarks, scroll, local delete, theme. [MESSENGER_BASELINE_V1 §First-release matrix; EVENT_MODEL §Local-only state]
-- Later, not V1: live location, stories, payments, mini-apps, server-side scheduled delivery, massive private broadcast. [MESSENGER_BASELINE_V1 §First-release matrix]
+- In V1 by ADR-0405: live location (one-to-one, time-limited) and Status (text to picked contacts, 24 hours). [ADR-0405 §Decision]
+- Later, not V1: a stories feed, payments, mini-apps, server-side scheduled delivery, massive private broadcast. [MESSENGER_BASELINE_V1 §First-release matrix]
 
 ## Events
 - Immutable events with materialized views; edits, deletes, reactions and receipts are new events. Durable kinds: message.create, edit, delete, reaction.set, receipt.update, pin.set, moderation.redact, poll.create, vote, close, plus topic operations. [EVENT_MODEL §Baseline durable event kinds; MESSENGER_BASELINE_V1 §Event vocabulary changes]

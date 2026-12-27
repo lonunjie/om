@@ -510,6 +510,19 @@ impl Header {
     }
 }
 
+/// `body` of a `message.create` with `expires_after` (key 4): a local bound from receipt that sets no chat timer
+/// (EVENT_MODEL "Expiry").
+pub fn with_expires_after(body: V, seconds: u64) -> V {
+    match body {
+        V::M(mut m) => {
+            m.push((4, V::U(seconds)));
+            m.sort_by_key(|(k, _)| *k);
+            V::M(m)
+        }
+        other => other,
+    }
+}
+
 pub fn message_create_body(text: &str) -> V {
     V::M(vec![(0, rich_text(text)), (1, V::A(vec![]))])
 }
@@ -973,6 +986,8 @@ mod tests {
             }),
             location: Some(loc.clone()),
             link: None,
+            live: None,
+            status_until_s: None,
         };
         let text = format!("here {}", geo_token(loc.lat_e7, loc.lon_e7));
         let h = Header {

@@ -410,3 +410,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0402 — Video messages](ADR-0402-video-messages.md)
 - [ADR-0403 — Online and last seen](ADR-0403-online-and-last-seen.md)
 - [ADR-0404 — View once in groups](ADR-0404-view-once-in-groups.md)
+- [ADR-0405 — Status and live location](ADR-0405-status-and-live-location.md)

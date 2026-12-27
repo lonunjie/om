@@ -98,7 +98,7 @@ Rules:
 - arbitrary bot platform/executable plugins → W4, behind V-010/V-011;
 - voice/video until messaging is stable → W2.
 
-Payments, ads, marketplaces, stories and exotic storage coding remain outside V1 entirely.
+Payments, ads, marketplaces and exotic storage coding remain outside V1 entirely. Status, a short text to picked contacts for a day, is in V1 by the operator's ruling (ADR-0405); a stories feed is not.
 
 ## 8. Design the whole system first; waves only order delivery (ADR-0113)
 

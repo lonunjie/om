@@ -190,6 +190,7 @@ pub(super) fn apply_edit_delete(
     let Some(assets) = crate::expressive::inline_assets(ev.body.opt(1)) else {
         return false;
     };
+    super::live::apply_edit(&mut m.ext, ev.extensions.as_ref());
     m.social.inline_assets = assets;
     m.text = text;
     m.clock_ms = ev.clock.physical_ms;
@@ -336,6 +337,21 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         ekind: u64,
         body: V,
     ) -> Result<Option<(String, Hlc)>, CoreError> {
+        self.queue_event_with(op, kind, conv, ekind, body, None, Social::default())
+    }
+
+    /// [`Self::queue_event`] with a key-23 map, and `social` for the hidden entry (quiet delivery, ADR-0405).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn queue_event_with(
+        &mut self,
+        op: &OperationId,
+        kind: &str,
+        conv: &str,
+        ekind: u64,
+        body: V,
+        extensions: Option<V>,
+        social: Social,
+    ) -> Result<Option<(String, Hlc)>, CoreError> {
         let rejected = |reason| OutcomeClass::Rejected { reason };
         let Some(rel) = self.st.app.relationships.get(conv) else {
             self.record(op, kind, rejected(RejectReason::NotFound), None);
@@ -376,7 +392,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             kind: ekind,
             body,
         }
-        .encode();
+        .encode_with(extensions);
         if registry()
             .check("ConversationEvent", &payload, false)
             .is_err()
@@ -409,7 +425,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             attachments: vec![],
             ext: None,
             lane: true,
-            social: Social::default(),
+            social,
         });
         rel.hlc_ms = clock.physical_ms;
         rel.hlc_logical = clock.logical;
@@ -487,6 +503,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .and_then(|r| r.messages.iter_mut().find(|m| m.id == message_id))
         {
             m.social.inline_assets.clear();
+            super::live::apply_edit(&mut m.ext, None);
             m.text = text.to_string();
             m.clock_ms = clock.physical_ms;
             m.clock_logical = clock.logical;

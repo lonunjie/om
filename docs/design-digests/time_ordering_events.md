@@ -1,6 +1,6 @@
 # Design summary: time_ordering_events
 
-<!-- sources: f8315f08ab3a51dc7a52df6faadc6733e05bad59d1f706bee464cdeb7a282b90 -->
+<!-- sources: 5e3b1ab234f191e934b32c56482dd16a4eb2c13b90ae5d7028628a683ee492bb -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the originals when you change an event kind, its materialization, encoding or expiry.

@@ -41,6 +41,7 @@ mod group_lane;
 pub(crate) mod lan_delivery;
 #[cfg(feature = "local-delivery")]
 pub(crate) mod lan_grant;
+pub(crate) mod live;
 mod multi;
 mod owed;
 mod own_devices;
@@ -499,7 +500,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         inner: &[u8],
         purpose: Purpose,
     ) -> u64 {
-        let id = self.enqueue(deposit_call(route, wrapper), purpose);
+        let quiet = self.deposits_quietly(&purpose);
+        let mut call = deposit_call(route, wrapper);
+        if let NetCall::Deposit { quiet: q, .. } = &mut call {
+            *q = quiet;
+        }
+        let id = self.enqueue(call, purpose);
         if let Some(e) = self.st.app.outbox.iter_mut().find(|e| e.id == id) {
             e.failover = Some(Failover {
                 conversation_id: conv.to_string(),
@@ -1153,6 +1159,46 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     note.as_deref(),
                 );
             }
+            IntentBody::StartLiveLocation {
+                conversation_id,
+                lat_e7,
+                lon_e7,
+                accuracy_m,
+                duration_s,
+                note,
+            } => {
+                return self.start_live_location(
+                    op,
+                    conversation_id,
+                    (*lat_e7, *lon_e7, *accuracy_m),
+                    *duration_s,
+                    note.as_deref(),
+                );
+            }
+            IntentBody::UpdateLiveLocation {
+                conversation_id,
+                message_id,
+                lat_e7,
+                lon_e7,
+                accuracy_m,
+            } => {
+                return self.update_live_location(
+                    op,
+                    conversation_id,
+                    message_id,
+                    (*lat_e7, *lon_e7, *accuracy_m),
+                );
+            }
+            IntentBody::StopLiveLocation {
+                conversation_id,
+                message_id,
+                note,
+            } => return self.stop_live_location(op, conversation_id, message_id, note),
+            IntentBody::SendStatus {
+                conversation_id,
+                text,
+                until,
+            } => return self.send_status(op, conversation_id, text, *until),
             IntentBody::RetryDelivery { message_id } => return self.retry_delivery(op, message_id),
             IntentBody::BlockPerson {
                 person_id, scope, ..
@@ -2368,7 +2414,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let ext23 = ext.as_ref().and_then(present::extensions_value);
         // A disappearing chat (ADR-0318): `expiry` is fixed now, at send time, and never extended by a later send.
         let expiry_s = (timer > 0).then(|| self.now_s().saturating_add(timer));
+        // A status (ADR-0405) ends at its own time. It keeps the chat's timer on the wire, so an app that does not
+        // know it does not change that timer, and adds `expires_after` for that app to delete it by.
+        let status_until = ext.as_ref().and_then(|x| x.status_until_s);
         let payload = refs.map(|refs| {
+            let body = events::message_create_body_mentions(text, refs, reply_id, mentions);
             events::Header {
                 event_id: mid,
                 conversation_id: canon,
@@ -2376,7 +2426,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 author_device: device_id,
                 clock,
                 kind: events::K_CREATE,
-                body: events::message_create_body_mentions(text, refs, reply_id, mentions),
+                body: match status_until {
+                    Some(_) => events::with_expires_after(body, present::STATUS_S),
+                    None => body,
+                },
             }
             .encode_expiring(ext23.clone(), None, expiry_s)
         });
@@ -2429,13 +2482,21 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 view_once: once,
                 retention: Some(if once.is_some() {
                     HistoryRetention::ViewOnce
-                } else if expiry_s.is_some() {
+                } else if expiry_s.is_some() || status_until.is_some() {
                     HistoryRetention::Disappearing
                 } else {
                     HistoryRetention::Ordinary
                 }),
-                expires_at_s: expiry_s.unwrap_or(0),
-                timer_s: if expiry_s.is_some() { timer } else { 0 },
+                expires_at_s: match (expiry_s, status_until) {
+                    (Some(a), Some(b)) => a.min(b),
+                    (a, b) => a.or(b).unwrap_or(0),
+                },
+                timer_s: if expiry_s.is_some() && status_until.is_none() {
+                    timer
+                } else {
+                    0
+                },
+                quiet: status_until.is_some(),
                 reply_to: reply_id.map(|r| hex(&r)),
                 mentions: mentions
                     .iter()
@@ -3773,6 +3834,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 }
                 K::Terminal(_) => {}
             }
+            return Ok(());
+        }
+        // An older Beacon stored nothing (ADR-0387): a move is dropped, anything else goes the ordinary way.
+        if matches!(k, K::Terminal(RejectReason::NotFound))
+            && matches!(entry.call, NetCall::Deposit { quiet: true, .. })
+            && self.quiet_refused(pos)
+        {
             return Ok(());
         }
         match k {
@@ -5788,8 +5856,19 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     return false;
                 }
                 // The peer's clock is shown as given but never orders authority; arrival order is the timeline.
-                let expires_at_s = ev.delete_at_s(self.now_ms / 1000).unwrap_or(0);
-                adopt_timer(&mut r.disappear, &ev);
+                let now_s = self.now_ms / 1000;
+                let (ext, status_until) = live::bound_extensions(parts.ext.take(), now_s);
+                let mut expires_at_s = ev.delete_at_s(now_s).unwrap_or(0);
+                match status_until {
+                    // A status is no message of the chat: it sets no timer (ADR-0405).
+                    Some(until) => {
+                        expires_at_s = match expires_at_s {
+                            0 => until,
+                            at => at.min(until),
+                        }
+                    }
+                    None => adopt_timer(&mut r.disappear, &ev),
+                }
                 // View once (ADR-0400): a copy of one already opened on our other device brings no key.
                 let once = ev
                     .view_once()
@@ -5815,13 +5894,19 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     queued_event: None,
                     fan: vec![],
                     attachments,
-                    ext: parts.ext,
+                    ext,
                     lane: false,
                     social: Social {
                         view_once: once,
-                        retention: Some(ev.history_retention()),
+                        retention: Some(match status_until {
+                            Some(_) => HistoryRetention::Disappearing,
+                            None => ev.history_retention(),
+                        }),
                         expires_at_s,
-                        timer_s: implied_timer(&ev),
+                        timer_s: match status_until {
+                            Some(_) => 0,
+                            None => implied_timer(&ev),
+                        },
                         reply_to: parts.reply_to,
                         mentions: parts.mentions,
                         inline_assets: parts.inline_assets,
@@ -5835,7 +5920,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 {
                     tombstone_expired(m);
                 }
-                self.st.app.owe_receipt(conv, &sender, &eid);
+                // A status is never acknowledged: its sender is not told who has or has read it (ADR-0405).
+                if status_until.is_none() {
+                    self.st.app.owe_receipt(conv, &sender, &eid);
+                }
                 self.st
                     .app
                     .resolve_direct_mutations(conv, ev.event_id, self.now_ms);

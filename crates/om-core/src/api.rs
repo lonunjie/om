@@ -356,6 +356,42 @@ pub enum IntentBody {
         #[serde(default)]
         note: Option<String>,
     },
+    /// Start sharing where this device is with one 1:1 chat, for 15 minutes, 1 hour or 8 hours (ADR-0405). Only a
+    /// person's own press starts it; the host then sends each move with `UpdateLiveLocation` while OM is open.
+    StartLiveLocation {
+        conversation_id: ConversationId,
+        lat_e7: i32,
+        lon_e7: i32,
+        #[serde(default)]
+        accuracy_m: Option<u32>,
+        duration_s: u64,
+        /// Words sent above the point, for an app that does not know live location.
+        #[serde(default)]
+        note: Option<String>,
+    },
+    /// Move a running live location of ours. Refused (`Expired`) once it ended, and (`RateLimited`) while the last
+    /// move has not left this device yet.
+    UpdateLiveLocation {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        lat_e7: i32,
+        lon_e7: i32,
+        #[serde(default)]
+        accuracy_m: Option<u32>,
+    },
+    /// End a live location of ours now; `note` replaces the point in the message.
+    StopLiveLocation {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        note: String,
+    },
+    /// Send one status to one contact (ADR-0405). The host repeats it, with the same text and end, for each person
+    /// picked. `until` is in milliseconds and at most 24 hours away.
+    SendStatus {
+        conversation_id: ConversationId,
+        text: String,
+        until: u64,
+    },
     SwitchIdentityProfile {
         target_profile_id: ProfileId,
     },
@@ -680,6 +716,10 @@ impl IntentBody {
             IntentBody::SendAttachmentsDirect { .. } => "SendAttachmentsDirect",
             IntentBody::WithdrawDirectOffer { .. } => "WithdrawDirectOffer",
             IntentBody::SendLocation { .. } => "SendLocation",
+            IntentBody::StartLiveLocation { .. } => "StartLiveLocation",
+            IntentBody::UpdateLiveLocation { .. } => "UpdateLiveLocation",
+            IntentBody::StopLiveLocation { .. } => "StopLiveLocation",
+            IntentBody::SendStatus { .. } => "SendStatus",
             IntentBody::SwitchIdentityProfile { .. } => "SwitchIdentityProfile",
             IntentBody::AcceptIntroduction { .. } => "AcceptIntroduction",
             IntentBody::SetInviteAutoAccept { .. } => "SetInviteAutoAccept",
@@ -1087,6 +1127,12 @@ pub struct ConversationSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disappear_after_s: Option<u64>,
     pub last_message_at: Option<u64>,
+    /// Live locations this device is sharing in this chat now (ADR-0405).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub live_shares: Vec<LiveShareView>,
+    /// Statuses of this chat that have not ended, ours and theirs (ADR-0405). They are not in the chat's timeline.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub statuses: Vec<StatusView>,
     pub notices: Vec<SecurityNotice>,
     pub relationship: RelationshipStateCode,
     /// Hex of the contact's account once it is bound; omitted before that (and for restored history). Lets a screen tell
@@ -1407,6 +1453,40 @@ pub struct LocationCardView {
     pub label: Option<String>,
 }
 
+/// A live location as its message currently states it (ADR-0405). Times are in milliseconds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveLocationView {
+    pub until: u64,
+    /// The sender's clock at the version shown.
+    pub updated_at: u64,
+    /// Absent once the sender ended it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub point: Option<LocationCardView>,
+    /// Ours only: the other person's Beacon is too old to take moves, so they have where we started.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub refused: bool,
+}
+
+/// A live location this device is sharing now in one chat, so that it can be moved and stopped.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveShareView {
+    pub message_id: MessageId,
+    pub until: u64,
+}
+
+/// A status in one chat that has not ended (ADR-0405). One we sent has one of these in each chat it went to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusView {
+    pub message_id: MessageId,
+    pub outgoing: bool,
+    pub text: String,
+    pub sent_at: u64,
+    pub until: u64,
+}
+
 /// V1 presentation of a message, present only while its extensions are valid for the message as it currently reads.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1421,6 +1501,8 @@ pub struct PresentationView {
     pub contact_card: Option<ContactCardView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub video_note: Option<VideoNoteView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub live_location: Option<LiveLocationView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

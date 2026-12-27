@@ -22,6 +22,21 @@ pub const MAX_CONTACT_BYTES: usize = 16 * 1024;
 pub const EXT_VIDEO: &str = "om.video-note.v1";
 pub const EXT_LOCATION: &str = "om.location-card.v1";
 pub const EXT_LINK: &str = "om.link-preview.v1";
+/// A location that follows its sender for a limited time (ADR-0405): on the `message.create` and on every edit that
+/// moves or ends it.
+pub const EXT_LIVE: &str = "om.live-location.v1";
+/// A status (ADR-0405): a short text a person sends to the contacts they pick, gone after a day. It is not shown in
+/// the chat; an app that does not know it shows an ordinary message that disappears.
+pub const EXT_STATUS: &str = "om.status.v1";
+
+/// How long a live location can be shared (ADR-0405): 15 minutes, 1 hour or 8 hours.
+pub const LIVE_DURATIONS_S: [u64; 3] = [900, 3600, 28800];
+pub const LIVE_MAX_S: u64 = 28800;
+/// How long a status lasts, and how long its text may be.
+pub const STATUS_S: u64 = 86400;
+pub const STATUS_MAX_CHARS: usize = 500;
+/// Clock difference allowed when a receiver bounds a sender's end time.
+pub const END_SKEW_S: u64 = 300;
 
 /// Bounds of `LinkPreviewV1Extension` (om-numeric-fields.json, ADR-0320).
 pub const LINK_URL_MAX_BYTES: usize = 2048;
@@ -49,6 +64,28 @@ pub struct Location {
     pub label: Option<String>,
 }
 
+/// A live location as one version of its message states it: when it ends and, while it runs, where the sender was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Live {
+    pub until_s: u64,
+    /// `(lat_e7, lon_e7, accuracy_m)`; `None` once the sender ended it.
+    pub point: Option<(i32, i32, Option<u32>)>,
+}
+
+impl Live {
+    pub fn value(&self) -> V {
+        let mut m = vec![(0, V::U(self.until_s))];
+        if let Some((lat, lon, accuracy)) = self.point {
+            m.push((1, V::U((lat as i64 + LAT_MAX_E7) as u64)));
+            m.push((2, V::U((lon as i64 + LON_MAX_E7) as u64)));
+            if let Some(a) = accuracy {
+                m.push((3, V::U(a as u64)));
+            }
+        }
+        V::M(m)
+    }
+}
+
 /// A sender-built link preview (ADR-0320): built on the sender's device, sealed inside the message, never fetched by a
 /// receiver. Every field is untrusted sender text; the card is shown only while the message text carries `url` itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,6 +106,9 @@ pub struct Extensions {
     pub view_once: bool,
     pub contact: Option<Vec<u8>>,
     pub video: Option<u8>,
+    pub live: Option<Live>,
+    /// When a status ends (wall-clock seconds).
+    pub status_until_s: Option<u64>,
 }
 
 // ---------------------------------------------------------------------------------------------- encoding
@@ -123,6 +163,12 @@ pub fn extensions_value(ext: &Extensions) -> Option<V> {
     if let Some(l) = &ext.location {
         m.push((EXT_LOCATION.to_string(), entry(l.value())));
     }
+    if let Some(l) = &ext.live {
+        m.push((EXT_LIVE.to_string(), entry(l.value())));
+    }
+    if let Some(u) = ext.status_until_s {
+        m.push((EXT_STATUS.to_string(), entry(V::M(vec![(0, V::U(u))]))));
+    }
     if let Some(l) = &ext.link {
         m.push((EXT_LINK.to_string(), entry(l.value())));
     }
@@ -145,6 +191,35 @@ pub fn extensions_value(ext: &Extensions) -> Option<V> {
         ));
     }
     (!m.is_empty()).then_some(V::TM(m))
+}
+
+fn parse_live(v: &V) -> Option<Live> {
+    let until_s = v.get(0).ok()?.u().ok()?;
+    let point = match (v.opt(1), v.opt(2)) {
+        (None, None) => None,
+        (Some(lat), Some(lon)) => {
+            let lat = i64::try_from(lat.u().ok()?).ok()?;
+            let lon = i64::try_from(lon.u().ok()?).ok()?;
+            if lat > 2 * LAT_MAX_E7 || lon > 2 * LON_MAX_E7 {
+                return None;
+            }
+            let accuracy = match v.opt(3) {
+                None => None,
+                Some(a) => Some(
+                    u32::try_from(a.u().ok()?)
+                        .ok()
+                        .filter(|a| (1..=ACCURACY_MAX_M).contains(a))?,
+                ),
+            };
+            Some((
+                (lat - LAT_MAX_E7) as i32,
+                (lon - LON_MAX_E7) as i32,
+                accuracy,
+            ))
+        }
+        _ => return None,
+    };
+    Some(Live { until_s, point })
 }
 
 fn parse_contact(v: &V) -> Option<Vec<u8>> {
@@ -291,7 +366,10 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
         };
         let value = e.get(1).ok()?;
         match id.as_str() {
-            EXT_VOICE | EXT_LOCATION | EXT_LINK | EXT_CONTACT | EXT_VIDEO if critical => {
+            EXT_VOICE | EXT_LOCATION | EXT_LINK | EXT_CONTACT | EXT_VIDEO | EXT_LIVE
+            | EXT_STATUS
+                if critical =>
+            {
                 return None;
             }
             // Registered critical: the wrong flag or any other value refuses the message.
@@ -301,6 +379,8 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
             EXT_LOCATION => out.location = parse_location(value),
             EXT_LINK => out.link = parse_link(value),
             EXT_CONTACT => out.contact = parse_contact(value),
+            EXT_LIVE => out.live = parse_live(value),
+            EXT_STATUS => out.status_until_s = value.get(0).ok().and_then(|v| v.u().ok()),
             EXT_VIDEO => {
                 out.video = (value.get(0).ok())
                     .and_then(|v| v.u().ok())
@@ -538,6 +618,8 @@ mod tests {
             view_once: false,
             contact: None,
             video: None,
+            live: None,
+            status_until_s: None,
             voice: Some(Voice {
                 attachment_index: 0,
                 waveform: Some(vec![7; 32]),

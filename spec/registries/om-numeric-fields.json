@@ -4115,6 +4115,73 @@
         }
       ]
     },
+    "LiveLocationV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "until",
+          "type": {
+            "uint": [
+              0,
+              null
+            ]
+          },
+          "req": true,
+          "note": "wall-clock POSIX seconds at which sharing ends; a receiver bounds it to 8 hours after it first saw the message, and an edit can only bring it closer (ADR-0405)"
+        },
+        {
+          "key": 1,
+          "name": "lat_e7_offset",
+          "type": {
+            "uint": [
+              0,
+              1800000000
+            ]
+          },
+          "req": false,
+          "note": "signed E7 = value - 900000000; present with lon_e7_offset while sharing runs, both absent once ended"
+        },
+        {
+          "key": 2,
+          "name": "lon_e7_offset",
+          "type": {
+            "uint": [
+              0,
+              3600000000
+            ]
+          },
+          "req": false,
+          "note": "signed E7 = value - 1800000000"
+        },
+        {
+          "key": 3,
+          "name": "accuracy_m",
+          "type": {
+            "uint": [
+              1,
+              1000000
+            ]
+          },
+          "req": false
+        }
+      ]
+    },
+    "StatusV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "until",
+          "type": {
+            "uint": [
+              0,
+              null
+            ]
+          },
+          "req": true,
+          "note": "wall-clock POSIX seconds at which the status ends; a receiver bounds it to 24 hours after it arrives (ADR-0405)"
+        }
+      ]
+    },
     "VideoNoteV1Extension": {
       "fields": [
         {
@@ -14789,6 +14856,28 @@
       "wave": "W1",
       "adr": "ADR-0402",
       "note": "non-critical: marks one video attachment of a message.create as a video message recorded in the app; an app that does not know it shows an ordinary video file; meaningful only on message.create; an index that names no video with a duration is ignored, never the event (ADR-0155)"
+    },
+    {
+      "name": "om.live-location.v1",
+      "object": "ConversationEvent",
+      "critical": false,
+      "value": {
+        "ref": "LiveLocationV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0405",
+      "note": "non-critical: a location followed for a limited time, on a message.create and on each message.edit that moves or ends it; each version binds to its own text, which carries the exact canonical geo: token of its point (ADR-0155); an app that does not know it shows that text"
+    },
+    {
+      "name": "om.status.v1",
+      "object": "ConversationEvent",
+      "critical": false,
+      "value": {
+        "ref": "StatusV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0405",
+      "note": "non-critical: a status sent to a contact in a 1:1 message.create with expires_after; shown apart from the chat until it ends; an app that does not know it shows a message that disappears"
     },
     {
       "name": "om.contact-card.v1",

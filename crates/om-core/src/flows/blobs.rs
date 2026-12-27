@@ -120,7 +120,12 @@ pub(crate) fn rec_ref(rec: &AttachRec) -> Option<AttachmentRef> {
 /// The presentation extensions of a message as they currently stand: schema-valid (re-read from the authenticated
 /// bytes), bound to the immutable attachments, and for a location card to the message's current text (ADR-0155).
 pub(crate) fn presentation(m: &Msg) -> Option<PresentationView> {
-    presentation_of(m.ext.as_deref()?, &m.attachments, &m.text, m.deleted)
+    let mut out = presentation_of(m.ext.as_deref()?, &m.attachments, &m.text, m.deleted)?;
+    if let Some(live) = &mut out.live_location {
+        live.updated_at = m.clock_ms;
+        live.refused = m.social.live_refused;
+    }
+    Some(out)
 }
 
 /// [`presentation`] from its parts, shared with group messages.
@@ -162,6 +167,11 @@ pub(crate) fn presentation_of(
             accuracy_m: l.accuracy_m,
             label: l.label,
         });
+    }
+    if let Some(l) = parsed.live
+        && !deleted
+    {
+        out.live_location = super::live::view(l, text);
     }
     // A link card (ADR-0320) is shown only while the message's current text carries its URL as a word, and never for a
     // deleted message. Its fields are sender text; the host comes from the URL itself, never from the title.

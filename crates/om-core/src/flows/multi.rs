@@ -1697,7 +1697,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if ev.kind != events::K_CREATE {
             return true;
         }
-        let Some(parts) = super::blobs::read_create(ev) else {
+        let Some(mut parts) = super::blobs::read_create(ev) else {
             return false;
         };
         let id = format!("msg-{eid}");
@@ -1710,8 +1710,17 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return false;
         }
         // Our other device's message (ADR-0318): the same expiry, and the timer it implies is ours too.
-        let expires_at_s = ev.delete_at_s(now / 1000).unwrap_or(0);
-        super::adopt_timer(&mut r.disappear, ev);
+        let (ext, status_until) = super::live::bound_extensions(parts.ext.take(), now / 1000);
+        let mut expires_at_s = ev.delete_at_s(now / 1000).unwrap_or(0);
+        match status_until {
+            Some(until) => {
+                expires_at_s = match expires_at_s {
+                    0 => until,
+                    at => at.min(until),
+                }
+            }
+            None => super::adopt_timer(&mut r.disappear, ev),
+        }
         let once = ev
             .view_once()
             .then(|| super::view_once::media_of(&parts.attachments))
@@ -1731,13 +1740,16 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             queued_event: None,
             fan: vec![],
             attachments: parts.attachments,
-            ext: parts.ext,
+            ext,
             lane: false,
             social: Social {
                 view_once: once,
                 retention: Some(ev.history_retention()),
                 expires_at_s,
-                timer_s: super::implied_timer(ev),
+                timer_s: match status_until {
+                    Some(_) => 0,
+                    None => super::implied_timer(ev),
+                },
                 reply_to: parts.reply_to,
                 inline_assets: parts.inline_assets,
                 ..Social::default()

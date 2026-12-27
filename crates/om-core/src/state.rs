@@ -408,6 +408,16 @@ pub struct Social {
     /// An accepted `message.edit` replaced the text (EVENT_MODEL: the "edited" marker).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub edited: bool,
+    /// Deposited without waking anybody (ADR-0387): a status, and the moves and end of a live location.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) quiet: bool,
+    /// On the hidden entry that carries a move of a live location: the message it moves. A move is worth sending only
+    /// quietly, and is dropped once a later one replaces it (ADR-0405).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) live_of: Option<String>,
+    /// The other person's Beacon is too old to take a quiet move, so our live location does not follow us there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) live_refused: bool,
     /// The other person's `read` receipt named this message of ours.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read: bool,
