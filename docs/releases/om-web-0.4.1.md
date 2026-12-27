@@ -58,6 +58,14 @@ These notes are written ahead of the release. Nothing has been signed or publish
 - **OM says when your Beacon is unusually busy** and offers to move to a different one. Nothing moves by itself ([ADR-0391](../../decisions/ADR-0391-unusually-busy-beacon-and-the-move.md)).
 - **Block, then move:** someone you blocked is not sent your new address. Block them on each of your devices before adding the new Beacon; people in a shared group still learn that group's address.
 
+### Status, location and photos
+
+- **Status:** a short text to the people you pick, gone after a day, with no views or reactions ([ADR-0405](../../decisions/ADR-0405-status-and-live-location.md)).
+- **Live location:** share where you are with one person for 15 minutes, 1 hour or 8 hours. It moves only while OM is on screen, and needs a Beacon on relay 0.6.0. **Open in maps** hands a shared place to the phone's maps app, only when tapped. Not tried on a real phone.
+- **Smaller photos** by default, which also removes where a camera photo was taken; "Send in full quality" sends the file as it is. A small PNG, WebP or AVIF is sent unchanged ([ADR-0406](../../decisions/ADR-0406-pictures-heic-and-smaller-photos.md)).
+- **HEIC** photos open where the phone can decode them. Not tried on a real phone.
+- **Look and setup:** tidier Settings, your photo at the top, a "Search" box at the bottom, and a Home Screen step on Android.
+
 ### Your devices
 
 - **Already set up in Safari?** On an iPhone or iPad, the Home Screen app now asks this on first run, because the two keep separate data. It leads to adding the Home Screen app as a device: copy the link in Safari and approve there ([ADR-0389](../../decisions/ADR-0389-already-set-up-in-safari.md)).

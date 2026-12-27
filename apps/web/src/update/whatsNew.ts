@@ -25,6 +25,13 @@ export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
     "Words you type are now kept in several cases where they could be lost, such as while OM locks or a channel post is being sent.",
     "Setup now says where the button goes, Continue to Cloudflare, and explains what a Beacon is.",
     "Setting up on a second device with the same Cloudflare account now says You already use OM, and offers to add the device instead of starting another OM.",
+    "New: Status. Send a short text to the people you pick. It is gone after a day.",
+    "New: share your live location with one person for 15 minutes, 1 hour or 8 hours. It moves only while OM is on your screen, and needs an updated Beacon.",
+    "New: on an Android phone, iPhone or iPad, open a shared place in your maps app.",
+    "Photos are now made smaller before sending, which also removes where they were taken. Choose Send in full quality to send the file as it is.",
+    "HEIC photos now open where your phone can read them.",
+    "Settings are tidier, your photo at the top opens them or switches identity, and the box at the bottom now says Search.",
+    "On Android, setup now offers to add OM to your home screen.",
   ],
   "0.4.0": [
     "Invite someone and they can start chatting before they set up anything of their own.",
