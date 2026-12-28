@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { ConversationSummary, GroupDetailView, GroupInviteView, GroupNoticeView } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
@@ -79,6 +79,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
   const [path, setPath] = useState<readonly View[]>([{ k: "top" }]);
   const view = path[path.length - 1] ?? { k: "top" };
   const [busy, setBusy] = useState(false);
+  const alertsHint = useId();
   const [problem, setProblem] = useState<string | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
@@ -111,6 +112,13 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
     setBusy(true);
     setProblem(null);
     const r = await runGroupAction(services, "group-delivery", { conversationId: detail.summary.conversationId, on });
+    setBusy(false);
+    if (r.ok) onChanged("admin"); else setProblem(copy.refused(r.refused));
+  };
+  const setAlerts = async (on: boolean): Promise<void> => {
+    setBusy(true);
+    setProblem(null);
+    const r = await runGroupAction(services, "group-alerts", { conversationId: detail.summary.conversationId, on });
     setBusy(false);
     if (r.ok) onChanged("admin"); else setProblem(copy.refused(r.refused));
   };
@@ -252,6 +260,11 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
         ) : (
           <>
             <Text as="p"><bdi>{copy.delivery.via(hostOf(delivery))}</bdi></Text>
+            <label className="om-contact__calls">
+              <input type="checkbox" role="switch" checked={detail.alerts === true} disabled={busy} aria-describedby={alertsHint} onChange={(e) => { void setAlerts(e.target.checked); }} />
+              {" "}{copy.delivery.alerts}
+            </label>
+            <Text as="p" size="sm" tone="secondary" id={alertsHint}>{copy.delivery.alertsHint}</Text>
             {detail.canManageDelivery !== true ? null : (
               <>
                 <Text as="p" size="sm" tone="secondary">{copy.delivery.stopCost}</Text>

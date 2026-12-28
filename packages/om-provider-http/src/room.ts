@@ -3,8 +3,8 @@
 // opens them, and this client only carries them. Capabilities travel in the Authorization header or the CBOR body, never in a URL.
 import {
   FEATURES, ROOM_CAP_BYTES, ROOM_ITEM_MAX_BYTES, ROOM_ITEM_TYPE, ROOM_PAGE_REPLY_MAX, ROOM_SUBPROTOCOL, WAKE_PING, WAKE_PONG,
-  decode, decodeRoomPage, decodeRoomReceipt, decodeRoomSocketEvent, encodeRoomRegister, encodeRoomRevoke, encodeRoomRotate, encodeRoomSocketAuth,
-  roomDevicesPath, roomItemsPath, roomPath, roomReadPath, roomRevokePath, roomRotatePath, roomWakePath,
+  decode, decodeRoomPage, decodeRoomReceipt, decodeRoomSocketEvent, encodeRoomBell, encodeRoomRegister, encodeRoomRevoke, encodeRoomRotate, encodeRoomSocketAuth,
+  roomBellPath, roomDevicesPath, roomItemsPath, roomPath, roomReadPath, roomRevokePath, roomRotatePath, roomWakePath,
   Obj, type HomeErrorName, type RoomDeviceCaps, type RoomItem, type RoomPage,
 } from "@om/home-wire";
 import type { ProviderConfig } from "./config";
@@ -40,6 +40,9 @@ export interface RoomClient {
   /** Writes one item and answers its sequence in the queue. */
   append(room: Uint8Array, write: Uint8Array, item: Uint8Array): Promise<RoomResult<number>>;
   read(room: Uint8Array, read: Uint8Array, after: number): Promise<RoomResult<RoomPage>>;
+  /** Asks to be rung at this device's own Home while its app is closed (ADR-0332 rule 6). */
+  ring(room: Uint8Array, read: Uint8Array, relayUri: string, deposit: Uint8Array): Promise<RoomResult<undefined>>;
+  unring(room: Uint8Array, read: Uint8Array): Promise<RoomResult<undefined>>;
 }
 
 const MAX_CAPABILITIES_REPLY = 64 * 1024;
@@ -87,6 +90,8 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
     create: async (room, cap) => done(await call(() => roomPath(room), "PUT", cap)),
     remove: async (room, cap) => done(await call(() => roomPath(room), "DELETE", cap)),
     rotate: async (room, cap, next) => done(await call(() => roomRotatePath(room), "POST", cap, () => encodeRoomRotate(next))),
+    ring: async (room, cap, relayUri, deposit) => done(await call(() => roomBellPath(room), "PUT", cap, () => encodeRoomBell({ relayUri, cap: deposit }))),
+    unring: async (room, cap) => done(await call(() => roomBellPath(room), "DELETE", cap)),
     register: async (room, cap, devices) => done(await call(() => roomDevicesPath(room), "POST", cap, () => encodeRoomRegister(devices))),
     revoke: async (room, cap, handles) => done(await call(() => roomRevokePath(room), "POST", cap, () => encodeRoomRevoke(handles))),
     async append(room, write, item) {

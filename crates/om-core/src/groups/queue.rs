@@ -148,6 +148,11 @@ pub struct RoomQueue {
     pub mine: Vec<String>,
     /// Outbox items the queue did not take: they go to each device and are not queued again.
     pub direct: Vec<u64>,
+    /// The person wants alerts from this group while the app is closed (ADR-0332 rule 6). Off until they choose it: the
+    /// group's Beacon is then given the address of this device's own Beacon.
+    pub alerts: bool,
+    /// Which doorbell route the Beacon confirmed, as a digest; `None` while it holds none of this device's.
+    pub bell: Option<String>,
     /// Devices (hex) this device told, and when (seconds). A capability replaced within [`RETELL_S`] of that is sent to
     /// them again directly, as they may not have registered yet.
     pub told: Vec<(String, u64)>,

@@ -2,7 +2,7 @@
 // What a mailbox Home may look at in a deposit: the outer SealedDeliveryEnvelope (object type 23, ADR-0142) or, for
 // first contact, the MessageRequest (object type 19, ADR-0126). The Home checks shape and size only; it cannot open
 // either, and an outer wrapper never carries a sender AccountID, DeviceID, identity key, ratchet header or ConversationID.
-import { CborError, decode } from "./cbor";
+import { CborError, decode, encode, map } from "./cbor";
 import { Obj } from "./fields";
 
 /** Profile-1 ciphertext lengths: plaintext buckets 1024/4096/16384/65536/131072 plus the 16-byte AEAD tag. */
@@ -53,4 +53,12 @@ export function parseDeposit(bytes: Uint8Array): DepositView {
     return { kind: "message_request", ticketId };
   }
   throw new CborError("not a SealedDeliveryEnvelope or MessageRequest");
+}
+
+/**
+ * A doorbell for a closed app (ADR-0332 rule 6): the shape of a profile-1 sealed delivery, filled with random bytes. The receiving
+ * Beacon treats it as any delivery, so it wakes the device; no key opens it, so the device drops it. `random` fills `n` bytes.
+ */
+export function encodeDoorbell(random: (n: number) => Uint8Array, expiresAt: number): Uint8Array<ArrayBuffer> {
+  return encode(map([[0, 23], [1, 1], [2, 1], [3, random(16)], [4, random(16)], [5, random(PROFILE1_HPKE_ENC_LENGTH)], [6, random(PROFILE1_CIPHERTEXT_LENGTHS[0] ?? 1040)], [7, expiresAt]]));
 }

@@ -2035,6 +2035,7 @@ impl Party {
             revoked: w.revoke,
             registered: w.register.is_some(),
             lost: false,
+            bell: w.bell.map(|b| b.mark),
         };
         let (r, step) = self
             .rt
@@ -2217,6 +2218,40 @@ fn a_device_added_to_a_queued_group_is_told_the_capability() {
 }
 
 /// Without larger groups on, no queue can be named.
+#[test]
+fn a_queued_group_rings_only_a_device_that_asked_and_takes_the_route_back() {
+    let (mut p, _, _) = accept(invite_from(large()));
+    let mut queue = vec![];
+    let [a, b] = &mut p;
+    drain(a, b, &mut queue);
+    let conv = conv_of(a);
+    name_queue(a, &conv);
+    drain(a, b, &mut queue);
+    drain(a, b, &mut queue);
+    a.queue_done(&conv);
+    b.queue_done(&conv);
+    // Off until chosen: the Beacon is told nothing.
+    assert!(b.queue_work().bell.is_none());
+    let (r, step) = b.rt.core.group_queue_alerts(&b.ctx, &conv, true).unwrap();
+    r.unwrap();
+    assert!(b.rt.settle(&step));
+    let bell = b.queue_work().bell.expect("the route");
+    assert!(
+        bell.relay_uri.starts_with("https://") && !bell.cap.is_empty() && !bell.mark.is_empty()
+    );
+    b.queue_done(&conv);
+    assert!(b.queue_work().bell.is_none());
+    // Nobody else's device is asked to ring.
+    assert!(a.queue_work().bell.is_none());
+    // Turned off, the Beacon is told once to forget it.
+    let (r, step) = b.rt.core.group_queue_alerts(&b.ctx, &conv, false).unwrap();
+    r.unwrap();
+    assert!(b.rt.settle(&step));
+    assert_eq!(b.queue_work().bell.expect("take back").relay_uri, "");
+    b.queue_done(&conv);
+    assert!(b.queue_work().bell.is_none());
+}
+
 #[test]
 fn a_queue_needs_larger_groups() {
     let ([mut a, _b], _id) = invited();

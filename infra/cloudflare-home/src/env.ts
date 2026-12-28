@@ -41,6 +41,7 @@ export interface Env {
   /** The group queues (om.room.fanout.v1, ADR-0332, ADR-0420): one object for the whole Home; `OM_ROOMS=0` switches it off. */
   readonly ROOMS?: DurableObjectNamespace<RoomFanout>;
   readonly OM_ROOMS?: string;
+  readonly OM_ROOM_BELL_SECONDS?: string;
   /** `personal` selects the personal limits profile (smaller limits, usage counter, work held in steps from 80%, ADR-0356). Unset or `default`: the ordinary limits. */
   readonly OM_PROFILE?: string;
   /** Optional trusted issuer and byte-budget enforcement at the media plane. Never a public URL. */

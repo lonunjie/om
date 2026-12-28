@@ -1588,6 +1588,7 @@ export const groupsCopy: GroupsCopy = {
     use: "Use your Beacon",
     via: (host) => `Messages in this group go through ${host}. It can see how many devices are in the group and when they read, but not what anyone says or who they are.`,
     stop: "Send directly instead", stopCost: "Sending gets slower and uses more data.",
+    alerts: "Alerts when OM is closed", alertsHint: "The Beacon above learns your Beacon’s address.",
   },
   refused: (code) => GROUP_REFUSED[code] ?? "That did not work. Try again in a moment.",
   done: { created: (g) => `Group ${g} created.`, invited: "Invitation sent.", removed: "Removed from the group.", left: "You left the group." },

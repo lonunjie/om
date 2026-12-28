@@ -64,6 +64,11 @@ export const LIMITS = {
   roomReadBurst: 10,
   roomReadRefillSeconds: 1440,
   maxRoomWaitingSockets: 64,
+  /** Doorbells (ADR-0332 rule 6): at most one an hour and eight a day per device, rung a moment after the write, in batches that fit one alarm run. */
+  roomBellSeconds: 3600,
+  roomBellsPerDay: 8,
+  roomBellDelaySeconds: 2,
+  roomBellBatch: 40,
   /** A queue nobody wrote to or read for this long is removed with its devices. */
   roomIdleDays: 400,
   /** IntroGate. */

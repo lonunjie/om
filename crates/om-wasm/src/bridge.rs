@@ -771,6 +771,13 @@ enum Command {
         conversation_id: String,
         done: om_core::groups::flow::QueueDone,
     },
+    /// Alerts from a group on a queue while the app is closed, on or off for this device. Answers `{commit}` or
+    /// `{refused}`.
+    GroupQueueAlerts {
+        ctx: ProfileExecutionContext,
+        conversation_id: String,
+        on: bool,
+    },
     /// Apply item `seq` (base16 `item`) read from a group's queue. Answers like `group_frame_receive`.
     GroupQueueReceive {
         ctx: ProfileExecutionContext,
@@ -3442,6 +3449,19 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             } => {
                 let conv = unhex(&conversation_id)?;
                 let (r, step) = self.core()?.group_queue_done(&ctx, &conv, &done)?;
+                let commit = serde_json::to_value(&step.commit).unwrap_or(Value::Null);
+                Ok(match r {
+                    Ok(()) => json!({ "commit": commit }),
+                    Err(e) => json!({ "refused": e.0 }),
+                })
+            }
+            Command::GroupQueueAlerts {
+                ctx,
+                conversation_id,
+                on,
+            } => {
+                let conv = unhex(&conversation_id)?;
+                let (r, step) = self.core()?.group_queue_alerts(&ctx, &conv, on)?;
                 let commit = serde_json::to_value(&step.commit).unwrap_or(Value::Null);
                 Ok(match r {
                     Ok(()) => json!({ "commit": commit }),

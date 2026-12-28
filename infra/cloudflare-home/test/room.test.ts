@@ -2,8 +2,8 @@
 // om.room.fanout.v1 (ADR-0332, ADR-0420, home-api.md section 10) against the real Worker bundle, through the provider client: one
 // copy written, every device reads it or is pushed it; devices are registered and revoked by the registration capability; the bounds.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ADMISSION_HEADER, ROOM_ITEM_MAX_BYTES, ROOM_PAGE_MAX_BYTES, admissionHash, roomPath, toBase64Url, type RoomDeviceCaps, type RoomItem } from "@om/home-wire";
-import { createRoomClient, openRoomSocket, type RoomClient, type RoomResult } from "@om/provider-http";
+import { ADMISSION_HEADER, ROOM_ITEM_MAX_BYTES, ROOM_PAGE_MAX_BYTES, admissionHash, decodeDepositRequest, parseDeposit, roomBellPath, roomPath, toBase64Url, type RoomDeviceCaps, type RoomItem } from "@om/home-wire";
+import { createHttpProvider, createMemorySecretStore, createRoomClient, openRoomSocket, parseProviderUrl, type RoomClient, type RoomResult } from "@om/provider-http";
 import { providerFetch, startHome, type Home } from "./harness";
 import { rand } from "./kit";
 
@@ -168,4 +168,96 @@ describe("group queue (om.room.fanout.v1)", () => {
     value(await member.register(room, reg, [d]));
     expect((await home.fetch(`${roomPath(room)}/items/after/01`, { headers: { authorization: `Bearer ${toBase64Url(d.read)}` } })).status).toBe(404);
   });
+});
+
+describe("doorbells for closed apps (ADR-0332 rule 6)", () => {
+  const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+  /** Long enough for the ring that a write schedules. */
+  const rung = () => sleep(3500);
+
+  /** A device's own mailbox on this Home, as its route for a group names it. */
+  async function mailbox(h: Home) {
+    const config = parseProviderUrl(h.url, { allowLoopbackHttp: true });
+    if (!config) throw new Error("url");
+    const provider = createHttpProvider({ config, secrets: createMemorySecretStore(), allowLoopbackHttp: true, admission: owner, fetch: providerFetch(h) });
+    const [route] = await provider.allocateRoutes(1);
+    if (!route) throw new Error("no route");
+    await provider.drain(route.mailbox, 0); // makes the queue
+    const items = async (): Promise<number> => (await provider.drain(route.mailbox, 0)).items.length;
+    return { relayUri: route.relayUri, cap: Uint8Array.from(Buffer.from(route.capability, "hex")), items };
+  }
+
+  it("rings a device that asked, once an hour, only for what it has not seen, and not one that is listening", async () => {
+    const home = await startHome({ vars: await vars() });
+    try {
+      const [admin, member] = [clientOf(home, owner), clientOf(home)];
+      const [room, reg] = [rand(32), rand(32)];
+      value(await admin.create(room, reg));
+      const [writer, closed, listening, gone] = [device(), device(), device(), device()];
+      value(await member.register(room, reg, [writer, closed, listening, gone]));
+      const boxes = { writer: await mailbox(home), closed: await mailbox(home), listening: await mailbox(home), gone: await mailbox(home) };
+      expect(nameOf(await member.ring(room, rand(32), boxes.closed.relayUri, boxes.closed.cap))).toBe("unauthorized");
+      expect(nameOf(await member.ring(room, closed.read, "http://elsewhere.example/", boxes.closed.cap))).toBe("invalid_request");
+      expect(nameOf(await member.ring(room, closed.read, "https://name:secret@elsewhere.example/", boxes.closed.cap))).toBe("invalid_request");
+      for (const [who, box] of [[writer, boxes.writer], [closed, boxes.closed], [listening, boxes.listening], [gone, boxes.gone]] as const) value(await member.ring(room, who.read, box.relayUri, box.cap));
+      value(await member.unring(room, gone.read));
+      const socket = listen(home, room, listening.read);
+      await socket.until(() => socket.head() !== undefined);
+
+      value(await member.append(room, writer.write, rand(100)));
+      await rung();
+      expect(await boxes.closed.items()).toBe(1);
+      expect(await boxes.writer.items()).toBe(0); // it wrote it
+      expect(await boxes.listening.items()).toBe(0); // it was pushed it
+      expect(await boxes.gone.items()).toBe(0); // it took its route back
+
+      value(await member.append(room, writer.write, rand(100)));
+      await rung();
+      expect(await boxes.closed.items()).toBe(1); // within the hour
+
+      // Closing the socket does not make what arrived over it unread.
+      socket.socket.close();
+      await rung();
+      expect(await boxes.listening.items()).toBe(0);
+      // Revoked, a device is rung no more.
+      value(await member.revoke(room, reg, [listening.handle]));
+      value(await member.append(room, writer.write, rand(100)));
+      await rung();
+      expect(await boxes.listening.items()).toBe(0);
+    } finally { await home.dispose(); }
+  }, 120_000);
+
+  it.skipIf(process.env["OM_PROVIDER_TEST_TARGET"] !== undefined)("sends another Beacon an ordinary deposit, and forgets a route that Beacon says is gone", async () => {
+    const seen: { url: string; cap: Uint8Array; kind: string }[] = [];
+    let status = 200;
+    const home = await startHome({
+      vars: await vars({ OM_ROOM_BELL_SECONDS: "0" }),
+      outbound: async (request) => {
+        const req = decodeDepositRequest(new Uint8Array(await request.arrayBuffer()));
+        seen.push({ url: request.url, cap: req.cap, kind: parseDeposit(req.envelope).kind });
+        return new Response(null, { status });
+      },
+    });
+    try {
+      const [admin, member] = [clientOf(home, owner), clientOf(home)];
+      const [room, reg] = [rand(32), rand(32)];
+      value(await admin.create(room, reg));
+      const [writer, closed] = [device(), device()];
+      value(await member.register(room, reg, [writer, closed]));
+      const deposit = rand(48);
+      value(await member.ring(room, closed.read, "https://other.example/", deposit));
+      value(await member.append(room, writer.write, rand(100)));
+      await rung();
+      expect(seen).toEqual([{ url: "https://other.example/v1/relay/deposit", cap: deposit, kind: "sealed" }]);
+      status = 410;
+      value(await member.append(room, writer.write, rand(100)));
+      await rung();
+      expect(seen).toHaveLength(2);
+      status = 200;
+      value(await member.append(room, writer.write, rand(100)));
+      await rung();
+      expect(seen).toHaveLength(2);
+      expect((await home.fetch(roomBellPath(room), { method: "DELETE" })).status).toBe(401);
+    } finally { await home.dispose(); }
+  }, 120_000);
 });

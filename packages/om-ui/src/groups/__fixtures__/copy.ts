@@ -203,7 +203,7 @@ export const groupsTestCopy: GroupsCopy = {
   },
   delivery: {
     title: "How messages are sent", direct: "Directly", beacon: "Through a Beacon", offer: "Your Beacon sees how many devices and when they read.",
-    use: "Use your Beacon", via: (h) => `Through ${h}.`, stop: "Send directly instead", stopCost: "Slower.",
+    use: "Use your Beacon", via: (h) => `Through ${h}.`, stop: "Send directly instead", stopCost: "Slower.", alerts: "Alerts when OM is closed", alertsHint: "The Beacon learns yours.",
   },
   topics: {
     label: "Topics", all: "All", create: "New topic", createButton: "Create topic", name: "Topic name", tooLong: "That name is too long. Use a shorter one.",

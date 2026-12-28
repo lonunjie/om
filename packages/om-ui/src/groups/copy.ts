@@ -579,6 +579,9 @@ export interface GroupsCopy {
     readonly via: (host: string) => string;
     readonly stop: string;
     readonly stopCost: string;
+    /** This device's switch for alerts while the app is closed, and what turning it on reveals (ADR-0332 rule 6). */
+    readonly alerts: string;
+    readonly alertsHint: string;
   };
   /** Topics of a group (ADR-0412). */
   readonly topics: {

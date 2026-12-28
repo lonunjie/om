@@ -26,6 +26,8 @@ export interface QueueWork {
   readonly readCap?: string | null;
   readonly after: number;
   readonly devices: number;
+  /** This device's doorbell route to give the Beacon (ADR-0332 rule 6); an empty `relayUri` takes it back. `mark` is reported back. */
+  readonly bell?: { readonly relayUri: string; readonly cap: string; readonly mark: string } | null;
 }
 
 export interface QueueDone {
@@ -33,6 +35,7 @@ export interface QueueDone {
   revoked: string[];
   registered: boolean;
   lost: boolean;
+  bell?: string;
 }
 
 /** The Core calls the worker needs (see `GroupCore`). */
@@ -58,6 +61,8 @@ export interface QueueClient {
   revoke(queue: Uint8Array, cap: Uint8Array, handles: readonly Uint8Array[]): Promise<QueueResult<undefined>>;
   append(queue: Uint8Array, write: Uint8Array, item: Uint8Array): Promise<QueueResult<number>>;
   read(queue: Uint8Array, read: Uint8Array, after: number): Promise<QueueResult<{ readonly items: readonly QueueItem[]; readonly more: boolean; readonly head: number }>>;
+  ring(queue: Uint8Array, read: Uint8Array, relayUri: string, deposit: Uint8Array): Promise<QueueResult<undefined>>;
+  unring(queue: Uint8Array, read: Uint8Array): Promise<QueueResult<undefined>>;
 }
 
 export interface QueueSocketHandlers {
@@ -104,6 +109,8 @@ interface Room {
   head: number;
   socket?: { key: string; close(): void } | undefined;
   socketAt: number;
+  /** A doorbell call that failed is not made again before this. It says nothing about whether the queue works. */
+  bellAt: number;
 }
 
 export interface QueueWorker {
@@ -209,6 +216,16 @@ export function createQueueWorker(opts: {
     return moved;
   }
 
+  /** Give the Beacon this device's doorbell route, or take it back. A Beacon that does not take it costs an alert, nothing else. */
+  async function bell(ctx: ProfileExecutionContext, room: Room, w: QueueWork, client: QueueClient, queue: Uint8Array): Promise<boolean> {
+    if (!w.bell || !w.readCap || now() < room.bellAt) return false;
+    const read = fromHex(w.readCap);
+    const r = w.bell.relayUri === "" ? await client.unring(queue, read) : await client.ring(queue, read, w.bell.relayUri, fromHex(w.bell.cap));
+    if (!r.ok) { room.bellAt = now() + BACKOFF_MAX_MS; return false; }
+    await core.queueDone(ctx, w.conversationId, { rotated: false, revoked: [], registered: false, lost: false, bell: w.bell.mark });
+    return true;
+  }
+
   async function receive(ctx: ProfileExecutionContext, conversationId: string, item: QueueItem): Promise<void> {
     await opts.step(ctx, await core.queueReceive(ctx, conversationId, item.seq, toHex(item.bytes)));
   }
@@ -275,6 +292,7 @@ export function createQueueWorker(opts: {
       moved = await upkeep(ctx, room, w, client, queue);
       if (now() >= room.until) moved = (await write(ctx, room, w, client, queue)) || moved;
       moved = (await read(ctx, room, w, client, queue)) || moved;
+      if (now() >= room.until) moved = (await bell(ctx, room, w, client, queue)) || moved;
     } else if (room.pushed.length > 0) {
       moved = await read(ctx, room, w, await host.client(w.url), queue);
     }
@@ -303,7 +321,7 @@ export function createQueueWorker(opts: {
         seen.add(key);
         let room = rooms.get(key);
         if (!room) {
-          room = { conversationId: w.conversationId, profileId: ctx.profileId, until: 0, failures: 0, down: false, waiting: false, writeFailed: false, pushed: [], head: 0, socketAt: 0 };
+          room = { conversationId: w.conversationId, profileId: ctx.profileId, until: 0, failures: 0, down: false, waiting: false, writeFailed: false, pushed: [], head: 0, socketAt: 0, bellAt: 0 };
           rooms.set(key, room);
         }
         try { moved = (await one(ctx, room, w)) || moved; } catch { fail(ctx, room, { kind: "network" }); }

@@ -772,6 +772,12 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     }),
     queueWork: (ctx) => (core.call({ cmd: "group_queue_work", ctx: ctxOf(ctx) }) as { work?: QueueWork[] }).work ?? [],
     queueDone: (ctx, conversationId, done) => exclusive(async () => { await kvCommit(core.call({ cmd: "group_queue_done", ctx: ctxOf(ctx), conversationId, done }) as { commit?: Commit | null }, ctx); }),
+    queueAlerts: (ctx, conversationId, on) => exclusive(async () => {
+      const r = core.call({ cmd: "group_queue_alerts", ctx: ctxOf(ctx), conversationId, on }) as { commit?: Commit | null; refused?: string };
+      if (r.refused !== undefined) return { ok: false as const, refused: r.refused };
+      await kvCommit(r, ctx);
+      return { ok: true as const, events: [], out: [] };
+    }),
     queueReceive: (ctx, conversationId, seq, item) => exclusive(async () => groupStep(await groupCall({ cmd: "group_queue_receive", ctx: ctxOf(ctx), conversationId, seq, item }), ctx)),
     queueFallback: (ctx, ids) => exclusive(async () => { await kvCommit(core.call({ cmd: "group_queue_fallback", ctx: ctxOf(ctx), ids }) as { commit?: Commit | null }, ctx); }),
     laneFlush: (ctx) => exclusive(async () => {

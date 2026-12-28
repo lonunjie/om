@@ -7,7 +7,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   HomeError, ROOM_ITEM_MAX_BYTES, ROOM_PAGE_MAX_BYTES, ROOM_PAGE_MAX_ITEMS, ROOM_SUBPROTOCOL, CborError, WAKE_AUTH_SECONDS, WAKE_CLOSE, WAKE_PING, WAKE_PONG,
-  concat, decodeRoomSocketAuth, fromBase64Url, encodeRoomPage, encodeRoomReceipt, encodeRoomSocketEvent, quotaDetail, sha256, toBase64Url, type RoomDeviceCaps,
+  concat, decodeRoomSocketAuth, encodeDepositRequest, encodeDoorbell, fromBase64Url, encodeRoomPage, encodeRoomReceipt, encodeRoomSocketEvent, quotaDetail, sha256, toBase64Url, toHex, type RoomDeviceCaps,
 } from "@om/home-wire";
 import type { Env } from "./env";
 import { LIMITS } from "./limits";
@@ -22,9 +22,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS devices_write ON devices (write_hash);
 CREATE TABLE IF NOT EXISTS items (room BLOB NOT NULL, seq INTEGER NOT NULL, hash TEXT NOT NULL, bytes BLOB NOT NULL, expires_at INTEGER NOT NULL, PRIMARY KEY (room, seq));
 CREATE INDEX IF NOT EXISTS items_hash ON items (room, hash);
 CREATE INDEX IF NOT EXISTS items_expiry ON items (expires_at);
+CREATE TABLE IF NOT EXISTS bells (room BLOB NOT NULL, handle BLOB NOT NULL, uri TEXT NOT NULL, cap BLOB NOT NULL, local INTEGER NOT NULL, seen INTEGER NOT NULL, rung INTEGER NOT NULL, sent_at INTEGER NOT NULL, day INTEGER NOT NULL, day_count INTEGER NOT NULL, PRIMARY KEY (room, handle));
 `;
 
 const DAY = 86_400;
+const BELL_TIMEOUT_MS = 8000;
+/** The device's Home says the route no longer exists: stop using it. Anything else is tried again with a later write. */
+const GONE: ReadonlySet<string> = new Set(["unauthorized", "revoked", "not_found", "expired"]);
+
+interface BellRow { room: ArrayBuffer; handle: ArrayBuffer; uri: string; cap: ArrayBuffer; local: number; head: number; day: number; day_count: number }
+/** Unread and not yet rung for. Nothing newer than what the device has, or than what it was already rung for, rings. */
+const BELL_PENDING = "FROM bells b JOIN rooms r ON r.id = b.room WHERE r.next_seq - 1 > MAX(b.seen, b.rung)";
 
 interface RoomRow { reg_hash: string; next_seq: number; bytes: number; items: number; used_day: number }
 interface Attachment { readonly room: string; readonly authed: boolean; readonly at: number; /** The device's handle, once authenticated, so that revoking it closes its sockets. */ readonly handle?: string }
@@ -43,6 +51,12 @@ export class RoomFanout extends DurableObject<Env> {
     this.sql = this.store.sql;
     this.sql.exec(SCHEMA);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(WAKE_PING, WAKE_PONG));
+  }
+
+  /** The least time between two rings of one device; an operational value a deployment may change. */
+  private get bellSeconds(): number {
+    const n = Number(this.env.OM_ROOM_BELL_SECONDS);
+    return this.env.OM_ROOM_BELL_SECONDS !== undefined && Number.isSafeInteger(n) && n >= 0 ? n : LIMITS.roomBellSeconds;
   }
 
   private get hard(): boolean {
@@ -114,6 +128,7 @@ export class RoomFanout extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       run(this.sql, "DELETE FROM items WHERE room = ?", id);
       run(this.sql, "DELETE FROM devices WHERE room = ?", id);
+      run(this.sql, "DELETE FROM bells WHERE room = ?", id);
       run(this.sql, "DELETE FROM rooms WHERE id = ?", id);
     });
     this.close(toBase64Url(id));
@@ -158,7 +173,10 @@ export class RoomFanout extends DurableObject<Env> {
     return reply(async () => {
       await this.registrar(id, cap);
       this.ctx.storage.transactionSync(() => {
-        for (const h of handles) run(this.sql, "DELETE FROM devices WHERE room = ? AND handle = ?", id, h);
+        for (const h of handles) {
+          run(this.sql, "DELETE FROM devices WHERE room = ? AND handle = ?", id, h);
+          run(this.sql, "DELETE FROM bells WHERE room = ? AND handle = ?", id, h);
+        }
       });
       for (const h of handles) this.close(toBase64Url(id), toBase64Url(h));
       return new Uint8Array(0);
@@ -174,7 +192,7 @@ export class RoomFanout extends DurableObject<Env> {
       if (bytes.length === 0) throw new HomeError("invalid_request");
       if (bytes.length > ROOM_ITEM_MAX_BYTES) throw new HomeError("payload_too_large");
       const hash = toBase64Url(await sha256(bytes));
-      const { hash: who } = await this.device(id, cap, "write");
+      const { handle: writer, hash: who } = await this.device(id, cap, "write");
       const r = this.room(id);
       if (r === undefined) throw new HomeError("unauthorized");
       const prior = one<{ seq: number }>(this.sql, "SELECT seq FROM items WHERE room = ? AND hash = ?", id, hash);
@@ -189,6 +207,10 @@ export class RoomFanout extends DurableObject<Env> {
       });
       this.touch(id, r, now);
       this.broadcast(toBase64Url(id), seq, bytes);
+      if (one(this.sql, "SELECT 1 AS x FROM bells WHERE room = ? LIMIT 1", id) !== undefined) {
+        this.saw(id, writer, seq); // its app is open: it wrote
+        await this.alarmBy(now + LIMITS.roomBellDelaySeconds);
+      }
       return encodeRoomReceipt(seq);
     });
   }
@@ -196,7 +218,7 @@ export class RoomFanout extends DurableObject<Env> {
   /** The items after `after`, oldest first, one page. */
   read(id: Uint8Array, cap: Uint8Array, after: number): Promise<Reply> {
     return reply(async () => {
-      const { hash: who } = await this.device(id, cap, "read");
+      const { handle, hash: who } = await this.device(id, cap, "read");
       const r = this.room(id);
       if (r === undefined) throw new HomeError("unauthorized");
       const now = nowSeconds();
@@ -213,8 +235,80 @@ export class RoomFanout extends DurableObject<Env> {
         size += b.length;
       }
       this.touch(id, r, now);
+      if (!more) this.saw(id, handle, head);
       return encodeRoomPage({ items, more, head, floor });
     });
+  }
+
+  // ------------------------------------------------------------------------------------------------------------- doorbells
+
+  /**
+   * A device asks to be rung when its app is closed (ADR-0332 rule 6): it names its own Home and a deposit capability there.
+   * `local` says that this Home is its own, which a Worker cannot reach by address. Only what is written from now on rings.
+   */
+  bell(id: Uint8Array, cap: Uint8Array, relayUri: string, deposit: Uint8Array, local: boolean): Promise<Reply> {
+    return reply(async () => {
+      const { handle } = await this.device(id, cap, "read");
+      const head = (this.room(id)?.next_seq ?? 1) - 1;
+      run(this.sql, "INSERT INTO bells (room, handle, uri, cap, local, seen, rung, sent_at, day, day_count) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, 0) ON CONFLICT(room, handle) DO UPDATE SET uri = excluded.uri, cap = excluded.cap, local = excluded.local", id, handle, relayUri, deposit, local ? 1 : 0, head);
+      return new Uint8Array(0);
+    });
+  }
+
+  unbell(id: Uint8Array, cap: Uint8Array): Promise<Reply> {
+    return reply(async () => {
+      const { handle } = await this.device(id, cap, "read");
+      run(this.sql, "DELETE FROM bells WHERE room = ? AND handle = ?", id, handle);
+      return new Uint8Array(0);
+    });
+  }
+
+  /** The device has everything up to `seq`. */
+  private saw(id: Uint8Array, handle: Uint8Array, seq: number): void {
+    run(this.sql, "UPDATE bells SET seen = ? WHERE room = ? AND handle = ? AND seen < ?", seq, id, handle, seq);
+  }
+
+  /** Rings the devices that are due, one batch a run, and returns when the next run is wanted (seconds), if any. */
+  private async ring(): Promise<number | undefined> {
+    const now = nowSeconds();
+    const today = Math.floor(now / DAY);
+    const due = all<BellRow>(this.sql, `SELECT b.room, b.handle, b.uri, b.cap, b.local, r.next_seq - 1 AS head, b.day, b.day_count ${BELL_PENDING} AND b.sent_at <= ? AND NOT (b.day = ? AND b.day_count >= ?) LIMIT ?`, now - this.bellSeconds, today, LIMITS.roomBellsPerDay, LIMITS.roomBellBatch + 1);
+    const calls: Promise<void>[] = [];
+    for (const b of due.slice(0, LIMITS.roomBellBatch)) {
+      const [room, handle] = [new Uint8Array(b.room), new Uint8Array(b.handle)];
+      const mine = toBase64Url(handle);
+      if (this.ctx.getWebSockets(toBase64Url(room)).some((ws) => this.attached(ws).handle === mine)) { this.saw(room, handle, b.head); continue; }
+      // Claimed before the network call, so that a run that interleaves does not ring it again.
+      run(this.sql, "UPDATE bells SET rung = ?, sent_at = ?, day = ?, day_count = ? WHERE room = ? AND handle = ?", b.head, now, today, b.day === today ? b.day_count + 1 : 1, room, handle);
+      calls.push(this.send(b).then((gone) => { if (gone) run(this.sql, "DELETE FROM bells WHERE room = ? AND handle = ?", room, handle); }));
+    }
+    await Promise.all(calls);
+    if (due.length > LIMITS.roomBellBatch) return now + 1;
+    // Those rung within the hour with something newer since: once their hour is over.
+    const next = one<{ m: number | null }>(this.sql, `SELECT MIN(b.sent_at) AS m ${BELL_PENDING} AND b.sent_at > ?`, now - this.bellSeconds)?.m;
+    return next === null || next === undefined ? undefined : next + this.bellSeconds;
+  }
+
+  /** One doorbell: an ordinary deposit at the device's own Home. True if that Home says the route is gone. A lost one costs time only. */
+  private async send(b: BellRow): Promise<boolean> {
+    const cap = new Uint8Array(b.cap);
+    const random = (n: number): Uint8Array<ArrayBuffer> => crypto.getRandomValues(new Uint8Array(n));
+    const expiresAt = nowSeconds() + DAY;
+    const req = { requestId: random(16), cap, envelope: encodeDoorbell(random, expiresAt), expiresAt };
+    try {
+      if (b.local === 1) {
+        const r = await this.env.QUEUES.get(this.env.QUEUES.idFromName(`q:${toHex(cap.slice(0, 16))}`)).deposit(req);
+        return !r.ok && GONE.has(r.error);
+      }
+      const res = await fetch(new URL("v1/relay/deposit", b.uri), { method: "POST", redirect: "manual", signal: AbortSignal.timeout(BELL_TIMEOUT_MS), headers: { "content-type": "application/cbor" }, body: encodeDepositRequest(req) });
+      await res.body?.cancel();
+      return res.status === 401 || res.status === 404 || res.status === 410;
+    } catch { return false; }
+  }
+
+  private async alarmBy(at: number): Promise<void> {
+    const set = await this.ctx.storage.getAlarm();
+    if (set === null || set > at * 1000) await this.store.setAlarm(at * 1000);
   }
 
   // ------------------------------------------------------------------------------------------------------------- the socket
@@ -259,6 +353,12 @@ export class RoomFanout extends DurableObject<Env> {
   }
 
   override webSocketClose(ws: WebSocket, code: number): void {
+    const a = this.attached(ws);
+    // What was pushed over this socket arrived.
+    if (a.authed && a.handle !== undefined) {
+      const id = fromBase64Url(a.room);
+      this.saw(id, fromBase64Url(a.handle), (this.room(id)?.next_seq ?? 1) - 1);
+    }
     try { ws.close(code >= 1000 && code < 5000 && code !== 1005 && code !== 1006 ? code : 1000, "bye"); } catch { /* already closed */ }
   }
 
@@ -278,11 +378,12 @@ export class RoomFanout extends DurableObject<Env> {
 
   // ------------------------------------------------------------------------------------------------------------- upkeep
 
-  private async schedule(): Promise<void> {
+  private async schedule(ringAt?: number): Promise<void> {
     if (one(this.sql, "SELECT 1 AS x FROM rooms LIMIT 1") === undefined) return;
     const next = one<{ m: number | null }>(this.sql, "SELECT MIN(expires_at) AS m FROM items")?.m;
     // Expired items are swept at most once a day; a queue nobody used for 400 days goes then too.
-    await this.store.setAlarm(Math.max(nowSeconds() + DAY, next ?? 0) * 1000);
+    const sweep = Math.max(nowSeconds() + DAY, next ?? 0);
+    await this.alarmBy(Math.min(sweep, ringAt ?? sweep)); // never later than what is already set: a ring may be waiting
   }
 
   override async alarm(): Promise<void> {
@@ -293,6 +394,6 @@ export class RoomFanout extends DurableObject<Env> {
       run(this.sql, "DELETE FROM items WHERE expires_at <= ?", now);
     });
     for (const r of all<{ id: ArrayBuffer }>(this.sql, "SELECT id FROM rooms WHERE used_day < ?", Math.floor(now / DAY) - LIMITS.roomIdleDays)) this.drop(new Uint8Array(r.id));
-    await this.schedule();
+    await this.schedule(await this.ring());
   }
 }

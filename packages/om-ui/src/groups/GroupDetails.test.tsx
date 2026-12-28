@@ -205,4 +205,16 @@ describe("the group's page on a phone", () => {
     await userEvent.click(within(admin.sheet).getByRole("button", { name: "Send directly instead" }));
     expect(admin.asked).toEqual([{ kind: "group_delivery", conversationId: admin.gid, on: false }]);
   });
+
+  it("keeps alerts while closed off until chosen, and says what turning them on tells the Beacon", async () => {
+    const me = person("acct-me", null, { you: true, rights: [] });
+    const { sheet, asked, view, gid } = await open((d) => ({ ...d, people: [me, ana], canManageRoles: false, canManageProfile: false, canManageDelivery: false, devices: 600, delivery: "https://om.example.workers.dev", alerts: false }));
+    await go("More controls", "How messages are sent");
+    const alerts = within(sheet).getByRole("switch", { name: "Alerts when OM is closed" });
+    expect((alerts as HTMLInputElement).checked).toBe(false);
+    expect(within(sheet).getByText("The Beacon learns yours.")).toBeTruthy();
+    expect(await axeViolations(view.container)).toEqual([]);
+    await userEvent.click(alerts);
+    expect(asked).toEqual([{ kind: "group_alerts", conversationId: gid, on: true }]);
+  });
 });
