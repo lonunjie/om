@@ -30,6 +30,13 @@ describe("Loader", () => {
     expect(screen.getByRole("status").textContent).not.toContain("Getting OM ready");
   });
 
+  it("gives the mark a size SVG accepts; the screen's cap is in CSS", () => {
+    const { container } = render(<Loader label="x" lines={["one"]} start={0} />);
+    const mark = container.querySelector("svg.om-mark");
+    expect(mark?.getAttribute("width")).toBe("7rem"); // min() is not a length here: WebKit drops it and draws the mark full width
+    expect(mark?.classList.contains("om-loader__mark")).toBe(true);
+  });
+
   it("draws the still logo unless asked to be live, with no inline style", () => {
     const { container } = render(<OmMark />);
     expect(container.querySelector(".om-mark--live")).toBeNull();

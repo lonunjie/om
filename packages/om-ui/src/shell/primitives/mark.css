@@ -33,6 +33,7 @@
 }
 
 /* Two bubbles say hi in turn and then a hand waves, once per breath of the mark (4.8s). Still without motion. */
+.om-loader__mark { inline-size: min(7rem, 30vw); block-size: min(7rem, 30vw); }
 .om-loader__hi { inline-size: min(11rem, 48vw); overflow: visible; }
 .om-loader__hi text { font: 600 1.25rem/1 system-ui, sans-serif; text-anchor: middle; }
 .om-loader__bubble path { stroke: var(--om-color-border); stroke-width: 2; fill: var(--om-color-bg-surface); }
